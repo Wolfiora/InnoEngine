@@ -56,6 +56,6 @@ internal sealed class ImportAssetSampleCommand(
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         imports.Request(context.target.assetPath);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

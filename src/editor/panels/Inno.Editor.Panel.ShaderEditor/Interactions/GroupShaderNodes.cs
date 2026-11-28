@@ -40,7 +40,7 @@ internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : Shader
         documents.Controller(draft).ReplaceDocument(graph, "Group Shader Nodes");
         draft.selectedGroupID = groups[^1].id;
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 
     internal static ShaderCanvasGroup[] Read(

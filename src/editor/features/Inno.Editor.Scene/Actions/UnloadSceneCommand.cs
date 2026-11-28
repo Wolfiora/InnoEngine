@@ -3,7 +3,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_UNLOAD_SCENE, priority: 100)]
+[EditorAction(SceneActionIDs.C_UNLOAD_SCENE, priority: 100, transactional = true)]
 internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>

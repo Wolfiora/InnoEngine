@@ -28,6 +28,6 @@ internal sealed class FocusShaderNodes(ShaderEditorDocuments documents) : Shader
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         documents.Open(context.target).frameRequested = true;
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

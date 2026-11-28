@@ -30,7 +30,8 @@ internal sealed partial class EditorActionRouter
                 registration.type.Assembly.GetName().Name ?? string.Empty,
                 ContractName(registration.targetType),
                 ContractName(registration.argumentType),
-                DescribeParameters(registration.argumentType, serialization)
+                DescribeParameters(registration.argumentType, serialization),
+                registration.attribute.transactional
             )).ToArray()
         );
         return action is null
@@ -148,6 +149,10 @@ internal sealed partial class EditorActionRouter
         if (resolved.Value.conflict is string conflict)
         {
             return new EditorActionAvailability(EditorActionStatus.Conflict, conflict);
+        }
+        if (interactions.CheckClientEditAdmission(resolved.Value.registration.attribute) is EditorActionResult rejected)
+        {
+            return new EditorActionAvailability(rejected.status, rejected.message);
         }
         try
         {

@@ -8,6 +8,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
 {
     public const string C_KIND = "tests/neutral-value";
     public static int value;
+    public static bool rejectUndo;
 
     public static EditorHistoryChange CreateChange(
         int before,
@@ -31,7 +32,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         EditorHistoryContext context,
         EditorHistoryChange change,
         EditorHistoryDirection direction
-    ) => change.payload.length >= sizeof(int) * 2
+    ) => !rejectUndo && change.payload.length >= sizeof(int) * 2
          ? EditorHistoryAvailability.Available()
          : EditorHistoryAvailability.Unavailable("The neutral value payload is truncated.");
 

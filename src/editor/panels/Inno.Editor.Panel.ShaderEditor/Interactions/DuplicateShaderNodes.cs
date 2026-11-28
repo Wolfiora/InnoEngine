@@ -45,6 +45,6 @@ internal sealed class DuplicateShaderNodes(ShaderEditorDocuments documents) : Sh
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         documents.Paste(draft, documents.Copy(draft));
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

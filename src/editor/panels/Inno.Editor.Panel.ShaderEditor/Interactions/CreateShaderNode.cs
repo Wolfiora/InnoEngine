@@ -31,6 +31,6 @@ internal sealed class CreateShaderNode(ShaderEditorDocuments documents) : Editor
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
     {
         documents.Create(documents.Open(context.target), context.argument);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

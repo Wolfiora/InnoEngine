@@ -17,7 +17,8 @@ public sealed class EditorActionDescriptor
         string source,
         string targetContract,
         string argumentContract,
-        IReadOnlyList<EditorActionValueContract> parameterContracts
+        IReadOnlyList<EditorActionValueContract> parameterContracts,
+        bool transactional
     ) {
         this.generation = generation;
         this.action = action;
@@ -28,6 +29,7 @@ public sealed class EditorActionDescriptor
         this.targetContract = targetContract;
         this.argumentContract = argumentContract;
         this.parameterContracts = parameterContracts;
+        this.transactional = transactional;
     }
 
     /// <summary>
@@ -78,4 +80,9 @@ public sealed class EditorActionDescriptor
     /// Opaque values explicitly report the missing structural contract; describing them does not instantiate them.
     /// </remarks>
     public IReadOnlyList<EditorActionValueContract> parameterContracts { get; }
+
+    /// <summary>
+    /// Gets whether this contribution can participate in a client-owned reversible editing operation.
+    /// </summary>
+    public bool transactional { get; }
 }

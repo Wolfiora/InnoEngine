@@ -3,7 +3,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_RESET_COMPONENT, priority: 100)]
+[EditorAction(SceneActionIDs.C_RESET_COMPONENT, priority: 100, transactional = true)]
 internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<GameComponent>
 {
     /// <summary>

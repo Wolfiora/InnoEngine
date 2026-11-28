@@ -44,6 +44,6 @@ internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : Shader
         {
             documents.Paste(draft, documents.clipboard);
         }
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

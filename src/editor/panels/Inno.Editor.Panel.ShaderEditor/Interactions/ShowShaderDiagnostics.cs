@@ -28,6 +28,6 @@ internal sealed class ShowShaderDiagnostics(ShaderEditorDocuments documents) : S
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         documents.ShowCheck(documents.Open(context.target));
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

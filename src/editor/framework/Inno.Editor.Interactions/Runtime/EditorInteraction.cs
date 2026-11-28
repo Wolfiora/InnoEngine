@@ -119,20 +119,6 @@ public readonly struct EditorInteraction
     ) => m_interactions.Enqueue(action, area, target, argument, m_targets);
 
     /// <summary>
-    /// Gets whether an action owns an active multi-frame operation for this target.
-    /// </summary>
-    /// <param name="action">
-    /// The stable action name.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the action is active for this exact target; otherwise, <see langword="false"/>.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="action"/> is empty.
-    /// </exception>
-    public bool IsActive(string action) => m_interactions.IsActive(action, area, target);
-
-    /// <summary>
     /// Builds the complete contextual menu for this area and target.
     /// </summary>
     /// <returns>

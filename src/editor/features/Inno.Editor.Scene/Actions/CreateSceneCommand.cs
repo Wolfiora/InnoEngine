@@ -3,7 +3,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_CREATE_SCENE)]
+[EditorAction(SceneActionIDs.C_CREATE_SCENE, transactional = true)]
 internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
 {
     /// <summary>

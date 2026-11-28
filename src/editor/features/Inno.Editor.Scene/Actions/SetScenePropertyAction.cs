@@ -4,7 +4,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_PROPERTY)]
+[EditorAction(SceneActionIDs.C_SET_PROPERTY, transactional = true)]
 internal sealed class SetScenePropertyAction(SceneEdits edits) : EditorAction<EngineObject, ScenePropertyAssignment>
 {
     /// <inheritdoc/>

@@ -67,7 +67,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         ToolbarAction.executeCount = 0;
         MetadataAction.targetTypeReadCount = 0;
         MetadataAction.throwWhenRead = false;
-        ThrowAfterActivateAction.cancelCount = 0;
+        NeutralHistoryHandler.rejectUndo = false;
         ADisposeObserverModule.historyAvailableDuringStop = false;
         ADisposeObserverModule.historyDisposedDuringDispose = false;
         ADisposeObserverModule.disposeCount = 0;
@@ -477,15 +477,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.Z, KeyModifier.Super));
         Assert.Equal(0, NeutralHistoryHandler.value);
         Assert.True(runtime.interactions.history.canRedo);
-    }
-
-    [Fact]
-    public void ActionExecutionFailureCancelsStateActivatedBeforeTheException()
-    {
-        EditorInteraction interaction = m_runtime.interactions.For("tests/throw-after-activate");
-        Assert.False(interaction.Execute("tests.throw-after-activate").accepted);
-        Assert.False(interaction.IsActive("tests.throw-after-activate"));
-        Assert.Equal(1, ThrowAfterActivateAction.cancelCount);
     }
 
     [Fact]

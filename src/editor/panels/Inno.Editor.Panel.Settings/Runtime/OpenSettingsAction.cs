@@ -22,6 +22,6 @@ internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAc
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         window.Open();
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

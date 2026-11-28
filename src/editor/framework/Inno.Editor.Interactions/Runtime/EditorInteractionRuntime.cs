@@ -27,7 +27,6 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     private bool m_disposed;
     private bool m_stopping;
     private int m_shutdownStage;
-    private EditorExtensionCatalog.ActionRegistration[] m_shutdownActions = [];
 
     /// <summary>
     /// Creates an interaction runtime for an existing passive editor context.
@@ -226,6 +225,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     public void PrepareShutdown()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        m_interactions.RetireActionClients();
         m_catalog.PrepareShutdown();
     }
 
@@ -262,28 +262,29 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         if (!m_stopping)
         {
             m_stopping = true;
-            m_shutdownActions = m_catalog.GetActionsForShutdown();
         }
-        while (m_shutdownStage < 4)
+        while (m_shutdownStage < 5)
         {
             switch (m_shutdownStage)
             {
                 case 0:
-                    TryShutdownStage(m_catalog.PrepareShutdown, m_shutdownFailures);
+                    TryShutdownStage(m_interactions.RetireActionClients, m_shutdownFailures);
                     break;
                 case 1:
-                    TryShutdownStage(() => m_catalog.Shutdown(saveState: false), m_shutdownFailures);
+                    TryShutdownStage(m_catalog.PrepareShutdown, m_shutdownFailures);
                     break;
                 case 2:
-                    TryShutdownStage(() => m_interactions.Shutdown(m_shutdownActions), m_shutdownFailures);
+                    TryShutdownStage(() => m_catalog.Shutdown(saveState: false), m_shutdownFailures);
                     break;
                 case 3:
+                    TryShutdownStage(m_interactions.Shutdown, m_shutdownFailures);
+                    break;
+                case 4:
                     TryShutdownStage(m_catalog.Dispose, m_shutdownFailures);
                     break;
             }
             m_shutdownStage++;
         }
-        m_shutdownActions = [];
         m_disposed = true;
         m_panels = [];
         m_modals = [];

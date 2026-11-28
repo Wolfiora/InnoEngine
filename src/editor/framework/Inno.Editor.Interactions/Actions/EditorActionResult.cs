@@ -13,12 +13,14 @@ public sealed class EditorActionResult
         EditorActionStatus status,
         string message,
         Diagnostic? diagnostic,
-        EditorObjectReference[] objects
+        EditorObjectReference[] objects,
+        Guid operationID = default
     ) {
         this.status = status;
         this.message = message;
         this.diagnostic = diagnostic;
         this.objects = Array.AsReadOnly((EditorObjectReference[])objects.Clone());
+        this.operationID = operationID;
     }
 
     /// <summary>
@@ -52,6 +54,11 @@ public sealed class EditorActionResult
     public IReadOnlyList<EditorObjectReference> objects { get; }
 
     /// <summary>
+    /// Gets the client-owned pending edit identity, or empty for a completed action without ongoing ownership.
+    /// </summary>
+    public Guid operationID { get; }
+
+    /// <summary>
     /// Reports successful completion with independently copied output references.
     /// </summary>
     /// <param name="objects">
@@ -65,14 +72,6 @@ public sealed class EditorActionResult
         ArgumentNullException.ThrowIfNull(objects);
         return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects);
     }
-
-    /// <summary>
-    /// Reports admitted work that has not yet completed.
-    /// </summary>
-    /// <returns>
-    /// An immutable running result.
-    /// </returns>
-    public static EditorActionResult Running() => new(EditorActionStatus.Running, string.Empty, null, []);
 
     /// <summary>
     /// Reports a rejection or failure without retaining an exception or plugin instance.
@@ -116,4 +115,7 @@ public sealed class EditorActionResult
     /// </returns>
     public static EditorActionResult FromHistory(EditorHistoryResult result)
         => result.succeeded ? Success() : Failure(EditorActionStatus.Failed, result.message);
+
+    internal static EditorActionResult PendingEdit(Guid operationID)
+        => new(EditorActionStatus.Running, string.Empty, null, [], operationID);
 }

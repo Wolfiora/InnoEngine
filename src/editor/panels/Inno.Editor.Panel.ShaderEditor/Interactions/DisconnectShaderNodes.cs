@@ -34,6 +34,6 @@ internal sealed class DisconnectShaderNodes(ShaderEditorDocuments documents) : S
         }
         transaction.Commit();
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

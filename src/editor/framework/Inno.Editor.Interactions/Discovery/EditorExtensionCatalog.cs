@@ -185,6 +185,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         {
             throw new InvalidOperationException("An extension generation transition is already active.");
         }
+        m_interactions.RetireClientEdit();
         m_interactions.PrepareOperation();
         if (previous is not null)
         {
@@ -522,8 +523,6 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             m_state.PrepareShutdown(GetAvailableState(m_active), GetAvailablePanels(m_active));
         }
     }
-
-    internal ActionRegistration[] GetActionsForShutdown() => m_active?.actions ?? [];
 
     internal void QuarantinePanel(
         Snapshot snapshot,

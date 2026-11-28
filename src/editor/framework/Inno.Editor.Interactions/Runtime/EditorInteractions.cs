@@ -576,9 +576,9 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         m_generationTransitionPrepared = false;
     }
 
-    internal void Shutdown(IReadOnlyList<EditorExtensionCatalog.ActionRegistration> actions)
+    internal void Shutdown()
     {
-        this.actions.Clear(actions);
+        actions.Clear();
         m_menus?.InvalidateDiscovery();
         drops.Cancel();
         m_catalog = null;
@@ -631,12 +631,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         object? argument,
         IReadOnlyList<object>? targets
     ) => actions.Enqueue(action, CreateActionContext(area, target, argument, targets), m_actionSerialization);
-
-    internal bool IsActive(
-        string action,
-        string area,
-        object? target
-    ) => actions.IsActive(action, CreateActionContext(area, target, null));
 
     internal EditorMenuModel BuildMenu(
         string area,

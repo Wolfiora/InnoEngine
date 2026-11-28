@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_RENAME)]
+[EditorAction(AssetActionIDs.C_RENAME, transactional = true)]
 internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction<AssetFileEntry, string>
 {
     /// <inheritdoc/>

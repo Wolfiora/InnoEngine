@@ -11,5 +11,5 @@ public sealed class AreaResolveAction : EditorAction<DerivedTarget>
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<DerivedTarget> context)
-        => isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        => EditorActionResult.Success();
 }

@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_MOVE)]
+[EditorAction(AssetActionIDs.C_MOVE, transactional = true)]
 internal sealed class MoveAssetAction(AssetEditingModule edits) : EditorAction<AssetFileEntry, string>
 {
     /// <inheritdoc/>

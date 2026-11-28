@@ -110,28 +110,37 @@ public sealed partial class EditorHostTests
         using EditorHost host = EditorHost.Open(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         IEditorActions actions = host.interactions;
-        EditorActionResult sceneResult = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(sceneResult.succeeded, sceneResult.message);
         EditorObjectReference scene = Assert.Single(sceneResult.objects);
         int historyCount = host.interactions.GetHistory().undoCount;
         EditorObjectReference created;
         EditorObjectReference component;
-        using (EditorHistoryTransaction transaction = host.interactions.history.BeginTransaction("Create configured object"))
+        using (EditorActionClient client = actions.CreateClient())
         {
-            EditorActionResult objectResult = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene]));
+            EditorActionResult pending = client.BeginEdit("Create configured object");
+            Assert.Equal(EditorActionStatus.Running, pending.status);
+            Guid operation = pending.operationID;
+            EditorActionResult objectResult = client.Update(
+                operation,
+                new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene])
+            );
             Assert.True(objectResult.succeeded, objectResult.message);
             created = Assert.Single(objectResult.objects);
             var type = new TypeRef(new Guid("c6b77335-ec60-4317-9a6a-d6556746a7a3"));
-            EditorActionResult componentResult = actions.Execute(actions.CreateRequest(SceneActionIDs.C_ADD_COMPONENT, type, [created]));
+            EditorActionResult componentResult = client.Update(
+                operation,
+                actions.CreateRequest(SceneActionIDs.C_ADD_COMPONENT, type, [created])
+            );
             Assert.True(componentResult.succeeded, componentResult.message);
             component = Assert.Single(componentResult.objects);
             ActionWorkflowComponent live = host.session.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
             ScenePropertyAssignment amount = edits!.CreatePropertyAssignment(live, nameof(live.amount), 42);
-            Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, amount, [component])).succeeded);
+            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, amount, [component])).succeeded);
             GameObject owner = host.session.identities.Get<GameObject>(created.persistentID)!;
             ScenePropertyAssignment link = edits.CreatePropertyAssignment(live, nameof(live.linked), owner);
-            Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, link, [component])).succeeded);
-            transaction.Commit();
+            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, link, [component])).succeeded);
+            Assert.True(client.Commit(operation).succeeded);
         }
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
         Assert.True(actions.Execute(new EditorActionRequest("editor/undo")).succeeded);

@@ -26,6 +26,6 @@ internal sealed class CopyShaderNodes(ShaderEditorDocuments documents) : ShaderS
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         documents.clipboard = documents.Copy(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

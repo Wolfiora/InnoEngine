@@ -24,6 +24,6 @@ internal sealed class CutShaderNodes(ShaderEditorDocuments documents) : ShaderSe
         documents.RemoveNodes(draft);
         draft.canvas.ClearSelection();
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

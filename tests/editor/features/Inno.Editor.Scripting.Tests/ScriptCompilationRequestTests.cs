@@ -281,13 +281,16 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         );
         Assert.True(actions.Execute(request).succeeded);
         WeakReference previous = CaptureActiveActionType(m_fixture, runtime, 1);
+        using EditorActionClient client = actions.CreateClient();
+        Guid pendingEdit = client.BeginEdit("Plugin generation edit").operationID;
+        Assert.True(client.Update(pendingEdit, request).succeeded);
 
         m_fixture.Write("Editor/LifecycleAction.editor.cs", "public sealed class ReloadedAction {");
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
         Assert.False(reload.ApplyPendingReload());
-        AssertMenu(runtime, 1);
-        Assert.True(actions.Execute(request).succeeded);
+        AssertMenu(runtime, 1, enabled: false);
+        Assert.True(client.Update(pendingEdit, request).succeeded);
 
         WriteAction(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -295,6 +298,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
         Assert.False(previous.IsAlive, "The retired Action type survived the public generation barrier.");
+        Assert.Equal(EditorActionStatus.TargetUnavailable, client.GetOperation(pendingEdit).status);
         AssertMenu(runtime, 2);
         Assert.Equal(EditorActionStatus.Conflict, actions.Execute(request).status);
         EditorActionDescriptor currentDescriptor = Assert.Single(actions.Describe("tests.lifecycle.action"));
@@ -326,7 +330,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                         => EditorActionResult.Success();
                 }
 
-                [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle")]
+                [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle", transactional = true)]
                 public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
                 {
                     protected override EditorActionState Query(EditorActionContext context)
@@ -389,12 +393,13 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
     private static void AssertMenu(
         EditorInteractionRuntime runtime,
-        int version
+        int version,
+        bool enabled = true
     ) {
         EditorMenuItem item = Assert.Single(runtime.interactions.For("tests/menu-lifecycle").BuildMenu().items);
         Assert.Equal("Generation " + version, item.label);
         Assert.Equal("tests.lifecycle.action", item.actionID);
-        Assert.True(item.status.isEnabled);
+        Assert.Equal(enabled, item.status.isEnabled);
     }
 
     private sealed class DeferredReloadGuard : IEditorReloadGuard

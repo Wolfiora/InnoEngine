@@ -59,7 +59,7 @@ internal sealed class RevealShaderFunction(
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphNodeRecord node = documents.Controller(draft).document.FindNode(draft.canvas.selectedNodes.First())!;
         Reveal(documents, browser, ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, documents.serialization, documents.context));
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 
     internal static void Reveal(

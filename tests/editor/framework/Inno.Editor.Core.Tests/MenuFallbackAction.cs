@@ -9,6 +9,5 @@ public sealed class MenuFallbackAction : EditorAction
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext context)
-        => isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    protected override EditorActionResult Execute(EditorActionContext context) => EditorActionResult.Success();
 }

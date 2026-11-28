@@ -13,6 +13,6 @@ public sealed class DeferredAction : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         executeCount++;
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

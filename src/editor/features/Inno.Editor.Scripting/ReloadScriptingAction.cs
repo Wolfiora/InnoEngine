@@ -35,6 +35,6 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         scripting.ReloadScripting();
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

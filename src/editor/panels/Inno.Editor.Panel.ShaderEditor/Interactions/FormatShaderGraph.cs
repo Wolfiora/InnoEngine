@@ -31,6 +31,6 @@ internal sealed class FormatShaderGraph(ShaderEditorDocuments documents) : Shade
         );
         draft.frameRequested = true;
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

@@ -37,6 +37,6 @@ internal sealed class UngroupShaderNodes(ShaderEditorDocuments documents) : Shad
         documents.Controller(draft).ReplaceDocument(graph, "Ungroup Shader Nodes");
         draft.selectedGroupID = string.Empty;
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

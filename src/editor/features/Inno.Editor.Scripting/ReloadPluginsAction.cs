@@ -35,6 +35,6 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         scripting.ReloadPlugins();
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

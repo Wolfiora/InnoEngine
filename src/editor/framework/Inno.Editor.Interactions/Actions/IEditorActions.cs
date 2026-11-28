@@ -13,6 +13,17 @@ namespace Inno.Editor.Interactions;
 public interface IEditorActions
 {
     /// <summary>
+    /// Creates an owner-thread client whose unfinished edits are canceled when it is disposed.
+    /// </summary>
+    /// <returns>
+    /// A caller-owned client; transport owners dispose it on disconnect before releasing their workspace.
+    /// </returns>
+    /// <remarks>
+    /// Clients share this catalog, action router and history. They do not create another command implementation.
+    /// </remarks>
+    EditorActionClient CreateClient();
+
+    /// <summary>
     /// Captures current contribution descriptions without retaining any extension instance.
     /// </summary>
     /// <param name="action">

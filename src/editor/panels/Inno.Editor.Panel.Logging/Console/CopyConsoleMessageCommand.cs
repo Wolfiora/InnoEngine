@@ -22,6 +22,6 @@ internal sealed class CopyConsoleMessageCommand : EditorAction<ConsoleEntryCopyT
     protected override EditorActionResult Execute(EditorActionContext<ConsoleEntryCopyTarget> context)
     {
         Gui.SetClipboardText(context.target.message);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

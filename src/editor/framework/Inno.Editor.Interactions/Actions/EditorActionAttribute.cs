@@ -68,4 +68,13 @@ public sealed class EditorActionAttribute : Attribute
     /// Gets the tie-breaking priority.
     /// </summary>
     public int priority { get; }
+
+    /// <summary>
+    /// Gets or sets whether all mutations can join an owned edit and be compensated through the shared history.
+    /// </summary>
+    /// <remarks>
+    /// The default is false. Saving external files, launching products and presentation commands must not opt in.
+    /// The implementation must record every domain mutation and keep each child history change atomic.
+    /// </remarks>
+    public bool transactional { get; set; }
 }

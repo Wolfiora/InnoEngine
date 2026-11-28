@@ -3,19 +3,11 @@ using System;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Defines one automatically discovered editor operation and owns its complete multi-frame lifecycle.
+/// Defines one automatically discovered operation. Client-owned edits group successive calls into one history transaction.
 /// </summary>
 public abstract class EditorAction : IDisposable
 {
-    private EditorTargetReference? m_activeTarget;
-    private EditorInteractions? m_activeInteractions;
-    private bool m_isActive;
     private bool m_isDisposed;
-
-    /// <summary>
-    /// Gets whether the action currently owns an active multi-frame operation.
-    /// </summary>
-    public bool isActive => m_isActive;
 
     /// <summary>
     /// Gets the required target type, or <see langword="null"/> for a targetless action.
@@ -23,7 +15,7 @@ public abstract class EditorAction : IDisposable
     public virtual Type? targetType => null;
 
     /// <summary>
-    /// Cancels active work and releases this action instance.
+    /// Releases resources owned by this discovered action after in-flight calls and client edits have ended.
     /// </summary>
     public void Dispose()
     {
@@ -31,68 +23,12 @@ public abstract class EditorAction : IDisposable
         {
             return;
         }
-        Cancel();
+        OnDispose();
         m_isDisposed = true;
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>
-    /// Resolves the active target afresh for this callback; null means the identity is unavailable.
-    /// </summary>
-    /// <remarks>
-    /// Do not retain the result across callbacks. Activation stores a domain-qualified reference rather than the live object.
-    /// </remarks>
-    protected object? activeTarget => m_activeInteractions is null ? null : m_activeTarget?.Resolve(m_activeInteractions);
-
     internal virtual Type? argumentType => null;
-
-    /// <summary>
-    /// Activates this action for a target and cancels any operation it previously owned.
-    /// </summary>
-    /// <param name="context">
-    /// The contextual request that starts the operation.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="context"/> is <see langword="null"/>.
-    /// </exception>
-    protected void Activate(EditorActionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        Cancel();
-        m_activeTarget = EditorTargetReference.Capture(context.target);
-        m_activeInteractions = context.interactions;
-        m_isActive = true;
-    }
-
-    /// <summary>
-    /// Completes the current operation and returns the action to its idle state.
-    /// </summary>
-    protected void Complete()
-    {
-        if (!m_isActive)
-        {
-            return;
-        }
-        m_activeTarget = null;
-        m_activeInteractions = null;
-        m_isActive = false;
-        OnCompleted();
-    }
-
-    /// <summary>
-    /// Cancels the current operation and returns the action to its idle state.
-    /// </summary>
-    protected void Cancel()
-    {
-        if (!m_isActive)
-        {
-            return;
-        }
-        m_activeTarget = null;
-        m_activeInteractions = null;
-        m_isActive = false;
-        OnCancelled();
-    }
 
     /// <summary>
     /// Evaluates the action for the supplied context.
@@ -117,14 +53,9 @@ public abstract class EditorAction : IDisposable
     protected abstract EditorActionResult Execute(EditorActionContext context);
 
     /// <summary>
-    /// Runs after an active operation completes successfully.
+    /// Releases constructor-owned resources on the workspace owner thread during generation retirement.
     /// </summary>
-    protected virtual void OnCompleted() {}
-
-    /// <summary>
-    /// Runs after an active operation is cancelled.
-    /// </summary>
-    protected virtual void OnCancelled() {}
+    protected virtual void OnDispose() {}
 
     internal EditorActionState QueryInternal(EditorActionContext context)
     {
@@ -137,14 +68,6 @@ public abstract class EditorAction : IDisposable
         ObjectDisposedException.ThrowIf(m_isDisposed, this);
         return Execute(context);
     }
-
-    internal void CancelInternal() => Cancel();
-
-    internal bool IsActiveFor(object? target)
-        => m_isActive
-           && m_activeTarget is not null
-           && m_activeInteractions is not null
-           && m_activeTarget.Matches(m_activeInteractions, target);
 }
 
 /// <summary>

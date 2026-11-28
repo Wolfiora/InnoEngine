@@ -3,7 +3,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_REMOVE_SYSTEM, priority: 100)]
+[EditorAction(SceneActionIDs.C_REMOVE_SYSTEM, priority: 100, transactional = true)]
 internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameSystem>
 {
     /// <summary>

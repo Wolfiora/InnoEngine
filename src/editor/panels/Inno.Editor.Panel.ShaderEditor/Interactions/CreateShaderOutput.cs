@@ -158,6 +158,6 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
         draft.canvas.SelectNodes([id]);
         draft.activeStage = id;
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

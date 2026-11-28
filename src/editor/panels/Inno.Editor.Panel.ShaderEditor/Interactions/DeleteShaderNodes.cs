@@ -39,6 +39,6 @@ internal sealed class DeleteShaderNodes(ShaderEditorDocuments documents) : Shade
         draft.selectedEdge = null;
         draft.canvas.ClearSelection();
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

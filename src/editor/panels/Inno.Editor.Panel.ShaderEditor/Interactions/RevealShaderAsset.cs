@@ -42,6 +42,6 @@ internal sealed class RevealShaderAsset(
         }
         documents.interactions.SetSelection(entry);
         documents.interactions.OpenPanel("asset.file-browser");
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

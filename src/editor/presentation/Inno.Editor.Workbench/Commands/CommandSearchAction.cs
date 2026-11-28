@@ -16,6 +16,6 @@ internal sealed class CommandSearchAction(CommandSearchModule commands) : Editor
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         commands.Open();
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

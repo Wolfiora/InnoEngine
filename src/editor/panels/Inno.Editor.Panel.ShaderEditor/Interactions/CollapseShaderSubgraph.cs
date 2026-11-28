@@ -296,7 +296,7 @@ internal sealed class CollapseShaderSubgraph(
         draft.canvas.SelectNodes([call.id]);
         draft.selectedGroupID = string.Empty;
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 
     private static ShaderGraphNodePortDefinition Port(

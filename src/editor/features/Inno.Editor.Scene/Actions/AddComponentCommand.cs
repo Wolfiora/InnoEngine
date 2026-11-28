@@ -6,7 +6,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_ADD_COMPONENT)]
+[EditorAction(SceneActionIDs.C_ADD_COMPONENT, transactional = true)]
 internal sealed class AddComponentCommand(
     SceneEdits edits,
     TypeCatalog types

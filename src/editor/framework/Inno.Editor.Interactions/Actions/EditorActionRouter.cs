@@ -44,6 +44,10 @@ internal sealed partial class EditorActionRouter(
         {
             EditorActionState state = registration.action.QueryInternal(context);
             m_queryFailures.Remove(action);
+            if (interactions.CheckClientEditAdmission(registration.attribute) is EditorActionResult rejected)
+            {
+                return new EditorActionState(state.isVisible, false, state.isChecked, state.displayName, rejected.message);
+            }
             return state;
         }
         catch (Exception exception)
@@ -87,6 +91,10 @@ internal sealed partial class EditorActionRouter(
         }
         try
         {
+            if (interactions.CheckClientEditAdmission(registration.attribute) is EditorActionResult rejected)
+            {
+                return Failure(action, context, rejected.status, rejected.message);
+            }
             EditorActionState state = registration.action.QueryInternal(context);
             if (!state.isEnabled)
             {
@@ -98,6 +106,10 @@ internal sealed partial class EditorActionRouter(
                 );
             }
             interactions.PrepareOperation();
+            if (interactions.CheckClientEditAdmission(registration.attribute) is EditorActionResult changed)
+            {
+                return Failure(action, context, changed.status, changed.message);
+            }
             if (!TargetsAreLive(context))
             {
                 return Failure(
@@ -135,30 +147,17 @@ internal sealed partial class EditorActionRouter(
         }
         catch (OperationCanceledException exception)
         {
-            TryCancel(registration.action, action, "cancellation cleanup");
             return Failure(action, context, EditorActionStatus.Canceled, exception.Message);
         }
         catch (Exception exception)
         {
-            TryCancel(registration.action, action, "execution cleanup");
             log.Write(LogLevel.Error, "Editor action '{0}' failed: {1}", [action, exception]);
             return Failure(action, context, EditorActionStatus.Failed, exception.Message);
         }
     }
 
-    internal bool IsActive(
-        string action,
-        EditorActionContext context
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(action);
-        ArgumentNullException.ThrowIfNull(context);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context);
-        return registration is not null && registration.action.IsActiveFor(context.target);
-    }
-
-    internal void Clear(IReadOnlyList<EditorExtensionCatalog.ActionRegistration> registrations)
+    internal void Clear()
     {
-        ArgumentNullException.ThrowIfNull(registrations);
         m_pending.Clear();
         m_queryFailures.Clear();
         foreach (string group in m_executionDiagnostics)
@@ -167,11 +166,6 @@ internal sealed partial class EditorActionRouter(
         }
         m_executionDiagnostics.Clear();
         InvalidateDiscovery();
-        for (int i = 0; i < registrations.Count; i++)
-        {
-            EditorExtensionCatalog.ActionRegistration registration = registrations[i];
-            TryCancel(registration.action, registration.id, "runtime shutdown");
-        }
     }
 
     internal void ResetTransientState()
@@ -449,21 +443,6 @@ internal sealed partial class EditorActionRouter(
             static pair => pair.Key,
             static pair => pair.Value.OrderBy(static value => value, StringComparer.Ordinal).ToArray()
         );
-    }
-
-    private void TryCancel(
-        EditorAction action,
-        string actionID,
-        string phase
-    ) {
-        try
-        {
-            action.CancelInternal();
-        }
-        catch (Exception exception)
-        {
-            log.Write(LogLevel.Error, "Editor action '{0}' failed during {1}: {2}", [actionID, phase, exception]);
-        }
     }
 
     private bool TargetsAreLive(EditorActionContext context)

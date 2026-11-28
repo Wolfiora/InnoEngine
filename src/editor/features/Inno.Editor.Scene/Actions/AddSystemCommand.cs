@@ -4,7 +4,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_ADD_SYSTEM)]
+[EditorAction(SceneActionIDs.C_ADD_SYSTEM, transactional = true)]
 internal sealed class AddSystemCommand(
     SceneEdits edits,
     TypeCatalog types

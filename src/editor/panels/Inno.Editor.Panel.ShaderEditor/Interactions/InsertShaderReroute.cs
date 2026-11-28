@@ -81,6 +81,6 @@ internal sealed class InsertShaderReroute(ShaderEditorDocuments documents) : Sha
         draft.selectedEdge = null;
         draft.canvas.SelectNodes([node.id]);
         documents.Changed(draft);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }
