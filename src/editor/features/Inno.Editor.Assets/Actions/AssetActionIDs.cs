@@ -6,6 +6,11 @@ namespace Inno.Editor.Assets;
 public static class AssetActionIDs
 {
     /// <summary>
+    /// Applies AssetImportSettingsRequest to an explicit source; imported reports compilation success separately from persistence.
+    /// </summary>
+    public const string C_IMPORT_SETTINGS = "assets/apply-import-settings";
+
+    /// <summary>
     /// Renames an explicit asset entry using a string containing its editable name.
     /// </summary>
     public const string C_RENAME = "file-browser/rename";

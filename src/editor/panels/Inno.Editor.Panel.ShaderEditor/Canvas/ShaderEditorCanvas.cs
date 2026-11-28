@@ -1147,6 +1147,24 @@ internal sealed partial class ShaderEditorCanvas(
         continuous ? draft.valueGesture : null
     );
 
+    private void SetValues(
+        GraphNodeRecord node,
+        string name,
+        params (string key, GraphSerializedValue value)[] values
+    ) {
+        GraphDocument candidate = controller.document.Clone();
+        GraphNodeRecord[] targets = m_inspectionNodes is { Length: > 1 } selected ? selected : [node];
+        foreach (GraphNodeRecord target in targets)
+        {
+            GraphNodeRecord replacement = candidate.FindNode(target.id)!;
+            foreach ((string key, GraphSerializedValue value) in values)
+            {
+                replacement.SetValue(key, value.Clone());
+            }
+        }
+        Apply(candidate, name);
+    }
+
     private void SetEncoded(
         GraphNodeRecord node,
         string key,

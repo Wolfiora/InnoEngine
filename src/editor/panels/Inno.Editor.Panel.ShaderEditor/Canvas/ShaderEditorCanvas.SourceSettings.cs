@@ -5,8 +5,10 @@ using System.Numerics;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
+using Inno.Editor.Assets;
 using Inno.Editor.Assets.ImGui;
 using Inno.Editor.ImGui;
+using Inno.Editor.Interactions;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
 
@@ -239,9 +241,26 @@ internal sealed partial class ShaderEditorCanvas
                 EditorImGui.Separator();
                 if (EditorImGui.Button("Apply Import Settings"))
                 {
-                    bool imported = owner.importSettings.Apply(info.assetPath, settings, draft.sourceSettingsFingerprint);
-                    LoadSourceSettings(info.assetPath, sourceID);
-                    draft.sourceSettingsStatus = imported ? "Applied · ports refreshed" : "Settings saved · import failed; see diagnostics";
+                    if (!owner.assets.TryGetFileSystemEntry(info.assetPath, out AssetFileEntry sourceEntry))
+                    {
+                        draft.sourceSettingsStatus = "The source is no longer available.";
+                        return;
+                    }
+                    EditorActionResult result = owner.interactions.For(C_AREA, sourceEntry).Execute(
+                        AssetActionIDs.C_IMPORT_SETTINGS,
+                        owner.importSettings.CaptureRequest(settings, draft.sourceSettingsFingerprint)
+                    );
+                    if (result.succeeded)
+                    {
+                        LoadSourceSettings(info.assetPath, sourceID);
+                        draft.sourceSettingsStatus = result.values["imported"] == "true"
+                                                     ? "Applied · ports refreshed"
+                                                     : "Settings saved · import failed; see diagnostics";
+                    }
+                    else
+                    {
+                        draft.sourceSettingsStatus = result.message ?? "Import settings could not be applied.";
+                    }
                 }
             }
             finally

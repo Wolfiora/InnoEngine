@@ -87,3 +87,6 @@ Shader selection checkpoint: nine editing commands now use explicit parameters i
 
 
 Shader extraction checkpoint: reroute, subgraph extraction and source copying are feature-owned and verified with shared-host, native, cancellation, formal projection and source checks. Next remove direct import-settings writes from Shader presentation, then complete Settings and other remaining mutation callers before automation and issue delivery.
+
+
+Import-settings checkpoint: explicit asset actions now own source settings, with copied parameters and separate save/import results. Compound Shader controls submit one candidate without opening History directly. Matching headless, native, projection and source evidence passes. Next migrate Settings mutation/History ownership and remaining UI selection/navigation callers, then finish neutral queries, real CLI processes, the six issue contracts and final delivery.

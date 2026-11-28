@@ -104,11 +104,17 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
     public void SourceSettingsUndoRedoRestoresValidAndInvalidImportStates()
     {
         AssetPath path = CreateFunction();
-        var edits = new AssetImportSettingsEdits(m_assets, m_serialization, m_types, m_runtime.interactions);
+        Assert.True(m_runtime.interactions.TryGetModule(out AssetImportSettingsEdits? edits));
+        Assert.True(m_assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        EditorInteraction interaction = m_runtime.interactions.For("test/import-settings", entry);
         AssetImportSettingsSnapshot before = m_assets.GetImportSettings(path);
         ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
         settings.exports = ["MissingFunction"];
-        Assert.False(edits.Apply(path, settings, before.fingerprint));
+        AssetImportSettingsRequest request = edits!.CaptureRequest(settings, before.fingerprint);
+        EditorActionResult result = interaction.Execute(AssetActionIDs.C_IMPORT_SETTINGS, request);
+        Assert.True(result.succeeded, result.message);
+        Assert.Equal("false", result.values["imported"]);
+        Assert.Equal(EditorActionStatus.Conflict, interaction.Execute(AssetActionIDs.C_IMPORT_SETTINGS, request).status);
         Assert.Equal(
             "MissingFunction",
             Assert.Single(Assert.IsType<ShaderSourceImportSettings>(m_assets.GetImportSettings(path).value).exports)
@@ -128,11 +134,17 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
     public void SourceSettingsUndoRefusesToOverwriteAnExternalSidecarEdit()
     {
         AssetPath path = CreateFunction();
-        var edits = new AssetImportSettingsEdits(m_assets, m_serialization, m_types, m_runtime.interactions);
+        Assert.True(m_runtime.interactions.TryGetModule(out AssetImportSettingsEdits? edits));
+        Assert.True(m_assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        EditorInteraction interaction = m_runtime.interactions.For("test/import-settings", entry);
         AssetImportSettingsSnapshot before = m_assets.GetImportSettings(path);
         ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
         settings.exports = ["MissingFunction"];
-        _ = edits.Apply(path, settings, before.fingerprint);
+        EditorActionResult result = interaction.Execute(
+            AssetActionIDs.C_IMPORT_SETTINGS,
+            edits!.CaptureRequest(settings, before.fingerprint)
+        );
+        Assert.True(result.succeeded, result.message);
         AssetImportSettingsSnapshot current = m_assets.GetImportSettings(path);
         ShaderSourceImportSettings external = Assert.IsType<ShaderSourceImportSettings>(current.value);
         external.exports = ["ExternalFunction"];

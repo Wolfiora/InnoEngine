@@ -9,6 +9,7 @@ using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
+using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
 using Inno.Runtime;
 
@@ -16,6 +17,58 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ImportSettingActionsPersistFailureStatesAndCancelWithoutPresentation()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out AssetImportSettingsEdits? edits));
+        AssetPath path = AssetPath.Project("Function.ishadersource");
+        File.WriteAllText(Path.Combine(m_project, "Assets", path.localPath), "float Evaluate(float input) { return input; }");
+        host.project.assets.Rescan();
+        Assert.False(host.project.assets.Import(path));
+        Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        EditorObjectReference target = EditorObjectReference.Capture(entry);
+        AssetImportSettingsSnapshot before = host.project.assets.GetImportSettings(path);
+        ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
+        settings.catalogPath = "Functions/Shared";
+        AssetImportSettingsRequest argument = edits!.CaptureRequest(settings, before.fingerprint);
+        EditorActionRequest request = host.interactions.CreateRequest(AssetActionIDs.C_IMPORT_SETTINGS, argument, [target]);
+        settings.catalogPath = "Caller mutation";
+        EditorActionResult result = host.interactions.Execute(request);
+        Assert.True(result.succeeded, result.message);
+        Assert.Equal("false", result.values["imported"]);
+        Assert.Equal("Functions/Shared", Current().catalogPath);
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(request).status);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal(string.Empty, Current().catalogPath);
+        Assert.True(host.interactions.history.Redo().succeeded);
+        Assert.Equal("Functions/Shared", Current().catalogPath);
+        int undoCount = host.interactions.GetHistory().undoCount;
+        using (EditorActionClient client = host.interactions.CreateClient())
+        {
+            Guid operation = client.BeginEdit("Import settings").operationID;
+            AssetImportSettingsSnapshot current = host.project.assets.GetImportSettings(path);
+            settings = Assert.IsType<ShaderSourceImportSettings>(current.value);
+            settings.catalogPath = "Temporary";
+            EditorActionResult updated = client.Update(
+                operation,
+                host.interactions.CreateRequest(
+                    AssetActionIDs.C_IMPORT_SETTINGS,
+                    edits.CaptureRequest(settings, current.fingerprint),
+                    [target]
+                )
+            );
+            Assert.True(updated.succeeded, updated.message);
+            Assert.Equal("Temporary", Current().catalogPath);
+            Assert.True(client.Cancel(operation).succeeded);
+        }
+        Assert.Equal("Functions/Shared", Current().catalogPath);
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
+
+        ShaderSourceImportSettings Current()
+            => Assert.IsType<ShaderSourceImportSettings>(host.project.assets.GetImportSettings(path).value);
+    }
+
     [Fact]
     public void ShaderSubgraphRerouteAndSourceCopyShareReversibleFeatureOwnership()
     {

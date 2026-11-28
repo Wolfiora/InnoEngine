@@ -400,6 +400,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     ShaderNodeCreation creation
                 ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
 
+                public static AssetImportSettingsRequest CaptureImporter(
+                    AssetImportSettingsEdits edits,
+                    ISerializable settings,
+                    string fingerprint
+                ) => edits.CaptureRequest(settings, fingerprint);
+
                 public static EditorActionResult Reroute(
                     IEditorActions actions,
                     EditorObjectReference target,

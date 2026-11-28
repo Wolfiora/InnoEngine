@@ -55,6 +55,34 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         m_interactions = interactions;
     }
 
+    internal void ValidatePayload(EditorHistoryChange change)
+        => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
+
+    internal void Validate(
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) {
+        ChangeData data = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
+        _ = ReadCurrent(data, direction);
+    }
+
+    internal void ApplyHistory(
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) {
+        ChangeData data = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
+        (AssetPath path, AssetImportSettingsSnapshot current) = ReadCurrent(data, direction);
+        byte[] next = direction == EditorHistoryDirection.Undo ? data.before : data.after;
+        ISerializable settings = current.value!;
+        m_serialization.Decode(next, reader =>
+        {
+            reader.RestoreProperties(settings);
+            return true;
+        }, AssetSerializationContext.Create(m_assets));
+        // Import failure is a valid persisted authoring state, not a failed history transaction.
+        m_assets.SaveImportSettings(path, settings, current.fingerprint);
+    }
+
     /// <summary>
     /// Saves one settings gesture, recording neutral before/after properties even when reimport reports an error.
     /// </summary>
@@ -70,7 +98,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
     /// <returns>
     /// Whether the saved configuration reimported successfully; false does not mean the settings were discarded.
     /// </returns>
-    public bool Apply(
+    private bool Apply(
         AssetPath path,
         ISerializable settings,
         string expectedFingerprint
@@ -122,34 +150,6 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         }
 
         return imported;
-    }
-
-    internal void ValidatePayload(EditorHistoryChange change)
-        => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
-
-    internal void Validate(
-        EditorHistoryChange change,
-        EditorHistoryDirection direction
-    ) {
-        ChangeData data = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
-        _ = ReadCurrent(data, direction);
-    }
-
-    internal void ApplyHistory(
-        EditorHistoryChange change,
-        EditorHistoryDirection direction
-    ) {
-        ChangeData data = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
-        (AssetPath path, AssetImportSettingsSnapshot current) = ReadCurrent(data, direction);
-        byte[] next = direction == EditorHistoryDirection.Undo ? data.before : data.after;
-        ISerializable settings = current.value!;
-        m_serialization.Decode(next, reader =>
-        {
-            reader.RestoreProperties(settings);
-            return true;
-        }, AssetSerializationContext.Create(m_assets));
-        // Import failure is a valid persisted authoring state, not a failed history transaction.
-        m_assets.SaveImportSettings(path, settings, current.fingerprint);
     }
 
     private (AssetPath, AssetImportSettingsSnapshot) ReadCurrent(

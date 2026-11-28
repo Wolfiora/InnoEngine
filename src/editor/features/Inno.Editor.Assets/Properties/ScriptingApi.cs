@@ -18,3 +18,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AssetCreationRequest), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetDraftAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetDraftEdit), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AssetImportSettingsRequest), ScriptingApiScope.Editor)]

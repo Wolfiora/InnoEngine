@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -187,11 +188,13 @@ internal sealed partial class ShaderEditorCanvas
                     {
                         continue;
                     }
-                    using EditorHistoryTransaction transaction = owner.interactions.history.BeginTransaction("Assign Graph Node");
-                    Set(node, "sourceId", id);
-                    Set(node, "sourcePath", entry.assetPath.ToString());
-                    Set(node, ShaderGraphNodes.C_INTERFACE_KEY, candidate);
-                    transaction.Commit();
+                    SetValues(
+                        node,
+                        "Assign Graph Node",
+                        ("sourceId", ShaderGraphDocument.Encode(id, owner.serialization, owner.context)),
+                        ("sourcePath", ShaderGraphDocument.Encode(entry.assetPath.ToString(), owner.serialization, owner.context)),
+                        (ShaderGraphNodes.C_INTERFACE_KEY, ShaderGraphDocument.Encode(candidate, owner.serialization, owner.context))
+                    );
                     selected = id;
                     path = entry.assetPath.ToString();
                     nodeInterface = candidate;
@@ -513,25 +516,20 @@ internal sealed partial class ShaderEditorCanvas
                 ) {
                     if (EditorImGui.Selectable(candidate, type == candidate))
                     {
-                        using EditorHistoryTransaction transaction = owner.interactions.history.BeginTransaction("Change Constant Type");
-                        Set(node, "type", candidate);
-                        switch (candidate)
+                        GraphSerializedValue value = candidate switch
                         {
-                            case "float":
-                                Set(node, "value", 0f);
-                                break;
-                            case "int":
-                                Set(node, "value", 0);
-                                break;
-                            case "uint":
-                                Set(node, "value", 0u);
-                                break;
-                            case "bool":
-                                Set(node, "value", false);
-                                break;
-                        }
-
-                        transaction.Commit();
+                            "float" => ShaderGraphDocument.Encode(0f, owner.serialization, owner.context),
+                            "int" => ShaderGraphDocument.Encode(0, owner.serialization, owner.context),
+                            "uint" => ShaderGraphDocument.Encode(0u, owner.serialization, owner.context),
+                            "bool" => ShaderGraphDocument.Encode(false, owner.serialization, owner.context),
+                            _ => throw new InvalidOperationException("The selected constant type is unavailable.")
+                        };
+                        SetValues(
+                            node,
+                            "Change Constant Type",
+                            ("type", ShaderGraphDocument.Encode(candidate, owner.serialization, owner.context)),
+                            ("value", value)
+                        );
                         type = candidate;
                     }
                 }
@@ -613,14 +611,21 @@ internal sealed partial class ShaderEditorCanvas
                 ) {
                     if (EditorImGui.Selectable(entry.assetPath.ToString(), owner.documents.AssetID(entry) == selected))
                     {
-                        using EditorHistoryTransaction transaction = owner.interactions.history.BeginTransaction("Assign Shader Function");
-                        Set(node, "sourceId", owner.documents.AssetID(entry));
-                        Set(node, "sourcePath", entry.assetPath.ToString());
+                        List<(string key, GraphSerializedValue value)> values =
+                        [
+                            ("sourceId", ShaderGraphDocument.Encode(owner.documents.AssetID(entry), owner.serialization, owner.context)),
+                            ("sourcePath", ShaderGraphDocument.Encode(entry.assetPath.ToString(), owner.serialization, owner.context))
+                        ];
                         if (owner.assets.TryLoad(entry.assetPath, out ShaderFunctionAsset? library) && library is not null)
                         {
-                            Set(node, "function", library.exports.FirstOrDefault() ?? string.Empty);
+                            GraphSerializedValue function = ShaderGraphDocument.Encode(
+                                library.exports.FirstOrDefault() ?? string.Empty,
+                                owner.serialization,
+                                owner.context
+                            );
+                            values.Add(("function", function));
                         }
-                        transaction.Commit();
+                        SetValues(node, "Assign Shader Function", values.ToArray());
                     }
                 }
             }
