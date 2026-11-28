@@ -167,8 +167,8 @@ public sealed class InputRuntimeTests
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             createSubsystems = owner =>
             [
-                new InputRuntimeFactory(_ => source.CreateBackend()),
-                new InputProbeFactory(observations)
+                RuntimeSubsystemBinding.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
+                RuntimeSubsystemBinding.For(_ => new InputProbe(observations))
             ]
         };
 
@@ -255,16 +255,7 @@ public sealed class InputRuntimeTests
         Assert.Equal(1, prior.controls["position"]);
     }
 
-    private sealed class InputProbeFactory(List<bool> observations) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID("tests.input.probe"),
-            dependencies: [new RuntimeSubsystemID("inno.runtime.input")]
-        );
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => new InputProbe(observations);
-    }
-
+    [RuntimeSubsystem("tests.input.probe", dependencies = ["inno.runtime.input"])]
     private sealed class InputProbe(List<bool> observations) : RuntimeSubsystem
     {
         protected override void OnUpdate(RuntimeFrame frame) => observations.Add(Input.IsKeyDown(KeyCode.Enter));

@@ -77,14 +77,9 @@ public sealed class RuntimeSessionOptions
     public int jobWorkerCount { get; init; }
 
     /// <summary>
-    /// Gets or initializes the backend-neutral subsystem factories composed into each session.
+    /// Gets or initializes the backend-neutral subsystem bindings composed into each session.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<IRuntimeSubsystemFactory>> createSubsystems { get; init; } = static _ => [];
-
-    /// <summary>
-    /// Gets or initializes capabilities verified by composition for this session's selected services.
-    /// </summary>
-    public IReadOnlyList<RuntimeCapabilityID> capabilities { get; init; } = [];
+    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets or initializes owner-provided resolvers included in this session's immutable reference catalog.

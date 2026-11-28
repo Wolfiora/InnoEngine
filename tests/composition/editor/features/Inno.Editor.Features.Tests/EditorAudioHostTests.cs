@@ -109,7 +109,7 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createSubsystems = owner => [host.CreateRuntimeSubsystemFactory(owner)]
+        createSubsystems = owner => [host.BindRuntimeSubsystem(owner)]
     };
 
     private AudioClipAsset CreateClip()

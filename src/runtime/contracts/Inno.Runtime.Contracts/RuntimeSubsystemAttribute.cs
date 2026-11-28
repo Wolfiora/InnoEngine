@@ -3,13 +3,13 @@ using System;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Declares the stable identity, owner and dependencies of a discoverable subsystem activator.
+/// Declares the stable identity, owner and dependencies of a runtime subsystem class.
 /// </summary>
 /// <param name="id">
 /// The unique subsystem ID within the owner pipeline.
 /// </param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class RuntimeSubsystemExtensionAttribute(string id) : Attribute
+public sealed class RuntimeSubsystemAttribute(string id) : Attribute
 {
     /// <summary>
     /// Gets the subsystem ID used by dependencies and diagnostics.
@@ -27,9 +27,14 @@ public sealed class RuntimeSubsystemExtensionAttribute(string id) : Attribute
     public string[] dependencies { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the capabilities required from product composition.
+    /// Gets or sets the execution priority among subsystems whose dependencies are ready.
     /// </summary>
-    public string[] requiredCapabilities { get; set; } = [];
+    public int order { get; set; }
+
+    /// <summary>
+    /// Gets or sets how the owner handles an unavailable dependency or a failed activation.
+    /// </summary>
+    public RuntimeSubsystemRequirement requirement { get; set; } = RuntimeSubsystemRequirement.Required;
 
     /// <summary>
     /// Gets or sets whether replacement requires releasing an exclusive resource first.

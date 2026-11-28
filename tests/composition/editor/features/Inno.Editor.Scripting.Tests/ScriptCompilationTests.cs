@@ -27,6 +27,7 @@ using Inno.Extensibility.Types;
 using Inno.Input.Runtime;
 using Inno.Plugins;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scene.Components;
 using Inno.Scripting.Compiler;
@@ -77,11 +78,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         fixture.Write("InputConsumer.cs", """
             using InnoEngine.Input;
             using InnoEngine.Runtime;
-            [RuntimeSubsystemExtension("fixture.consumer", dependencies = ["fixture.controller"])]
-            public sealed class ConsumerFactory : IRuntimeSubsystemActivator
-            {
-                public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => new Consumer();
-            }
+            [RuntimeSubsystem("fixture.consumer", dependencies = ["fixture.controller"])]
             public sealed class Consumer : RuntimeSubsystem
             {
                 private InputDeviceConnection? m_device;
@@ -91,7 +88,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             """);
         using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
         {
-            createSubsystems = _ => [new InputRuntimeFactory(_ => new EventInputBackend(1))]
+            createSubsystems = _ =>
+            [
+                RuntimeSubsystemBinding.For(owner => new InputRuntime(new EventInputBackend(1), owner.identities, owner.events))
+            ]
         });
         using ScriptReloadHost reload = fixture.CreateReloadHost();
         reload.Start();
@@ -134,7 +134,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Equal(replacementConsumer.instance, Device("fixture.consumer").instance);
 
         source = workingSource.Replace(
-            "=> new Controller(context.isEditMode, context.events)",
+            "=> Console.WriteLine(\"Controller fixture activated.\")",
             "=> throw new InvalidOperationException(\"bad candidate\")",
             StringComparison.Ordinal
         );

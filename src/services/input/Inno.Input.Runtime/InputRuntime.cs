@@ -11,6 +11,7 @@ namespace Inno.Input.Runtime;
 /// <summary>
 /// Captures one immutable input snapshot and binds it for the complete runtime frame.
 /// </summary>
+[RuntimeSubsystem("inno.runtime.input", order = -1000)]
 public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
 {
     private readonly IInputBackend m_backend;

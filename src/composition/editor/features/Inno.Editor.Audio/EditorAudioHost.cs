@@ -71,10 +71,15 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <returns>
     /// A factory that creates and releases one isolated audio generation per session.
     /// </returns>
-    public IRuntimeSubsystemFactory CreateRuntimeSubsystemFactory(RuntimeSession session)
+    public RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return new EditorAudioRuntimeFactory(this, session);
+        return RuntimeSubsystemBinding.For(context =>
+        {
+            AudioRuntime runtime = CreateRuntime(session, context);
+            context.resources.Own(new SessionAudioRegistration(this, session, runtime));
+            return runtime;
+        });
     }
 
     /// <summary>
@@ -303,38 +308,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
             {
                 _ = runtime.SetBusPaused(AudioBusID.master, paused);
             }
-        }
-    }
-
-    private sealed class EditorAudioRuntimeFactory(
-        EditorAudioHost owner,
-        RuntimeSession session
-    ) : IRuntimeSubsystemFactory
-    {
-        /// <summary>
-        /// Gets the stable audio feature descriptor shared by every Editor session.
-        /// </summary>
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID("inno.runtime.audio"),
-            order: 500,
-            dependencies: [new RuntimeSubsystemID("inno.runtime.scene")]
-        );
-
-        /// <summary>
-        /// Creates one Editor-owned audio generation for the supplied runtime session.
-        /// </summary>
-        /// <param name="context">
-        /// The isolated session that owns the resulting feature.
-        /// </param>
-        /// <returns>
-        /// A feature that releases its audio generation through the owning Editor host.
-        /// </returns>
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-        {
-            ArgumentNullException.ThrowIfNull(context);
-            AudioRuntime runtime = owner.CreateRuntime(session, context);
-            context.resources.Own(new SessionAudioRegistration(owner, session, runtime));
-            return runtime;
         }
     }
 

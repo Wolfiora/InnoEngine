@@ -336,11 +336,13 @@ public sealed class RuntimeSession : IDisposable
             m_host.types,
             new LifetimeScope(),
             RuntimeSubsystemLifetime.Session,
-            options.kind == RuntimeSessionKind.Edit,
-            options.capabilities
+            options.kind == RuntimeSessionKind.Edit
         );
         m_subsystems = new RuntimeSubsystemPipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_subsystems.Start([new SceneRuntimeSubsystemFactory(scenes, options.kind), .. options.createSubsystems(this)]);
+        m_subsystems.Start([
+            RuntimeSubsystemBinding.For(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
+            .. options.createSubsystems(this)
+        ]);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -478,11 +480,7 @@ public sealed class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             createSubsystems = options.createSubsystems
-                               ?? throw new ArgumentException("Runtime subsystem factories cannot be null.", nameof(options)),
-            capabilities = Array.AsReadOnly(
-                options.capabilities?.ToArray()
-                ?? throw new ArgumentException("Runtime capabilities cannot be null.", nameof(options))
-            ),
+                               ?? throw new ArgumentException("Runtime subsystem bindings cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

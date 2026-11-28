@@ -177,14 +177,15 @@ public sealed class StorageTests
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                 createSubsystems = owner =>
                 [
-                    new StorageRuntimeFactory(context =>
-                        new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))),
-                    new StorageProbeFactory()
+                    RuntimeSubsystemBinding.For(_ => new StorageRuntime(
+                        new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
+                    ))
                 ]
             };
 
             using (RuntimeSession session = host.CreateSession(options))
             {
+                Assert.True(session.subsystems.GetRequiredSubsystem<StorageProbe>().isStarted);
                 session.Tick(0.01f);
             }
 
@@ -202,16 +203,7 @@ public sealed class StorageTests
     private static string CreateTemporaryRoot()
         => Path.Combine(Path.GetTempPath(), "InnoStorageTests", Guid.NewGuid().ToString("N"));
 
-    private sealed class StorageProbeFactory : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID("tests.storage.probe"),
-            dependencies: [new RuntimeSubsystemID("inno.runtime.storage")]
-        );
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => new StorageProbe();
-    }
-
+    [RuntimeSubsystem("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
     private sealed class StorageProbe : RuntimeSubsystem
     {
         protected override void OnUpdate(RuntimeFrame frame) => Assert.NotNull(StorageExecutionContext.current);

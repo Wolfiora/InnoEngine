@@ -155,8 +155,11 @@ public sealed class RuntimeSessionTests : IDisposable
     {
         using EngineHost host = CreateHost("Features");
         List<string> events = [];
-        var first = new ProbeFeatureFactory("tests.first", [], events);
-        var second = new ProbeFeatureFactory("tests.second", [new RuntimeSubsystemID("tests.first")], events);
+        var first = new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("tests.first"), _ => new ProbeFeature("tests.first", events));
+        var second = new RuntimeSubsystemBinding(
+            new RuntimeSubsystemAttribute("tests.second") { dependencies = ["tests.first"] },
+            _ => new ProbeFeature("tests.second", events)
+        );
         RuntimeSessionOptions baseline = CreateOptions("features", RuntimeSessionKind.Play);
         var options = new RuntimeSessionOptions
         {
@@ -267,27 +270,12 @@ public sealed class RuntimeSessionTests : IDisposable
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread
     };
 
-    private sealed class ProbeFeatureFactory(
-        string id,
-        IReadOnlyList<RuntimeSubsystemID> dependencies,
-        List<string> events
-    ) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID(id),
-            dependencies: dependencies
-        );
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-            => new ProbeFeature(descriptor.id.value, events);
-    }
-
     private sealed class ProbeFeature(
         string id,
         List<string> events
     ) : RuntimeSubsystem
     {
-        protected override void OnStart() => events.Add($"attach:{id}");
+        protected override void OnActivate() => events.Add($"attach:{id}");
 
         protected override void OnBeginFrame(RuntimeFrame frame) => events.Add($"begin:{id}");
 

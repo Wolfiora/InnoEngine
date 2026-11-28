@@ -16,6 +16,7 @@ namespace Inno.Audio.Runtime;
 /// <summary>
 /// Owns playback scheduling, clip retention, mixer generations, and content synchronization.
 /// </summary>
+[RuntimeSubsystem("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
 public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
 {
     private readonly IAssetArtifactLookup m_artifacts;
@@ -720,7 +721,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     }
 
     /// <inheritdoc/>
-    protected override void OnStart() => m_events.dispatched += OnEventDispatched;
+    protected override void OnActivate() => m_events.dispatched += OnEventDispatched;
 
     /// <summary>
     /// Captures snapshots and binds service façades.

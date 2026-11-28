@@ -6,9 +6,8 @@ namespace Inno.Engine.Default;
 
 internal static class AnimationSubsystem
 {
-    [RuntimeSubsystemRegistration("inno.runtime.animation")]
-    internal static IRuntimeSubsystemFactory Create(EngineSessionComposition context)
-        => new AnimationRuntimeFactory(owner =>
+    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+        => RuntimeSubsystemBinding.For(owner =>
         {
             DiagnosticReporter reporter = owner.resources.Own(
                 owner.diagnostics.CreateReporter(

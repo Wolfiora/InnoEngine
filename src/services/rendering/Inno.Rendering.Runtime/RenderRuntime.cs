@@ -17,6 +17,7 @@ namespace Inno.Rendering.Runtime;
 /// <summary>
 /// Owns the sole graphics frame boundary and executes model-neutral render requests.
 /// </summary>
+[RuntimeSubsystem("inno.runtime.rendering", order = 1000, lifetime = RuntimeSubsystemLifetime.Host)]
 public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink, IViewContentCollector
 {
     private const int C_MAX_QUEUED_REQUESTS = 4096;
@@ -256,7 +257,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// <summary>
     /// Attaches this feature to its owning runtime generation.
     /// </summary>
-    protected override void OnStart() => EnsureActive();
+    protected override void OnActivate() => EnsureActive();
 
     /// <summary>
     /// Releases every runtime rendering generation, persistent target, upload, and GPU resource

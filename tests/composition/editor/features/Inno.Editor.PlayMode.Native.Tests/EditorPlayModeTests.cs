@@ -218,7 +218,7 @@ public sealed class EditorPlayModeTests : IDisposable
             m_engineHost,
             scripting,
             scenes,
-            new PendingPlayFactory(subsystem)
+            new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("test.pending-play"), _ => subsystem)
         );
         try
         {
@@ -572,7 +572,7 @@ public sealed class EditorPlayModeTests : IDisposable
             EngineHost engineHost,
             IEditorScriptCompilation scripting,
             IEditorScenePlayMode scenes,
-            IRuntimeSubsystemFactory? factory = null
+            RuntimeSubsystemBinding? factory = null
         ) {
             m_controller = new EditorPlayModeController(
                 engineHost,
@@ -635,20 +635,13 @@ public sealed class EditorPlayModeTests : IDisposable
         }
     }
 
-    private sealed class PendingPlayFactory(PendingPlaySubsystem subsystem) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(new RuntimeSubsystemID("test.pending-play"));
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => subsystem;
-    }
-
     private sealed class PendingPlaySubsystem : RuntimeSubsystem
     {
         internal bool stopped;
 
         internal TaskCompletionSource work { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        protected override void OnStart() => lifetime.Track(work.Task);
+        protected override void OnActivate() => lifetime.Track(work.Task);
 
         protected override void OnStop() => stopped = true;
     }

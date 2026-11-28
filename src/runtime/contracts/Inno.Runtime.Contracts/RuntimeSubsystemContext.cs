@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Frozen;
-using System.Collections.Generic;
-using System.Linq;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
@@ -40,9 +37,6 @@ public sealed class RuntimeSubsystemContext
     /// <param name="isEditMode">
     /// Whether simulation belongs to an authoring session.
     /// </param>
-    /// <param name="capabilities">
-    /// Verified backend-neutral capabilities supplied by composition; copied into an immutable set.
-    /// </param>
     /// <exception cref="ArgumentNullException">
     /// A required foundation service is null.
     /// </exception>
@@ -54,8 +48,7 @@ public sealed class RuntimeSubsystemContext
         TypeCatalog types,
         LifetimeScope resources,
         RuntimeSubsystemLifetime lifetime,
-        bool isEditMode = false,
-        IEnumerable<RuntimeCapabilityID>? capabilities = null
+        bool isEditMode = false
     ) {
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -69,11 +62,6 @@ public sealed class RuntimeSubsystemContext
         this.resources = resources;
         this.lifetime = lifetime;
         this.isEditMode = isEditMode;
-        this.capabilities = (capabilities ?? []).ToFrozenSet();
-        if (this.capabilities.Any(static capability => !capability.isValid))
-        {
-            throw new ArgumentException("Available capabilities must be valid.", nameof(capabilities));
-        }
     }
 
     /// <summary>
@@ -106,7 +94,7 @@ public sealed class RuntimeSubsystemContext
     public LifetimeScope resources { get; }
 
     /// <summary>
-    /// Gets the owner scope used to validate factory lifetimes.
+    /// Gets the owner scope used to validate binding lifetimes.
     /// </summary>
     public RuntimeSubsystemLifetime lifetime { get; }
 
@@ -114,9 +102,4 @@ public sealed class RuntimeSubsystemContext
     /// Gets whether scaled simulation should be disabled for authoring.
     /// </summary>
     public bool isEditMode { get; }
-
-    /// <summary>
-    /// Gets the immutable capabilities verified by the owner, never a mutable service container.
-    /// </summary>
-    public IReadOnlySet<RuntimeCapabilityID> capabilities { get; }
 }

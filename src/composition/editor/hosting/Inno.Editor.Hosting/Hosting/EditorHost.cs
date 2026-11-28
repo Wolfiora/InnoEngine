@@ -573,7 +573,7 @@ internal sealed class EditorHost : ShellHost
     private IModuleSource CreateScriptModuleSource(ScriptModuleDeployment deployment)
         => m_launch.createScriptModuleSource(deployment);
 
-    private IReadOnlyList<IRuntimeSubsystemFactory> CreateStandardRuntimeSubsystems(
+    private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner
@@ -596,7 +596,7 @@ internal sealed class EditorHost : ShellHost
                     adapterSelection.storage,
                     new StorageScope(owner.options.applicationID)
                 ),
-                activeAudio.CreateRuntimeSubsystemFactory(owner)
+                activeAudio.BindRuntimeSubsystem(owner)
             )
         );
     }

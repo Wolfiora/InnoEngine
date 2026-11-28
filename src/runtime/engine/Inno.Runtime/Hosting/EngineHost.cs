@@ -129,11 +129,8 @@ public sealed class EngineHost : IDisposable
     /// <summary>
     /// Creates host-owned subsystems that outlive individual Edit, Play or Player sessions.
     /// </summary>
-    /// <param name="factories">
-    /// The complete host factory set; session-lifetime factories are rejected.
-    /// </param>
-    /// <param name="capabilities">
-    /// Backend-neutral capabilities verified by the application's selected services.
+    /// <param name="bindings">
+    /// The complete host binding set; session-lifetime bindings are rejected.
     /// </param>
     /// <returns>
     /// A pipeline owned by this EngineHost and borrowed by the application's Shell.
@@ -141,11 +138,9 @@ public sealed class EngineHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// The engine host is disposed.
     /// </exception>
-    public RuntimeSubsystemPipeline CreateHostPipeline(
-        IReadOnlyList<IRuntimeSubsystemFactory> factories,
-        IReadOnlyList<RuntimeCapabilityID>? capabilities = null
-    ) {
-        ArgumentNullException.ThrowIfNull(factories);
+    public RuntimeSubsystemPipeline CreateHostPipeline(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
         lock (m_sync)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -160,14 +155,13 @@ public sealed class EngineHost : IDisposable
                 new IdentityAllocator(),
                 types,
                 new LifetimeScope(),
-                RuntimeSubsystemLifetime.Host,
-                capabilities: capabilities
+                RuntimeSubsystemLifetime.Host
             );
             var pipeline = new RuntimeSubsystemPipeline(context, retirementTimeout, generations);
             m_hostPipelines.Add(pipeline);
             try
             {
-                pipeline.Start(factories);
+                pipeline.Start(bindings);
             }
             catch (Exception failure)
             {

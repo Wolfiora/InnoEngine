@@ -11,15 +11,12 @@ using InnoEngine.Events;
 using InnoEngine.Input;
 using InnoEngine.Runtime;
 
-[RuntimeSubsystemExtension("fixture.controller", dependencies = ["inno.runtime.input"])]
-public sealed class ControllerFactory : IRuntimeSubsystemActivator
-{
-    public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => new Controller(context.isEditMode, context.events);
-}
-
-public sealed class Controller(bool editing, EventDispatcher events) : RuntimeSubsystem
+[RuntimeSubsystem("fixture.controller", dependencies = ["inno.runtime.input"])]
+public sealed class Controller : RuntimeSubsystem
 {
     private InputDeviceConnection? m_connection;
+
+    protected override void OnActivate() => Console.WriteLine("Controller fixture activated.");
 
     protected override void OnUpdate(RuntimeFrame frame)
     {
@@ -27,7 +24,7 @@ public sealed class Controller(bool editing, EventDispatcher events) : RuntimeSu
         m_connection = Input.ConnectDevice("fixture.two-knob");
         m_connection.SetValue("left", 0.5);
         Console.WriteLine("Controller fixture input connected.");
-        if (!editing)
+        if (!context.isEditMode)
         {
             Play(Assets.Load<AudioClipAsset>(Assets.LocalPath("Tone.knobpcm")));
         }
@@ -39,7 +36,7 @@ public sealed class Controller(bool editing, EventDispatcher events) : RuntimeSu
     {
         AudioVoiceHandle voice = Audio.Play(clip);
         if (!voice.isValid) throw new InvalidOperationException("The fixture voice did not start.");
-        using EventHub hub = events.CreateHub();
+        using EventHub hub = context.events.CreateHub();
         AudioCompletionReason? completion = null;
         using IDisposable subscription = hub.Listen<AudioVoiceCompletedEvent>(finished =>
         {
