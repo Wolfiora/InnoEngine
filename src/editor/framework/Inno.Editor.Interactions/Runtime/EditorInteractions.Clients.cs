@@ -27,6 +27,8 @@ public sealed partial class EditorInteractions
         return new EditorActionClient(this, id);
     }
 
+    internal Guid currentEditID => m_clientEdit?.id == m_invokingEdit ? m_invokingEdit : Guid.Empty;
+
     internal EditorActionResult BeginClientEdit(
         Guid client,
         string name
@@ -139,7 +141,11 @@ public sealed partial class EditorInteractions
         Guid client,
         Guid edit
     ) {
-        EnsureClient(client);
+        EnsureOwnerThread();
+        if (!m_actionClients.Contains(client))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The editing client has retired with its workspace.");
+        }
         using ActionInvocation invocation = EnterActionScope();
         return ValidateClientEdit(client, edit) ?? EditorActionResult.PendingEdit(edit);
     }

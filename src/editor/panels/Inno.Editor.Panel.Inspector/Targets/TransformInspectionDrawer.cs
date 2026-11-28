@@ -13,10 +13,7 @@ using Gui = Inno.Editor.ImGui.ImGui;
 namespace Inno.Editor.Panel.Inspector;
 
 [InspectionDrawer(typeof(Transform))]
-internal sealed class TransformInspectionDrawer(
-    SceneEdits edits,
-    EditorInteractions interactions
-) : InspectionDrawer<Transform>
+internal sealed class TransformInspectionDrawer(EditorInteractions interactions) : InspectionDrawer<Transform>
 {
     private bool m_world;
 
@@ -100,16 +97,10 @@ internal sealed class TransformInspectionDrawer(
                 "Position",
                 "Translation in world units.",
                 position,
-                value => Change(target, "localPosition", () =>
+                value => Change(target, "localPosition", new SceneTransformAssignment
                 {
-                    if (m_world)
-                    {
-                        target.worldPosition = value;
-                    }
-                    else
-                    {
-                        target.localPosition = value;
-                    }
+                    worldSpace = m_world,
+                    position = value
                 })
             );
             DrawVector(
@@ -117,17 +108,10 @@ internal sealed class TransformInspectionDrawer(
                 "Rotation",
                 "Euler rotation in degrees.",
                 euler,
-                value => Change(target, "localRotation", () =>
+                value => Change(target, "localRotation", new SceneTransformAssignment
                 {
-                    Quaternion next = Quaternion.FromEulerAnglesZYXDegrees(value);
-                    if (m_world)
-                    {
-                        target.worldRotation = next;
-                    }
-                    else
-                    {
-                        target.localRotation = next;
-                    }
+                    worldSpace = m_world,
+                    rotation = Quaternion.FromEulerAnglesZYXDegrees(value)
                 })
             );
             DrawVector(
@@ -135,16 +119,10 @@ internal sealed class TransformInspectionDrawer(
                 "Scale",
                 "Scale along each axis. One preserves the original size.",
                 scale,
-                value => Change(target, "localScale", () =>
+                value => Change(target, "localScale", new SceneTransformAssignment
                 {
-                    if (m_world)
-                    {
-                        target.worldScale = value;
-                    }
-                    else
-                    {
-                        target.localScale = value;
-                    }
+                    worldSpace = m_world,
+                    scale = value
                 })
             );
         }
@@ -157,13 +135,22 @@ internal sealed class TransformInspectionDrawer(
     private void Change(
         Transform target,
         string property,
-        Action mutation
+        SceneTransformAssignment assignment
     ) {
         string path = EditPath(target, property);
-        EditorUI.current.widgets.BeginPropertyEdit(interactions.history, path, "Change Transform " + property);
+        EditorUI.current.widgets.BeginPropertyEdit(interactions, path, "Change Transform " + property);
         try
         {
-            _ = edits.ChangeProperty(target, property, mutation, "Change Transform " + property, EditorUI.current.widgets.editMergeKey);
+            EditorActionRequest request = interactions.CreateRequest(
+                SceneActionIDs.C_SET_TRANSFORM,
+                assignment,
+                [EditorObjectReference.Capture(target)]
+            );
+            EditorActionResult result = EditorUI.current.widgets.ExecuteEdit(interactions, request);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
         }
         catch
         {

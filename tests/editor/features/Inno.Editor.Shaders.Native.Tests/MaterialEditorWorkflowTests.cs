@@ -57,14 +57,14 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
             documents.Replace(id, candidate, mergeKey);
         }
 
-        using (var gesture = new EditorEditGesture(m_runtime.interactions.history, "First Color"))
+        using (var gesture = new EditorEditGesture(m_runtime.interactions, "First Color"))
         {
             Set(0.1f, gesture.mergeKey);
             Set(0.2f, gesture.mergeKey);
             gesture.Commit();
         }
 
-        using (var gesture = new EditorEditGesture(m_runtime.interactions.history, "Second Color"))
+        using (var gesture = new EditorEditGesture(m_runtime.interactions, "Second Color"))
         {
             Set(0.3f, gesture.mergeKey);
             Set(0.4f, gesture.mergeKey);
@@ -99,7 +99,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         MaterialDocuments documents = Assert.IsType<MaterialDocuments>(m_sink.materials);
         Guid id = documents.Open(path);
         Assert.False(m_runtime.interactions.history.canUndo);
-        using var gesture = new EditorEditGesture(m_runtime.interactions.history, "Cancelled Material Edit");
+        using var gesture = new EditorEditGesture(m_runtime.interactions, "Cancelled Material Edit");
         MaterialAsset candidate = documents.Read(id);
         candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.7f, 1, 1, 1)));
         documents.Replace(id, candidate, gesture.mergeKey);
@@ -200,14 +200,14 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
             documents.ReplaceMany(candidates, mergeKey);
         }
 
-        using (var gesture = new EditorEditGesture(m_runtime.interactions.history, "First Selection Color"))
+        using (var gesture = new EditorEditGesture(m_runtime.interactions, "First Selection Color"))
         {
             Sample(0.2f, gesture.mergeKey);
             Sample(0.4f, gesture.mergeKey);
             gesture.Commit();
         }
 
-        using (var gesture = new EditorEditGesture(m_runtime.interactions.history, "Second Selection Color"))
+        using (var gesture = new EditorEditGesture(m_runtime.interactions, "Second Selection Color"))
         {
             Sample(0.6f, gesture.mergeKey);
             gesture.Commit();

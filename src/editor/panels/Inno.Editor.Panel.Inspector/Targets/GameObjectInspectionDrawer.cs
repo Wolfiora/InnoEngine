@@ -217,13 +217,12 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
                         ref enabled,
                         tooltip: "Enable or disable this component."
                     )) {
-                        _ = m_edits.ChangeProperty(
-                            behavior,
-                            "enabled",
-                            () => behavior.enabled = enabled,
-                            enabled ? "Enable Component" : "Disable Component",
-                            mergeKey: null
+                        EditorActionRequest request = context.interactions.CreateRequest(
+                            SceneActionIDs.C_SET_ENABLED,
+                            enabled,
+                            [EditorObjectReference.Capture(behavior)]
                         );
+                        _ = context.interactions.Execute(request);
                     }
                 }
                 : null,

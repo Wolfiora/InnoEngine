@@ -191,7 +191,7 @@ public sealed class PropertyDrawContext
         {
             return;
         }
-        ui.widgets.BeginPropertyEdit(interactions.history, path, $"Change {label}");
+        ui.widgets.BeginPropertyEdit(interactions, path, $"Change {label}");
         try
         {
             _ = m_edits.ChangeProperty(

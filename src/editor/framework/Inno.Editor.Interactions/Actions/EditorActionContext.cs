@@ -69,7 +69,17 @@ public class EditorActionContext
         this.targets = targets ?? Array.AsReadOnly<object>(target is null ? [] : [target]);
         this.cancellationToken = cancellationToken;
         this.isPresentation = isPresentation;
+        this.operationID = interactions.currentEditID;
     }
+
+    /// <summary>
+    /// Gets the owning continuous edit identity, or empty for an ordinary discrete request.
+    /// </summary>
+    /// <remarks>
+    /// Domain history handlers can use this neutral identity as a merge boundary within one caller's edit.
+    /// It grants no authority to commit or cancel the operation; the client retains that ownership.
+    /// </remarks>
+    public Guid operationID { get; }
 
     /// <summary>
     /// Gets the transactional history used to record reversible mutations performed by this action.

@@ -2,7 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 
-public sealed class TestViewportTool(IEditorHistory history) : EditorViewportTool
+public sealed class TestViewportTool : EditorViewportTool
 {
     public int downCount { get; private set; }
     public int upCount { get; private set; }
@@ -16,8 +16,7 @@ public sealed class TestViewportTool(IEditorHistory history) : EditorViewportToo
         downCount++;
         context.CapturePointer(pointer.pointerID);
         context.BeginHistoryGesture("Paint Tile");
-        NeutralHistoryHandler.value = 1;
-        history.RecordApplied("Paint Tile Cell", NeutralHistoryHandler.CreateChange(before: 0, after: 1));
+        _ = context.Execute(new EditorActionRequest("tests/owned-history"));
     }
 
     public override void OnPointerUp(

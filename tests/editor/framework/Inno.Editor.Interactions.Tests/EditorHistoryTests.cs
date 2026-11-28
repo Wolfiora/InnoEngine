@@ -18,7 +18,7 @@ public sealed class EditorHistoryTests
         using var fixture = new HistoryFixture();
         for (int step = 0; step < 2; step++)
         {
-            using var gesture = new EditorEditGesture(fixture.history, "Drag Value");
+            using var gesture = new EditorEditGesture(fixture.runtime.interactions, "Drag Value");
             Assert.True(
                 fixture.history.Execute("Update", NeutralValueHistoryHandler.CreateChange(1, step, step + 1, gesture.mergeKey)).succeeded
             );
@@ -35,7 +35,7 @@ public sealed class EditorHistoryTests
     public void BlockedGestureCancellationRetainsOwnershipUntilRecovery()
     {
         using var fixture = new HistoryFixture();
-        using var gesture = new EditorEditGesture(fixture.history, "Drag Value");
+        using var gesture = new EditorEditGesture(fixture.runtime.interactions, "Drag Value");
         Assert.True(fixture.history.Execute("Update", NeutralValueHistoryHandler.CreateChange(1, 0, 5, gesture.mergeKey)).succeeded);
         NeutralValueHistoryHandler.Block(1, EditorHistoryDirection.Undo);
         Assert.False(gesture.Cancel().succeeded);

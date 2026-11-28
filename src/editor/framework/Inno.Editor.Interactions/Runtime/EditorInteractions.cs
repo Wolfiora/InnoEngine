@@ -517,7 +517,15 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
 
     internal EditorHistory historyHost => m_history;
 
-    internal void PrepareOperation() => events.Emit(new EditorOperationPreparingEvent());
+    internal void PrepareOperation()
+    {
+        if (m_restoringClientEdit
+            || m_clientEdit is ClientEdit edit && edit.client == m_invokingClient && edit.id == m_invokingEdit
+        ) {
+            return;
+        }
+        events.Emit(new EditorOperationPreparingEvent());
+    }
 
     internal void Attach(EditorExtensionCatalog catalog)
     {

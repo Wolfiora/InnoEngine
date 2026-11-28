@@ -134,7 +134,7 @@ public sealed partial class EditorRuntimeTests
         Assert.True(m_identities.Register(second));
         m_runtime.interactions.SetSelection(first);
         using EventHub hub = m_runtime.interactions.events.CreateHub();
-        using var gesture = new EditorEditGesture(m_runtime.interactions.history, "Pending Input");
+        using var gesture = new EditorEditGesture(m_runtime.interactions, "Pending Input");
         using (hub.Listen<EditorOperationPreparingEvent>(_ =>
         {
             Assert.Same(first, m_runtime.interactions.selection.selectedTarget);

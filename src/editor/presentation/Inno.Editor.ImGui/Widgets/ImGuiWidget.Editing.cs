@@ -26,8 +26,8 @@ public sealed unsafe partial class ImGuiWidget
     /// <summary>
     /// Starts a History boundary only when a changed control is actively producing continuous input.
     /// </summary>
-    /// <param name="history">
-    /// The authoritative domain History receiving the control's existing mutation records.
+    /// <param name="actions">
+    /// The shared action owner receiving explicit property updates.
     /// </param>
     /// <param name="path">
     /// The stable owner-qualified property path.
@@ -40,7 +40,7 @@ public sealed unsafe partial class ImGuiWidget
     /// </exception>
     [ScriptingApiIgnore]
     public void BeginPropertyEdit(
-        IEditorHistory history,
+        IEditorActions actions,
         string path,
         string name
     ) {
@@ -48,15 +48,15 @@ public sealed unsafe partial class ImGuiWidget
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (NativeImGui.IsAnyItemActive())
         {
-            BeginEdit(history, path, name);
+            BeginEdit(actions, path, name);
         }
     }
 
     /// <summary>
     /// Begins or touches an explicitly captured continuous edit, such as a viewport manipulation.
     /// </summary>
-    /// <param name="history">
-    /// The authoritative domain History.
+    /// <param name="actions">
+    /// The shared action owner for this workspace.
     /// </param>
     /// <param name="path">
     /// The stable owner-qualified edit identity.
@@ -66,21 +66,22 @@ public sealed unsafe partial class ImGuiWidget
     /// </param>
     [ScriptingApiIgnore]
     public void BeginEdit(
-        IEditorHistory history,
+        IEditorActions actions,
         string path,
         string name
     ) {
         m_session.EnsureDrawing();
-        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(actions);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         (string owner, string path) key = (m_session.owner, path);
+        RetireFinishedGesture();
         if (m_propertyGesture is not null && m_propertyEditKey != key)
         {
             CommitEdits();
         }
         if (m_propertyGesture is null)
         {
-            m_propertyGesture = new EditorEditGesture(history, name);
+            m_propertyGesture = new EditorEditGesture(actions, name);
             m_propertyEditKey = key;
         }
 
@@ -97,7 +98,7 @@ public sealed unsafe partial class ImGuiWidget
     /// True only while the matching owner still has an active transaction.
     /// </returns>
     [ScriptingApiIgnore]
-    public bool IsEditing(string path) => m_propertyGesture is not null && m_propertyEditKey == (m_session.owner, path);
+    public bool IsEditing(string path) => m_propertyGesture is { isActive: true } && m_propertyEditKey == (m_session.owner, path);
 
     /// <summary>
     /// Observes the current property after drawing, including release and cancellation without a new value sample.
@@ -133,6 +134,7 @@ public sealed unsafe partial class ImGuiWidget
     [ScriptingApiIgnore]
     public void CommitEdits()
     {
+        RetireFinishedGesture();
         if (m_propertyGesture is null)
         {
             return;
@@ -151,17 +153,41 @@ public sealed unsafe partial class ImGuiWidget
     [ScriptingApiIgnore]
     public void CancelEdits()
     {
+        RetireFinishedGesture();
         if (m_propertyGesture is null)
         {
             return;
         }
-        EditorHistoryResult result = m_propertyGesture.Cancel();
+        EditorActionResult result = m_propertyGesture.Cancel();
         if (!result.succeeded)
         {
             throw new InvalidOperationException($"The property gesture could not roll back: {result.message}");
         }
         m_propertyGesture.Dispose();
         m_propertyGesture = null;
+    }
+
+    /// <summary>
+    /// Submits a property or transform request inside the current gesture, or as an ordinary discrete action.
+    /// </summary>
+    /// <param name="actions">
+    /// The shared action owner for this workspace.
+    /// </param>
+    /// <param name="request">
+    /// Explicit identities and copied values, never a domain mutation callback.
+    /// </param>
+    /// <returns>
+    /// The shared action outcome. Rejected gesture updates roll back preceding values.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public EditorActionResult ExecuteEdit(
+        IEditorActions actions,
+        EditorActionRequest request
+    ) {
+        m_session.EnsureDrawing();
+        ArgumentNullException.ThrowIfNull(actions);
+        ArgumentNullException.ThrowIfNull(request);
+        return m_propertyGesture is null ? actions.Execute(request) : m_propertyGesture.Execute(request);
     }
 
     internal void BeginEditingFrame() => m_propertyEditTouched = false;
@@ -171,6 +197,15 @@ public sealed unsafe partial class ImGuiWidget
         if (m_propertyGesture is not null && !m_propertyEditTouched)
         {
             CancelEdits();
+        }
+    }
+
+    private void RetireFinishedGesture()
+    {
+        if (m_propertyGesture is { isActive: false })
+        {
+            m_propertyGesture.Dispose();
+            m_propertyGesture = null;
         }
     }
 }

@@ -6,6 +6,16 @@ namespace Inno.Editor.Scene;
 public static class SceneActionIDs
 {
     /// <summary>
+    /// Identifies changing the lifecycle enabled state of a behavior or system.
+    /// </summary>
+    public const string C_SET_ENABLED = "scene/set-enabled";
+
+    /// <summary>
+    /// Identifies explicit local or world transform assignment through the scene's history owner.
+    /// </summary>
+    public const string C_SET_TRANSFORM = "scene/set-transform";
+
+    /// <summary>
     /// Identifies setting the explicit active state of all addressed objects.
     /// </summary>
     public const string C_SET_OBJECT_ACTIVE = "scene/set-object-active";

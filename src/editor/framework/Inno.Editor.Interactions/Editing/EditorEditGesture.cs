@@ -3,102 +3,125 @@ using System;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Owns one continuous edit transaction without retaining edited objects, setters or extension instances.
+/// Owns a continuous presentation gesture through the same client protocol used by external action callers.
 /// </summary>
+/// <remarks>
+/// Use on the workspace owner thread. Every update is an ordinary action in one reversible edit.
+/// Retired generations invalidate the operation; disposal releases the client after pending rollback succeeds.
+/// </remarks>
 public sealed class EditorEditGesture : IDisposable
 {
-    private EditorHistoryTransaction? m_transaction;
+    private readonly Guid m_operation;
+    private EditorActionClient? m_client;
 
     /// <summary>
-    /// Begins an edit whose updates use the existing domain mutation and History protocols.
+    /// Begins a client-owned gesture in the shared action workspace.
     /// </summary>
-    /// <param name="history">
-    /// The authoritative History for the current editor session.
+    /// <param name="actions">
+    /// The authoritative action owner, which must outlive the gesture's editing work.
     /// </param>
     /// <param name="name">
-    /// The operation name displayed by Undo and Redo after a successful commit.
+    /// The single history entry name published on successful commit.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The History owner is null.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// History cannot begin a transaction in its current state.
+    /// Another client owns an edit, or the workspace cannot begin a reversible operation.
     /// </exception>
     public EditorEditGesture(
-        IEditorHistory history,
+        IEditorActions actions,
         string name
     ) {
-        ArgumentNullException.ThrowIfNull(history);
-        m_transaction = history.BeginTransaction(name);
-        this.mergeKey = "gesture:" + m_transaction.id.ToString("N");
+        ArgumentNullException.ThrowIfNull(actions);
+        EditorActionClient client = actions.CreateClient();
+        EditorActionResult result;
+        try
+        {
+            result = client.BeginEdit(name);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+        if (!result.accepted)
+        {
+            client.Dispose();
+            throw new InvalidOperationException(result.message);
+        }
+        m_client = client;
+        m_operation = result.operationID;
+        this.mergeKey = "gesture:" + m_operation.ToString("N");
     }
 
     /// <summary>
-    /// Gets the transient merge boundary shared only by updates within this gesture.
+    /// Gets the unique merge boundary for updates within this gesture.
     /// </summary>
     public string mergeKey { get; }
 
     /// <summary>
-    /// Gets whether this gesture still owns an active transaction, including a rejected completion.
+    /// Gets whether the current generation still owns this unfinished operation, including a blocked rollback.
     /// </summary>
-    public bool isActive => m_transaction is not null;
+    public bool isActive => m_client?.GetOperation(m_operation).status == EditorActionStatus.Running;
 
     /// <summary>
-    /// Commits the edit exactly once; rejected completion leaves the transaction available for retry.
+    /// Applies one declared transactional action through the shared router.
+    /// </summary>
+    /// <param name="request">
+    /// Explicit targets and copied parameters for the current workspace.
+    /// </param>
+    /// <returns>
+    /// The child outcome. Failure rolls back the entire gesture through the client protocol.
+    /// </returns>
+    public EditorActionResult Execute(EditorActionRequest request) => RequireClient().Update(m_operation, request);
+
+    /// <summary>
+    /// Publishes the edit as one history entry and releases its client.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The gesture is finished or a nested transaction remains active.
+    /// The gesture has ended, retired, or cannot currently commit; a blocked operation retains ownership.
     /// </exception>
     public void Commit()
     {
-        EditorHistoryTransaction transaction = RequireTransaction();
-        transaction.Commit();
-        m_transaction = null;
-        transaction.Dispose();
+        EditorActionClient client = RequireClient();
+        EditorActionResult result = client.Commit(m_operation);
+        if (!result.succeeded)
+        {
+            throw new InvalidOperationException(result.message);
+        }
+        client.Dispose();
+        m_client = null;
     }
 
     /// <summary>
-    /// Attempts to restore the state before the gesture without discarding a failed rollback.
+    /// Restores the state preceding this gesture; a blocked rollback keeps the same client available for retry.
     /// </summary>
     /// <returns>
-    /// The rollback outcome; a state-preserving failure keeps this gesture active for retry.
+    /// The rollback outcome, including an explicit unavailable result for an already retired operation.
     /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The gesture is finished or a nested transaction remains active.
-    /// </exception>
-    public EditorHistoryResult Cancel()
+    public EditorActionResult Cancel()
     {
-        EditorHistoryTransaction transaction = RequireTransaction();
-        EditorHistoryResult result = transaction.Rollback();
+        EditorActionClient client = RequireClient();
+        EditorActionResult result = client.Cancel(m_operation);
         if (result.succeeded)
         {
-            m_transaction = null;
-            transaction.Dispose();
+            client.Dispose();
+            m_client = null;
         }
-
         return result;
     }
 
     /// <summary>
-    /// Cancels an unfinished gesture and releases its ownership only after rollback succeeds.
+    /// Releases the client, rolling back unfinished work before surrendering ownership.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// Rollback is blocked or a nested transaction remains active.
-    /// </exception>
+    /// <remarks>
+    /// A retirement barrier retains the client for retry. Repeated successful disposal is harmless.
+    /// </remarks>
     public void Dispose()
     {
-        if (m_transaction is null)
-        {
-            return;
-        }
-        EditorHistoryResult result = Cancel();
-        if (!result.succeeded)
-        {
-            throw new InvalidOperationException($"The edit gesture could not roll back: {result.message}");
-        }
+        m_client?.Dispose();
+        m_client = null;
         GC.SuppressFinalize(this);
     }
 
-    private EditorHistoryTransaction RequireTransaction()
-        => m_transaction ?? throw new InvalidOperationException("The edit gesture has already finished.");
+    private EditorActionClient RequireClient()
+        => m_client ?? throw new InvalidOperationException("The editor gesture has already completed.");
 }

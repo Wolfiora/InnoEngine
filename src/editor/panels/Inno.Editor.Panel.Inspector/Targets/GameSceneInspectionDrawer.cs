@@ -160,13 +160,12 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
                         ref enabled,
                         tooltip: "Enable or disable this system."
                     )) {
-                        _ = m_edits.ChangeProperty(
-                            system,
-                            "enabled",
-                            () => system.enabled = enabled,
-                            enabled ? "Enable System" : "Disable System",
-                            mergeKey: null
+                        EditorActionRequest request = context.interactions.CreateRequest(
+                            SceneActionIDs.C_SET_ENABLED,
+                            enabled,
+                            [EditorObjectReference.Capture(system)]
                         );
+                        _ = context.interactions.Execute(request);
                     }
                 }
                 : null,

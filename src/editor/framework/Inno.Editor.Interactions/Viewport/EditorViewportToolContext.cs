@@ -8,18 +8,18 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorViewportToolContext
 {
-    private readonly IEditorHistory m_history;
+    private readonly IEditorActions m_actions;
     private readonly IEditorViewportCoordinateConverter m_coordinates;
     private EditorEditGesture? m_transaction;
     private int? m_capturedPointerID;
 
     internal EditorViewportToolContext(
-        IEditorHistory history,
+        IEditorActions actions,
         IEditorViewportCoordinateConverter coordinates
     ) {
-        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(coordinates);
-        m_history = history;
+        m_actions = actions;
         m_coordinates = coordinates;
     }
 
@@ -36,7 +36,7 @@ public sealed class EditorViewportToolContext
     /// <summary>
     /// Gets whether a history transaction is active for the current gesture.
     /// </summary>
-    public bool hasHistoryGesture => m_transaction is not null;
+    public bool hasHistoryGesture => m_transaction is { isActive: true };
 
     /// <summary>
     /// Captures one pointer until explicit release or cancellation.
@@ -82,7 +82,7 @@ public sealed class EditorViewportToolContext
         {
             throw new InvalidOperationException("The current viewport gesture already owns a history transaction.");
         }
-        m_transaction = new EditorEditGesture(m_history, name);
+        m_transaction = new EditorEditGesture(m_actions, name);
     }
 
     /// <summary>
@@ -98,13 +98,19 @@ public sealed class EditorViewportToolContext
         {
             return;
         }
+        if (!transaction.isActive)
+        {
+            transaction.Dispose();
+            m_transaction = null;
+            return;
+        }
         if (commit)
         {
             transaction.Commit();
         }
         else
         {
-            EditorHistoryResult result = transaction.Cancel();
+            EditorActionResult result = transaction.Cancel();
             if (!result.succeeded)
             {
                 throw new InvalidOperationException($"The viewport gesture could not roll back: {result.message}");
@@ -136,6 +142,18 @@ public sealed class EditorViewportToolContext
     /// Viewport-local pixel coordinates.
     /// </returns>
     public Vector2 WorldToScreen(Vector2 worldPosition) => m_coordinates.WorldToScreen(worldPosition);
+
+    /// <summary>
+    /// Applies an explicit action within this tool's owned gesture or as an ordinary discrete edit.
+    /// </summary>
+    /// <param name="request">
+    /// The current workspace targets and copied parameters.
+    /// </param>
+    /// <returns>
+    /// The shared result, including cancellation or ownership conflicts.
+    /// </returns>
+    public EditorActionResult Execute(EditorActionRequest request)
+        => m_transaction is null ? m_actions.Execute(request) : m_transaction.Execute(request);
 
     internal bool Accepts(int pointerID) => !m_capturedPointerID.HasValue || m_capturedPointerID.Value == pointerID;
 

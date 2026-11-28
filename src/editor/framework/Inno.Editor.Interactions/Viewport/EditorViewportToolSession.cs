@@ -14,17 +14,17 @@ public sealed class EditorViewportToolSession : IDisposable
     /// <summary>
     /// Creates a viewport tool session.
     /// </summary>
-    /// <param name="history">
-    /// History stack used by gesture transactions.
+    /// <param name="actions">
+    /// Shared actions owning this tool's reversible gestures.
     /// </param>
     /// <param name="coordinates">
     /// Current viewport coordinate converter.
     /// </param>
     public EditorViewportToolSession(
-        IEditorHistory history,
+        IEditorActions actions,
         IEditorViewportCoordinateConverter coordinates
     ) {
-        m_context = new EditorViewportToolContext(history, coordinates);
+        m_context = new EditorViewportToolContext(actions, coordinates);
     }
 
     /// <summary>

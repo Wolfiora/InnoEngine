@@ -704,7 +704,7 @@ internal sealed class SceneViewPanel : EditorPanel
                 m_gestureTargets = SelectedTransforms().Select(value => value.identity.runtimeIdentity!.Value).ToArray();
             }
 
-            EditorUI.current.widgets.BeginEdit(m_interactions.history, C_TRANSFORM_EDIT, "Transform Selection");
+            EditorUI.current.widgets.BeginEdit(m_interactions, C_TRANSFORM_EDIT, "Transform Selection");
         }
 
         if (result.changed && m_gestureTargets.Length != 0)
@@ -731,13 +731,23 @@ internal sealed class SceneViewPanel : EditorPanel
                     ) {
                         throw new InvalidOperationException("The manipulated transform is not invertible or finite.");
                     }
-                    _ = m_sceneEdits.ChangeProperty(
-                        transform,
-                        nameof(Transform.localPosition),
-                        () => transform.SetWorldTransform(position, rotation, scale),
-                        "Transform Selection",
-                        EditorUI.current.widgets.editMergeKey
+                    var assignment = new SceneTransformAssignment
+                    {
+                        worldSpace = true,
+                        position = position,
+                        rotation = rotation,
+                        scale = scale
+                    };
+                    EditorActionRequest request = m_interactions.CreateRequest(
+                        SceneActionIDs.C_SET_TRANSFORM,
+                        assignment,
+                        [EditorObjectReference.Capture(transform)]
                     );
+                    EditorActionResult applied = EditorUI.current.widgets.ExecuteEdit(m_interactions, request);
+                    if (!applied.succeeded)
+                    {
+                        throw new InvalidOperationException(applied.message);
+                    }
                 }
             }
             catch

@@ -238,8 +238,8 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         IEditorHistory history = m_runtime.interactions.history;
         var coordinates = new TestViewportCoordinates();
-        var tool = new TestViewportTool(history);
-        using var session = new EditorViewportToolSession(history, coordinates);
+        var tool = new TestViewportTool();
+        using var session = new EditorViewportToolSession(m_runtime.interactions, coordinates);
         session.SetTool(tool);
         var down = new EditorViewportPointerEvent(
             7,

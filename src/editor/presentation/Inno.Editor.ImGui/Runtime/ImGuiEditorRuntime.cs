@@ -132,7 +132,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     {
         using IDisposable uiScope = m_ui.Enter();
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_ui.widgets.CommitEdits();
+        m_ui.widgets.CancelEdits();
         m_runtime.PrepareShutdown();
     }
 
@@ -236,7 +236,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
         {
             using (m_ui.Enter())
             {
-                m_ui.widgets.CommitEdits();
+                m_ui.widgets.CancelEdits();
                 m_runtime.Dispose();
             }
 
