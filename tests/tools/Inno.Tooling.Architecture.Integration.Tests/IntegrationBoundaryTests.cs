@@ -205,6 +205,18 @@ public sealed class IntegrationBoundaryTests
     [InlineData("build/bindings/Inno.Build.Bindings", "build/tasks/Inno.Build.Tasks", "binding generation cannot depend", true)]
     [InlineData("platforms/WindowsX64/build/Probe", "build/bindings/Inno.Build.Bindings", "platform modules must borrow", true)]
     [InlineData(
+        "src/editor/framework/Inno.Editor.Inspection",
+        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "Editor feature editing must be presentation-independent",
+        true
+    )]
+    [InlineData(
+        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "src/editor/framework/Inno.Editor.Inspection",
+        "Editor feature editing must be presentation-independent",
+        false
+    )]
+    [InlineData(
         "src/editor/features/Inno.Editor.TestFeature",
         "src/editor/presentation/Inno.Editor.ImGui",
         "Editor feature editing must be presentation-independent",

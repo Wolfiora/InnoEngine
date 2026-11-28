@@ -4,6 +4,7 @@ using System.Numerics;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Rendering;
 using Inno.Rendering;
 using Inno.Rendering.Assets;

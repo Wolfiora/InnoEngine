@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 
 namespace Inno.Editor.Panel.Inspector;
 

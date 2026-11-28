@@ -1,5 +1,6 @@
 using System;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 
 namespace Inno.Benchmark.Editor;
 

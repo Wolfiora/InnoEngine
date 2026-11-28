@@ -1,6 +1,7 @@
 using System;
 using Inno.Core.Mathematics;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
 using Inno.Rendering.Assets;

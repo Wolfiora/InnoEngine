@@ -3,6 +3,7 @@ using BenchmarkDotNet.Attributes;
 using Inno.Benchmark.Services;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 
 namespace Inno.Benchmark.Editor;

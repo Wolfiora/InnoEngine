@@ -2,6 +2,7 @@ using System;
 using Inno.Assets.Pipeline;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 
 namespace Inno.Editor.Shaders.ImGui;
 

@@ -36,5 +36,6 @@
     <ProjectReference Include="../../features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" />
+    <ProjectReference Include="../Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" />
   </ItemGroup>
 </Project>

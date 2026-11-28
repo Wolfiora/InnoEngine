@@ -14,6 +14,7 @@
     <ProjectReference Include="../../features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../presentation/Inno.Editor.Shaders.ImGui/Inno.Editor.Shaders.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../presentation/Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../presentation/Inno.Editor.ImGui/Inno.Editor.ImGui.csproj" PrivateAssets="compile" />

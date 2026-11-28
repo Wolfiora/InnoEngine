@@ -7,6 +7,7 @@ using Inno.Core.Identity;
 using Inno.Editor.Assets;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering;

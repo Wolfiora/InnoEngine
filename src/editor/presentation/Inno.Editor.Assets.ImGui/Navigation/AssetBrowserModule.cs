@@ -5,6 +5,7 @@ using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Settings;
 using Inno.Extensibility.Types;

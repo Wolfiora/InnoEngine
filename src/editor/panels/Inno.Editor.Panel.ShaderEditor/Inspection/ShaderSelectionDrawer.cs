@@ -5,6 +5,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Shaders;
 
 using EditorUI = Inno.Editor.ImGui.EditorUISession;

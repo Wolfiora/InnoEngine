@@ -4,6 +4,7 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Rendering;
 using Inno.Rendering.Assets;
 

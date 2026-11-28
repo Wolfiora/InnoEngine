@@ -890,6 +890,7 @@ public static partial class ArchitectureValidator
             or "Inno.Editor.Assets.ImGui"
             or "Inno.Editor.Shaders.ImGui"
             or "Inno.Editor.Graph.ImGui"
+            or "Inno.Editor.Inspection.ImGui"
         ) {
             return "src/editor/presentation";
         }

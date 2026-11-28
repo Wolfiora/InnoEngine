@@ -2,6 +2,7 @@ using System;
 using Inno.Core.Mathematics;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene.Components;

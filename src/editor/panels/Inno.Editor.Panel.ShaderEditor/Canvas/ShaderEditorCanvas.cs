@@ -11,6 +11,7 @@ using Inno.Editor.Graph;
 using Inno.Editor.Graph.ImGui;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Editor.Shaders;

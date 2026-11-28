@@ -1,0 +1,116 @@
+using System;
+
+namespace Inno.Editor.Inspection.ImGui;
+
+/// <summary>
+/// Provides the target-specific header presentation and body drawing behavior for an inspected target.
+/// </summary>
+/// <typeparam name="TTarget">
+/// The target type inspected by the drawer.
+/// </typeparam>
+public abstract class InspectionDrawer<TTarget> : IInspectionDrawer
+    where TTarget : class
+{
+    /// <summary>
+    /// Gets the icon glyph displayed in the large leading slot of the Inspector target header.
+    /// </summary>
+    public abstract string icon { get; }
+
+    bool IInspectionDrawer.CanInspect(object target) => target is TTarget value && CanInspect(value);
+
+    string IInspectionDrawer.GetIcon(InspectionDrawContext context) => GetIcon(context, GetTarget(context));
+
+    (string name, Action<string>? setter) IInspectionDrawer.BindName(InspectionDrawContext context)
+        => BindName(context, GetTarget(context));
+
+    void IInspectionDrawer.DrawHeader(InspectionDrawContext context) => DrawHeader(context, GetTarget(context));
+
+    void IInspectionDrawer.Draw(InspectionDrawContext context) => Draw(context, GetTarget(context));
+
+    /// <summary>
+    /// Determines whether this drawer handles the selected value, in addition to its registered type.
+    /// </summary>
+    /// <param name="target">
+    /// Current target. The check must not mutate it.
+    /// </param>
+    /// <returns>
+    /// Whether this drawer accepts the target.
+    /// </returns>
+    protected virtual bool CanInspect(TTarget target) => true;
+
+    /// <summary>
+    /// Binds the name displayed in the first row of the Inspector target header.
+    /// </summary>
+    /// <param name="context">
+    /// The active Inspector drawing context.
+    /// </param>
+    /// <param name="target">
+    /// The strongly typed target being inspected.
+    /// </param>
+    /// <returns>
+    /// The current target name and a callback that accepts a requested replacement name, or
+    /// <see langword="null"/> for the callback when the name is read-only.
+    /// </returns>
+    protected abstract (string name, Action<string>? setter) BindName(
+        InspectionDrawContext context,
+        TTarget target
+    );
+
+    /// <summary>
+    /// Resolves the icon glyph displayed for the current target.
+    /// </summary>
+    /// <param name="context">
+    /// The active Inspector drawing context.
+    /// </param>
+    /// <param name="target">
+    /// The strongly typed target being inspected.
+    /// </param>
+    /// <returns>
+    /// The target-specific icon glyph. The default implementation returns <see cref="icon"/>.
+    /// </returns>
+    protected virtual string GetIcon(
+        InspectionDrawContext context,
+        TTarget target
+    ) => icon;
+
+    /// <summary>
+    /// Draws target-specific controls in the second row of the Inspector target header.
+    /// </summary>
+    /// <param name="context">
+    /// The active Inspector drawing context.
+    /// </param>
+    /// <param name="target">
+    /// The strongly typed target being inspected.
+    /// </param>
+    /// <remarks>
+    /// The callback is clipped to one header row. Implementations should keep all controls on the
+    /// current line and must not begin another window, child, table, or popup.
+    /// </remarks>
+    protected virtual void DrawHeader(
+        InspectionDrawContext context,
+        TTarget target
+    ) {}
+
+    /// <summary>
+    /// Draws the target-specific Inspector body below the shared target header.
+    /// </summary>
+    /// <param name="context">
+    /// The active Inspector drawing context.
+    /// </param>
+    /// <param name="target">
+    /// The strongly typed target being inspected.
+    /// </param>
+    protected abstract void Draw(
+        InspectionDrawContext context,
+        TTarget target
+    );
+
+    private static TTarget GetTarget(InspectionDrawContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.target as TTarget ?? throw new InvalidOperationException(
+            $"Inspector drawer for '{typeof(TTarget).FullName}' cannot draw target "
+            + $"'{context.target.GetType().FullName}'."
+        );
+    }
+}

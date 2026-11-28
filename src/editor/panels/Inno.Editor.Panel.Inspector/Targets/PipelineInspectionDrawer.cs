@@ -3,6 +3,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Rendering;
 using Inno.Rendering.Assets;
 

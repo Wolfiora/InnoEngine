@@ -31,7 +31,7 @@ internal static class EditorUIBoundaryValidator
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if (feature
+                if ((feature || name == "Inno.Editor.Inspection")
                     && (dependency.Contains("ImGui", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)

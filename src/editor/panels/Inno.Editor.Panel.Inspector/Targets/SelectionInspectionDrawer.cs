@@ -6,6 +6,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.ImGui;
 using Inno.Editor.ImGui.ImGuiWidget;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
@@ -211,12 +212,14 @@ internal sealed class SelectionInspectionDrawer(
             {
                 continue;
             }
-            (bool isVisible, bool isReadOnly)[] availability = properties.Select((
+            InspectionPropertyState[] availability = properties.Select((
                 values,
                 index
-            ) => context.properties.GetPropertyAvailability(
+            ) => InspectionMetadata.Describe(
                 targets[index],
-                values.Single(value => value.name == property.name && value.propertyType == property.propertyType)
+                property.name,
+                (values.Single(value => value.name == property.name && value.propertyType == property.propertyType).visibility
+                 & PropertyVisibility.RuntimeSet) == 0
             )).ToArray();
             if (availability.Any(value => !value.isVisible))
             {

@@ -5,6 +5,7 @@ using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
+using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Editor.Settings;
