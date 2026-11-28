@@ -3,6 +3,7 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiNamespace("InnoEditor.Shaders", "Inno.Editor.Shaders", ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(MaterialDocuments), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(MaterialActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderParameterPresentation), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderPreviewProviderAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderPreviewProvider), ScriptingApiScope.Editor)]

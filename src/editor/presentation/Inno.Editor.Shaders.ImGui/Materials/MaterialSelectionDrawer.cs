@@ -157,7 +157,7 @@ internal sealed class MaterialSelectionDrawer(
             {
                 EditorUI.current.widgets.Hint(draft.path.localPath + ": " + draft.error);
             }
-            var edits = new SelectionEdits(owner, materials);
+            var edits = new SelectionEdits(context.interactions, owner, materials);
             MaterialAsset first = materials.Values.First();
             bool selectionOpen = EditorUI.current.widgets.SectionHeader(
                 "Material Selection",
@@ -280,7 +280,7 @@ internal sealed class MaterialSelectionDrawer(
                             material.SetKeyword(option, option == next);
                         }
                     }
-                    owner.ReplaceMany(materials);
+                    edits.Submit();
                 }
             }
 
@@ -406,7 +406,7 @@ internal sealed class MaterialSelectionDrawer(
                         {
                             material.Set(property.id, values[0]);
                         }
-                        owner.ReplaceMany(materials);
+                        edits.Submit();
                     }
 
                     if (ImGuiApi.SmallButton("Reset Selected Overrides"))
@@ -415,7 +415,7 @@ internal sealed class MaterialSelectionDrawer(
                         {
                             material.ReplaceProperties(material.properties.Where(value => value.id != property.id).ToArray());
                         }
-                        owner.ReplaceMany(materials);
+                        edits.Submit();
                     }
                 }
                 finally
@@ -432,7 +432,7 @@ internal sealed class MaterialSelectionDrawer(
                 {
                     material.ReplaceProperties([]);
                 }
-                owner.ReplaceMany(materials);
+                edits.Submit();
             }
 
             void SetTechnique(ShaderTechniqueID technique)
@@ -441,7 +441,7 @@ internal sealed class MaterialSelectionDrawer(
                 {
                     material.techniqueId = technique;
                 }
-                owner.ReplaceMany(materials);
+                edits.Submit();
             }
         }
         finally
@@ -512,10 +512,34 @@ internal sealed class MaterialSelectionDrawer(
     }
 
     private sealed class SelectionEdits(
+        IEditorActions actions,
         MaterialDocuments documents,
         IReadOnlyDictionary<Guid, MaterialAsset> materials
     ) : IInspectionPropertyEditService
     {
+        private readonly Dictionary<Guid, Guid> m_revisions = materials.Keys.ToDictionary(id => id, documents.GetRevision);
+
+        /// <summary>
+        /// Submits copied candidates through the shared action and advances the observed draft revisions only after success.
+        /// </summary>
+        public void Submit()
+        {
+            var edit = new AssetDraftEdit
+            {
+                entries = materials.Select(pair => documents.CaptureAssignment(pair.Key, pair.Value, m_revisions[pair.Key])).ToArray()
+            };
+            EditorActionRequest request = actions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+            EditorActionResult result = EditorUI.current.widgets.ExecuteEdit(actions, request);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+            foreach (Guid id in materials.Keys)
+            {
+                m_revisions[id] = documents.GetRevision(id);
+            }
+        }
+
         /// <inheritdoc/>
         public object? CreateDraft(
             object owner,
@@ -532,7 +556,7 @@ internal sealed class MaterialSelectionDrawer(
             string? mergeKey,
             string? componentName
         ) {
-            documents.ReplaceMany(materials, mergeKey);
+            Submit();
             return true;
         }
     }

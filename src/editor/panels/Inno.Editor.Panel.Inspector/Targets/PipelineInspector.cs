@@ -5,6 +5,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
 using Inno.Editor.Inspection.ImGui;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Rendering.Assets;
 
@@ -47,7 +48,7 @@ internal static class PipelineInspector
     ) {
         AssetDraftDocuments<RenderPipelineAsset>.Draft draft = documents.drafts.GetDraft(id);
         RenderPipelineAsset pipeline = documents.Read(id);
-        var edits = new DraftEdits(documents, id, pipeline);
+        var edits = new DraftEdits(context.interactions, documents, id, pipeline);
         ImGuiApi.PushID(id.ToString("N"));
         try
         {
@@ -111,7 +112,7 @@ internal static class PipelineInspector
                         {
                             (features[slot - 1], features[slot]) = (features[slot], features[slot - 1]);
                             pipeline.features = features;
-                            documents.Replace(id, pipeline);
+                            edits.Submit();
                             break;
                         }
 
@@ -125,7 +126,7 @@ internal static class PipelineInspector
                             {
                                 (features[slot + 1], features[slot]) = (features[slot], features[slot + 1]);
                                 pipeline.features = features;
-                                documents.Replace(id, pipeline);
+                                edits.Submit();
                                 break;
                             }
                         }
@@ -197,11 +198,32 @@ internal static class PipelineInspector
     }
 
     private sealed class DraftEdits(
+        IEditorActions actions,
         PipelineDocuments documents,
         Guid id,
         RenderPipelineAsset pipeline
     ) : IInspectionPropertyEditService
     {
+        private Guid m_revision = documents.GetRevision(id);
+
+        /// <summary>
+        /// Submits copied candidates through the shared action and advances the observed draft revisions only after success.
+        /// </summary>
+        public void Submit()
+        {
+            var edit = new AssetDraftEdit
+            {
+                entries = [documents.CaptureAssignment(id, pipeline, m_revision)]
+            };
+            EditorActionRequest request = actions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit);
+            EditorActionResult result = EditorUI.current.widgets.ExecuteEdit(actions, request);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+            m_revision = documents.GetRevision(id);
+        }
+
         /// <inheritdoc/>
         public object? CreateDraft(
             object owner,
@@ -218,7 +240,7 @@ internal static class PipelineInspector
             string? mergeKey,
             string? componentName
         ) {
-            documents.Replace(id, pipeline, mergeKey);
+            Submit();
             return true;
         }
     }

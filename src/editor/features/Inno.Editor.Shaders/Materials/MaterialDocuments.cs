@@ -24,7 +24,7 @@ namespace Inno.Editor.Shaders;
 /// Owns Material authoring sessions; native source editing uses the shared asset draft lifecycle.
 /// </summary>
 [EditorModule("rendering.material-documents", order: 170)]
-public sealed class MaterialDocuments : EditorModule
+public sealed partial class MaterialDocuments : EditorModule
 {
     internal const string C_HISTORY = "inno.material/draft";
     private readonly AssetDraftDocuments<MaterialAsset> m_documents;

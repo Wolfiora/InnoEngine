@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
@@ -135,6 +136,105 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     /// A detached editable asset whose changes have not been published.
     /// </returns>
     public TAsset Read(Guid assetID) => m_sources.Decode<TAsset>(m_drafts[assetID].bytes);
+
+    /// <summary>
+    /// Encodes a detached candidate without changing its document, source file or history.
+    /// </summary>
+    /// <param name="assetID">
+    /// The open source owned by this provider.
+    /// </param>
+    /// <param name="candidate">
+    /// Borrowed candidate to copy through the ordinary native source encoder.
+    /// </param>
+    /// <param name="revision">
+    /// The draft revision observed before editing the candidate; execution rejects a later revision.
+    /// </param>
+    /// <returns>
+    /// An independently owned neutral assignment. Use on the workspace owner thread.
+    /// </returns>
+    public AssetDraftAssignment CaptureAssignment(
+        Guid assetID,
+        TAsset candidate,
+        Guid revision
+    ) {
+        ArgumentNullException.ThrowIfNull(candidate);
+        Draft draft = m_drafts[assetID];
+        return new AssetDraftAssignment
+        {
+            assetID = assetID,
+            documentID = draft.documentID,
+            revision = revision,
+            data = m_sources.Encode(candidate)
+        };
+    }
+
+    /// <summary>
+    /// Applies one explicit batch on behalf of the owning feature's action.
+    /// </summary>
+    /// <param name="edit">
+    /// Copied candidates for currently open sources of this native type.
+    /// </param>
+    /// <param name="mergeKey">
+    /// The caller-owned continuous edit boundary, or null for a discrete action.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Checked before decoding each candidate and before each publication step.
+    /// </param>
+    /// <returns>
+    /// Success or an explicit input, ownership, availability or revision rejection. Decoder and history
+    /// failures propagate to the action's diagnostic boundary; no source files are saved by this method.
+    /// </returns>
+    public EditorActionResult ApplyEdit(
+        AssetDraftEdit edit,
+        string? mergeKey,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(edit);
+        if (edit.entries is null || edit.entries.Length == 0)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "An edit requires at least one draft assignment.");
+        }
+        var prepared = new Dictionary<Guid, byte[]>();
+        foreach (AssetDraftAssignment assignment in edit.entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!m_drafts.TryGetValue(assignment.assetID, out Draft? draft) || draft.documentID != assignment.documentID)
+            {
+                return EditorActionResult.Failure(
+                    EditorActionStatus.TargetUnavailable,
+                    "The source draft is no longer open in this owner."
+                );
+            }
+            if (draft.readOnly)
+            {
+                return EditorActionResult.Failure(
+                    EditorActionStatus.Unavailable,
+                    "Copy this installed asset to the project before editing."
+                );
+            }
+            if (draft.revision != assignment.revision)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
+            }
+            if (assignment.data is null || assignment.data.Length == 0 || prepared.ContainsKey(assignment.assetID))
+            {
+                return EditorActionResult.Failure(
+                    EditorActionStatus.InvalidArguments,
+                    "Draft assignments require data and distinct sources."
+                );
+            }
+            TAsset candidate = m_sources.Decode<TAsset>(assignment.data);
+            prepared.Add(assignment.assetID, m_sources.Encode(candidate));
+        }
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Edit " + m_label + " Selection");
+        foreach ((Guid id, byte[] data) in prepared)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RecordReplace(m_drafts[id], data, mergeKey);
+        }
+        transaction.Commit();
+        return EditorActionResult.Success();
+    }
 
     /// <summary>
     /// Updates the open draft through shared History without saving or publishing a runtime asset.
@@ -413,6 +513,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
 
     private void Changed(Draft draft)
     {
+        draft.revision = Guid.NewGuid();
         m_interactions.documents.SetDirty(draft.documentID, draft.isDirty);
         try
         {
@@ -678,6 +779,11 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         /// Gets the shared document identity used for Save/Revert and close confirmation.
         /// </summary>
         public Guid documentID { get; }
+
+        /// <summary>
+        /// Gets the opaque current revision. A new document lifetime, publication or history transition invalidates prior tokens.
+        /// </summary>
+        public Guid revision { get; internal set; } = Guid.NewGuid();
 
         /// <summary>
         /// Gets the current resolved source path.

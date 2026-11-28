@@ -17,7 +17,7 @@ namespace Inno.Editor.Rendering;
 /// Edits Pipeline sources and typed extension settings without changing canonical rendering assets before Save.
 /// </summary>
 [EditorModule("rendering.pipeline-documents", order: 170)]
-public sealed class PipelineDocuments : EditorModule
+public sealed partial class PipelineDocuments : EditorModule
 {
     internal const string C_HISTORY = "inno.pipeline/draft";
     private readonly TypeCatalog m_types;

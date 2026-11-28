@@ -5,6 +5,7 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
 using Inno.Editor.Inspection.ImGui;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
@@ -39,7 +40,7 @@ internal static class MaterialInspector
         AssetDraftDocuments<MaterialAsset>.Draft draft
     ) {
         MaterialAsset material = documents.Read(draft.id);
-        var edits = new DraftEdits(documents, draft, material);
+        var edits = new DraftEdits(context.interactions, documents, draft, material);
         Gui.PushID(draft.id.ToString("N"));
         try
         {
@@ -119,7 +120,7 @@ internal static class MaterialInspector
                         if (Gui.Selectable("Automatic", !material.techniqueId.isValid) && !draft.readOnly)
                         {
                             material.techniqueId = default;
-                            documents.Replace(draft.id, material);
+                            edits.Submit();
                         }
 
                         foreach (ShaderTechniqueDefinition technique in definition.techniques)
@@ -127,7 +128,7 @@ internal static class MaterialInspector
                             if (Gui.Selectable(technique.id.value, material.techniqueId == technique.id) && !draft.readOnly)
                             {
                                 material.techniqueId = technique.id;
-                                documents.Replace(draft.id, material);
+                                edits.Submit();
                             }
                         }
                     }
@@ -198,7 +199,7 @@ internal static class MaterialInspector
                     if (overridden && !draft.readOnly && Gui.SmallButton("Reset override"))
                     {
                         material.ReplaceProperties(material.properties.Where(entry => entry.id != property.id).ToArray());
-                        documents.Replace(draft.id, material);
+                        edits.Submit();
                     }
 
                     if (value.kind == MaterialValueKind.Texture)
@@ -231,7 +232,7 @@ internal static class MaterialInspector
             if (parametersOpen && material.properties.Count != 0 && !draft.readOnly && Gui.Button("Reset all overrides"))
             {
                 material.ReplaceProperties([]);
-                documents.Replace(draft.id, material);
+                edits.Submit();
             }
 
             foreach (ShaderKeywordDefinition keyword in parametersOpen ? definition.keywords : [])
@@ -270,7 +271,7 @@ internal static class MaterialInspector
                     {
                         material.SetKeyword(option, option == next);
                     }
-                    documents.Replace(draft.id, material);
+                    edits.Submit();
                 }
             }
 
@@ -297,7 +298,7 @@ internal static class MaterialInspector
                         if (!draft.readOnly && Gui.SmallButton("Remove##" + entry.id.value))
                         {
                             material.ReplaceProperties(material.properties.Where(value => value.id != entry.id).ToArray());
-                            documents.Replace(draft.id, material);
+                            edits.Submit();
                         }
                     }
                 }
@@ -319,7 +320,7 @@ internal static class MaterialInspector
                         if (!draft.readOnly && Gui.SmallButton("Remove##keyword." + keyword))
                         {
                             material.SetKeyword(keyword, false);
-                            documents.Replace(draft.id, material);
+                            edits.Submit();
                         }
                     }
                 }
@@ -367,11 +368,32 @@ internal static class MaterialInspector
            && property.bindingKind is ShaderPropertyBindingKind.Uniform or ShaderPropertyBindingKind.SampledTexture;
 
     private sealed class DraftEdits(
+        IEditorActions actions,
         MaterialDocuments documents,
         AssetDraftDocuments<MaterialAsset>.Draft draft,
         MaterialAsset material
     ) : IInspectionPropertyEditService
     {
+        private Guid m_revision = documents.GetRevision(draft.id);
+
+        /// <summary>
+        /// Submits copied candidates through the shared action and advances the observed draft revisions only after success.
+        /// </summary>
+        public void Submit()
+        {
+            var edit = new AssetDraftEdit
+            {
+                entries = [documents.CaptureAssignment(draft.id, material, m_revision)]
+            };
+            EditorActionRequest request = actions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+            EditorActionResult result = EditorUI.current.widgets.ExecuteEdit(actions, request);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+            m_revision = documents.GetRevision(draft.id);
+        }
+
         /// <inheritdoc/>
         public object? CreateDraft(
             object owner,
@@ -388,7 +410,7 @@ internal static class MaterialInspector
             string? mergeKey,
             string? componentName
         ) {
-            documents.Replace(draft.id, material, mergeKey);
+            Submit();
             return true;
         }
     }

@@ -18,6 +18,7 @@ using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Editor.Assets;
 using Inno.Editor.Assets.ImGui;
 using Inno.Editor.Core;
 using Inno.Editor.Graph;
@@ -64,7 +65,7 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
         RenderPipelineAsset canonical = m_assets.Load<RenderPipelineAsset>(path);
         PipelineDocuments documents = Assert.IsType<PipelineDocuments>(m_sink.pipelines);
         Guid id = documents.Open(path);
-        documents.ReplaceSettings(id, new WorkflowPipelineSettings { material = material, exposure = 3 });
+        Set(new WorkflowPipelineSettings { material = material, exposure = 3 });
         Assert.Equal(before, sources.Read(path).bytes);
         Assert.Equal(1, Read(canonical).exposure);
         Assert.Equal(3, Read(documents.Read(id)).exposure);
@@ -81,10 +82,22 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
         Assert.Same(material, Read(canonical).material);
         Assert.True(m_assets.TryGetInfo(path, out AssetInfo? info));
         Assert.Contains(m_assets.GetDependencies(canonical), value => value.persistentID == material.identity.persistentID);
-        documents.ReplaceSettings(id, new WorkflowPipelineSettings { material = null, exposure = 8 });
+        Set(new WorkflowPipelineSettings { material = null, exposure = 8 });
         Assert.True(m_runtime.interactions.documents.Revert(document.documentID));
         Assert.Same(material, Read(documents.Read(id)).material);
         Assert.Equal(3, Read(documents.Read(id)).exposure);
+        void Set(WorkflowPipelineSettings settings)
+        {
+            RenderPipelineAsset candidate = documents.Read(id);
+            candidate.pipelineState = new SerializedRenderExtensionState(m_assets.CaptureProperties(settings));
+            var edit = new AssetDraftEdit
+            {
+                entries = [documents.CaptureAssignment(id, candidate, documents.GetRevision(id))]
+            };
+            EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit);
+            Assert.True(m_runtime.interactions.Execute(request).succeeded);
+        }
+
         WorkflowPipelineSettings Read(RenderPipelineAsset pipeline)
         {
             var result = new WorkflowPipelineSettings();
