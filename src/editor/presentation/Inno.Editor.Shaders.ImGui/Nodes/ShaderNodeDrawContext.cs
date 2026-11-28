@@ -148,30 +148,30 @@ public sealed class ShaderNodeDrawContext
             typeof(T),
             () => value,
             edited => value = (T)edited!,
-            new Edits((
-                mutation,
-                mergeKey
-            ) =>
-            {
-                mutation();
-                Write(key, value, mergeKey);
-            }),
+            new Edits(mergeKey => Write(key, value, mergeKey)),
             m_readOnly
         );
     }
 
-    private sealed class Edits(Action<Action, string?> apply) : IInspectionPropertyEditService
+    private sealed class Edits(Action<string?> apply) : IInspectionPropertyEditService
     {
+        /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
         /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
-            apply(mutation, mergeKey);
+            apply(mergeKey);
             return true;
         }
     }

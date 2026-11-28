@@ -20,6 +20,7 @@ public sealed class PropertyDrawContext
     private readonly object m_owner;
     private readonly string m_rootPropertyName;
     private readonly bool m_isReadOnly;
+    private readonly PropertyEditDraft m_draft;
 
     internal PropertyDrawContext(
         EditorContext editorContext,
@@ -38,6 +39,7 @@ public sealed class PropertyDrawContext
         Func<object?> getter,
         Action<object?> setter,
         SerializedPropertyRenderer renderer,
+        PropertyEditDraft draft,
         bool hdrColor = false
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
@@ -64,6 +66,7 @@ public sealed class PropertyDrawContext
         m_getter = getter;
         m_setter = setter;
         m_renderer = renderer;
+        m_draft = draft;
         this.hdrColor = hdrColor;
     }
 
@@ -191,16 +194,14 @@ public sealed class PropertyDrawContext
         {
             return;
         }
-        ui.widgets.BeginPropertyEdit(interactions, path, $"Change {label}");
+        ui.widgets.BeginPropertyEdit(interactions, m_draft.path, $"Change {label}");
         try
         {
-            _ = m_edits.ChangeProperty(
-                m_owner,
-                m_rootPropertyName,
+            m_draft.Change(
                 () => m_setter(value),
                 $"Change {label}",
                 ui.widgets.editMergeKey,
-                componentName
+                path == m_draft.path ? componentName : null
             );
         }
         catch
@@ -246,7 +247,8 @@ public sealed class PropertyDrawContext
             isReadOnly || !property.canWrite ? PropertyVisibility.Readonly : property.visibility,
             property.GetValue,
             property.SetValue,
-            m_edits
+            m_edits,
+            draft: m_draft
         );
     }
 
@@ -289,7 +291,8 @@ public sealed class PropertyDrawContext
             childVisibility,
             getter,
             setter,
-            m_edits
+            m_edits,
+            draft: m_draft
         );
     }
 
@@ -331,11 +334,14 @@ public sealed class PropertyDrawContext
             childVisibility,
             getter,
             setter,
-            m_edits
+            m_edits,
+            draft: m_draft
         );
     }
 
     internal object owner => m_owner;
+
+    internal string editPath => m_draft.path;
 
     internal void DrawChildMember(
         object metadataOwner,
@@ -361,7 +367,8 @@ public sealed class PropertyDrawContext
             childVisibility,
             getter,
             setter,
-            m_edits
+            m_edits,
+            draft: m_draft
         );
     }
 }

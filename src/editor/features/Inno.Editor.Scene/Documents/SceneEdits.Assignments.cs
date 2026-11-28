@@ -1,14 +1,56 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using Inno.Core.Serialization;
 using Inno.Editor.Inspection;
+using Inno.Editor.Interactions;
 using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
+    /// <summary>
+    /// Reads a visible root property into a detached editing candidate without changing scene or history state.
+    /// </summary>
+    /// <param name="target">
+    /// Current object in this workspace's presented scene world.
+    /// </param>
+    /// <param name="propertyName">
+    /// Exact declared property name; read-only visible properties may also be captured.
+    /// </param>
+    /// <returns>
+    /// A copied value whose mutable serialized children are detached. Scene and asset references remain
+    /// canonical borrowed inputs and must not be modified. Use only on the owner thread and do not retain across reload.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The target or property is not readable in this workspace.
+    /// </exception>
+    public object? CapturePropertyValue(
+        EngineObject target,
+        string propertyName
+    ) {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
+        if (target.isDestroyed || target is not ISerializable serializable || !m_workspace.scenes.Contains(ResolveOwnerScene(target)))
+        {
+            throw new ArgumentException("The target is not a current serialized object in this workspace.", nameof(target));
+        }
+        SerializedProperty property = m_workspace.serialization.GetProperties(serializable)
+            .SingleOrDefault(candidate => candidate.name == propertyName)
+            ?? throw new ArgumentException("The property is not readable in this workspace.", nameof(propertyName));
+        byte[] data = ScenePropertySerialization.EncodeValue(
+            target,
+            property.GetValue(),
+            property.propertyType,
+            m_workspace.serialization,
+            m_workspace.assets
+        );
+        return ScenePropertySerialization.DecodeValue(target, data, property.propertyType, m_workspace.serialization, m_workspace.assets);
+    }
+
     /// <summary>
     /// Encodes an intended property value without applying it or creating a history entry.
     /// </summary>
@@ -21,6 +63,9 @@ public sealed partial class SceneEdits
     /// <param name="value">
     /// Proposed value assignable to the current declared property type, including null when permitted.
     /// </param>
+    /// <param name="componentName">
+    /// Optional public scalar component or Euler axis; null assigns the complete value.
+    /// </param>
     /// <returns>
     /// Caller-owned neutral arguments for <see cref="SceneActionIDs.C_SET_PROPERTY"/>.
     /// </returns>
@@ -31,14 +76,21 @@ public sealed partial class SceneEdits
     public ScenePropertyAssignment CreatePropertyAssignment(
         EngineObject target,
         string propertyName,
-        object? value
+        object? value,
+        string? componentName = null
     ) {
         SerializedProperty property = ResolveEditableProperty(target, propertyName);
         ValidateAssignedValue(target, property, value);
+        if (componentName is not null)
+        {
+            ValidateComponent(property.propertyType, componentName);
+            ArgumentNullException.ThrowIfNull(value);
+        }
         return new ScenePropertyAssignment
         {
             property = propertyName,
             valueContract = PropertyContract(property.propertyType),
+            componentName = componentName,
             data = ScenePropertySerialization.EncodeValue(
                 target,
                 value,
@@ -63,23 +115,55 @@ public sealed partial class SceneEdits
         {
             throw new ArgumentException("An encoded property value is required.", nameof(assignment));
         }
+        if (assignment.componentName is not null)
+        {
+            ValidateComponent(property.propertyType, assignment.componentName);
+        }
     }
 
-    internal void ApplyPropertyAssignment(
-        EngineObject target,
-        ScenePropertyAssignment assignment
+    internal void ApplyPropertyAssignments(
+        IReadOnlyList<EngineObject> targets,
+        ScenePropertyAssignment assignment,
+        string? mergeKey,
+        CancellationToken cancellationToken
     ) {
-        ValidatePropertyAssignment(target, assignment);
-        SerializedProperty property = ResolveEditableProperty(target, assignment.property);
-        object? value = ScenePropertySerialization.DecodeValue(
-            target,
-            assignment.data,
-            property.propertyType,
-            m_workspace.serialization,
-            m_workspace.assets
-        );
-        ValidateAssignedValue(target, property, value);
-        _ = ChangeProperty(target, property.name, () => property.SetValue(value), "Change " + property.name);
+        ArgumentNullException.ThrowIfNull(targets);
+        if (targets.Count == 0)
+        {
+            throw new ArgumentException("A property assignment requires an explicit target.", nameof(targets));
+        }
+        var prepared = new List<(EngineObject target, SerializedProperty property, object? value)>(targets.Count);
+        foreach (EngineObject target in targets.Distinct())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ValidatePropertyAssignment(target, assignment);
+            SerializedProperty property = ResolveEditableProperty(target, assignment.property);
+            object? value = ScenePropertySerialization.DecodeValue(
+                target,
+                assignment.data,
+                property.propertyType,
+                m_workspace.serialization,
+                m_workspace.assets
+            );
+            ValidateAssignedValue(target, property, value);
+            if (assignment.componentName is not null)
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                object current = property.GetValue()
+                                 ?? Activator.CreateInstance(Nullable.GetUnderlyingType(property.propertyType) ?? property.propertyType)!;
+                value = CopyComponent(value, current, assignment.componentName);
+                ValidateAssignedValue(target, property, value);
+            }
+            prepared.Add((target, property, value));
+        }
+        string historyName = "Change " + assignment.property;
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(historyName);
+        foreach ((EngineObject target, SerializedProperty property, object? value) in prepared)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = ChangeProperty(target, property.name, () => property.SetValue(value), historyName, mergeKey);
+        }
+        transaction.Commit();
     }
 
     private SerializedProperty ResolveEditableProperty(

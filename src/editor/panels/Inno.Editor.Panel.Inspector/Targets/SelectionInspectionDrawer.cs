@@ -228,13 +228,12 @@ internal sealed class SelectionInspectionDrawer(
             bool mixed = !edits.HaveSamePropertyValues(targets, property.name);
             EditorUISession.current.widgets.MixedValue(
                 mixed,
-                () => context.properties.DrawDraftProperty(
+                () => context.properties.Draw(
                     context.editorContext,
-                    state,
                     targets[0],
                     path,
                     property,
-                    new SelectionEdits(edits, targets),
+                    new SelectionEdits(edits, context.interactions, targets),
                     readOnly
                 )
             );
@@ -252,17 +251,38 @@ internal sealed class SelectionInspectionDrawer(
 
     private sealed class SelectionEdits(
         SceneEdits edits,
+        EditorInteractions interactions,
         IReadOnlyList<EngineObject> targets
     ) : IInspectionPropertyEditService
     {
         /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => edits.CapturePropertyValue(targets[0], propertyName);
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
-        ) => edits.ChangeProperties(targets, propertyName, mutation, historyName, mergeKey, componentName);
+        ) {
+            ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(targets[0], propertyName, value, componentName);
+            EditorActionRequest request = interactions.CreateRequest(
+                SceneActionIDs.C_SET_PROPERTY,
+                assignment,
+                targets.Select(EditorObjectReference.Capture).ToArray()
+            );
+            EditorActionResult result = EditorUISession.current.widgets.ExecuteEdit(interactions, request);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+            return true;
+        }
     }
 }

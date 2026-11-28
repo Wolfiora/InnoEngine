@@ -24,6 +24,13 @@ public sealed class ScenePropertyAssignment : ISerializable
     public string valueContract { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets an optional public scalar component, or Euler axis such as euler.x.
+    /// Null replaces the whole value; a component assignment preserves every target's other components.
+    /// </summary>
+    [SerializableProperty]
+    public string? componentName { get; set; }
+
+    /// <summary>
     /// Gets or sets caller-owned Core Serialization bytes for the proposed value.
     /// </summary>
     [SerializableProperty]

@@ -85,17 +85,28 @@ public sealed class SerializedPropertyRenderer
     /// Stable owner path.
     /// </param>
     /// <param name="property">
-    /// Serialized property.
+    /// Borrowed serialized property; its live setter is never invoked by presentation.
+    /// </param>
+    /// <param name="edits">
+    /// Optional feature proposal owner; null uses this renderer's default owner.
+    /// </param>
+    /// <param name="readOnly">
+    /// Whether the caller's selection or document forbids editing.
     /// </param>
     public void Draw(
         EditorContext editorContext,
         object owner,
         string ownerPath,
-        SerializedProperty property
+        SerializedProperty property,
+        IInspectionPropertyEditService? edits = null,
+        bool readOnly = false
     ) {
         ArgumentNullException.ThrowIfNull(editorContext);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(property);
+        IInspectionPropertyEditService ownerEdits = edits ?? m_edits;
+        object? candidate = null;
+        bool captured = false;
         Draw(
             editorContext,
             owner,
@@ -106,10 +117,21 @@ public sealed class SerializedPropertyRenderer
             $"{ownerPath}.{property.name}",
             property.name,
             property.propertyType,
-            property.visibility,
-            property.GetValue,
-            property.SetValue
+            readOnly ? PropertyVisibility.Readonly : property.visibility,
+            ReadCandidate,
+            value => candidate = value,
+            ownerEdits
         );
+
+        object? ReadCandidate()
+        {
+            if (!captured)
+            {
+                candidate = ownerEdits.CreateDraft(owner, property.name, property.GetValue());
+                captured = true;
+            }
+            return candidate;
+        }
     }
 
     /// <summary>
@@ -263,7 +285,8 @@ public sealed class SerializedPropertyRenderer
         bool hdrColor = false,
         string? tooltip = null,
         double? minimum = null,
-        double? maximum = null
+        double? maximum = null,
+        PropertyEditDraft? draft = null
     ) {
         string displayLabel = EditorDisplayNames.Nicify(label);
         bool isReadOnly = (visibility & PropertyVisibility.RuntimeSet) == 0;
@@ -316,6 +339,7 @@ public sealed class SerializedPropertyRenderer
             getter,
             setter,
             this,
+            draft ?? new PropertyEditDraft(owner, rootPropertyName, path, getter, edits ?? m_edits),
             hdrColor
         );
         EditorUI.current.widgets.PropertyRow(
@@ -342,7 +366,8 @@ public sealed class SerializedPropertyRenderer
         PropertyVisibility visibility,
         Func<object?> getter,
         Action<object?> setter,
-        IInspectionPropertyEditService? edits = null
+        IInspectionPropertyEditService? edits = null,
+        PropertyEditDraft? draft = null
     ) {
         var context = new PropertyDrawContext(
             editorContext,
@@ -360,7 +385,8 @@ public sealed class SerializedPropertyRenderer
             null,
             getter,
             setter,
-            this
+            this,
+            draft ?? new PropertyEditDraft(owner, rootPropertyName, path, getter, edits ?? m_edits)
         );
         DrawContent(context);
     }
@@ -407,7 +433,7 @@ public sealed class SerializedPropertyRenderer
         {
             IPropertyDrawer drawer = m_drawers.Resolve(context.propertyType);
             EditorUI.current.widgets.Disabled(context.isReadOnly, () => drawer.Draw(context));
-            EditorUI.current.widgets.CompletePropertyEdit(context.path);
+            EditorUI.current.widgets.CompletePropertyEdit(context.editPath);
             failureStates.Remove(context.path);
         }
         catch (Exception exception)

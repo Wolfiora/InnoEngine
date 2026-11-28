@@ -108,7 +108,7 @@ internal sealed class SceneInspectionModule : EditorModule
             m_properties,
             m_attributes,
             interactions,
-            new SceneInspectionPropertyEditService(edits),
+            new SceneInspectionPropertyEditService(edits, interactions),
             logs
         );
     }

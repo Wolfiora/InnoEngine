@@ -56,7 +56,7 @@ internal static class PipelineInspector
                 "This source is the configuration authority. Unsaved settings do not change Scene, Game or Player content."
             )) {
                 EditorUI.current.widgets.Hint(
-                    draft.isDirty ? "Unsaved changes · rendering unchanged" : "Saved · import and activation are separate"
+                    draft.isDirty ? "Unsaved changes 路 rendering unchanged" : "Saved 路 import and activation are separate"
                 );
                 if (draft.error.Length != 0)
                 {
@@ -64,7 +64,7 @@ internal static class PipelineInspector
                 }
                 if (draft.readOnly)
                 {
-                    EditorUI.current.widgets.Hint("Installed Pipeline · copy into the project to edit");
+                    EditorUI.current.widgets.Hint("Installed Pipeline 路 copy into the project to edit");
                 }
                 EditorUI.current.widgets.Hint("Pipeline: " + pipeline.pipelineTypeId);
                 DrawSettings("pipeline.settings", pipeline.pipelineState, value => pipeline.pipelineState = value);
@@ -190,7 +190,7 @@ internal static class PipelineInspector
                                           && RetirementPendingException.Find(error) is null)
             {
                 EditorUI.current.widgets.Hint(
-                    "Settings unavailable · " + state.stableTypeId + " · " + error.Message + " · Stored properties and dependencies are retained."
+                    "Settings unavailable 路 " + state.stableTypeId + " 路 " + error.Message + " 路 Stored properties and dependencies are retained."
                 );
             }
         }
@@ -203,15 +203,21 @@ internal static class PipelineInspector
     ) : IInspectionPropertyEditService
     {
         /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
-            mutation();
             documents.Replace(id, pipeline, mergeKey);
             return true;
         }
@@ -223,17 +229,23 @@ internal static class PipelineInspector
     ) : IInspectionPropertyEditService
     {
         /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
-        ) => edits.ChangeProperty(owner, propertyName, () =>
-        {
-            mutation();
+        ) {
             capture();
-        }, historyName, mergeKey, componentName);
+            return edits.ChangeProperty(owner, propertyName, value, historyName, mergeKey, componentName);
+        }
     }
 }

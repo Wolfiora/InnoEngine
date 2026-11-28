@@ -63,6 +63,34 @@ public sealed class InspectionPipelineTests : IDisposable
     }
 
     [Fact]
+    public unsafe void NestedControlsSubmitOneDetachedRootProposalWithoutCallingTheLiveSetter()
+    {
+        using var drawers = new PropertyDrawerRegistry(m_runtime.interactions, m_types, m_serialization, []);
+        using var attributes = new InspectorAttributeDrawerRegistry(m_runtime.interactions, m_types, m_serialization, []);
+        var edits = new ProposedEdits();
+        var renderer = new SerializedPropertyRenderer(drawers, attributes, m_runtime.interactions, edits, m_logs);
+        var owner = new ProposedPropertyOwner();
+        SerializedProperty property = Assert.Single(m_serialization.GetProperties(owner));
+        ImGuiNativeContext* nativeContext = NativeImGui.Raw.CreateContext(null);
+        try
+        {
+            NativeImGui.Raw.GetIO()->IniFilename = null;
+            using var uiSession = new EditorUI();
+            using IDisposable uiScope = uiSession.Enter();
+            DrawPropertyFrame(renderer, m_runtime.context, owner, property, uiSession.widgets.CommitEdits);
+            Assert.Equal(1, owner.value.number.value);
+            Assert.Equal(1, edits.captures);
+            Assert.Equal(1, edits.proposals);
+            Assert.Equal(7, edits.proposed!.number.value);
+            Assert.Equal(0, m_runtime.interactions.GetHistory().transactionDepth);
+        }
+        finally
+        {
+            NativeImGui.Raw.DestroyContext(nativeContext);
+        }
+    }
+
+    [Fact]
     public unsafe void InlineChildFailureIsConsumedAndReadonlyDisabledScopeRemainsBalanced()
     {
         EditorContext editor = m_runtime.context;
@@ -267,7 +295,8 @@ public sealed class InspectionPipelineTests : IDisposable
         SerializedPropertyRenderer renderer,
         EditorContext editor,
         object owner,
-        SerializedProperty property
+        SerializedProperty property,
+        Action? afterDraw = null
     ) {
         PrepareNativeFrame();
         using NativeStringLease nativeTestText2 = Utf8Codec.EncodeNullTerminated("Text State Test", allowsNull: false);
@@ -275,6 +304,7 @@ public sealed class InspectionPipelineTests : IDisposable
         try
         {
             renderer.Draw(editor, owner, "owner", property);
+            afterDraw?.Invoke();
         }
         finally
         {
@@ -284,19 +314,55 @@ public sealed class InspectionPipelineTests : IDisposable
         NativeImGui.Render();
     }
 
-    private sealed class NoopEditService : IInspectionPropertyEditService
+    private sealed class ProposedEdits : IInspectionPropertyEditService
     {
+        public int captures { get; private set; }
+
+        public int proposals { get; private set; }
+
+        public ProposedPropertyValue? proposed { get; private set; }
+
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) {
+            captures++;
+            return Assert.IsType<ProposedPropertyValue>(value) with {};
+        }
+
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
-            mutation();
+            Assert.Equal(1, Assert.IsType<ProposedPropertyOwner>(owner).value.number.value);
+            proposals++;
+            proposed = Assert.IsType<ProposedPropertyValue>(value);
             return true;
         }
+    }
+
+    private sealed class NoopEditService : IInspectionPropertyEditService
+    {
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
+        public bool ChangeProperty(
+            object owner,
+            string propertyName,
+            object? value,
+            string historyName,
+            string? mergeKey,
+            string? componentName
+        ) => true;
     }
 }
 

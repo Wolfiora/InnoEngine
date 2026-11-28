@@ -363,16 +363,22 @@ internal sealed partial class ShaderEditorCanvas
     private sealed class ParameterEdits(ShaderEditorCanvas canvas) : IInspectionPropertyEditService
     {
         /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
             canvas.Gesture();
-            mutation();
             return true;
         }
     }

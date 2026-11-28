@@ -373,15 +373,21 @@ internal static class MaterialInspector
     ) : IInspectionPropertyEditService
     {
         /// <inheritdoc/>
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
         ) {
-            mutation();
             documents.Replace(draft.id, material, mergeKey);
             return true;
         }

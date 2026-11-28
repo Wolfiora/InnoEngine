@@ -181,10 +181,17 @@ public sealed class ConditionalInspectionTests : IDisposable
 
     private sealed class ProbePropertyEdits : IInspectionPropertyEditService
     {
+        public object? CreateDraft(
+            object owner,
+            string propertyName,
+            object? value
+        ) => value;
+
+        /// <inheritdoc/>
         public bool ChangeProperty(
             object owner,
             string propertyName,
-            Action mutation,
+            object? value,
             string historyName,
             string? mergeKey,
             string? componentName
