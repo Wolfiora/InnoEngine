@@ -7,6 +7,14 @@ namespace Inno.Editor.Rendering;
 internal sealed class PipelineDraftHistory(PipelineDocuments documents) : EditorHistoryHandler
 {
     /// <summary>
+    /// Validates the neutral payload without resolving its mutable target.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed history payload.
+    /// </param>
+    protected override void Validate(EditorHistoryChange change) => documents.drafts.ValidateHistoryPayload(change);
+
+    /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
     /// <param name="context">

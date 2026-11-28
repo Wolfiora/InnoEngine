@@ -234,6 +234,23 @@ public sealed class EditorHistoryTests
     }
 
     [Fact]
+    public void FailedDisposalRetainsTheTransactionWithoutImplicitCommit()
+    {
+        using var fixture = new HistoryFixture();
+        EditorHistoryTransaction transaction = fixture.history.BeginTransaction("Uncommitted");
+        Assert.True(fixture.history.Execute("Value", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
+        NeutralValueHistoryHandler.Block(1, EditorHistoryDirection.Undo);
+        Assert.Throws<InvalidOperationException>(transaction.Dispose);
+        Assert.Null(fixture.history.undoName);
+        Assert.False(fixture.history.canUndo);
+        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        NeutralValueHistoryHandler.Unblock(1, EditorHistoryDirection.Undo);
+        transaction.Dispose();
+        Assert.Null(fixture.history.undoName);
+        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+    }
+
+    [Fact]
     public void MissingHandlerCreatesAnExplicitAvailabilityBarrier()
     {
         using var fixture = new HistoryFixture();
@@ -264,6 +281,35 @@ public sealed class EditorHistoryTests
         Assert.Equal(payload.LongLength, fixture.history.diskBytes);
         Assert.True(fixture.history.Undo().succeeded);
         Assert.Equal(9, NeutralValueHistoryHandler.GetValue(1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvalidLaterChildRejectsTheEntireBatchBeforeAnyTransition(bool missingHandler)
+    {
+        using var fixture = new HistoryFixture();
+        using (EditorHistoryTransaction batch = fixture.history.BeginTransaction("Invalid batch"))
+        {
+            fixture.history.RecordApplied(
+                "Invalid child",
+                new EditorHistoryChange(
+                    missingHandler ? "tests/missing-history-handler" : NeutralValueHistoryHandler.C_KIND,
+                    EditorHistoryPayload.FromBytes([1])
+                )
+            );
+            Assert.True(fixture.history.Execute("Valid child", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
+            batch.Commit();
+        }
+        int applications = NeutralValueHistoryHandler.applicationCount;
+        Assert.False(fixture.history.canUndo);
+        EditorHistoryResult result = fixture.history.Undo();
+        Assert.False(result.succeeded);
+        Assert.True(result.statePreserved);
+        Assert.Equal(applications, NeutralValueHistoryHandler.applicationCount);
+        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal("Invalid batch", fixture.history.undoName);
+        Assert.Contains(missingHandler ? "Required history handler" : "invalid length", result.message);
     }
 
     [Fact]

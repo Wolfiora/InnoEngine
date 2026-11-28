@@ -124,6 +124,9 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         return imported;
     }
 
+    internal void ValidatePayload(EditorHistoryChange change)
+        => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
+
     internal void Validate(
         EditorHistoryChange change,
         EditorHistoryDirection direction

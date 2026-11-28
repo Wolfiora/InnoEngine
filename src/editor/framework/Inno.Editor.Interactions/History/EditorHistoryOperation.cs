@@ -88,20 +88,29 @@ internal abstract class EditorHistoryOperation : IDisposable
     /// </param>
     protected virtual void Dispose(bool disposing) {}
 
+    internal virtual EditorHistoryAvailability ValidateProtocol() => EditorHistoryAvailability.Available();
+
+    internal virtual EditorHistoryAvailability QueryAvailability(EditorHistoryDirection direction)
+        => (direction == EditorHistoryDirection.Undo ? canUndo : canRedo)
+           ? EditorHistoryAvailability.Available()
+           : EditorHistoryAvailability.Unavailable($"'{name}' cannot currently perform {direction}.");
+
     internal EditorHistoryResult UndoInternal()
     {
         ObjectDisposedException.ThrowIf(m_isDisposed, this);
-        return canUndo
+        EditorHistoryAvailability availability = QueryAvailability(EditorHistoryDirection.Undo);
+        return availability.isAvailable
                ? Undo()
-               : EditorHistoryResult.Failure($"'{name}' cannot currently be undone.");
+               : EditorHistoryResult.Failure(availability.message);
     }
 
     internal EditorHistoryResult RedoInternal()
     {
         ObjectDisposedException.ThrowIf(m_isDisposed, this);
-        return canRedo
+        EditorHistoryAvailability availability = QueryAvailability(EditorHistoryDirection.Redo);
+        return availability.isAvailable
                ? Redo()
-               : EditorHistoryResult.Failure($"'{name}' cannot currently be redone.");
+               : EditorHistoryResult.Failure(availability.message);
     }
 
     internal bool TryMergeInternal(EditorHistoryOperation newer)

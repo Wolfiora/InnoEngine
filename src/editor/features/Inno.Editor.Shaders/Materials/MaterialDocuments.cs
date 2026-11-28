@@ -213,6 +213,8 @@ public sealed class MaterialDocuments : EditorModule
         m_documents.Dispose();
     }
 
+    internal void ValidateHistoryPayload(EditorHistoryChange change) => m_documents.ValidateHistoryPayload(change);
+
     internal void ValidateHistory(
         EditorHistoryChange change,
         EditorHistoryDirection direction

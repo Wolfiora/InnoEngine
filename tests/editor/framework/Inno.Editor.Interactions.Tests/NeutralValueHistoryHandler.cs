@@ -9,6 +9,7 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
     public const string C_KIND = "tests/neutral-values";
     private static readonly HashSet<(int slot, EditorHistoryDirection direction)> BLOCKED = [];
     private static readonly Dictionary<int, int> VALUES = [];
+    public static int applicationCount { get; private set; }
 
     public static EditorHistoryChange CreateChange(
         int slot,
@@ -44,6 +45,15 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
     {
         BLOCKED.Clear();
         VALUES.Clear();
+        applicationCount = 0;
+    }
+
+    protected override void Validate(EditorHistoryChange change)
+    {
+        if (change.payload.ReadBytes().Length < sizeof(int) * 3)
+        {
+            throw new ArgumentException("The neutral value payload has an invalid length.");
+        }
     }
 
     protected override EditorHistoryAvailability Query(
@@ -60,6 +70,7 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         EditorHistoryDirection direction
     ) {
         byte[] bytes = change.payload.ReadBytes();
+        applicationCount++;
         int slot = BitConverter.ToInt32(bytes, 0);
         if (BLOCKED.Contains((slot, direction)))
         {

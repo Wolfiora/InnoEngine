@@ -9,6 +9,19 @@ namespace Inno.Editor.Panel.Settings;
 internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) : EditorHistoryHandler
 {
     /// <summary>
+    /// Validates both serialized setting documents without changing current settings.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed history payload.
+    /// </param>
+    protected override void Validate(EditorHistoryChange change)
+    {
+        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = BuildSettingsHistory.Read(change);
+        settings.ValidateDocument(before.Span);
+        settings.ValidateDocument(after.Span);
+    }
+
+    /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
     /// <param name="context">

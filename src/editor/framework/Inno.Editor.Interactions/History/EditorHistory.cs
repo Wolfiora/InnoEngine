@@ -188,7 +188,16 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
             change.Dispose();
         }
 
-        EditorHistoryResult result = Invoke(operation.RedoInternal, name, "execute");
+        EditorHistoryResult result;
+        m_isTransitioning = true;
+        try
+        {
+            result = Invoke(operation.RedoInternal, name, "execute");
+        }
+        finally
+        {
+            m_isTransitioning = false;
+        }
         if (result.succeeded)
         {
             Record(operation);
@@ -437,7 +446,16 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         ArgumentNullException.ThrowIfNull(transaction);
         EnsureMutable();
         TransactionOperation operation = PeekTransaction(transaction.id);
-        EditorHistoryResult result = Invoke(operation.UndoInternal, operation.name, "rollback");
+        EditorHistoryResult result;
+        m_isTransitioning = true;
+        try
+        {
+            result = Invoke(operation.UndoInternal, operation.name, "rollback");
+        }
+        finally
+        {
+            m_isTransitioning = false;
+        }
         if (result.succeeded)
         {
             _ = PopTransaction(transaction.id);
@@ -463,6 +481,10 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
     internal HandlerUpdate PrepareHandlerUpdate(IReadOnlyDictionary<string, EditorHistoryHandler> handlers)
     {
         ArgumentNullException.ThrowIfNull(handlers);
+        if (m_isTransitioning)
+        {
+            throw new InvalidOperationException("History handlers cannot change during a history transition.");
+        }
         return new HandlerUpdate(this, m_handlers, handlers);
     }
 
@@ -584,10 +606,8 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         out EditorHistoryHandler? handler
     ) => m_handlers.TryGetValue(kind, out handler);
 
-    private EditorHistoryAvailability Query(
-        EditorHistoryChange change,
-        EditorHistoryDirection direction
-    ) {
+    private EditorHistoryAvailability ValidateProtocol(EditorHistoryChange change)
+    {
         if (m_context is null)
         {
             return EditorHistoryAvailability.Unavailable("The editor history is not attached to an interaction runtime.");
@@ -599,7 +619,27 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
 
         try
         {
-            return handler.QueryInternal(m_context, change, direction);
+            handler.ValidateInternal(change);
+            return EditorHistoryAvailability.Available();
+        }
+        catch (Exception exception)
+        {
+            return EditorHistoryAvailability.Unavailable(exception.Message);
+        }
+    }
+
+    private EditorHistoryAvailability Query(
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) {
+        EditorHistoryAvailability protocol = ValidateProtocol(change);
+        if (!protocol.isAvailable)
+        {
+            return protocol;
+        }
+        try
+        {
+            return m_handlers[change.kind].QueryInternal(m_context!, change, direction);
         }
         catch (Exception exception)
         {
@@ -691,15 +731,8 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         {
             return null;
         }
-        EditorHistoryOperation operation = operations[^1];
-        if (operation is DataOperation data)
-        {
-            EditorHistoryAvailability availability = Query(data.change, direction);
-            return availability.isAvailable ? null : availability.message;
-        }
-
-        bool available = direction == EditorHistoryDirection.Undo ? operation.canUndo : operation.canRedo;
-        return available ? null : $"'{operation.name}' cannot currently be {direction.ToString().ToLowerInvariant()}.";
+        EditorHistoryAvailability availability = operations[^1].QueryAvailability(direction);
+        return availability.isAvailable ? null : availability.message;
     }
 
     private EditorHistoryResult Invoke(
@@ -776,6 +809,10 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
 
         internal void Activate()
         {
+            if (owner.m_isTransitioning)
+            {
+                throw new InvalidOperationException("History handlers cannot change during a history transition.");
+            }
             if (m_finished)
             {
                 throw new InvalidOperationException("History handler update is already finished.");
@@ -958,8 +995,6 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         /// </summary>
         public override long estimatedDiskSize => m_change.diskSize;
 
-        internal EditorHistoryChange change => m_change;
-
         /// <summary>
         /// Restores the state that preceded this history operation.
         /// </summary>
@@ -1022,6 +1057,11 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
                 m_change.Dispose();
             }
         }
+
+        internal override EditorHistoryAvailability ValidateProtocol() => m_owner.ValidateProtocol(m_change);
+
+        internal override EditorHistoryAvailability QueryAvailability(EditorHistoryDirection direction)
+            => m_owner.Query(m_change, direction);
     }
 
     private sealed class ValueOperation<T> : EditorHistoryOperation
@@ -1123,12 +1163,12 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         /// <summary>
         /// Gets whether this value can undo.
         /// </summary>
-        public override bool canUndo => m_children.TrueForAll(static operation => operation.canUndo);
+        public override bool canUndo => QueryAvailability(EditorHistoryDirection.Undo).isAvailable;
 
         /// <summary>
         /// Gets whether this value can redo.
         /// </summary>
-        public override bool canRedo => m_children.TrueForAll(static operation => operation.canRedo);
+        public override bool canRedo => QueryAvailability(EditorHistoryDirection.Redo).isAvailable;
 
         /// <summary>
         /// Gets the estimated resident-memory cost in bytes.
@@ -1230,6 +1270,30 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
                 m_children[i].Dispose();
             }
             m_children.Clear();
+        }
+
+        internal override EditorHistoryAvailability ValidateProtocol()
+        {
+            foreach (EditorHistoryOperation child in m_children)
+            {
+                EditorHistoryAvailability availability = child.ValidateProtocol();
+                if (!availability.isAvailable)
+                {
+                    return availability;
+                }
+            }
+            return EditorHistoryAvailability.Available();
+        }
+
+        internal override EditorHistoryAvailability QueryAvailability(EditorHistoryDirection direction)
+        {
+            EditorHistoryAvailability protocol = ValidateProtocol();
+            if (!protocol.isAvailable || m_children.Count == 0)
+            {
+                return protocol;
+            }
+            EditorHistoryOperation first = direction == EditorHistoryDirection.Undo ? m_children[^1] : m_children[0];
+            return first.QueryAvailability(direction);
         }
 
         internal void Add(EditorHistoryOperation operation)

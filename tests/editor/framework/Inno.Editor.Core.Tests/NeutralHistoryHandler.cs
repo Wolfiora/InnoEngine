@@ -19,6 +19,14 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         return new EditorHistoryChange(C_KIND, EditorHistoryPayload.FromBytes(bytes));
     }
 
+    protected override void Validate(EditorHistoryChange change)
+    {
+        if (change.payload.ReadBytes().Length < sizeof(int) * 2)
+        {
+            throw new ArgumentException("The neutral value payload has an invalid length.");
+        }
+    }
+
     protected override EditorHistoryAvailability Query(
         EditorHistoryContext context,
         EditorHistoryChange change,

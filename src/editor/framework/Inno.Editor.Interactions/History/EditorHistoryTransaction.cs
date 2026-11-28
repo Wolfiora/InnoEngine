@@ -65,6 +65,10 @@ public sealed class EditorHistoryTransaction : IDisposable
     /// <summary>
     /// Rolls back an uncommitted transaction before releasing it.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Rollback failed. A state-preserving failure retains this transaction for an explicit retry;
+    /// a compensation failure faults History. Neither failure implicitly commits edits.
+    /// </exception>
     public void Dispose()
     {
         if (m_completed)
@@ -88,11 +92,8 @@ public sealed class EditorHistoryTransaction : IDisposable
 
         if (result.statePreserved)
         {
-            owner.CommitTransaction(this);
-            Complete();
-            GC.SuppressFinalize(this);
             throw new InvalidOperationException(
-                $"Transaction '{name}' could not roll back and was committed to Undo instead: {result.message}"
+                $"Transaction '{name}' could not roll back and retains ownership for a retry: {result.message}"
             );
         }
 

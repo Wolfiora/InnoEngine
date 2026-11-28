@@ -9,6 +9,14 @@ namespace Inno.Editor.Assets;
 internal sealed class AssetImportSettingsHistory(AssetImportSettingsEdits edits) : EditorHistoryHandler
 {
     /// <summary>
+    /// Validates the neutral payload without resolving its mutable target.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed history payload.
+    /// </param>
+    protected override void Validate(EditorHistoryChange change) => edits.ValidatePayload(change);
+
+    /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
     /// <param name="context">

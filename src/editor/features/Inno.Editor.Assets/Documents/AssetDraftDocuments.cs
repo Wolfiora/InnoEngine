@@ -239,6 +239,18 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     }
 
     /// <summary>
+    /// Validates the serialized record without requiring its asset draft to be open.
+    /// </summary>
+    /// <param name="change">
+    /// Borrowed neutral data owned by History.
+    /// </param>
+    /// <remarks>
+    /// Runs on the editor owner thread and retains no decoded data. Invalid payloads throw before batch execution.
+    /// </remarks>
+    public void ValidateHistoryPayload(EditorHistoryChange change)
+        => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
+
+    /// <summary>
     /// Validates a feature's neutral History record without changing the draft.
     /// </summary>
     /// <param name="change">

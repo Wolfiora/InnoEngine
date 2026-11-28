@@ -24,6 +24,15 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
     }
 
     /// <summary>
+    /// Validates the neutral protocol independently of the current target state.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed history payload.
+    /// </param>
+    protected override void Validate(EditorHistoryChange change)
+        => _ = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
+
+    /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
     /// <param name="context">
