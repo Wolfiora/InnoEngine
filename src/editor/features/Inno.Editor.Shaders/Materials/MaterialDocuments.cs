@@ -9,7 +9,6 @@ using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
@@ -34,12 +33,10 @@ public sealed partial class MaterialDocuments : EditorModule
     internal MaterialDocuments(
         AssetPipeline assets,
         SerializationRegistry serialization,
-        EditorInteractions interactions,
-        IEditorPreviewService previews
+        EditorInteractions interactions
     ) {
         this.assets = assets;
         this.interactions = interactions;
-        this.previews = previews;
         m_serialization = serialization;
         m_documents = new(assets, serialization, interactions, "inno.material", C_HISTORY, ".imaterial", "Material");
     }
@@ -49,12 +46,6 @@ public sealed partial class MaterialDocuments : EditorModule
     /// </summary>
     [ScriptingApiIgnore]
     public AssetPipeline assets { get; }
-
-    /// <summary>
-    /// Gets the generation-scoped preview service shared by material presentations.
-    /// </summary>
-    [ScriptingApiIgnore]
-    public IEditorPreviewService previews { get; }
 
     /// <summary>
     /// Opens native source, including a source with failed import, without publishing its draft.

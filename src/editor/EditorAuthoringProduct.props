@@ -6,6 +6,8 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)../content/scene/Inno.Scene.Assets/Inno.Scene.Assets.csproj" PrivateAssets="compile" />
   </ItemGroup>

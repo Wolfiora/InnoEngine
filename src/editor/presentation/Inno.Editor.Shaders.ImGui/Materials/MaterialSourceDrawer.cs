@@ -3,11 +3,15 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.ImGui;
 using Inno.Editor.Inspection;
 using Inno.Editor.Inspection.ImGui;
+using Inno.Editor.Rendering;
 
 namespace Inno.Editor.Shaders.ImGui;
 
 [InspectionDrawer(typeof(AssetFileEntry), priority: 100, conditional: true)]
-internal sealed class MaterialSourceDrawer(IInspectionIconProvider<AssetFileEntry> icons) : InspectionDrawer<AssetFileEntry>
+internal sealed class MaterialSourceDrawer(
+    IInspectionIconProvider<AssetFileEntry> icons,
+    IEditorPreviewService previews
+) : InspectionDrawer<AssetFileEntry>
 {
     /// <summary>
     /// Gets the icon glyph used to represent this item in the editor.
@@ -94,7 +98,7 @@ internal sealed class MaterialSourceDrawer(IInspectionIconProvider<AssetFileEntr
     ) {
         if (context.interactions.TryGetModule<MaterialDocuments>(out MaterialDocuments? documents) && documents is not null)
         {
-            MaterialInspector.Draw(context, documents, documents.OpenDraft(target.assetPath));
+            MaterialInspector.Draw(context, documents, documents.OpenDraft(target.assetPath), previews);
         }
     }
 }

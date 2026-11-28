@@ -47,7 +47,8 @@ internal static class MaterialInspector
     internal static void Draw(
         InspectionDrawContext context,
         MaterialDocuments documents,
-        AssetDraftDocuments<MaterialAsset>.Draft draft
+        AssetDraftDocuments<MaterialAsset>.Draft draft,
+        IEditorPreviewService previews
     ) {
         MaterialAsset material = documents.Read(draft.id);
         var edits = new DraftEdits(context.interactions, documents, draft, material);
@@ -215,7 +216,7 @@ internal static class MaterialInspector
                     if (value.kind == MaterialValueKind.Texture)
                     {
                         if (value.texture is { isMissing: false } texture
-                            && documents.previews.TryGetTexture(texture, out EditorPreviewHandle preview)
+                            && previews.TryGetTexture(texture, out EditorPreviewHandle preview)
                         ) {
                             float width = MathF.Max(1f, MathF.Min(128f, Gui.GetContentRegionAvailable().X));
                             float height = width * preview.pixelHeight / preview.pixelWidth;
@@ -225,7 +226,7 @@ internal static class MaterialInspector
                                 height = 128f;
                             }
 
-                            documents.previews.Draw(preview, new Vector2(width, height));
+                            previews.Draw(preview, new Vector2(width, height));
                         }
                     }
                 }

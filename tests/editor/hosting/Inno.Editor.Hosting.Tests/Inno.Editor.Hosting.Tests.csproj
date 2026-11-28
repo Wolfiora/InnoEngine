@@ -12,6 +12,10 @@
   </PropertyGroup>
   <Import Project="../../../../src/editor/EditorAuthoringProduct.props" />
   <ItemGroup>
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" />
+    <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering.Assets/Inno.Rendering.Assets.csproj" />
     <ProjectReference Include="../../../../build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" />
     <ProjectReference Include="../../../../src/editor/hosting/Inno.Editor.Hosting/Inno.Editor.Hosting.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" />
