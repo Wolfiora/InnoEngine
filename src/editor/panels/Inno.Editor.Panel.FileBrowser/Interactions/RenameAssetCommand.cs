@@ -44,15 +44,19 @@ internal sealed class RenameAssetCommand(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         if (!TryGetAssetContext(context, out AssetEditorContext? assetContext) || assetContext is null)
         {
-            return;
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The asset is no longer available.");
         }
         Activate(context);
         m_buffer = GetEditableName(assetContext.name, assetContext.isDirectory);
         m_requestFocus = true;
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     /// <summary>

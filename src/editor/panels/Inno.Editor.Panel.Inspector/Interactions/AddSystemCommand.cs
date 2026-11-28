@@ -31,6 +31,12 @@ internal sealed class AddSystemCommand(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameScene, TypeRef> context)
-        => _ = edits.AddSystem(context.target, context.argument.Resolve(types));
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameScene, TypeRef> context)
+    {
+        GameSystem created = edits.AddSystem(context.target, context.argument.Resolve(types));
+        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+    }
 }

@@ -16,7 +16,10 @@ internal sealed class UngroupShaderNodes(ShaderEditorDocuments documents) : Shad
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphDocument graph = documents.Controller(draft).document.Clone();
@@ -34,5 +37,6 @@ internal sealed class UngroupShaderNodes(ShaderEditorDocuments documents) : Shad
         documents.Controller(draft).ReplaceDocument(graph, "Ungroup Shader Nodes");
         draft.selectedGroupID = string.Empty;
         documents.Changed(draft);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

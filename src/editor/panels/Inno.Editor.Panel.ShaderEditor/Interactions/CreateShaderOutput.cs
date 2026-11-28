@@ -57,7 +57,10 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphDocumentController controller = documents.Controller(draft);
@@ -155,5 +158,6 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
         draft.canvas.SelectNodes([id]);
         draft.activeStage = id;
         documents.Changed(draft);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

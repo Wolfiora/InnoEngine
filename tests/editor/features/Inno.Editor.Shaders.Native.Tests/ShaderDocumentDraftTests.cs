@@ -42,7 +42,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         AssetFileEntry entry = Create("Diagnostics.ishader");
         SelectAndDraw(entry);
         byte[] before = File.ReadAllBytes(Path.Combine(m_root, "Assets", entry.assetPath.localPath));
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/check"));
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/check").accepted);
         EditorModalExtension modal = m_runtime.modals.Single(value => value.id == "shader.check");
         Assert.True(modal.TryGetPresentation(out EditorModalExtension.Presentation presentation));
         Assert.True(presentation.isVisible);
@@ -163,7 +163,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Tick();
         Assert.Equal(new GraphPosition(111, 222), graph.document.FindNode(node)!.position);
         Assert.Equal(original, ReadPosition(entry, node));
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/save"));
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/save").accepted);
         Assert.Equal(new GraphPosition(111, 222), ReadPosition(entry, node));
         Assert.False(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -199,7 +199,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         var node = new GraphNodeRecord(new GraphNodeID("probe"), "tests.shader-ui-probe") { position = new(0f, 0f) };
         graph.AddNode(node);
         controller.ReplaceDocument(graph, "Prepare Save Probe");
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/focus"));
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/focus").accepted);
         Draw();
         Draw();
         GraphPosition original = controller.document.FindNode(node.id)!.position;
@@ -296,7 +296,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Tick();
         Assert.Equal("Saved Change", saved.definition!.name);
         Assert.Equal(savedVersion, saved.contentVersion);
-        Assert.True(interaction.Execute("shader/save"));
+        Assert.True(interaction.Execute("shader/save").accepted);
         Tick();
         Assert.True(m_assets.TryLoad(AssetID(entry), out ShaderAsset? undone));
         Assert.NotEqual("Saved Change", undone!.definition!.name);

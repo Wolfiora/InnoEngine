@@ -42,10 +42,14 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameObject> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         edits.DeleteGameObjects(Targets(context));
         context.interactions.SetSelection((object? )null);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     private static GameObject[] Targets(EditorActionContext<GameObject> context)

@@ -27,11 +27,11 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameComponent> context)
-    {
-        if (context.target is not Transform)
-        {
-            _ = edits.RemoveComponent(context.target);
-        }
-    }
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
+        => context.target is not Transform && edits.RemoveComponent(context.target)
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target could not be removed.");
 }

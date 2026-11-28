@@ -33,14 +33,19 @@ internal sealed class AddComponentCommand(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameObject, TypeRef> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameObject, TypeRef> context)
     {
         using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Add Components");
+        List<EditorObjectReference> created = [];
         foreach (GameObject target in Targets(context))
         {
-            _ = edits.AddComponent(target, context.argument.Resolve(types));
+            created.Add(EditorObjectReference.Capture(edits.AddComponent(target, context.argument.Resolve(types))));
         }
         transaction.Commit();
+        return EditorActionResult.Success(created.ToArray());
     }
 
     private static IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)

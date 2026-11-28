@@ -1,0 +1,19 @@
+using System;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Core.Tests;
+
+[EditorAction("tests.result")]
+public sealed class ActionResultAction : EditorArgumentAction<string>
+{
+    protected override EditorActionState Query(EditorActionArgumentContext<string> context) => new(false, true);
+
+    protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
+        => context.argument switch
+    {
+        "cancel" => throw new OperationCanceledException(string.Empty),
+        "throw" => throw new InvalidOperationException(string.Empty),
+        "reject" => EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The value was rejected."),
+        _ => EditorActionResult.Success()
+    };
+}

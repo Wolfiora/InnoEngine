@@ -33,10 +33,14 @@ internal sealed class DeleteAssetCommand(AssetBrowserModule assets) : EditorActi
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         assets.edits.DeleteSelection(context.editor, Targets(context));
         context.interactions.SetSelection((object? )null);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     private static IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry> context)

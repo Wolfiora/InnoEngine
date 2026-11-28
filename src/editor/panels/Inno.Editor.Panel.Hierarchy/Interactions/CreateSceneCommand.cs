@@ -14,11 +14,15 @@ internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
     {
         GameScene scene = edits.CreateScene();
         EditorInteraction interaction = context.interactions.For(HierarchyInteractionIDs.C_AREA, scene);
         _ = interaction.Select();
         _ = interaction.Execute(HierarchyInteractionIDs.C_RENAME);
+        return EditorActionResult.Success(EditorObjectReference.Capture(scene));
     }
 }

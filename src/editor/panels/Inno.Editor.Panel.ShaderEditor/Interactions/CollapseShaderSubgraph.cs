@@ -76,7 +76,10 @@ internal sealed class CollapseShaderSubgraph(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphDocumentController controller = documents.Controller(draft);
@@ -293,6 +296,7 @@ internal sealed class CollapseShaderSubgraph(
         draft.canvas.SelectNodes([call.id]);
         draft.selectedGroupID = string.Empty;
         documents.Changed(draft);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     private static ShaderGraphNodePortDefinition Port(

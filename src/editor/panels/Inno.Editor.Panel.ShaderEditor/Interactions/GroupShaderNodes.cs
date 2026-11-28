@@ -18,7 +18,10 @@ internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : Shader
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphDocument graph = documents.Controller(draft).document.Clone();
@@ -37,6 +40,7 @@ internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : Shader
         documents.Controller(draft).ReplaceDocument(graph, "Group Shader Nodes");
         draft.selectedGroupID = groups[^1].id;
         documents.Changed(draft);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     internal static ShaderCanvasGroup[] Read(

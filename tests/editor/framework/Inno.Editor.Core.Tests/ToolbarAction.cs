@@ -12,5 +12,12 @@ public sealed class ToolbarAction : EditorAction
     protected override EditorActionState Query(EditorActionContext context)
         => new(true, true, isChecked, isChecked ? "Stop Runtime" : "Start Runtime");
 
-    protected override void Execute(EditorActionContext context) => executeCount++;
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        executeCount++;
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

@@ -30,15 +30,19 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameScene> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
     {
         if (!edits.CloseScene(context.target))
         {
-            return;
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The scene could not be closed.");
         }
         if (context.interactions.selection.TryGet(out GameScene? selected) && ReferenceEquals(selected, context.target))
         {
             _ = context.interactions.For(context.area).Select();
         }
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

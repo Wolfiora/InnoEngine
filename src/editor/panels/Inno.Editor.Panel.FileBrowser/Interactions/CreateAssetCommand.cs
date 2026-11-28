@@ -28,11 +28,15 @@ internal sealed class CreateAssetCommand(AssetBrowserModule assets) : EditorActi
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<string, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<string, string> context)
     {
         AssetFileEntry created = assets.edits.CreateAsset(context.target, context.argument);
         _ = context.interactions.For(FileBrowserInteractionIDs.C_AREA, created).Select();
         _ = context.interactions.For(FileBrowserInteractionIDs.C_AREA, created).Execute(FileBrowserInteractionIDs.C_RENAME);
         context.interactions.OpenPanel("scene.inspector");
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

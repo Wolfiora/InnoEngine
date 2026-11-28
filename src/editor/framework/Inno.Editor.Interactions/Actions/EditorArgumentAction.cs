@@ -44,14 +44,17 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected sealed override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected sealed override EditorActionResult Execute(EditorActionContext context)
     {
         if (context.target is not null || context.argument is not TArgument argument)
         {
             throw new InvalidOperationException($"Editor action '{GetType().FullName}' requires argument '{typeof(TArgument).FullName}'.");
         }
 
-        Execute(new EditorActionArgumentContext<TArgument>(context, argument));
+        return Execute(new EditorActionArgumentContext<TArgument>(context, argument));
     }
 
     /// <summary>
@@ -60,5 +63,8 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// <param name="context">
     /// The typed contextual request.
     /// </param>
-    protected abstract void Execute(EditorActionArgumentContext<TArgument> context);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected abstract EditorActionResult Execute(EditorActionArgumentContext<TArgument> context);
 }

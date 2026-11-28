@@ -19,10 +19,10 @@ internal sealed class OpenPrefabAssetAction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-protected override EditorActionState Query(EditorActionContext<PrefabAsset, string> context)
-    => workspace.canPersist && workspace.activeScene is not null
-       ? EditorActionState.enabled
-       : EditorActionState.disabled;
+    protected override EditorActionState Query(EditorActionContext<PrefabAsset, string> context)
+        => workspace.canPersist && workspace.activeScene is not null
+           ? EditorActionState.enabled
+           : EditorActionState.disabled;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -30,14 +30,18 @@ protected override EditorActionState Query(EditorActionContext<PrefabAsset, stri
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-protected override void Execute(EditorActionContext<PrefabAsset, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<PrefabAsset, string> context)
     {
         GameScene? scene = workspace.activeScene;
         if (scene is null)
         {
-            return;
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "There is no active editable scene.");
         }
         GameObject instance = edits.InstantiatePrefab(context.target, scene);
         _ = context.interactions.For(HierarchyInteractionIDs.C_AREA, instance).Select();
+        return EditorActionResult.Success(EditorObjectReference.Capture(instance));
     }
 }

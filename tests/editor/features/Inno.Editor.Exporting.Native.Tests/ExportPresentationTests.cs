@@ -73,7 +73,7 @@ public sealed class ExportPresentationTests : BuildPipelineFixture
             [pipeline, buildSettings, m_settings]
         );
         runtime.Start();
-        Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game"));
+        Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game").accepted);
         EditorModalExtension modal = Assert.Single(runtime.modals.Where(static item => item.id == "export.game"));
         EditorModalExtension progress = Assert.Single(runtime.modals.Where(static item => item.id == "export.game.progress"));
         ImGuiNativeContext* imgui = NativeGui.Raw.CreateContext(null);
@@ -193,7 +193,7 @@ public sealed class ExportPresentationTests : BuildPipelineFixture
                 [pipeline, settings, m_settings, session]
             );
             runtime.Start();
-            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game"));
+            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game").accepted);
             EditorModalExtension modal = Assert.Single(runtime.modals, item => item.id == "export.game");
             ImGuiIO* io = NativeGui.Raw.GetIO();
             io->DisplaySize = new ImVec2C { X = 1200f, Y = 900f };
@@ -209,7 +209,7 @@ public sealed class ExportPresentationTests : BuildPipelineFixture
             target.reject = false;
             m_engine.types.Rebuild();
             runtime.Update(new EditorFrame(1f / 60f, 1f, true));
-            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game"));
+            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/game").accepted);
             modal = Assert.Single(runtime.modals, item => item.id == "export.game");
             Assert.True(DrawExportFrame(context, modal));
             Assert.True(DrawExportFrame(context, modal));
@@ -256,7 +256,7 @@ public sealed class ExportPresentationTests : BuildPipelineFixture
                 [m_pipeline, settings, m_settings]
             );
             runtime.Start();
-            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/plugin"));
+            Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/plugin").accepted);
             NativeGui.Raw.GetStyle()->FontScaleDpi = dpi;
             for (int frame = 0; frame < 4; frame++)
             {

@@ -54,7 +54,8 @@ public readonly struct EditorInteraction
     /// <returns>
     /// <see langword="true"/> when the built-in selection action executed; otherwise, <see langword="false"/>.
     /// </returns>
-    public bool Select() => Execute(target is null ? EditorBuiltInInteractionIDs.C_CLEAR_SELECTION : EditorBuiltInInteractionIDs.C_SELECT);
+    public bool Select()
+        => Execute(target is null ? EditorBuiltInInteractionIDs.C_CLEAR_SELECTION : EditorBuiltInInteractionIDs.C_SELECT).accepted;
 
     /// <summary>
     /// Queries an action for this area and target.
@@ -86,12 +87,12 @@ public readonly struct EditorInteraction
     /// An optional action argument.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> when a visible and enabled action executed; otherwise, <see langword="false"/>.
+    /// The typed outcome, independent of the action's visual presentation.
     /// </returns>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="action"/> is empty.
     /// </exception>
-    public bool Execute(
+    public EditorActionResult Execute(
         string action,
         object? argument = null
     ) => m_interactions.Execute(action, area, target, argument);

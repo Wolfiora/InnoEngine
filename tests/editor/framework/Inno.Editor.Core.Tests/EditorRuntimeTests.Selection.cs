@@ -293,6 +293,13 @@ public sealed partial class EditorRuntimeTests
     [EditorAction("tests/identity-queue")]
     public sealed class IdentityQueuedAction : EditorAction<SelectionQueueTarget>
     {
-        protected override void Execute(EditorActionContext<SelectionQueueTarget> context) => context.target.executions++;
+        /// <returns>
+        /// The operation outcome and any produced identities.
+        /// </returns>
+        protected override EditorActionResult Execute(EditorActionContext<SelectionQueueTarget> context)
+        {
+            context.target.executions++;
+            return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        }
     }
 }

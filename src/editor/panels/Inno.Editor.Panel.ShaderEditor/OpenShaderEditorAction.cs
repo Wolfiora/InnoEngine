@@ -24,12 +24,16 @@ internal sealed class OpenShaderEditorAction : EditorAction<ShaderAsset, string>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<ShaderAsset, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<ShaderAsset, string> context)
     {
         context.interactions.SetSelection(context.target);
         if (!context.interactions.OpenPanel("rendering.shader-editor"))
         {
             throw new InvalidOperationException("Shader Editor is unavailable.");
         }
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

@@ -22,5 +22,12 @@ internal sealed class ShowShaderDiagnostics(ShaderEditorDocuments documents) : S
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context) => documents.ShowCheck(documents.Open(context.target));
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
+    {
+        documents.ShowCheck(documents.Open(context.target));
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

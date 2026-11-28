@@ -18,5 +18,9 @@ public sealed class MetadataAction : EditorAction
         }
     }
 
-    protected override void Execute(EditorActionContext context) {}
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+        => isActive ? EditorActionResult.Running() : EditorActionResult.Success();
 }

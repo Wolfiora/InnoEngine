@@ -289,7 +289,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.True(
             fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID("tests.samples"), "~Starter"), out AssetFileEntry sample)
         );
-        Assert.True(runtime.interactions.For("panel/asset.file-browser", sample).Execute("file-browser/import-sample"));
+        Assert.True(runtime.interactions.For("panel/asset.file-browser", sample).Execute("file-browser/import-sample").accepted);
         EditorModalExtension modal = runtime.modals.Single(value => value.id == "asset-sample-import.progress");
         Assert.True(modal.TryGetPresentation(out EditorModalExtension.Presentation presentation));
         Assert.True(presentation.isVisible);
@@ -329,7 +329,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
                     out AssetFileEntry sample
                 )
             );
-            Assert.True(runtime.interactions.For("panel/asset.file-browser", sample).Execute("file-browser/import-sample"));
+            Assert.True(runtime.interactions.For("panel/asset.file-browser", sample).Execute("file-browser/import-sample").accepted);
             Assert.True(control.started.Wait(TimeSpan.FromSeconds(5)));
             Assert.NotEqual(Environment.CurrentManagedThreadId, control.workerThread);
             for (int frame = 0; frame < 30; frame++)

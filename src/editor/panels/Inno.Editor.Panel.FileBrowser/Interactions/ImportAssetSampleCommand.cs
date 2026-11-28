@@ -50,5 +50,12 @@ internal sealed class ImportAssetSampleCommand(
     /// <param name="context">
     /// The action context containing the selected sample and history transaction.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context) => imports.Request(context.target.assetPath);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
+    {
+        imports.Request(context.target.assetPath);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

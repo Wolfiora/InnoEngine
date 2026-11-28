@@ -27,5 +27,12 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameComponent> context) => edits.ResetComponent(context.target);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
+    {
+        edits.ResetComponent(context.target);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

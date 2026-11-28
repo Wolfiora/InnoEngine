@@ -60,15 +60,16 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
     {
-        if (playMode.state is EditorPlayModeState.Compiling or EditorPlayModeState.Preparing or EditorPlayModeState.Playing)
-        {
-            _ = playMode.ExitPlayMode();
-        }
-        else
-        {
-            _ = playMode.EnterPlayMode();
-        }
+        bool accepted = playMode.state is EditorPlayModeState.Compiling or EditorPlayModeState.Preparing or EditorPlayModeState.Playing
+                        ? playMode.ExitPlayMode()
+                        : playMode.EnterPlayMode();
+        return accepted
+               ? EditorActionResult.Success()
+               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode transition was rejected.");
     }
 }

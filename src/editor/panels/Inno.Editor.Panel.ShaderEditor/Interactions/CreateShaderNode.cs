@@ -25,6 +25,12 @@ internal sealed class CreateShaderNode(ShaderEditorDocuments documents) : Editor
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
-        => documents.Create(documents.Open(context.target), context.argument);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
+    {
+        documents.Create(documents.Open(context.target), context.argument);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

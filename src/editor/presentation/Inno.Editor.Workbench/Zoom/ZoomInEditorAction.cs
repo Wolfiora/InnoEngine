@@ -32,5 +32,11 @@ internal sealed class ZoomInEditorAction(EditorZoomModule zoom) : EditorAction
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext context) => _ = zoom.ZoomIn();
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+        => zoom.ZoomIn()
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current zoom cannot be changed.");
 }

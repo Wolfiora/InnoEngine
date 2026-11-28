@@ -37,7 +37,10 @@ internal sealed class SaveCommand(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
     {
         try
         {
@@ -50,6 +53,8 @@ internal sealed class SaveCommand(
         catch (Exception exception)
         {
             m_log.Write(LogLevel.Error, "Failed to save open scenes: {0}", [exception]);
+            return EditorActionResult.Failure(EditorActionStatus.Failed, "Saving open scenes failed: " + exception.Message);
         }
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

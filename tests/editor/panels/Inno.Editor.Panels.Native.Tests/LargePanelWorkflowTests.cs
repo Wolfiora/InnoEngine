@@ -94,7 +94,7 @@ public sealed class LargePanelWorkflowTests
         Assert.Equal(1, interactions.selection.count);
         string original = hierarchy ? ((GameObject)last).name : ((AssetFileEntry)last).name;
         Guid? objectID = hierarchy ? ((GameObject)last).identity.persistentID : null;
-        Assert.True(interactions.For(area, last).Execute(hierarchy ? "hierarchy/rename" : "file-browser/rename"));
+        Assert.True(interactions.For(area, last).Execute(hierarchy ? "hierarchy/rename" : "file-browser/rename").accepted);
         host.native.DrawPanel(panel);
         host.native.DrawPanel(panel);
         ImGuiNativeContext* context = NativeGui.Raw.GetCurrentContext();

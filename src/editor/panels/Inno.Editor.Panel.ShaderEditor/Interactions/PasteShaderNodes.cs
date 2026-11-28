@@ -34,12 +34,16 @@ internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : Shader
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         if (documents.clipboard is not null)
         {
             documents.Paste(draft, documents.clipboard);
         }
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

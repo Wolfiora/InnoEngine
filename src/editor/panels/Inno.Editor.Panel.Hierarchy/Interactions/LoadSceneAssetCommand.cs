@@ -18,12 +18,12 @@ internal sealed class LoadSceneAssetCommand(IEditorSceneWorkspace workspace) : E
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
-    => string.Equals(context.target.extension, ".iscene", StringComparison.OrdinalIgnoreCase)
-       ? workspace.canPersist
-         ? EditorActionState.enabled
-         : EditorActionState.disabled
-       : EditorActionState.hidden;
+    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+        => string.Equals(context.target.extension, ".iscene", StringComparison.OrdinalIgnoreCase)
+           ? workspace.canPersist
+             ? EditorActionState.enabled
+             : EditorActionState.disabled
+           : EditorActionState.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -31,8 +31,11 @@ protected override EditorActionState Query(EditorActionContext<AssetFileEntry> c
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-protected override void Execute(EditorActionContext<AssetFileEntry> context)
-    => _ = context.interactions
-        .For(HierarchyInteractionIDs.C_FILE_BROWSER_AREA, context.target)
-        .Execute(HierarchyInteractionIDs.C_OPEN);
+    /// <returns>
+    /// The delegated operation outcome.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
+        => context.interactions
+            .For(HierarchyInteractionIDs.C_FILE_BROWSER_AREA, context.target)
+            .Execute(HierarchyInteractionIDs.C_OPEN);
 }

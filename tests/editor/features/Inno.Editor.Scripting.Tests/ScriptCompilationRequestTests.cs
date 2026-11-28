@@ -298,7 +298,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                     public int version => {{version}};
                     protected override EditorActionState Query(EditorActionContext context)
                         => new(true, true, false, "Generation {{version}}", null);
-                    protected override void Execute(EditorActionContext context) { }
+                    protected override EditorActionResult Execute(EditorActionContext context) => EditorActionResult.Success();
                 }
                 """);
     }

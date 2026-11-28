@@ -22,6 +22,12 @@ internal sealed class ReloadShaderSource(ShaderEditorDocuments documents) : Shad
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
-        => context.interactions.documents.Revert(documents.Open(context.target).documentID);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
+    {
+        context.interactions.documents.Revert(documents.Open(context.target).documentID);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

@@ -26,5 +26,11 @@ internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameS
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameSystem> context) => _ = edits.RemoveSystem(context.target);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameSystem> context)
+        => edits.RemoveSystem(context.target)
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target could not be removed.");
 }

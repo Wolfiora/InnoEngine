@@ -11,9 +11,6 @@
 
   <ItemGroup>
     <ProjectReference
-      Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj"
-      PrivateAssets="compile" />
-    <ProjectReference
       Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj"
       PrivateAssets="compile" />
     <ProjectReference
@@ -23,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Inno.Editor.Core/Inno.Editor.Core.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Input/Inno.Core.Input.csproj" />

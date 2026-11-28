@@ -28,7 +28,10 @@ internal sealed class RevealShaderAsset(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         string parent = Path.GetDirectoryName(draft.path.localPath)?.Replace('\\', '/') ?? string.Empty;
@@ -39,5 +42,6 @@ internal sealed class RevealShaderAsset(
         }
         documents.interactions.SetSelection(entry);
         documents.interactions.OpenPanel("asset.file-browser");
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

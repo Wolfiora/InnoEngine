@@ -7,11 +7,15 @@ public sealed class InteractionAction : EditorPresentationAction<InteractionTarg
 {
     private string m_value = string.Empty;
 
-    protected override void Execute(EditorActionContext<InteractionTarget> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<InteractionTarget> context)
     {
         m_value = "Initial";
         context.target.validationMessage = null;
         Activate(context);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     protected override bool Present(EditorActionContext<InteractionTarget, InteractionPresentation> context)

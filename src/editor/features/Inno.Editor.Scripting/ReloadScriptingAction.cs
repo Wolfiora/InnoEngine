@@ -24,5 +24,12 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext context) => scripting.ReloadScripting();
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        scripting.ReloadScripting();
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

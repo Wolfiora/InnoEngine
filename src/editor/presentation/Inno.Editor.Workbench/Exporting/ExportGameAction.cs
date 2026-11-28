@@ -12,5 +12,12 @@ internal sealed class ExportGameAction(ExportWindowModule window) : EditorAction
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext context) => window.OpenGame();
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        window.OpenGame();
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

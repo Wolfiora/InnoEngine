@@ -11,5 +11,12 @@ internal sealed class SelectEditorTargetAction : EditorAction<object>
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<object> context) => context.interactions.SetSelection(context.target);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<object> context)
+    {
+        context.interactions.SetSelection(context.target);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

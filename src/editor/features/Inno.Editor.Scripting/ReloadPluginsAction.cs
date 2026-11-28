@@ -24,5 +24,12 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext context) => scripting.ReloadPlugins();
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        scripting.ReloadPlugins();
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

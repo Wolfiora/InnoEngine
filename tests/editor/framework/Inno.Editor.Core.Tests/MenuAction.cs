@@ -6,5 +6,9 @@ namespace Inno.Editor.Core.Tests;
 [EditorMenu("tests/menu", "Tools/Create/Asset", order: 100)]
 public sealed class MenuAction : EditorAction
 {
-    protected override void Execute(EditorActionContext context) {}
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+        => isActive ? EditorActionResult.Running() : EditorActionResult.Success();
 }

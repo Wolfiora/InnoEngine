@@ -31,12 +31,16 @@ internal sealed class CreateAssetFolderCommand(AssetBrowserModule assets) : Edit
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<string> context)
     {
         AssetFileEntry target = assets.edits.CreateDirectory(AssetPath.Parse(context.target));
         EditorInteraction interaction = context.interactions.For(FileBrowserInteractionIDs.C_AREA, target);
         _ = interaction.Select();
         _ = interaction.Execute(FileBrowserInteractionIDs.C_RENAME);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     private bool IsWritableDirectory(string relativePath)

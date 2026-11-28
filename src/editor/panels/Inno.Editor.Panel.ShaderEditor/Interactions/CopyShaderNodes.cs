@@ -19,9 +19,13 @@ internal sealed class CopyShaderNodes(ShaderEditorDocuments documents) : ShaderS
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         documents.clipboard = documents.Copy(draft);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

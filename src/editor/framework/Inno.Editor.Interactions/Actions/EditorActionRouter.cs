@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
@@ -17,6 +19,7 @@ internal sealed class EditorActionRouter(
     private readonly Queue<PendingAction> m_pending = [];
     private readonly HashSet<string> m_presentationFailures = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_executionDiagnostics = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, EditorExtensionCatalog.ActionRegistration[]>? m_byID;
     private Dictionary<(KeyCode key, KeyModifier modifiers, string area), string[]>? m_shortcutIndex;
 
@@ -26,7 +29,13 @@ internal sealed class EditorActionRouter(
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context);
+        interactions.EnsureOwnerThread();
+        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
+        if (resolved?.conflict is string conflict)
+        {
+            return new EditorActionState(true, false, unavailableReason: conflict);
+        }
+        EditorExtensionCatalog.ActionRegistration? registration = resolved?.registration;
         if (registration is null)
         {
             return EditorActionState.hidden;
@@ -47,33 +56,72 @@ internal sealed class EditorActionRouter(
         }
     }
 
-    internal bool Execute(
+    internal EditorActionResult Execute(
         string action,
         EditorActionContext context
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context);
+        interactions.EnsureOwnerThread();
+        if (context.target is IdentityObject identityTarget
+            && (identityTarget.identity.runtimeIdentity is not RuntimeIdentity identity
+                || !interactions.TryResolveIdentity(identity, out IdentityObject? live)
+                || !ReferenceEquals(live, identityTarget))
+        ) {
+            return Failure(action, context, EditorActionStatus.TargetUnavailable, "The target no longer belongs to this Editor session.");
+        }
+        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
+        if (resolved?.conflict is string conflict)
+        {
+            return Failure(action, context, EditorActionStatus.Conflict, conflict);
+        }
+        EditorExtensionCatalog.ActionRegistration? registration = resolved?.registration;
         if (registration is null)
         {
-            return false;
+            return index.ContainsKey(action)
+                   ? Failure(
+                       action,
+                       context,
+                       EditorActionStatus.InvalidArguments,
+                       $"Action '{action}' does not accept this target, area or argument."
+                   )
+                   : Failure(action, context, EditorActionStatus.NotFound, $"Action '{action}' is not declared by the current generation.");
         }
         try
         {
             EditorActionState state = registration.action.QueryInternal(context);
-            if (!state.isVisible || !state.isEnabled)
+            if (!state.isEnabled)
             {
-                return false;
+                return Failure(
+                    action,
+                    context,
+                    EditorActionStatus.Unavailable,
+                    state.unavailableReason ?? $"Action '{action}' is currently unavailable."
+                );
             }
             interactions.PrepareOperation();
-            registration.action.ExecuteInternal(context);
-            return true;
+            EditorActionResult result = registration.action.ExecuteInternal(context);
+            if (!result.accepted)
+            {
+                return Failure(action, context, result.status, result.message, result.diagnostic);
+            }
+            string group = DiagnosticGroup(action);
+            if (m_executionDiagnostics.Remove(group))
+            {
+                Diagnostics.Clear(group);
+            }
+            return result;
+        }
+        catch (OperationCanceledException exception)
+        {
+            TryCancel(registration.action, action, "cancellation cleanup");
+            return Failure(action, context, EditorActionStatus.Canceled, exception.Message);
         }
         catch (Exception exception)
         {
             TryCancel(registration.action, action, "execution cleanup");
             log.Write(LogLevel.Error, "Editor action '{0}' failed: {1}", [action, exception]);
-            return false;
+            return Failure(action, context, EditorActionStatus.Failed, exception.Message);
         }
     }
 
@@ -153,6 +201,11 @@ internal sealed class EditorActionRouter(
         m_pending.Clear();
         m_presentationFailures.Clear();
         m_queryFailures.Clear();
+        foreach (string group in m_executionDiagnostics)
+        {
+            Diagnostics.Clear(group);
+        }
+        m_executionDiagnostics.Clear();
         InvalidateDiscovery();
         for (int i = 0; i < registrations.Count; i++)
         {
@@ -246,7 +299,7 @@ internal sealed class EditorActionRouter(
                     continue;
                 }
                 ResolvedAction? resolved = ResolveWithSpecificity(action, context);
-                if (resolved is null)
+                if (resolved is null || resolved.Value.conflict is not null)
                 {
                     continue;
                 }
@@ -296,7 +349,7 @@ internal sealed class EditorActionRouter(
         for (int i = 0; i < candidates.Count; i++)
         {
             ShortcutCandidate candidate = candidates[i];
-            if (Execute(candidate.action, context))
+            if (Execute(candidate.action, context).accepted)
             {
                 return true;
             }
@@ -363,7 +416,10 @@ internal sealed class EditorActionRouter(
     private EditorExtensionCatalog.ActionRegistration? Resolve(
         string action,
         EditorActionContext context
-    ) => ResolveWithSpecificity(action, context)?.registration;
+    ) {
+        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
+        return resolved?.conflict is null ? resolved?.registration : null;
+    }
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,
@@ -371,6 +427,7 @@ internal sealed class EditorActionRouter(
     ) {
         EditorExtensionCatalog.ActionRegistration? best = null;
         int bestDistance = int.MaxValue;
+        string? conflict = null;
         if (!index.TryGetValue(action, out EditorExtensionCatalog.ActionRegistration[]? registrations))
         {
             return null;
@@ -406,17 +463,22 @@ internal sealed class EditorActionRouter(
                 || exactArea == bestExactArea
                    && (distance < bestDistance
                        || distance == bestDistance
-                          && registration.attribute.priority > best.attribute.priority
-                       || distance == bestDistance
-                          && registration.attribute.priority == best.attribute.priority
-                          && string.Compare(registration.type.FullName, best.type.FullName, StringComparison.Ordinal) < 0)
+                          && registration.attribute.priority > best.attribute.priority)
             ) {
                 best = registration;
                 bestDistance = distance;
+                conflict = null;
+            }
+            else if (exactArea == bestExactArea && distance == bestDistance
+                     && registration.attribute.priority == best.attribute.priority
+            ) {
+                conflict ??= $"Action '{action}' has equally applicable contributions: "
+                             + $"'{best.type.FullName}' ({best.type.Assembly.GetName().Name})";
+                conflict += $", '{registration.type.FullName}' ({registration.type.Assembly.GetName().Name})";
             }
         }
 
-        return best is null ? null : new ResolvedAction(best, bestDistance, best.area is not null);
+        return best is null ? null : new ResolvedAction(best, bestDistance, best.area is not null, conflict);
     }
 
     private HotKeyGesture CreateGesture(EditorShortcutAttribute shortcut)
@@ -462,6 +524,36 @@ internal sealed class EditorActionRouter(
         }
     }
 
+    private EditorActionResult Failure(
+        string action,
+        EditorActionContext context,
+        EditorActionStatus status,
+        string message,
+        Diagnostic? diagnostic = null
+    ) {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            message = $"Action '{action}' ended with status {status}.";
+        }
+        Guid? objectID = (context.target as IdentityObject)?.identity.persistentID;
+        diagnostic ??= new Diagnostic(
+            $"EDITOR-ACTION-{status}",
+            message,
+            status == EditorActionStatus.Failed ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+            semanticID: action,
+            objectID: objectID == Guid.Empty ? null : objectID
+        );
+        if (index.ContainsKey(action))
+        {
+            string group = DiagnosticGroup(action);
+            Diagnostics.Set(group, diagnostic);
+            m_executionDiagnostics.Add(group);
+        }
+        return EditorActionResult.Failure(status, message, diagnostic);
+    }
+
+    private static string DiagnosticGroup(string action) => $"Editor Action/{action}";
+
     private static bool HasExactShortcut(
         EditorExtensionCatalog.ActionRegistration registration,
         string area
@@ -488,7 +580,8 @@ internal sealed class EditorActionRouter(
     private readonly record struct ResolvedAction(
         EditorExtensionCatalog.ActionRegistration registration,
         int targetDistance,
-        bool exactArea
+        bool exactArea,
+        string? conflict
     );
 
     private readonly record struct ShortcutCandidate(

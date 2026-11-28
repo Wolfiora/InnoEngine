@@ -103,9 +103,9 @@ public sealed unsafe class ConsoleSearchNativeTests
                 host.runtime.interactions.focusedArea,
                 host.runtime.interactions.focusedTarget
             );
-            Assert.True(context.Execute("console/copy-message"));
+            Assert.True(context.Execute("console/copy-message").accepted);
             Assert.Equal("Needle message", Marshal.PtrToStringUTF8((nint)NativeImGui.Raw.GetClipboardText()));
-            Assert.True(context.Execute("console/copy-details"));
+            Assert.True(context.Execute("console/copy-details").accepted);
             string? details = Marshal.PtrToStringUTF8((nint)NativeImGui.Raw.GetClipboardText());
             Assert.Contains("Needle message", details);
             Assert.Contains("(x2)", details);

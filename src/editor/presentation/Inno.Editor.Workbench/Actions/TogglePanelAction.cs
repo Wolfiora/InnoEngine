@@ -18,5 +18,11 @@ internal sealed class TogglePanelAction : EditorArgumentAction<string>
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionArgumentContext<string> context) => _ = context.interactions.TogglePanel(context.argument);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
+        => context.interactions.TogglePanel(context.argument)
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
 }

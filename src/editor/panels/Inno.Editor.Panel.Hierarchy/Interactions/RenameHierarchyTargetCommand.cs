@@ -38,16 +38,20 @@ internal sealed class RenameHierarchyTargetCommand(SceneEdits edits) : EditorPre
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<EngineObject> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<EngineObject> context)
     {
         if (!TryGetName(context.target, out string name))
         {
-            return;
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target does not expose an editable name.");
         }
         Activate(context);
         m_buffer = name;
         m_originalName = name;
         m_requestFocus = true;
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     /// <summary>

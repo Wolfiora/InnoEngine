@@ -396,7 +396,7 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
     public IDisposable RegisterIdentityDomain(IdentityAllocator allocator)
     {
         ArgumentNullException.ThrowIfNull(allocator);
-        EnsureIdentityDomainOwner();
+        EnsureOwnerThread();
         ObjectDisposedException.ThrowIf(m_identityDomainsRetired, this);
         if (!m_identityDomains.TryAdd(allocator.domainID, allocator))
         {
@@ -586,7 +586,7 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
         object? argument
     ) => actions.Query(action, CreateActionContext(area, target, argument));
 
-    internal bool Execute(
+    internal EditorActionResult Execute(
         string action,
         string area,
         object? target,
@@ -696,6 +696,14 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
         );
     }
 
+    internal void EnsureOwnerThread()
+    {
+        if (Environment.CurrentManagedThreadId != m_identityOwnerThread)
+        {
+            throw new InvalidOperationException("Editor interactions must execute on the owning thread.");
+        }
+    }
+
     private EditorActionRouter actions
         => m_actions ?? throw new InvalidOperationException("Editor interactions are not attached to a runtime.");
 
@@ -717,14 +725,6 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
         m_focus = m_focus?.Rebind(this);
     }
 
-    private void EnsureIdentityDomainOwner()
-    {
-        if (Environment.CurrentManagedThreadId != m_identityOwnerThread)
-        {
-            throw new InvalidOperationException("Editor identity domains must be changed on the owning thread.");
-        }
-    }
-
     private sealed class IdentityDomainLease(
         EditorInteractions owner,
         IdentityDomainID domain
@@ -740,7 +740,7 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
             {
                 return;
             }
-            active.EnsureIdentityDomainOwner();
+            active.EnsureOwnerThread();
             active.m_identityDomains.Remove(domain);
             m_owner = null;
         }

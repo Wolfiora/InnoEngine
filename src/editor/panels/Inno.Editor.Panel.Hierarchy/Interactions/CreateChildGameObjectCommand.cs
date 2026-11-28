@@ -28,11 +28,15 @@ internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAct
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameObject> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         GameObject child = edits.CreateGameObject(context.target.scene, context.target.transform);
         EditorInteraction interaction = context.interactions.For(HierarchyInteractionIDs.C_AREA, child);
         _ = interaction.Select();
         _ = interaction.Execute(HierarchyInteractionIDs.C_RENAME);
+        return EditorActionResult.Success(EditorObjectReference.Capture(child));
     }
 }

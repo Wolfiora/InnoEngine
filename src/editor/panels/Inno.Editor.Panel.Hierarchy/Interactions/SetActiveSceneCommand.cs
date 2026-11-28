@@ -28,5 +28,12 @@ internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : E
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameScene> context) => workspace.SetActiveScene(context.target);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
+    {
+        workspace.SetActiveScene(context.target);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

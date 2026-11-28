@@ -120,7 +120,10 @@ public abstract class EditorAction : IDisposable
     /// <param name="context">
     /// The editor, area, target, and optional argument for the operation.
     /// </param>
-    protected abstract void Execute(EditorActionContext context);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected abstract EditorActionResult Execute(EditorActionContext context);
 
     /// <summary>
     /// Presents an active action at the current target location.
@@ -159,10 +162,10 @@ public abstract class EditorAction : IDisposable
         return Query(context);
     }
 
-    internal void ExecuteInternal(EditorActionContext context)
+    internal EditorActionResult ExecuteInternal(EditorActionContext context)
     {
         ObjectDisposedException.ThrowIf(m_isDisposed, this);
-        Execute(context);
+        return Execute(context);
     }
 
     internal bool PresentInternal(EditorActionContext context)
@@ -249,7 +252,10 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected sealed override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected sealed override EditorActionResult Execute(EditorActionContext context)
     {
         if (!TryCreate(context, out EditorActionContext<TTarget, TArgument> typed))
         {
@@ -258,7 +264,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
             );
         }
 
-        Execute(typed);
+        return Execute(typed);
     }
 
     /// <summary>
@@ -267,7 +273,10 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// <param name="context">
     /// The typed contextual request.
     /// </param>
-    protected abstract void Execute(EditorActionContext<TTarget, TArgument> context);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected abstract EditorActionResult Execute(EditorActionContext<TTarget, TArgument> context);
 
     /// <summary>
     /// Presents this action through the current editor interaction surface.
@@ -352,7 +361,10 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected sealed override void Execute(EditorActionContext context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected sealed override EditorActionResult Execute(EditorActionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.target is not TTarget target)
@@ -360,7 +372,7 @@ public abstract class EditorAction<TTarget> : EditorAction
             throw new InvalidOperationException($"Editor action '{GetType().FullName}' requires target '{typeof(TTarget).FullName}'.");
         }
 
-        Execute(new EditorActionContext<TTarget>(context, target));
+        return Execute(new EditorActionContext<TTarget>(context, target));
     }
 
     /// <summary>
@@ -369,7 +381,10 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <param name="context">
     /// The contextual request containing the typed target.
     /// </param>
-    protected abstract void Execute(EditorActionContext<TTarget> context);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected abstract EditorActionResult Execute(EditorActionContext<TTarget> context);
 
     /// <summary>
     /// Presents this action through the current editor interaction surface.

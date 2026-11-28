@@ -16,10 +16,10 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-protected override EditorActionState Query(EditorActionContext<SceneAsset, string> context)
-    => workspace.canPersist
-       ? EditorActionState.enabled
-       : EditorActionState.disabled;
+    protected override EditorActionState Query(EditorActionContext<SceneAsset, string> context)
+        => workspace.canPersist
+           ? EditorActionState.enabled
+           : EditorActionState.disabled;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -27,9 +27,13 @@ protected override EditorActionState Query(EditorActionContext<SceneAsset, strin
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<SceneAsset, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<SceneAsset, string> context)
     {
         GameScene scene = workspace.Open(context.argument);
         _ = context.interactions.For(HierarchyInteractionIDs.C_AREA, scene).Select();
+        return EditorActionResult.Success(EditorObjectReference.Capture(scene));
     }
 }

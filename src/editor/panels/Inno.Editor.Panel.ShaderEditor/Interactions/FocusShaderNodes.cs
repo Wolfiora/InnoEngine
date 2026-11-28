@@ -22,5 +22,12 @@ internal sealed class FocusShaderNodes(ShaderEditorDocuments documents) : Shader
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context) => documents.Open(context.target).frameRequested = true;
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
+    {
+        documents.Open(context.target).frameRequested = true;
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

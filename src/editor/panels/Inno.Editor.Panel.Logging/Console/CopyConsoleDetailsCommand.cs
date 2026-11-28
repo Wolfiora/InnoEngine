@@ -16,5 +16,12 @@ internal sealed class CopyConsoleDetailsCommand : EditorAction<ConsoleEntryCopyT
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<ConsoleEntryCopyTarget> context) => Gui.SetClipboardText(context.target.fullText);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<ConsoleEntryCopyTarget> context)
+    {
+        Gui.SetClipboardText(context.target.fullText);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

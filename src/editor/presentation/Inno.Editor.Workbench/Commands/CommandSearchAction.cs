@@ -13,5 +13,9 @@ internal sealed class CommandSearchAction(CommandSearchModule commands) : Editor
         => commands.isOpen ? EditorActionState.disabled : EditorActionState.enabled;
 
     /// <inheritdoc/>
-    protected override void Execute(EditorActionContext context) => commands.Open();
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        commands.Open();
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

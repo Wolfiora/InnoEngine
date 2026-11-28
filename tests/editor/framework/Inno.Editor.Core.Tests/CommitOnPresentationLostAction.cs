@@ -7,10 +7,14 @@ public sealed class CommitOnPresentationLostAction : EditorAction<InteractionTar
 {
     private InteractionTarget? m_target;
 
-    protected override void Execute(EditorActionContext<InteractionTarget> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<InteractionTarget> context)
     {
         m_target = context.target;
         Activate(context);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 
     protected override void OnPresentationLost()

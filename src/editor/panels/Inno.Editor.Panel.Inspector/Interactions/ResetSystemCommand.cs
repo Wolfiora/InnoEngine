@@ -27,5 +27,12 @@ internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSy
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<GameSystem> context) => edits.ResetSystem(context.target);
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<GameSystem> context)
+    {
+        edits.ResetSystem(context.target);
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

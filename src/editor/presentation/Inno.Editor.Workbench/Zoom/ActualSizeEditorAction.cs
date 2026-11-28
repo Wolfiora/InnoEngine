@@ -32,5 +32,11 @@ internal sealed class ActualSizeEditorAction(EditorZoomModule zoom) : EditorActi
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext context) => _ = zoom.UseActualSize();
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+        => zoom.UseActualSize()
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current zoom cannot be changed.");
 }

@@ -30,7 +30,10 @@ internal sealed class CopyShaderToProject(
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void Execute(EditorActionContext<AssetFileEntry> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         AssetSourceMount mount = documents.assets.sourceMounts.Single(value => value.id == AssetSourceID.project);
@@ -48,5 +51,6 @@ internal sealed class CopyShaderToProject(
         _ = context.interactions.For("panel/asset.file-browser", entry).Select();
         _ = context.interactions.For("panel/asset.file-browser", entry).Execute("file-browser/rename");
         context.interactions.OpenPanel("rendering.shader-editor");
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

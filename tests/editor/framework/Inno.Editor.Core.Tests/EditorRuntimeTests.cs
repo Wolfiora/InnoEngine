@@ -337,7 +337,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         {
             EditorInteraction interaction = m_runtime.interactions.For("tests/action-metadata", new BaseTarget());
             Assert.True(interaction.Query("tests.action-metadata").isEnabled);
-            Assert.True(interaction.Execute("tests.action-metadata"));
+            Assert.True(interaction.Execute("tests.action-metadata").accepted);
             Assert.True(interaction.Query("tests.action-metadata").isEnabled);
         }
         finally
@@ -366,12 +366,12 @@ public sealed partial class EditorRuntimeTests : IDisposable
         EditorActionState undo = global.Query("editor/undo");
         Assert.True(undo.isEnabled);
         Assert.Equal("Undo Change Test Value", undo.displayName);
-        Assert.True(global.Execute("editor/undo"));
+        Assert.True(global.Execute("editor/undo").accepted);
         Assert.Equal(0, NeutralHistoryHandler.value);
         EditorActionState redo = global.Query("editor/redo");
         Assert.True(redo.isEnabled);
         Assert.Equal("Redo Change Test Value", redo.displayName);
-        Assert.True(global.Execute("editor/redo"));
+        Assert.True(global.Execute("editor/redo").accepted);
         Assert.Equal(1, NeutralHistoryHandler.value);
     }
 
@@ -483,7 +483,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void ActionExecutionFailureCancelsStateActivatedBeforeTheException()
     {
         EditorInteraction interaction = m_runtime.interactions.For("tests/throw-after-activate");
-        Assert.False(interaction.Execute("tests.throw-after-activate"));
+        Assert.False(interaction.Execute("tests.throw-after-activate").accepted);
         Assert.False(interaction.IsActive("tests.throw-after-activate"));
         Assert.Equal(1, ThrowAfterActivateAction.cancelCount);
     }
@@ -493,7 +493,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         var target = new InteractionTarget();
         EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
-        Assert.True(interaction.Execute("tests.interaction"));
+        Assert.True(interaction.Execute("tests.interaction").accepted);
         Assert.True(interaction.IsActive("tests.interaction"));
         Assert.True(interaction.Present("tests.interaction", new InteractionPresentation(string.Empty, submit: true)));
         Assert.True(interaction.IsActive("tests.interaction"));
@@ -511,7 +511,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         var target = new InteractionTarget();
         EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
         Assert.True(interaction.Select());
-        Assert.True(interaction.Execute("tests.commit-on-presentation-lost"));
+        Assert.True(interaction.Execute("tests.commit-on-presentation-lost").accepted);
         Assert.True(m_runtime.interactions.For("tests/other", new DerivedTarget()).Select());
         Assert.Equal("Committed on focus loss", target.committedValue);
         Assert.False(interaction.IsActive("tests.commit-on-presentation-lost"));

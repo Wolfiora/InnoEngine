@@ -24,7 +24,7 @@ public sealed unsafe class SettingsApplyNativeTests
     {
         using var host = new NativeProjectPanelHost(typeof(SettingsApplyNativeTests).Assembly, includeSettings: true);
         var driver = new SettingsInput(host);
-        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
         driver.Draw();
         AtomicEditorSetting.throwOnDraw = true;
         try
@@ -40,9 +40,9 @@ public sealed unsafe class SettingsApplyNativeTests
         Assert.True(state.isVisible);
         Assert.False(state.isEnabled);
         Assert.False(string.IsNullOrWhiteSpace(state.unavailableReason));
-        Assert.False(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+        Assert.False(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
         host.RefreshTypes();
-        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
         driver.Draw();
         driver.Search("Atomic Editor");
         driver.CloseClean();
@@ -97,7 +97,7 @@ public sealed unsafe class SettingsApplyNativeTests
             );
             Assert.True(host.runtime.interactions.TryGetModule<EditorSettings>(out EditorSettings? editor));
             var driver = new SettingsInput(host);
-            Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+            Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
             driver.Draw();
             AtomicEditorSetting.stage = true;
             driver.Search("Atomic Editor");
@@ -177,7 +177,7 @@ public sealed unsafe class SettingsApplyNativeTests
             );
             Assert.True(host.runtime.interactions.TryGetModule<EditorSettings>(out EditorSettings? editor));
             var driver = new SettingsInput(host);
-            Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+            Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
             driver.Draw();
             AtomicEditorSetting.stage = true;
             driver.Search("Atomic Editor");
@@ -215,7 +215,7 @@ public sealed unsafe class SettingsApplyNativeTests
     private static void OpenAndClose(NativeProjectPanelHost host)
     {
         Assert.True(host.reloads.CanRequestReload(out _));
-        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open"));
+        Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
         var driver = new SettingsInput(host);
         driver.Draw();
         Assert.False(host.reloads.CanActivateReload(out string? reason));

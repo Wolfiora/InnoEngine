@@ -38,7 +38,10 @@ internal sealed class CreateShaderAsset(
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void Execute(EditorActionContext<string, string> context)
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<string, string> context)
     {
         AssetPath parent = AssetPath.Parse(context.target);
         AssetSourceMount mount = documents.assets.sourceMounts.Single(mount => mount.id == parent.source);
@@ -63,5 +66,6 @@ internal sealed class CreateShaderAsset(
         _ = context.interactions.For("panel/asset.file-browser", created).Select();
         _ = context.interactions.For("panel/asset.file-browser", created).Execute("file-browser/rename");
         context.interactions.OpenPanel("rendering.shader-editor");
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 }

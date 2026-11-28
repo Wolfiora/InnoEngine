@@ -10,5 +10,12 @@ public sealed class MultiShortcutAction : EditorAction
 {
     public static int executeCount;
 
-    protected override void Execute(EditorActionContext context) => executeCount++;
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext context)
+    {
+        executeCount++;
+        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+    }
 }

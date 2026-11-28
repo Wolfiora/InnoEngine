@@ -7,5 +7,9 @@ public sealed class AreaResolveAction : EditorAction<DerivedTarget>
 {
     protected override EditorActionState Query(EditorActionContext<DerivedTarget> context) => new(true, true, displayName: "area");
 
-    protected override void Execute(EditorActionContext<DerivedTarget> context) {}
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<DerivedTarget> context)
+        => isActive ? EditorActionResult.Running() : EditorActionResult.Success();
 }
