@@ -9,7 +9,7 @@ using Inno.Runtime;
 using Inno.Scripting.Compiler;
 using Inno.Shell;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 /// <summary>
 /// Supplies product-owned composition to the shared Editor lifecycle without selecting a platform or backend.

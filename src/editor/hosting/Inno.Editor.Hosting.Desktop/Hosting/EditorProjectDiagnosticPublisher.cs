@@ -1,7 +1,7 @@
 using System;
 using Inno.Core.Diagnostics;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 internal sealed class EditorProjectDiagnosticPublisher : IDisposable
 {

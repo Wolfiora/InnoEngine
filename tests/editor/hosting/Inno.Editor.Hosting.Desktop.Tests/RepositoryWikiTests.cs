@@ -17,12 +17,12 @@ using Inno.Build.Toolchains;
 using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Settings;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 using Inno.Plugins.Authoring;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
 
-namespace Inno.Editor.Hosting.Tests;
+namespace Inno.Editor.Hosting.Desktop.Tests;
 
 [Collection("Editor script projection")]
 public sealed class RepositoryWikiTests

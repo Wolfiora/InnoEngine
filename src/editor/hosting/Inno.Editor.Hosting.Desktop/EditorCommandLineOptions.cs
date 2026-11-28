@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using Inno.Rendering;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 /// <summary>
 /// Parses the shared Editor project and verification workflow before platform composition starts.

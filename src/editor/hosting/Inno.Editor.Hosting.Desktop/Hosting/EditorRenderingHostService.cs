@@ -13,7 +13,7 @@ using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 internal sealed class EditorRenderingHostService :
     IEditorRenderingHost,

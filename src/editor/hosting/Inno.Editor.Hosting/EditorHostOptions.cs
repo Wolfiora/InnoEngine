@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
+using Inno.Runtime;
+using Inno.Runtime.Contracts;
+using Inno.Scripting.Compiler;
+
+namespace Inno.Editor.Hosting;
+
+/// <summary>
+/// Selects the metadata and session services of an editor that does not create a presentation surface.
+/// </summary>
+public sealed class EditorHostOptions
+{
+    /// <summary>
+    /// Gets the project root for which the host acquires exclusive write ownership.
+    /// </summary>
+    public required string projectDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the explicit SDK executable used by project script compilation.
+    /// </summary>
+    public required string dotnetHost { get; init; }
+
+    /// <summary>
+    /// Gets product-selected keyboard conventions; no operating system is inferred by this host.
+    /// </summary>
+    public required EditorKeyboardPolicy keyboard { get; init; }
+
+    /// <summary>
+    /// Gets the factory transferring a newly configured engine and its module catalog to this host.
+    /// </summary>
+    public required Func<EngineHost> createEngineHost { get; init; }
+
+    /// <summary>
+    /// Gets the factory transferring each formally compiled script source to the existing reload transaction.
+    /// </summary>
+    public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
+
+    /// <summary>
+    /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
+    /// </summary>
+    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+}

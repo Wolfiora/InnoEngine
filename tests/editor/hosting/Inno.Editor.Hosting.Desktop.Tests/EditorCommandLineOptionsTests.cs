@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 
-namespace Inno.Editor.Hosting.Tests;
+namespace Inno.Editor.Hosting.Desktop.Tests;
 
 public sealed class EditorCommandLineOptionsTests
 {

@@ -1,11 +1,11 @@
 using System;
 using System.IO;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 internal static class EditorDefaultLayout
 {
-    private const string C_RESOURCE_NAME = "Inno.Editor.Hosting.DefaultEditorLayout.ini";
+    private const string C_RESOURCE_NAME = "Inno.Editor.Hosting.Desktop.DefaultEditorLayout.ini";
 
     internal static string document { get; } = ReadDocument();
 

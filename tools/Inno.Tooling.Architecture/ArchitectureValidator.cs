@@ -881,7 +881,7 @@ public static partial class ArchitectureValidator
         {
             return "src/editor/panels";
         }
-        if (string.Equals(projectName, "Inno.Editor.Hosting", StringComparison.Ordinal))
+        if (projectName is "Inno.Editor.Hosting" or "Inno.Editor.Hosting.Desktop")
         {
             return "src/editor/hosting";
         }

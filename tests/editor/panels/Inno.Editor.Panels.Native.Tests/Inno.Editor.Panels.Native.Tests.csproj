@@ -35,7 +35,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="../../../../src/editor/hosting/Inno.Editor.Hosting/Layout/DefaultEditorLayout.ini"
+    <None Include="../../../../src/editor/hosting/Inno.Editor.Hosting.Desktop/Layout/DefaultEditorLayout.ini"
           Link="Fixtures/DefaultEditorLayout.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

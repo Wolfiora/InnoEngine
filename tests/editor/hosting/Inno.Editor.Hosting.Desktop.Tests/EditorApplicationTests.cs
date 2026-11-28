@@ -21,12 +21,12 @@ using Inno.Build.Toolchains;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Input;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;
 using Inno.Integration.WindowsX64.Sdl3;
 using Inno.Shell;
 
-namespace Inno.Editor.Hosting.Tests;
+namespace Inno.Editor.Hosting.Desktop.Tests;
 
 public sealed class EditorApplicationTests
 {

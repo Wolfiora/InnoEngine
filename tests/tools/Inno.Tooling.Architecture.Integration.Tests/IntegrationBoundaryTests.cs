@@ -211,6 +211,24 @@ public sealed class IntegrationBoundaryTests
         true
     )]
     [InlineData(
+        "src/editor/hosting/Inno.Editor.Hosting",
+        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
+        "Editor feature editing must be presentation-independent",
+        true
+    )]
+    [InlineData(
+        "src/editor/hosting/Inno.Editor.Hosting",
+        "src/editor/presentation/Inno.Editor.ImGui",
+        "Editor feature editing must be presentation-independent",
+        true
+    )]
+    [InlineData(
+        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
+        "src/editor/hosting/Inno.Editor.Hosting",
+        "Editor feature editing must be presentation-independent",
+        false
+    )]
+    [InlineData(
         "src/editor/presentation/Inno.Editor.Inspection.ImGui",
         "src/editor/framework/Inno.Editor.Inspection",
         "Editor feature editing must be presentation-independent",

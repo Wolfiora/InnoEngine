@@ -669,7 +669,7 @@ internal static partial class ArchitectureRules
         ICollection<string> failures
     ) {
         ValidateHost("Inno.Player.Runtime");
-        ValidateHost("Inno.Editor.Hosting");
+        ValidateHost("Inno.Editor.Hosting.Desktop");
         void ValidateHost(string projectName)
         {
             ProjectNode? host = graph.Values.SingleOrDefault(value => string.Equals(value.name, projectName, StringComparison.Ordinal));

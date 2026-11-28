@@ -69,7 +69,7 @@ internal static class ManagedValidationFixture
         const string C_SHELL = "src/composition/shell/Inno.Shell/Inno.Shell.csproj";
         repository.Write(C_SHELL, ValidationRepository.Project());
         foreach (string host in new[] {
-            "src/editor/hosting/Inno.Editor.Hosting/Inno.Editor.Hosting.csproj",
+            "src/editor/hosting/Inno.Editor.Hosting.Desktop/Inno.Editor.Hosting.Desktop.csproj",
             "src/composition/player/Inno.Player.Runtime/Inno.Player.Runtime.csproj"
         }) {
             string shell = Path.GetRelativePath(Path.GetDirectoryName(host)!, C_SHELL).Replace('\\', '/');

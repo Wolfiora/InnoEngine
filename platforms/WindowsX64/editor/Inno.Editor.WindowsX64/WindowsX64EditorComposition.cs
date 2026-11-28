@@ -22,7 +22,7 @@ using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 using Inno.Extensibility.Modules;
 using Inno.Integration.WindowsX64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;

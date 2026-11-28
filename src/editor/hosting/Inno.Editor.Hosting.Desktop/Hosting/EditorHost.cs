@@ -20,6 +20,7 @@ using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
+using Inno.Editor.Hosting;
 using Inno.Editor.ImGui;
 using Inno.Editor.Rendering;
 using Inno.Engine.Default;
@@ -41,7 +42,7 @@ using Inno.UI.Runtime;
 
 using ShellHost = Inno.Shell.Shell;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 /// <summary>
 /// Editor product host built on the common backend-neutral composition shell.
@@ -59,7 +60,7 @@ internal sealed class EditorHost : ShellHost
     private readonly string m_bootLogPath;
     private RuntimeSession? m_editSession;
     private IEditorAudioHost? m_audio;
-    private EditorAuthoringServices? m_authoring;
+    private EditorProject? m_authoring;
     private RenderRuntime? m_rendering;
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
@@ -300,7 +301,7 @@ internal sealed class EditorHost : ShellHost
 
     private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
 
-    private EditorAuthoringServices authoring
+    private EditorProject authoring
         => m_authoring ?? throw new InvalidOperationException("The Editor authoring services are not initialized.");
 
     private RenderRuntime rendering
@@ -334,8 +335,8 @@ internal sealed class EditorHost : ShellHost
             engineHost.logs.RegisterSink(hostLog);
             m_resources.Register(() => engineHost.logs.UnregisterSink(hostLog));
         }
-        EditorAuthoringServices activeAuthoring = m_resources.Acquire(
-            () => EditorAuthoringServices.Start(projectDirectory, engineHost, m_launch.buildContext.dotnetHost),
+        EditorProject activeAuthoring = m_resources.Acquire(
+            () => EditorProject.Open(projectDirectory, engineHost, m_launch.buildContext.dotnetHost),
             static services => services.Dispose()
         );
         m_authoring = activeAuthoring;

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Inno.Core.Execution;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 /// <summary>
 /// Owns staged editor host resources and releases every acquired stage in reverse order.

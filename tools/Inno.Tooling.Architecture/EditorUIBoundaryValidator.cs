@@ -31,11 +31,11 @@ internal static class EditorUIBoundaryValidator
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if ((feature || name == "Inno.Editor.Inspection")
+                if ((feature || name is "Inno.Editor.Inspection" or "Inno.Editor.Hosting")
                     && (dependency.Contains("ImGui", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
-                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Hosting")
+                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Hosting" or "Inno.Editor.Hosting.Desktop")
                 ) {
                     failures.Add($"{relative}: Editor feature editing must be presentation-independent; remove {dependency}.");
                 }
@@ -57,7 +57,7 @@ internal static class EditorUIBoundaryValidator
                     }
                 }
                 if (name != "Inno.Editor.ImGui"
-                    && name != "Inno.Editor.Hosting"
+                    && name != "Inno.Editor.Hosting.Desktop"
                     && dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                 ) {
                     failures.Add($"{relative}: native UI access belongs to the Editor ImGui adapter, not {name}.");

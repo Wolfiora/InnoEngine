@@ -11,7 +11,7 @@ using Inno.Editor.ImGui.ImGuiWidget;
 using Inno.Editor.PlayMode;
 using Inno.Extensibility.Types;
 
-namespace Inno.Editor.Hosting;
+namespace Inno.Editor.Hosting.Desktop;
 
 /// <summary>
 /// Bridges the engine layer lifecycle to the attribute-discovered editor runtime.
