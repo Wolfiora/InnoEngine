@@ -180,3 +180,12 @@ Delete, cut, copy, paste, duplicate, disconnect, group, ungroup and format now c
 All 49 shared-host cases, all 152 native Shader cases, the formal Editor logical-API fixture and 29-source style/XML review passed. The host flow verifies copied groups, copy without History, cut cancellation, paste identity restoration, invalid stages, disconnect, grouping and deletion. The first native run passed 151 and failed one test caller that omitted the now-required disconnect argument; migrating that caller to its actual menu argument produced a full pass. Initial formatting findings remain retained. Logs use inno-editor-shader-selection- in the executing user's temporary directory. Headless checks preceded final formatting-only edits; the native and formal checks compiled the final sources.
 
 Reroute insertion, subgraph extraction and source copying still require feature migration. The remaining approved action, automation, issue, product and Docs work is not complete.
+
+
+## Shader subgraph and source commands
+
+Reroute insertion, reusable-subgraph extraction and copying an edited source to the project now run in the Shader feature. Reroute requests identify an edge and position explicitly. Collapse consumes a versioned selection and owns a nested History transaction covering asset creation and graph replacement. Presentation only captures inputs and selects returned identities. No retired panel action adapters remain.
+
+All 50 shared-host cases and 152 native Shader cases passed. The expanded extraction cancellation case then passed against unchanged production inputs, together with the formal Editor logical-API fixture and 13-source style/XML review. The host verifies reroute Undo/Redo, stale revision rejection, one-entry extraction, source and node identity restoration, whole-client cancellation and project-copy identity restoration. Logs use inno-editor-shader-subgraphs-. Initial failures exposed a nested class parameter lacking a serialization converter and a missing domain combination transaction; the request was flattened to neutral scalar values and the existing History transaction restored around the two owned mutations. First failures remain retained. No acceptance assertion was weakened.
+
+A subsequent caller audit found direct import-settings application still in Shader presentation. Migrate it through the Assets action owner before considering Shader mutation routing complete. Settings, neutral feature queries, automation, six issue contracts and full product/Docs acceptance remain outstanding.

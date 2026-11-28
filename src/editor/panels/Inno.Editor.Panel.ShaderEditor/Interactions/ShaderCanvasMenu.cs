@@ -188,13 +188,25 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
         builder.Add("Edit/Duplicate", "shader/duplicate", order: 130, argument: documents.CaptureSelection(draft));
         builder.Add("Edit/Delete", "shader/delete", order: 140, separatorBefore: true, argument: documents.CaptureSelection(draft));
         builder.Add("Connections/Disconnect", "shader/disconnect", order: 1500, argument: documents.CaptureSelection(draft));
-        builder.Add("Connections/Insert Reroute", "shader/reroute", order: 160);
+        builder.Add("Connections/Insert Reroute", "shader/reroute", order: 160, argument: documents.CaptureReroute(draft));
         builder.Add("Organize/Group Selection", "shader/group", order: 1700, argument: documents.CaptureSelection(draft));
         builder.Add("Organize/Ungroup Selection", "shader/ungroup", order: 180, argument: documents.CaptureSelection(draft));
-        builder.Add("Organize/Collapse to Subgraph", "shader/collapse-subgraph", order: 190, separatorBefore: true);
+        builder.Add(
+            "Organize/Collapse to Subgraph",
+            "shader/collapse-subgraph",
+            order: 190,
+            separatorBefore: true,
+            argument: documents.CaptureSelection(draft)
+        );
         builder.Add("Assets/Show Shader in File Browser", "shader/reveal-shader", order: 1900);
         builder.Add("Assets/Show Source in File Browser", "shader/reveal-source", order: 1910);
-        builder.Add("Assets/Copy Shader To Project", "shader/copy-to-project", order: 1920, separatorBefore: true);
+        builder.Add(
+            "Assets/Copy Shader To Project",
+            "shader/copy-to-project",
+            order: 1920,
+            separatorBefore: true,
+            argument: documents.CaptureSelection(draft)
+        );
         static string Category(string definition)
             => definition switch
         {

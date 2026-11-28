@@ -171,7 +171,7 @@ public sealed partial class ShaderDocuments
         );
     }
 
-    private EditorActionResult? PrepareSelection(
+    internal EditorActionResult? PrepareSelection(
         EditorActionContext<AssetFileEntry, ShaderGraphSelection> action,
         out ShaderDocument source,
         out ShaderGraphSnapshot snapshot
@@ -190,7 +190,7 @@ public sealed partial class ShaderDocuments
         return invalid is null ? null : EditorActionResult.Failure(EditorActionStatus.InvalidArguments, invalid);
     }
 
-    private EditorActionResult CompleteSelection(
+    internal EditorActionResult CompleteSelection(
         EditorActionContext<AssetFileEntry, ShaderGraphSelection> action,
         ShaderDocument source,
         ShaderGraphSnapshot snapshot,

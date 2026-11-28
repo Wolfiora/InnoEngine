@@ -1,0 +1,50 @@
+using System.IO;
+using System.Linq;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Core.Graphs;
+using Inno.Core.Serialization;
+using Inno.Editor.Assets;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Shaders;
+
+[EditorAction(ShaderActionIDs.C_COPY_TO_PROJECT, transactional = true)]
+internal sealed class CopyShaderToProject(
+    ShaderDocuments owner,
+    AssetEditingModule browser,
+    AssetPipeline assets,
+    SerializationRegistry serialization
+) : ShaderGraphSelectionAction(owner, requiresNodes: false, writes: false)
+{
+    /// <summary>
+    /// Executes the prepared operation and publishes only a completed result.
+    /// </summary>
+    /// <param name="context">
+    /// The operation scope that provides state, services, and ownership boundaries.
+    /// </param>
+    /// <returns>
+    /// The operation outcome and any produced identities.
+    /// </returns>
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, ShaderGraphSelection> context)
+    {
+        EditorActionResult? failure = documents.PrepareSelection(context, out ShaderDocument source, out ShaderGraphSnapshot snapshot);
+        if (failure is not null)
+        {
+            return failure;
+        }
+        AssetSourceMount mount = assets.sourceMounts.Single(value => value.id == AssetSourceID.project);
+        string name = Path.GetFileNameWithoutExtension(source.path.localPath) + " Copy";
+        AssetPath destination = AssetPath.Project(name + ".ishader");
+        for (int index = 2; File.Exists(mount.Resolve(destination.localPath))
+                            || File.Exists(mount.Resolve(destination.localPath) + ".imeta"); index++
+        ) {
+            destination = AssetPath.Project(name + " " + index + ".ishader");
+        }
+        AssetFileEntry entry = browser.CreateSource(
+            destination,
+            GraphDocumentCodec.Encode(snapshot.document, serialization)
+        );
+        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
+    }
+}

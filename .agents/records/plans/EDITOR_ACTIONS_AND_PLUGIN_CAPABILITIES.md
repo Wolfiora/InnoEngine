@@ -84,3 +84,6 @@ Shader creation checkpoint: source lifecycle actions and explicit node/output co
 
 
 Shader selection checkpoint: nine editing commands now use explicit parameters in the feature, with matching headless, native, formal projection and source checks. Next move reroute insertion, reusable subgraph extraction and source copying, then finish remaining Graph/Settings/panel callers and proceed through automation and all six issue contracts. Full acceptance remains outstanding.
+
+
+Shader extraction checkpoint: reroute, subgraph extraction and source copying are feature-owned and verified with shared-host, native, cancellation, formal projection and source checks. Next remove direct import-settings writes from Shader presentation, then complete Settings and other remaining mutation callers before automation and issue delivery.

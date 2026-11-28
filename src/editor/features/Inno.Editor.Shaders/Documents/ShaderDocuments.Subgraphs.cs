@@ -5,40 +5,29 @@ using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
-using Inno.Editor.Assets.ImGui;
-using Inno.Editor.Graph;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
-using Inno.Editor.Shaders;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
-[EditorAction("shader/collapse-subgraph", ShaderEditorCanvas.C_AREA)]
-internal sealed class CollapseShaderSubgraph(
-    ShaderEditorWorkspace documents,
-    AssetBrowserModule browser
-) : ShaderSelectionAction(documents)
+public sealed partial class ShaderDocuments
 {
-    /// <summary>
-    /// Evaluates whether the requested change can be applied to the current generation.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The validated editor action state that represents the completed operation.
-    /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
-    {
-        if (!base.Query(context).isEnabled)
+    internal EditorActionState QueryCollapse(
+        AssetFileEntry entry,
+        ShaderGraphSelection selection
+    ) {
+        if (!QuerySelection(entry, selection).isEnabled)
         {
             return EditorActionState.disabled;
         }
-        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.documents.Read(draft.source).document;
-        GraphNodeRecord[] selected = draft.canvas.selectedNodes.Select(graph.FindNode).OfType<GraphNodeRecord>().ToArray();
-        if (selected.Length != draft.canvas.selectedNodes.Count
+        GraphDocument graph = Read(Open(entry)).document;
+        GraphNodeRecord[] selected = selection.nodeIDs
+            .Select(id => graph.FindNode(new GraphNodeID(id)))
+            .OfType<GraphNodeRecord>()
+            .ToArray();
+        if (selected.Length != selection.nodeIDs.Length
             || selected.Any(
                 static node => (
                     node.definitionID is ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
@@ -55,8 +44,8 @@ internal sealed class CollapseShaderSubgraph(
                     node,
                     ShaderGraphDocument.C_STAGE_KEY,
                     string.Empty,
-                    documents.serialization,
-                    documents.context
+                    m_serialization,
+                    context
                 )
             )
             .Distinct(StringComparer.Ordinal)
@@ -71,21 +60,18 @@ internal sealed class CollapseShaderSubgraph(
                : EditorActionState.disabled;
     }
 
-    /// <summary>
-    /// Executes the prepared operation and publishes only a completed result.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The operation outcome and any produced identities.
-    /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-    {
-        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
+    internal EditorActionResult CollapseSelection(
+        EditorActionContext<AssetFileEntry, ShaderGraphSelection> action,
+        AssetEditingModule browser
+    ) {
+        EditorActionResult? failure = PrepareSelection(action, out ShaderDocument document, out ShaderGraphSnapshot controller);
+        if (failure is not null)
+        {
+            return failure;
+        }
+        ShaderGraphInspection inspection = Inspect(document);
         GraphDocument parent = controller.document;
-        HashSet<GraphNodeID> selected = [..draft.canvas.selectedNodes];
+        HashSet<GraphNodeID> selected = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToHashSet();
         GraphNodeRecord[] nodes = parent.nodes.Where(node => selected.Contains(node.id)).ToArray();
         string stage = nodes
             .Select(
@@ -93,8 +79,8 @@ internal sealed class CollapseShaderSubgraph(
                     node,
                     ShaderGraphDocument.C_STAGE_KEY,
                     string.Empty,
-                    documents.serialization,
-                    documents.context
+                    m_serialization,
+                    context
                 )
             )
             .Distinct(StringComparer.Ordinal)
@@ -113,7 +99,7 @@ internal sealed class CollapseShaderSubgraph(
             .Select(
                 group => Port(
                     Unique(group.First().input.portID.value, "input", inputNames),
-                    draft.ports[group.First().input.nodeID].Single(port => port.id == group.First().input.portID.value).type,
+                    inspection.ports[group.First().input.nodeID].Single(port => port.id == group.First().input.portID.value).type,
                     required: true
                 )
             )
@@ -122,12 +108,12 @@ internal sealed class CollapseShaderSubgraph(
             .Select(
                 group => Port(
                     Unique(group.Key.portID.value, "output", outputNames),
-                    draft.ports[group.Key.nodeID].Single(port => port.id == group.Key.portID.value).type,
+                    inspection.ports[group.Key.nodeID].Single(port => port.id == group.Key.portID.value).type,
                     required: false
                 )
             )
             .ToArray();
-        ShaderDefinition parentDefinition = ShaderGraphDocument.ReadDefinition(parent, documents.serialization, documents.context);
+        ShaderDefinition parentDefinition = ShaderGraphDocument.ReadDefinition(parent, m_serialization, context);
         HashSet<string> ownedBindings = nodes
             .Where(static node => node.definitionID == "inno.shader.stage-input")
             .Select(
@@ -135,8 +121,8 @@ internal sealed class CollapseShaderSubgraph(
                     node,
                     ShaderGraphDocument.C_SETTINGS_KEY,
                     new ShaderGraphInputSettings(),
-                    documents.serialization,
-                    documents.context
+                    m_serialization,
+                    context
                 ).id
             )
             .ToHashSet(StringComparer.Ordinal);
@@ -146,8 +132,8 @@ internal sealed class CollapseShaderSubgraph(
             [],
             []
         );
-        GraphDocument child = ShaderGraphDocument.Create(childDefinition, documents.serialization, documents.context);
-        string displayName = SuggestedName(documents, draft, selected);
+        GraphDocument child = ShaderGraphDocument.Create(childDefinition, m_serialization, context);
+        string displayName = SuggestedName(parent, selected);
         var nodeSettings = new ShaderGraphNodeSettings
         {
             displayName = displayName,
@@ -155,7 +141,7 @@ internal sealed class CollapseShaderSubgraph(
             kind = ShaderGraphNodeKind.Function,
             effect = outputs.Length == 0 ? ShaderGraphNodeEffect.SideEffect : ShaderGraphNodeEffect.Pure
         };
-        ShaderGraphNodes.WriteSettings(child, nodeSettings, documents.serialization, documents.context);
+        ShaderGraphNodes.WriteSettings(child, nodeSettings, m_serialization, context);
         float minX = nodes.Min(static node => node.position.x);
         float minY = nodes.Min(static node => node.position.y);
         var remap = new Dictionary<GraphNodeID, GraphNodeID>();
@@ -196,7 +182,7 @@ internal sealed class CollapseShaderSubgraph(
             };
             boundary.SetValue(
                 ShaderGraphDocument.C_SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings { ports = inputs }, documents.serialization, documents.context)
+                ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings { ports = inputs }, m_serialization, context)
             );
             child.AddNode(boundary);
             for (int index = 0; index < inputGroups.Length; index++)
@@ -224,8 +210,8 @@ internal sealed class CollapseShaderSubgraph(
                 ShaderGraphDocument.C_SETTINGS_KEY,
                 ShaderGraphDocument.Encode(
                     new ShaderGraphNodeOutputSettings { ports = outputs },
-                    documents.serialization,
-                    documents.context
+                    m_serialization,
+                    context
                 )
             );
             child.AddNode(boundary);
@@ -241,11 +227,11 @@ internal sealed class CollapseShaderSubgraph(
             }
         }
 
-        AssetPath path = UniquePath(draft.source.path, displayName, documents);
-        using EditorHistoryTransaction transaction = documents.interactions.history.BeginTransaction("Collapse Shader Subgraph");
-        AssetFileEntry created = browser.edits.CreateSource(path, GraphDocumentCodec.Encode(child, documents.serialization));
-        Guid sourceID = documents.documents.AssetID(created);
-        ShaderGraphNodeInterface nodeInterface = ShaderGraphNodes.ReadInterface(child, documents.serialization, documents.context);
+        AssetPath path = UniquePath(document.path, displayName);
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Collapse Shader Subgraph");
+        AssetFileEntry created = browser.CreateSource(path, GraphDocumentCodec.Encode(child, m_serialization));
+        Guid sourceID = AssetID(created);
+        ShaderGraphNodeInterface nodeInterface = ShaderGraphNodes.ReadInterface(child, m_serialization, context);
         GraphDocument candidate = parent.Clone();
         foreach (GraphNodeID id in selected)
         {
@@ -255,12 +241,12 @@ internal sealed class CollapseShaderSubgraph(
         {
             position = new(nodes.Average(static node => node.position.x), nodes.Average(static node => node.position.y))
         };
-        call.SetValue(ShaderGraphDocument.C_STAGE_KEY, ShaderGraphDocument.Encode(stage, documents.serialization, documents.context));
-        call.SetValue("sourceId", ShaderGraphDocument.Encode(sourceID, documents.serialization, documents.context));
-        call.SetValue("sourcePath", ShaderGraphDocument.Encode(path.ToString(), documents.serialization, documents.context));
+        call.SetValue(ShaderGraphDocument.C_STAGE_KEY, ShaderGraphDocument.Encode(stage, m_serialization, context));
+        call.SetValue("sourceId", ShaderGraphDocument.Encode(sourceID, m_serialization, context));
+        call.SetValue("sourcePath", ShaderGraphDocument.Encode(path.ToString(), m_serialization, context));
         call.SetValue(
             ShaderGraphNodes.C_INTERFACE_KEY,
-            ShaderGraphDocument.Encode(nodeInterface, documents.serialization, documents.context)
+            ShaderGraphDocument.Encode(nodeInterface, m_serialization, context)
         );
         candidate.AddNode(call);
         for (int index = 0; index < inputGroups.Length; index++)
@@ -286,20 +272,59 @@ internal sealed class CollapseShaderSubgraph(
                 );
             }
         }
-        ShaderGraphGroup[] groups = documents.documents.ReadGroups(candidate).Select(group =>
+        ShaderGraphGroup[] groups = ReadGroups(candidate).Select(group =>
         {
             group.nodes = group.nodes.Where(id => !selected.Contains(new GraphNodeID(id))).ToArray();
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
         candidate.SetMetadata(
             ShaderGraphGroup.C_METADATA_KEY,
-            ShaderGraphDocument.Encode(groups, documents.serialization, documents.context)
+            ShaderGraphDocument.Encode(groups, m_serialization, context)
         );
-        documents.Apply(draft, controller, candidate, "Collapse Shader Subgraph");
-        transaction.Commit();
-        draft.canvas.SelectNodes([call.id]);
-        draft.selectedGroupID = string.Empty;
-        return EditorActionResult.Success();
+        EditorActionResult result = CompleteSelection(
+            action,
+            document,
+            controller,
+            candidate,
+            "Collapse Shader Subgraph",
+            new Dictionary<string, string> { ["nodeID"] = call.id.value, ["sourceAssetID"] = sourceID.ToString("D") }
+        );
+        if (result.succeeded)
+        {
+            transaction.Commit();
+        }
+        return result;
+    }
+
+    private string SuggestedName(
+        GraphDocument graph,
+        HashSet<GraphNodeID> selected
+    ) {
+        ShaderGraphGroup? group = ReadGroups(graph).FirstOrDefault(value => (
+            value.nodes.Length == selected.Count && value.nodes.All(id => selected.Contains(new GraphNodeID(id)))
+        ));
+        return group is ShaderGraphGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
+    }
+
+    private AssetPath UniquePath(
+        AssetPath source,
+        string name
+    ) {
+        AssetSourceMount mount = m_assets.sourceMounts.Single(value => value.id == source.source);
+        string directory = Path.GetDirectoryName(source.localPath)?.Replace('\\', '/') ?? string.Empty;
+        string safeName = string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character))
+            .Trim();
+        if (safeName.Length == 0)
+        {
+            safeName = "Shader Node";
+        }
+        string prefix = directory.Length == 0 ? string.Empty : directory + "/";
+        var path = new AssetPath(source.source, prefix + safeName + ".ishader");
+        for (int suffix = 2; File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"); suffix++)
+        {
+            path = new(source.source, prefix + safeName + " " + suffix + ".ishader");
+        }
+        return path;
     }
 
     private static ShaderGraphNodePortDefinition Port(
@@ -325,38 +350,5 @@ internal sealed class CollapseShaderSubgraph(
             value = root + suffix;
         }
         return value;
-    }
-
-    private static string SuggestedName(
-        ShaderEditorWorkspace documents,
-        ShaderEditorWorkspace.Draft draft,
-        HashSet<GraphNodeID> selected
-    ) {
-        ShaderGraphGroup? group = documents.documents.ReadGroups(
-            documents.documents.Read(draft.source).document
-        ).FirstOrDefault(value => value.nodes.Length == selected.Count && value.nodes.All(id => selected.Contains(new GraphNodeID(id))));
-        return group is ShaderGraphGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
-    }
-
-    private static AssetPath UniquePath(
-        AssetPath source,
-        string name,
-        ShaderEditorWorkspace documents
-    ) {
-        AssetSourceMount mount = documents.assets.sourceMounts.Single(value => value.id == source.source);
-        string directory = Path.GetDirectoryName(source.localPath)?.Replace('\\', '/') ?? string.Empty;
-        string safeName = string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character))
-            .Trim();
-        if (safeName.Length == 0)
-        {
-            safeName = "Shader Node";
-        }
-        string prefix = directory.Length == 0 ? string.Empty : directory + "/";
-        var path = new AssetPath(source.source, prefix + safeName + ".ishader");
-        for (int suffix = 2; File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"); suffix++)
-        {
-            path = new(source.source, prefix + safeName + " " + suffix + ".ishader");
-        }
-        return path;
     }
 }

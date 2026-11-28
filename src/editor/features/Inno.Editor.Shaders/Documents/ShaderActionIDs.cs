@@ -6,6 +6,21 @@ namespace Inno.Editor.Shaders;
 public static class ShaderActionIDs
 {
     /// <summary>
+    /// Inserts a ShaderRerouteCreation into an explicit edge and returns the new nodeID.
+    /// </summary>
+    public const string C_REROUTE = "shader/reroute";
+
+    /// <summary>
+    /// Copies a versioned Shader selection's source graph into a uniquely named project source.
+    /// </summary>
+    public const string C_COPY_TO_PROJECT = "shader/copy-to-project";
+
+    /// <summary>
+    /// Collapses explicit selected nodes into an adjacent reusable source in one reversible transaction.
+    /// </summary>
+    public const string C_COLLAPSE_SUBGRAPH = "shader/collapse-subgraph";
+
+    /// <summary>
     /// Applies delete to an explicit ShaderGraphSelection through the shared feature.
     /// </summary>
     public const string C_DELETE = "shader/delete";

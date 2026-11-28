@@ -400,6 +400,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     ShaderNodeCreation creation
                 ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
 
+                public static EditorActionResult Reroute(
+                    IEditorActions actions,
+                    EditorObjectReference target,
+                    ShaderRerouteCreation creation
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_REROUTE, creation, new[] { target }));
+
                 public static EditorActionResult CopyNodes(
                     IEditorActions actions,
                     EditorObjectReference target,

@@ -20,3 +20,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ShaderGraphSelection), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderGraphPaste), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderGraphGroup), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(ShaderRerouteCreation), ScriptingApiScope.Editor)]

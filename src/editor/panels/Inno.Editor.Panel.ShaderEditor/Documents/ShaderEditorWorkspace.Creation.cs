@@ -47,6 +47,17 @@ internal sealed partial class ShaderEditorWorkspace
         };
     }
 
+    internal ShaderRerouteCreation CaptureReroute(Draft draft)
+        => new()
+    {
+        documentID = draft.source.documentID,
+        revision = documents.Read(draft.source).token,
+        edgeID = draft.selectedEdge?.value ?? string.Empty,
+        nodeID = Guid.NewGuid().ToString("N"),
+        x = draft.menuPosition.x,
+        y = draft.menuPosition.y
+    };
+
     internal ShaderOutputCreation CaptureOutput(
         Draft draft,
         ShaderStage stage
@@ -68,7 +79,8 @@ internal sealed partial class ShaderEditorWorkspace
 
     private void OnNodeCreated(EditorActionCompletedEvent completed)
     {
-        if (!completed.isPresentation || completed.action is not (ShaderActionIDs.C_CREATE_NODE or ShaderActionIDs.C_CREATE_OUTPUT)
+        if (!completed.isPresentation || completed.action is not (ShaderActionIDs.C_CREATE_NODE or ShaderActionIDs.C_CREATE_OUTPUT
+                                                                  or ShaderActionIDs.C_COLLAPSE_SUBGRAPH or ShaderActionIDs.C_REROUTE)
             || completed.result.objects.Count != 1 || !completed.result.values.TryGetValue("nodeID", out string? nodeID)
         ) {
             return;
@@ -79,6 +91,8 @@ internal sealed partial class ShaderEditorWorkspace
             && target is AssetFileEntry entry && TryGet(entry, out Draft draft)
         ) {
             draft.createFromPort = null;
+            draft.selectedEdge = null;
+            draft.selectedGroupID = string.Empty;
             draft.canvas.SelectNodes([new GraphNodeID(nodeID)]);
             if (completed.result.values.TryGetValue("stageID", out string? stageID))
             {
