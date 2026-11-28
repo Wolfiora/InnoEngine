@@ -264,8 +264,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         AssetFileEntry entry = Create("Delete.ishader");
         SelectAndDraw(entry);
         EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute("shader/create-output", "Compute").accepted);
-        Assert.False(interaction.Execute("shader/create-output", "Compute").accepted);
+        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        Assert.False(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
         GraphDocumentController controller = Controller(entry);
         GraphNodeRecord output = controller.document.nodes.Last();
         var input = new GraphNodeRecord(new GraphNodeID("compute-parameter"), "inno.shader.stage-input");
@@ -332,7 +332,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         AssetFileEntry entry = Create("Clipboard.ishader");
         SelectAndDraw(entry);
         EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute("shader/create-output", "Compute").accepted);
+        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
         GraphDocumentController controller = Controller(entry);
         GraphNodeID stage = controller.document.nodes.Last().id;
         GraphNodeID child = controller.AddNode(
@@ -593,5 +593,20 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Draw();
         Tick();
         m_probeOffset += distance;
+    }
+
+    private ShaderOutputCreation CaptureOutput(
+        AssetFileEntry entry,
+        ShaderStage stage
+    ) {
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        return new ShaderOutputCreation
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            nodeID = Guid.NewGuid().ToString("N"),
+            stage = stage
+        };
     }
 }

@@ -7,12 +7,113 @@ using Inno.Core.Graphs;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
+using Inno.Rendering;
 using Inno.Runtime;
 
 namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ExplicitShaderOutputCreationPreservesRevisionAndRejectsDuplicateStages()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        EditorActionResult created = host.interactions.Execute(
+            host.interactions.CreateRequest(
+                ShaderActionIDs.C_CREATE_ASSET,
+                new AssetCreationRequest { template = "inno.shader.raster" }
+            )
+        );
+        EditorObjectReference target = Assert.Single(created.objects);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        ShaderDocument source = documents!.Open(entry);
+        var output = new ShaderOutputCreation
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            nodeID = "compute-output",
+            stage = ShaderStage.Compute,
+            x = 100,
+            y = 50
+        };
+        EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_OUTPUT, output, [target]);
+        EditorActionResult result = host.interactions.Execute(request);
+        Assert.True(result.succeeded, result.message);
+        Assert.Equal("compute-output", result.values["stageID"]);
+        Assert.Equal(new GraphPosition(100, 50), documents.Read(source).document.FindNode(new GraphNodeID("compute-output"))!.position);
+        output.nodeID = "duplicate-output";
+        output.revision = documents.Read(source).token;
+        EditorActionRequest duplicate = host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_OUTPUT, output, [target]);
+        Assert.False(host.interactions.Query(duplicate).canExecute);
+        Assert.False(host.interactions.Execute(duplicate).succeeded);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("compute-output")));
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(request).status);
+        Assert.True(host.interactions.history.Redo().succeeded);
+        Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID("compute-output")));
+    }
+
+    [Fact]
+    public void ShaderNodeRequestsAreExplicitCopiedAndReversibleWithoutCanvasState()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        EditorActionResult created = host.interactions.Execute(
+            host.interactions.CreateRequest(
+                ShaderActionIDs.C_CREATE_ASSET,
+                new AssetCreationRequest { template = "inno.shader.raster" }
+            )
+        );
+        Assert.True(created.succeeded, created.message);
+        EditorObjectReference target = Assert.Single(created.objects);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        ShaderDocument source = documents!.Open(entry);
+        ShaderGraphSnapshot before = documents.Read(source);
+        var argument = new ShaderNodeCreation
+        {
+            documentID = source.documentID,
+            revision = before.token,
+            nodeID = "explicit-constant",
+            definitionID = "inno.shader.constant",
+            x = 45,
+            y = 62
+        };
+        EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, argument, [target]);
+        argument.x = 900;
+        int count = before.document.nodes.Count;
+        Assert.True(host.interactions.Query(request).canExecute);
+        Assert.Equal(count, documents.Read(source).document.nodes.Count);
+        EditorActionResult added = host.interactions.Execute(request);
+        Assert.True(added.succeeded, added.message);
+        Assert.Equal("explicit-constant", added.values["nodeID"]);
+        Assert.Equal(target, Assert.Single(added.objects));
+        Assert.Equal(new GraphPosition(45, 62), documents.Read(source).document.FindNode(new GraphNodeID("explicit-constant"))!.position);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("explicit-constant")));
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(request).status);
+        Assert.True(host.interactions.history.Redo().succeeded);
+        argument.nodeID = "connected-reroute";
+        argument.definitionID = "inno.shader.reroute";
+        argument.outputNodeID = "explicit-constant";
+        argument.outputPortID = "value";
+        argument.revision = documents.Read(source).token;
+        EditorActionRequest connection = host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, argument, [target]);
+        using EditorActionClient client = host.interactions.CreateClient();
+        EditorActionResult edit = client.BeginEdit("Create connected node");
+        Assert.True(client.Update(edit.operationID, connection).succeeded);
+        GraphDocument graph = documents.Read(source).document;
+        Assert.Contains(
+            graph.edges,
+            edge => edge.input.nodeID.value == "connected-reroute" && edge.output.nodeID.value == "explicit-constant"
+        );
+        Assert.True(client.Cancel(edit.operationID).succeeded);
+        Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("connected-reroute")));
+        Assert.Equal("explicit-constant", added.values["nodeID"]);
+    }
+
     [Fact]
     public void ShaderLifecycleActionsRunWithoutCanvasAndKeepCreationReversible()
     {

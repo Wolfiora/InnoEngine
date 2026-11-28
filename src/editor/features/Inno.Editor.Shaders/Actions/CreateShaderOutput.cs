@@ -1,18 +1,23 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
-using Inno.Editor.Graph;
+using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
-using Inno.Editor.Shaders;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
-[EditorAction("shader/create-output", ShaderEditorCanvas.C_AREA)]
-internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : EditorAction<AssetFileEntry, string>
+[EditorAction(ShaderActionIDs.C_CREATE_OUTPUT, transactional = true)]
+internal sealed class CreateShaderOutput(
+    ShaderDocuments documents,
+    SerializationRegistry serialization,
+    AssetPipeline assets
+) : EditorAction<AssetFileEntry, ShaderOutputCreation>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -23,16 +28,16 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, string> context)
+    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderOutputCreation> context)
     {
-        if (!documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
-            || draft.source.readOnly
-            || !Enum.TryParse(context.argument, out ShaderStage stage)
+        if (!documents.TryGet(context.target, out ShaderDocument source)
+            || source.readOnly
+            || !Enum.IsDefined(context.argument.stage)
         ) {
             return EditorActionState.disabled;
         }
-        GraphDocument graph = documents.documents.Read(draft.source).document;
-        if (ShaderGraphDocument.ReadTarget(graph, documents.serialization, documents.context).Length != 0)
+        GraphDocument graph = documents.Read(source).document;
+        if (ShaderGraphDocument.ReadTarget(graph, serialization, AssetSerializationContext.Create(assets)).Length != 0)
         {
             return EditorActionState.disabled;
         }
@@ -44,9 +49,9 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
                         node,
                         "settings",
                         new ShaderGraphStageSettings(),
-                        documents.serialization,
-                        documents.context
-                    ).stage == stage
+                        serialization,
+                        AssetSerializationContext.Create(assets)
+                    ).stage == context.argument.stage
                 )
             );
         return exists ? EditorActionState.disabled : EditorActionState.enabled;
@@ -61,21 +66,33 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
+    protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, ShaderOutputCreation> context)
     {
-        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
+        ShaderDocument source = documents.Open(context.target);
+        ShaderGraphSnapshot controller = documents.Read(source);
+        if (source.documentID != context.argument.documentID || controller.token != context.argument.revision)
+        {
+            return EditorActionResult.Failure(
+                EditorActionStatus.Conflict,
+                "The Shader document changed after output creation was prepared."
+            );
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(context.argument.nodeID);
+        if (!float.IsFinite(context.argument.x) || !float.IsFinite(context.argument.y))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The output position must be finite.");
+        }
         GraphDocument graph = controller.document.Clone();
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
             graph,
-            documents.serialization,
-            documents.context
+            serialization,
+            AssetSerializationContext.Create(assets)
         );
-        ShaderStage stage = Enum.Parse<ShaderStage>(context.argument);
+        ShaderStage stage = context.argument.stage;
         ShaderProgramKind kind = stage == ShaderStage.Compute
                                  ? ShaderProgramKind.Compute
                                  : ShaderProgramKind.Raster;
-        ShaderGraphPassProgram[] programs = ShaderGraphPrograms.Read(graph, documents.serialization, documents.context);
+        ShaderGraphPassProgram[] programs = ShaderGraphPrograms.Read(graph, serialization, AssetSerializationContext.Create(assets));
         ShaderGraphPassProgram? incomplete = kind == ShaderProgramKind.Raster
                                              ? programs.FirstOrDefault(
                                                  program => (
@@ -89,9 +106,9 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
                                                                      node,
                                                                      "settings",
                                                                      new ShaderGraphStageSettings(),
-                                                                     documents.serialization,
-                                                                     documents.context
-                                                                 ).stage == stage
+                                                                     serialization,
+                                                                     AssetSerializationContext.Create(assets)
+                                                                 ).stage == context.argument.stage
                                                              )
                                                          )
                                                  )
@@ -116,18 +133,18 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
             graph.SetMetadata(
                 ShaderGraphDocument.C_DEFINITION_KEY,
                 ShaderGraphDocument.Encode(
-                    documents.serialization.Serialize(definition, documents.context),
-                    documents.serialization,
-                    documents.context
+                    serialization.Serialize(definition, AssetSerializationContext.Create(assets)),
+                    serialization,
+                    AssetSerializationContext.Create(assets)
                 )
             );
             stages = [];
         }
 
-        var id = new GraphNodeID(Guid.NewGuid().ToString("N"));
+        var id = new GraphNodeID(context.argument.nodeID);
         var node = new GraphNodeRecord(id, ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
         {
-            position = draft.menuPosition
+            position = new GraphPosition(context.argument.x, context.argument.y)
         };
         node.SetValue(
             "settings",
@@ -143,8 +160,8 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
                                   kind = stage == ShaderStage.Vertex ? ShaderIrOutputKind.ClipPosition : ShaderIrOutputKind.Color
                               }]
                 },
-                documents.serialization,
-                documents.context
+                serialization,
+                AssetSerializationContext.Create(assets)
             )
         );
         graph.AddNode(node);
@@ -152,12 +169,20 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
             graph,
             name,
             stages.Select(static value => new GraphNodeID(value)).Append(id),
-            documents.serialization,
-            documents.context
+            serialization,
+            AssetSerializationContext.Create(assets)
         );
-        documents.Apply(draft, controller, graph, "Create " + stage + " Output");
-        draft.canvas.SelectNodes([id]);
-        draft.activeStage = id;
-        return EditorActionResult.Success();
+        var edit = new ShaderGraphEdit
+        {
+            assignment = documents.CaptureAssignment(source, graph, controller.token),
+            name = "Create " + stage + " Output"
+        };
+        EditorActionResult result = documents.ApplyEdit(edit, context.operationID, context.cancellationToken);
+        return result.succeeded
+               ? EditorActionResult.SuccessWithValues(
+                   new Dictionary<string, string> { ["nodeID"] = id.value, ["stageID"] = id.value },
+                   EditorObjectReference.Capture(context.target)
+               )
+               : result;
     }
 }

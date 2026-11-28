@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Inno.Core.Diagnostics;
 
 namespace Inno.Editor.Interactions;
@@ -14,13 +15,17 @@ public sealed class EditorActionResult
         string message,
         Diagnostic? diagnostic,
         EditorObjectReference[] objects,
-        Guid operationID = default
+        Guid operationID = default,
+        IReadOnlyDictionary<string, string>? values = null
     ) {
         this.status = status;
         this.message = message;
         this.diagnostic = diagnostic;
         this.objects = Array.AsReadOnly((EditorObjectReference[])objects.Clone());
         this.operationID = operationID;
+        this.values = new ReadOnlyDictionary<string, string>(
+            values is null ? new Dictionary<string, string>() : new Dictionary<string, string>(values, StringComparer.Ordinal)
+        );
     }
 
     /// <summary>
@@ -57,6 +62,40 @@ public sealed class EditorActionResult
     /// Gets the client-owned pending edit identity, or empty for a completed action without ongoing ownership.
     /// </summary>
     public Guid operationID { get; }
+
+    /// <summary>
+    /// Gets copied named domain identifiers or text produced by this action, without retaining domain objects.
+    /// </summary>
+    /// <remarks>
+    /// Keys are defined by the action contract. These values do not grant ownership or make a retired target valid.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string> values { get; }
+
+    /// <summary>
+    /// Reports successful completion with independently owned named values and object references.
+    /// </summary>
+    /// <param name="values">
+    /// Named text values; keys must be nonempty and values must not be null. The dictionary is copied synchronously.
+    /// </param>
+    /// <param name="objects">
+    /// Objects owning or produced by the operation; references are copied without retaining instances.
+    /// </param>
+    /// <returns>
+    /// An immutable completed result readable after plugin retirement.
+    /// </returns>
+    public static EditorActionResult SuccessWithValues(
+        IReadOnlyDictionary<string, string> values,
+        params EditorObjectReference[] objects
+    ) {
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(objects);
+        foreach ((string key, string value) in values)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+            ArgumentNullException.ThrowIfNull(value);
+        }
+        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values);
+    }
 
     /// <summary>
     /// Reports successful completion with independently copied output references.

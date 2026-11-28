@@ -78,3 +78,6 @@ Explicit multi-target Scene property actions and detached Inspector root candida
 
 
 Shader action checkpoint: source edits use detached, versioned assignments and the existing action/client/history pipeline. The 45 shared-host, 81 Editor runtime, 152 native Shader and formal script checks pass on the behavior inputs; source review passes. Next: move source creation/open/save/reload and concrete Shader commands into feature ownership, then continue the remaining presentation migration and automation work. Full plan completion remains outstanding.
+
+
+Shader creation checkpoint: source lifecycle actions and explicit node/output commands now belong to the feature; UI only captures input and reacts to returned identities. Matching acceptance is recorded. Next implement explicit shortcut argument capture through the existing catalog, then migrate remaining selection-based commands without putting canvas state in feature actions. Continue all remaining approved stages.

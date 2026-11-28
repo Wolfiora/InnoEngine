@@ -386,6 +386,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public static class PipelineSettingsProbe
             {
+                public static EditorActionResult CreateNode(
+                    IEditorActions actions,
+                    EditorObjectReference target,
+                    ShaderNodeCreation creation
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
+
                 public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
                     => definitions.Describe(node);
 

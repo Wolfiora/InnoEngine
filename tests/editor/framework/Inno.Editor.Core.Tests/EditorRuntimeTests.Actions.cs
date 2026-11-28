@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Xunit;
 using Inno.Core.Events;
@@ -8,6 +9,24 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
+    [Fact]
+    public void ActionResultsCopyNamedValuesAndExposeNoWritableDictionary()
+    {
+        var supplied = new Dictionary<string, string> { ["nodeID"] = "created" };
+        EditorActionResult result = EditorActionResult.SuccessWithValues(supplied);
+        supplied["nodeID"] = "changed";
+        supplied.Clear();
+        Assert.Equal("created", result.values["nodeID"]);
+        IDictionary<string, string> values = Assert.IsAssignableFrom<IDictionary<string, string>>(result.values);
+        Assert.Throws<NotSupportedException>(() => values.Add("other", "value"));
+        Assert.Throws<ArgumentException>(
+            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [" "] = "value" })
+        );
+        Assert.Throws<ArgumentNullException>(
+            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["key"] = null! })
+        );
+    }
+
     [Theory]
     [InlineData(false, EditorActionStatus.Failed)]
     [InlineData(true, EditorActionStatus.Canceled)]

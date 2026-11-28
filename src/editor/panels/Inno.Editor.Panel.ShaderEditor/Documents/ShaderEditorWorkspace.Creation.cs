@@ -1,188 +1,89 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using Inno.Assets;
-using Inno.Core.Execution;
+using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
+using Inno.Core.Identity;
+using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
-using Inno.Rendering.Assets;
-using Inno.Rendering.Assets.Authoring;
+using Inno.Rendering;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
 internal sealed partial class ShaderEditorWorkspace
 {
-    internal GraphNodeRecord PrepareNode(
+    internal ShaderNodeCreation CaptureCreation(
         Draft draft,
-        ShaderNodeCreation creation
+        string definitionID,
+        Guid sourceID = default,
+        string function = ""
     ) {
-        GraphDocument graph = documents.Read(draft.source).document;
-        GraphNodeID? stage = draft.createFromPort is GraphEndpoint endpoint
-            ? new GraphNodeID(ShaderGraphDocument.Read(graph.FindNode(endpoint.nodeID)!, "stage", string.Empty, serialization, context))
-            : draft.activeStage
-              ?? graph.nodes.FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)?.id;
-        var node = new GraphNodeRecord(
-            new GraphNodeID(Guid.NewGuid().ToString("N")),
-            creation.definitionID
-        ) { position = draft.menuPosition };
-        if (stage is GraphNodeID id)
+        ShaderGraphSnapshot snapshot = documents.Read(draft.source);
+        string stage = draft.activeStage?.value ?? snapshot.document.nodes
+            .FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)?.id.value ?? string.Empty;
+        if (draft.createFromPort is GraphEndpoint endpoint)
         {
-            node.SetValue("stage", ShaderGraphDocument.Encode(id.value, serialization, context));
-        }
-        if (creation.definitionID == "inno.shader.stage-input")
-        {
-            HashSet<string> names = graph.nodes.Where(static value => value.definitionID == "inno.shader.stage-input")
-                .Select(value => ShaderGraphDocument.Read(value, "settings", new ShaderGraphInputSettings(), serialization, context).id)
-                .ToHashSet(StringComparer.Ordinal);
-            string name = "parameter";
-            for (int suffix = 2; names.Contains(name); suffix++)
-            {
-                name = "parameter" + suffix;
-            }
-            node.SetValue(
-                "settings",
-                ShaderGraphDocument.Encode(new ShaderGraphInputSettings
-                {
-                    id = name,
-                    kind = ShaderIrInputKind.Uniform,
-                    type = new() { id = "float4" },
-                    semantic = string.Empty
-                }, serialization, context)
-            );
-        }
-        else if (creation.definitionID == ShaderGraphNodes.C_INPUT_DEFINITION_ID)
-        {
-            node.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings(), serialization, context)
-            );
-        }
-        else if (creation.definitionID == ShaderGraphNodes.C_OUTPUT_DEFINITION_ID)
-        {
-            node.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings(), serialization, context)
-            );
-        }
-        if (draft.createFromPort is GraphEndpoint source)
-        {
-            ShaderNodePort port = draft.ports[source.nodeID].Single(value => value.id == source.portID.value);
-            node.SetValue("type", ShaderGraphDocument.Encode(port.type.id, serialization, context));
-            if (creation.definitionID == "inno.shader.reroute")
-            {
-                node.SetValue("valueType", ShaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), serialization, context));
-            }
-        }
-        if (creation.sourceID != Guid.Empty)
-        {
-            if (!assets.TryGetInfo(creation.sourceID, out AssetInfo? info) || info is null)
-            {
-                throw new IOException("Referenced Shader authoring asset is unavailable.");
-            }
-            node.SetValue("sourceId", ShaderGraphDocument.Encode(creation.sourceID, serialization, context));
-            node.SetValue("sourcePath", ShaderGraphDocument.Encode(info.assetPath.ToString(), serialization, context));
-            if (creation.definitionID == "inno.shader.source")
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(creation.function);
-                node.SetValue("function", ShaderGraphDocument.Encode(creation.function, serialization, context));
-            }
-            else if (creation.definitionID == ShaderGraphNodes.C_CALL_DEFINITION_ID)
-            {
-                node.SetValue(
-                    ShaderGraphNodes.C_INTERFACE_KEY,
-                    ShaderGraphDocument.Encode(definitions.LoadGraphNodeInterface(creation.sourceID), serialization, context)
-                );
-            }
-        }
-        return node;
-    }
-
-    internal ShaderNodePort? CompatibleInput(
-        Draft draft,
-        GraphNodeRecord node
-    ) {
-        if (draft.createFromPort is not GraphEndpoint source)
-        {
-            return null;
-        }
-        ShaderNodePort output = draft.ports[source.nodeID].Single(value => value.id == source.portID.value);
-        return definitions.Describe(node).FirstOrDefault(
-            value => value.direction == GraphPortDirection.Input && value.type.IsEquivalentTo(output.type)
-        );
-    }
-
-    internal bool CanCreate(
-        Draft draft,
-        ShaderNodeCreation creation
-    ) {
-        if (draft.source.readOnly)
-        {
-            return false;
-        }
-        if (creation.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
-            && documents.Read(draft.source).document.nodes.Any(node => node.definitionID == creation.definitionID)
-        ) {
-                return false;
-        }
-        if (draft.createFromPort is null)
-        {
-            return true;
-        }
-        try
-        {
-            return CompatibleInput(draft, PrepareNode(draft, creation)) is not null;
-        }
-        catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or IOException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
-        {
-            return false;
-        }
-    }
-
-    internal void Create(
-        Draft draft,
-        ShaderNodeCreation creation
-    ) {
-        ShaderGraphSnapshot controller = documents.Read(draft.source);
-        GraphNodeRecord node = PrepareNode(draft, creation);
-        ShaderNodePort? input = CompatibleInput(draft, node);
-        GraphDocument graph = controller.document.Clone();
-        graph.AddNode(node);
-        if (node.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
-            && !ShaderGraphNodes.IsNodeGraph(graph)
-        ) {
-            ShaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), serialization, context);
-        }
-        if (node.definitionID == "inno.shader.stage-input")
-        {
-            graph = ShaderGraphBindings.ChangeInput(
-                graph,
-                node.id,
-                ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context),
+            stage = ShaderGraphDocument.Read(
+                snapshot.document.FindNode(endpoint.nodeID)!,
+                "stage",
+                string.Empty,
                 serialization,
                 context
             );
         }
-        if (input is not null && draft.createFromPort is GraphEndpoint source)
+        return new ShaderNodeCreation
         {
-            graph.AddEdge(
-                new GraphEdgeRecord(
-                    new GraphEdgeID(Guid.NewGuid().ToString("N")),
-                    source,
-                    new GraphEndpoint(node.id, new GraphPortID(input.id))
-                )
-            );
+            documentID = draft.source.documentID,
+            revision = snapshot.token,
+            nodeID = Guid.NewGuid().ToString("N"),
+            definitionID = definitionID,
+            sourceID = sourceID,
+            function = function,
+            stageID = stage,
+            x = draft.menuPosition.x,
+            y = draft.menuPosition.y,
+            outputNodeID = draft.createFromPort?.nodeID.value ?? string.Empty,
+            outputPortID = draft.createFromPort?.portID.value ?? string.Empty
+        };
+    }
+
+    internal ShaderOutputCreation CaptureOutput(
+        Draft draft,
+        ShaderStage stage
+    ) => new()
+    {
+        documentID = draft.source.documentID,
+        revision = documents.Read(draft.source).token,
+        nodeID = Guid.NewGuid().ToString("N"),
+        stage = stage,
+        x = draft.menuPosition.x,
+        y = draft.menuPosition.y
+    };
+
+    internal bool CanCreate(
+        Draft draft,
+        ShaderNodeCreation creation
+    ) => assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry entry)
+         && interactions.For(ShaderEditorCanvas.C_AREA, entry).Query(ShaderActionIDs.C_CREATE_NODE, creation).isEnabled;
+
+    private void OnNodeCreated(EditorActionCompletedEvent completed)
+    {
+        if (!completed.isPresentation || completed.action is not (ShaderActionIDs.C_CREATE_NODE or ShaderActionIDs.C_CREATE_OUTPUT)
+            || completed.result.objects.Count != 1 || !completed.result.values.TryGetValue("nodeID", out string? nodeID)
+        ) {
+            return;
         }
-        Apply(draft, controller, graph, "Create Shader Node");
-        draft.createFromPort = null;
-        draft.canvas.SelectNodes([node.id]);
+        EditorObjectReference reference = completed.result.objects[0];
+        if (interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+            && target?.identity.persistentID == reference.persistentID
+            && target is AssetFileEntry entry && TryGet(entry, out Draft draft)
+        ) {
+            draft.createFromPort = null;
+            draft.canvas.SelectNodes([new GraphNodeID(nodeID)]);
+            if (completed.result.values.TryGetValue("stageID", out string? stageID))
+            {
+                draft.activeStage = new GraphNodeID(stageID);
+            }
+        }
     }
 }
-
-internal sealed record ShaderNodeCreation(
-    string definitionID,
-    Guid sourceID = default,
-    string function = ""
-);

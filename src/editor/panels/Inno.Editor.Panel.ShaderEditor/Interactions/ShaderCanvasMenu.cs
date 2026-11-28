@@ -6,7 +6,9 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Editor.Shaders.ImGui;
+using Inno.Rendering;
 using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
 
@@ -42,15 +44,30 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
         ).Length == 0;
         if (draft.createFromPort is null && explicitStages)
         {
-            builder.Add("Create/Outputs/Vertex Output", "shader/create-output", order: 0, argument: "Vertex");
-            builder.Add("Create/Outputs/Fragment Output", "shader/create-output", order: 10, argument: "Fragment");
-            builder.Add("Create/Outputs/Compute Output", "shader/create-output", order: 20, argument: "Compute");
+            builder.Add(
+                "Create/Outputs/Vertex Output",
+                ShaderActionIDs.C_CREATE_OUTPUT,
+                order: 0,
+                argument: documents.CaptureOutput(draft, ShaderStage.Vertex)
+            );
+            builder.Add(
+                "Create/Outputs/Fragment Output",
+                ShaderActionIDs.C_CREATE_OUTPUT,
+                order: 10,
+                argument: documents.CaptureOutput(draft, ShaderStage.Fragment)
+            );
+            builder.Add(
+                "Create/Outputs/Compute Output",
+                ShaderActionIDs.C_CREATE_OUTPUT,
+                order: 20,
+                argument: documents.CaptureOutput(draft, ShaderStage.Compute)
+            );
         }
 
         foreach (string definition in documents.definitions.nodes.definitionIDs)
         {
             if (definition is not ("inno.shader.source" or ShaderGraphNodes.C_CALL_DEFINITION_ID)
-                && documents.CanCreate(draft, new ShaderNodeCreation(definition))
+                && documents.CanCreate(draft, documents.CaptureCreation(draft, definition))
             ) {
                 string category = Category(definition);
                 int order = CategoryOrder(category);
@@ -72,7 +89,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
                        )),
                     "shader/create-node",
                     order,
-                    argument: new ShaderNodeCreation(definition)
+                    argument: documents.CaptureCreation(draft, definition)
                 );
             }
         }
@@ -106,7 +123,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
         ) {
             foreach (string function in library.exports)
             {
-                if (documents.CanCreate(draft, new ShaderNodeCreation("inno.shader.source", info.persistentID, function)))
+                if (documents.CanCreate(draft, documents.CaptureCreation(draft, "inno.shader.source", info.persistentID, function)))
                 {
                     string catalog = NormalizeCatalog(library.catalogPath);
                     string prefix = "Create/Functions/" + (catalog.Length == 0 ? "General" : catalog);
@@ -114,7 +131,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
                         prefix + "/" + source.nameWithoutExtension + "/" + function,
                         "shader/create-node",
                         order: 500 + library.catalogOrder,
-                        argument: new ShaderNodeCreation("inno.shader.source", info.persistentID, function)
+                        argument: documents.CaptureCreation(draft, "inno.shader.source", info.persistentID, function)
                     );
                 }
             }
@@ -143,7 +160,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
                 continue;
             }
 
-            var creation = new ShaderNodeCreation(ShaderGraphNodes.C_CALL_DEFINITION_ID, info.persistentID);
+            ShaderNodeCreation creation = documents.CaptureCreation(draft, ShaderGraphNodes.C_CALL_DEFINITION_ID, info.persistentID);
             if (!documents.CanCreate(draft, creation))
             {
                 continue;

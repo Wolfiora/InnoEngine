@@ -80,6 +80,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
             drawers = m_lifetime.Own(new ShaderNodeDrawerRegistry(m_types));
             EventHub operations = m_lifetime.Own(interactions.events.CreateHub(int.MaxValue - 1));
             operations.Listen<EditorOperationPreparingEvent>(_ => CompleteCanvasEdits());
+            operations.Listen<EditorActionCompletedEvent>(OnNodeCreated);
         }
         catch (Exception failure)
         {

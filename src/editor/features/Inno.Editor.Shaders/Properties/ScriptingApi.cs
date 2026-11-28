@@ -15,3 +15,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ShaderGraphSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderGraphEdit), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderActionIDs), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(ShaderNodeCreation), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(ShaderOutputCreation), ScriptingApiScope.Editor)]
