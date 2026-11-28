@@ -67,69 +67,69 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "editor", "editor", "{8B7360
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "contracts", "contracts", "{0AD28848-0582-562C-88E0-3A44DE9250F4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Annotations", "src\composition\editor\contracts\Inno.Editor.Annotations\Inno.Editor.Annotations.csproj", "{C1DA902B-5BFB-4CE3-B0C4-9763AFFCA99A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Annotations", "src\editor\contracts\Inno.Editor.Annotations\Inno.Editor.Annotations.csproj", "{C1DA902B-5BFB-4CE3-B0C4-9763AFFCA99A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "features", "features", "{BBF24377-8549-575C-91FD-F1FEB4B0AC69}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Assets", "src\composition\editor\features\Inno.Editor.Assets\Inno.Editor.Assets.csproj", "{901755F0-B138-4D6C-9556-217F284F6C69}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Assets", "src\editor\features\Inno.Editor.Assets\Inno.Editor.Assets.csproj", "{901755F0-B138-4D6C-9556-217F284F6C69}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Audio", "src\composition\editor\features\Inno.Editor.Audio\Inno.Editor.Audio.csproj", "{2B629DAE-0E83-4F91-B2DA-3928A08911BF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Audio", "src\editor\features\Inno.Editor.Audio\Inno.Editor.Audio.csproj", "{2B629DAE-0E83-4F91-B2DA-3928A08911BF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Exporting", "src\composition\editor\features\Inno.Editor.Exporting\Inno.Editor.Exporting.csproj", "{6267F747-15B3-4D51-A304-22FA6FF12FE0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Exporting", "src\editor\features\Inno.Editor.Exporting\Inno.Editor.Exporting.csproj", "{6267F747-15B3-4D51-A304-22FA6FF12FE0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.PlayMode", "src\composition\editor\features\Inno.Editor.PlayMode\Inno.Editor.PlayMode.csproj", "{EC99A22E-FE5B-4A5C-A95C-2461ED3FE1E7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.PlayMode", "src\editor\features\Inno.Editor.PlayMode\Inno.Editor.PlayMode.csproj", "{EC99A22E-FE5B-4A5C-A95C-2461ED3FE1E7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Rendering", "src\composition\editor\features\Inno.Editor.Rendering\Inno.Editor.Rendering.csproj", "{32A80B1A-9C94-4142-8A96-9579B6113DEB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Rendering", "src\editor\features\Inno.Editor.Rendering\Inno.Editor.Rendering.csproj", "{32A80B1A-9C94-4142-8A96-9579B6113DEB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scene", "src\composition\editor\features\Inno.Editor.Scene\Inno.Editor.Scene.csproj", "{874FF3FA-A63E-432B-976B-03E7FB3A1646}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scene", "src\editor\features\Inno.Editor.Scene\Inno.Editor.Scene.csproj", "{874FF3FA-A63E-432B-976B-03E7FB3A1646}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scripting", "src\composition\editor\features\Inno.Editor.Scripting\Inno.Editor.Scripting.csproj", "{0D4D9EFC-6424-4B61-AA27-D50BFB7B9CB5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scripting", "src\editor\features\Inno.Editor.Scripting\Inno.Editor.Scripting.csproj", "{0D4D9EFC-6424-4B61-AA27-D50BFB7B9CB5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders", "src\composition\editor\features\Inno.Editor.Shaders\Inno.Editor.Shaders.csproj", "{4CD9CF11-4E5C-4492-9E48-47411116DCCF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders", "src\editor\features\Inno.Editor.Shaders\Inno.Editor.Shaders.csproj", "{4CD9CF11-4E5C-4492-9E48-47411116DCCF}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "framework", "framework", "{12458352-A484-5E44-88C3-64B81622940F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Core", "src\composition\editor\framework\Inno.Editor.Core\Inno.Editor.Core.csproj", "{8F7EA7E8-682F-4D33-8174-0C228918A3B5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Core", "src\editor\framework\Inno.Editor.Core\Inno.Editor.Core.csproj", "{8F7EA7E8-682F-4D33-8174-0C228918A3B5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Diagnostics", "src\composition\editor\framework\Inno.Editor.Diagnostics\Inno.Editor.Diagnostics.csproj", "{6351AD70-7909-443F-9A18-76303E9599B4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Diagnostics", "src\editor\framework\Inno.Editor.Diagnostics\Inno.Editor.Diagnostics.csproj", "{6351AD70-7909-443F-9A18-76303E9599B4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph", "src\composition\editor\framework\Inno.Editor.Graph\Inno.Editor.Graph.csproj", "{63A9723D-6EAF-40B0-92C6-41B508115B43}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph", "src\editor\framework\Inno.Editor.Graph\Inno.Editor.Graph.csproj", "{63A9723D-6EAF-40B0-92C6-41B508115B43}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Inspection", "src\composition\editor\framework\Inno.Editor.Inspection\Inno.Editor.Inspection.csproj", "{112BDAD0-245F-4730-A868-4AA5D7162E74}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Inspection", "src\editor\framework\Inno.Editor.Inspection\Inno.Editor.Inspection.csproj", "{112BDAD0-245F-4730-A868-4AA5D7162E74}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Interactions", "src\composition\editor\framework\Inno.Editor.Interactions\Inno.Editor.Interactions.csproj", "{158A7EFF-99AD-40BF-B765-C2711C39DBE6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Interactions", "src\editor\framework\Inno.Editor.Interactions\Inno.Editor.Interactions.csproj", "{158A7EFF-99AD-40BF-B765-C2711C39DBE6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Settings", "src\composition\editor\framework\Inno.Editor.Settings\Inno.Editor.Settings.csproj", "{4D9E6C36-B1B4-42BB-AAB2-757960F74B96}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Settings", "src\editor\framework\Inno.Editor.Settings\Inno.Editor.Settings.csproj", "{4D9E6C36-B1B4-42BB-AAB2-757960F74B96}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "hosting", "hosting", "{C1EA9B8E-616F-579C-A460-1BAE9028E39D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Hosting", "src\composition\editor\hosting\Inno.Editor.Hosting\Inno.Editor.Hosting.csproj", "{FBE02075-4C35-4E6B-B181-931064034E1B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Hosting", "src\editor\hosting\Inno.Editor.Hosting\Inno.Editor.Hosting.csproj", "{FBE02075-4C35-4E6B-B181-931064034E1B}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "panels", "panels", "{C88FEFB4-C927-523A-A2CE-3A8BD4D591D7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.FileBrowser", "src\composition\editor\panels\Inno.Editor.Panel.FileBrowser\Inno.Editor.Panel.FileBrowser.csproj", "{3F3E5448-3C50-455E-A18A-8057D5153231}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.FileBrowser", "src\editor\panels\Inno.Editor.Panel.FileBrowser\Inno.Editor.Panel.FileBrowser.csproj", "{3F3E5448-3C50-455E-A18A-8057D5153231}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.GameView", "src\composition\editor\panels\Inno.Editor.Panel.GameView\Inno.Editor.Panel.GameView.csproj", "{7EF925D1-9D9C-44D4-9B41-9D8A07A000BA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.GameView", "src\editor\panels\Inno.Editor.Panel.GameView\Inno.Editor.Panel.GameView.csproj", "{7EF925D1-9D9C-44D4-9B41-9D8A07A000BA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Workbench", "src\composition\editor\presentation\Inno.Editor.Workbench\Inno.Editor.Workbench.csproj", "{A32DDE6E-BA0D-40AA-BED3-1A10049D59BC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Workbench", "src\editor\presentation\Inno.Editor.Workbench\Inno.Editor.Workbench.csproj", "{A32DDE6E-BA0D-40AA-BED3-1A10049D59BC}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Hierarchy", "src\composition\editor\panels\Inno.Editor.Panel.Hierarchy\Inno.Editor.Panel.Hierarchy.csproj", "{720483C6-D06B-481D-8899-E1D9BD654EDA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Hierarchy", "src\editor\panels\Inno.Editor.Panel.Hierarchy\Inno.Editor.Panel.Hierarchy.csproj", "{720483C6-D06B-481D-8899-E1D9BD654EDA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Inspector", "src\composition\editor\panels\Inno.Editor.Panel.Inspector\Inno.Editor.Panel.Inspector.csproj", "{37EFCF00-19A6-497D-8E6B-49876C9E1985}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Inspector", "src\editor\panels\Inno.Editor.Panel.Inspector\Inno.Editor.Panel.Inspector.csproj", "{37EFCF00-19A6-497D-8E6B-49876C9E1985}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Logging", "src\composition\editor\panels\Inno.Editor.Panel.Logging\Inno.Editor.Panel.Logging.csproj", "{860DF6A9-D1D5-49E3-9CE5-D2DE347CEED0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Logging", "src\editor\panels\Inno.Editor.Panel.Logging\Inno.Editor.Panel.Logging.csproj", "{860DF6A9-D1D5-49E3-9CE5-D2DE347CEED0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.SceneView", "src\composition\editor\panels\Inno.Editor.Panel.SceneView\Inno.Editor.Panel.SceneView.csproj", "{CC850199-5215-408E-BB06-4B80395A17AB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.SceneView", "src\editor\panels\Inno.Editor.Panel.SceneView\Inno.Editor.Panel.SceneView.csproj", "{CC850199-5215-408E-BB06-4B80395A17AB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Settings", "src\composition\editor\panels\Inno.Editor.Panel.Settings\Inno.Editor.Panel.Settings.csproj", "{62F87567-0571-43C5-B380-C17EFD4404DD}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Settings", "src\editor\panels\Inno.Editor.Panel.Settings\Inno.Editor.Panel.Settings.csproj", "{62F87567-0571-43C5-B380-C17EFD4404DD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.ShaderEditor", "src\composition\editor\panels\Inno.Editor.Panel.ShaderEditor\Inno.Editor.Panel.ShaderEditor.csproj", "{A441C37F-B451-4B47-AAB2-2CA4EAEBA170}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.ShaderEditor", "src\editor\panels\Inno.Editor.Panel.ShaderEditor\Inno.Editor.Panel.ShaderEditor.csproj", "{A441C37F-B451-4B47-AAB2-2CA4EAEBA170}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Stats", "src\composition\editor\panels\Inno.Editor.Panel.Stats\Inno.Editor.Panel.Stats.csproj", "{C6F2FA90-1B02-4F7A-B610-CB7A2C3F99B9}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panel.Stats", "src\editor\panels\Inno.Editor.Panel.Stats\Inno.Editor.Panel.Stats.csproj", "{C6F2FA90-1B02-4F7A-B610-CB7A2C3F99B9}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "presentation", "presentation", "{DB68A96A-C62D-504F-BD0B-71520E141558}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.ImGui", "src\composition\editor\presentation\Inno.Editor.ImGui\Inno.Editor.ImGui.csproj", "{62D0E0E2-0C16-40C5-B5B6-ACB73D0B8A61}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.ImGui", "src\editor\presentation\Inno.Editor.ImGui\Inno.Editor.ImGui.csproj", "{62D0E0E2-0C16-40C5-B5B6-ACB73D0B8A61}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "player", "player", "{D6B00F66-E4B8-58C2-A539-093D4059DE17}"
 EndProject
@@ -611,27 +611,27 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Core.Mathematics.Tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Core.Serialization.Tests", "tests\foundation\core\Inno.Core.Serialization.Tests\Inno.Core.Serialization.Tests.csproj", "{44D2340E-E5AD-422C-B3EB-06A64BBED48E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.Tests", "tests\composition\editor\framework\Inno.Editor.Graph.Tests\Inno.Editor.Graph.Tests.csproj", "{128E9392-CC6D-4D07-8905-077DFECE0DD3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.Tests", "tests\editor\framework\Inno.Editor.Graph.Tests\Inno.Editor.Graph.Tests.csproj", "{128E9392-CC6D-4D07-8905-077DFECE0DD3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.ImGui.Tests", "tests\composition\editor\presentation\Inno.Editor.Graph.ImGui.Tests\Inno.Editor.Graph.ImGui.Tests.csproj", "{A358CF62-A742-5DE4-B51B-8AB16E12BB60}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.ImGui.Tests", "tests\editor\presentation\Inno.Editor.Graph.ImGui.Tests\Inno.Editor.Graph.ImGui.Tests.csproj", "{A358CF62-A742-5DE4-B51B-8AB16E12BB60}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Settings.Tests", "tests\composition\editor\framework\Inno.Editor.Settings.Tests\Inno.Editor.Settings.Tests.csproj", "{C4778A80-B1AC-5A16-99FF-36B4A4408693}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Settings.Tests", "tests\editor\framework\Inno.Editor.Settings.Tests\Inno.Editor.Settings.Tests.csproj", "{C4778A80-B1AC-5A16-99FF-36B4A4408693}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Features.Tests", "tests\composition\editor\features\Inno.Editor.Features.Tests\Inno.Editor.Features.Tests.csproj", "{77A79B2A-5F74-528B-B697-5DFA648C56AE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Features.Tests", "tests\editor\features\Inno.Editor.Features.Tests\Inno.Editor.Features.Tests.csproj", "{77A79B2A-5F74-528B-B697-5DFA648C56AE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders.Native.Tests", "tests\composition\editor\features\Inno.Editor.Shaders.Native.Tests\Inno.Editor.Shaders.Native.Tests.csproj", "{9FD1267D-0E10-5166-B183-B694E78A1354}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders.Native.Tests", "tests\editor\features\Inno.Editor.Shaders.Native.Tests\Inno.Editor.Shaders.Native.Tests.csproj", "{9FD1267D-0E10-5166-B183-B694E78A1354}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Hosting.Tests", "tests\composition\editor\hosting\Inno.Editor.Hosting.Tests\Inno.Editor.Hosting.Tests.csproj", "{9FBDECA6-5685-5F02-A148-9FA47735E7A4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Hosting.Tests", "tests\editor\hosting\Inno.Editor.Hosting.Tests\Inno.Editor.Hosting.Tests.csproj", "{9FBDECA6-5685-5F02-A148-9FA47735E7A4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.ImGui.Native.Tests", "tests\composition\editor\presentation\Inno.Editor.ImGui.Native.Tests\Inno.Editor.ImGui.Native.Tests.csproj", "{397DB5A1-FFCE-4D81-AD36-E4F9B94058D8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.ImGui.Native.Tests", "tests\editor\presentation\Inno.Editor.ImGui.Native.Tests\Inno.Editor.ImGui.Native.Tests.csproj", "{397DB5A1-FFCE-4D81-AD36-E4F9B94058D8}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Inspection.Native.Tests", "tests\composition\editor\framework\Inno.Editor.Inspection.Native.Tests\Inno.Editor.Inspection.Native.Tests.csproj", "{DF62BA99-CC07-4E30-9881-A585E7B060E0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Inspection.Native.Tests", "tests\editor\framework\Inno.Editor.Inspection.Native.Tests\Inno.Editor.Inspection.Native.Tests.csproj", "{DF62BA99-CC07-4E30-9881-A585E7B060E0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Interactions.Tests", "tests\composition\editor\framework\Inno.Editor.Interactions.Tests\Inno.Editor.Interactions.Tests.csproj", "{4116F28D-FA32-4D06-AFC6-13D975FB46C4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Interactions.Tests", "tests\editor\framework\Inno.Editor.Interactions.Tests\Inno.Editor.Interactions.Tests.csproj", "{4116F28D-FA32-4D06-AFC6-13D975FB46C4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.PlayMode.Native.Tests", "tests\composition\editor\features\Inno.Editor.PlayMode.Native.Tests\Inno.Editor.PlayMode.Native.Tests.csproj", "{A5788F8E-70F6-497C-AF52-91A467D0ADE7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.PlayMode.Native.Tests", "tests\editor\features\Inno.Editor.PlayMode.Native.Tests\Inno.Editor.PlayMode.Native.Tests.csproj", "{A5788F8E-70F6-497C-AF52-91A467D0ADE7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panels.Native.Tests", "tests\composition\editor\panels\Inno.Editor.Panels.Native.Tests\Inno.Editor.Panels.Native.Tests.csproj", "{BBB707A0-B453-5FC4-98B2-4B01D0FA1642}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Panels.Native.Tests", "tests\editor\panels\Inno.Editor.Panels.Native.Tests\Inno.Editor.Panels.Native.Tests.csproj", "{BBB707A0-B453-5FC4-98B2-4B01D0FA1642}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Extensibility.Modules.TestDependency", "tests\foundation\extensibility\fixtures\Inno.Extensibility.Modules.TestDependency\Inno.Extensibility.Modules.TestDependency.csproj", "{39D03BF9-C281-4839-AF97-E63975F93E78}"
 EndProject
@@ -679,7 +679,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Scene.Reload.TestModul
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Scene.Tests", "tests\content\scene\Inno.Scene.Tests\Inno.Scene.Tests.csproj", "{BD7A5B4D-2E88-4BD0-8D14-F7EB9E1A253C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scripting.Tests", "tests\composition\editor\features\Inno.Editor.Scripting.Tests\Inno.Editor.Scripting.Tests.csproj", "{AE1CB78C-A6E6-499C-BA7A-AB54806A5DBF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Scripting.Tests", "tests\editor\features\Inno.Editor.Scripting.Tests\Inno.Editor.Scripting.Tests.csproj", "{AE1CB78C-A6E6-499C-BA7A-AB54806A5DBF}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Storage.Tests", "tests\services\storage\Inno.Storage.Tests\Inno.Storage.Tests.csproj", "{B1400001-0000-4000-8000-000000000001}"
 EndProject
@@ -717,11 +717,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Integration.MacOSArm64
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Integration.BrowserWasm32.Build", "platforms\BrowserWasm32\integrations\Inno.Integration.BrowserWasm32.Build\Inno.Integration.BrowserWasm32.Build.csproj", "{1848B25F-5C18-41DD-8B7D-56E17CBDA88C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Assets.ImGui", "src\composition\editor\presentation\Inno.Editor.Assets.ImGui\Inno.Editor.Assets.ImGui.csproj", "{7CF807CF-4294-5C9F-9207-FEF4887D4164}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Assets.ImGui", "src\editor\presentation\Inno.Editor.Assets.ImGui\Inno.Editor.Assets.ImGui.csproj", "{7CF807CF-4294-5C9F-9207-FEF4887D4164}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.ImGui", "src\composition\editor\presentation\Inno.Editor.Graph.ImGui\Inno.Editor.Graph.ImGui.csproj", "{802F03CC-512F-59F1-9A3D-F7F7339CEE8C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Graph.ImGui", "src\editor\presentation\Inno.Editor.Graph.ImGui\Inno.Editor.Graph.ImGui.csproj", "{802F03CC-512F-59F1-9A3D-F7F7339CEE8C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders.ImGui", "src\composition\editor\presentation\Inno.Editor.Shaders.ImGui\Inno.Editor.Shaders.ImGui.csproj", "{691683C5-2477-5FA0-AFCA-9A56E3ADDAD1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Shaders.ImGui", "src\editor\presentation\Inno.Editor.Shaders.ImGui\Inno.Editor.Shaders.ImGui.csproj", "{691683C5-2477-5FA0-AFCA-9A56E3ADDAD1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Tooling.Cli", "tools\Inno.Tooling.Cli\Inno.Tooling.Cli.csproj", "{8381CEE4-7C17-4B21-BC40-A83934743177}"
 EndProject
@@ -731,11 +731,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Adapter.UI.RmlUi.Nativ
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Tooling.Validation.Tests", "tests\tools\Inno.Tooling.Validation.Tests\Inno.Tooling.Validation.Tests.csproj", "{23419CE1-1747-4340-B5D0-679C64699971}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Core.Tests", "tests\composition\editor\framework\Inno.Editor.Core.Tests\Inno.Editor.Core.Tests.csproj", "{6F70DEC6-F8FE-4C7A-A161-1042D542257D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Core.Tests", "tests\editor\framework\Inno.Editor.Core.Tests\Inno.Editor.Core.Tests.csproj", "{6F70DEC6-F8FE-4C7A-A161-1042D542257D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Build.NativeProducer.Integration.Tests", "tests\build\pipeline\Inno.Build.NativeProducer.Integration.Tests\Inno.Build.NativeProducer.Integration.Tests.csproj", "{FD166A1E-3A49-4710-A774-E74BF0D71EE9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Testing.Editor.Native", "tests\composition\editor\fixtures\Inno.Testing.Editor.Native\Inno.Testing.Editor.Native.csproj", "{DBF432AD-4379-43D5-9DC4-628645990377}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Testing.Editor.Native", "tests\editor\fixtures\Inno.Testing.Editor.Native\Inno.Testing.Editor.Native.csproj", "{DBF432AD-4379-43D5-9DC4-628645990377}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Build.Bindings.Integration.Tests", "tests\build\bindings\Inno.Build.Bindings.Integration.Tests\Inno.Build.Bindings.Integration.Tests.csproj", "{856026DD-A708-444D-83F4-D248A26CF2CA}"
 EndProject
@@ -771,7 +771,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Build.SupportPacks.Tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Testing.Build", "tests\support\Inno.Testing.Build\Inno.Testing.Build.csproj", "{B26C5FCC-DAE3-4FF8-B6A9-2D549925D171}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Exporting.Native.Tests", "tests\composition\editor\features\Inno.Editor.Exporting.Native.Tests\Inno.Editor.Exporting.Native.Tests.csproj", "{54E5CDA5-31AA-46A1-91CF-B76E8AC1131A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Inno.Editor.Exporting.Native.Tests", "tests\editor\features\Inno.Editor.Exporting.Native.Tests\Inno.Editor.Exporting.Native.Tests.csproj", "{54E5CDA5-31AA-46A1-91CF-B76E8AC1131A}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "platforms", "platforms", "{E0A7CFF3-8383-4867-95F1-E70ECA7880B3}"
 EndProject
@@ -7540,7 +7540,7 @@ Global
 		{64E5C47F-8758-4BC1-8F58-EDA06D5AC926} = {231C63DB-DE64-52F8-844D-EEA95E68A5C3}
 		{8BCADAFF-F8C3-53DB-9B8D-49E3709780C9} = {2E0067D3-8975-518D-9721-FFAAD929A295}
 		{35E4381A-BED6-42AE-8CEF-8267D193FA5D} = {8BCADAFF-F8C3-53DB-9B8D-49E3709780C9}
-		{8B7360D5-B8A7-5423-BD4A-8D41C720C3E6} = {2E0067D3-8975-518D-9721-FFAAD929A295}
+		{8B7360D5-B8A7-5423-BD4A-8D41C720C3E6} = {B4620EEB-BE09-5C67-9437-083242A0513D}
 		{0AD28848-0582-562C-88E0-3A44DE9250F4} = {8B7360D5-B8A7-5423-BD4A-8D41C720C3E6}
 		{C1DA902B-5BFB-4CE3-B0C4-9763AFFCA99A} = {0AD28848-0582-562C-88E0-3A44DE9250F4}
 		{BBF24377-8549-575C-91FD-F1FEB4B0AC69} = {8B7360D5-B8A7-5423-BD4A-8D41C720C3E6}
@@ -7926,7 +7926,7 @@ Global
 		{8A4DC878-1B9B-5771-9887-8BFEA34D3194} = {979D0A84-96A0-5E55-A14A-129AC7E8327B}
 		{3B6A692B-A920-530B-A14D-79F70760B745} = {8A4DC878-1B9B-5771-9887-8BFEA34D3194}
 		{34FB370B-B712-51AD-A8B3-EB3B92D729A9} = {979D0A84-96A0-5E55-A14A-129AC7E8327B}
-		{116C957C-BE30-58DD-97E5-E5A7B095F23C} = {34FB370B-B712-51AD-A8B3-EB3B92D729A9}
+		{116C957C-BE30-58DD-97E5-E5A7B095F23C} = {979D0A84-96A0-5E55-A14A-129AC7E8327B}
 		{990A7FA9-AFA1-5687-B001-467968D1CAC5} = {116C957C-BE30-58DD-97E5-E5A7B095F23C}
 		{833A8D7D-2519-5A31-B02D-8D088EBC0028} = {116C957C-BE30-58DD-97E5-E5A7B095F23C}
 		{8BA1CF61-F97A-5419-A7FE-31B8241C1C50} = {116C957C-BE30-58DD-97E5-E5A7B095F23C}

@@ -29,7 +29,7 @@ public sealed class ArchitectureOutputOwnerTests
         try
         {
             string contract = Path.Combine(root, "src/foundation/core/Inno.Core.Contract");
-            string editor = Path.Combine(root, "src/composition/editor/framework/Inno.Editor.Probe");
+            string editor = Path.Combine(root, "src/editor/framework/Inno.Editor.Probe");
             Directory.CreateDirectory(contract);
             Directory.CreateDirectory(editor);
             File.WriteAllText(Path.Combine(root, "AGENTS.md"), "# Fixture");

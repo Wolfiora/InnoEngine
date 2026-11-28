@@ -566,12 +566,13 @@ public static partial class ArchitectureValidator
                 }
                 if (projectRelative.StartsWith("build/", StringComparison.Ordinal)
                     && !projectRelative.StartsWith("build/cli/", StringComparison.Ordinal)
-                    && targetRelative.StartsWith("src/composition/editor/", StringComparison.Ordinal)
+                    && targetRelative.StartsWith("src/editor/", StringComparison.Ordinal)
                 ) {
                     failures.Add($"{projectRelative}: Build cannot reference Editor project {targetRelative}.");
                 }
                 if (projectRelative.StartsWith("src/runtime/", StringComparison.Ordinal)
                     && (targetRelative.StartsWith("src/composition/", StringComparison.Ordinal)
+                        || targetRelative.StartsWith("src/editor/", StringComparison.Ordinal)
                         || targetRelative.StartsWith("build/", StringComparison.Ordinal))
                 ) {
                     failures.Add($"{projectRelative}: Runtime cannot reference {targetRelative}.");
@@ -873,16 +874,16 @@ public static partial class ArchitectureValidator
         }
         if (string.Equals(projectName, "Inno.Editor.Annotations", StringComparison.Ordinal))
         {
-            return "src/composition/editor/contracts";
+            return "src/editor/contracts";
         }
 
         if (projectName.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal))
         {
-            return "src/composition/editor/panels";
+            return "src/editor/panels";
         }
         if (string.Equals(projectName, "Inno.Editor.Hosting", StringComparison.Ordinal))
         {
-            return "src/composition/editor/hosting";
+            return "src/editor/hosting";
         }
         if (projectName is "Inno.Editor.ImGui"
             or "Inno.Editor.Workbench"
@@ -890,7 +891,7 @@ public static partial class ArchitectureValidator
             or "Inno.Editor.Shaders.ImGui"
             or "Inno.Editor.Graph.ImGui"
         ) {
-            return "src/composition/editor/presentation";
+            return "src/editor/presentation";
         }
         if (string.Equals(projectName, "Inno.Editor.Core", StringComparison.Ordinal)
             || string.Equals(projectName, "Inno.Editor.Diagnostics", StringComparison.Ordinal)
@@ -899,11 +900,11 @@ public static partial class ArchitectureValidator
             || string.Equals(projectName, "Inno.Editor.Interactions", StringComparison.Ordinal)
             || string.Equals(projectName, "Inno.Editor.Settings", StringComparison.Ordinal)
         ) {
-            return "src/composition/editor/framework";
+            return "src/editor/framework";
         }
         if (projectName.StartsWith("Inno.Editor.", StringComparison.Ordinal))
         {
-            return "src/composition/editor/features";
+            return "src/editor/features";
         }
         if (string.Equals(projectName, "Inno.Adapter", StringComparison.Ordinal))
         {

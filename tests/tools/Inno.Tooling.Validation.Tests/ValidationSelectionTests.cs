@@ -67,7 +67,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task ConsolePresentationKeepsItsContractsWithoutSelectingBuildIntegration()
     {
         using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationPlanFixture).Assembly));
-        const string C_STYLE = "src/composition/editor/panels/Inno.Editor.Panel.Logging/Styling/ConsoleStyle.cs";
+        const string C_STYLE = "src/editor/panels/Inno.Editor.Panel.Logging/Styling/ConsoleStyle.cs";
         string original = File.ReadAllText(repository.PathOf(C_STYLE));
         string changed = original.Replace("new(0.8f, 0.9f, 0.85f", "new(0.81f, 0.9f, 0.85f", StringComparison.Ordinal);
         Assert.NotEqual(original, changed);
@@ -91,7 +91,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         Assert.False(File.Exists(Path.Combine(output, "preparation.json")));
         using JsonDocument selection = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")));
         string[] owners = selection.RootElement.GetProperty("owners").EnumerateArray().Select(value => value.GetString()!).ToArray();
-        Assert.Contains("tests/composition/editor/framework/Inno.Editor.Settings.Tests/Inno.Editor.Settings.Tests.csproj", owners);
+        Assert.Contains("tests/editor/framework/Inno.Editor.Settings.Tests/Inno.Editor.Settings.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Tests/Inno.Build.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Integration.Tests/Inno.Build.Integration.Tests.csproj", owners);
         Assert.DoesNotContain("tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj", owners);

@@ -13,7 +13,7 @@ internal static class EditorUIBoundaryValidator
         string repositoryRoot,
         ICollection<string> failures
     ) {
-        string editorRoot = Path.Combine(repositoryRoot, "src/composition/editor");
+        string editorRoot = Path.Combine(repositoryRoot, "src/editor");
         var projects = new List<string>(RepositorySourceInventory.Files(editorRoot, "*.csproj"));
         string sdkHost = Path.Combine(repositoryRoot, "build/cli/Inno.Build.Cli/Inno.Build.Cli.csproj");
         if (File.Exists(sdkHost))
@@ -24,8 +24,8 @@ internal static class EditorUIBoundaryValidator
         {
             string name = Path.GetFileNameWithoutExtension(path);
             string relative = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
-            bool feature = relative.StartsWith("src/composition/editor/features/", StringComparison.Ordinal);
-            bool panel = relative.StartsWith("src/composition/editor/panels/", StringComparison.Ordinal);
+            bool feature = relative.StartsWith("src/editor/features/", StringComparison.Ordinal);
+            bool panel = relative.StartsWith("src/editor/panels/", StringComparison.Ordinal);
             foreach (XElement reference in XDocument.Load(path).Descendants("ProjectReference"))
             {
                 string dependency = Path.GetFileNameWithoutExtension(

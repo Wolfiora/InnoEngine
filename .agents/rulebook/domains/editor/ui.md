@@ -1,5 +1,5 @@
 ---
-paths: ["src/composition/editor/presentation/**", "src/composition/editor/panels/**", "**/*ImGui*", "**/*ImGui*/**"]
+paths: ["src/editor/presentation/**", "src/editor/panels/**", "**/*ImGui*", "**/*ImGui*/**"]
 tags: [editor-layout, editor-acceptance, editor-standard]
 ---
 # Editor UI

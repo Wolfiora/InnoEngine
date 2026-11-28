@@ -205,38 +205,38 @@ public sealed class IntegrationBoundaryTests
     [InlineData("build/bindings/Inno.Build.Bindings", "build/tasks/Inno.Build.Tasks", "binding generation cannot depend", true)]
     [InlineData("platforms/WindowsX64/build/Probe", "build/bindings/Inno.Build.Bindings", "platform modules must borrow", true)]
     [InlineData(
-        "src/composition/editor/features/Inno.Editor.TestFeature",
-        "src/composition/editor/presentation/Inno.Editor.ImGui",
+        "src/editor/features/Inno.Editor.TestFeature",
+        "src/editor/presentation/Inno.Editor.ImGui",
         "Editor feature editing must be presentation-independent",
         true
     )]
     [InlineData(
-        "src/composition/editor/features/Inno.Editor.TestFeature",
-        "src/composition/editor/framework/Inno.Editor.Interactions",
+        "src/editor/features/Inno.Editor.TestFeature",
+        "src/editor/framework/Inno.Editor.Interactions",
         "Editor feature editing must be presentation-independent",
         false
     )]
     [InlineData(
-        "src/composition/editor/panels/Inno.Editor.Panel.A",
-        "src/composition/editor/panels/Inno.Editor.Panel.B",
+        "src/editor/panels/Inno.Editor.Panel.A",
+        "src/editor/panels/Inno.Editor.Panel.B",
         "Panels cannot depend on other Panels",
         true
     )]
     [InlineData(
-        "src/composition/editor/panels/Inno.Editor.Panel.A",
-        "src/composition/editor/presentation/Inno.Editor.Assets.ImGui",
+        "src/editor/panels/Inno.Editor.Panel.A",
+        "src/editor/presentation/Inno.Editor.Assets.ImGui",
         "Panels cannot depend on other Panels",
         false
     )]
     [InlineData(
-        "src/composition/editor/panels/Inno.Editor.Panel.A",
+        "src/editor/panels/Inno.Editor.Panel.A",
         "backends/ImGui/native/Inno.Native.ImGui",
         "native UI access belongs",
         true
     )]
     [InlineData(
-        "src/composition/editor/presentation/Inno.Editor.Graph.ImGui",
-        "src/composition/editor/features/Inno.Editor.Shaders",
+        "src/editor/presentation/Inno.Editor.Graph.ImGui",
+        "src/editor/features/Inno.Editor.Shaders",
         "reusable Graph mechanisms cannot depend",
         true
     )]
@@ -293,7 +293,7 @@ public sealed class IntegrationBoundaryTests
         try
         {
             string host = Path.Combine(root, "build/cli/Inno.Build.Cli");
-            string panel = Path.Combine(root, "src/composition/editor/panels/Inno.Editor.Panel.Probe");
+            string panel = Path.Combine(root, "src/editor/panels/Inno.Editor.Panel.Probe");
             Directory.CreateDirectory(host);
             Directory.CreateDirectory(Path.Combine(panel, "Properties"));
             File.WriteAllText(Path.Combine(root, "InnoEngine.sln"), "Microsoft Visual Studio Solution File, Format Version 12.00");

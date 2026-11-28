@@ -6,7 +6,7 @@ tags: [naming, members, xml, errors, formatting, identity-naming, csharp-standar
 
 ## 2. Naming
 - Match filenames to their primary type.
-- A namespace equals the assembly name of its owning project; directories inside a project do not add namespace segments. `src/composition/editor` uses the project-level namespace rules in section 13.
+- A namespace equals the assembly name of its owning project; directories inside a project do not add namespace segments. `src/editor` uses the project-level namespace rules in section 13.
 - Use PascalCase for type names.
 - Prefix interfaces with I.
 - Use meaningful camelCase for member parameters.

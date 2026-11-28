@@ -12,7 +12,8 @@ tags: [solution, directories, new-boundary]
 - `src/adapters`: neutral SPIs, open Provider/Catalog contracts and Core Events input implementations.
 - `backends/<component>`: shared backend runtime, native code and build recipes; each component has one source owner. Component tests belong to `tests/backends/<component>`.
 - `platforms/<platform>`: system and SDK integration, explicit targets, thin Editor/Player entries, layouts and Support Packs. A platform must not reference another platform.
-- `src/composition`: default engine, Shell, Player and Editor composition entries.
+- `src/editor`: Editor contracts, authoring framework and features, presentation, panels and hosting.
+- `src/composition`: default engine, Shell and Player composition entries.
 - `entry`: the two lightweight development entries and current-host routing. Other production layers must not reference it. `Inno.Packages.props` pins NuGet versions for the BGCS package family; no source-dependency entry is provided.
 - `build`, `tools`, `tests`: neutral unified builds, concrete distribution registration, validation libraries and tests. All engine-owned tests, fixtures and test support belong to the root `tests` tree; upstream tests inside `extern` retain their upstream owner. Production projects must not reference test projects or test support.
 - A test project is named after the production project it tests: `<Project>.Tests`, or `<Project>.Integration.Tests`, `<Project>.Native.Tests` and `<Project>.Product.Tests` for the heavier execution layers. A suite that proves one behavior across several projects is named after that behavior and listed with its reason in the architecture validator.

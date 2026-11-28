@@ -1,5 +1,7 @@
 # Implementation plans
 
+- [Editor actions and plugin capabilities](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md): approved source migration, shared authoring actions and six plugin capability issues; implementation in progress.
+
 - [CI/CD, platform and test ownership refactor](cicd-optimization.md): implementation scope and verified delivery.
 
 [Records](../README.md) · [Current acceptance](../acceptance/current.md)

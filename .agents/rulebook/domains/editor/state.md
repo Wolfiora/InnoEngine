@@ -1,5 +1,5 @@
 ---
-paths: ["src/composition/editor/**", "tests/composition/editor/**"]
+paths: ["src/editor/**", "tests/editor/**"]
 tags: [editor-state]
 ---
 # Editor state

@@ -208,37 +208,37 @@ public sealed class ArchitectureCommandTests
         true
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "using Ui = Inno.Editor.ImGui.ImGui; internal class Probe { void Draw() { for (int i = 0; i < 2; i++) { Ui.PushID(i); DrawRow(); if (i == 1) break; Ui.PopID(); } } }",
         "presentation loop ID scopes",
         true
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "using Ui = Inno.Editor.ImGui.ImGui;\n\ninternal sealed class Probe\n{\n    private void Draw()\n    {\n        for (int i = 0; i < 2; i++)\n        {\n            Ui.PushID(i);\n            try\n            {\n                DrawRow();\n                if (i == 1) break;\n            }\n            finally\n            {\n                Ui.PopID();\n            }\n        }\n    }\n}\n",
         "presentation loop ID scopes",
         false
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "using Ui = Inno.Editor.ImGui.ImGui; using Other = Inno.Editor.ImGui.ImGui; internal class Probe { }",
         "multiple presentation aliases",
         true
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "using NativeUi = Inno.Native.ImGui.ImGui;\nusing Ui = Inno.Editor.ImGui.ImGui;\n\ninternal sealed class Probe;\n",
         "multiple presentation aliases",
         false
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "/// <summary>\n/// Removed identity.\n/// </summary>\n/// <summary>\n/// Actual section.\n/// </summary>\ninternal class Probe { }",
         "multiple XML summary elements",
         true
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "/// <summary>\n/// Actual section.\n/// </summary>\ninternal sealed class Probe;\n",
         "multiple XML summary elements",
         false
@@ -250,7 +250,7 @@ public sealed class ArchitectureCommandTests
         false
     )]
     [InlineData(
-        "src/composition/editor/panels/Probe.cs",
+        "src/editor/panels/Probe.cs",
         "internal sealed class Probe\n{\n    private void Draw()\n    {\n        for (int i = 0; i < 2; i++)\n        {\n            collector.PushID(i);\n            DrawRow();\n            collector.PopID();\n        }\n    }\n}\n",
         "presentation loop ID scopes",
         false

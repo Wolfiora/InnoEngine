@@ -18,8 +18,8 @@ Each measurement project is an independent BenchmarkDotNet executable. The direc
 | [Inno.Benchmark.Shaders](services/rendering/Inno.Benchmark.Shaders/Inno.Benchmark.Shaders.csproj) | Shader, ShaderSource |
 | [Inno.Benchmark.Bgfx.Shaderc](backends/Bgfx/build/Inno.Benchmark.Bgfx.Shaderc/Inno.Benchmark.Bgfx.Shaderc.csproj) | NativeShader |
 | [Inno.Benchmark.MiniAudio](backends/MiniAudio/runtime/Inno.Benchmark.MiniAudio/Inno.Benchmark.MiniAudio.csproj) | OfflineAudio |
-| [Inno.Benchmark.Editor](composition/editor/framework/Inno.Benchmark.Editor/Inno.Benchmark.Editor.csproj) | EditorGraph, GraphHistory, EditorInspection |
-| [Inno.Benchmark.Editor.Search](composition/editor/features/Inno.Benchmark.Editor.Search/Inno.Benchmark.Editor.Search.csproj) | EditorSearch |
+| [Inno.Benchmark.Editor](editor/framework/Inno.Benchmark.Editor/Inno.Benchmark.Editor.csproj) | EditorGraph, GraphHistory, EditorInspection |
+| [Inno.Benchmark.Editor.Search](editor/features/Inno.Benchmark.Editor.Search/Inno.Benchmark.Editor.Search.csproj) | EditorSearch |
 
 Build and select cases in one project:
 

@@ -258,7 +258,7 @@ internal static partial class ArchitectureRules
         {
             failures.Add($"{relative}: engine implementation must use an explicitly owned Logger.");
         }
-        if ((relative.StartsWith("src/composition/editor/", StringComparison.Ordinal)
+        if ((relative.StartsWith("src/editor/", StringComparison.Ordinal)
              || relative.StartsWith("src/composition/player/Inno.Player/", StringComparison.Ordinal))
             && source.Contains("_ = typeof(", StringComparison.Ordinal)
         ) {
@@ -470,7 +470,7 @@ internal static partial class ArchitectureRules
 
         if (sourcePath.StartsWith("build/", StringComparison.Ordinal)
             && !sourcePath.StartsWith("build/cli/", StringComparison.Ordinal)
-            && targetPath.StartsWith("src/composition/editor/", StringComparison.Ordinal)
+            && targetPath.StartsWith("src/editor/", StringComparison.Ordinal)
         ) {
             failures.Add($"{sourcePath}: Build cannot reference Editor project {targetPath}.");
         }
@@ -493,7 +493,7 @@ internal static partial class ArchitectureRules
         if (sourcePath.Contains("Inno.Rendering/", StringComparison.Ordinal)
             && (targetPath.Contains("MaterialGraph", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/content/scene/", StringComparison.Ordinal)
-                || targetPath.StartsWith("src/composition/editor/", StringComparison.Ordinal))
+                || targetPath.StartsWith("src/editor/", StringComparison.Ordinal))
         ) {
             failures.Add($"{sourcePath}: backend-neutral Rendering cannot reference {targetPath}.");
         }
@@ -503,7 +503,7 @@ internal static partial class ArchitectureRules
                 || targetPath.StartsWith("src/adapters/audio/Inno.Adapter.Audio.MiniAudio/", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/content/scene/", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/runtime/", StringComparison.Ordinal)
-                || targetPath.StartsWith("src/composition/editor/", StringComparison.Ordinal)
+                || targetPath.StartsWith("src/editor/", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/services/platform/", StringComparison.Ordinal)
                 || IsNativeProject(targetPath))
         ) {
@@ -515,7 +515,7 @@ internal static partial class ArchitectureRules
                 || targetPath.StartsWith("src/content/scene/", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/services/rendering/", StringComparison.Ordinal)
                 || targetPath.StartsWith("src/services/audio/", StringComparison.Ordinal)
-                || targetPath.StartsWith("src/composition/editor/", StringComparison.Ordinal)
+                || targetPath.StartsWith("src/editor/", StringComparison.Ordinal)
                 || IsNativeProject(targetPath))
         ) {
             failures.Add($"{sourcePath}: backend-neutral Animation cannot reference {targetPath}.");
@@ -705,7 +705,8 @@ internal static partial class ArchitectureRules
             return ConceptualLayer.Foundation;
         }
 
-        if (project.relative.StartsWith("src/composition/", StringComparison.Ordinal))
+        if (project.relative.StartsWith("src/composition/", StringComparison.Ordinal)
+            || project.relative.StartsWith("src/editor/", StringComparison.Ordinal))
         {
             return ConceptualLayer.Composition;
         }
