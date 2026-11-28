@@ -121,6 +121,12 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         ValidateActions(actions);
         ValidateShortcuts(actions);
         ValidateToolbars(actions);
+        Dictionary<Type, EditorShortcutArguments> shortcutArguments = actions
+            .SelectMany(static action => action.shortcuts)
+            .Select(static shortcut => shortcut.arguments)
+            .OfType<Type>()
+            .Distinct()
+            .ToDictionary(static type => type, activator.CreateExtension<EditorShortcutArguments>);
         MenuSourceRegistration[] menuSources = types
             .GetTypesWithAttribute<EditorMenuSourceAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
@@ -165,7 +171,18 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             .ToArray();
         ValidateHistoryHandlers(historyHandlers);
         StateRegistration[] state = CreateStateRegistrations(modules, panels);
-        return new Snapshot(modules, actions, menuSources, drops, panels, modals, historyHandlers, state, activator.instances.ToArray());
+        return new Snapshot(
+            modules,
+            actions,
+            menuSources,
+            drops,
+            panels,
+            modals,
+            historyHandlers,
+            state,
+            activator.instances.ToArray(),
+            shortcutArguments
+        );
     }
 
     /// <summary>
@@ -1174,7 +1191,8 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
         StateRegistration[] state,
-        object[] instances
+        object[] instances,
+        IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
     ) {
         internal Guid generation { get; } = Guid.NewGuid();
 

@@ -63,6 +63,12 @@ public sealed partial class EditorRuntimeTests : IDisposable
         TestPanel.throwOnDetach = false;
         TestPanel.pendingDetaches = 0;
         MultiShortcutAction.executeCount = 0;
+        ParameterizedShortcutAction.executeCount = 0;
+        ParameterizedShortcutAction.received = string.Empty;
+        TestShortcutArguments.value = null;
+        TestShortcutArguments.capturing = null;
+        TestShortcutArguments.captureCount = 0;
+        TestShortcutArguments.disposeCount = 0;
         ToolbarAction.isChecked = false;
         ToolbarAction.executeCount = 0;
         MetadataAction.targetTypeReadCount = 0;

@@ -205,9 +205,13 @@ internal sealed partial class EditorActionRouter(
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentException.ThrowIfNullOrWhiteSpace(area);
+        interactions.EnsureOwnerThread();
+        using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
         var context = new EditorActionContext(editor, interactions, area, target);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context);
-        return TryResolveShortcut(registration, area, out gesture);
+        List<ShortcutCandidate> candidates = CaptureShortcuts(action, context, null);
+        candidates.Sort(CompareShortcuts);
+        gesture = candidates.Count == 0 ? default : candidates[0].gesture;
+        return candidates.Count != 0;
     }
 
     internal bool DispatchShortcut(
@@ -229,72 +233,32 @@ internal sealed partial class EditorActionRouter(
             return false;
         }
         var context = new EditorActionContext(editor, interactions, area, target, targets: targets, isPresentation: true);
-        List<ShortcutCandidate> candidates = [];
-        for (int pass = 0; pass < 2; pass++)
+        interactions.EnsureOwnerThread();
+        try
         {
-            string[]? actionIDs = pass == 0 ? exact : global;
-            if (actionIDs is null)
-            {
-                continue;
-            }
-            foreach (string action in actionIDs)
-            {
-                if (pass == 1 && exact is not null && Array.IndexOf(exact, action) >= 0)
-                {
-                    continue;
-                }
-                ResolvedAction? resolved = ResolveWithSpecificity(action, context);
-                if (resolved is null || resolved.Value.conflict is not null)
-                {
-                    continue;
-                }
-                EditorExtensionCatalog.ActionRegistration registration = resolved.Value.registration;
-                bool hasExact = HasExactShortcut(registration, area);
-                foreach (EditorShortcutAttribute shortcut in registration.shortcuts)
-                {
-                    if (hasExact ? !string.Equals(shortcut.area, area, StringComparison.Ordinal) : !string.IsNullOrEmpty(shortcut.area))
-                    {
-                        continue;
-                    }
-                    HotKeyGesture gesture = CreateGesture(shortcut);
-                    if (!gesture.Matches(keyEvent))
-                    {
-                        continue;
-                    }
-                    candidates.Add(new ShortcutCandidate(action, resolved.Value, gesture));
-                    break;
-                }
-            }
+            interactions.PreparePresentationAction();
         }
-
-        candidates.Sort(static (
-            left,
-            right
-        ) =>
+        catch (Exception failure)
         {
-            int areaComparison = right.resolved.exactArea.CompareTo(left.resolved.exactArea);
-            if (areaComparison != 0)
-            {
-                return areaComparison;
-            }
-            int distanceComparison = left.resolved.targetDistance.CompareTo(right.resolved.targetDistance);
-            if (distanceComparison != 0)
-            {
-                return distanceComparison;
-            }
-            int priorityComparison = right.resolved.registration.attribute.priority.CompareTo(
-                left.resolved.registration.attribute.priority
+            _ = Failure(
+                (exact ?? global!)[0],
+                context,
+                failure is OperationCanceledException ? EditorActionStatus.Canceled : EditorActionStatus.Failed,
+                failure.Message
             );
-            if (priorityComparison != 0)
-            {
-                return priorityComparison;
-            }
-            return string.Compare(left.action, right.action, StringComparison.Ordinal);
-        });
+            return false;
+        }
+        using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
+        List<ShortcutCandidate> candidates = [];
+        foreach (string action in (exact ?? []).Concat(global ?? []).Distinct(StringComparer.Ordinal))
+        {
+            candidates.AddRange(CaptureShortcuts(action, context, keyEvent));
+        }
+        candidates.Sort(CompareShortcuts);
         for (int i = 0; i < candidates.Count; i++)
         {
             ShortcutCandidate candidate = candidates[i];
-            if (Execute(candidate.action, context).accepted)
+            if (Execute(candidate.action, candidate.context).accepted)
             {
                 return true;
             }
@@ -335,36 +299,6 @@ internal sealed partial class EditorActionRouter(
             static registration => registration.id,
             StringComparer.Ordinal
         ).ToDictionary(static group => group.Key, static group => group.ToArray(), StringComparer.Ordinal);
-
-    private bool TryResolveShortcut(
-        EditorExtensionCatalog.ActionRegistration? registration,
-        string area,
-        out HotKeyGesture gesture
-    ) {
-        if (registration is not null)
-        {
-            bool hasExact = HasExactShortcut(registration, area);
-            foreach (EditorShortcutAttribute shortcut in registration.shortcuts)
-            {
-                if (hasExact ? !string.Equals(shortcut.area, area, StringComparison.Ordinal) : !string.IsNullOrEmpty(shortcut.area))
-                {
-                    continue;
-                }
-                gesture = CreateGesture(shortcut);
-                return true;
-            }
-        }
-        gesture = default;
-        return false;
-    }
-
-    private EditorExtensionCatalog.ActionRegistration? Resolve(
-        string action,
-        EditorActionContext context
-    ) {
-        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
-        return resolved?.conflict is null ? resolved?.registration : null;
-    }
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,
@@ -554,6 +488,8 @@ internal sealed partial class EditorActionRouter(
     private readonly record struct ShortcutCandidate(
         string action,
         ResolvedAction resolved,
-        HotKeyGesture gesture
+        HotKeyGesture gesture,
+        EditorActionContext context,
+        int order
     );
 }

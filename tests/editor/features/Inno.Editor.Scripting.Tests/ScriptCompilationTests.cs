@@ -384,6 +384,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEditor.Shaders;
             using InnoEditor.Rendering;
 
+            [EditorShortcut("probe/shortcut", InnoEngine.Input.KeyCode.F9, arguments = typeof(ProbeShortcutArguments))]
+            public sealed class ProbeShortcutBinding { }
+
+            public sealed class ProbeShortcutArguments : EditorShortcutArguments
+            {
+                public override object Capture(EditorShortcutContext context) => context.area;
+            }
+
             public static class PipelineSettingsProbe
             {
                 public static EditorActionResult CreateNode(

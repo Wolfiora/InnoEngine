@@ -32,6 +32,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorActionArgumentContext<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionState), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorShortcutAttribute), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorShortcutArguments), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorShortcutContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorValidationResult), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(HotKeyGesture), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorHistory), ScriptingApiScope.Editor)]

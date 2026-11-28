@@ -88,4 +88,13 @@ public sealed class EditorShortcutAttribute : Attribute
     /// Gets whether the platform primary modifier is required.
     /// </summary>
     public bool primary { get; }
+
+    /// <summary>
+    /// Gets or sets the presentation-owned argument source constructed by the current extension catalog.
+    /// </summary>
+    /// <remarks>
+    /// The type must derive from EditorShortcutArguments. It only reads input on the workspace thread;
+    /// the selected EditorAction still owns validation and execution. Null binds an argumentless action.
+    /// </remarks>
+    public Type? arguments { get; set; }
 }
