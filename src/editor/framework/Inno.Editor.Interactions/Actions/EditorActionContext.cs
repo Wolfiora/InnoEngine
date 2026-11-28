@@ -10,6 +10,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 /// <remarks>
 /// The typed action contexts derive from this class to add a strongly typed target or argument. It has no overridable members.
+/// Targets and history are borrowed for the owner-thread callback. Declare domain services as constructor dependencies;
+/// this context does not expose the Editor host, presentation state or a service locator.
 /// </remarks>
 public class EditorActionContext
 {
@@ -70,16 +72,6 @@ public class EditorActionContext
     }
 
     /// <summary>
-    /// Gets the shared passive editor context.
-    /// </summary>
-    public EditorContext editor { get; }
-
-    /// <summary>
-    /// Gets the active interaction entry point.
-    /// </summary>
-    public EditorInteractions interactions { get; }
-
-    /// <summary>
     /// Gets the transactional history used to record reversible mutations performed by this action.
     /// </summary>
     public IEditorHistory history => interactions.history;
@@ -108,6 +100,10 @@ public class EditorActionContext
     /// Gets the optional action argument.
     /// </summary>
     internal object? argument { get; }
+
+    internal EditorContext editor { get; }
+
+    internal EditorInteractions interactions { get; }
 
     internal bool isPresentation { get; }
 }

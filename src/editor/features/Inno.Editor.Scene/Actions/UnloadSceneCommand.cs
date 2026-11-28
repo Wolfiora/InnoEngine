@@ -35,10 +35,6 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The scene could not be closed.");
         }
-        if (context.interactions.selection.TryGet(out GameScene? selected) && ReferenceEquals(selected, context.target))
-        {
-            _ = context.interactions.For(context.area).Select();
-        }
         return EditorActionResult.Success();
     }
 }

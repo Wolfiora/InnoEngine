@@ -1,6 +1,9 @@
 using System;
+using System.IO;
 using System.Linq;
 using Xunit;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -11,6 +14,39 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        IEditorActions actions = host.interactions;
+        EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        Assert.True(created.succeeded, created.message);
+        EditorObjectReference scene = Assert.Single(created.objects);
+        EditorActionResult child = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene]));
+        Assert.True(child.succeeded, child.message);
+        Guid objectID = Assert.Single(child.objects).persistentID;
+        EditorActionRequest rename = actions.CreateRequest(SceneActionIDs.C_RENAME, "Persisted Object", child.objects);
+        Assert.True(actions.Execute(rename).succeeded);
+        EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE));
+        Assert.True(saved.succeeded, saved.message);
+        string path = Assert.Single(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project(Path.GetFileName(path)), out AssetFileEntry entry));
+        EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene]));
+        Assert.True(closed.succeeded, closed.message);
+        Assert.Null(host.session.identities.Get<GameObject>(objectID));
+        var load = new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
+        EditorActionResult opened = actions.Execute(load);
+        Assert.True(opened.succeeded, opened.message);
+        EditorObjectReference reopened = Assert.Single(opened.objects);
+        Assert.NotEqual(scene.persistentID, reopened.persistentID);
+        GameScene restored = Assert.IsType<GameScene>(host.session.identities.Get<GameScene>(reopened.persistentID));
+        GameObject restoredObject = Assert.Single(restored.GetObjects());
+        Assert.Equal("Persisted Object", restoredObject.name);
+        Assert.NotEqual(objectID, restoredObject.identity.persistentID);
+        Assert.Null(host.session.identities.Get<GameObject>(objectID));
+        Assert.Null(host.interactions.selection.selectedTarget);
+    }
+
     [Fact]
     public void DeferredArgumentsAreCopiedBeforeTheCallerChangesThem()
     {

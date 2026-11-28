@@ -1,13 +1,14 @@
 using System;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_INSTANTIATE_PREFAB_ASSET, priority: 200)]
-[EditorMenu(HierarchyInteractionIDs.C_INSTANTIATE_PREFAB_ASSET, HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Instantiate", order: 40)]
-internal sealed class InstantiatePrefabAssetCommand(IEditorSceneWorkspace workspace) : EditorAction<AssetFileEntry>
+[EditorAction(SceneActionIDs.C_INSTANTIATE_PREFAB_ASSET, priority: 200)]
+internal sealed class InstantiatePrefabAssetCommand(
+    IEditorSceneWorkspace workspace,
+    IEditorActions actions
+) : EditorAction<AssetFileEntry>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -35,7 +36,8 @@ internal sealed class InstantiatePrefabAssetCommand(IEditorSceneWorkspace worksp
     /// The delegated operation outcome.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-        => context.interactions
-            .For(HierarchyInteractionIDs.C_FILE_BROWSER_AREA, context.target)
-            .Execute(HierarchyInteractionIDs.C_OPEN);
+        => actions.Execute(
+            new EditorActionRequest("editor/open", [EditorObjectReference.Capture(context.target)]),
+            context.cancellationToken
+        );
 }

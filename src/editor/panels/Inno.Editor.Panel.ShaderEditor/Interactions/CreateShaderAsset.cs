@@ -63,9 +63,6 @@ internal sealed class CreateShaderAsset(
             documents.context
         );
         AssetFileEntry created = browser.CreateSource(path, GraphDocumentCodec.Encode(graph, documents.serialization));
-        _ = context.interactions.For("panel/asset.file-browser", created).Select();
-        _ = context.interactions.For("panel/asset.file-browser", created).Execute("file-browser/rename");
-        context.interactions.OpenPanel("rendering.shader-editor");
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success(EditorObjectReference.Capture(created));
     }
 }

@@ -1,11 +1,11 @@
-using System;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Assets;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("editor/open", priority: 1000)]
-internal sealed class OpenShaderEditorAction : EditorAction<ShaderAsset, string>
+internal sealed class OpenShaderEditorAction(ShaderEditorDocuments documents) : EditorAction<ShaderAsset>
 {
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
@@ -16,7 +16,7 @@ internal sealed class OpenShaderEditorAction : EditorAction<ShaderAsset, string>
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<ShaderAsset, string> context) => EditorActionState.enabled;
+    protected override EditorActionState Query(EditorActionContext<ShaderAsset> context) => EditorActionState.enabled;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -27,13 +27,13 @@ internal sealed class OpenShaderEditorAction : EditorAction<ShaderAsset, string>
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<ShaderAsset, string> context)
+    protected override EditorActionResult Execute(EditorActionContext<ShaderAsset> context)
     {
-        context.interactions.SetSelection(context.target);
-        if (!context.interactions.OpenPanel("rendering.shader-editor"))
+        if (!documents.assets.TryGetFileSystemEntry(context.target.assetPath, out AssetFileEntry entry))
         {
-            throw new InvalidOperationException("Shader Editor is unavailable.");
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The shader source is unavailable.");
         }
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        _ = documents.Open(entry);
+        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
     }
 }

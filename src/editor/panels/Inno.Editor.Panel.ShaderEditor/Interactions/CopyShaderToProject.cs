@@ -48,9 +48,6 @@ internal sealed class CopyShaderToProject(
             destination,
             GraphDocumentCodec.Encode(documents.Controller(draft).document, documents.serialization)
         );
-        _ = context.interactions.For("panel/asset.file-browser", entry).Select();
-        _ = context.interactions.For("panel/asset.file-browser", entry).Execute("file-browser/rename");
-        context.interactions.OpenPanel("rendering.shader-editor");
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
     }
 }

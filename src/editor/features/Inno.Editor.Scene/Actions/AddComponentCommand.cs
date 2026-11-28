@@ -37,7 +37,7 @@ internal sealed class AddComponentCommand(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, TypeRef> context)
     {
-        using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Add Components");
+        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Add Components");
         List<EditorObjectReference> created = [];
         foreach (GameObject target in Targets(context))
         {

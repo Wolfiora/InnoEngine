@@ -37,6 +37,29 @@ namespace Inno.Editor.Shaders.Native.Tests;
 public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
 {
     [Fact]
+    public void ExplicitShaderOpenLoadsTheDocumentAndOnlyPresentationRequestsFocusThePanel()
+    {
+        AssetFileEntry entry = Create("Action Open.ishader");
+        ShaderAsset asset = m_assets.Load<ShaderAsset>(AssetID(entry));
+        Assert.True(m_runtime.interactions.ClosePanel("rendering.shader-editor"));
+        var request = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(asset)]);
+        EditorActionResult opened = m_runtime.interactions.Execute(request);
+        Assert.True(opened.succeeded, opened.message);
+        m_runtime.Update(new EditorFrame(1f / 60, 0, true));
+        Assert.Single(m_runtime.interactions.documents.documents);
+        Assert.Null(m_runtime.interactions.selection.selectedTarget);
+        Assert.True(m_runtime.interactions.TryGetPanelState("rendering.shader-editor", out bool isOpen));
+        Assert.False(isOpen);
+        EditorActionResult presented = m_runtime.interactions.For("panel/asset.file-browser", asset).Execute("editor/open");
+        Assert.True(presented.succeeded, presented.message);
+        m_runtime.Update(new EditorFrame(1f / 60, 0, true));
+        Assert.Same(entry, m_runtime.interactions.selection.selectedTarget);
+        Assert.True(m_runtime.interactions.TryGetPanelState("rendering.shader-editor", out isOpen));
+        Assert.True(isOpen);
+        Draw();
+    }
+
+    [Fact]
     public unsafe void DiagnosticCheckUsesTheStandardTransientModalWithoutChangingFileSelectionOrHistory()
     {
         AssetFileEntry entry = Create("Diagnostics.ishader");

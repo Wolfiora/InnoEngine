@@ -6,7 +6,10 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/save", ShaderEditorCanvas.C_AREA)]
 [EditorShortcut("shader/save", ShaderEditorCanvas.C_AREA, KeyCode.S, primary: true)]
-internal sealed class SaveShader(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class SaveShader(
+    ShaderEditorDocuments documents,
+    IEditorDocumentService documentService
+) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether needs selection is active for the current instance.
@@ -23,8 +26,7 @@ internal sealed class SaveShader(ShaderEditorDocuments documents) : ShaderSelect
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-    {
-        context.interactions.documents.Save(documents.Open(context.target).documentID);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
-    }
+        => documentService.Save(documents.Open(context.target).documentID)
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be saved.");
 }

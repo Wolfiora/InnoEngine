@@ -1,5 +1,4 @@
 using System;
-using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
 
@@ -45,11 +44,6 @@ public abstract class EditorAction : IDisposable
     /// </remarks>
     protected object? activeTarget => m_activeInteractions is null ? null : m_activeTarget?.Resolve(m_activeInteractions);
 
-    /// <summary>
-    /// Gets the host-owned passive context of the active operation, or null after completion.
-    /// </summary>
-    protected EditorContext? activeEditorContext { get; private set; }
-
     internal virtual Type? argumentType => null;
 
     /// <summary>
@@ -67,7 +61,6 @@ public abstract class EditorAction : IDisposable
         Cancel();
         m_activeTarget = EditorTargetReference.Capture(context.target);
         m_activeInteractions = context.interactions;
-        activeEditorContext = context.editor;
         m_isActive = true;
     }
 
@@ -82,7 +75,6 @@ public abstract class EditorAction : IDisposable
         }
         m_activeTarget = null;
         m_activeInteractions = null;
-        activeEditorContext = null;
         m_isActive = false;
         OnCompleted();
     }
@@ -98,7 +90,6 @@ public abstract class EditorAction : IDisposable
         }
         m_activeTarget = null;
         m_activeInteractions = null;
-        activeEditorContext = null;
         m_isActive = false;
         OnCancelled();
     }

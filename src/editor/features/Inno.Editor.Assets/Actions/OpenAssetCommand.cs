@@ -7,7 +7,7 @@ namespace Inno.Editor.Assets;
 [EditorAction(AssetActionIDs.C_OPEN, priority: 100)]
 internal sealed class OpenAssetCommand(
     AssetEditingModule edits,
-    EditorInteractions interactions
+    IEditorActions actions
 ) : EditorAction<AssetFileEntry>
 {
     /// <summary>
@@ -46,11 +46,8 @@ internal sealed class OpenAssetCommand(
         if (edits.pipeline.TryLoad<AssetObject>(AssetPath.Parse(assetContext.relativePath), out AssetObject? asset)
             && asset is not null
         ) {
-            EditorActionResult result = interactions.For("editor/global", asset).Execute(AssetActionIDs.C_OPEN, assetContext.relativePath);
-            if (result.status is not (EditorActionStatus.NotFound or EditorActionStatus.InvalidArguments))
-            {
-                return result;
-            }
+            var request = new EditorActionRequest(AssetActionIDs.C_OPEN, [EditorObjectReference.Capture(asset)]);
+            return actions.Execute(request, context.cancellationToken);
         }
 
         return edits.Open(assetContext)

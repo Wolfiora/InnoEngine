@@ -5,6 +5,8 @@ using Inno.Editor.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorMenu(SceneActionIDs.C_CREATE_SCENE, HierarchyInteractionIDs.C_AREA, "Create/Scene", order: 300)]
+[EditorMenu(SceneActionIDs.C_LOAD_SCENE_ASSET, HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Load", order: 40)]
+[EditorMenu(SceneActionIDs.C_INSTANTIATE_PREFAB_ASSET, HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Instantiate", order: 40)]
 [EditorMenu(SceneActionIDs.C_CREATE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Create/Empty GameObject", order: 200)]
 [EditorMenu(SceneActionIDs.C_CREATE_CHILD, HierarchyInteractionIDs.C_AREA, "Create/Empty Child", order: 100)]
 [EditorMenu(SceneActionIDs.C_DELETE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Delete", order: 300)]

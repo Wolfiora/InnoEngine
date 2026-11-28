@@ -1,11 +1,10 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
 [EditorAction("editor/open", priority: 200)]
-internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : EditorAction<SceneAsset, string>
+internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : EditorAction<SceneAsset>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -16,7 +15,7 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<SceneAsset, string> context)
+    protected override EditorActionState Query(EditorActionContext<SceneAsset> context)
         => workspace.canPersist
            ? EditorActionState.enabled
            : EditorActionState.disabled;
@@ -30,9 +29,9 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<SceneAsset, string> context)
+    protected override EditorActionResult Execute(EditorActionContext<SceneAsset> context)
     {
-        GameScene scene = workspace.Open(context.argument);
+        GameScene scene = workspace.Open(context.target.assetPath.ToString());
         return EditorActionResult.Success(EditorObjectReference.Capture(scene));
     }
 }

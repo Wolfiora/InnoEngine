@@ -43,7 +43,7 @@ internal sealed class SaveCommand(
             IReadOnlyList<GameScene> scenes = workspace.scenes;
             for (int i = 0; i < scenes.Count; i++)
             {
-                _ = workspace.Save(scenes[i], context.editor.projectDirectory);
+                _ = workspace.Save(scenes[i], string.Empty);
             }
         }
         catch (Exception exception)

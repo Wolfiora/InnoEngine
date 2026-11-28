@@ -6,6 +6,16 @@ namespace Inno.Editor.Scene;
 public static class SceneActionIDs
 {
     /// <summary>
+    /// Identifies opening a scene from an explicit asset entry.
+    /// </summary>
+    public const string C_LOAD_SCENE_ASSET = "hierarchy/load-scene-asset";
+
+    /// <summary>
+    /// Identifies instantiation from an explicit prefab asset entry.
+    /// </summary>
+    public const string C_INSTANTIATE_PREFAB_ASSET = "hierarchy/instantiate-prefab-asset";
+
+    /// <summary>
     /// Identifies assignment of a serialized property through the scene's authoring contract.
     /// </summary>
     public const string C_SET_PROPERTY = "scene/set-property";

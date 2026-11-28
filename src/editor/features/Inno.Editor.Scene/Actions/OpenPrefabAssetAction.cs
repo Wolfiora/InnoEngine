@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
 namespace Inno.Editor.Scene;
@@ -8,7 +7,7 @@ namespace Inno.Editor.Scene;
 internal sealed class OpenPrefabAssetAction(
     IEditorSceneWorkspace workspace,
     SceneEdits edits
-) : EditorAction<PrefabAsset, string>
+) : EditorAction<PrefabAsset>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -19,7 +18,7 @@ internal sealed class OpenPrefabAssetAction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<PrefabAsset, string> context)
+    protected override EditorActionState Query(EditorActionContext<PrefabAsset> context)
         => workspace.canPersist && workspace.activeScene is not null
            ? EditorActionState.enabled
            : EditorActionState.disabled;
@@ -33,7 +32,7 @@ internal sealed class OpenPrefabAssetAction(
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<PrefabAsset, string> context)
+    protected override EditorActionResult Execute(EditorActionContext<PrefabAsset> context)
     {
         GameScene? scene = workspace.activeScene;
         if (scene is null)

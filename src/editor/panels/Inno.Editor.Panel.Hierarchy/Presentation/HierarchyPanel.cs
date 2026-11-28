@@ -138,8 +138,10 @@ internal sealed partial class HierarchyPanel : EditorPanel
             m_createdTarget = completed.result.objects[0];
             m_renameCreatedTarget = true;
         }
-        else if (completed.isPresentation && completed.action == "editor/open" && completed.result.objects.Count == 1)
-        {
+        else if (completed.isPresentation
+                 && completed.action is "editor/open" or SceneActionIDs.C_LOAD_SCENE_ASSET or SceneActionIDs.C_INSTANTIATE_PREFAB_ASSET
+                 && completed.result.objects.Count == 1
+        ) {
             m_createdTarget = completed.result.objects[0];
             m_renameCreatedTarget = false;
         }

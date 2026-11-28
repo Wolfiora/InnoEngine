@@ -3,8 +3,11 @@ using System.IO;
 using System.Numerics;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Events;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Assets;
 
@@ -16,6 +19,8 @@ namespace Inno.Editor.Panel.ShaderEditor;
 [EditorPanel("rendering.shader-editor", "Shader Editor", order: 230, menuPath: "Authoring")]
 internal sealed class ShaderEditorPanel(ShaderEditorDocuments documents) : EditorPanel
 {
+    private EventHub? m_actionEvents;
+
     /// <summary>
     /// Gets whether use window padding is enabled for this implementation.
     /// </summary>
@@ -30,6 +35,20 @@ internal sealed class ShaderEditorPanel(ShaderEditorDocuments documents) : Edito
     /// Gets the preferred initial window size in logical editor units.
     /// </summary>
     public override Vector2 initialSize => new(960f, 640f);
+
+    /// <inheritdoc/>
+    protected override void OnAttach(EditorContext context)
+    {
+        m_actionEvents = documents.interactions.events.CreateHub();
+        m_actionEvents.Listen<EditorActionCompletedEvent>(OnActionCompleted);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDetach(EditorContext context)
+    {
+        m_actionEvents?.Dispose();
+        m_actionEvents = null;
+    }
 
     /// <summary>
     /// Draws this feature using the current editor presentation context.
@@ -69,6 +88,31 @@ internal sealed class ShaderEditorPanel(ShaderEditorDocuments documents) : Edito
                                         && RetirementPendingException.Find(failure) is null)
         {
             EditorUI.current.widgets.WrappedText(failure.Message);
+        }
+    }
+
+    private void OnActionCompleted(EditorActionCompletedEvent completed)
+    {
+        if (!completed.isPresentation
+            || completed.action is not ("editor/open" or "shader/create-asset" or "shader/copy-to-project")
+            || completed.result.objects.Count != 1
+        ) {
+            return;
+        }
+        EditorObjectReference reference = completed.result.objects[0];
+        if (!documents.interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+            || target?.identity.persistentID != reference.persistentID
+            || target is not AssetFileEntry entry
+            || !entry.assetPath.localPath.EndsWith(".ishader", StringComparison.OrdinalIgnoreCase)
+        ) {
+            return;
+        }
+        EditorInteraction interaction = documents.interactions.For("panel/asset.file-browser", entry);
+        interaction.Enqueue("editor/select");
+        interaction.Enqueue("editor/open-panel", "rendering.shader-editor");
+        if (completed.action is "shader/create-asset" or "shader/copy-to-project")
+        {
+            interaction.Enqueue("file-browser/rename-input");
         }
     }
 }

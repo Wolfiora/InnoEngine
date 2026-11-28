@@ -269,6 +269,11 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
         IEditorActions actions = runtime.interactions;
         EditorActionDescriptor retainedDescriptor = Assert.Single(actions.Describe("tests.lifecycle.action"));
+        EditorActionDescriptor retainedParameters = Assert.Single(actions.Describe("tests.lifecycle.parameters"));
+        EditorActionValueContract parameterRoot = Assert.Single(
+            retainedParameters.parameterContracts.Where(value => value.contract == retainedParameters.argumentContract)
+        );
+        Assert.Equal("label", Assert.Single(parameterRoot.members).name);
         var request = new EditorActionRequest(
             retainedDescriptor.action,
             area: retainedDescriptor.area,
@@ -300,10 +305,26 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
         GC.KeepAlive(retainedMenu);
         GC.KeepAlive(retainedDescriptor);
+        Assert.Equal("label", Assert.Single(parameterRoot.members).name);
+        GC.KeepAlive(retainedParameters);
 
         void WriteAction(int version)
             => m_fixture.Write("Editor/LifecycleAction.editor.cs", $$"""
                 using InnoEditor.Interactions;
+                using InnoEngine.Serialization;
+
+                public sealed class ReloadedParameters : ISerializable
+                {
+                    [SerializableProperty]
+                    public string label { get; set; } = "Generation {{version}}";
+                }
+
+                [EditorAction("tests.lifecycle.parameters")]
+                public sealed class ReloadedParameterAction : EditorArgumentAction<ReloadedParameters>
+                {
+                    protected override EditorActionResult Execute(EditorActionArgumentContext<ReloadedParameters> context)
+                        => EditorActionResult.Success();
+                }
 
                 [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle")]
                 public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
