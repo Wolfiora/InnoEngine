@@ -532,7 +532,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     internal void Update()
     {
         ResolveGenerationTargets();
-        actions.Flush();
+        actions.Flush(m_actionSerialization);
     }
 
     internal void PrepareGenerationTransition()
@@ -630,7 +630,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         object? target,
         object? argument,
         IReadOnlyList<object>? targets
-    ) => actions.Enqueue(action, CreateActionContext(area, target, argument, targets));
+    ) => actions.Enqueue(action, CreateActionContext(area, target, argument, targets), m_actionSerialization);
 
     internal bool IsActive(
         string action,

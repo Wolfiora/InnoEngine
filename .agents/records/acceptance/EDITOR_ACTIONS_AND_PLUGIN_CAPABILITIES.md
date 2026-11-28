@@ -52,6 +52,10 @@ Matching evidence: 76 Editor runtime cases, including target retirement during p
 
 The old generic active-action lifecycle still requires replacement by client-owned continuous operation handles; removing presentation does not claim that this remaining ownership work is complete.
 
+## Deferred argument ownership
+
+Queued UI actions now capture arguments through the same Core Serialization encoding and decoding as explicit requests. The queue retains copied bytes, declaration identity, generation and target references; it no longer weakly borrows an argument that a caller can mutate or collect. Decoding occurs against the current matching declaration on the owner thread. Sixteen shared-host cases and 76 Editor runtime cases passed; the new regression queues a property assignment, corrupts and changes the caller's original argument, then proves the originally captured value and its Undo. Affected-source review passed for seven files. Logs use `inno-editor-queued-arguments-`. This is the existing UI queue, not the still-pending automation request deduplication and client lifetime protocol.
+
 ## Outstanding acceptance
 
 Request/catalog/query implementation is underway. Continuous-operation ownership, all presentation-to-action migrations, standalone and attached CLI process workflows, formal product parity and the six issue contracts remain incomplete. Source checks and managed headless contracts do not certify desktop interaction, macOS, static Player execution, actual IME/gamepad devices or formal plugin installation. Final source/API/projection checks and the planner-selected product matrix must use the completed implementation's inputs.

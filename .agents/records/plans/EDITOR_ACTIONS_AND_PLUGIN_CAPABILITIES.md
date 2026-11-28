@@ -48,4 +48,6 @@ Annotations retain their Runtime assembly scope and Authoring script projection.
 
 - Action presentation methods and the presentation action base are removed. Panels own rename input state and invoke domain actions with explicit names. Asset rename works headlessly with shared Undo/Redo. Completing pending edits now triggers target/availability revalidation before the next action. Eight actual native workflows passed after fixing the existing EnterReturnsTrue buffer synchronization; 76 Editor runtime and 15 shared-host cases passed. Generic active-action state still needs replacement by client-owned operation handles.
 
+- Deferred UI arguments are now copied through Core Serialization rather than weakly borrowed. The existing queue stores neutral argument bytes and declaration generation, and re-resolves targets before execution. The caller-mutation regression and all 16 shared-host / 76 Editor runtime cases passed, with seven-file source review.
+
 Next action: finish asset/scene feature action migration and narrow action context, then complete continuous ownership and parameter/query contracts before CLI products. The dependent history foundation is already implemented, with product parity still pending.

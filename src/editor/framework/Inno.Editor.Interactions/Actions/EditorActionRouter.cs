@@ -156,60 +156,6 @@ internal sealed partial class EditorActionRouter(
         return registration is not null && registration.action.IsActiveFor(context.target);
     }
 
-    internal void Enqueue(
-        string action,
-        EditorActionContext context
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(action);
-        ArgumentNullException.ThrowIfNull(context);
-        m_pending.Enqueue(
-            new PendingAction(
-                action,
-                context.area,
-                EditorTargetReference.Capture(context.target),
-                context.target is not null,
-                EditorTargetReference.Capture(context.argument),
-                context.argument is not null,
-                context.targets.Select(EditorTargetReference.Capture).ToArray(),
-                context.isPresentation
-            )
-        );
-    }
-
-    internal void Flush()
-    {
-        while (m_pending.TryDequeue(out PendingAction? request))
-        {
-            object? target = request.target.Resolve(interactions);
-            object? argument = request.argument.Resolve(interactions);
-            object?[] resolvedTargets = request.targets.Select(reference => reference.Resolve(interactions)).ToArray();
-            if (request.hasTarget && target is null
-                || request.hasArgument && argument is null
-                || resolvedTargets.Any(static value => value is null)
-            ) {
-                _ = Failure(
-                    request.action,
-                    new EditorActionContext(editor, interactions, request.area, target),
-                    EditorActionStatus.TargetUnavailable,
-                    "A queued target or argument is no longer available."
-                );
-                continue;
-            }
-            _ = Execute(
-                request.action,
-                new EditorActionContext(
-                    editor,
-                    interactions,
-                    request.area,
-                    target,
-                    argument,
-                    Array.AsReadOnly(resolvedTargets.Select(static value => value!).ToArray()),
-                    isPresentation: request.isPresentation
-                )
-            );
-        }
-    }
-
     internal void Clear(IReadOnlyList<EditorExtensionCatalog.ActionRegistration> registrations)
     {
         ArgumentNullException.ThrowIfNull(registrations);
@@ -603,17 +549,6 @@ internal sealed partial class EditorActionRouter(
         }
         return false;
     }
-
-    private sealed record PendingAction(
-        string action,
-        string area,
-        EditorTargetReference target,
-        bool hasTarget,
-        EditorTargetReference argument,
-        bool hasArgument,
-        EditorTargetReference[] targets,
-        bool isPresentation
-    );
 
     private readonly record struct ResolvedAction(
         EditorExtensionCatalog.ActionRegistration registration,

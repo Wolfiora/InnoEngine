@@ -102,13 +102,13 @@ public readonly struct EditorInteraction
     ) => m_interactions.Execute(action, area, target, argument, m_targets);
 
     /// <summary>
-    /// Queues an action until the current UI traversal completes.
+    /// Captures action arguments through Core Serialization and queues them until UI traversal completes.
     /// </summary>
     /// <param name="action">
     /// The stable action name.
     /// </param>
     /// <param name="argument">
-    /// An optional action argument.
+    /// An optional borrowed argument copied during this call; the queue does not retain its instance.
     /// </param>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="action"/> is empty.

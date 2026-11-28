@@ -12,6 +12,24 @@ namespace Inno.Editor.Hosting.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
+    public void DeferredArgumentsAreCopiedBeforeTheCallerChangesThem()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameObject owner = edits!.CreateGameObject(scene);
+        ActionWorkflowComponent component = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
+        ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(component, nameof(component.amount), 37);
+        host.interactions.For("tests/scene", component).Enqueue(SceneActionIDs.C_SET_PROPERTY, assignment);
+        Array.Fill<byte>(assignment.data, 0);
+        assignment.property = "not-a-property";
+        host.Update(0);
+        Assert.Equal(37, component.amount);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
+        Assert.Equal(0, component.amount);
+    }
+
+    [Fact]
     public void CompletedActionObserversCannotTurnSuccessfulEditsIntoFailures()
     {
         using EditorHost host = EditorHost.Open(CreateOptions());
