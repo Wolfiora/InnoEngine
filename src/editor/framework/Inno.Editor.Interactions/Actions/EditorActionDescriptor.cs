@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions;
 
@@ -15,7 +16,8 @@ public sealed class EditorActionDescriptor
         string implementation,
         string source,
         string targetContract,
-        string argumentContract
+        string argumentContract,
+        IReadOnlyList<EditorActionValueContract> parameterContracts
     ) {
         this.generation = generation;
         this.action = action;
@@ -25,6 +27,7 @@ public sealed class EditorActionDescriptor
         this.source = source;
         this.targetContract = targetContract;
         this.argumentContract = argumentContract;
+        this.parameterContracts = parameterContracts;
     }
 
     /// <summary>
@@ -66,4 +69,13 @@ public sealed class EditorActionDescriptor
     /// Gets the declared argument contract, or empty for no argument.
     /// </summary>
     public string argumentContract { get; }
+
+    /// <summary>
+    /// Gets the finite graph of parameter shapes rooted at argumentContract, with no plugin types or callbacks.
+    /// </summary>
+    /// <remarks>
+    /// Empty for an action without arguments. Nested and recursive members refer to contracts by name.
+    /// Opaque values explicitly report the missing structural contract; describing them does not instantiate them.
+    /// </remarks>
+    public IReadOnlyList<EditorActionValueContract> parameterContracts { get; }
 }

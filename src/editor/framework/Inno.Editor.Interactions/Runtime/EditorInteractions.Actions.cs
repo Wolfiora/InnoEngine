@@ -14,7 +14,8 @@ public sealed partial class EditorInteractions
     public IReadOnlyList<EditorActionDescriptor> Describe(string? action = null)
     {
         EnsureActionOwner();
-        return actions.Describe(action);
+        using ActionInvocation invocation = EnterActionScope();
+        return actions.Describe(action, m_actionSerialization);
     }
 
     /// <inheritdoc/>

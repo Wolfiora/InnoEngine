@@ -11,8 +11,10 @@ internal sealed partial class EditorActionRouter
 {
     private IReadOnlyList<EditorActionDescriptor>? m_descriptors;
 
-    internal IReadOnlyList<EditorActionDescriptor> Describe(string? action)
-    {
+    internal IReadOnlyList<EditorActionDescriptor> Describe(
+        string? action,
+        SerializationRegistry? serialization
+    ) {
         if (action is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(action);
@@ -27,7 +29,8 @@ internal sealed partial class EditorActionRouter
                 registration.type.FullName ?? registration.type.Name,
                 registration.type.Assembly.GetName().Name ?? string.Empty,
                 ContractName(registration.targetType),
-                ContractName(registration.argumentType)
+                ContractName(registration.argumentType),
+                DescribeParameters(registration.argumentType, serialization)
             )).ToArray()
         );
         return action is null

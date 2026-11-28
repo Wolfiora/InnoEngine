@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Core.Serialization;
+using Inno.Extensibility.Types;
+
+namespace Inno.Editor.Interactions;
+
+internal sealed partial class EditorActionRouter
+{
+    private static IReadOnlyList<EditorActionValueContract> DescribeParameters(
+        Type? root,
+        SerializationRegistry? serialization
+    ) {
+        if (root is null)
+        {
+            return [];
+        }
+        var pending = new Queue<Type>();
+        var visited = new HashSet<Type>();
+        List<EditorActionValueContract> contracts = [];
+        pending.Enqueue(root);
+        while (pending.TryDequeue(out Type? type))
+        {
+            if (!visited.Add(type))
+            {
+                continue;
+            }
+            contracts.Add(DescribeParameter(type, serialization, pending));
+        }
+        return Array.AsReadOnly(contracts.ToArray());
+    }
+
+    private static EditorActionValueContract DescribeParameter(
+        Type type,
+        SerializationRegistry? serialization,
+        Queue<Type> pending
+    ) {
+        string contract = ContractName(type);
+        EditorActionValueKind primitive = ParameterKind(type);
+        if (primitive != EditorActionValueKind.Opaque)
+        {
+            return new EditorActionValueContract(contract, primitive);
+        }
+        if (type.IsEnum)
+        {
+            return new EditorActionValueContract(contract, EditorActionValueKind.Enum, names: Enum.GetNames(type));
+        }
+        if (Nullable.GetUnderlyingType(type) is Type underlying)
+        {
+            pending.Enqueue(underlying);
+            return new EditorActionValueContract(contract, EditorActionValueKind.Nullable, ContractName(underlying));
+        }
+        if (serialization is null)
+        {
+            return new EditorActionValueContract(contract, EditorActionValueKind.Opaque, reason: "The host has no serialization metadata.");
+        }
+        try
+        {
+            SerializationTypeMetadata metadata = serialization.GetMetadata(type);
+            if (metadata.requiresConverter)
+            {
+                return new EditorActionValueContract(
+                    contract,
+                    EditorActionValueKind.Opaque,
+                    reason: "An explicit converter owns this value."
+                );
+            }
+            if (metadata.collection is SerializationCollectionMetadata collection)
+            {
+                pending.Enqueue(collection.elementType);
+                if (collection.keyType is Type key)
+                {
+                    pending.Enqueue(key);
+                }
+                return new EditorActionValueContract(
+                    contract,
+                    collection.keyType is null ? EditorActionValueKind.Sequence : EditorActionValueKind.Map,
+                    ContractName(collection.elementType),
+                    ContractName(collection.keyType)
+                );
+            }
+            SerializationMemberMetadata[] members = metadata.members
+                .Where(static member => (member.visibility & (PropertyVisibility.Serialize | PropertyVisibility.Deserialize)) != 0)
+                .ToArray();
+            foreach (SerializationMemberMetadata member in members)
+            {
+                pending.Enqueue(member.type);
+            }
+            return new EditorActionValueContract(
+                contract,
+                EditorActionValueKind.Object,
+                members: members.Select(static member => new EditorActionValueMember(
+                    member.name,
+                    ContractName(member.type),
+                    (member.visibility & PropertyVisibility.Serialize) != 0,
+                    (member.visibility & PropertyVisibility.Deserialize) != 0
+                ))
+            );
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
+        {
+            return new EditorActionValueContract(contract, EditorActionValueKind.Opaque, reason: exception.Message);
+        }
+    }
+
+    private static EditorActionValueKind ParameterKind(Type type)
+    {
+        if (type == typeof(bool))
+        {
+            return EditorActionValueKind.Boolean;
+        }
+        if (type == typeof(string) || type == typeof(char))
+        {
+            return EditorActionValueKind.Text;
+        }
+        if (type == typeof(Guid))
+        {
+            return EditorActionValueKind.Guid;
+        }
+        if (type == typeof(TypeRef))
+        {
+            return EditorActionValueKind.TypeReference;
+        }
+        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal))
+        {
+            return EditorActionValueKind.Number;
+        }
+        return type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+               || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+               ? EditorActionValueKind.Integer
+               : EditorActionValueKind.Opaque;
+    }
+}

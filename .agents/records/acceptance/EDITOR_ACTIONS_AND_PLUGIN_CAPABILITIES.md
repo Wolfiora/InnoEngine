@@ -64,6 +64,8 @@ Matching evidence: 18 shared-host cases before parameter-schema additions; all 1
 
 ## Outstanding acceptance
 
+Parameter-shape evidence: 20 shared-host cases and 76 Editor runtime cases pass on the schema inputs. Tests cover recursive declarations, sequence elements, nullable values, stable TypeRef shape, persistent visibility, absence of argument construction, and readability after host disposal. Schemas use registered Core metadata and contain no Type, constructor, accessor or plugin object. The combined affected-source review passes for 39 files after correcting formatting; logs use `inno-editor-parameter-schema-` and `inno-editor-asset-schema-runtime`. This describes parameters only; it does not claim that the future automation transport can yet decode a structured request.
+
 Request/catalog/query implementation is underway. Continuous-operation ownership, all presentation-to-action migrations, standalone and attached CLI process workflows, formal product parity and the six issue contracts remain incomplete. Source checks and managed headless contracts do not certify desktop interaction, macOS, static Player execution, actual IME/gamepad devices or formal plugin installation. Final source/API/projection checks and the planner-selected product matrix must use the completed implementation's inputs.
 
 Authored product documentation remains owned by the explicit InnoEngine.Docs checkout and has not yet been updated for this change. No site publication or issue closure is claimed.
