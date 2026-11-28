@@ -1,20 +1,19 @@
 using Inno.Assets.Pipeline;
-using Inno.Core.Input;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
-[EditorAction("shader/save", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut("shader/save", ShaderEditorCanvas.C_AREA, KeyCode.S, primary: true)]
+[EditorAction(ShaderActionIDs.C_SAVE)]
 internal sealed class SaveShader(
-    ShaderEditorWorkspace documents,
+    ShaderDocuments documents,
     IEditorDocumentService documentService
-) : ShaderSelectionAction(documents)
+) : EditorAction<AssetFileEntry>
 {
-    /// <summary>
-    /// Gets whether needs selection is active for the current instance.
-    /// </summary>
-    protected override bool needsSelection => false;
+    /// <inheritdoc/>
+    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+        => documents.TryGet(context.target, out ShaderDocument source) && !source.readOnly
+           ? EditorActionState.enabled
+           : new EditorActionState(true, false, unavailableReason: "The Shader source is not open or is read-only.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -26,7 +25,7 @@ internal sealed class SaveShader(
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-        => documentService.Save(documents.Open(context.target).source.documentID)
+        => documentService.Save(documents.Open(context.target).documentID)
            ? EditorActionResult.Success()
            : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be saved.");
 }

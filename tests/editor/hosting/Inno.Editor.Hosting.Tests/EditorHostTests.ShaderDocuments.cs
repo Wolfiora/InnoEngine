@@ -14,6 +14,58 @@ namespace Inno.Editor.Hosting.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
+    public void ShaderLifecycleActionsRunWithoutCanvasAndKeepCreationReversible()
+    {
+        EngineHost? engine = null;
+        using EditorHost host = EditorHost.Open(CreateOptions(value => engine = value));
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        var creation = new AssetCreationRequest
+        {
+            directory = AssetPath.Project(string.Empty).ToString(),
+            template = "inno.shader.raster"
+        };
+        EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_ASSET, creation);
+        Assert.True(host.interactions.Query(request).canExecute);
+        Assert.Empty(host.interactions.GetDocuments());
+        EditorActionResult created = host.interactions.Execute(request);
+        Assert.True(created.succeeded, created.message);
+        EditorObjectReference identity = Assert.Single(created.objects);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.Equal(identity.persistentID, entry.identity.persistentID);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.False(File.Exists(Path.Combine(m_project, "Assets", "New Shader.ishader")));
+        Assert.True(host.interactions.history.Redo().succeeded);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out entry));
+        Assert.Equal(identity.persistentID, entry.identity.persistentID);
+        identity = EditorObjectReference.Capture(entry);
+        EditorActionResult opened = host.interactions.Execute(new EditorActionRequest("editor/open", [identity]));
+        Assert.True(opened.succeeded, opened.message);
+        Assert.True(documents!.TryGet(entry, out ShaderDocument source));
+        ShaderGraphSnapshot snapshot = documents.Read(source);
+        GraphDocument candidate = snapshot.document.Clone();
+        var node = new GraphNodeRecord(new GraphNodeID("headless-value"), "inno.shader.constant");
+        candidate.AddNode(node);
+        ApplyShaderEdit(host, documents, source, snapshot, candidate, "Add Shader node");
+        var reload = new EditorActionRequest(ShaderActionIDs.C_RELOAD, [identity]);
+        Assert.True(host.interactions.Execute(reload).succeeded);
+        Assert.Null(documents.Read(source).document.FindNode(node.id));
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.NotNull(documents.Read(source).document.FindNode(node.id));
+        var save = new EditorActionRequest(ShaderActionIDs.C_SAVE, [identity]);
+        Assert.True(host.interactions.Execute(save).succeeded);
+        GraphDocument saved = GraphDocumentCodec.Decode(
+            File.ReadAllBytes(Path.Combine(m_project, "Assets", "New Shader.ishader")),
+            engine!.serialization
+        );
+        Assert.NotNull(saved.FindNode(node.id));
+        Assert.True(host.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
+        Assert.DoesNotContain(
+            AppDomain.CurrentDomain.GetAssemblies(),
+            assembly => assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
     public void ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation()
     {
         EngineHost? engine = null;

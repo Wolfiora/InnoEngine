@@ -1,23 +1,19 @@
 using Inno.Assets.Pipeline;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
-[EditorAction("shader/reload", ShaderEditorCanvas.C_AREA)]
+[EditorAction(ShaderActionIDs.C_RELOAD, transactional = true)]
 internal sealed class ReloadShaderSource(
-    ShaderEditorWorkspace documents,
+    ShaderDocuments documents,
     IEditorDocumentService documentService
-) : ShaderSelectionAction(documents)
+) : EditorAction<AssetFileEntry>
 {
-    /// <summary>
-    /// Gets whether needs selection is active for the current instance.
-    /// </summary>
-    protected override bool needsSelection => false;
-
-    /// <summary>
-    /// Gets whether writes is active for the current instance.
-    /// </summary>
-    protected override bool writes => false;
+    /// <inheritdoc/>
+    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+        => documents.TryGet(context.target, out _)
+           ? EditorActionState.enabled
+           : new EditorActionState(true, false, unavailableReason: "The Shader source is not open.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -29,7 +25,7 @@ internal sealed class ReloadShaderSource(
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-        => documentService.Revert(documents.Open(context.target).source.documentID)
+        => documentService.Revert(documents.Open(context.target).documentID)
            ? EditorActionResult.Success()
            : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be reloaded.");
 }

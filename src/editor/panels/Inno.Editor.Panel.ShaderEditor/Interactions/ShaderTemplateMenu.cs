@@ -1,10 +1,12 @@
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorMenuSource("panel/asset.file-browser")]
-internal sealed class ShaderTemplateMenu(ShaderEditorWorkspace documents) : EditorMenuSource
+internal sealed class ShaderTemplateMenu(ShaderGraphDefinitions definitions) : EditorMenuSource
 {
     /// <summary>
     /// Builds a validated result from the current immutable input snapshot.
@@ -21,9 +23,14 @@ internal sealed class ShaderTemplateMenu(ShaderEditorWorkspace documents) : Edit
     ) {
         builder.AddGroup("Create/Rendering", order: 200, separatorBefore: true);
         builder.AddGroup("Create/Rendering/Shaders", order: 0);
-        foreach (ShaderGraphTemplateInfo template in documents.definitions.templates.templates)
+        foreach (ShaderGraphTemplateInfo template in definitions.templates.templates)
         {
-            builder.Add("Create/Rendering/Shaders/" + template.displayName, "shader/create-asset", argument: template.id, order: 0);
+            builder.Add(
+                "Create/Rendering/Shaders/" + template.displayName,
+                ShaderActionIDs.C_CREATE_ASSET,
+                argument: new AssetCreationRequest { directory = context.target as string ?? string.Empty, template = template.id },
+                order: 0
+            );
         }
     }
 }

@@ -2,10 +2,13 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Assets;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
 [EditorAction("editor/open", priority: 1000)]
-internal sealed class OpenShaderEditorAction(ShaderEditorWorkspace documents) : EditorAction<ShaderAsset>
+internal sealed class OpenShaderEditorAction(
+    ShaderDocuments documents,
+    AssetPipeline assets
+) : EditorAction<ShaderAsset>
 {
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
@@ -29,7 +32,7 @@ internal sealed class OpenShaderEditorAction(ShaderEditorWorkspace documents) : 
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<ShaderAsset> context)
     {
-        if (!documents.assets.TryGetFileSystemEntry(context.target.assetPath, out AssetFileEntry entry))
+        if (!assets.TryGetFileSystemEntry(context.target.assetPath, out AssetFileEntry entry))
         {
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The shader source is unavailable.");
         }
