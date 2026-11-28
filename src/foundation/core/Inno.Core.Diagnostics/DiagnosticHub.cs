@@ -185,6 +185,24 @@ public sealed class DiagnosticHub
         }
     }
 
+    /// <summary>
+    /// Captures immutable current reports without registering a presentation sink.
+    /// </summary>
+    /// <returns>
+    /// A source-ordered snapshot that remains readable after reports are replaced or cleared.
+    /// </returns>
+    /// <remarks>
+    /// This method is thread-safe. Reports contain neutral values and do not retain producer instances.
+    /// Capturing does not publish, clear or acknowledge diagnostics.
+    /// </remarks>
+    public IReadOnlyList<DiagnosticReport> Capture()
+    {
+        lock (m_sync)
+        {
+            return Array.AsReadOnly(m_reports.Values.OrderBy(static report => report.source.id, StringComparer.Ordinal).ToArray());
+        }
+    }
+
     internal static DiagnosticHub current => CURRENT_SCOPE.current;
 
     internal object synchronizationRoot => m_sync;

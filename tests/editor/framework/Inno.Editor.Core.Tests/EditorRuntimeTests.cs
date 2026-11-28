@@ -825,7 +825,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     private EditorInteractionRuntime CreateRuntime(
         EditorContext context,
         params object[] hostServices
-    ) => new(context, m_types, m_logs, [m_types, m_identities, m_secondaryIdentities, ..hostServices]);
+    ) => new(context, m_types, m_logs, [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices]);
 
     private TIdentity Register<TIdentity>(TIdentity value)
         where TIdentity : IdentityObject

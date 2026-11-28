@@ -107,10 +107,10 @@ internal sealed partial class EditorActionRouter(
             {
                 return Failure(action, context, result.status, result.message, result.diagnostic);
             }
-            string group = DiagnosticGroup(action);
+            string group = action;
             if (m_executionDiagnostics.Remove(group))
             {
-                Diagnostics.Clear(group);
+                interactions.ClearActionDiagnostic(group);
             }
             return result;
         }
@@ -205,7 +205,7 @@ internal sealed partial class EditorActionRouter(
         m_queryFailures.Clear();
         foreach (string group in m_executionDiagnostics)
         {
-            Diagnostics.Clear(group);
+            interactions.ClearActionDiagnostic(group);
         }
         m_executionDiagnostics.Clear();
         InvalidateDiscovery();
@@ -551,14 +551,12 @@ internal sealed partial class EditorActionRouter(
         );
         if (index.ContainsKey(action))
         {
-            string group = DiagnosticGroup(action);
-            Diagnostics.Set(group, diagnostic);
+            string group = action;
+            interactions.PublishActionDiagnostic(group, diagnostic);
             m_executionDiagnostics.Add(group);
         }
         return EditorActionResult.Failure(status, message, diagnostic);
     }
-
-    private static string DiagnosticGroup(string action) => $"Editor Action/{action}";
 
     private static bool HasExactShortcut(
         EditorExtensionCatalog.ActionRegistration registration,

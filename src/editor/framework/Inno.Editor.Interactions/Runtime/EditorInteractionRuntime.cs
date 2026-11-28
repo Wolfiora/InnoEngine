@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
@@ -105,7 +106,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             context,
             services.OfType<IdentityAllocator>(),
             logger,
-            services.OfType<SerializationRegistry>().SingleOrDefault()
+            services.OfType<SerializationRegistry>().SingleOrDefault(),
+            services.OfType<DiagnosticHub>().SingleOrDefault()
         );
         m_catalog = new EditorExtensionCatalog(
             types,

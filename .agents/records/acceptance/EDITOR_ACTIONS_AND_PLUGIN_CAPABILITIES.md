@@ -13,6 +13,9 @@ The approved [implementation plan](../plans/EDITOR_ACTIONS_AND_PLUGIN_CAPABILITI
 | `7becf784` | Shared project/headless hosting separated from desktop hosting. Three shared-host contracts, 11 desktop startup contracts and 23 reference-boundary cases passed. Desktop compilation had no warnings; SDK ownership evaluated 279 projects. |
 | `28564258` | Dependent composite history replay validates protocols before execution, resolves each dependent step at replay time, and preserves compensation/fault ownership. Interactions passed 55 cases, Editor Core 71, Settings 13, Graph 10 and Features 14. |
 | `b418c480` | Typed action outcomes, neutral result identities, explicit failure propagation, ambiguity rejection, owner-thread validation and stale-target checks. Editor Core passed 79 cases, Features 14 and Scripting 70. The Scripting suite took 7 minutes 24 seconds. The source review covered 101 affected files. |
+| `f6aa432e` | Existing catalog descriptions, explicit neutral requests, Core Serialization argument capture, stale/foreign identity rejection and in-flight generation protection. Editor runtime passed 75 cases, shared hosting six, and the formal scripted action replacement/failure/retirement case passed. Source review covered 21 affected files. |
+
+The following query changes add owner-thread selection, history, document and diagnostic snapshots through the existing interaction owner. Matching checks passed: 75 Editor runtime cases, nine shared-host cases, 12 Core diagnostic cases and the formal scripted action lifecycle case with injected `IEditorQueries`. Source review covered 18 changed files. Logs use the `inno-editor-queries-` prefix in the executing user's temporary directory. These checks do not certify the remaining scene/property query surface or automation transport.
 
 The unified migration plan is retained under `artifacts/validation/runs/editor-authoring/move`. Local detailed action logs are `inno-editor-action-core-final.log`, `inno-editor-action-features-final.log`, `inno-editor-action-scripting-final.log` and `inno-editor-action-source-final.log` under the executing user's temporary directory. These logs correspond to `b418c480`, not later request/catalog changes.
 
@@ -23,6 +26,7 @@ The unified migration plan is retained under `artifacts/validation/runs/editor-a
 - Typed action consumer compilation identified the remaining boolean use in asset opening. The caller now propagates a typed result and preserves explicit unsupported-opener dispatch.
 - The first ambiguity fixture duplicated an exact registration, which was correctly rejected during discovery. The fixture was corrected to use two different interface targets that become equally applicable for one concrete value. The routing test then passed without weakening duplicate-registration validation.
 - Affected-source reviews identified formatting and XML errors introduced by the signature migration. They were corrected and the matching review passed. Repository-wide pre-existing style findings remain separate from this affected-source evidence.
+- The initial document snapshot fixture attempted to assign through a read-only dictionary. It now uses the existing `SetViewParameter` contract; snapshot independence, pagination and provider retirement passed. The action diagnostic fixture verifies that another ambient host cannot redirect the originating host's errors.
 
 ## Outstanding acceptance
 

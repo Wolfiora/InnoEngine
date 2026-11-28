@@ -22,6 +22,23 @@ public sealed class DiagnosticHubTests : IDisposable
     }
 
     [Fact]
+    public void CaptureRetainsPublishedValuesWithoutObservingLaterReplacements()
+    {
+        var sink = new CountingSink();
+        m_hub.RegisterSink(sink);
+        var source = new DiagnosticSource("tests.snapshot", "Snapshot");
+        m_hub.Set(source, [Diagnostic.Error("FIRST", "Original")]);
+        int publications = sink.replaceCount;
+        IReadOnlyList<DiagnosticReport> snapshot = m_hub.Capture();
+        Assert.Equal(publications, sink.replaceCount);
+        m_hub.Set(source, [Diagnostic.Warning("SECOND", "Replacement")]);
+        m_hub.Clear(source);
+        Assert.Empty(m_hub.Capture());
+        Assert.Equal("FIRST", Assert.Single(Assert.Single(snapshot).diagnostics).code);
+        m_hub.UnregisterSink(sink);
+    }
+
+    [Fact]
     public void DiagnosticFactoriesCreateTheRequestedSeverityAndLocation()
     {
         var location = new DiagnosticLocation("Assets/Test.cs", 4, 2);

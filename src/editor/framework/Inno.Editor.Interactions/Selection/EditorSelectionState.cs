@@ -114,7 +114,7 @@ public sealed class EditorSelectionState
         {
             return m_snapshot;
         }
-        return m_snapshot = new EditorSelectionSnapshot(m_targets, m_anchor?.runtimeIdentity);
+        return m_snapshot = new EditorSelectionSnapshot(m_targets, m_anchor?.runtimeIdentity, version);
     }
 
     /// <summary>

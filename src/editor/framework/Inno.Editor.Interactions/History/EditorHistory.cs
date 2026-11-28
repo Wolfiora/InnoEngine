@@ -274,6 +274,8 @@ internal sealed class EditorHistory : IEditorHistory, IDisposable
         GC.SuppressFinalize(this);
     }
 
+    internal EditorHistorySnapshot Capture() => new(this, m_undo.Count, m_redo.Count, m_transactions.Count);
+
     /// <summary>
     /// Executes a mutation and records its inverse only when the mutation succeeds.
     /// </summary>
