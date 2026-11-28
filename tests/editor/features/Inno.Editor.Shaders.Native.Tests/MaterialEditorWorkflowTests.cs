@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -50,24 +51,24 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         MaterialAsset canonical = m_assets.Load<MaterialAsset>(path);
         void Set(
             float value,
-            string? mergeKey = null
+            EditorEditGesture? gesture = null
         ) {
             MaterialAsset candidate = documents.Read(id);
             candidate.Set(property, MaterialValue.FromColor(new EngineColor(value, 1, 1, 1)));
-            documents.Replace(id, candidate, mergeKey);
+            Apply(documents, id, candidate, gesture);
         }
 
         using (var gesture = new EditorEditGesture(m_runtime.interactions, "First Color"))
         {
-            Set(0.1f, gesture.mergeKey);
-            Set(0.2f, gesture.mergeKey);
+            Set(0.1f, gesture);
+            Set(0.2f, gesture);
             gesture.Commit();
         }
 
         using (var gesture = new EditorEditGesture(m_runtime.interactions, "Second Color"))
         {
-            Set(0.3f, gesture.mergeKey);
-            Set(0.4f, gesture.mergeKey);
+            Set(0.3f, gesture);
+            Set(0.4f, gesture);
             gesture.Commit();
         }
 
@@ -102,7 +103,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         using var gesture = new EditorEditGesture(m_runtime.interactions, "Cancelled Material Edit");
         MaterialAsset candidate = documents.Read(id);
         candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.7f, 1, 1, 1)));
-        documents.Replace(id, candidate, gesture.mergeKey);
+        Apply(documents, id, candidate, gesture);
         Assert.True(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         Assert.True(gesture.Cancel().succeeded);
         Assert.False(documents.Read(id).TryGet(property, out _));
@@ -118,7 +119,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         Guid id = documents.Open(path);
         MaterialAsset candidate = documents.Read(id);
         candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.3f, 1, 1, 1)));
-        documents.Replace(id, candidate);
+        Apply(documents, id, candidate);
         AssetSourceStore sources = m_assets.CreateSourceStore();
         AssetSourceSnapshot before = sources.Read(path);
         MaterialAsset external = sources.Decode<MaterialAsset>(before.bytes);
@@ -160,7 +161,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         Assert.False(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         MaterialAsset candidate = documents.Read(id);
         candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.5f, 1, 1, 1)));
-        documents.Replace(id, candidate);
+        Apply(documents, id, candidate);
         External(0.8f);
         Assert.True(documents.Read(id).TryGet(property, out MaterialValue draft));
         Assert.Equal(0.5f, draft.vector.x);
@@ -182,7 +183,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         byte[] original = sources.Read(firstPath).bytes;
         void Sample(
             float value,
-            string? mergeKey
+            EditorEditGesture gesture
         ) {
             var candidates = new Dictionary<Guid, MaterialAsset>();
             foreach (Guid id in new[]
@@ -197,19 +198,25 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
                 candidates.Add(id, candidate);
             }
 
-            documents.ReplaceMany(candidates, mergeKey);
+            var edit = new AssetDraftEdit
+            {
+                entries = candidates.Select(pair => documents.CaptureAssignment(pair.Key, pair.Value, documents.GetRevision(pair.Key)))
+                    .ToArray()
+            };
+            EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+            Assert.True(gesture.Execute(request).succeeded);
         }
 
         using (var gesture = new EditorEditGesture(m_runtime.interactions, "First Selection Color"))
         {
-            Sample(0.2f, gesture.mergeKey);
-            Sample(0.4f, gesture.mergeKey);
+            Sample(0.2f, gesture);
+            Sample(0.4f, gesture);
             gesture.Commit();
         }
 
         using (var gesture = new EditorEditGesture(m_runtime.interactions, "Second Selection Color"))
         {
-            Sample(0.6f, gesture.mergeKey);
+            Sample(0.6f, gesture);
             gesture.Commit();
         }
         Assert.True(m_runtime.interactions.history.canUndo);
@@ -273,5 +280,20 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         result = ShaderPropertyInspector.ApplyEdit(ShaderPropertyType.Texture2D, first, edited, other);
         Assert.Same(secondTexture, result.texture);
         Assert.Equal(RenderSamplerFilter.Point, result.sampler.filter);
+    }
+
+    private void Apply(
+        MaterialDocuments documents,
+        Guid id,
+        MaterialAsset candidate,
+        EditorEditGesture? gesture = null
+    ) {
+        var edit = new AssetDraftEdit
+        {
+            entries = [documents.CaptureAssignment(id, candidate, documents.GetRevision(id))]
+        };
+        EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+        EditorActionResult result = gesture is null ? m_runtime.interactions.Execute(request) : gesture.Execute(request);
+        Assert.True(result.succeeded, result.message);
     }
 }

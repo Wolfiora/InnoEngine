@@ -52,7 +52,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         m_actionSerialization = serialization;
         m_queryDiagnostics = diagnostics;
         this.selection = new EditorSelectionState(this);
-        m_documents = new EditorDocumentService(events);
+        m_documents = new EditorDocumentService(this);
         m_history = new EditorHistory(
             new EditorHistoryOptions { cacheDirectory = Path.Combine(editor.projectDirectory, "Library", "Editor", "History") },
             log

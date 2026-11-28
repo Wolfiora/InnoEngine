@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Inno.Core.Events;
 
 namespace Inno.Editor.Interactions;
 
@@ -10,11 +9,11 @@ internal sealed class EditorDocumentService : IEditorDocumentService
 {
     private readonly List<EditorDocumentContext> m_documents = [];
     private readonly Dictionary<string, EditorDocumentProvider> m_providers = new(StringComparer.Ordinal);
-    private readonly EventDispatcher m_events;
+    private readonly EditorInteractions m_interactions;
 
-    internal EditorDocumentService(EventDispatcher events)
+    internal EditorDocumentService(EditorInteractions interactions)
     {
-        m_events = events;
+        m_interactions = interactions;
     }
 
     /// <summary>
@@ -225,6 +224,12 @@ internal sealed class EditorDocumentService : IEditorDocumentService
             context
         ) => provider.Apply(context), clearDirty: true);
 
+    /// <inheritdoc/>
+    public bool CanRevert(Guid documentID)
+        => Find(documentID) is EditorDocumentContext document
+           && m_providers.TryGetValue(document.providerID, out EditorDocumentProvider? provider)
+           && provider.supportsRevert;
+
     /// <summary>
     /// Reverts one open document through its owning provider.
     /// </summary>
@@ -235,7 +240,7 @@ internal sealed class EditorDocumentService : IEditorDocumentService
     /// <see langword="true"/> when the owning provider restored the saved state.
     /// </returns>
     public bool Revert(Guid documentID)
-        => Invoke(documentID, static (
+        => CanRevert(documentID) && Invoke(documentID, static (
             provider,
             context
         ) => provider.Revert(context), clearDirty: true);
@@ -256,7 +261,7 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         Guid documentID,
         EditorDocumentCloseMode mode
     ) {
-        m_events.Emit(new EditorOperationPreparingEvent());
+        m_interactions.PrepareOperation();
         EditorDocumentContext? document = Find(documentID);
         if (document is null || mode == EditorDocumentCloseMode.Cancel)
         {
@@ -297,7 +302,7 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         Func<EditorDocumentProvider, EditorDocumentContext, bool> operation,
         bool clearDirty
     ) {
-        m_events.Emit(new EditorOperationPreparingEvent());
+        m_interactions.PrepareOperation();
         EditorDocumentContext document = Get(documentID);
         if (!m_providers.TryGetValue(document.providerID, out EditorDocumentProvider? provider))
         {

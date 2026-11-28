@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Inno.Assets;
@@ -97,38 +96,6 @@ public sealed partial class MaterialDocuments : EditorModule
     /// The current unsaved Material value.
     /// </returns>
     public MaterialAsset Read(Guid assetID) => m_documents.Read(assetID);
-
-    /// <summary>
-    /// Changes a draft through shared History without modifying its source or Scene/Game.
-    /// </summary>
-    /// <param name="assetID">
-    /// Open Material source identity.
-    /// </param>
-    /// <param name="candidate">
-    /// Detached edited Material.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The current gesture key, or null for a discrete edit.
-    /// </param>
-    public void Replace(
-        Guid assetID,
-        MaterialAsset candidate,
-        string? mergeKey = null
-    ) => m_documents.Replace(assetID, candidate, mergeKey);
-
-    /// <summary>
-    /// Changes compatible selected drafts within one shared gesture.
-    /// </summary>
-    /// <param name="candidates">
-    /// Detached Material values keyed by persistent source identity.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The current gesture key, or null for a discrete edit.
-    /// </param>
-    public void ReplaceMany(
-        IReadOnlyDictionary<Guid, MaterialAsset> candidates,
-        string? mergeKey = null
-    ) => m_documents.ReplaceMany(candidates, mergeKey);
 
     /// <summary>
     /// Opens the current source draft without publishing it.

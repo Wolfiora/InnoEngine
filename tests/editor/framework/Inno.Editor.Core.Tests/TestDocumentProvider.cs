@@ -8,7 +8,11 @@ public sealed class TestDocumentProvider : EditorDocumentProvider
     public int openCount { get; private set; }
     public int saveCount { get; private set; }
     public int closeCount { get; private set; }
+    public override bool supportsRevert => false;
+
     public override string id => "tests.documents";
+
+    public override bool Revert(EditorDocumentContext context) => false;
 
     public override bool CanOpen(string assetPath)
         => assetPath.EndsWith(".ispriteatlas2d", StringComparison.Ordinal)

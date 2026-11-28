@@ -816,6 +816,9 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
 
     private sealed class Provider(ShaderEditorDocuments owner) : EditorDocumentProvider
     {
+        /// <inheritdoc/>
+        public override bool supportsRevert => true;
+
         /// <summary>
         /// Gets the stable identity used to reference this value across subsystem boundaries.
         /// </summary>

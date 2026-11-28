@@ -79,9 +79,31 @@ public sealed partial class EditorHostTests
         Assert.Empty(first.interactions.GetDiagnostics(offset: 1000));
     }
 
+    [Fact]
+    public void DocumentActionsRejectMissingOrUnsupportedRestorationWithoutOpeningDocuments()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        using IDisposable registration = host.interactions.documents.RegisterProvider(new QueryDocumentProvider());
+        EditorDocumentContext document = host.interactions.documents.Open("Assets/First.query", Guid.NewGuid());
+        Guid[] ids = [document.documentID];
+        EditorActionRequest revert = host.interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, ids);
+        Assert.False(host.interactions.Query(revert).canExecute);
+        Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(revert).status);
+        Assert.True(host.interactions.documents.Close(document.documentID, EditorDocumentCloseMode.Discard));
+        EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, document.documentID);
+        Assert.False(host.interactions.Query(save).canExecute);
+        Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(save).status);
+        Assert.Empty(host.interactions.GetDocuments());
+        Assert.False(host.interactions.history.canUndo);
+    }
+
     private sealed class QueryDocumentProvider : EditorDocumentProvider
     {
+        public override bool supportsRevert => false;
+
         public override string id => "tests.query";
+
+        public override bool Revert(EditorDocumentContext context) => false;
 
         public override bool CanOpen(string assetPath) => assetPath.EndsWith(".query", StringComparison.Ordinal);
 

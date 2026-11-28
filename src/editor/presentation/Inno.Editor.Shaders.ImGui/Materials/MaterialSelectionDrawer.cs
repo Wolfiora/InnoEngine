@@ -100,7 +100,11 @@ internal sealed class MaterialSelectionDrawer(
                 EditorUISession.current.widgets.CommitEdits();
                 foreach (AssetDraftDocuments<MaterialAsset>.Draft draft in drafts)
                 {
-                    _ = context.interactions.documents.Save(draft.documentID);
+                    EditorActionRequest request = context.interactions.CreateRequest(
+                        EditorDocumentActionIDs.C_SAVE,
+                        draft.documentID
+                    );
+                    _ = context.interactions.Execute(request);
                 }
             }
 
@@ -108,12 +112,11 @@ internal sealed class MaterialSelectionDrawer(
             if (ImGuiApi.Button("Revert Selected"))
             {
                 EditorUISession.current.widgets.CommitEdits();
-                using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Revert Materials");
-                foreach (AssetDraftDocuments<MaterialAsset>.Draft draft in drafts)
-                {
-                    _ = context.interactions.documents.Revert(draft.documentID);
-                }
-                transaction.Commit();
+                EditorActionRequest request = context.interactions.CreateRequest(
+                    EditorDocumentActionIDs.C_REVERT,
+                    drafts.Select(draft => draft.documentID).ToArray()
+                );
+                _ = context.interactions.Execute(request);
             }
         }
         finally

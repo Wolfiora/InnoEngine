@@ -75,50 +75,6 @@ public sealed partial class PipelineDocuments : EditorModule
     public RenderPipelineAsset Read(Guid assetID) => drafts.Read(assetID);
 
     /// <summary>
-    /// Changes a draft through shared History without publishing it to Scene/Game.
-    /// </summary>
-    /// <param name="assetID">
-    /// Open Pipeline identity.
-    /// </param>
-    /// <param name="candidate">
-    /// Detached edited value.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The current gesture key, or null for a discrete edit.
-    /// </param>
-    public void Replace(
-        Guid assetID,
-        RenderPipelineAsset candidate,
-        string? mergeKey = null
-    ) => drafts.Replace(assetID, candidate, mergeKey);
-
-    /// <summary>
-    /// Captures typed Pipeline settings with this source owner's complete reference and dependency context.
-    /// </summary>
-    /// <typeparam name="TSettings">
-    /// Current plugin settings contract.
-    /// </typeparam>
-    /// <param name="assetID">
-    /// Open Pipeline identity.
-    /// </param>
-    /// <param name="settings">
-    /// Detached edited settings.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The current gesture key, or null for a discrete edit.
-    /// </param>
-    public void ReplaceSettings<TSettings>(
-        Guid assetID,
-        TSettings settings,
-        string? mergeKey = null
-    ) where TSettings : class, ISerializable
-    {
-        RenderPipelineAsset pipeline = Read(assetID);
-        pipeline.pipelineState = new SerializedRenderExtensionState(assets.CaptureProperties(settings));
-        Replace(assetID, pipeline, mergeKey);
-    }
-
-    /// <summary>
     /// Restores detached settings using the current type and serialization generation.
     /// </summary>
     /// <param name="state">

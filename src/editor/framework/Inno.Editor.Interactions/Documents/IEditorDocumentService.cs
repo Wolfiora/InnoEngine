@@ -103,6 +103,17 @@ public interface IEditorDocumentService
     bool Apply(Guid documentID);
 
     /// <summary>
+    /// Checks whether an open document has a current provider that supports reversible draft restoration.
+    /// </summary>
+    /// <param name="documentID">
+    /// The document owned by this workspace; checking never opens or changes it.
+    /// </param>
+    /// <returns>
+    /// False for a closed document, an unavailable provider or unsupported restoration.
+    /// </returns>
+    bool CanRevert(Guid documentID);
+
+    /// <summary>
     /// Reverts staged changes through the current provider.
     /// </summary>
     /// <param name="documentID">

@@ -123,7 +123,12 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
         Guid id = documents.Open(path);
         RenderPipelineAsset draft = documents.Read(id);
         draft.features = [new RenderFeatureConfiguration("tests.optional", unknown, false)];
-        documents.Replace(id, draft);
+        var edit = new AssetDraftEdit
+        {
+            entries = [documents.CaptureAssignment(id, draft, documents.GetRevision(id))]
+        };
+        EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit);
+        Assert.True(m_runtime.interactions.Execute(request).succeeded);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Empty(documents.Read(id).features);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);

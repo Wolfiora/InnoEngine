@@ -27,12 +27,22 @@ internal static class PipelineInspector
         {
             if (ImGuiApi.Button("Save"))
             {
-                _ = context.interactions.documents.Save(draft.documentID);
+                EditorUI.current.widgets.CommitEdits();
+                EditorActionRequest request = context.interactions.CreateRequest(
+                    EditorDocumentActionIDs.C_SAVE,
+                    draft.documentID
+                );
+                _ = context.interactions.Execute(request);
             }
             ImGuiApi.SameLine(0f, -1f);
             if (ImGuiApi.Button("Revert"))
             {
-                _ = context.interactions.documents.Revert(draft.documentID);
+                EditorUI.current.widgets.CommitEdits();
+                EditorActionRequest request = context.interactions.CreateRequest(
+                    EditorDocumentActionIDs.C_REVERT,
+                    new[] { draft.documentID }
+                );
+                _ = context.interactions.Execute(request);
             }
         }
         finally

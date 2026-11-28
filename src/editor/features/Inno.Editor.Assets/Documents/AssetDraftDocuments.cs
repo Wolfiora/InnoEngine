@@ -237,63 +237,6 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     }
 
     /// <summary>
-    /// Updates the open draft through shared History without saving or publishing a runtime asset.
-    /// </summary>
-    /// <param name="assetID">
-    /// Open asset identity.
-    /// </param>
-    /// <param name="candidate">
-    /// Detached edited asset.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The current gesture key, or null for an independent discrete edit.
-    /// </param>
-    public void Replace(
-        Guid assetID,
-        TAsset candidate,
-        string? mergeKey = null
-    ) {
-        Draft draft = m_drafts[assetID];
-        if (draft.readOnly)
-        {
-            throw new InvalidOperationException("Copy this installed asset to the project before editing.");
-        }
-        RecordReplace(draft, m_sources.Encode(candidate), mergeKey);
-    }
-
-    /// <summary>
-    /// Records a fully validated selection sample atomically in the shared History.
-    /// </summary>
-    /// <param name="candidates">
-    /// Detached candidates keyed by their persistent source identity.
-    /// </param>
-    /// <param name="mergeKey">
-    /// The owning gesture key, or null for a discrete edit.
-    /// </param>
-    public void ReplaceMany(
-        IReadOnlyDictionary<Guid, TAsset> candidates,
-        string? mergeKey = null
-    ) {
-        ArgumentNullException.ThrowIfNull(candidates);
-        var encoded = new Dictionary<Guid, byte[]>();
-        foreach (KeyValuePair<Guid, TAsset> pair in candidates)
-        {
-            if (m_drafts[pair.Key].readOnly)
-            {
-                throw new InvalidOperationException("The selection contains a read-only asset.");
-            }
-            encoded.Add(pair.Key, m_sources.Encode(pair.Value));
-        }
-
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Edit " + m_label + " Selection");
-        foreach (KeyValuePair<Guid, byte[]> pair in encoded)
-        {
-            RecordReplace(m_drafts[pair.Key], pair.Value, mergeKey);
-        }
-        transaction.Commit();
-    }
-
-    /// <summary>
     /// Combines adjacent samples of the same document and gesture without retaining live assets.
     /// </summary>
     /// <param name="older">
@@ -684,6 +627,9 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
 
     private sealed class Provider(AssetDraftDocuments<TAsset> owner) : EditorDocumentProvider
     {
+        /// <inheritdoc/>
+        public override bool supportsRevert => true;
+
         /// <summary>
         /// Gets the stable identity used to reference this value across subsystem boundaries.
         /// </summary>

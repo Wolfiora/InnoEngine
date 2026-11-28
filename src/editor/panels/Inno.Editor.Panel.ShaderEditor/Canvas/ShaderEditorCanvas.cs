@@ -265,7 +265,11 @@ internal sealed partial class ShaderEditorCanvas(
             ImGuiApi.SameLine(0f, -1f);
             if (ImGuiApi.Button("Revert") && draft is not null)
             {
-                _ = owner.interactions.documents.Revert(draft.documentID);
+                EditorActionRequest request = owner.interactions.CreateRequest(
+                    EditorDocumentActionIDs.C_REVERT,
+                    new[] { draft.documentID }
+                );
+                _ = owner.interactions.Execute(request);
             }
             EditorUI.current.widgets.DrawItemTooltip("Restore the saved shader. This draft change can be undone.");
             ImGuiApi.EndDisabled();

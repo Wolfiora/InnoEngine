@@ -13,6 +13,15 @@ public abstract class EditorDocumentProvider
     public abstract string id { get; }
 
     /// <summary>
+    /// Gets whether this provider can restore a document through reversible shared-history changes.
+    /// </summary>
+    /// <remarks>
+    /// A supporting provider records every draft mutation before returning success or failure. Revert must
+    /// not write source files or perform effects that cannot be compensated by the workspace history.
+    /// </remarks>
+    public abstract bool supportsRevert { get; }
+
+    /// <summary>
     /// Returns whether this provider can open the supplied project asset path.
     /// </summary>
     /// <param name="assetPath">
@@ -54,7 +63,7 @@ public abstract class EditorDocumentProvider
     public virtual bool Apply(EditorDocumentContext context) => Save(context);
 
     /// <summary>
-    /// Discards staged authoring changes and reloads the last saved source.
+    /// Restores the latest source as a reversible draft edit; unsupported providers return false.
     /// </summary>
     /// <param name="context">
     /// Stable document context owned by the host.
@@ -62,11 +71,7 @@ public abstract class EditorDocumentProvider
     /// <returns>
     /// <see langword="true"/> when the source is restored.
     /// </returns>
-    public virtual bool Revert(EditorDocumentContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return true;
-    }
+    public abstract bool Revert(EditorDocumentContext context);
 
     /// <summary>
     /// Releases transient provider state after a document closes.

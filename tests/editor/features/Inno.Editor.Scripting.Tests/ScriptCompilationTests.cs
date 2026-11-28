@@ -387,8 +387,23 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
                     => new(EditorAssets.CaptureProperties(settings));
-                public static void Edit<T>(InnoEditor.Rendering.PipelineDocuments documents, AssetPath path, T settings) where T : class, ISerializable
-                    => documents.ReplaceSettings(documents.Open(path), settings);
+                public static InnoEditor.Interactions.EditorActionResult Edit<T>(
+                    InnoEditor.Interactions.IEditorActions actions,
+                    PipelineDocuments documents,
+                    AssetPath path,
+                    T settings
+                ) where T : class, ISerializable
+                {
+                    System.Guid id = documents.Open(path);
+                    System.Guid revision = documents.GetRevision(id);
+                    RenderPipelineAsset candidate = documents.Read(id);
+                    candidate.pipelineState = Capture(settings);
+                    var edit = new AssetDraftEdit
+                    {
+                        entries = [documents.CaptureAssignment(id, candidate, revision)]
+                    };
+                    return actions.Execute(actions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit));
+                }
             }
 
             [ShaderPreviewProvider("tests.preview")]
