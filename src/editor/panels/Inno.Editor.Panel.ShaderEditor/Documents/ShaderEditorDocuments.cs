@@ -42,16 +42,13 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
     internal readonly AssetImportSettingsEdits importSettings;
     internal readonly IEditorPreviewService previews;
     internal readonly AssetPipeline assets;
+    internal readonly ShaderGraphDefinitions definitions;
     internal readonly SerializationRegistry serialization;
     internal readonly EditorInteractions interactions;
     private Guid? m_checkDraftID;
     private long m_sourceRevision = long.MinValue;
     private LifetimeScope? m_lifetime;
-    private ShaderNodeCompilerRegistry? m_nodes;
-    private ShaderSourceFrontendRegistry? m_frontends;
     internal ShaderNodeDrawerRegistry? drawers;
-    internal ShaderGraphTemplateRegistry? templates;
-    internal ShaderTargetRegistry? targets;
     internal ShaderClipboardData? clipboard;
 
     internal ShaderEditorDocuments(
@@ -59,12 +56,14 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
         SerializationRegistry serialization,
         TypeCatalog types,
         GraphEditorModule graphs,
+        ShaderGraphDefinitions definitions,
         EditorInteractions interactions,
         EditorShaderCompilation compilation,
         AssetImportSettingsEdits importSettings,
         IEditorPreviewService previews
     ) {
         this.assets = assets;
+        this.definitions = definitions;
         this.serialization = serialization;
         this.interactions = interactions;
         m_types = types;
@@ -77,12 +76,6 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
 
     internal string checkStatus { get; private set; } = "Checking the current Shader draft…";
     internal SerializationContext context => AssetSerializationContext.Create(assets);
-    internal ShaderNodeCompilerRegistry nodes => m_nodes ?? throw new InvalidOperationException("Shader documents have not started.");
-
-    internal ShaderSourceFrontendRegistry frontends
-        => m_frontends ?? throw new InvalidOperationException("Shader documents have not started.");
-
-    internal long typeVersion => m_types.current.version;
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.
@@ -95,11 +88,7 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
         m_lifetime = new();
         try
         {
-            m_nodes = m_lifetime.Own(new ShaderNodeCompilerRegistry(m_types));
-            m_frontends = m_lifetime.Own(new ShaderSourceFrontendRegistry(m_types));
             drawers = m_lifetime.Own(new ShaderNodeDrawerRegistry(m_types));
-            templates = m_lifetime.Own(new ShaderGraphTemplateRegistry(m_types));
-            targets = m_lifetime.Own(new ShaderTargetRegistry(m_types));
             _ = m_lifetime.Own(interactions.documents.RegisterProvider(new Provider(this)));
             EventHub operations = m_lifetime.Own(interactions.events.CreateHub(int.MaxValue - 1));
             operations.Listen<EditorOperationPreparingEvent>(_ => CompleteCanvasEdits());
@@ -232,11 +221,7 @@ internal sealed partial class ShaderEditorDocuments : EditorModule
 
         m_lifetime?.Dispose();
         m_lifetime = null;
-        m_frontends = null;
         drawers = null;
-        templates = null;
-        targets = null;
-        m_nodes = null;
     }
 
     internal EditorShaderDraftCompilationSnapshot? Preview(Draft draft)

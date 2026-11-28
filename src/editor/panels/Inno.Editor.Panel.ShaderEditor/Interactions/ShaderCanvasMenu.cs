@@ -47,7 +47,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : Editor
             builder.Add("Create/Outputs/Compute Output", "shader/create-output", order: 20, argument: "Compute");
         }
 
-        foreach (string definition in documents.nodes.definitionIDs)
+        foreach (string definition in documents.definitions.nodes.definitionIDs)
         {
             if (definition is not ("inno.shader.source" or ShaderGraphNodes.C_CALL_DEFINITION_ID)
                 && documents.CanCreate(draft, new ShaderNodeCreation(definition))
@@ -135,7 +135,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : Editor
             ShaderGraphNodeInterface nodeInterface;
             try
             {
-                nodeInterface = documents.LoadGraphNodeInterface(info.persistentID);
+                nodeInterface = documents.definitions.LoadGraphNodeInterface(info.persistentID);
             }
             catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
                                             && RetirementPendingException.Find(failure) is null)

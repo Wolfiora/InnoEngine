@@ -57,7 +57,7 @@ internal sealed class CreateShaderAsset(
             path = new(parent.source, prefix + (index++ == 0 ? "New Shader" : "New Shader " + index) + ".ishader");
         }
         while (File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"));
-        GraphDocument graph = (documents.templates ?? throw new InvalidOperationException("Shader templates have not started.")).Create(
+        GraphDocument graph = documents.definitions.templates.Create(
             context.argument,
             documents.serialization,
             documents.context

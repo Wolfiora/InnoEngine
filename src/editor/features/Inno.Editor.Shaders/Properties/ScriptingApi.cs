@@ -8,3 +8,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ShaderPreviewProviderAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderPreviewProvider), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ShaderPreviewContext), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(ShaderGraphDefinitions), ScriptingApiScope.Editor)]

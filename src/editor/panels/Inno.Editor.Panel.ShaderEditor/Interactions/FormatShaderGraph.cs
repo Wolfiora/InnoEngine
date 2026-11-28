@@ -26,7 +26,7 @@ internal sealed class FormatShaderGraph(ShaderEditorDocuments documents) : Shade
         ShaderEditorDocuments.Draft draft = documents.Open(context.target);
         GraphDocumentController controller = documents.Controller(draft);
         controller.ReplaceDocument(
-            ShaderGraphAutoLayout.Apply(controller.document, documents.serialization, documents.context, documents.Describe),
+            ShaderGraphAutoLayout.Apply(controller.document, documents.serialization, documents.context, documents.definitions.Describe),
             "Format Shader Graph"
         );
         draft.frameRequested = true;

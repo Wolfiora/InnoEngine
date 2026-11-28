@@ -26,7 +26,7 @@ internal sealed partial class ShaderEditorCanvas
                     {
                         Assign(string.Empty);
                     }
-                    if (owner.targets is { } targets)
+                    if (owner.definitions.targets is { } targets)
                     {
                         foreach (string id in targets.ids)
                         {

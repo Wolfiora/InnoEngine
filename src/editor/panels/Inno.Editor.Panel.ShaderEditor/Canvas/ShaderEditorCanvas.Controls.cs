@@ -175,7 +175,7 @@ internal sealed partial class ShaderEditorCanvas
                     ShaderGraphNodeInterface candidate;
                     try
                     {
-                        candidate = owner.LoadGraphNodeInterface(id);
+                        candidate = owner.definitions.LoadGraphNodeInterface(id);
                     }
                     catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
                                                     && RetirementPendingException.Find(failure) is null)

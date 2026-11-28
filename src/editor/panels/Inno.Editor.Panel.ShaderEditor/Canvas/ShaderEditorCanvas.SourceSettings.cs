@@ -68,7 +68,7 @@ internal sealed partial class ShaderEditorCanvas
                     }
                     try
                     {
-                        foreach (string language in owner.frontends.languageIDs)
+                        foreach (string language in owner.definitions.frontends.languageIDs)
                         {
                             if (EditorImGui.Selectable(language, settings.languageId == language))
                             {

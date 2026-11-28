@@ -470,7 +470,7 @@ internal sealed partial class ShaderEditorCanvas(
     {
         if (draft.portRevision == controller.revision
             && draft.assetRevision == owner.assets.revision
-            && draft.typeRevision == owner.typeVersion
+            && draft.typeRevision == owner.definitions.typeVersion
         ) {
             return;
         }
@@ -505,7 +505,7 @@ internal sealed partial class ShaderEditorCanvas(
                 }
                 else
                 {
-                    ports.AddRange(owner.Describe(node));
+                    ports.AddRange(owner.definitions.Describe(node));
                 }
             }
             catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
@@ -563,7 +563,7 @@ internal sealed partial class ShaderEditorCanvas(
         draft.portRevision = controller.revision;
         draft.groups = GroupShaderNodes.Read(owner, controller.document);
         draft.assetRevision = owner.assets.revision;
-        draft.typeRevision = owner.typeVersion;
+        draft.typeRevision = owner.definitions.typeVersion;
         owner.PublishNodeDiagnostics(draft);
     }
 
@@ -918,7 +918,7 @@ internal sealed partial class ShaderEditorCanvas(
     private void RefreshGeometry()
     {
         bool changed = draft.layoutRevision != controller.revision
-                       || draft.layoutAssetRevision != owner.assets.revision || draft.layoutTypeRevision != owner.typeVersion;
+                       || draft.layoutAssetRevision != owner.assets.revision || draft.layoutTypeRevision != owner.definitions.typeVersion;
         if (!changed && draft.resizingNode is GraphNodeID resizing
             && draft.layout.TryGetNode(resizing, out GraphCanvasNode? current)
             && controller.document.FindNode(resizing) is { } resizedNode
@@ -941,7 +941,7 @@ internal sealed partial class ShaderEditorCanvas(
         _ = draft.layout.SetNodes(nodes);
         draft.layoutRevision = controller.revision;
         draft.layoutAssetRevision = owner.assets.revision;
-        draft.layoutTypeRevision = owner.typeVersion;
+        draft.layoutTypeRevision = owner.definitions.typeVersion;
 
         GraphCanvasNode DescribeNode(GraphNodeRecord node)
         {

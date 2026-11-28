@@ -91,63 +91,12 @@ internal sealed partial class ShaderEditorDocuments
             {
                 node.SetValue(
                     ShaderGraphNodes.C_INTERFACE_KEY,
-                    ShaderGraphDocument.Encode(LoadGraphNodeInterface(creation.sourceID), serialization, context)
+                    ShaderGraphDocument.Encode(definitions.LoadGraphNodeInterface(creation.sourceID), serialization, context)
                 );
             }
         }
         return node;
     }
-
-    internal IReadOnlyList<ShaderNodePort> Describe(GraphNodeRecord node)
-    {
-        ShaderSourceModuleAnalysis? module = null;
-        string implementation = string.Empty;
-        ShaderIrStageInput? input = node.definitionID == "inno.shader.stage-input"
-            ? ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context).CreateBinding()
-            : null;
-        if (node.definitionID == "inno.shader.source")
-        {
-            Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, serialization, context);
-            if (id != Guid.Empty
-                && assets.TryGetInfo(id, out AssetInfo? info)
-                && info is not null
-                && info.status != AssetImportStatus.Imported
-            ) {
-                throw new InvalidOperationException("Source function " + info.status + ": " + string.Join("\n", info.diagnostics));
-            }
-            if (id != Guid.Empty && assets.TryLoad(id, out ShaderFunctionAsset? function) && function is not null && !function.isMissing)
-            {
-                string selected = ShaderGraphDocument.Read(node, "function", string.Empty, serialization, context);
-                module = frontends.AnalyzeModule(
-                    ShaderSourceBundle.Decode(ShaderSourceBundle.Read(function, assets), selected, serialization)
-                );
-                implementation = function.implementationId;
-            }
-        }
-        GraphNodeRecord described = node;
-        if (node.definitionID == ShaderGraphNodes.C_CALL_DEFINITION_ID)
-        {
-            Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, serialization, context);
-            if (id != Guid.Empty && TryLoadGraphNodeInterface(id, out ShaderGraphNodeInterface? nodeInterface))
-            {
-                described = new GraphNodeRecord(node.id, node.definitionID) { position = node.position };
-                foreach ((string key, GraphSerializedValue value) in node.values)
-                {
-                    described.SetValue(key, value);
-                }
-                described.SetValue(
-                    ShaderGraphNodes.C_INTERFACE_KEY,
-                    ShaderGraphDocument.Encode(nodeInterface!, serialization, context)
-                );
-            }
-        }
-        return nodes.DescribePorts(described, serialization, context, module, implementation, input);
-    }
-
-    internal ShaderGraphNodeInterface LoadGraphNodeInterface(Guid id)
-        => TryLoadGraphNodeInterface(id, out ShaderGraphNodeInterface? nodeInterface)
-           ? nodeInterface!
-           : throw new InvalidOperationException("Graph node Shader is unavailable or has import diagnostics.");
 
     internal ShaderNodePort? CompatibleInput(
         Draft draft,
@@ -158,7 +107,7 @@ internal sealed partial class ShaderEditorDocuments
             return null;
         }
         ShaderNodePort output = draft.ports[source.nodeID].Single(value => value.id == source.portID.value);
-        return Describe(node).FirstOrDefault(
+        return definitions.Describe(node).FirstOrDefault(
             value => value.direction == GraphPortDirection.Input && value.type.IsEquivalentTo(output.type)
         );
     }
@@ -228,21 +177,6 @@ internal sealed partial class ShaderEditorDocuments
         draft.createFromPort = null;
         draft.canvas.SelectNodes([node.id]);
         Changed(draft);
-    }
-
-    private bool TryLoadGraphNodeInterface(
-        Guid id,
-        out ShaderGraphNodeInterface? nodeInterface
-    ) {
-        nodeInterface = null;
-        if (!assets.TryGetInfo(id, out AssetInfo? info) || info is null || info.status != AssetImportStatus.Imported
-            || !assets.TryLoad(id, out ShaderAsset? shader) || shader is null || shader.isMissing
-        ) {
-            return false;
-        }
-        GraphDocument graph = ShaderGraphArtifact.ReadDocument(ShaderGraphArtifact.Read(shader, assets), serialization);
-        nodeInterface = ShaderGraphNodes.ReadInterface(graph, serialization, context);
-        return true;
     }
 }
 

@@ -19,13 +19,9 @@ internal sealed class ShaderTemplateMenu(ShaderEditorDocuments documents) : Edit
         EditorMenuContext context,
         EditorMenuBuilder builder
     ) {
-        if (documents.templates is null)
-        {
-            return;
-        }
         builder.AddGroup("Create/Rendering", order: 200, separatorBefore: true);
         builder.AddGroup("Create/Rendering/Shaders", order: 0);
-        foreach (ShaderGraphTemplateInfo template in documents.templates.templates)
+        foreach (ShaderGraphTemplateInfo template in documents.definitions.templates.templates)
         {
             builder.Add("Create/Rendering/Shaders/" + template.displayName, "shader/create-asset", argument: template.id, order: 0);
         }
