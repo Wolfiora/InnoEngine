@@ -119,26 +119,6 @@ public readonly struct EditorInteraction
     ) => m_interactions.Enqueue(action, area, target, argument, m_targets);
 
     /// <summary>
-    /// Presents an active action in place of this target's normal content.
-    /// </summary>
-    /// <param name="action">
-    /// The stable action name.
-    /// </param>
-    /// <param name="argument">
-    /// Optional presentation data supplied by the current view.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the action presented content; otherwise, <see langword="false"/>.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="action"/> is empty.
-    /// </exception>
-    public bool Present(
-        string action,
-        object? argument = null
-    ) => m_interactions.Present(action, area, target, argument);
-
-    /// <summary>
     /// Gets whether an action owns an active multi-frame operation for this target.
     /// </summary>
     /// <param name="action">

@@ -11,5 +11,5 @@ internal static class FileBrowserInteractionIDs
     internal const string C_DELETE = "file-browser/delete";
     internal const string C_IMPORT_SAMPLE = "file-browser/import-sample";
     internal const string C_OPEN = "editor/open";
-    internal const string C_RENAME = "file-browser/rename";
+    internal const string C_RENAME_INPUT = "file-browser/rename-input";
 }

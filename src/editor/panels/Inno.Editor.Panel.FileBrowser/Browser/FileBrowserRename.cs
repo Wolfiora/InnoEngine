@@ -1,30 +1,48 @@
 using System;
 using Inno.Assets.Pipeline;
+using Inno.Core.Events;
 using Inno.Core.Identity;
+using Inno.Editor.Assets;
 using Inno.Editor.Assets.ImGui;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui.ImGuiWidget;
+using Inno.Editor.Interactions;
+
+using EditorUI = Inno.Editor.ImGui.EditorUISession;
 
 namespace Inno.Editor.Panel.FileBrowser;
 
 internal sealed class FileBrowserRename(AssetBrowserModule assets)
 {
-    private RuntimeIdentity? m_activeTarget;
+    private EventHub? m_events;
+    private EditorObjectReference? m_target;
+    private string m_buffer = string.Empty;
+    private bool m_requestFocus;
     private FileBrowserPresentation m_lastPresentation = FileBrowserPresentation.List;
     private FileBrowserPresentation m_activePresentation;
-    internal RuntimeIdentity? activeTarget => m_activeTarget;
+
+    internal RuntimeIdentity? activeTarget => m_target?.runtimeIdentity;
+
+    internal void Attach()
+    {
+        m_events = assets.edits.interactions.events.CreateHub();
+        m_events.Listen<EditorActionCompletedEvent>(OnActionCompleted);
+        m_events.Listen<EditorOperationPreparingEvent>(_ => Commit(false));
+    }
+
+    internal void Detach()
+    {
+        m_events?.Dispose();
+        m_events = null;
+        Cancel();
+    }
 
     internal void Update(EditorContext context)
     {
-        AssetFileEntry? target = assets.edits.interactions.selection.selectedTarget as AssetFileEntry;
-        bool isActive = target is not null
-            && assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, target).IsActive(FileBrowserInteractionIDs.C_RENAME);
-        if (isActive && target?.identity.runtimeIdentity == m_activeTarget)
+        if (ResolveTarget() is null)
         {
-            return;
+            Cancel();
         }
-        m_activeTarget = isActive ? target!.identity.runtimeIdentity : null;
-        m_activePresentation = m_lastPresentation;
     }
 
     internal void MarkInteraction(FileBrowserPresentation presentation) => m_lastPresentation = presentation;
@@ -48,22 +66,79 @@ internal sealed class FileBrowserRename(AssetBrowserModule assets)
         float width,
         float rowHeight
     ) {
-        if (!IsEditing(context, relativePath, presentation) || m_activeTarget is null)
+        if (!IsEditing(context, relativePath, presentation))
         {
             return;
         }
-        _ = assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, ResolveTarget()).Present(
-            FileBrowserInteractionIDs.C_RENAME,
-            new InlineRenamePresentation(id, MathF.Max(1f, width), MathF.Max(1f, rowHeight))
+        InlineRenameResult result = EditorUI.current.widgets.InlineRename(
+            id,
+            ref m_buffer,
+            ref m_requestFocus,
+            MathF.Max(1f, rowHeight),
+            512,
+            MathF.Max(1f, width)
         );
+        if (result == InlineRenameResult.Cancel)
+        {
+            Cancel();
+        }
+        else if (result is InlineRenameResult.Commit or InlineRenameResult.FocusLost)
+        {
+            Commit(result == InlineRenameResult.Commit);
+        }
+    }
+
+    private void OnActionCompleted(EditorActionCompletedEvent completed)
+    {
+        if (!completed.isPresentation
+            || completed.action != FileBrowserInteractionIDs.C_RENAME_INPUT
+            || completed.result.objects.Count != 1
+        ) {
+            return;
+        }
+        m_target = completed.result.objects[0];
+        if (ResolveTarget() is not AssetFileEntry target)
+        {
+            Cancel();
+            return;
+        }
+        m_buffer = FileBrowserUtility.GetEditableName(target.name, target.isDirectory);
+        m_requestFocus = true;
+        m_activePresentation = m_lastPresentation;
+    }
+
+    private void Commit(bool keepActiveWhenInvalid)
+    {
+        EditorObjectReference? pending = m_target;
+        string buffer = m_buffer;
+        AssetFileEntry? target = ResolveTarget();
+        Cancel();
+        if (target is null || pending is not EditorObjectReference reference)
+        {
+            return;
+        }
+        EditorInteractions interactions = assets.edits.interactions;
+        EditorActionRequest request = interactions.CreateRequest(AssetActionIDs.C_RENAME, buffer, [reference]);
+        EditorActionResult result = interactions.Execute(request);
+        if (!result.succeeded && keepActiveWhenInvalid)
+        {
+            m_target = reference;
+            m_buffer = buffer;
+            m_requestFocus = true;
+        }
+    }
+
+    private void Cancel()
+    {
+        m_target = null;
+        m_buffer = string.Empty;
+        m_requestFocus = false;
     }
 
     private AssetFileEntry? ResolveTarget()
-        => m_activeTarget is RuntimeIdentity identity
-           && assets.edits.interactions.TryResolveIdentity(
-               identity,
-               out IdentityObject? target
-           ) ? target as AssetFileEntry : null;
+        => m_target is EditorObjectReference reference
+           && assets.edits.interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+           && target?.identity.persistentID == reference.persistentID ? target as AssetFileEntry : null;
 }
 
 internal enum FileBrowserPresentation

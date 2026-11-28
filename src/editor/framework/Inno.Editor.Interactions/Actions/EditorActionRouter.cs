@@ -17,7 +17,6 @@ internal sealed partial class EditorActionRouter(
     Logger log
 ) {
     private readonly Queue<PendingAction> m_pending = [];
-    private readonly HashSet<string> m_presentationFailures = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_executionDiagnostics = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, EditorExtensionCatalog.ActionRegistration[]>? m_byID;
@@ -65,14 +64,9 @@ internal sealed partial class EditorActionRouter(
         ArgumentNullException.ThrowIfNull(context);
         interactions.EnsureOwnerThread();
         using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
-        foreach (IdentityObject identityTarget in context.targets.OfType<IdentityObject>())
+        if (!TargetsAreLive(context))
         {
-            if (identityTarget.identity.runtimeIdentity is not RuntimeIdentity identity
-                || !interactions.TryResolveIdentity(identity, out IdentityObject? live)
-                || !ReferenceEquals(live, identityTarget)
-            ) {
-                return Failure(action, context, EditorActionStatus.TargetUnavailable, "A target no longer belongs to this Editor session.");
-            }
+            return Failure(action, context, EditorActionStatus.TargetUnavailable, "A target no longer belongs to this Editor session.");
         }
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         if (resolved?.conflict is string conflict)
@@ -104,6 +98,25 @@ internal sealed partial class EditorActionRouter(
                 );
             }
             interactions.PrepareOperation();
+            if (!TargetsAreLive(context))
+            {
+                return Failure(
+                    action,
+                    context,
+                    EditorActionStatus.TargetUnavailable,
+                    "A target retired while pending edits were completed."
+                );
+            }
+            state = registration.action.QueryInternal(context);
+            if (!state.isEnabled)
+            {
+                return Failure(
+                    action,
+                    context,
+                    EditorActionStatus.Unavailable,
+                    state.unavailableReason ?? "The action became unavailable while pending edits were completed."
+                );
+            }
             EditorActionResult result = registration.action.ExecuteInternal(context);
             if (!result.accepted)
             {
@@ -130,34 +143,6 @@ internal sealed partial class EditorActionRouter(
             TryCancel(registration.action, action, "execution cleanup");
             log.Write(LogLevel.Error, "Editor action '{0}' failed: {1}", [action, exception]);
             return Failure(action, context, EditorActionStatus.Failed, exception.Message);
-        }
-    }
-
-    internal bool Present(
-        string action,
-        EditorActionContext context
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(action);
-        ArgumentNullException.ThrowIfNull(context);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context, ignoreArgument: true);
-        if (registration is null)
-        {
-            return false;
-        }
-        try
-        {
-            bool presented = registration.action.PresentInternal(context);
-            m_presentationFailures.Remove(action);
-            return presented;
-        }
-        catch (Exception exception)
-        {
-            TryCancel(registration.action, action, "presentation cleanup");
-            if (m_presentationFailures.Add(action))
-            {
-                log.Write(LogLevel.Error, "Editor action '{0}' presentation failed: {1}", [action, exception]);
-            }
-            return false;
         }
     }
 
@@ -229,7 +214,6 @@ internal sealed partial class EditorActionRouter(
     {
         ArgumentNullException.ThrowIfNull(registrations);
         m_pending.Clear();
-        m_presentationFailures.Clear();
         m_queryFailures.Clear();
         foreach (string group in m_executionDiagnostics)
         {
@@ -247,7 +231,6 @@ internal sealed partial class EditorActionRouter(
     internal void ResetTransientState()
     {
         m_pending.Clear();
-        m_presentationFailures.Clear();
         m_queryFailures.Clear();
         InvalidateDiscovery();
     }
@@ -257,31 +240,6 @@ internal sealed partial class EditorActionRouter(
         m_byID = null;
         m_shortcutIndex = null;
         m_descriptors = null;
-    }
-
-    internal void LosePresentationExcept(object? target)
-    {
-        var visited = new HashSet<EditorAction>(ReferenceEqualityComparer.Instance);
-        foreach (EditorExtensionCatalog.ActionRegistration registration in catalog.extensions.actions)
-        {
-            EditorAction action = registration.action;
-            if (!visited.Add(action) || !action.isActive || action.IsActiveFor(target))
-            {
-                continue;
-            }
-            try
-            {
-                action.LosePresentationInternal();
-            }
-            catch (Exception exception)
-            {
-                log.Write(
-                    LogLevel.Error,
-                    "Editor action '{0}' failed while losing presentation focus: {1}",
-                    [registration.attribute.action, exception]
-                );
-            }
-        }
     }
 
     internal bool TryGetShortcut(
@@ -447,18 +405,16 @@ internal sealed partial class EditorActionRouter(
 
     private EditorExtensionCatalog.ActionRegistration? Resolve(
         string action,
-        EditorActionContext context,
-        bool ignoreArgument = false
+        EditorActionContext context
     ) {
-        ResolvedAction? resolved = ResolveWithSpecificity(action, context, ignoreArgument: ignoreArgument);
+        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         return resolved?.conflict is null ? resolved?.registration : null;
     }
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,
         EditorActionContext context,
-        string? argumentContract = null,
-        bool ignoreArgument = false
+        string? argumentContract = null
     ) {
         EditorExtensionCatalog.ActionRegistration? best = null;
         int bestDistance = int.MaxValue;
@@ -491,7 +447,7 @@ internal sealed partial class EditorActionRouter(
                                    : context.argument is not null && argumentType.IsInstanceOfType(context.argument);
             if (argumentContract is not null
                 ? !string.Equals(ContractName(argumentType), argumentContract, StringComparison.Ordinal)
-                : !ignoreArgument && !acceptsArgument
+                : !acceptsArgument
             ) {
                 continue;
             }
@@ -562,6 +518,20 @@ internal sealed partial class EditorActionRouter(
         {
             log.Write(LogLevel.Error, "Editor action '{0}' failed during {1}: {2}", [actionID, phase, exception]);
         }
+    }
+
+    private bool TargetsAreLive(EditorActionContext context)
+    {
+        foreach (IdentityObject target in context.targets.OfType<IdentityObject>())
+        {
+            if (target.identity.runtimeIdentity is not RuntimeIdentity identity
+                || !interactions.TryResolveIdentity(identity, out IdentityObject? live)
+                || !ReferenceEquals(live, target)
+            ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void NotifyCompleted(

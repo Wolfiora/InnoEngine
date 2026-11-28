@@ -22,13 +22,19 @@ namespace Inno.Editor.Panels.Native.Tests;
 public sealed class LargePanelWorkflowTests
 {
     [Theory]
-    [InlineData("hierarchy")]
-    [InlineData("list")]
-    [InlineData("grid")]
-    [InlineData("tree")]
+    [InlineData("hierarchy", false)]
+    [InlineData("hierarchy", true)]
+    [InlineData("list", false)]
+    [InlineData("list", true)]
+    [InlineData("grid", false)]
+    [InlineData("grid", true)]
+    [InlineData("tree", false)]
+    [InlineData("tree", true)]
     [Trait("Acceptance", "Workflows")]
-    public unsafe void RangeRenameAndDragWorkAcrossClippedRows(string view)
-    {
+    public unsafe void RangeRenameAndDragWorkAcrossClippedRows(
+        string view,
+        bool commitBySelection
+    ) {
         using var host = new NativeProjectPanelHost(
             typeof(LargePanelWorkflowTests).Assembly,
             supportsVertexOffsets: true
@@ -94,7 +100,7 @@ public sealed class LargePanelWorkflowTests
         Assert.Equal(1, interactions.selection.count);
         string original = hierarchy ? ((GameObject)last).name : ((AssetFileEntry)last).name;
         Guid? objectID = hierarchy ? ((GameObject)last).identity.persistentID : null;
-        Assert.True(interactions.For(area, last).Execute(hierarchy ? "hierarchy/rename" : "file-browser/rename").accepted);
+        Assert.True(interactions.For(area, last).Execute(hierarchy ? "hierarchy/rename-input" : "file-browser/rename-input").accepted);
         host.native.DrawPanel(panel);
         host.native.DrawPanel(panel);
         ImGuiNativeContext* context = NativeGui.Raw.GetCurrentContext();
@@ -109,7 +115,14 @@ public sealed class LargePanelWorkflowTests
             host.native.DrawPanel(panel);
             host.native.DrawPanel(panel);
         }
-        NativePanelInput.Key(host.native, panel, ImGuiKey.Enter);
+        if (commitBySelection)
+        {
+            interactions.SetSelection(first);
+        }
+        else
+        {
+            NativePanelInput.Key(host.native, panel, ImGuiKey.Enter);
+        }
         Assert.True(interactions.history.canUndo);
         if (hierarchy)
         {

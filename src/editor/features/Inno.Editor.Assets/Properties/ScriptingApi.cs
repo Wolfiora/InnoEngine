@@ -13,3 +13,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AssetEditorContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetOperationValidation), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetImportSettingsEdits), ScriptingApiScope.Editor)]
+
+[assembly: ScriptingApiExport(typeof(AssetActionIDs), ScriptingApiScope.Editor)]

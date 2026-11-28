@@ -1,12 +1,25 @@
 using System;
 using System.Threading;
 using Xunit;
+using Inno.Core.Events;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
+    [Fact]
+    public void TargetsAreRevalidatedAfterPendingPresentationEditsComplete()
+    {
+        var target = new SelectionQueueTarget();
+        Assert.True(m_identities.Register(target));
+        using EventHub operations = m_runtime.interactions.events.CreateHub();
+        operations.Listen<EditorOperationPreparingEvent>(_ => m_identities.Unregister(target));
+        EditorActionResult result = m_runtime.interactions.For("tests/global", target).Execute("editor/select");
+        Assert.Equal(EditorActionStatus.TargetUnavailable, result.status);
+        Assert.Null(m_runtime.interactions.selection.selectedTarget);
+    }
+
     [Fact]
     public void ReentrantGenerationReplacementCannotRetireAnExecutingAction()
     {

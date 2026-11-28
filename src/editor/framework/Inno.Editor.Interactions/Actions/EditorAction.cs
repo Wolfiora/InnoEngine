@@ -126,17 +126,6 @@ public abstract class EditorAction : IDisposable
     protected abstract EditorActionResult Execute(EditorActionContext context);
 
     /// <summary>
-    /// Presents an active action at the current target location.
-    /// </summary>
-    /// <param name="context">
-    /// The current presentation area and target.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the action replaced the target's normal content; otherwise, <see langword="false"/>.
-    /// </returns>
-    protected virtual bool Present(EditorActionContext context) => false;
-
-    /// <summary>
     /// Runs after an active operation completes successfully.
     /// </summary>
     protected virtual void OnCompleted() {}
@@ -145,16 +134,6 @@ public abstract class EditorAction : IDisposable
     /// Runs after an active operation is cancelled.
     /// </summary>
     protected virtual void OnCancelled() {}
-
-    /// <summary>
-    /// Runs when this action's active target loses editor presentation focus.
-    /// </summary>
-    /// <remarks>
-    /// The default behavior cancels the active operation. An action that owns an editable value may override this
-    /// method to validate and commit that value. The operation is cancelled automatically when an override returns
-    /// without calling <see cref = "Complete"/> or <see cref="Cancel"/>.
-    /// </remarks>
-    protected virtual void OnPresentationLost() => Cancel();
 
     internal EditorActionState QueryInternal(EditorActionContext context)
     {
@@ -168,32 +147,7 @@ public abstract class EditorAction : IDisposable
         return Execute(context);
     }
 
-    internal bool PresentInternal(EditorActionContext context)
-    {
-        ObjectDisposedException.ThrowIf(m_isDisposed, this);
-        return m_isActive && m_activeTarget is not null && m_activeTarget.Matches(context.interactions, context.target) && Present(context);
-    }
-
     internal void CancelInternal() => Cancel();
-
-    internal void LosePresentationInternal()
-    {
-        if (!m_isActive)
-        {
-            return;
-        }
-        try
-        {
-            OnPresentationLost();
-        }
-        finally
-        {
-            if (m_isActive)
-            {
-                Cancel();
-            }
-        }
-    }
 
     internal bool IsActiveFor(object? target)
         => m_isActive
@@ -277,29 +231,6 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected abstract EditorActionResult Execute(EditorActionContext<TTarget, TArgument> context);
-
-    /// <summary>
-    /// Presents this action through the current editor interaction surface.
-    /// </summary>
-    /// <param name="context">
-    /// The context that supplies state and services for this operation.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
-    /// </returns>
-    protected sealed override bool Present(EditorActionContext context)
-        => TryCreate(context, out EditorActionContext<TTarget, TArgument> typed) && Present(typed);
-
-    /// <summary>
-    /// Presents an active action for a typed target and argument.
-    /// </summary>
-    /// <param name="context">
-    /// The typed presentation request.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when content was presented.
-    /// </returns>
-    protected virtual bool Present(EditorActionContext<TTarget, TArgument> context) => false;
 
     private static bool TryCreate(
         EditorActionContext context,
@@ -385,30 +316,4 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected abstract EditorActionResult Execute(EditorActionContext<TTarget> context);
-
-    /// <summary>
-    /// Presents this action through the current editor interaction surface.
-    /// </summary>
-    /// <param name="context">
-    /// The context that supplies state and services for this operation.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
-    /// </returns>
-    protected sealed override bool Present(EditorActionContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.target is TTarget target && Present(new EditorActionContext<TTarget>(context, target));
-    }
-
-    /// <summary>
-    /// Presents an active action for a strongly typed target.
-    /// </summary>
-    /// <param name="context">
-    /// The current presentation request containing the typed target.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when content was presented; otherwise, <see langword="false"/>.
-    /// </returns>
-    protected virtual bool Present(EditorActionContext<TTarget> context) => false;
 }

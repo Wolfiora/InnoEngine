@@ -39,7 +39,7 @@ internal sealed class CreateAssetFolderCommand(AssetBrowserModule assets) : Edit
         AssetFileEntry target = assets.edits.CreateDirectory(AssetPath.Parse(context.target));
         EditorInteraction interaction = context.interactions.For(FileBrowserInteractionIDs.C_AREA, target);
         _ = interaction.Select();
-        _ = interaction.Execute(FileBrowserInteractionIDs.C_RENAME);
+        _ = interaction.Execute(FileBrowserInteractionIDs.C_RENAME_INPUT);
         return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }
 

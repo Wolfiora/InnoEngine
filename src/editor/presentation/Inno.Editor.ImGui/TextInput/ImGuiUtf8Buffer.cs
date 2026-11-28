@@ -76,7 +76,7 @@ internal static unsafe class ImGuiUtf8Buffer
                           ) != 0;
             }
 
-            if (changed)
+            if (changed || NativeImGui.IsItemEdited())
             {
                 int terminator = buffer.IndexOf((byte)0);
                 value = Encoding.UTF8.GetString(buffer[..(terminator < 0 ? buffer.Length : terminator)]);

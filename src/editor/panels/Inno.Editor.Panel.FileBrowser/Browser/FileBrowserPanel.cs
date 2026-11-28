@@ -137,7 +137,11 @@ internal sealed partial class FileBrowserPanel : EditorPanel
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnAttach(EditorContext context) => m_changeTracker.Attach(context);
+    protected override void OnAttach(EditorContext context)
+    {
+        m_changeTracker.Attach(context);
+        m_rename.Attach();
+    }
 
     /// <summary>
     /// Detaches this feature and releases generation-scoped state.
@@ -145,7 +149,11 @@ internal sealed partial class FileBrowserPanel : EditorPanel
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnDetach(EditorContext context) => m_changeTracker.Detach();
+    protected override void OnDetach(EditorContext context)
+    {
+        m_rename.Detach();
+        m_changeTracker.Detach();
+    }
 
     /// <summary>
     /// Draws this feature using the current editor presentation context.

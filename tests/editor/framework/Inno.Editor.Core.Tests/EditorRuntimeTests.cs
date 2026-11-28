@@ -489,32 +489,33 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void ActionOwnsValidatedMultiFrameState()
+    public void ExplicitArgumentsAreValidatedWithoutPresentationState()
     {
         var target = new InteractionTarget();
         EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
-        Assert.True(interaction.Execute("tests.interaction").accepted);
-        Assert.True(interaction.IsActive("tests.interaction"));
-        Assert.True(interaction.Present("tests.interaction", new InteractionPresentation(string.Empty, submit: true)));
-        Assert.True(interaction.IsActive("tests.interaction"));
-        Assert.Equal("A name is required.", target.validationMessage);
+        EditorActionResult rejected = interaction.Execute("tests.interaction", string.Empty);
+        Assert.Equal(EditorActionStatus.Unavailable, rejected.status);
+        Assert.Equal("A name is required.", rejected.message);
         Assert.Null(target.committedValue);
-        Assert.True(interaction.Present("tests.interaction", new InteractionPresentation("Renamed", submit: true)));
+        Assert.True(interaction.Execute("tests.interaction", "Renamed").succeeded);
         Assert.Equal("Renamed", target.committedValue);
-        Assert.False(interaction.IsActive("tests.interaction"));
-        Assert.False(interaction.Present("tests.interaction"));
     }
 
     [Fact]
-    public void ChangingSelectionFinishesThePreviousTargetsActivePresentation()
+    public void ChangingSelectionNotifiesOwnedTransientEditorsBeforeMutation()
     {
         var target = new InteractionTarget();
-        EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
-        Assert.True(interaction.Select());
-        Assert.True(interaction.Execute("tests.commit-on-presentation-lost").accepted);
-        Assert.True(m_runtime.interactions.For("tests/other", new DerivedTarget()).Select());
-        Assert.Equal("Committed on focus loss", target.committedValue);
-        Assert.False(interaction.IsActive("tests.commit-on-presentation-lost"));
+        Assert.True(m_runtime.interactions.For("tests/other", target).Select());
+        using EventHub operations = m_runtime.interactions.events.CreateHub();
+        object? selectedBefore = null;
+        operations.Listen<EditorOperationPreparingEvent>(_ => selectedBefore = m_runtime.interactions.selection.selectedTarget);
+        var replacement = new DerivedTarget();
+        m_runtime.interactions.SetSelection(replacement);
+        Assert.Same(target, selectedBefore);
+        Assert.Same(replacement, m_runtime.interactions.selection.selectedTarget);
+        operations.Dispose();
+        m_runtime.interactions.SetSelection(target);
+        Assert.Same(target, selectedBefore);
     }
 
     [Fact]
@@ -834,9 +835,3 @@ public sealed partial class EditorRuntimeTests : IDisposable
         return value;
     }
 }
-
-public sealed record InteractionPresentation(
-    string value,
-    bool submit,
-    bool cancel = false
-);

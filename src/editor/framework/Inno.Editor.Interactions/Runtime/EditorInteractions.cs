@@ -213,7 +213,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     }
 
     /// <summary>
-    /// Replaces the editor selection after closing presentations owned by other targets.
+    /// Replaces the editor selection after notifying owners to finish transient edits.
     /// </summary>
     /// <param name="target">
     /// The target to select, or <see langword="null"/> to clear the selection.
@@ -229,7 +229,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         {
             selection.Select(target);
         }
-        PrepareSelectionChange(target);
     }
 
     /// <summary>
@@ -253,7 +252,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     ) {
         PrepareOperation();
         selection.Replace(targets, anchor);
-        PrepareSelectionChange(selection.selectedTarget);
     }
 
     /// <summary>
@@ -610,8 +608,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         m_focus = target is null ? null : EditorTargetReference.Capture(target);
     }
 
-    internal void PrepareSelectionChange(object? target) => actions.LosePresentationExcept(target);
-
     internal EditorActionState Query(
         string action,
         string area,
@@ -635,13 +631,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         object? argument,
         IReadOnlyList<object>? targets
     ) => actions.Enqueue(action, CreateActionContext(area, target, argument, targets));
-
-    internal bool Present(
-        string action,
-        string area,
-        object? target,
-        object? argument
-    ) => actions.Present(action, CreateActionContext(area, target, argument));
 
     internal bool IsActive(
         string action,

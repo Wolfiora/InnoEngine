@@ -35,7 +35,7 @@ internal sealed class CreateAssetCommand(AssetBrowserModule assets) : EditorActi
     {
         AssetFileEntry created = assets.edits.CreateAsset(context.target, context.argument);
         _ = context.interactions.For(FileBrowserInteractionIDs.C_AREA, created).Select();
-        _ = context.interactions.For(FileBrowserInteractionIDs.C_AREA, created).Execute(FileBrowserInteractionIDs.C_RENAME);
+        _ = context.interactions.For(FileBrowserInteractionIDs.C_AREA, created).Execute(FileBrowserInteractionIDs.C_RENAME_INPUT);
         context.interactions.OpenPanel("scene.inspector");
         return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
     }

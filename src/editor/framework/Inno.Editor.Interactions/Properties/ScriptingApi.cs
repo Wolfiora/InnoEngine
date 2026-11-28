@@ -21,7 +21,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorAction<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorAction<, >), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorArgumentAction<>), ScriptingApiScope.Editor)]
-[assembly: ScriptingApiExport(typeof(EditorPresentationAction<, >), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionContext<>), ScriptingApiScope.Editor)]
