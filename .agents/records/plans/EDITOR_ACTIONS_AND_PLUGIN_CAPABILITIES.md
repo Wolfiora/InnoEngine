@@ -75,3 +75,6 @@ Explicit multi-target Scene property actions and detached Inspector root candida
 - Shader definitions now belong to the feature and run without ImGui. The current 41 shared-host cases, 151 native Shader cases, formal script compilation and 15-source review pass. Next move document persistence/recovery and graph mutation ownership out of the panel; do not count definition extraction as complete Shader separation.
 
 - Shader source/recovery/provider ownership now lives in ShaderDocuments; the canvas workspace depends on it. Headless source behavior, 151 native workflows, formal projected compilation and 52-source review pass. Continue with versioned Shader action assignments and remove presentation graph-controller mutation access, then the remaining Graph/Settings, automation, six issue and product/Docs work.
+
+
+Shader action checkpoint: source edits use detached, versioned assignments and the existing action/client/history pipeline. The 45 shared-host, 81 Editor runtime, 152 native Shader and formal script checks pass on the behavior inputs; source review passes. Next: move source creation/open/save/reload and concrete Shader commands into feature ownership, then continue the remaining presentation migration and automation work. Full plan completion remains outstanding.

@@ -228,8 +228,17 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         GraphPosition original = controller.document.FindNode(node.id)!.position;
         BeginDragProbe(new Vector2(52f, 37f));
         Assert.Equal(original, controller.document.FindNode(node.id)!.position);
-        EditorDocumentContext document = Assert.Single(m_runtime.interactions.documents.documents);
-        Assert.True(m_runtime.interactions.documents.Save(document.documentID));
+        Assert.Equal(1, m_runtime.interactions.GetHistory().transactionDepth);
+        var externalSave = new EditorActionRequest(
+            "shader/save",
+            [EditorObjectReference.Capture(entry)],
+            "panel/rendering.shader-editor"
+        );
+        Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(externalSave).status);
+        Assert.Equal(original, controller.document.FindNode(node.id)!.position);
+        EditorActionResult savedAction = m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/save");
+        Assert.True(savedAction.succeeded, savedAction.message);
+        Assert.Equal(0, m_runtime.interactions.GetHistory().transactionDepth);
         GraphPosition saved = controller.document.FindNode(node.id)!.position;
         Assert.NotEqual(original, saved);
         Assert.Equal(saved, ReadPosition(entry, node.id));
@@ -239,6 +248,32 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(original, controller.document.FindNode(node.id)!.position);
         Assert.Equal(saved, ReadPosition(entry, node.id));
+    }
+
+    [Fact]
+    public unsafe void EscapeCancelsANativeShaderDragAndReleasesItsClient()
+    {
+        AssetFileEntry entry = Create("CancelDrag.ishader");
+        SelectAndDraw(entry);
+        GraphDocumentController controller = Controller(entry);
+        var graph = new GraphDocument();
+        var node = new GraphNodeRecord(new GraphNodeID("probe"), "tests.shader-ui-probe") { position = new(0f, 0f) };
+        graph.AddNode(node);
+        controller.ReplaceDocument(graph, "Prepare cancel probe");
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/focus").accepted);
+        Draw();
+        Draw();
+        int undoCount = m_runtime.interactions.GetHistory().undoCount;
+        BeginDragProbe(new Vector2(38f, 29f));
+        Assert.Equal(1, m_runtime.interactions.GetHistory().transactionDepth);
+        ImGuiApi.Raw.AddKeyEvent(ImGuiApi.Raw.GetIO(), ImGuiKey.Escape, 1);
+        Draw();
+        ImGuiApi.Raw.AddKeyEvent(ImGuiApi.Raw.GetIO(), ImGuiKey.Escape, 0);
+        ImGuiApi.Raw.AddMouseButtonEvent(ImGuiApi.Raw.GetIO(), 0, 0);
+        Draw();
+        Assert.Equal(new GraphPosition(), controller.document.FindNode(node.id)!.position);
+        Assert.Equal(undoCount, m_runtime.interactions.GetHistory().undoCount);
+        Assert.Equal(0, m_runtime.interactions.GetHistory().transactionDepth);
     }
 
     [Fact]

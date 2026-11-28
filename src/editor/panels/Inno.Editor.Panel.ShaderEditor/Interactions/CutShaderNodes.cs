@@ -23,7 +23,6 @@ internal sealed class CutShaderNodes(ShaderEditorWorkspace documents) : ShaderSe
         documents.clipboard = documents.Copy(draft);
         documents.RemoveNodes(draft);
         draft.canvas.ClearSelection();
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

@@ -4,7 +4,7 @@ using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
-using Inno.Editor.Graph;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Runtime;
@@ -28,16 +28,16 @@ public sealed partial class EditorHostTests
         _ = host.project.assets.Import(path);
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
         ShaderDocument source = documents!.Open(entry);
-        GraphDocumentController controller = documents.Controller(source);
+        ShaderGraphSnapshot controller = documents.Read(source);
         ShaderGraphInspection inspection = documents.Inspect(source);
         Assert.Equal("value", Assert.Single(inspection.ports[node.id]).id);
         Assert.Empty(inspection.nodeErrors);
         Assert.False(controller.isDirty);
         GraphDocument changed = controller.document.Clone();
         changed.FindNode(node.id)!.position = new(140, 90);
-        controller.ReplaceDocument(changed, "Move source node");
+        ApplyShaderEdit(host, documents, source, controller, changed, "Move source node");
         Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Equal(new GraphPosition(), controller.document.FindNode(node.id)!.position);
+        Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(node.id)!.position);
         Assert.True(host.interactions.history.Redo().succeeded);
         EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, source.documentID);
         Assert.True(host.interactions.Execute(save).succeeded);
@@ -48,10 +48,10 @@ public sealed partial class EditorHostTests
         Assert.Equal(new GraphPosition(140, 90), saved.FindNode(node.id)!.position);
         Assert.True(saved.FindNode(node.id)!.values.ContainsKey("inno.editor.ports"));
         Assert.True(host.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
-        Assert.Throws<InvalidOperationException>(() => documents.Controller(source));
+        Assert.Throws<InvalidOperationException>(() => documents.Read(source));
         ShaderDocument reopened = documents.Open(entry);
         Assert.NotEqual(source.documentID, reopened.documentID);
-        Assert.Equal(new GraphPosition(140, 90), documents.Controller(reopened).document.FindNode(node.id)!.position);
+        Assert.Equal(new GraphPosition(140, 90), documents.Read(reopened).document.FindNode(node.id)!.position);
         Assert.Equal("float", Assert.Single(inspection.ports[node.id]).type.id);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
@@ -80,19 +80,94 @@ public sealed partial class EditorHostTests
             _ = host.project.assets.Import(path);
             Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
             retired = documents!.Open(entry);
-            GraphDocumentController controller = documents.Controller(retired);
+            ShaderGraphSnapshot controller = documents.Read(retired);
             GraphDocument changed = controller.document.Clone();
             changed.FindNode(nodeID)!.position = new(45, 67);
-            controller.ReplaceDocument(changed, "Unsaved Shader edit");
+            ApplyShaderEdit(host, documents, retired, controller, changed, "Unsaved Shader edit");
         }
-        Assert.Throws<InvalidOperationException>(() => oldOwner.Controller(retired));
+        Assert.Throws<InvalidOperationException>(() => oldOwner.Read(retired));
         Assert.Equal(disk, File.ReadAllBytes(Path.Combine(m_project, "Assets", path.localPath)));
         using EditorHost restored = EditorHost.Open(CreateOptions());
         Assert.True(restored.interactions.TryGetModule(out ShaderDocuments? owner));
         Assert.True(restored.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry restoredEntry));
         ShaderDocument recovered = owner!.Open(restoredEntry);
-        Assert.Equal(new GraphPosition(45, 67), owner.Controller(recovered).document.FindNode(nodeID)!.position);
-        Assert.True(owner.Controller(recovered).isDirty);
-        Assert.Throws<InvalidOperationException>(() => owner.Controller(retired));
+        Assert.Equal(new GraphPosition(45, 67), owner.Read(recovered).document.FindNode(nodeID)!.position);
+        Assert.True(owner.Read(recovered).isDirty);
+        Assert.Throws<InvalidOperationException>(() => owner.Read(retired));
+    }
+
+    [Fact]
+    public void ShaderAssignmentsCopyDataRejectStaleRevisionsAndCancelAsOneClientEdit()
+    {
+        EngineHost? engine = null;
+        using EditorHost host = EditorHost.Open(CreateOptions(value => engine = value));
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        AssetPath path = AssetPath.Project("Versioned.ishader");
+        var graph = new GraphDocument();
+        var nodeID = new GraphNodeID("value");
+        graph.AddNode(new GraphNodeRecord(nodeID, "inno.shader.constant"));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        host.project.assets.Rescan();
+        Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        ShaderDocument source = documents!.Open(entry);
+        ShaderGraphSnapshot initial = documents.Read(source);
+        initial.document.FindNode(nodeID)!.position = new(15, 20);
+        Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(nodeID)!.position);
+        AssetDraftAssignment assignment = documents.CaptureAssignment(source, initial.document, initial.token);
+        var edit = new ShaderGraphEdit { assignment = assignment, name = "Move Shader value" };
+        EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, edit);
+        Array.Clear(assignment.data);
+        Assert.True(host.interactions.Execute(request).succeeded);
+        Assert.Equal(new GraphPosition(15, 20), documents.Read(source).document.FindNode(nodeID)!.position);
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(request).status);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(request).status);
+        Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(nodeID)!.position);
+        using EditorActionClient client = host.interactions.CreateClient();
+        Guid operation = client.BeginEdit("Uncommitted Shader changes").operationID;
+        ShaderGraphSnapshot before = documents.Read(source);
+        before.document.FindNode(nodeID)!.position = new(40, 50);
+        var pending = new ShaderGraphEdit
+        {
+            assignment = documents.CaptureAssignment(source, before.document, before.token),
+            name = "Move source"
+        };
+        EditorActionRequest pendingRequest = host.interactions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, pending);
+        Assert.True(client.Update(operation, pendingRequest).succeeded);
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(pendingRequest).status);
+        Assert.True(client.Cancel(operation).succeeded);
+        Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(nodeID)!.position);
+        Assert.Equal(0, host.interactions.GetHistory().transactionDepth);
+        var corrupt = new ShaderGraphEdit
+        {
+            assignment = new AssetDraftAssignment
+            {
+                assetID = source.id,
+                documentID = source.documentID,
+                revision = documents.Read(source).token,
+                data = [1, 2, 3]
+            },
+            name = "Invalid graph"
+        };
+        EditorActionRequest invalid = host.interactions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, corrupt);
+        Assert.False(host.interactions.Execute(invalid).succeeded);
+        Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(nodeID)!.position);
+    }
+
+    private static void ApplyShaderEdit(
+        EditorHost host,
+        ShaderDocuments documents,
+        ShaderDocument source,
+        ShaderGraphSnapshot snapshot,
+        GraphDocument graph,
+        string name
+    ) {
+        var edit = new ShaderGraphEdit
+        {
+            assignment = documents.CaptureAssignment(source, graph, snapshot.token),
+            name = name
+        };
+        EditorActionResult result = host.interactions.Execute(host.interactions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, edit));
+        Assert.True(result.succeeded, result.message);
     }
 }

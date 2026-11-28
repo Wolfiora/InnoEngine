@@ -21,6 +21,8 @@ public sealed class ShaderDocument
     internal readonly Dictionary<GraphNodeID, string> nodeErrors = [];
     internal string hash;
     internal ulong observedRevision;
+    internal ulong tokenRevision = ulong.MaxValue;
+    internal Guid token;
     internal ulong portRevision = ulong.MaxValue;
     internal long assetRevision = long.MinValue;
     internal long typeRevision = long.MinValue;

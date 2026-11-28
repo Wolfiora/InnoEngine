@@ -100,7 +100,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
         }
 
         if (target.nodes.Count == 1
-            && documents.documents.Controller(draft.source).document.FindNode(target.nodes[0]) is GraphNodeRecord node
+            && documents.documents.Read(draft.source).document.FindNode(target.nodes[0]) is GraphNodeRecord node
         ) {
             EditorUI.current.widgets.ColoredText(
                 EditorPalette.contextText,

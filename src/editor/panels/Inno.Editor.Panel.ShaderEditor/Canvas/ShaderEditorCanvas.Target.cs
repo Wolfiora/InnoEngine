@@ -56,8 +56,7 @@ internal sealed partial class ShaderEditorCanvas
             }
             GraphDocument candidate = controller.document.Clone();
             ShaderGraphDocument.SetTarget(candidate, id, owner.serialization, owner.context);
-            controller.ReplaceDocument(candidate, "Change Shader Target");
-            owner.documents.Observe(draft.source);
+            Apply(candidate, "Change Shader Target");
         }
     }
 }

@@ -67,6 +67,21 @@ internal sealed partial class EditorActionRouter(
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
         interactions.EnsureOwnerThread();
+        if (context.isPresentation)
+        {
+            try
+            {
+                interactions.PreparePresentationAction();
+            }
+            catch (OperationCanceledException failure)
+            {
+                return Failure(action, context, EditorActionStatus.Canceled, failure.Message);
+            }
+            catch (Exception failure)
+            {
+                return Failure(action, context, EditorActionStatus.Failed, failure.Message);
+            }
+        }
         using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
         if (!TargetsAreLive(context))
         {

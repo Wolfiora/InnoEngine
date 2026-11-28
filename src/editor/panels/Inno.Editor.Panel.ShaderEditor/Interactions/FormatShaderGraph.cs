@@ -1,6 +1,7 @@
 using Inno.Assets.Pipeline;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
@@ -24,13 +25,14 @@ internal sealed class FormatShaderGraph(ShaderEditorWorkspace documents) : Shade
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
-        controller.ReplaceDocument(
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
+        documents.Apply(
+            draft,
+            controller,
             ShaderGraphAutoLayout.Apply(controller.document, documents.serialization, documents.context, documents.definitions.Describe),
             "Format Shader Graph"
         );
         draft.frameRequested = true;
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

@@ -37,7 +37,7 @@ internal sealed class RevealShaderFunction(
             return EditorActionState.disabled;
         }
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.documents.Controller(draft.source).document;
+        GraphDocument graph = documents.documents.Read(draft.source).document;
         string? definition = draft.canvas.selectedNodes.Count == 1
                              ? graph.FindNode(draft.canvas.selectedNodes.First())?.definitionID
                              : null;
@@ -58,7 +58,7 @@ internal sealed class RevealShaderFunction(
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphNodeRecord node = documents.documents.Controller(draft.source).document.FindNode(draft.canvas.selectedNodes.First())!;
+        GraphNodeRecord node = documents.documents.Read(draft.source).document.FindNode(draft.canvas.selectedNodes.First())!;
         Reveal(documents, browser, ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, documents.serialization, documents.context));
         return EditorActionResult.Success();
     }

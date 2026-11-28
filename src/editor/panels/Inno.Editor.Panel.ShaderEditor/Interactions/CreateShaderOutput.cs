@@ -4,6 +4,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
@@ -30,7 +31,7 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
         ) {
             return EditorActionState.disabled;
         }
-        GraphDocument graph = documents.documents.Controller(draft.source).document;
+        GraphDocument graph = documents.documents.Read(draft.source).document;
         if (ShaderGraphDocument.ReadTarget(graph, documents.serialization, documents.context).Length != 0)
         {
             return EditorActionState.disabled;
@@ -63,7 +64,7 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
         GraphDocument graph = controller.document.Clone();
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
             graph,
@@ -154,10 +155,9 @@ internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : Edit
             documents.serialization,
             documents.context
         );
-        controller.ReplaceDocument(graph, "Create " + stage + " Output");
+        documents.Apply(draft, controller, graph, "Create " + stage + " Output");
         draft.canvas.SelectNodes([id]);
         draft.activeStage = id;
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

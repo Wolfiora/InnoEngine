@@ -26,7 +26,7 @@ internal sealed class DuplicateShaderNodes(ShaderEditorWorkspace documents) : Sh
         {
             return EditorActionState.disabled;
         }
-        GraphDocument graph = documents.documents.Controller(draft.source).document;
+        GraphDocument graph = documents.documents.Read(draft.source).document;
         return draft.canvas.selectedNodes.Any(
             id => graph.FindNode(id)?.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
         )

@@ -46,7 +46,7 @@ internal sealed class CopyShaderToProject(
         }
         AssetFileEntry entry = browser.edits.CreateSource(
             destination,
-            GraphDocumentCodec.Encode(documents.documents.Controller(draft.source).document, documents.serialization)
+            GraphDocumentCodec.Encode(documents.documents.Read(draft.source).document, documents.serialization)
         );
         return EditorActionResult.Success(EditorObjectReference.Capture(entry));
     }

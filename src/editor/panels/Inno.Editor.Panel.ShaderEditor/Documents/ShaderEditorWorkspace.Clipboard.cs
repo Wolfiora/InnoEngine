@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Graphs;
 using Inno.Editor.Graph;
+using Inno.Editor.Shaders;
 using Inno.Rendering;
 using Inno.Rendering.Shaders;
 
@@ -13,7 +14,7 @@ internal sealed partial class ShaderEditorWorkspace
     internal ShaderClipboardData Copy(Draft draft)
         => new(
             GraphDocumentCodec.Encode(
-                ShaderGraphClipboard.Copy(documents.Controller(draft.source).document, draft.canvas.selectedNodes, serialization, context),
+                ShaderGraphClipboard.Copy(documents.Read(draft.source).document, draft.canvas.selectedNodes, serialization, context),
                 serialization
             ),
             draft.source.id
@@ -23,7 +24,7 @@ internal sealed partial class ShaderEditorWorkspace
         Draft draft,
         ShaderClipboardData data
     ) {
-        GraphDocument destination = documents.Controller(draft.source).document;
+        GraphDocument destination = documents.Read(draft.source).document;
         GraphDocument fragment = GraphDocumentCodec.Decode(data.graph, serialization);
         HashSet<ShaderStage> existingStages = destination.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
@@ -42,7 +43,7 @@ internal sealed partial class ShaderEditorWorkspace
         {
             throw new InvalidOperationException("The shader already contains an output for one of the copied stages.");
         }
-        GraphDocumentController controller = documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.Read(draft.source);
         ShaderGraphPasteResult result = ShaderGraphClipboard.Paste(
             controller.document,
             GraphDocumentCodec.Decode(clipboard.graph, serialization),
@@ -51,9 +52,8 @@ internal sealed partial class ShaderEditorWorkspace
             serialization,
             context
         );
-        controller.ReplaceDocument(result.document, "Paste Shader Nodes");
+        Apply(draft, controller, result.document, "Paste Shader Nodes");
         draft.canvas.SelectNodes(result.insertedNodes);
-        documents.Observe(draft.source);
     }
 }
 

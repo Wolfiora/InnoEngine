@@ -77,8 +77,7 @@ internal sealed partial class ShaderEditorCanvas
                             );
                         }
 
-                        controller.ReplaceDocument(candidate, "Reconnect Shader Port");
-                        owner.documents.Observe(draft.source);
+                        Apply(candidate, "Reconnect Shader Port");
                         break;
                     }
 

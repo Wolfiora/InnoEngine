@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using Xunit;
+using Inno.Core.Events;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
@@ -10,6 +11,41 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void PresentationCommandsFinishTheirOwnGestureBeforeCallbacksButExplicitRequestsDoNot()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        using var gesture = new EditorEditGesture(host.interactions, "Owned presentation edit");
+        var create = new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE);
+        EditorActionResult scene = gesture.Execute(create);
+        Assert.True(scene.succeeded, scene.message);
+        int preparations = 0;
+        using EventHub events = host.interactions.events.CreateHub();
+        events.Listen<EditorOperationPreparingEvent>(_ =>
+        {
+            if (!gesture.isActive)
+            {
+                return;
+            }
+            preparations++;
+            var add = new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, scene.objects);
+            EditorActionResult added = gesture.Execute(add);
+            Assert.True(added.succeeded, added.message);
+            gesture.Commit();
+        });
+        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(create).status);
+        Assert.Equal(0, preparations);
+        Assert.True(gesture.isActive);
+        EditorActionResult presented = host.interactions.For("editor/global").Execute(SceneActionIDs.C_CREATE_SCENE);
+        Assert.True(presented.succeeded, presented.message);
+        Assert.Equal(1, preparations);
+        Assert.False(gesture.isActive);
+        Assert.Equal(2, host.interactions.GetHistory().undoCount);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Null(host.session.identities.Get<GameScene>(scene.objects[0].persistentID));
+    }
+
     [Fact]
     public void PendingEditRejectsForeignWritersAndCommittersButAllowsSnapshotQueries()
     {

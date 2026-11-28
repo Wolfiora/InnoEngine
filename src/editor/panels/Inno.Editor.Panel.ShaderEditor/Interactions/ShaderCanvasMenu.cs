@@ -36,7 +36,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : Editor
         builder.AddGroup("Create/Graph Nodes", order: 550, separatorBefore: true);
         builder.AddGroup("Create/Domain Outputs", order: 800, separatorBefore: true);
         bool explicitStages = ShaderGraphDocument.ReadTarget(
-            documents.documents.Controller(draft.source).document,
+            documents.documents.Read(draft.source).document,
             documents.serialization,
             documents.context
         ).Length == 0;

@@ -98,11 +98,10 @@ internal sealed partial class ShaderEditorCanvas
                     stageIDs.Add(node.id);
                 }
 
-                controller.ReplaceDocument(
+                Apply(
                     ShaderGraphPrograms.Bind(controller.document, activePass, stageIDs, owner.serialization, owner.context),
                     "Assign Shared Shader Stage"
                 );
-                owner.documents.Observe(draft.source);
             }
 
             for (int i = 0; i < stage.outputs.Length; i++)
@@ -469,8 +468,7 @@ internal sealed partial class ShaderEditorCanvas
                     ShaderGraphDocument.C_DEFINITION_KEY,
                     ShaderGraphDocument.Encode(owner.serialization.Serialize(definition, owner.context), owner.serialization, owner.context)
                 );
-                controller.ReplaceDocument(candidate, "Edit Shader Settings", EditorImGui.IsAnyItemActive() ? draft.valueGesture : null);
-                owner.documents.Observe(draft.source);
+                Apply(candidate, "Edit Shader Settings", EditorImGui.IsAnyItemActive() ? draft.valueGesture : null);
             }
         }
         finally

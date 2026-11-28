@@ -14,7 +14,6 @@ using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
-using Inno.Scripting.Api;
 
 namespace Inno.Editor.Shaders;
 
@@ -93,27 +92,6 @@ public sealed partial class ShaderDocuments : EditorModule
     }
 
     /// <summary>
-    /// Borrows the existing graph owner for this active document; closed or retired handles fail.
-    /// </summary>
-    /// <param name="draft">
-    /// Active source handle from this owner.
-    /// </param>
-    /// <returns>
-    /// The resolved owner value or whether the requested document is available.
-    /// </returns>
-    [ScriptingApiIgnore]
-    public GraphDocumentController Controller(ShaderDocument draft)
-    {
-        ArgumentNullException.ThrowIfNull(draft);
-        if (!m_drafts.TryGetValue(draft.id, out ShaderDocument? current) || !ReferenceEquals(current, draft))
-        {
-            throw new InvalidOperationException("The Shader document handle is closed or belongs to another generation.");
-        }
-        bool found = m_graphs.TryOpenDocument(draft.id, m_interactions.history, out GraphDocumentController? controller);
-        return found ? controller! : throw new InvalidOperationException("The Shader graph document is not available.");
-    }
-
-    /// <summary>
     /// Resolves the persistent source identity of a project entry.
     /// </summary>
     /// <param name="entry">
@@ -146,40 +124,6 @@ public sealed partial class ShaderDocuments : EditorModule
         return m_assets.TryGetInfo(entry.assetPath, out AssetInfo? info)
                && info is not null
                && m_drafts.TryGetValue(info.persistentID, out draft!);
-    }
-
-    /// <summary>
-    /// Synchronizes document dirty state and recovery after an owner-thread graph operation; never saves the source asset.
-    /// </summary>
-    /// <param name="draft">
-    /// Active document handle owned by this workspace.
-    /// </param>
-    [ScriptingApiIgnore]
-    public void Observe(ShaderDocument draft)
-    {
-        GraphDocumentController controller = Controller(draft);
-        draft.observedRevision = controller.revision;
-        m_interactions.documents.SetDirty(draft.documentID, controller.isDirty);
-        if (!controller.isDirty)
-        {
-            string recovery = RecoveryPath(draft.id);
-            if (File.Exists(recovery))
-            {
-                File.Delete(recovery);
-            }
-            return;
-        }
-
-        try
-        {
-            PreserveRecovery(draft, controller);
-            draft.error = string.Empty;
-        }
-        catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && RetirementPendingException.Find(failure) is null)
-        {
-            draft.error = "Recovery could not be written: " + failure.Message;
-        }
     }
 
     /// <inheritdoc/>
@@ -240,6 +184,59 @@ public sealed partial class ShaderDocuments : EditorModule
     }
 
     private SerializationContext context => AssetSerializationContext.Create(m_assets);
+
+    /// <summary>
+    /// Borrows the existing graph owner for this active document; closed or retired handles fail.
+    /// </summary>
+    /// <param name="draft">
+    /// Active source handle from this owner.
+    /// </param>
+    /// <returns>
+    /// The resolved owner value or whether the requested document is available.
+    /// </returns>
+    private GraphDocumentController Controller(ShaderDocument draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (!m_drafts.TryGetValue(draft.id, out ShaderDocument? current) || !ReferenceEquals(current, draft))
+        {
+            throw new InvalidOperationException("The Shader document handle is closed or belongs to another generation.");
+        }
+        bool found = m_graphs.TryOpenDocument(draft.id, m_interactions.history, out GraphDocumentController? controller);
+        return found ? controller! : throw new InvalidOperationException("The Shader graph document is not available.");
+    }
+
+    /// <summary>
+    /// Synchronizes document dirty state and recovery after an owner-thread graph operation; never saves the source asset.
+    /// </summary>
+    /// <param name="draft">
+    /// Active document handle owned by this workspace.
+    /// </param>
+    private void Observe(ShaderDocument draft)
+    {
+        GraphDocumentController controller = Controller(draft);
+        draft.observedRevision = controller.revision;
+        m_interactions.documents.SetDirty(draft.documentID, controller.isDirty);
+        if (!controller.isDirty)
+        {
+            string recovery = RecoveryPath(draft.id);
+            if (File.Exists(recovery))
+            {
+                File.Delete(recovery);
+            }
+            return;
+        }
+
+        try
+        {
+            PreserveRecovery(draft, controller);
+            draft.error = string.Empty;
+        }
+        catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            draft.error = "Recovery could not be written: " + failure.Message;
+        }
+    }
 
     private bool Save(ShaderDocument draft)
     {

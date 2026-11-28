@@ -8,6 +8,43 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
+    [Theory]
+    [InlineData(false, EditorActionStatus.Failed)]
+    [InlineData(true, EditorActionStatus.Canceled)]
+    public void PresentationPreparationFailuresReturnTypedResultsWithoutExecuting(
+        bool canceled,
+        EditorActionStatus expected
+    ) {
+        using EventHub operations = m_runtime.interactions.events.CreateHub();
+        operations.Listen<EditorOperationPreparingEvent>(_ =>
+        {
+            if (canceled)
+            {
+                throw new OperationCanceledException("Preparation canceled.");
+            }
+            throw new InvalidOperationException("Pending edit cannot finish.");
+        });
+        EditorActionResult result = m_runtime.interactions.For("tests/global").Execute("tests.deferred");
+        Assert.Equal(expected, result.status);
+        Assert.NotNull(result.diagnostic);
+        Assert.Equal(0, DeferredAction.executeCount);
+    }
+
+    [Fact]
+    public void PresentationPreparationPinsTheGenerationWhileFinishingItsClients()
+    {
+        EditorActionDescriptor before = Assert.Single(m_runtime.interactions.Describe("tests.deferred"));
+        using EventHub operations = m_runtime.interactions.events.CreateHub();
+        using (operations.Listen<EditorOperationPreparingEvent>(_ => m_types.Rebuild()))
+        {
+            EditorActionResult result = m_runtime.interactions.For("tests/global").Execute("tests.deferred");
+            Assert.Equal(EditorActionStatus.Failed, result.status);
+        }
+        Assert.Equal(before.generation, Assert.Single(m_runtime.interactions.Describe("tests.deferred")).generation);
+        Assert.Equal(0, DeferredAction.executeCount);
+        Assert.True(m_runtime.interactions.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+    }
+
     [Fact]
     public void TargetsAreRevalidatedAfterPendingPresentationEditsComplete()
     {

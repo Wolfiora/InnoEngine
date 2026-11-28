@@ -117,7 +117,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
             {
                 continue;
             }
-            if (draft.checkedRevision != ulong.MaxValue && draft.checkedRevision != documents.Controller(draft.source).revision)
+            if (draft.checkedRevision != ulong.MaxValue && draft.checkedRevision != documents.Read(draft.source).revision)
             {
                 ReleasePreview(draft);
             }
@@ -164,13 +164,13 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
 
     internal EditorShaderDraftCompilationSnapshot? Preview(Draft draft)
     {
-        GraphDocumentController controller = documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.Read(draft.source);
         return draft.checkedRevision == controller.revision && draft.checkedState is not null ? draft.preview : null;
     }
 
     internal EditorShaderDraftCompilationSnapshot Check(Draft draft)
     {
-        GraphDocumentController controller = documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.Read(draft.source);
         if (ShaderGraphNodes.IsNodeGraph(controller.document))
         {
             EditorShaderDraftCompilationSnapshot nodeSnapshot;
@@ -254,7 +254,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
         draft.diagnostics = [];
         try
         {
-            GraphDocument document = documents.Controller(draft.source).document;
+            GraphDocument document = documents.Read(draft.source).document;
             if (ShaderGraphNodes.IsNodeGraph(document))
             {
                 _ = ShaderGraphNodes.ReadInterface(document, serialization, context);
@@ -306,12 +306,16 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
 
     internal void RemoveNodes(Draft draft)
     {
-        if (draft.canvas.selectedNodes.Count == 0)
+        if (draft.canvas.selectedNodes.Count == 0 && draft.selectedEdge is null)
         {
             return;
         }
-        GraphDocumentController controller = documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.Read(draft.source);
         GraphDocument candidate = ShaderGraphBindings.RemoveNodes(controller.document, draft.canvas.selectedNodes, serialization, context);
+        if (draft.selectedEdge is GraphEdgeID edge)
+        {
+            candidate.RemoveEdge(edge);
+        }
         ShaderCanvasGroup[] groups = GroupShaderNodes.Read(this, candidate).Select(group =>
         {
             group.nodes = group.nodes.Where(id => candidate.FindNode(new GraphNodeID(id)) is not null).ToArray();
@@ -322,7 +326,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
         {
             draft.selectedGroupID = string.Empty;
         }
-        controller.ReplaceDocument(candidate, "Delete Shader Nodes");
+        Apply(draft, controller, candidate, "Delete Shader Nodes");
         if (draft.activeStage is GraphNodeID stage && controller.document.FindNode(stage) is null)
         {
             draft.activeStage = null;
@@ -473,6 +477,9 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
         internal string valueGesture = Guid.NewGuid().ToString("N");
         private GraphCanvasPointerController? m_pointer;
         internal IReadOnlyDictionary<GraphNodeID, GraphPosition>? pendingMove;
+        internal EditorEditGesture? canvasGesture;
+        internal ShaderGraphSnapshot? editSnapshot;
+        internal (GraphEndpoint output, GraphEndpoint input)? pendingLink;
         internal ulong layoutRevision = ulong.MaxValue;
         internal long layoutAssetRevision = long.MinValue;
         internal long layoutTypeRevision = long.MinValue;

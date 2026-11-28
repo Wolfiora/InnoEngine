@@ -352,8 +352,7 @@ internal sealed partial class ShaderEditorCanvas
     ) {
         GraphDocument candidate = controller.document.Clone();
         ShaderGraphNodes.WriteSettings(candidate, settings, owner.serialization, owner.context);
-        controller.ReplaceDocument(candidate, "Edit Graph Node Interface", continuous ? draft.valueGesture : null);
-        owner.documents.Observe(draft.source);
+        Apply(candidate, "Edit Graph Node Interface", continuous ? draft.valueGesture : null);
     }
 
     private void GraphPorts(

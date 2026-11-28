@@ -333,8 +333,7 @@ internal sealed partial class ShaderEditorCanvas
             Gesture();
             GraphDocument candidate = controller.document.Clone();
             ShaderParameterPresentation.Write(candidate, property.id, presentation, owner.serialization, owner.context);
-            controller.ReplaceDocument(candidate, "Edit Parameter Presentation", continuous ? EditorUI.current.widgets.editMergeKey : null);
-            owner.documents.Observe(draft.source);
+            Apply(candidate, "Edit Parameter Presentation", continuous ? EditorUI.current.widgets.editMergeKey : null);
         }
 
         void Save(
@@ -356,8 +355,7 @@ internal sealed partial class ShaderEditorCanvas
             ShaderGraphDocument.C_DEFINITION_KEY,
             ShaderGraphDocument.Encode(owner.serialization.Serialize(definition, owner.context), owner.serialization, owner.context)
         );
-        controller.ReplaceDocument(candidate, label, continuous ? EditorUI.current.widgets.editMergeKey : null);
-        owner.documents.Observe(draft.source);
+        Apply(candidate, label, continuous ? EditorUI.current.widgets.editMergeKey : null);
     }
 
     private sealed class ParameterEdits(ShaderEditorCanvas canvas) : IInspectionPropertyEditService

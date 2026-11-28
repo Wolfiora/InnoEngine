@@ -8,6 +8,7 @@ using Inno.Core.Graphs;
 using Inno.Editor.Assets.ImGui;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
 
@@ -35,7 +36,7 @@ internal sealed class CollapseShaderSubgraph(
             return EditorActionState.disabled;
         }
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.documents.Controller(draft.source).document;
+        GraphDocument graph = documents.documents.Read(draft.source).document;
         GraphNodeRecord[] selected = draft.canvas.selectedNodes.Select(graph.FindNode).OfType<GraphNodeRecord>().ToArray();
         if (selected.Length != draft.canvas.selectedNodes.Count
             || selected.Any(
@@ -82,7 +83,7 @@ internal sealed class CollapseShaderSubgraph(
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
         GraphDocument parent = controller.document;
         HashSet<GraphNodeID> selected = [..draft.canvas.selectedNodes];
         GraphNodeRecord[] nodes = parent.nodes.Where(node => selected.Contains(node.id)).ToArray();
@@ -291,11 +292,10 @@ internal sealed class CollapseShaderSubgraph(
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
         candidate.SetMetadata(GroupShaderNodes.C_GROUPS, ShaderGraphDocument.Encode(groups, documents.serialization, documents.context));
-        controller.ReplaceDocument(candidate, "Collapse Shader Subgraph");
+        documents.Apply(draft, controller, candidate, "Collapse Shader Subgraph");
         transaction.Commit();
         draft.canvas.SelectNodes([call.id]);
         draft.selectedGroupID = string.Empty;
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 
@@ -331,7 +331,7 @@ internal sealed class CollapseShaderSubgraph(
     ) {
         ShaderCanvasGroup? group = GroupShaderNodes.Read(
             documents,
-            documents.documents.Controller(draft.source).document
+            documents.documents.Read(draft.source).document
         ).FirstOrDefault(value => value.nodes.Length == selected.Count && value.nodes.All(id => selected.Contains(new GraphNodeID(id))));
         return group is ShaderCanvasGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
     }

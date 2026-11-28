@@ -13,6 +13,7 @@ public sealed partial class EditorInteractions
     private Guid m_invokingEdit;
     private bool m_restoringClientEdit;
     private bool m_actionClientsRetiring;
+    private bool m_preparingPresentationAction;
 
     /// <inheritdoc/>
     public EditorActionClient CreateClient()
@@ -28,6 +29,24 @@ public sealed partial class EditorInteractions
     }
 
     internal Guid currentEditID => m_clientEdit?.id == m_invokingEdit ? m_invokingEdit : Guid.Empty;
+
+    internal void PreparePresentationAction()
+    {
+        if (m_actionInvocations != 0)
+        {
+            return;
+        }
+        using ActionInvocation invocation = EnterActionScope();
+        m_preparingPresentationAction = true;
+        try
+        {
+            PrepareOperation();
+        }
+        finally
+        {
+            m_preparingPresentationAction = false;
+        }
+    }
 
     internal EditorActionResult BeginClientEdit(
         Guid client,
@@ -70,7 +89,7 @@ public sealed partial class EditorInteractions
     ) {
         EnsureClient(client);
         ArgumentNullException.ThrowIfNull(request);
-        if (m_actionInvocations != 0)
+        if (m_actionInvocations != 0 && !(m_preparingPresentationAction && m_actionInvocations == 1))
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "A callback cannot reenter a client's editing operation.");
         }
@@ -112,7 +131,7 @@ public sealed partial class EditorInteractions
         bool commit
     ) {
         EnsureClient(client);
-        if (m_actionInvocations != 0)
+        if (m_actionInvocations != 0 && !(m_preparingPresentationAction && m_actionInvocations == 1))
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "An action callback cannot finish its surrounding edit.");
         }

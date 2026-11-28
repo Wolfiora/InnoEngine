@@ -4,6 +4,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
@@ -22,18 +23,17 @@ internal sealed class DisconnectShaderNodes(ShaderEditorWorkspace documents) : S
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
-        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Disconnect Nodes");
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
+        GraphDocument candidate = controller.document.Clone();
         foreach (GraphEdgeRecord edge in controller.document.edges
             .Where(
                 edge => draft.canvas.selectedNodes.Contains(edge.input.nodeID) || draft.canvas.selectedNodes.Contains(edge.output.nodeID)
             )
             .ToArray()
         ) {
-            controller.Disconnect(edge.id);
+            candidate.RemoveEdge(edge.id);
         }
-        transaction.Commit();
-        documents.documents.Observe(draft.source);
+        documents.Apply(draft, controller, candidate, "Disconnect Shader Nodes");
         return EditorActionResult.Success();
     }
 }

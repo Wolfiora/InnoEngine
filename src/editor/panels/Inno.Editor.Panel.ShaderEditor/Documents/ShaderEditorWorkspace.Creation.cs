@@ -5,6 +5,7 @@ using System.Linq;
 using Inno.Assets;
 using Inno.Core.Execution;
 using Inno.Core.Graphs;
+using Inno.Editor.Shaders;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
@@ -17,7 +18,7 @@ internal sealed partial class ShaderEditorWorkspace
         Draft draft,
         ShaderNodeCreation creation
     ) {
-        GraphDocument graph = documents.Controller(draft.source).document;
+        GraphDocument graph = documents.Read(draft.source).document;
         GraphNodeID? stage = draft.createFromPort is GraphEndpoint endpoint
             ? new GraphNodeID(ShaderGraphDocument.Read(graph.FindNode(endpoint.nodeID)!, "stage", string.Empty, serialization, context))
             : draft.activeStage
@@ -121,7 +122,7 @@ internal sealed partial class ShaderEditorWorkspace
             return false;
         }
         if (creation.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
-            && documents.Controller(draft.source).document.nodes.Any(node => node.definitionID == creation.definitionID)
+            && documents.Read(draft.source).document.nodes.Any(node => node.definitionID == creation.definitionID)
         ) {
                 return false;
         }
@@ -144,9 +145,10 @@ internal sealed partial class ShaderEditorWorkspace
         Draft draft,
         ShaderNodeCreation creation
     ) {
+        ShaderGraphSnapshot controller = documents.Read(draft.source);
         GraphNodeRecord node = PrepareNode(draft, creation);
         ShaderNodePort? input = CompatibleInput(draft, node);
-        GraphDocument graph = documents.Controller(draft.source).document.Clone();
+        GraphDocument graph = controller.document.Clone();
         graph.AddNode(node);
         if (node.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
             && !ShaderGraphNodes.IsNodeGraph(graph)
@@ -173,10 +175,9 @@ internal sealed partial class ShaderEditorWorkspace
                 )
             );
         }
-        documents.Controller(draft.source).ReplaceDocument(graph, "Create Shader Node");
+        Apply(draft, controller, graph, "Create Shader Node");
         draft.createFromPort = null;
         draft.canvas.SelectNodes([node.id]);
-        documents.Observe(draft.source);
     }
 }
 

@@ -3,6 +3,7 @@ using Inno.Core.Graphs;
 using Inno.Core.Input;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
@@ -28,17 +29,9 @@ internal sealed class DeleteShaderNodes(ShaderEditorWorkspace documents) : Shade
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
-        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Delete Shader Selection");
-        if (draft.selectedEdge is GraphEdgeID edge)
-        {
-            controller.Disconnect(edge);
-        }
         documents.RemoveNodes(draft);
-        transaction.Commit();
         draft.selectedEdge = null;
         draft.canvas.ClearSelection();
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

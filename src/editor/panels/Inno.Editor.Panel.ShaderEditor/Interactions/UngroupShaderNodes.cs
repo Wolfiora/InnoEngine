@@ -3,6 +3,7 @@ using System.Linq;
 using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
@@ -22,7 +23,8 @@ internal sealed class UngroupShaderNodes(ShaderEditorWorkspace documents) : Shad
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.documents.Controller(draft.source).document.Clone();
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
+        GraphDocument graph = controller.document.Clone();
         ShaderCanvasGroup[] groups = GroupShaderNodes
             .Read(documents, graph)
             .Where(
@@ -34,9 +36,8 @@ internal sealed class UngroupShaderNodes(ShaderEditorWorkspace documents) : Shad
             )
             .ToArray();
         graph.SetMetadata(GroupShaderNodes.C_GROUPS, ShaderGraphDocument.Encode(groups, documents.serialization, documents.context));
-        documents.documents.Controller(draft.source).ReplaceDocument(graph, "Ungroup Shader Nodes");
+        documents.Apply(draft, controller, graph, "Ungroup Shader Nodes");
         draft.selectedGroupID = string.Empty;
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

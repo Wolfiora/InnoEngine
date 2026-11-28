@@ -4,6 +4,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
@@ -41,7 +42,7 @@ internal sealed class InsertShaderReroute(ShaderEditorWorkspace documents) : Sha
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.documents.Controller(draft.source);
+        ShaderGraphSnapshot controller = documents.documents.Read(draft.source);
         GraphDocument graph = controller.document.Clone();
         GraphEdgeRecord edge = graph.edges.Single(value => value.id == draft.selectedEdge);
         ShaderNodePort source = draft.ports[edge.output.nodeID].Single(value => value.id == edge.output.portID.value);
@@ -77,10 +78,9 @@ internal sealed class InsertShaderReroute(ShaderEditorWorkspace documents) : Sha
                 edge.input
             )
         );
-        controller.ReplaceDocument(graph, "Insert Shader Reroute");
+        documents.Apply(draft, controller, graph, "Insert Shader Reroute");
         draft.selectedEdge = null;
         draft.canvas.SelectNodes([node.id]);
-        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

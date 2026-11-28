@@ -378,6 +378,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             using InnoEngine.Rendering;
             using InnoEditor.Assets;
+            using InnoEditor.Interactions;
             using InnoEditor.Rendering.Shaders;
             using InnoEditor.Rendering.Assets;
             using InnoEditor.Shaders;
@@ -390,6 +391,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
                 public static ShaderGraphInspection Inspect(ShaderDocuments documents, ShaderDocument source)
                     => documents.Inspect(source);
+
+                public static EditorActionResult EditShader(IEditorActions actions, ShaderDocuments documents, ShaderDocument source)
+                {
+                    ShaderGraphSnapshot snapshot = documents.Read(source);
+                    var edit = new ShaderGraphEdit
+                    {
+                        assignment = documents.CaptureAssignment(source, snapshot.document, snapshot.token),
+                        name = "Edit Shader source"
+                    };
+                    return actions.Execute(actions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, edit));
+                }
                 public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
                     => new(EditorAssets.CaptureProperties(settings));
                 public static InnoEditor.Interactions.EditorActionResult Edit<T>(
