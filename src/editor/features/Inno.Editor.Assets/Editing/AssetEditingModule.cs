@@ -207,9 +207,6 @@ public sealed partial class AssetEditingModule : EditorModule
     /// <summary>
     /// Captures the currently indexed source and extension metadata for one immediate operation.
     /// </summary>
-    /// <param name="editor">
-    /// The current editor context used only during this invocation.
-    /// </param>
     /// <param name="relativePath">
     /// The isolated source-relative path to resolve.
     /// </param>
@@ -221,10 +218,10 @@ public sealed partial class AssetEditingModule : EditorModule
     /// </returns>
     [ScriptingApiIgnore]
     public bool TryCreateContext(
-        EditorContext editor,
         string relativePath,
         out AssetEditorContext? context
     ) {
+        EditorContext editor = m_context ?? throw new InvalidOperationException("Asset editor module is not attached.");
         if (!m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry))
         {
             context = null;
@@ -577,8 +574,7 @@ public sealed partial class AssetEditingModule : EditorModule
         string sourcePath,
         string targetPath
     ) {
-        EditorContext editorContext = m_context ?? throw new InvalidOperationException("Asset editor module is not attached.");
-        if (!TryCreateContext(editorContext, sourcePath, out AssetEditorContext? context) || context is null)
+        if (!TryCreateContext(sourcePath, out AssetEditorContext? context) || context is null)
         {
             throw new InvalidOperationException($"Asset '{sourcePath}' is no longer available.");
         }
@@ -592,8 +588,7 @@ public sealed partial class AssetEditingModule : EditorModule
 
     internal void DeleteFromHistory(string relativePath)
     {
-        EditorContext editorContext = m_context ?? throw new InvalidOperationException("Asset editor module is not attached.");
-        if (!TryCreateContext(editorContext, relativePath, out AssetEditorContext? context) || context is null)
+        if (!TryCreateContext(relativePath, out AssetEditorContext? context) || context is null)
         {
             throw new InvalidOperationException($"Asset '{relativePath}' is no longer available.");
         }
@@ -657,7 +652,7 @@ public sealed partial class AssetEditingModule : EditorModule
         EditorContext? editorContext = m_context;
         if (editorContext is null
             || string.IsNullOrEmpty(source)
-            || !TryCreateContext(editorContext, source, out context)
+            || !TryCreateContext(source, out context)
             || context is null
         ) {
             return false;

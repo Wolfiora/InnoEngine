@@ -101,7 +101,7 @@ internal sealed class FileBrowserNavigation(AssetBrowserModule assets)
             return;
         }
 
-        _ = assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, entry).Execute(FileBrowserInteractionIDs.C_OPEN);
+        _ = assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, entry).Execute(AssetActionIDs.C_OPEN);
     }
 
     internal void SyncExternalDirectoryChange(

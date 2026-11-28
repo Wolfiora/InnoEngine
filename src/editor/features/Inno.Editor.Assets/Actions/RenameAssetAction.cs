@@ -10,7 +10,7 @@ internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction
     protected override EditorActionState Query(EditorActionContext<AssetFileEntry, string> context)
     {
         if (context.target.isReadOnly
-            || !edits.TryCreateContext(context.editor, context.target.assetPath.ToString(), out AssetEditorContext? asset)
+            || !edits.TryCreateContext(context.target.assetPath.ToString(), out AssetEditorContext? asset)
             || asset is null
         ) {
             return new EditorActionState(true, false, unavailableReason: "The asset is unavailable or read-only.");
@@ -25,7 +25,7 @@ internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        if (!edits.TryCreateContext(context.editor, context.target.assetPath.ToString(), out AssetEditorContext? asset) || asset is null)
+        if (!edits.TryCreateContext(context.target.assetPath.ToString(), out AssetEditorContext? asset) || asset is null)
         {
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
         }

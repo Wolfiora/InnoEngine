@@ -16,9 +16,6 @@ public sealed partial class AssetEditingModule
     /// <summary>
     /// Checks the entire source selection before a batch mutation, including extension validation and read-only ownership.
     /// </summary>
-    /// <param name="editor">
-    /// The immediate Editor context.
-    /// </param>
     /// <param name="targets">
     /// Fresh source entries in selection order.
     /// </param>
@@ -26,11 +23,8 @@ public sealed partial class AssetEditingModule
     /// The first rejection, or a valid result when every source can be deleted.
     /// </returns>
     [ScriptingApiIgnore]
-    public AssetOperationValidation ValidateDeleteSelection(
-        EditorContext editor,
-        IReadOnlyList<AssetFileEntry> targets
-    ) {
-        ArgumentNullException.ThrowIfNull(editor);
+    public AssetOperationValidation ValidateDeleteSelection(IReadOnlyList<AssetFileEntry> targets)
+    {
         ArgumentNullException.ThrowIfNull(targets);
         if (targets.Count == 0)
         {
@@ -40,7 +34,7 @@ public sealed partial class AssetEditingModule
         {
             if (target.isReadOnly
                 || target.identity.runtimeIdentity is null
-                || !TryCreateContext(editor, target.assetPath.ToString(), out AssetEditorContext? context)
+                || !TryCreateContext(target.assetPath.ToString(), out AssetEditorContext? context)
                 || context is null
             ) {
                 return AssetOperationValidation.Invalid("Every selected source must be available and writable.");
@@ -58,9 +52,6 @@ public sealed partial class AssetEditingModule
     /// <summary>
     /// Deletes minimal selected source roots in one History transaction, restoring earlier deletions if a later one fails.
     /// </summary>
-    /// <param name="editor">
-    /// The immediate Editor context.
-    /// </param>
     /// <param name="targets">
     /// Fresh selected source entries; nested entries are covered by their selected directory.
     /// </param>
@@ -68,11 +59,9 @@ public sealed partial class AssetEditingModule
     /// Validation or a mutation fails; rollback failures remain explicit.
     /// </exception>
     [ScriptingApiIgnore]
-    public void DeleteSelection(
-        EditorContext editor,
-        IReadOnlyList<AssetFileEntry> targets
-    ) {
-        AssetOperationValidation validation = ValidateDeleteSelection(editor, targets);
+    public void DeleteSelection(IReadOnlyList<AssetFileEntry> targets)
+    {
+        AssetOperationValidation validation = ValidateDeleteSelection(targets);
         if (!validation.isValid)
         {
             throw new InvalidOperationException(validation.message);
@@ -81,7 +70,7 @@ public sealed partial class AssetEditingModule
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Delete Assets");
         foreach (string path in roots)
         {
-            if (!TryCreateContext(editor, path, out AssetEditorContext? context)
+            if (!TryCreateContext(path, out AssetEditorContext? context)
                 || context is null
                 || !DeleteWithHistory(context, m_interactions.history)
             ) {

@@ -159,8 +159,8 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static candidate => candidate.id == "tests.panel"));
         Assert.False(panel.isOpen);
-        Assert.True(m_runtime.interactions.OpenPanel("tests.panel"));
-        Assert.True(m_runtime.interactions.OpenPanel("tests.panel"));
+        Assert.True(m_runtime.interactions.For("tests/global").Execute("editor/open-panel", "tests.panel").succeeded);
+        Assert.True(m_runtime.interactions.For("tests/global").Execute("editor/open-panel", "tests.panel").succeeded);
         Assert.True(panel.isOpen);
         Assert.True(panel.TakeFocusRequest());
         Assert.False(panel.TakeFocusRequest());

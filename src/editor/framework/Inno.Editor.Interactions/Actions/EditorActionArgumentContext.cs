@@ -17,7 +17,7 @@ public sealed class EditorActionArgumentContext<TArgument> : EditorActionContext
         context.area,
         null,
         argument,
-        context.targets,
+        [],
         context.isPresentation,
         context.cancellationToken
     )

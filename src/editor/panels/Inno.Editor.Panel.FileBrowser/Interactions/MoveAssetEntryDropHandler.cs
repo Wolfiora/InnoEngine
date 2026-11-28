@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Assets.ImGui;
@@ -45,8 +46,10 @@ internal sealed class MoveAssetEntryDropHandler(AssetBrowserModule assets) : Edi
         {
             return EditorDropResult.rejected;
         }
-        assets.edits.MoveSelection(SelectedSources(context), context.target);
-        return EditorDropResult.Accepted(context.source, context.target);
+        EditorObjectReference[] sources = SelectedSources(context).Select(EditorObjectReference.Capture).ToArray();
+        EditorActionRequest request = assets.edits.interactions.CreateRequest(AssetActionIDs.C_MOVE, context.target, sources);
+        EditorActionResult result = assets.edits.interactions.Execute(request);
+        return result.succeeded ? EditorDropResult.Accepted(context.source, context.target) : EditorDropResult.rejected;
     }
 
     private static IReadOnlyList<AssetFileEntry> SelectedSources(EditorDropContext<AssetFileEntry, string> context)

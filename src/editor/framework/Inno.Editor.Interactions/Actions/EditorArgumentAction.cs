@@ -3,7 +3,7 @@ using System;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Defines a targetless editor action that requires one strongly typed command argument.
+/// Defines an editor action whose explicit argument supplies its input independently of a menu target.
 /// </summary>
 /// <typeparam name="TArgument">
 /// The command argument type accepted by the action.
@@ -22,8 +22,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected sealed override EditorActionState Query(EditorActionContext context)
-        => context.target is null
-           && context.argument is TArgument argument
+        => context.argument is TArgument argument
            ? Query(new EditorActionArgumentContext<TArgument>(context, argument))
            : EditorActionState.hidden;
 
@@ -49,7 +48,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// </returns>
     protected sealed override EditorActionResult Execute(EditorActionContext context)
     {
-        if (context.target is not null || context.argument is not TArgument argument)
+        if (context.argument is not TArgument argument)
         {
             throw new InvalidOperationException($"Editor action '{GetType().FullName}' requires argument '{typeof(TArgument).FullName}'.");
         }

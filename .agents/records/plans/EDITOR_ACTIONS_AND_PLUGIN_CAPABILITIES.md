@@ -50,4 +50,6 @@ Annotations retain their Runtime assembly scope and Authoring script projection.
 
 - Deferred UI arguments are now copied through Core Serialization rather than weakly borrowed. The existing queue stores neutral argument bytes and declaration generation, and re-resolves targets before execution. The caller-mutation regression and all 16 shared-host / 76 Editor runtime cases passed, with seven-file source review.
 
-Next action: finish asset/scene feature action migration and narrow action context, then complete continuous ownership and parameter/query contracts before CLI products. The dependent history foundation is already implemented, with product parity still pending.
+- Asset creation, folder creation, deletion, movement and opening now use feature-owned actions, with explicit directories, templates and targets. Scene and prefab asset opening moved into Scene. File Browser retains menu declarations and creation/rename feedback; drag movement submits the shared action. Asset editing resolves its own attached context. Headless creation, explicit deletion independent of selection, movement and Undo/Redo pass, together with all 14 Features cases, 76 Editor runtime cases and eight actual ImGui workflows. No standalone/attached automation acceptance is claimed.
+
+Next action: narrow action context and finish parameter/query contracts and client-owned continuous operations before CLI products. The dependent history foundation is already implemented, with product parity still pending.

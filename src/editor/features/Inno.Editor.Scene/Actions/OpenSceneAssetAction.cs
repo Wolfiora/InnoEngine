@@ -2,9 +2,9 @@ using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_OPEN, priority: 200)]
+[EditorAction("editor/open", priority: 200)]
 internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : EditorAction<SceneAsset, string>
 {
     /// <summary>
@@ -33,7 +33,6 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     protected override EditorActionResult Execute(EditorActionContext<SceneAsset, string> context)
     {
         GameScene scene = workspace.Open(context.argument);
-        _ = context.interactions.For(HierarchyInteractionIDs.C_AREA, scene).Select();
         return EditorActionResult.Success(EditorObjectReference.Capture(scene));
     }
 }

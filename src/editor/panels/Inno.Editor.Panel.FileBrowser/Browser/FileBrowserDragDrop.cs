@@ -33,7 +33,7 @@ internal sealed class FileBrowserDragDrop(AssetBrowserModule assets)
         EditorContext context,
         AssetFileEntry entry
     ) {
-        if (!assets.edits.TryCreateContext(context, entry.assetPath.ToString(), out AssetEditorContext? assetContext)
+        if (!assets.edits.TryCreateContext(entry.assetPath.ToString(), out AssetEditorContext? assetContext)
             || assetContext is null
             || !assets.edits.TryCreateDragData(assetContext, out EditorDragData? data)
             || data is null

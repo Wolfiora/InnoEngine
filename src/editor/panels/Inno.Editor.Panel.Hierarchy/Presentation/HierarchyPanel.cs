@@ -38,6 +38,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
     private readonly HierarchyRename m_rename;
     private EventHub? m_actionEvents;
     private EditorObjectReference? m_createdTarget;
+    private bool m_renameCreatedTarget;
     private RuntimeIdentity? m_pendingSelection;
     private RuntimeIdentity? m_keyboardFocus;
     private RuntimeIdentity? m_requestedKeyboardFocus;
@@ -135,6 +136,12 @@ internal sealed partial class HierarchyPanel : EditorPanel
             && completed.result.objects.Count == 1
         ) {
             m_createdTarget = completed.result.objects[0];
+            m_renameCreatedTarget = true;
+        }
+        else if (completed.isPresentation && completed.action == "editor/open" && completed.result.objects.Count == 1)
+        {
+            m_createdTarget = completed.result.objects[0];
+            m_renameCreatedTarget = false;
         }
     }
 
@@ -145,11 +152,15 @@ internal sealed partial class HierarchyPanel : EditorPanel
         if (pending is not EditorObjectReference reference
             || !m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
             || target?.identity.persistentID != reference.persistentID
+            || target is not (GameScene or GameObject)
         ) {
             return;
         }
         m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Select();
-        _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Execute(HierarchyInteractionIDs.C_RENAME_INPUT);
+        if (m_renameCreatedTarget)
+        {
+            _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Execute(HierarchyInteractionIDs.C_RENAME_INPUT);
+        }
     }
 
     private void DrawContent(EditorContext context)

@@ -23,6 +23,11 @@ internal sealed class AssetCreationMenu(AssetBrowserModule assets) : EditorMenuS
         EditorMenuContext context,
         EditorMenuBuilder builder
     ) {
+        if (context.target is not string directory)
+        {
+            return;
+        }
+        builder.Add("Create/Folder", AssetActionIDs.C_CREATE_FOLDER, order: 100, argument: directory);
         IReadOnlyList<AssetCreationMenuAttribute> templates = assets.edits.creationTemplates;
         var declaredGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (AssetCreationMenuAttribute declaration in templates)
@@ -48,9 +53,9 @@ internal sealed class AssetCreationMenu(AssetBrowserModule assets) : EditorMenuS
 
             builder.Add(
                 "Create/" + declaration.menuPath,
-                FileBrowserInteractionIDs.C_CREATE_ASSET,
+                AssetActionIDs.C_CREATE_ASSET,
                 declaration.itemOrder,
-                argument: declaration.id
+                argument: new AssetCreationRequest { directory = directory, template = declaration.id }
             );
         }
     }

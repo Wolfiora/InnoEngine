@@ -1,13 +1,14 @@
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Editor.Assets;
-using Inno.Editor.Assets.ImGui;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.FileBrowser;
+namespace Inno.Editor.Assets;
 
-[EditorAction(FileBrowserInteractionIDs.C_OPEN, FileBrowserInteractionIDs.C_AREA, priority: 100)]
-internal sealed class OpenAssetCommand(AssetBrowserModule assets) : EditorAction<AssetFileEntry>
+[EditorAction(AssetActionIDs.C_OPEN, priority: 100)]
+internal sealed class OpenAssetCommand(
+    AssetEditingModule edits,
+    EditorInteractions interactions
+) : EditorAction<AssetFileEntry>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -42,22 +43,17 @@ internal sealed class OpenAssetCommand(AssetBrowserModule assets) : EditorAction
         {
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
         }
-        if (assets.edits.pipeline.TryLoad<AssetObject>(
-            AssetPath.Parse(assetContext.relativePath),
-            out AssetObject? asset
-        )
+        if (edits.pipeline.TryLoad<AssetObject>(AssetPath.Parse(assetContext.relativePath), out AssetObject? asset)
             && asset is not null
         ) {
-            EditorActionResult result = context.interactions
-                .For(FileBrowserInteractionIDs.C_AREA, asset)
-                .Execute(FileBrowserInteractionIDs.C_OPEN, assetContext.relativePath);
+            EditorActionResult result = interactions.For("editor/global", asset).Execute(AssetActionIDs.C_OPEN, assetContext.relativePath);
             if (result.status is not (EditorActionStatus.NotFound or EditorActionStatus.InvalidArguments))
             {
                 return result;
             }
         }
 
-        return assets.edits.Open(assetContext)
+        return edits.Open(assetContext)
                ? EditorActionResult.Success()
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, "No available editor can open this asset.");
     }
@@ -65,5 +61,5 @@ internal sealed class OpenAssetCommand(AssetBrowserModule assets) : EditorAction
     private bool TryGetAssetContext(
         EditorActionContext<AssetFileEntry> context,
         out AssetEditorContext? assetContext
-    ) => assets.edits.TryCreateContext(context.editor, context.target.assetPath.ToString(), out assetContext);
+    ) => edits.TryCreateContext(context.target.assetPath.ToString(), out assetContext);
 }

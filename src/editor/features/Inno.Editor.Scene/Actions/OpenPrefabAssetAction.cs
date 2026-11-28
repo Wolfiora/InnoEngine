@@ -2,9 +2,9 @@ using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_OPEN, priority: 200)]
+[EditorAction("editor/open", priority: 200)]
 internal sealed class OpenPrefabAssetAction(
     IEditorSceneWorkspace workspace,
     SceneEdits edits
@@ -41,7 +41,6 @@ internal sealed class OpenPrefabAssetAction(
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "There is no active editable scene.");
         }
         GameObject instance = edits.InstantiatePrefab(context.target, scene);
-        _ = context.interactions.For(HierarchyInteractionIDs.C_AREA, instance).Select();
         return EditorActionResult.Success(EditorObjectReference.Capture(instance));
     }
 }

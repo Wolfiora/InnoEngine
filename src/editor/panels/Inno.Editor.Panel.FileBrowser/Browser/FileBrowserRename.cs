@@ -16,6 +16,7 @@ internal sealed class FileBrowserRename(AssetBrowserModule assets)
 {
     private EventHub? m_events;
     private EditorObjectReference? m_target;
+    private EditorObjectReference? m_created;
     private string m_buffer = string.Empty;
     private bool m_requestFocus;
     private FileBrowserPresentation m_lastPresentation = FileBrowserPresentation.List;
@@ -34,11 +35,26 @@ internal sealed class FileBrowserRename(AssetBrowserModule assets)
     {
         m_events?.Dispose();
         m_events = null;
+        m_created = null;
         Cancel();
     }
 
     internal void Update(EditorContext context)
     {
+        EditorObjectReference? created = m_created;
+        m_created = null;
+        if (created is EditorObjectReference reference
+            && assets.edits.interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+            && target?.identity.persistentID == reference.persistentID
+        ) {
+            EditorInteraction interaction = assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, target);
+            _ = interaction.Select();
+            _ = interaction.Execute(FileBrowserInteractionIDs.C_RENAME_INPUT);
+            if (target is AssetFileEntry { isDirectory: false })
+            {
+                _ = interaction.Execute("editor/open-panel", "scene.inspector");
+            }
+        }
         if (ResolveTarget() is null)
         {
             Cancel();
@@ -90,6 +106,13 @@ internal sealed class FileBrowserRename(AssetBrowserModule assets)
 
     private void OnActionCompleted(EditorActionCompletedEvent completed)
     {
+        if (completed.isPresentation
+            && completed.action is AssetActionIDs.C_CREATE_ASSET or AssetActionIDs.C_CREATE_FOLDER
+            && completed.result.objects.Count == 1
+        ) {
+            m_created = completed.result.objects[0];
+            return;
+        }
         if (!completed.isPresentation
             || completed.action != FileBrowserInteractionIDs.C_RENAME_INPUT
             || completed.result.objects.Count != 1
