@@ -6,8 +6,8 @@ using Gui = Inno.Editor.ImGui.ImGui;
 namespace Inno.Editor.Panel.Logging;
 
 [EditorAction(LoggingInteractionIDs.C_COPY_DETAILS, LoggingInteractionIDs.C_ENTRY_AREA)]
-[EditorMenu(LoggingInteractionIDs.C_ENTRY_AREA, "Copy Full Entry", order: 110)]
-[EditorShortcut(LoggingInteractionIDs.C_ENTRY_AREA, KeyCode.C, KeyModifier.Shift, primary: true)]
+[EditorMenu(LoggingInteractionIDs.C_COPY_DETAILS, LoggingInteractionIDs.C_ENTRY_AREA, "Copy Full Entry", order: 110)]
+[EditorShortcut(LoggingInteractionIDs.C_COPY_DETAILS, LoggingInteractionIDs.C_ENTRY_AREA, KeyCode.C, KeyModifier.Shift, primary: true)]
 internal sealed class CopyConsoleDetailsCommand : EditorAction<ConsoleEntryCopyTarget>
 {
     /// <summary>

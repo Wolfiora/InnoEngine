@@ -306,7 +306,6 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                 using InnoEditor.Interactions;
 
                 [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle")]
-                [EditorMenu("tests/menu-lifecycle", "Generation")]
                 public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
                 {
                     protected override EditorActionState Query(EditorActionContext context)
@@ -326,6 +325,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                             : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current contract is unavailable.");
                     }
                 }
+
+                [EditorMenu("tests.lifecycle.action", "tests/menu-lifecycle", "Generation")]
+                public sealed class ReloadedMenu;
                 """);
     }
 

@@ -7,8 +7,8 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/delete", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.Delete)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.Backspace)]
+[EditorShortcut("shader/delete", ShaderEditorCanvas.C_AREA, KeyCode.Delete)]
+[EditorShortcut("shader/delete", ShaderEditorCanvas.C_AREA, KeyCode.Backspace)]
 internal sealed class DeleteShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

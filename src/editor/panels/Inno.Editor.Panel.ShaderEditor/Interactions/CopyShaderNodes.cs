@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/copy", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.C, primary: true)]
+[EditorShortcut("shader/copy", ShaderEditorCanvas.C_AREA, KeyCode.C, primary: true)]
 internal sealed class CopyShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

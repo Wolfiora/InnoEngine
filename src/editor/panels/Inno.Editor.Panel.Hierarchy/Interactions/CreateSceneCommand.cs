@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_CREATE_SCENE)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Create/Scene", order: 300)]
+[EditorMenu(HierarchyInteractionIDs.C_CREATE_SCENE, HierarchyInteractionIDs.C_AREA, "Create/Scene", order: 300)]
 internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
 {
     /// <summary>

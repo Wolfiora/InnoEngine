@@ -6,8 +6,8 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_UNLOAD_SCENE, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Unload", order: 400, separatorBefore: true)]
-[EditorShortcut(HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
+[EditorMenu(HierarchyInteractionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, "Unload", order: 400, separatorBefore: true)]
+[EditorShortcut(HierarchyInteractionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
 internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>

@@ -7,7 +7,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/duplicate", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.D, primary: true)]
+[EditorShortcut("shader/duplicate", ShaderEditorCanvas.C_AREA, KeyCode.D, primary: true)]
 internal sealed class DuplicateShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

@@ -24,10 +24,12 @@ public sealed partial class EditorHostTests
         Assert.Equal(history.undoCount, queries.GetHistory().undoCount);
         Assert.True(host.interactions.Execute(request).succeeded);
         Assert.Equal(history.undoCount + 1, queries.GetHistory().undoCount);
-        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(history.undoCount, queries.GetHistory().undoCount);
         Assert.Equal(1, queries.GetHistory().redoCount);
         Assert.Equal(0, history.redoCount);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
+        Assert.Equal("Changed", target.name);
         host.interactions.SetSelection(null);
         Assert.Empty(queries.GetSelection().references);
         Assert.True(queries.GetSelection().version > selection.version);

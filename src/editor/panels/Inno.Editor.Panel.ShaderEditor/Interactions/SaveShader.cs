@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/save", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.S, primary: true)]
+[EditorShortcut("shader/save", ShaderEditorCanvas.C_AREA, KeyCode.S, primary: true)]
 internal sealed class SaveShader(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

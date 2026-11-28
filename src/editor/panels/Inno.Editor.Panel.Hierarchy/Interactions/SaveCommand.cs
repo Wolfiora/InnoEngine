@@ -9,8 +9,8 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_SAVE)]
-[EditorMenu(HierarchyInteractionIDs.C_MAIN_MENU_AREA, "File/Save", order: 100)]
-[EditorShortcut(KeyCode.S, primary: true)]
+[EditorMenu(HierarchyInteractionIDs.C_SAVE, HierarchyInteractionIDs.C_MAIN_MENU_AREA, "File/Save", order: 100)]
+[EditorShortcut(HierarchyInteractionIDs.C_SAVE, KeyCode.S, primary: true)]
 internal sealed class SaveCommand(
     IEditorSceneWorkspace workspace,
     LogRouter logs

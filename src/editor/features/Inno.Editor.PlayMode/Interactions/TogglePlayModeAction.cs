@@ -5,12 +5,13 @@ namespace Inno.Editor.PlayMode;
 
 [EditorAction(PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE)]
 [EditorToolbarItem(
+    PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE,
     PlayModeInteractionIDs.C_MAIN_MENU_AREA,
     EditorToolbarIcon.Play,
     "Enter Play Mode",
     activeIcon: EditorToolbarIcon.Stop
 )]
-[EditorShortcut(KeyCode.P, primary: true)]
+[EditorShortcut(PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE, KeyCode.P, primary: true)]
 internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
     /// <summary>

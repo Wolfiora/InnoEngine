@@ -9,8 +9,11 @@ namespace Inno.Editor.Interactions;
 public sealed class EditorToolbarItemAttribute : Attribute
 {
     /// <summary>
-    /// Creates a toolbar placement for the annotated targetless action.
+    /// Creates a toolbar placement for the specified targetless action.
     /// </summary>
+    /// <param name="action">
+    /// Stable action ID to invoke; the annotated presentation type does not implement the action.
+    /// </param>
     /// <param name="area">
     /// The exact interaction area whose toolbar receives the action.
     /// </param>
@@ -35,12 +38,15 @@ public sealed class EditorToolbarItemAttribute : Attribute
     /// Thrown when an icon value is not defined.
     /// </exception>
     public EditorToolbarItemAttribute(
+        string action,
         string area,
         EditorToolbarIcon icon,
         string tooltip,
         int order = 0,
         EditorToolbarIcon activeIcon = EditorToolbarIcon.None
     ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        this.action = action;
         if (string.IsNullOrWhiteSpace(area))
         {
             throw new ArgumentException("An editor toolbar area is required.", nameof(area));
@@ -68,6 +74,11 @@ public sealed class EditorToolbarItemAttribute : Attribute
         this.order = order;
         this.activeIcon = activeIcon;
     }
+
+    /// <summary>
+    /// Gets the stable action ID resolved through the current action catalog.
+    /// </summary>
+    public string action { get; }
 
     /// <summary>
     /// Gets the exact toolbar interaction area.

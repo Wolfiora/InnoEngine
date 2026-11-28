@@ -3,7 +3,12 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorAction(ScriptingInteractionIDs.C_RELOAD_PLUGINS, ScriptingInteractionIDs.C_MAIN_MENU_AREA)]
-[EditorMenu(ScriptingInteractionIDs.C_MAIN_MENU_AREA, "Tools/Scripting/Reload Plugins", order: 120)]
+[EditorMenu(
+    ScriptingInteractionIDs.C_RELOAD_PLUGINS,
+    ScriptingInteractionIDs.C_MAIN_MENU_AREA,
+    "Tools/Scripting/Reload Plugins",
+    order: 120
+)]
 internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAction
 {
     /// <summary>

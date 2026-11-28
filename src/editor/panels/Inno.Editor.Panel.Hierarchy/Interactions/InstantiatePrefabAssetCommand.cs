@@ -6,7 +6,7 @@ using Inno.Editor.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_INSTANTIATE_PREFAB_ASSET, priority: 200)]
-[EditorMenu(HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Instantiate", order: 40)]
+[EditorMenu(HierarchyInteractionIDs.C_INSTANTIATE_PREFAB_ASSET, HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Instantiate", order: 40)]
 internal sealed class InstantiatePrefabAssetCommand(IEditorSceneWorkspace workspace) : EditorAction<AssetFileEntry>
 {
     /// <summary>

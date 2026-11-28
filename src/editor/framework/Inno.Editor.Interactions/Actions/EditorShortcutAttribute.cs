@@ -12,6 +12,9 @@ public sealed class EditorShortcutAttribute : Attribute
     /// <summary>
     /// Creates a shortcut that can be dispatched from any focused interaction surface.
     /// </summary>
+    /// <param name="action">
+    /// Stable action ID to invoke; the annotated presentation type does not implement the action.
+    /// </param>
     /// <param name="key">
     /// The non-modifier key that triggers the action.
     /// </param>
@@ -22,14 +25,18 @@ public sealed class EditorShortcutAttribute : Attribute
     /// Whether the platform primary modifier, Command on macOS or Control elsewhere, is required.
     /// </param>
     public EditorShortcutAttribute(
+        string action,
         KeyCode key,
         KeyModifier modifiers = KeyModifier.None,
         bool primary = false
-    ) : this(string.Empty, key, modifiers, primary) {}
+    ) : this(action, string.Empty, key, modifiers, primary) {}
 
     /// <summary>
     /// Creates a shortcut scoped to an exact interaction area.
     /// </summary>
+    /// <param name="action">
+    /// Stable action ID to invoke; the annotated presentation type does not implement the action.
+    /// </param>
     /// <param name="area">
     /// The exact focused area that accepts the shortcut, or an empty string for any area.
     /// </param>
@@ -43,16 +50,24 @@ public sealed class EditorShortcutAttribute : Attribute
     /// Whether the platform primary modifier, Command on macOS or Control elsewhere, is required.
     /// </param>
     public EditorShortcutAttribute(
+        string action,
         string area,
         KeyCode key,
         KeyModifier modifiers = KeyModifier.None,
         bool primary = false
     ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        this.action = action;
         this.area = area ?? string.Empty;
         this.key = key;
         this.modifiers = modifiers;
         this.primary = primary;
     }
+
+    /// <summary>
+    /// Gets the stable action ID resolved through the current action catalog.
+    /// </summary>
+    public string action { get; }
 
     /// <summary>
     /// Gets the optional exact interaction area.

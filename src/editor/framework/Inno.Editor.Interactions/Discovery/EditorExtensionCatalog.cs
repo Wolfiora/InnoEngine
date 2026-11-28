@@ -93,12 +93,30 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             .OrderBy(static value => value.attribute.order)
             .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
             .ToArray();
-        ActionRegistration[] actions = types
+        EditorMenuAttribute[] menus = ReadPlacements<EditorMenuAttribute>(types);
+        EditorToolbarItemAttribute[] toolbars = ReadPlacements<EditorToolbarItemAttribute>(types);
+        EditorShortcutAttribute[] shortcuts = ReadPlacements<EditorShortcutAttribute>(types);
+        Type[] actionTypes = types
             .GetTypesWithAttribute<EditorActionAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        var declaredActions = new HashSet<string>(
+            actionTypes.Select(static type => type.GetCustomAttribute<EditorActionAttribute>(false)!.action),
+            StringComparer.Ordinal
+        );
+        foreach (string action in menus.Select(static placement => placement.action)
+            .Concat(toolbars.Select(static placement => placement.action))
+            .Concat(shortcuts.Select(static placement => placement.action))
+        ) {
+            if (!declaredActions.Contains(action))
+            {
+                throw new InvalidOperationException($"Editor presentation references undeclared action '{action}'.");
+            }
+        }
+        ActionRegistration[] actions = actionTypes
             .Where(activator.CanCreate)
-            .Select(type => CreateActionRegistration(type, activator))
+            .Select(type => CreateActionRegistration(type, activator, menus, toolbars, shortcuts))
             .ToArray();
         ValidateActions(actions);
         ValidateShortcuts(actions);
@@ -744,14 +762,23 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
 
     private ActionRegistration CreateActionRegistration(
         Type type,
-        EditorExtensionActivator activator
+        EditorExtensionActivator activator,
+        EditorMenuAttribute[] menus,
+        EditorToolbarItemAttribute[] toolbars,
+        EditorShortcutAttribute[] shortcuts
     ) {
         EditorAction action = activator.CreateExtension<EditorAction>(type);
         EditorActionAttribute attribute = type.GetCustomAttribute<EditorActionAttribute>(false)!;
-        EditorMenuAttribute[] menus = type.GetCustomAttributes<EditorMenuAttribute>(false).ToArray();
-        EditorToolbarItemAttribute[] toolbars = type.GetCustomAttributes<EditorToolbarItemAttribute>(false).ToArray();
-        EditorShortcutAttribute[] shortcuts = type.GetCustomAttributes<EditorShortcutAttribute>(false).ToArray();
-        return new ActionRegistration(attribute, type, action, action.targetType, action.argumentType, menus, toolbars, shortcuts);
+        return new ActionRegistration(
+            attribute,
+            type,
+            action,
+            action.targetType,
+            action.argumentType,
+            menus.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
+            toolbars.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
+            shortcuts.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray()
+        );
     }
 
     private void LogError(
@@ -839,6 +866,14 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         => shortcut.primary
            ? HotKeyGesture.Primary(shortcut.key, m_context.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, m_context.keyboard.superModifierLabel);
+
+    private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
+        where TPlacement : Attribute
+            => types.GetTypesWithAttribute<TPlacement>()
+                .Select(typeRef => typeRef.Resolve(types))
+                .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+                .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
+                .ToArray();
 
     private static StateRegistration[] GetAvailableState(Snapshot snapshot)
         => snapshot.state

@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.Settings;
 
 [EditorAction(SettingsInteractionIDs.C_OPEN)]
-[EditorMenu(SettingsInteractionIDs.C_MAIN_MENU_AREA, "Edit/Settings...", order: 1000)]
+[EditorMenu(SettingsInteractionIDs.C_OPEN, SettingsInteractionIDs.C_MAIN_MENU_AREA, "Edit/Settings...", order: 1000)]
 internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAction
 {
     /// <inheritdoc/>

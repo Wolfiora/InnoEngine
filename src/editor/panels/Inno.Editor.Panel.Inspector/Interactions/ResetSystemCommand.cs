@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Inspector;
 
 [EditorAction(InspectorInteractionIDs.C_RESET_SYSTEM, priority: 100)]
-[EditorMenu(InspectorInteractionIDs.C_SYSTEM_AREA, "Reset System", order: 100)]
+[EditorMenu(InspectorInteractionIDs.C_RESET_SYSTEM, InspectorInteractionIDs.C_SYSTEM_AREA, "Reset System", order: 100)]
 internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSystem>
 {
     /// <summary>

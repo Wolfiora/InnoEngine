@@ -6,7 +6,7 @@ using Inno.Editor.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_LOAD_SCENE_ASSET, priority: 200)]
-[EditorMenu(HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Load", order: 40)]
+[EditorMenu(HierarchyInteractionIDs.C_LOAD_SCENE_ASSET, HierarchyInteractionIDs.C_FILE_BROWSER_AREA, "Load", order: 40)]
 internal sealed class LoadSceneAssetCommand(IEditorSceneWorkspace workspace) : EditorAction<AssetFileEntry>
 {
     /// <summary>

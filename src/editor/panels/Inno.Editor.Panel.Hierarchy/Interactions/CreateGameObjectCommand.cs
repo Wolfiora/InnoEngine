@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_CREATE_GAME_OBJECT)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Create/Empty GameObject", order: 200)]
+[EditorMenu(HierarchyInteractionIDs.C_CREATE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Create/Empty GameObject", order: 200)]
 internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>

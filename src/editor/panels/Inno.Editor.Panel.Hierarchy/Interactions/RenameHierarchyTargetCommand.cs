@@ -10,8 +10,8 @@ using EditorUI = Inno.Editor.ImGui.EditorUISession;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_RENAME, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Rename", order: 200)]
-[EditorShortcut(HierarchyInteractionIDs.C_AREA, KeyCode.F2)]
+[EditorMenu(HierarchyInteractionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, "Rename", order: 200)]
+[EditorShortcut(HierarchyInteractionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, KeyCode.F2)]
 internal sealed class RenameHierarchyTargetCommand(SceneEdits edits) : EditorPresentationAction<EngineObject, InlineRenamePresentation>
 {
     private string m_buffer = string.Empty;

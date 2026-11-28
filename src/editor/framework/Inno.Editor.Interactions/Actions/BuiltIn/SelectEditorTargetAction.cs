@@ -1,8 +1,6 @@
-using Inno.Editor.Interactions;
+namespace Inno.Editor.Interactions;
 
-namespace Inno.Editor.Workbench;
-
-[EditorAction(GlobalInteractionIDs.C_SELECT)]
+[EditorAction(EditorBuiltInInteractionIDs.C_SELECT)]
 internal sealed class SelectEditorTargetAction : EditorAction<object>
 {
     /// <summary>
@@ -17,6 +15,6 @@ internal sealed class SelectEditorTargetAction : EditorAction<object>
     protected override EditorActionResult Execute(EditorActionContext<object> context)
     {
         context.interactions.SetSelection(context.target);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

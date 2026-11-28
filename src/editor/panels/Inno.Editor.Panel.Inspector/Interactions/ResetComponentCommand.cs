@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Inspector;
 
 [EditorAction(InspectorInteractionIDs.C_RESET_COMPONENT, priority: 100)]
-[EditorMenu(InspectorInteractionIDs.C_COMPONENT_AREA, "Reset Component", order: 100)]
+[EditorMenu(InspectorInteractionIDs.C_RESET_COMPONENT, InspectorInteractionIDs.C_COMPONENT_AREA, "Reset Component", order: 100)]
 internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<GameComponent>
 {
     /// <summary>

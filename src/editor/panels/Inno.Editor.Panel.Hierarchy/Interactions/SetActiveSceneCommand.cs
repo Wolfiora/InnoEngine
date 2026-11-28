@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_SET_ACTIVE_SCENE)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Set Active Scene", order: 100)]
+[EditorMenu(HierarchyInteractionIDs.C_SET_ACTIVE_SCENE, HierarchyInteractionIDs.C_AREA, "Set Active Scene", order: 100)]
 internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : EditorAction<GameScene>
 {
     /// <summary>

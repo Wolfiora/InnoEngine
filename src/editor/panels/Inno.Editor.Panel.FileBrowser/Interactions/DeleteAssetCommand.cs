@@ -8,8 +8,8 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.FileBrowser;
 
 [EditorAction(FileBrowserInteractionIDs.C_DELETE, priority: 100)]
-[EditorMenu(FileBrowserInteractionIDs.C_AREA, "Delete", order: 200)]
-[EditorShortcut(FileBrowserInteractionIDs.C_AREA, KeyCode.Delete)]
+[EditorMenu(FileBrowserInteractionIDs.C_DELETE, FileBrowserInteractionIDs.C_AREA, "Delete", order: 200)]
+[EditorShortcut(FileBrowserInteractionIDs.C_DELETE, FileBrowserInteractionIDs.C_AREA, KeyCode.Delete)]
 internal sealed class DeleteAssetCommand(AssetBrowserModule assets) : EditorAction<AssetFileEntry>
 {
     /// <summary>

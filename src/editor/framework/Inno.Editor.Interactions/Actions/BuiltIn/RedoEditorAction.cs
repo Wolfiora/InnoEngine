@@ -1,12 +1,7 @@
-using Inno.Core.Input;
-using Inno.Editor.Interactions;
+namespace Inno.Editor.Interactions;
 
-namespace Inno.Editor.Workbench;
-
-[EditorAction(GlobalInteractionIDs.C_UNDO, priority: 1000)]
-[EditorMenu(GlobalInteractionIDs.C_MAIN_MENU_AREA, "Edit/Undo", order: 100)]
-[EditorShortcut(KeyCode.Z, primary: true)]
-internal sealed class UndoEditorAction : EditorAction
+[EditorAction(EditorBuiltInInteractionIDs.C_REDO, priority: 1000)]
+internal sealed class RedoEditorAction : EditorAction
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -20,9 +15,9 @@ internal sealed class UndoEditorAction : EditorAction
     protected override EditorActionState Query(EditorActionContext context)
         => new(
             isVisible: true,
-            isEnabled: context.history.canUndo,
-            displayName: context.history.undoName is { } name ? $"Undo {name}" : "Undo",
-            unavailableReason: context.history.undoUnavailableReason
+            isEnabled: context.history.canRedo,
+            displayName: context.history.redoName is { } name ? $"Redo {name}" : "Redo",
+            unavailableReason: context.history.redoUnavailableReason
         );
 
     /// <summary>
@@ -35,5 +30,5 @@ internal sealed class UndoEditorAction : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.FromHistory(context.history.Undo());
+        => EditorActionResult.FromHistory(context.history.Redo());
 }

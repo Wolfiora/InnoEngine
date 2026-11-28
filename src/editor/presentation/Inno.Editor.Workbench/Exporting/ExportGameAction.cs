@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Workbench;
 
 [EditorAction(ExportInteractionIDs.C_EXPORT_GAME)]
-[EditorMenu(ExportInteractionIDs.C_MAIN_MENU_AREA, "File/Export as Game...", order: 810)]
+[EditorMenu(ExportInteractionIDs.C_EXPORT_GAME, ExportInteractionIDs.C_MAIN_MENU_AREA, "File/Export as Game...", order: 810)]
 internal sealed class ExportGameAction(ExportWindowModule window) : EditorAction
 {
     /// <summary>

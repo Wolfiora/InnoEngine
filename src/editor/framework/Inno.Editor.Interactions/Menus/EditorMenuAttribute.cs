@@ -9,8 +9,11 @@ namespace Inno.Editor.Interactions;
 public sealed class EditorMenuAttribute : Attribute
 {
     /// <summary>
-    /// Creates a static placement for the annotated action on an exact menu surface.
+    /// Creates a static placement for the specified action on an exact menu surface.
     /// </summary>
+    /// <param name="action">
+    /// Stable action ID to invoke; the annotated presentation type does not implement the action.
+    /// </param>
     /// <param name="area">
     /// The exact interaction area whose menu receives the action.
     /// </param>
@@ -27,11 +30,14 @@ public sealed class EditorMenuAttribute : Attribute
     /// Thrown when <paramref name="area"/> or <paramref name="path"/> is empty.
     /// </exception>
     public EditorMenuAttribute(
+        string action,
         string area,
         string path,
         int order = 0,
         bool separatorBefore = false
     ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        this.action = action;
         if (string.IsNullOrWhiteSpace(area))
         {
             throw new ArgumentException("An editor menu area is required.", nameof(area));
@@ -45,6 +51,11 @@ public sealed class EditorMenuAttribute : Attribute
         this.order = order;
         this.separatorBefore = separatorBefore;
     }
+
+    /// <summary>
+    /// Gets the stable action ID resolved through the current action catalog.
+    /// </summary>
+    public string action { get; }
 
     /// <summary>
     /// Gets the menu area.

@@ -3,7 +3,13 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Workbench;
 
 [EditorAction(ExportInteractionIDs.C_EXPORT_PLUGIN)]
-[EditorMenu(ExportInteractionIDs.C_MAIN_MENU_AREA, "File/Export as Plugin...", order: 800, separatorBefore: true)]
+[EditorMenu(
+    ExportInteractionIDs.C_EXPORT_PLUGIN,
+    ExportInteractionIDs.C_MAIN_MENU_AREA,
+    "File/Export as Plugin...",
+    order: 800,
+    separatorBefore: true
+)]
 internal sealed class ExportPluginAction(ExportWindowModule window) : EditorAction
 {
     /// <summary>

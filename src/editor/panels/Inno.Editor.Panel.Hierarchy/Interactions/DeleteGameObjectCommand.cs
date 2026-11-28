@@ -8,8 +8,8 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorAction(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_AREA, "Delete", order: 300)]
-[EditorShortcut(HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
+[EditorMenu(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Delete", order: 300)]
+[EditorShortcut(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
 internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<GameObject>
 {
     /// <summary>

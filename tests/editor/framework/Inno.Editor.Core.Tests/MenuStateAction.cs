@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Core.Tests;
 
 [EditorAction("tests.menu-state", "tests/static-menu")]
-[EditorMenu("tests/static-menu", "Tools/State")]
+[EditorMenu("tests.menu-state", "tests/static-menu", "Tools/State")]
 public sealed class MenuStateAction : EditorAction
 {
     protected override EditorActionState Query(EditorActionContext context)

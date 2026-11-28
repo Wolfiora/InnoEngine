@@ -1,8 +1,6 @@
-using Inno.Editor.Interactions;
+namespace Inno.Editor.Interactions;
 
-namespace Inno.Editor.Workbench;
-
-[EditorAction(GlobalInteractionIDs.C_TOGGLE_PANEL, GlobalInteractionIDs.C_MAIN_MENU_AREA)]
+[EditorAction(EditorBuiltInInteractionIDs.C_TOGGLE_PANEL)]
 internal sealed class TogglePanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>

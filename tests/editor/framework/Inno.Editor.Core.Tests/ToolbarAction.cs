@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Core.Tests;
 
 [EditorAction("tests.toolbar", "tests/toolbar")]
-[EditorToolbarItem("tests/toolbar", EditorToolbarIcon.Play, "Start Runtime", activeIcon: EditorToolbarIcon.Stop)]
+[EditorToolbarItem("tests.toolbar", "tests/toolbar", EditorToolbarIcon.Play, "Start Runtime", activeIcon: EditorToolbarIcon.Stop)]
 public sealed class ToolbarAction : EditorAction
 {
     public static bool isChecked;

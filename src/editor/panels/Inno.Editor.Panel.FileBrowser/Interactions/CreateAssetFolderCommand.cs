@@ -9,7 +9,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.FileBrowser;
 
 [EditorAction(FileBrowserInteractionIDs.C_CREATE_FOLDER, FileBrowserInteractionIDs.C_AREA)]
-[EditorMenu(FileBrowserInteractionIDs.C_AREA, "Create/Folder", order: 100)]
+[EditorMenu(FileBrowserInteractionIDs.C_CREATE_FOLDER, FileBrowserInteractionIDs.C_AREA, "Create/Folder", order: 100)]
 internal sealed class CreateAssetFolderCommand(AssetBrowserModule assets) : EditorAction<string>
 {
     /// <summary>

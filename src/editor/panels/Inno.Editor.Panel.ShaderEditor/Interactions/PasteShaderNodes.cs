@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/paste", ShaderEditorCanvas.C_AREA)]
-[EditorShortcut(ShaderEditorCanvas.C_AREA, KeyCode.V, primary: true)]
+[EditorShortcut("shader/paste", ShaderEditorCanvas.C_AREA, KeyCode.V, primary: true)]
 internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
