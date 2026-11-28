@@ -8,6 +8,8 @@ Start from [current acceptance](current.md). Data files, probes and attachment d
 
 ## Summarized records
 
+- [Editor actions and plugin capabilities](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md): current Editor migration, shared authoring foundations and outstanding cross-entry/product acceptance.
+
 - [CI/CD test ownership](cicd-test-migration.md) and [CI/CD performance](cicd-performance.md): test ownership, hosted certification and matched latency measurements.
 - [Source certificate normalization](SOURCE_CERTIFICATE_NORMALIZATION_2026_11_13.md): real aggregate memory failure, shared input tables, exact input preservation and bounded imports.
 - [Benchmark domain coverage](BENCHMARK_DOMAIN_COVERAGE_2026_11_22.md): asset, content pack, shader, plugin scan, reload, editor and deployment benchmarks with Linux-only evidence and unavailable native checks.

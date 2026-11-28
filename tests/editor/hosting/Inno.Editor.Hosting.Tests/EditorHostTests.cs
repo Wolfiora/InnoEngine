@@ -13,7 +13,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Hosting.Tests;
 
-public sealed class EditorHostTests : IDisposable
+public sealed partial class EditorHostTests : IDisposable
 {
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoEditorHostTests", Guid.NewGuid().ToString("N"));
 

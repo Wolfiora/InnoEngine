@@ -5,6 +5,7 @@ using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Scripting.Api;
 
@@ -13,7 +14,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Provides the single presentation-independent entry point for editor actions, menus, selection, focus, and drag-and-drop.
 /// </summary>
-public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHistoryIsolation
+public sealed partial class EditorInteractions : IEditorActions, IEditorSelectionCoordinator, IEditorHistoryIsolation
 {
     private readonly EditorContext m_editor;
     private readonly Dictionary<IdentityDomainID, IdentityAllocator> m_identityDomains;
@@ -37,7 +38,8 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
     internal EditorInteractions(
         EditorContext editor,
         IEnumerable<IdentityAllocator> identityDomains,
-        Logger log
+        Logger log,
+        SerializationRegistry? serialization
     ) {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(log);
@@ -45,6 +47,7 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
         ArgumentNullException.ThrowIfNull(identityDomains);
         m_identityDomains = identityDomains.ToDictionary(static allocator => allocator.domainID);
         m_log = log;
+        m_actionSerialization = serialization;
         this.selection = new EditorSelectionState(this);
         m_documents = new EditorDocumentService(events);
         m_history = new EditorHistory(
@@ -513,6 +516,10 @@ public sealed class EditorInteractions : IEditorSelectionCoordinator, IEditorHis
 
     internal void PrepareGenerationTransition()
     {
+        if (m_actionInvocations != 0)
+        {
+            throw new InvalidOperationException("An action invocation must finish before replacing the extension generation.");
+        }
         if (m_generationTransitionPrepared)
         {
             throw new InvalidOperationException("An interaction generation transition is already active.");

@@ -267,13 +267,22 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         runtime.Start();
         EditorMenuModel retainedMenu = runtime.interactions.For("tests/menu-lifecycle").BuildMenu();
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
-        WeakReference previous = CaptureActiveType(m_fixture, "ReloadedAction", 1);
+        IEditorActions actions = runtime.interactions;
+        EditorActionDescriptor retainedDescriptor = Assert.Single(actions.Describe("tests.lifecycle.action"));
+        var request = new EditorActionRequest(
+            retainedDescriptor.action,
+            area: retainedDescriptor.area,
+            expectedGeneration: retainedDescriptor.generation
+        );
+        Assert.True(actions.Execute(request).succeeded);
+        WeakReference previous = CaptureActiveActionType(m_fixture, runtime, 1);
 
         m_fixture.Write("Editor/LifecycleAction.editor.cs", "public sealed class ReloadedAction {");
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
         Assert.False(reload.ApplyPendingReload());
         AssertMenu(runtime, 1);
+        Assert.True(actions.Execute(request).succeeded);
 
         WriteAction(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -282,10 +291,15 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         CompleteUnloadVerification(reload);
         Assert.False(previous.IsAlive, "The retired Action type survived the public generation barrier.");
         AssertMenu(runtime, 2);
-        _ = CaptureActiveType(m_fixture, "ReloadedAction", 2);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(request).status);
+        EditorActionDescriptor currentDescriptor = Assert.Single(actions.Describe("tests.lifecycle.action"));
+        Assert.NotEqual(retainedDescriptor.generation, currentDescriptor.generation);
+        Assert.True(actions.Execute(new EditorActionRequest(currentDescriptor.action, area: currentDescriptor.area)).succeeded);
+        _ = CaptureActiveActionType(m_fixture, runtime, 2);
 
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
         GC.KeepAlive(retainedMenu);
+        GC.KeepAlive(retainedDescriptor);
 
         void WriteAction(int version)
             => m_fixture.Write("Editor/LifecycleAction.editor.cs", $$"""
@@ -293,14 +307,34 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
                 [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle")]
                 [EditorMenu("tests/menu-lifecycle", "Generation")]
-                public sealed class ReloadedAction : EditorAction
+                public sealed class ReloadedAction(IEditorActions actions) : EditorAction
                 {
-                    public int version => {{version}};
                     protected override EditorActionState Query(EditorActionContext context)
                         => new(true, true, false, "Generation {{version}}", null);
-                    protected override EditorActionResult Execute(EditorActionContext context) => EditorActionResult.Success();
+                    protected override EditorActionResult Execute(EditorActionContext context)
+                    {
+                        EditorActionDescriptor descriptor = actions.Describe("tests.lifecycle.action")[0];
+                        var request = new EditorActionRequest(
+                            descriptor.action,
+                            area: descriptor.area,
+                            expectedGeneration: descriptor.generation
+                        );
+                        return actions.Query(request).canExecute
+                            ? EditorActionResult.Success()
+                            : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current contract is unavailable.");
+                    }
                 }
                 """);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CaptureActiveActionType(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        int expectedVersion
+    ) {
+        AssertMenu(runtime, expectedVersion);
+        return new WeakReference(fixture.ResolveActiveType("ReloadedAction"));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

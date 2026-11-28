@@ -8,6 +8,45 @@ namespace Inno.Editor.Core.Tests;
 public sealed partial class EditorRuntimeTests
 {
     [Fact]
+    public void ReentrantGenerationReplacementCannotRetireAnExecutingAction()
+    {
+        IEditorActions actions = m_runtime.interactions;
+        EditorActionDescriptor before = Assert.Single(actions.Describe("tests.rebuild-during-action"));
+        EditorActionResult result = actions.Execute(new EditorActionRequest(before.action));
+        Assert.Equal(EditorActionStatus.Failed, result.status);
+        Assert.Equal(before.generation, Assert.Single(actions.Describe(before.action)).generation);
+        Assert.True(actions.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+    }
+
+    [Fact]
+    public void ExplicitArgumentContractsAllowIntentionalOverloads()
+    {
+        Assert.Equal(2, m_runtime.interactions.Describe("tests.overload").Count);
+        EditorInteraction interaction = m_runtime.interactions.For("tests/global");
+        Assert.Equal("text implementation", interaction.Execute("tests.overload", "value").message);
+        Assert.Equal("number implementation", interaction.Execute("tests.overload", 42).message);
+        Assert.Equal(EditorActionStatus.InvalidArguments, interaction.Execute("tests.overload", true).status);
+    }
+
+    [Fact]
+    public void CatalogSnapshotsRemainReadableAndOldGenerationRequestsAreRejected()
+    {
+        IEditorActions actions = m_runtime.interactions;
+        EditorActionDescriptor before = Assert.Single(actions.Describe("tests.deferred"));
+        var request = new EditorActionRequest(before.action, expectedGeneration: before.generation);
+        Assert.True(actions.Query(request).canExecute);
+        m_types.Rebuild();
+        EditorActionDescriptor after = Assert.Single(actions.Describe("tests.deferred"));
+        Assert.NotEqual(before.generation, after.generation);
+        Assert.Equal("tests.deferred", before.action);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Query(request).status);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(request).status);
+        Assert.Equal(0, DeferredAction.executeCount);
+        Assert.True(actions.Execute(new EditorActionRequest(after.action, expectedGeneration: after.generation)).succeeded);
+        Assert.Equal(1, DeferredAction.executeCount);
+    }
+
+    [Fact]
     public void EqualContributionsAreRejectedWithBothSources()
     {
         EditorInteraction interaction = m_runtime.interactions.For("tests/global", 42);

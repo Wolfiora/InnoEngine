@@ -911,15 +911,23 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
 
     private static void ValidateActions(ActionRegistration[] actions)
     {
-        foreach (IGrouping<(string action, string area, Type? target, int priority), ActionRegistration> group in actions.GroupBy(
-            static value => (value.attribute.action, value.attribute.area, value.targetType, value.attribute.priority)
-        )) {
+        foreach (IGrouping<ActionKey, ActionRegistration> group in actions.GroupBy(static value => new ActionKey(
+            value.attribute.action,
+            value.attribute.area,
+            value.targetType,
+            value.argumentType,
+            value.attribute.priority
+        ))) {
             if (group.Count() > 1)
             {
                 throw new InvalidOperationException(
                     $"Editor action '{group.Key.action}' has conflicting registrations for area "
                     + $"'{(string.IsNullOrEmpty(group.Key.area) ? "*" : group.Key.area)}' and target "
-                    + $"'{group.Key.target?.FullName ?? "*"}'."
+                    + $"'{group.Key.target?.FullName ?? "*"}', argument '{group.Key.argument?.FullName ?? "none"}': "
+                    + string.Join(
+                        ", ",
+                        group.Select(static value => $"{value.type.FullName} ({value.type.Assembly.GetName().Name})")
+                    )
                 );
             }
         }
@@ -1134,6 +1142,8 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         StateRegistration[] state,
         object[] instances
     ) {
+        internal Guid generation { get; } = Guid.NewGuid();
+
         internal IReadOnlyList<EditorPanelAttribute> panelDeclarations { get; } = Array.AsReadOnly(
             panels.Select(static registration => registration.attribute).ToArray()
         );
@@ -1164,6 +1174,14 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         internal string id { get; } = attribute.action;
         internal string? area { get; } = string.IsNullOrEmpty(attribute.area) ? null : attribute.area;
     }
+
+    private readonly record struct ActionKey(
+        string action,
+        string area,
+        Type? target,
+        Type? argument,
+        int priority
+    );
 
     internal sealed record MenuSourceRegistration(
         string area,

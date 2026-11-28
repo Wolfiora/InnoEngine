@@ -10,7 +10,7 @@ using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
 
-internal sealed class EditorActionRouter(
+internal sealed partial class EditorActionRouter(
     EditorExtensionCatalog catalog,
     EditorContext editor,
     EditorInteractions interactions,
@@ -30,6 +30,7 @@ internal sealed class EditorActionRouter(
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
         interactions.EnsureOwnerThread();
+        using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         if (resolved?.conflict is string conflict)
         {
@@ -63,6 +64,7 @@ internal sealed class EditorActionRouter(
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
         interactions.EnsureOwnerThread();
+        using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
         if (context.target is IdentityObject identityTarget
             && (identityTarget.identity.runtimeIdentity is not RuntimeIdentity identity
                 || !interactions.TryResolveIdentity(identity, out IdentityObject? live)
@@ -226,6 +228,7 @@ internal sealed class EditorActionRouter(
     {
         m_byID = null;
         m_shortcutIndex = null;
+        m_descriptors = null;
     }
 
     internal void LosePresentationExcept(object? target)
@@ -423,7 +426,8 @@ internal sealed class EditorActionRouter(
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,
-        EditorActionContext context
+        EditorActionContext context,
+        string? argumentContract = null
     ) {
         EditorExtensionCatalog.ActionRegistration? best = null;
         int bestDistance = int.MaxValue;
@@ -451,8 +455,10 @@ internal sealed class EditorActionRouter(
             }
 
             Type? argumentType = registration.argumentType;
-            if (argumentType is not null && (context.argument is null || !argumentType.IsInstanceOfType(context.argument)))
-            {
+            if (argumentContract is not null
+                ? !string.Equals(ContractName(argumentType), argumentContract, StringComparison.Ordinal)
+                : argumentType is not null && (context.argument is null || !argumentType.IsInstanceOfType(context.argument))
+            ) {
                 continue;
             }
 

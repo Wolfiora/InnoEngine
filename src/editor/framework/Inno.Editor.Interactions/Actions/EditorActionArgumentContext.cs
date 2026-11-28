@@ -11,7 +11,7 @@ public sealed class EditorActionArgumentContext<TArgument> : EditorActionContext
     internal EditorActionArgumentContext(
         EditorActionContext context,
         TArgument argument
-    ) : base(context.editor, context.interactions, context.area, target: null, argument: argument)
+    ) : base(context.editor, context.interactions, context.area, null, argument, context.targets, context.cancellationToken)
     {
         this.argument = argument;
     }

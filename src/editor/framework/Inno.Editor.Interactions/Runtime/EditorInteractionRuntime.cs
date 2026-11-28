@@ -5,6 +5,7 @@ using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
 
@@ -100,7 +101,12 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         ArgumentNullException.ThrowIfNull(hostServices);
         Logger logger = logs.CreateLogger<EditorInteractionRuntime>();
         object[] services = hostServices.ToArray();
-        m_interactions = new EditorInteractions(context, services.OfType<IdentityAllocator>(), logger);
+        m_interactions = new EditorInteractions(
+            context,
+            services.OfType<IdentityAllocator>(),
+            logger,
+            services.OfType<SerializationRegistry>().SingleOrDefault()
+        );
         m_catalog = new EditorExtensionCatalog(
             types,
             context,

@@ -1,0 +1,31 @@
+# Editor actions and plugin capabilities
+
+## Scope and status
+
+The approved [implementation plan](../plans/EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md) is in progress on `feat/extend-plugin-contracts`, preserving `e5c783ba`. This record separates implemented foundations from outstanding product acceptance. It does not close issues #63, #65, #66, #72, #73 or #74.
+
+## Committed input identities
+
+| Input | Behavior and matching evidence |
+| --- | --- |
+| `2be7e9e8` | Editor source, tests and benchmarks moved to their own roots. SDK ownership evaluated 275 projects. Affected-source checks covered 940 sources; Interactions passed 48 tests and selected architecture tooling passed 57 cases. |
+| `f935a5da` | Inspection metadata separated from ImGui drawing. Three metadata contracts, six Windows native inspection cases and the Inspector consumer build passed. Project ownership evaluated 277 projects; 20 boundary cases passed. |
+| `7becf784` | Shared project/headless hosting separated from desktop hosting. Three shared-host contracts, 11 desktop startup contracts and 23 reference-boundary cases passed. Desktop compilation had no warnings; SDK ownership evaluated 279 projects. |
+| `28564258` | Dependent composite history replay validates protocols before execution, resolves each dependent step at replay time, and preserves compensation/fault ownership. Interactions passed 55 cases, Editor Core 71, Settings 13, Graph 10 and Features 14. |
+| `b418c480` | Typed action outcomes, neutral result identities, explicit failure propagation, ambiguity rejection, owner-thread validation and stale-target checks. Editor Core passed 79 cases, Features 14 and Scripting 70. The Scripting suite took 7 minutes 24 seconds. The source review covered 101 affected files. |
+
+The unified migration plan is retained under `artifacts/validation/runs/editor-authoring/move`. Local detailed action logs are `inno-editor-action-core-final.log`, `inno-editor-action-features-final.log`, `inno-editor-action-scripting-final.log` and `inno-editor-action-source-final.log` under the executing user's temporary directory. These logs correspond to `b418c480`, not later request/catalog changes.
+
+## Failure and retry history
+
+- The dependent creation/component/property regression failed before the history correction. Its corrected test and the existing compensation, Missing, Prefab and non-LIFO contracts passed afterwards.
+- Initial history payload validation rejected an existing padded spill fixture. Validation was corrected to accept that established payload contract; the original assertions were retained.
+- Typed action consumer compilation identified the remaining boolean use in asset opening. The caller now propagates a typed result and preserves explicit unsupported-opener dispatch.
+- The first ambiguity fixture duplicated an exact registration, which was correctly rejected during discovery. The fixture was corrected to use two different interface targets that become equally applicable for one concrete value. The routing test then passed without weakening duplicate-registration validation.
+- Affected-source reviews identified formatting and XML errors introduced by the signature migration. They were corrected and the matching review passed. Repository-wide pre-existing style findings remain separate from this affected-source evidence.
+
+## Outstanding acceptance
+
+Request/catalog/query implementation is underway. Continuous-operation ownership, all presentation-to-action migrations, standalone and attached CLI process workflows, formal product parity and the six issue contracts remain incomplete. Source checks and managed headless contracts do not certify desktop interaction, macOS, static Player execution, actual IME/gamepad devices or formal plugin installation. Final source/API/projection checks and the planner-selected product matrix must use the completed implementation's inputs.
+
+Authored product documentation remains owned by the explicit InnoEngine.Docs checkout and has not yet been updated for this change. No site publication or issue closure is claimed.

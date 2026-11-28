@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
@@ -29,6 +31,12 @@ public class EditorActionContext
     /// <param name="argument">
     /// An optional placement-specific argument.
     /// </param>
+    /// <param name="targets">
+    /// Explicit borrowed targets for this callback, or null to use the primary target alone.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation owned by the requesting operation.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name = "editor"/> or <paramref name="interactions"/> is <see langword="null"/>.
     /// </exception>
@@ -40,7 +48,9 @@ public class EditorActionContext
         EditorInteractions interactions,
         string area,
         object? target = null,
-        object? argument = null
+        object? argument = null,
+        IReadOnlyList<object>? targets = null,
+        CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(interactions);
@@ -50,6 +60,8 @@ public class EditorActionContext
         this.area = area;
         this.target = target;
         this.argument = argument;
+        this.targets = targets ?? Array.AsReadOnly<object>(target is null ? [] : [target]);
+        this.cancellationToken = cancellationToken;
     }
 
     /// <summary>
@@ -78,6 +90,16 @@ public class EditorActionContext
     public object? target { get; }
 
     /// <summary>
+    /// Gets explicitly supplied targets for this callback; do not retain them across frames or generations.
+    /// </summary>
+    public IReadOnlyList<object> targets { get; }
+
+    /// <summary>
+    /// Gets the request cancellation token; implementations check it before publishing domain changes.
+    /// </summary>
+    public CancellationToken cancellationToken { get; }
+
+    /// <summary>
     /// Gets the optional action argument.
     /// </summary>
     internal object? argument { get; }
@@ -94,7 +116,7 @@ public sealed class EditorActionContext<TTarget> : EditorActionContext
     internal EditorActionContext(
         EditorActionContext context,
         TTarget target
-    ) : base(context.editor, context.interactions, context.area, target, context.argument)
+    ) : base(context.editor, context.interactions, context.area, target, context.argument, context.targets, context.cancellationToken)
     {
         this.target = target;
     }
@@ -120,7 +142,7 @@ public sealed class EditorActionContext<TTarget, TArgument> : EditorActionContex
         EditorActionContext context,
         TTarget target,
         TArgument argument
-    ) : base(context.editor, context.interactions, context.area, target, argument)
+    ) : base(context.editor, context.interactions, context.area, target, argument, context.targets, context.cancellationToken)
     {
         this.target = target;
         this.argument = argument;
