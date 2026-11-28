@@ -81,3 +81,6 @@ Shader action checkpoint: source edits use detached, versioned assignments and t
 
 
 Shader creation checkpoint: source lifecycle actions and explicit node/output commands now belong to the feature; UI only captures input and reacts to returned identities. Matching acceptance is recorded. Next implement explicit shortcut argument capture through the existing catalog, then migrate remaining selection-based commands without putting canvas state in feature actions. Continue all remaining approved stages.
+
+
+Shader selection checkpoint: nine editing commands now use explicit parameters in the feature, with matching headless, native, formal projection and source checks. Next move reroute insertion, reusable subgraph extraction and source copying, then finish remaining Graph/Settings/panel callers and proceed through automation and all six issue contracts. Full acceptance remains outstanding.

@@ -5,7 +5,7 @@ using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Rendering.Shaders;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
 /// <summary>
 /// Creates a deterministic left-to-right authoring layout without changing shader semantics.

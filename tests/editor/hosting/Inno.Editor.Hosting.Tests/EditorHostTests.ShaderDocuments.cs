@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -14,6 +15,108 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ShaderSelectionCommandsCopyGroupAndReplayWithoutCanvasOwnership()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        EditorActionResult created = host.interactions.Execute(
+            host.interactions.CreateRequest(
+                ShaderActionIDs.C_CREATE_ASSET,
+                new AssetCreationRequest { template = "inno.shader.raster" }
+            )
+        );
+        EditorObjectReference target = Assert.Single(created.objects);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        ShaderDocument source = documents!.Open(entry);
+        foreach (string nodeID in new[] { "first", "second" })
+        {
+            var node = new ShaderNodeCreation
+            {
+                documentID = source.documentID,
+                revision = documents.Read(source).token,
+                nodeID = nodeID,
+                definitionID = nodeID == "first" ? "inno.shader.constant" : "inno.shader.reroute",
+                outputNodeID = nodeID == "first" ? string.Empty : "first",
+                outputPortID = nodeID == "first" ? string.Empty : "value"
+            };
+            EditorActionResult result = host.interactions.Execute(
+                host.interactions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, node, [target])
+            );
+            Assert.True(result.succeeded, result.message);
+        }
+        EditorActionResult grouped = Run(ShaderActionIDs.C_GROUP, "first", "second");
+        Assert.True(grouped.succeeded, grouped.message);
+        string groupID = grouped.values["groupID"];
+        ShaderGraphGroup[] groups = documents.ReadGroups(documents.Read(source).document);
+        Assert.Equal(groupID, Assert.Single(groups).id);
+        groups[0].nodes[0] = "detached";
+        Assert.Contains("first", documents.ReadGroups(documents.Read(source).document)[0].nodes);
+        int undoCount = host.interactions.GetHistory().undoCount;
+        EditorActionResult copied = Run(ShaderActionIDs.C_COPY, "first", "second");
+        Assert.True(copied.succeeded, copied.message);
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
+        using (EditorActionClient client = host.interactions.CreateClient())
+        {
+            Guid operation = client.BeginEdit("Cut Shader selection").operationID;
+            EditorActionResult cut = client.Update(
+                operation,
+                host.interactions.CreateRequest(ShaderActionIDs.C_CUT, Selection("first", "second"), [target])
+            );
+            Assert.True(cut.succeeded, cut.message);
+            Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("first")));
+            Assert.Empty(documents.ReadGroups(documents.Read(source).document));
+            Assert.True(client.Cancel(operation).succeeded);
+        }
+        Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID("first")));
+        Assert.Equal(groupID, Assert.Single(documents.ReadGroups(documents.Read(source).document)).id);
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
+        var paste = new ShaderGraphPaste
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            data = Convert.FromBase64String(copied.values["clipboard"]),
+            sourceAssetID = Guid.Parse(copied.values["sourceAssetID"])
+        };
+        paste.stageID = "first";
+        Assert.False(host.interactions.Query(host.interactions.CreateRequest(ShaderActionIDs.C_PASTE, paste, [target])).canExecute);
+        paste.stageID = string.Empty;
+        EditorActionResult pasted = host.interactions.Execute(host.interactions.CreateRequest(ShaderActionIDs.C_PASTE, paste, [target]));
+        Assert.True(pasted.succeeded, pasted.message);
+        string[] inserted = pasted.values.Values.ToArray();
+        Assert.Equal(2, inserted.Length);
+        Assert.All(inserted, id => Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID(id))));
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.All(inserted, id => Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID(id))));
+        Assert.True(host.interactions.history.Redo().succeeded);
+        Assert.All(inserted, id => Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID(id))));
+        Assert.True(Run(ShaderActionIDs.C_DISCONNECT, "first").succeeded);
+        Assert.DoesNotContain(documents.Read(source).document.edges, edge => edge.output.nodeID.value == "first");
+        ShaderGraphSelection selected = Selection();
+        selected.groupID = groupID;
+        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(ShaderActionIDs.C_UNGROUP, selected, [target])).succeeded);
+        Assert.Empty(documents.ReadGroups(documents.Read(source).document));
+        Assert.True(Run(ShaderActionIDs.C_FORMAT).succeeded);
+        Assert.True(Run(ShaderActionIDs.C_DELETE, "first", "second").succeeded);
+        Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("first")));
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID("first")));
+
+        ShaderGraphSelection Selection(params string[] nodes)
+            => new()
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            nodeIDs = nodes
+        };
+
+        EditorActionResult Run(
+            string action,
+            params string[] nodes
+        ) => host.interactions.Execute(host.interactions.CreateRequest(action, Selection(nodes), [target]));
+    }
+
     [Fact]
     public void ExplicitShaderOutputCreationPreservesRevisionAndRejectsDuplicateStages()
     {

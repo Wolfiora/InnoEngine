@@ -286,12 +286,15 @@ internal sealed class CollapseShaderSubgraph(
                 );
             }
         }
-        ShaderCanvasGroup[] groups = GroupShaderNodes.Read(documents, candidate).Select(group =>
+        ShaderGraphGroup[] groups = documents.documents.ReadGroups(candidate).Select(group =>
         {
             group.nodes = group.nodes.Where(id => !selected.Contains(new GraphNodeID(id))).ToArray();
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
-        candidate.SetMetadata(GroupShaderNodes.C_GROUPS, ShaderGraphDocument.Encode(groups, documents.serialization, documents.context));
+        candidate.SetMetadata(
+            ShaderGraphGroup.C_METADATA_KEY,
+            ShaderGraphDocument.Encode(groups, documents.serialization, documents.context)
+        );
         documents.Apply(draft, controller, candidate, "Collapse Shader Subgraph");
         transaction.Commit();
         draft.canvas.SelectNodes([call.id]);
@@ -329,11 +332,10 @@ internal sealed class CollapseShaderSubgraph(
         ShaderEditorWorkspace.Draft draft,
         HashSet<GraphNodeID> selected
     ) {
-        ShaderCanvasGroup? group = GroupShaderNodes.Read(
-            documents,
+        ShaderGraphGroup? group = documents.documents.ReadGroups(
             documents.documents.Read(draft.source).document
         ).FirstOrDefault(value => value.nodes.Length == selected.Count && value.nodes.All(id => selected.Contains(new GraphNodeID(id))));
-        return group is ShaderCanvasGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
+        return group is ShaderGraphGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
     }
 
     private static AssetPath UniquePath(

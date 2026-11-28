@@ -6,6 +6,51 @@ namespace Inno.Editor.Shaders;
 public static class ShaderActionIDs
 {
     /// <summary>
+    /// Applies delete to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_DELETE = "shader/delete";
+
+    /// <summary>
+    /// Applies cut to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_CUT = "shader/cut";
+
+    /// <summary>
+    /// Applies copy to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_COPY = "shader/copy";
+
+    /// <summary>
+    /// Applies disconnect to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_DISCONNECT = "shader/disconnect";
+
+    /// <summary>
+    /// Applies group to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_GROUP = "shader/group";
+
+    /// <summary>
+    /// Applies ungroup to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_UNGROUP = "shader/ungroup";
+
+    /// <summary>
+    /// Applies format to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_FORMAT = "shader/format";
+
+    /// <summary>
+    /// Applies duplicate to an explicit ShaderGraphSelection through the shared feature.
+    /// </summary>
+    public const string C_DUPLICATE = "shader/duplicate";
+
+    /// <summary>
+    /// Pastes ShaderGraphPaste bytes and returns inserted node identities under ordered node/ keys.
+    /// </summary>
+    public const string C_PASTE = "shader/paste";
+
+    /// <summary>
     /// Creates an explicit ShaderOutputCreation and returns its nodeID and stageID without changing canvas selection.
     /// </summary>
     public const string C_CREATE_OUTPUT = "shader/create-output";

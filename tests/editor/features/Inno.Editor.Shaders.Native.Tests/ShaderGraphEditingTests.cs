@@ -222,7 +222,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             ShaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
             m_serialization
         );
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/format").accepted);
+        Assert.True(
+            m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
+                ShaderActionIDs.C_FORMAT,
+                CaptureGraphSelection(entry)
+            ).accepted
+        );
         GraphNodeRecord[] outputs = controller.document.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
             .ToArray();
@@ -281,8 +286,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         controller.ReplaceDocument(graph, "Add Compute Parameter");
         byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
-        Assert.True(interaction.Query("shader/delete").isEnabled);
-        Assert.True(interaction.Query("shader/cut").isEnabled, "Stage selection was lost before keyboard dispatch.");
+        Assert.True(FindCommand(interaction, ShaderActionIDs.C_DELETE).status.isEnabled);
+        Assert.True(FindCommand(interaction, ShaderActionIDs.C_CUT).status.isEnabled, "Stage selection was lost before keyboard dispatch.");
         Assert.True(interaction.TryGetShortcut("shader/delete", out HotKeyGesture deleteGesture));
         Assert.Equal(KeyCode.Delete, deleteGesture.key);
         interaction.Focus();
@@ -295,7 +300,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             "Focus: "
             + m_runtime.interactions.focusedArea
             + "; cut: "
-            + interaction.Query("shader/cut").isEnabled
+            + FindCommand(interaction, ShaderActionIDs.C_CUT).status.isEnabled
             + "; undo: "
             + m_runtime.interactions.history.undoName
             + "; "
@@ -343,9 +348,9 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 ["stage"] = ShaderGraphDocument.Encode(stage.value, m_serialization, AssetSerializationContext.Create(m_assets))
             }
         );
-        Assert.True(interaction.Execute("shader/cut").accepted);
+        Assert.True(ExecuteCommand(interaction, ShaderActionIDs.C_CUT).accepted);
         Assert.Null(controller.document.FindNode(child));
-        Assert.True(interaction.Execute("shader/paste").accepted);
+        Assert.True(ExecuteCommand(interaction, ShaderActionIDs.C_PASTE).accepted);
         Assert.Null(controller.document.FindNode(child));
         Assert.Equal(
             2,
@@ -368,7 +373,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 ) == pasted.id.value
             )
         );
-        Assert.False(interaction.Execute("shader/duplicate").accepted);
+        Assert.False(ExecuteCommand(interaction, ShaderActionIDs.C_DUPLICATE).accepted);
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
             controller.document,
             m_serialization,
@@ -442,7 +447,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         candidate.AddEdge(edge);
         controller.ReplaceDocument(candidate, "Connect Source");
-        Assert.True(interaction.Execute("shader/disconnect").accepted);
+        Assert.True(ExecuteCommand(interaction, ShaderActionIDs.C_DISCONNECT).accepted);
         Assert.DoesNotContain(controller.document.edges, value => value.id == edge.id);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Contains(controller.document.edges, value => value.id == edge.id);
@@ -561,7 +566,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         GraphDocumentController controller = Controller(entry);
         controller.ReplaceDocument(graph, "Prepare crossing layout");
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/format").accepted);
+        Assert.True(
+            m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
+                ShaderActionIDs.C_FORMAT,
+                CaptureGraphSelection(entry)
+            ).accepted
+        );
         GraphDocument formatted = controller.document;
         Assert.True(formatted.FindNode(top.id)!.position.y < formatted.FindNode(middle.id)!.position.y);
         Assert.True(formatted.FindNode(middle.id)!.position.y < formatted.FindNode(bottom.id)!.position.y);
@@ -608,5 +618,34 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             nodeID = Guid.NewGuid().ToString("N"),
             stage = stage
         };
+    }
+
+    private ShaderGraphSelection CaptureGraphSelection(AssetFileEntry entry)
+    {
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        return new ShaderGraphSelection { documentID = source.documentID, revision = documents.Read(source).token };
+    }
+
+    private static EditorActionResult ExecuteCommand(
+        EditorInteraction interaction,
+        string action
+    ) => interaction.Execute(action, FindCommand(interaction, action).argument);
+
+    private static EditorMenuItem FindCommand(
+        EditorInteraction interaction,
+        string action
+    ) => Flatten(interaction.BuildMenu().items).Single(item => item.actionID == action);
+
+    private static IEnumerable<EditorMenuItem> Flatten(IReadOnlyList<EditorMenuItem> items)
+    {
+        foreach (EditorMenuItem item in items)
+        {
+            yield return item;
+            foreach (EditorMenuItem child in Flatten(item.children))
+            {
+                yield return child;
+            }
+        }
     }
 }

@@ -81,6 +81,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
             EventHub operations = m_lifetime.Own(interactions.events.CreateHub(int.MaxValue - 1));
             operations.Listen<EditorOperationPreparingEvent>(_ => CompleteCanvasEdits());
             operations.Listen<EditorActionCompletedEvent>(OnNodeCreated);
+            operations.Listen<EditorActionCompletedEvent>(OnGraphCommandCompleted);
         }
         catch (Exception failure)
         {
@@ -305,37 +306,6 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
         }
     }
 
-    internal void RemoveNodes(Draft draft)
-    {
-        if (draft.canvas.selectedNodes.Count == 0 && draft.selectedEdge is null)
-        {
-            return;
-        }
-        ShaderGraphSnapshot controller = documents.Read(draft.source);
-        GraphDocument candidate = ShaderGraphBindings.RemoveNodes(controller.document, draft.canvas.selectedNodes, serialization, context);
-        if (draft.selectedEdge is GraphEdgeID edge)
-        {
-            candidate.RemoveEdge(edge);
-        }
-        ShaderCanvasGroup[] groups = GroupShaderNodes.Read(this, candidate).Select(group =>
-        {
-            group.nodes = group.nodes.Where(id => candidate.FindNode(new GraphNodeID(id)) is not null).ToArray();
-            return group;
-        }).Where(static group => group.nodes.Length != 0).ToArray();
-        candidate.SetMetadata(GroupShaderNodes.C_GROUPS, ShaderGraphDocument.Encode(groups, serialization, context));
-        if (draft.selectedGroupID.Length != 0 && !groups.Any(group => group.id == draft.selectedGroupID))
-        {
-            draft.selectedGroupID = string.Empty;
-        }
-        Apply(draft, controller, candidate, "Delete Shader Nodes");
-        if (draft.activeStage is GraphNodeID stage && controller.document.FindNode(stage) is null)
-        {
-            draft.activeStage = null;
-        }
-        draft.navigation.Cancel();
-        draft.pointer.Cancel();
-    }
-
     internal Draft Open(AssetFileEntry entry)
     {
         ShaderDocument source = documents.Open(entry);
@@ -464,7 +434,7 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
         internal GraphEndpoint? createFromPort;
         internal GraphEdgeID? selectedEdge;
         internal bool frameRequested;
-        internal ShaderCanvasGroup[] groups = [];
+        internal ShaderGraphGroup[] groups = [];
         internal string selectedGroupID = string.Empty;
         internal Guid settingsSource;
         internal byte[] sourceSettings = [];

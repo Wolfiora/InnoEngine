@@ -400,6 +400,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     ShaderNodeCreation creation
                 ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
 
+                public static EditorActionResult CopyNodes(
+                    IEditorActions actions,
+                    EditorObjectReference target,
+                    ShaderGraphSelection selection
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_COPY, selection, new[] { target }));
+
+                public static EditorActionResult PasteNodes(
+                    IEditorActions actions,
+                    EditorObjectReference target,
+                    ShaderGraphPaste paste
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_PASTE, paste, new[] { target }));
+
                 public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
                     => definitions.Describe(node);
 

@@ -72,10 +72,13 @@ internal sealed partial class ShaderEditorCanvas(
         bool miniMapHovered = MiniMapContains(mouse);
         if (hovered && !miniMapHovered && ImGuiApi.IsMouseClicked(ImGuiMouseButton.Right))
         {
+            EditorUI.current.widgets.CommitEdits();
+            owner.CompleteCanvasEdit(draft);
+            m_snapshot = null;
             draft.menuPosition = ToGraph(mouse);
             draft.createFromPort = null;
-            ShaderCanvasGroup? hitGroup = HitGroupHeader(mouse);
-            if (hitGroup is ShaderCanvasGroup group)
+            ShaderGraphGroup? hitGroup = HitGroupHeader(mouse);
+            if (hitGroup is ShaderGraphGroup group)
             {
                 draft.selectedGroupID = group.id;
                 canvas.SelectNodes(group.nodes.Select(static id => new GraphNodeID(id)));
@@ -286,7 +289,9 @@ internal sealed partial class ShaderEditorCanvas(
                 && draft is not null
                 && owner.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry formatEntry)
             ) {
-                _ = owner.interactions.For(C_AREA, formatEntry).Execute("shader/format");
+                EditorUI.current.widgets.CommitEdits();
+                owner.CompleteCanvasEdit(draft);
+                _ = owner.interactions.For(C_AREA, formatEntry).Execute(ShaderActionIDs.C_FORMAT, owner.CaptureSelection(draft));
             }
             EditorUI.current.widgets.DrawItemTooltip(
                 "Arrange the graph from inputs on the left to outputs on the right. This changes only authoring positions and is undoable."
@@ -494,7 +499,7 @@ internal sealed partial class ShaderEditorCanvas(
         {
             draft.nodeErrors[id] = error;
         }
-        draft.groups = GroupShaderNodes.Read(owner, controller.document);
+        draft.groups = owner.documents.ReadGroups(controller.document);
         draft.portRevision = controller.revision;
         draft.assetRevision = owner.assets.revision;
         draft.typeRevision = owner.definitions.typeVersion;
@@ -607,8 +612,8 @@ internal sealed partial class ShaderEditorCanvas(
             }
 
             GraphNodeRecord? hitNode = HitNode(mouse);
-            ShaderCanvasGroup? group = hitNode is null ? HitGroupHeader(mouse) : null;
-            if (group is ShaderCanvasGroup selectedGroup)
+            ShaderGraphGroup? group = hitNode is null ? HitGroupHeader(mouse) : null;
+            if (group is ShaderGraphGroup selectedGroup)
             {
                 draft.selectedEdge = null;
                 draft.selectedGroupID = selectedGroup.id;
@@ -794,7 +799,7 @@ internal sealed partial class ShaderEditorCanvas(
 
     private void Groups(EditorDrawList draw)
     {
-        foreach (ShaderCanvasGroup group in draft.groups)
+        foreach (ShaderGraphGroup group in draft.groups)
         {
             if (GroupRect(group) is not { } bounds)
             {
@@ -832,9 +837,9 @@ internal sealed partial class ShaderEditorCanvas(
         }
     }
 
-    private ShaderCanvasGroup? HitGroupHeader(Vector2 point)
+    private ShaderGraphGroup? HitGroupHeader(Vector2 point)
     {
-        foreach (ShaderCanvasGroup group in draft.groups.Reverse())
+        foreach (ShaderGraphGroup group in draft.groups.Reverse())
         {
             if (GroupRect(group) is { } bounds
                 && point.X >= bounds.min.X
@@ -848,7 +853,7 @@ internal sealed partial class ShaderEditorCanvas(
         return null;
     }
 
-    private (Vector2 min, Vector2 max)? GroupRect(ShaderCanvasGroup group)
+    private (Vector2 min, Vector2 max)? GroupRect(ShaderGraphGroup group)
     {
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
@@ -1102,7 +1107,7 @@ internal sealed partial class ShaderEditorCanvas(
         };
     }
 
-    private Vector4 GroupHeaderColor(ShaderCanvasGroup group)
+    private Vector4 GroupHeaderColor(ShaderGraphGroup group)
     {
         Vector4 total = Vector4.Zero;
         int count = 0;
