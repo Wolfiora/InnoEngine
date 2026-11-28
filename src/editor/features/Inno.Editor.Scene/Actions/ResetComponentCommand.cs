@@ -1,3 +1,4 @@
+using System.Linq;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 
@@ -16,8 +17,12 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<GameComponent> context)
-        => !context.target.isDestroyed
-           && context.target is not MissingGameComponent ? EditorActionState.enabled : EditorActionState.disabled;
+        => context.targets.Count > 0
+           && context.targets.All(target => (
+               target is GameComponent component && component is not MissingGameComponent && edits.CanEdit(component)
+           ))
+           ? EditorActionState.enabled
+           : EditorActionState.disabled;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -30,7 +35,13 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
     {
-        edits.ResetComponent(context.target);
+        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Reset Components");
+        foreach (GameComponent component in context.targets.Cast<GameComponent>())
+        {
+            context.cancellationToken.ThrowIfCancellationRequested();
+            edits.ResetComponent(component);
+        }
+        transaction.Commit();
         return EditorActionResult.Success();
     }
 }

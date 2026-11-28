@@ -1,0 +1,22 @@
+using Inno.Editor.Interactions;
+using Inno.Scene;
+
+namespace Inno.Editor.Scene;
+
+[EditorAction(SceneActionIDs.C_SET_COMPONENT_INDEX, transactional = true)]
+internal sealed class SetComponentIndexAction(SceneEdits edits) : EditorAction<GameComponent, int>
+{
+    /// <inheritdoc/>
+    protected override EditorActionState Query(EditorActionContext<GameComponent, int> context)
+        => context.targets.Count == 1 && edits.CanEdit(context.target)
+           && context.argument >= 0 && context.argument < context.target.gameObject.GetComponents().Count
+           ? EditorActionState.enabled
+           : EditorActionState.disabled;
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionContext<GameComponent, int> context)
+    {
+        edits.SetComponentIndex(context.target, context.argument);
+        return EditorActionResult.Success();
+    }
+}

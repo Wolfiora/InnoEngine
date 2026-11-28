@@ -6,6 +6,31 @@ namespace Inno.Editor.Scene;
 public static class SceneActionIDs
 {
     /// <summary>
+    /// Identifies setting the explicit active state of all addressed objects.
+    /// </summary>
+    public const string C_SET_OBJECT_ACTIVE = "scene/set-object-active";
+
+    /// <summary>
+    /// Identifies assigning the tag of all addressed objects.
+    /// </summary>
+    public const string C_SET_OBJECT_TAG = "scene/set-object-tag";
+
+    /// <summary>
+    /// Identifies assigning a numeric layer slot to all addressed objects.
+    /// </summary>
+    public const string C_SET_OBJECT_LAYER = "scene/set-object-layer";
+
+    /// <summary>
+    /// Identifies reordering one component within its owning object.
+    /// </summary>
+    public const string C_SET_COMPONENT_INDEX = "scene/set-component-index";
+
+    /// <summary>
+    /// Identifies reordering one system within its owning scene.
+    /// </summary>
+    public const string C_SET_SYSTEM_INDEX = "scene/set-system-index";
+
+    /// <summary>
     /// Identifies opening a scene from an explicit asset entry.
     /// </summary>
     public const string C_LOAD_SCENE_ASSET = "hierarchy/load-scene-asset";

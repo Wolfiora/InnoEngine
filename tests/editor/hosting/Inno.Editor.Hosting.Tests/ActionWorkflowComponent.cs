@@ -18,4 +18,6 @@ public sealed class ActionWorkflowComponent : GameComponent
     [SerializableProperty]
     [InspectorReadOnly]
     public int locked { get; set; }
+
+    protected override void Reset() => amount = 0;
 }

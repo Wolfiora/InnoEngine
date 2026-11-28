@@ -29,18 +29,17 @@ internal sealed class InspectorCardControls
     internal float GetWidth(bool canRemove) => EditorUI.current.widgets.GetCompactClickableTextSize().X * (canRemove ? 2f : 1f);
 
     internal void DrawComponent(
-        SceneEdits edits,
+        EditorInteractions interactions,
         GameComponent component,
         bool canRemove,
         Action requestRemove
     ) {
-        ArgumentNullException.ThrowIfNull(edits);
         ArgumentNullException.ThrowIfNull(component);
         ArgumentNullException.ThrowIfNull(requestRemove);
         Guid componentID = component.identity.persistentID;
         if (EditorUI.current.widgets.ClickableText($"reset_Component_{componentID:N}", ImGuiIcon.C_ARROW_ROTATE_LEFT, "Reset Component"))
         {
-            TryEdit(() => edits.ResetComponent(component), "Component reset");
+            TryEdit(() => interactions.For("inspector", component).Execute(SceneActionIDs.C_RESET_COMPONENT), "Component reset");
         }
 
         if (!canRemove)
@@ -55,19 +54,18 @@ internal sealed class InspectorCardControls
     }
 
     internal void DrawSystem(
-        SceneEdits edits,
+        EditorInteractions interactions,
         GameScene owner,
         GameSystem system,
         Action requestRemove
     ) {
-        ArgumentNullException.ThrowIfNull(edits);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(requestRemove);
         Guid systemID = system.identity.persistentID;
         if (EditorUI.current.widgets.ClickableText($"reset_System_{systemID:N}", ImGuiIcon.C_ARROW_ROTATE_LEFT, "Reset System"))
         {
-            TryEdit(() => edits.ResetSystem(system), "System reset");
+            TryEdit(() => interactions.For("inspector", system).Execute(SceneActionIDs.C_RESET_SYSTEM), "System reset");
         }
 
         Gui.SameLine(0f, 0f);
@@ -117,14 +115,12 @@ internal sealed class InspectorCardControls
 
     internal void DrawComponentDropTarget(
         EditorInteractions interactions,
-        SceneEdits edits,
         GameComponent target,
         int targetIndex,
         Vector2 cardMinimum,
         Vector2 cardMaximum
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(edits);
         ArgumentNullException.ThrowIfNull(target);
         DrawDropTarget(
             C_COMPONENT_PAYLOAD,
@@ -146,7 +142,7 @@ internal sealed class InspectorCardControls
             int sourceIndex = component.gameObject.GetComponentIndex(component);
             int insertionBoundary = targetIndex + (insertAfter ? 1 : 0);
             int destinationIndex = insertionBoundary > sourceIndex ? insertionBoundary - 1 : insertionBoundary;
-            edits.SetComponentIndex(component, destinationIndex);
+            _ = interactions.For("inspector", component).Execute(SceneActionIDs.C_SET_COMPONENT_INDEX, destinationIndex);
         },
             "Component reorder"
         );
@@ -154,7 +150,6 @@ internal sealed class InspectorCardControls
 
     internal void DrawSystemDropTarget(
         EditorInteractions interactions,
-        SceneEdits edits,
         GameScene scene,
         GameSystem target,
         int targetIndex,
@@ -162,7 +157,6 @@ internal sealed class InspectorCardControls
         Vector2 cardMaximum
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(edits);
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(target);
         DrawDropTarget(
@@ -185,7 +179,7 @@ internal sealed class InspectorCardControls
             int sourceIndex = scene.GetSystemIndex(system);
             int insertionBoundary = targetIndex + (insertAfter ? 1 : 0);
             int destinationIndex = insertionBoundary > sourceIndex ? insertionBoundary - 1 : insertionBoundary;
-            edits.SetSystemIndex(scene, system, destinationIndex);
+            _ = interactions.For("inspector", system).Execute(SceneActionIDs.C_SET_SYSTEM_INDEX, destinationIndex);
         },
             "System reorder"
         );

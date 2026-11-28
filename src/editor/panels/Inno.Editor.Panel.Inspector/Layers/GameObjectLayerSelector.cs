@@ -19,7 +19,6 @@ namespace Inno.Editor.Panel.Inspector;
 internal sealed class GameObjectLayerSelector
 {
     private readonly SceneProjectSettingsModule m_settings;
-    private readonly SceneEdits m_edits;
 
     /// <summary>
     /// Creates a layer selector backed by the project Settings layer catalog.
@@ -27,20 +26,13 @@ internal sealed class GameObjectLayerSelector
     /// <param name="settings">
     /// The project Scene-classification settings module.
     /// </param>
-    /// <param name="edits">
-    /// The Scene editing service used to record GameObject layer changes.
-    /// </param>
     /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name = "settings"/> or <paramref name="edits"/> is <see langword="null"/>.
+    /// Thrown when <paramref name = "settings"/> is <see langword="null"/>.
     /// </exception>
-    internal GameObjectLayerSelector(
-        SceneProjectSettingsModule settings,
-        SceneEdits edits
-    ) {
+    internal GameObjectLayerSelector(SceneProjectSettingsModule settings)
+    {
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(edits);
         m_settings = settings;
-        m_edits = edits;
     }
 
     /// <summary>
@@ -94,12 +86,12 @@ internal sealed class GameObjectLayerSelector
                 string label = FormatLayerLabel(definition.layer, definition.name);
                 if (Gui.Selectable(label, definition.layer == target.layer))
                 {
-                    using EditorHistoryTransaction transaction = interactions.history.BeginTransaction("Set Selection Layer");
-                    foreach (GameObject selected in targets)
-                    {
-                        m_edits.SetGameObjectLayer(selected, definition.layer);
-                    }
-                    transaction.Commit();
+                    EditorActionRequest request = interactions.CreateRequest(
+                        SceneActionIDs.C_SET_OBJECT_LAYER,
+                        definition.layer.index,
+                        targets.Select(EditorObjectReference.Capture).ToArray()
+                    );
+                    _ = interactions.Execute(request);
                 }
             }
         }

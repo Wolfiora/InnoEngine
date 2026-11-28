@@ -1,3 +1,4 @@
+using System.Linq;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scene.Components;
@@ -17,7 +18,10 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<GameComponent> context)
-        => context.target is not Transform ? EditorActionState.enabled : EditorActionState.disabled;
+        => context.targets.Count > 0
+           && context.targets.All(target => target is GameComponent component && component is not Transform && edits.CanEdit(component))
+           ? EditorActionState.enabled
+           : EditorActionState.disabled;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -29,7 +33,17 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
-        => context.target is not Transform && edits.RemoveComponent(context.target)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target could not be removed.");
+    {
+        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Remove Components");
+        foreach (GameComponent component in context.targets.Cast<GameComponent>())
+        {
+            context.cancellationToken.ThrowIfCancellationRequested();
+            if (!edits.RemoveComponent(component))
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Unavailable, "A selected component could not be removed.");
+            }
+        }
+        transaction.Commit();
+        return EditorActionResult.Success();
+    }
 }

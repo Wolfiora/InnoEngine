@@ -18,7 +18,6 @@ namespace Inno.Editor.Panel.Inspector;
 internal sealed class GameObjectTagSelector
 {
     private readonly SceneProjectSettingsModule m_settings;
-    private readonly SceneEdits m_edits;
 
     /// <summary>
     /// Creates a tag selector backed by the effective Project Settings snapshot.
@@ -26,20 +25,13 @@ internal sealed class GameObjectTagSelector
     /// <param name="settings">
     /// The project Scene-classification settings module.
     /// </param>
-    /// <param name="edits">
-    /// The Scene editing service used to record GameObject tag changes.
-    /// </param>
     /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name = "settings"/> or <paramref name="edits"/> is <see langword="null"/>.
+    /// Thrown when <paramref name = "settings"/> is <see langword="null"/>.
     /// </exception>
-    internal GameObjectTagSelector(
-        SceneProjectSettingsModule settings,
-        SceneEdits edits
-    ) {
+    internal GameObjectTagSelector(SceneProjectSettingsModule settings)
+    {
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(edits);
         m_settings = settings;
-        m_edits = edits;
     }
 
     /// <summary>
@@ -91,12 +83,12 @@ internal sealed class GameObjectTagSelector
                 string tag = tags[i];
                 if (Gui.Selectable(tag, string.Equals(target.tag, tag, StringComparison.Ordinal)))
                 {
-                    using EditorHistoryTransaction transaction = interactions.history.BeginTransaction("Set Selection Tag");
-                    foreach (GameObject selected in targets)
-                    {
-                        m_edits.SetGameObjectTag(selected, tag);
-                    }
-                    transaction.Commit();
+                    EditorActionRequest request = interactions.CreateRequest(
+                        SceneActionIDs.C_SET_OBJECT_TAG,
+                        tag,
+                        targets.Select(EditorObjectReference.Capture).ToArray()
+                    );
+                    _ = interactions.Execute(request);
                 }
             }
         }

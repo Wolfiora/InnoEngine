@@ -65,8 +65,8 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
         ArgumentNullException.ThrowIfNull(serialization);
         m_edits = edits;
         ArgumentNullException.ThrowIfNull(classificationSettings);
-        m_tagSelector = new GameObjectTagSelector(classificationSettings, edits);
-        m_layerSelector = new GameObjectLayerSelector(classificationSettings, edits);
+        m_tagSelector = new GameObjectTagSelector(classificationSettings);
+        m_layerSelector = new GameObjectLayerSelector(classificationSettings);
         m_settings = settings;
         m_serialization = serialization;
         m_cardControls = new InspectorCardControls(logs);
@@ -92,7 +92,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
     protected override (string name, Action<string>? setter) BindName(
         InspectionDrawContext context,
         GameObject target
-    ) => (target.name, name => m_edits.RenameGameObject(target, name));
+    ) => (target.name, name => context.interactions.For("inspector", target).Execute(SceneActionIDs.C_RENAME, name));
 
     /// <summary>
     /// Renders the header presentation for the current editor frame.
@@ -113,7 +113,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
             ref active,
             tooltip: "Enable or disable this GameObject."
         )) {
-            m_edits.SetGameObjectActive(target, active);
+            _ = context.interactions.For("inspector", target).Execute(SceneActionIDs.C_SET_OBJECT_ACTIVE, active);
         }
 
         Gui.SameLine(0f, -1f);
@@ -228,7 +228,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
                 }
                 : null,
                 () => m_cardControls.DrawComponent(
-                    m_edits,
+                    context.interactions,
                     component,
                     canRemove,
                     () => context.interactions
@@ -289,7 +289,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
                 Gui.TreePop();
             }
 
-            m_cardControls.DrawComponentDropTarget(context.interactions, m_edits, component, i, cardMinimum, cardMaximum);
+            m_cardControls.DrawComponentDropTarget(context.interactions, component, i, cardMinimum, cardMaximum);
             Gui.Dummy(new Vector2(0f, EditorUI.current.widgets.style.cardSpacing));
         }
     }

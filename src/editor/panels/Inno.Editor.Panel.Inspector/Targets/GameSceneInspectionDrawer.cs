@@ -81,7 +81,7 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
     protected override (string name, Action<string>? setter) BindName(
         InspectionDrawContext context,
         GameScene target
-    ) => (target.name, name => m_edits.RenameScene(target, name));
+    ) => (target.name, name => context.interactions.For("inspector", target).Execute(SceneActionIDs.C_RENAME, name));
 
     /// <summary>
     /// Renders the header presentation for the current editor frame.
@@ -171,7 +171,7 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
                 }
                 : null,
                 () => m_cardControls.DrawSystem(
-                    m_edits,
+                    context.interactions,
                     scene,
                     system,
                     () => context.interactions
@@ -228,7 +228,7 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
                 Gui.TreePop();
             }
 
-            m_cardControls.DrawSystemDropTarget(context.interactions, m_edits, scene, system, i, cardMinimum, cardMaximum);
+            m_cardControls.DrawSystemDropTarget(context.interactions, scene, system, i, cardMinimum, cardMaximum);
             Gui.Dummy(new Vector2(0f, EditorUI.current.widgets.style.cardSpacing));
         }
     }

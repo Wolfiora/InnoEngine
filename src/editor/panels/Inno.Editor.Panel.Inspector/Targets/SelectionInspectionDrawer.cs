@@ -23,8 +23,8 @@ internal sealed class SelectionInspectionDrawer(
     SceneProjectSettingsModule settings
 ) : InspectionDrawer<EditorSelectionSnapshot>
 {
-    private readonly GameObjectTagSelector m_tags = new(settings, edits);
-    private readonly GameObjectLayerSelector m_layers = new(settings, edits);
+    private readonly GameObjectTagSelector m_tags = new(settings);
+    private readonly GameObjectLayerSelector m_layers = new(settings);
     private string m_componentSearch = string.Empty;
 
     /// <inheritdoc/>
@@ -100,12 +100,12 @@ internal sealed class SelectionInspectionDrawer(
             )) {
                 return;
             }
-            using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Set Selected Active");
-            foreach (GameObject target in targets)
-            {
-                edits.SetGameObjectActive(target, active);
-            }
-            transaction.Commit();
+            EditorActionRequest request = context.interactions.CreateRequest(
+                SceneActionIDs.C_SET_OBJECT_ACTIVE,
+                active,
+                targets.Select(EditorObjectReference.Capture).ToArray()
+            );
+            _ = context.interactions.Execute(request);
         });
         EditorUISession.current.widgets.Hint(mixed ? "Active \u00b7 Mixed values" : "Active");
         float width = MathF.Max(1, Gui.GetContentRegionAvailable().X);
@@ -133,12 +133,11 @@ internal sealed class SelectionInspectionDrawer(
                 DrawCommon(context, state, matches.Cast<EngineObject>().ToArray(), id);
                 if (Gui.Button("Reset Selected##" + id))
                 {
-                    using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Reset Components");
-                    foreach (GameComponent match in matches.Cast<GameComponent>())
-                    {
-                        edits.ResetComponent(match);
-                    }
-                    transaction.Commit();
+                    var request = new EditorActionRequest(
+                        SceneActionIDs.C_RESET_COMPONENT,
+                        matches.Cast<GameComponent>().Select(EditorObjectReference.Capture).ToArray()
+                    );
+                    _ = context.interactions.Execute(request);
                 }
 
                 if (matches.All(value => value is not Transform))
@@ -146,12 +145,11 @@ internal sealed class SelectionInspectionDrawer(
                     Gui.SameLine(0, -1);
                     if (Gui.Button("Remove Selected##" + id))
                     {
-                        using EditorHistoryTransaction transaction = context.interactions.history.BeginTransaction("Remove Components");
-                        foreach (GameComponent match in matches.Cast<GameComponent>())
-                        {
-                            edits.RemoveComponent(match);
-                        }
-                        transaction.Commit();
+                        var request = new EditorActionRequest(
+                            SceneActionIDs.C_REMOVE_COMPONENT,
+                            matches.Cast<GameComponent>().Select(EditorObjectReference.Capture).ToArray()
+                        );
+                        _ = context.interactions.Execute(request);
                         return;
                     }
                 }
