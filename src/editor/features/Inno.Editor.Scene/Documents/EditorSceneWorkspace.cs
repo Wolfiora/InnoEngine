@@ -186,7 +186,7 @@ internal sealed partial class EditorSceneWorkspace :
     public void SetActiveScene(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         world.SetActiveScene(scene);
     }
 
@@ -278,7 +278,7 @@ internal sealed partial class EditorSceneWorkspace :
         m_diagnostics.Dispose();
     }
 
-    internal IDisposable EnterPresentationScope() => (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
+    internal IDisposable EnterSceneExecutionScope() => (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
 
     internal TSceneObject? Find<TSceneObject>(Guid persistentID)
         where TSceneObject : IdentityObject
@@ -298,7 +298,7 @@ internal sealed partial class EditorSceneWorkspace :
     /// </returns>
     internal GameScene CreateScene()
     {
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         string name = CreateUniqueSceneName(world.loadedScenes);
         GameScene scene = world.LoadNewSceneAdditive(name);
         if (canPersist)
@@ -359,7 +359,7 @@ internal sealed partial class EditorSceneWorkspace :
         {
             return false;
         }
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         Guid sceneID = scene.identity.persistentID;
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)

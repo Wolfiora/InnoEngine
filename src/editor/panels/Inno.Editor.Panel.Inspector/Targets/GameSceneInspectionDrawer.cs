@@ -176,7 +176,7 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
                     system,
                     () => context.interactions
                         .For(InspectorInteractionIDs.C_SYSTEM_AREA, editorTarget)
-                        .Enqueue(InspectorInteractionIDs.C_REMOVE_SYSTEM)
+                        .Enqueue(SceneActionIDs.C_REMOVE_SYSTEM)
                 ),
                 dimmed: dimmed,
                 trailingControlWidth: m_cardControls.GetWidth(canRemove: true),

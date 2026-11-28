@@ -5,4 +5,6 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiExport(typeof(IEditorSceneWorkspace), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEdits), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneActionIDs), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(ScenePropertyAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneHierarchyEdit), ScriptingApiScope.Editor)]

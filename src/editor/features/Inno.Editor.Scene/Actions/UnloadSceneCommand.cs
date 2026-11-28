@@ -1,13 +1,9 @@
-using Inno.Core.Input;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_UNLOAD_SCENE, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, "Unload", order: 400, separatorBefore: true)]
-[EditorShortcut(HierarchyInteractionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
+[EditorAction(SceneActionIDs.C_UNLOAD_SCENE, priority: 100)]
 internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>
@@ -43,6 +39,6 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
         {
             _ = context.interactions.For(context.area).Select();
         }
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

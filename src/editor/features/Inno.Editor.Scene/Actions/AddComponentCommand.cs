@@ -1,13 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Inspector;
+namespace Inno.Editor.Scene;
 
-[EditorAction(InspectorInteractionIDs.C_ADD_COMPONENT, InspectorInteractionIDs.C_COMPONENT_AREA)]
+[EditorAction(SceneActionIDs.C_ADD_COMPONENT)]
 internal sealed class AddComponentCommand(
     SceneEdits edits,
     TypeCatalog types
@@ -49,13 +48,5 @@ internal sealed class AddComponentCommand(
     }
 
     private static IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
-    {
-        if (!context.interactions.selection.Contains(context.target))
-        {
-            return[context.target];
-        }
-        List<GameObject> targets = [];
-        context.interactions.selection.CopyTargets(targets);
-        return targets.Count == context.interactions.selection.count ? targets : [];
-    }
+        => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

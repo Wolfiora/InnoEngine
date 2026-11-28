@@ -1,15 +1,10 @@
-using System.Collections.Generic;
 using System.Linq;
-using Inno.Core.Input;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Delete", order: 300)]
-[EditorShortcut(HierarchyInteractionIDs.C_DELETE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
+[EditorAction(SceneActionIDs.C_DELETE_GAME_OBJECT, priority: 100)]
 internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<GameObject>
 {
     /// <summary>
@@ -48,18 +43,9 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         edits.DeleteGameObjects(Targets(context));
-        context.interactions.SetSelection((object? )null);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 
     private static GameObject[] Targets(EditorActionContext<GameObject> context)
-    {
-        if (!context.interactions.selection.Contains(context.target))
-        {
-            return[context.target];
-        }
-        List<GameObject> values = [];
-        context.interactions.selection.CopyTargets(values);
-        return values.Count == context.interactions.selection.count ? values.ToArray() : [];
-    }
+        => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

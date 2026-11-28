@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
@@ -23,6 +24,9 @@ public sealed class EditorMenuContext
     /// <param name="target">
     /// The optional object the menu operates on.
     /// </param>
+    /// <param name="targets">
+    /// Explicit borrowed targets captured by the presenting surface, or null for the primary target alone.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="editor"/> or <paramref name="interactions"/> is <see langword="null"/>.
     /// </exception>
@@ -33,7 +37,8 @@ public sealed class EditorMenuContext
         EditorContext editor,
         EditorInteractions interactions,
         string area,
-        object? target = null
+        object? target = null,
+        IReadOnlyList<object>? targets = null
     ) {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(interactions);
@@ -42,6 +47,7 @@ public sealed class EditorMenuContext
         ArgumentException.ThrowIfNullOrWhiteSpace(area);
         this.area = area;
         this.target = target;
+        this.targets = targets ?? Array.AsReadOnly<object>(target is null ? [] : [target]);
     }
 
     /// <summary>
@@ -64,5 +70,10 @@ public sealed class EditorMenuContext
     /// </summary>
     public object? target { get; }
 
-    internal EditorActionContext CreateActionContext(object? argument = null) => new(editor, interactions, area, target, argument);
+    /// <summary>
+    /// Gets explicit borrowed targets for this synchronous menu query.
+    /// </summary>
+    public IReadOnlyList<object> targets { get; }
+
+    internal EditorActionContext CreateActionContext(object? argument = null) => new(editor, interactions, area, target, argument, targets);
 }

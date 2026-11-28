@@ -33,7 +33,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         int beforeIndex = m_workspace.world.GetSceneIndex(scene);
         int afterIndex;
         try
@@ -87,7 +87,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentNullException.ThrowIfNull(mutation);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         GameObject[] affected = (relatedObjects ?? [])
             .Prepend(gameObject)

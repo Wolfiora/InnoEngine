@@ -1,12 +1,10 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_SET_ACTIVE_SCENE)]
-[EditorMenu(HierarchyInteractionIDs.C_SET_ACTIVE_SCENE, HierarchyInteractionIDs.C_AREA, "Set Active Scene", order: 100)]
-internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : EditorAction<GameScene>
+[EditorAction(SceneActionIDs.C_CREATE_CHILD)]
+internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAction<GameObject>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -17,9 +15,9 @@ internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : E
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameScene> context)
-        => context.target.isLoaded
-           ? new EditorActionState(true, !ReferenceEquals(context.target, workspace.activeScene))
+    protected override EditorActionState Query(EditorActionContext<GameObject> context)
+        => context.target.isRuntimeValid
+           ? edits.CanEdit(context.target) ? EditorActionState.enabled : EditorActionState.disabled
            : EditorActionState.hidden;
 
     /// <summary>
@@ -31,9 +29,9 @@ internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : E
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
+    protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
-        workspace.SetActiveScene(context.target);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        GameObject child = edits.CreateGameObject(context.target.scene, context.target.transform);
+        return EditorActionResult.Success(EditorObjectReference.Capture(child));
     }
 }

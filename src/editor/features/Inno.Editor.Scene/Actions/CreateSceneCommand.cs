@@ -1,11 +1,9 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_CREATE_SCENE)]
-[EditorMenu(HierarchyInteractionIDs.C_CREATE_SCENE, HierarchyInteractionIDs.C_AREA, "Create/Scene", order: 300)]
+[EditorAction(SceneActionIDs.C_CREATE_SCENE)]
 internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
 {
     /// <summary>
@@ -20,9 +18,6 @@ internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         GameScene scene = edits.CreateScene();
-        EditorInteraction interaction = context.interactions.For(HierarchyInteractionIDs.C_AREA, scene);
-        _ = interaction.Select();
-        _ = interaction.Execute(HierarchyInteractionIDs.C_RENAME);
         return EditorActionResult.Success(EditorObjectReference.Capture(scene));
     }
 }

@@ -36,7 +36,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(componentType);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(owner.scene);
         GameComponent component = owner.AddComponent(componentType);
         try
@@ -92,7 +92,7 @@ public sealed partial class SceneEdits
         string? historyName = null
     ) {
         ArgumentNullException.ThrowIfNull(component);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         if (component.isDestroyed)
         {
             return false;
@@ -170,7 +170,7 @@ public sealed partial class SceneEdits
         string? historyName = null
     ) {
         ArgumentNullException.ThrowIfNull(component);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(component.gameObject.scene);
         GameObject owner = component.gameObject;
         byte[] before = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
@@ -232,7 +232,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(component);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(component.gameObject.scene);
         GameObject owner = component.gameObject;
         int beforeIndex = owner.GetComponentIndex(component);
@@ -296,7 +296,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(systemType);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         GameSystem system = scene.AddSystem(systemType);
         try
@@ -355,7 +355,7 @@ public sealed partial class SceneEdits
             return false;
         }
         GameScene scene = ResolveOwnerScene(system);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         if (system.isDestroyed)
         {
@@ -432,7 +432,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(system);
         GameScene scene = ResolveOwnerScene(system);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         byte[] before = SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
         byte[] after;
@@ -498,7 +498,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(system);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         int beforeIndex = scene.GetSystemIndex(system);
         int afterIndex;

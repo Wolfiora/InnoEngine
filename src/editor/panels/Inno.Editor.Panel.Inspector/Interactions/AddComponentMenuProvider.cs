@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
 using Inno.Scene;
 
@@ -35,7 +36,7 @@ internal sealed class AddComponentMenuProvider(TypeCatalog types) : EditorMenuSo
             {
                 continue;
             }
-            builder.Add(type.Name, InspectorInteractionIDs.C_ADD_COMPONENT, argument: typeRef);
+            builder.Add(type.Name, SceneActionIDs.C_ADD_COMPONENT, argument: typeRef);
         }
     }
 

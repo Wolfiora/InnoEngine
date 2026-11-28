@@ -1,11 +1,9 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Inspector;
+namespace Inno.Editor.Scene;
 
-[EditorAction(InspectorInteractionIDs.C_REMOVE_SYSTEM, priority: 100)]
-[EditorMenu(InspectorInteractionIDs.C_REMOVE_SYSTEM, InspectorInteractionIDs.C_SYSTEM_AREA, "Remove System", order: 200)]
+[EditorAction(SceneActionIDs.C_REMOVE_SYSTEM, priority: 100)]
 internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameSystem>
 {
     /// <summary>

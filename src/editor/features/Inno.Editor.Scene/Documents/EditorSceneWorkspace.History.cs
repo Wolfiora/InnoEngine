@@ -28,7 +28,7 @@ internal sealed partial class EditorSceneWorkspace
     internal SceneDocumentSnapshot CaptureDocumentSnapshot(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         EnsurePresentedScene(scene);
         SceneDocument? document = null;
         SceneDocumentSnapshot? playBaseline = null;
@@ -59,7 +59,7 @@ internal sealed partial class EditorSceneWorkspace
     internal GameScene RestoreDocumentSnapshot(SceneDocumentSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         SerializationContext serializationContext = AssetSerializationContext.Create(m_assets);
         GameScene scene = m_serialization.Deserialize<GameScene>(snapshot.payload, serializationContext);
         world.LoadSceneAdditive(scene, makeActive: false);
@@ -83,7 +83,7 @@ internal sealed partial class EditorSceneWorkspace
     internal bool CloseDocumentForHistory(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         Guid sceneID = scene.identity.persistentID;
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)
@@ -97,7 +97,7 @@ internal sealed partial class EditorSceneWorkspace
 
     internal void RestoreActiveScene(Guid? activeSceneID)
     {
-        using IDisposable scope = EnterPresentationScope();
+        using IDisposable scope = EnterSceneExecutionScope();
         if (activeSceneID is Guid sceneID && FindEngineObject(sceneID) is GameScene { isLoaded: true } active)
         {
             world.SetActiveScene(active);

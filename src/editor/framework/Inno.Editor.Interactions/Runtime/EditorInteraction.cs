@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Inno.Core.Identity;
 
 namespace Inno.Editor.Interactions;
@@ -15,17 +16,20 @@ namespace Inno.Editor.Interactions;
 public readonly struct EditorInteraction
 {
     private readonly EditorInteractions m_interactions;
+    private readonly IReadOnlyList<object>? m_targets;
 
     internal EditorInteraction(
         EditorInteractions interactions,
         string area,
-        object? target
+        object? target,
+        IReadOnlyList<object>? targets = null
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
         m_interactions = interactions;
         ArgumentException.ThrowIfNullOrWhiteSpace(area);
         this.area = area;
         this.target = target;
+        m_targets = targets;
     }
 
     /// <summary>
@@ -75,7 +79,7 @@ public readonly struct EditorInteraction
     public EditorActionState Query(
         string action,
         object? argument = null
-    ) => m_interactions.Query(action, area, target, argument);
+    ) => m_interactions.Query(action, area, target, argument, m_targets);
 
     /// <summary>
     /// Executes an action for this area and target.
@@ -95,7 +99,7 @@ public readonly struct EditorInteraction
     public EditorActionResult Execute(
         string action,
         object? argument = null
-    ) => m_interactions.Execute(action, area, target, argument);
+    ) => m_interactions.Execute(action, area, target, argument, m_targets);
 
     /// <summary>
     /// Queues an action until the current UI traversal completes.
@@ -112,7 +116,7 @@ public readonly struct EditorInteraction
     public void Enqueue(
         string action,
         object? argument = null
-    ) => m_interactions.Enqueue(action, area, target, argument);
+    ) => m_interactions.Enqueue(action, area, target, argument, m_targets);
 
     /// <summary>
     /// Presents an active action in place of this target's normal content.
@@ -154,7 +158,7 @@ public readonly struct EditorInteraction
     /// <returns>
     /// The immutable resolved menu model.
     /// </returns>
-    public EditorMenuModel BuildMenu() => m_interactions.BuildMenu(area, target);
+    public EditorMenuModel BuildMenu() => m_interactions.BuildMenu(area, target, m_targets);
 
     /// <summary>
     /// Builds searchable commands from this area's menus and applicable unplaced Actions.
@@ -162,7 +166,7 @@ public readonly struct EditorInteraction
     /// <returns>
     /// Current command states and neutral placement arguments; execution revalidates their targets.
     /// </returns>
-    public EditorMenuModel BuildCommands() => m_interactions.BuildCommands(area, target);
+    public EditorMenuModel BuildCommands() => m_interactions.BuildCommands(area, target, m_targets);
 
     /// <summary>
     /// Builds the complete compact toolbar for this area and target.
@@ -170,7 +174,7 @@ public readonly struct EditorInteraction
     /// <returns>
     /// The immutable resolved toolbar model.
     /// </returns>
-    public EditorToolbarModel BuildToolbar() => m_interactions.BuildToolbar(area, target);
+    public EditorToolbarModel BuildToolbar() => m_interactions.BuildToolbar(area, target, m_targets);
 
     /// <summary>
     /// Resolves the shortcut displayed for an action in this area.

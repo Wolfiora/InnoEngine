@@ -1,15 +1,10 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
-using Inno.Extensibility.Types;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Inspector;
+namespace Inno.Editor.Scene;
 
-[EditorAction(InspectorInteractionIDs.C_ADD_SYSTEM, InspectorInteractionIDs.C_SYSTEM_AREA)]
-internal sealed class AddSystemCommand(
-    SceneEdits edits,
-    TypeCatalog types
-) : EditorAction<GameScene, TypeRef>
+[EditorAction(SceneActionIDs.C_SET_ACTIVE_SCENE)]
+internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : EditorAction<GameScene>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -20,9 +15,9 @@ internal sealed class AddSystemCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameScene, TypeRef> context)
-        => context.target.isLoaded && context.argument.IsValid(types)
-           ? EditorActionState.enabled
+    protected override EditorActionState Query(EditorActionContext<GameScene> context)
+        => context.target.isLoaded
+           ? new EditorActionState(true, !ReferenceEquals(context.target, workspace.activeScene))
            : EditorActionState.hidden;
 
     /// <summary>
@@ -34,9 +29,9 @@ internal sealed class AddSystemCommand(
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene, TypeRef> context)
+    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
     {
-        GameSystem created = edits.AddSystem(context.target, context.argument.Resolve(types));
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        workspace.SetActiveScene(context.target);
+        return EditorActionResult.Success();
     }
 }

@@ -56,7 +56,21 @@ internal sealed partial class EditorActionRouter
         }
         Guid generation = catalog.extensions.generation;
         using SerializationGeneration encoding = serialization.CaptureGeneration();
-        byte[] bytes = encoding.Encode(writer => writer.Write("argument", argument, argumentType));
+        if (typeof(ISerializable).IsAssignableFrom(argumentType) && argument.GetType() != argumentType)
+        {
+            throw new ArgumentException("Structured action arguments require their exact declared concrete type.", nameof(argument));
+        }
+        byte[] bytes = encoding.Encode(writer =>
+        {
+            if (typeof(ISerializable).IsAssignableFrom(argumentType))
+            {
+                writer.WriteObject("argument", child => child.WriteProperties((ISerializable)argument));
+            }
+            else
+            {
+                writer.Write("argument", argument, argumentType);
+            }
+        });
         return new EditorActionRequest(request.action, ContractName(argumentType), bytes, request.targets, request.area, generation);
     }
 
@@ -102,7 +116,16 @@ internal sealed partial class EditorActionRouter
             try
             {
                 using SerializationGeneration decoding = serialization.CaptureGeneration();
-                argument = decoding.Decode(request.argumentBytes, reader => reader.Read("argument", argumentType));
+                argument = decoding.Decode(request.argumentBytes, reader =>
+                {
+                    if (!typeof(ISerializable).IsAssignableFrom(argumentType))
+                    {
+                        return reader.Read("argument", argumentType);
+                    }
+                    ISerializable structured = (ISerializable)serialization.GetMetadata(argumentType).CreateInstance();
+                    reader.ReadObject("argument").RestoreProperties(structured);
+                    return structured;
+                });
                 if (argument is null || !argumentType.IsInstanceOfType(argument))
                 {
                     return EditorActionResult.Failure(
@@ -130,7 +153,7 @@ internal sealed partial class EditorActionRouter
             targets.FirstOrDefault(),
             argument,
             targets,
-            cancellationToken
+            cancellationToken: cancellationToken
         );
         return null;
     }

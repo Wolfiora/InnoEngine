@@ -34,7 +34,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(name);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         ChangeScalar(
             scene,
@@ -66,7 +66,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentNullException.ThrowIfNull(name);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         ChangeScalar(
             gameObject,
@@ -97,7 +97,7 @@ public sealed partial class SceneEdits
         string? historyName = null
     ) {
         ArgumentNullException.ThrowIfNull(gameObject);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         string before = gameObject.activeSelf ? "1" : "0";
         string after = active ? "1" : "0";
@@ -138,7 +138,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         string requestedTag = tag.Trim();
         ChangeScalar(
@@ -177,7 +177,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         ChangeScalar(
             gameObject,
@@ -222,7 +222,7 @@ public sealed partial class SceneEdits
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
         ArgumentNullException.ThrowIfNull(mutation);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(ResolveOwnerScene(target));
         IReadOnlyList<SerializationPropertySnapshot> before = OrderPropertySnapshots(
             ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets),

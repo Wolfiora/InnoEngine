@@ -30,7 +30,8 @@ public interface IEditorActions
     /// The stable action identifier.
     /// </param>
     /// <param name="argument">
-    /// A borrowed argument used only during this synchronous capture.
+    /// A borrowed argument used only during this synchronous capture. Structured ISerializable arguments
+    /// must have their exact declared concrete type and use registered Core property metadata.
     /// </param>
     /// <param name="targets">
     /// Explicit ordered targets, or null for a targetless request.

@@ -1,16 +1,12 @@
 using System;
 using System.Collections.Generic;
-using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_SAVE)]
-[EditorMenu(HierarchyInteractionIDs.C_SAVE, HierarchyInteractionIDs.C_MAIN_MENU_AREA, "File/Save", order: 100)]
-[EditorShortcut(HierarchyInteractionIDs.C_SAVE, KeyCode.S, primary: true)]
+[EditorAction(SceneActionIDs.C_SAVE)]
 internal sealed class SaveCommand(
     IEditorSceneWorkspace workspace,
     LogRouter logs
@@ -55,6 +51,6 @@ internal sealed class SaveCommand(
             m_log.Write(LogLevel.Error, "Failed to save open scenes: {0}", [exception]);
             return EditorActionResult.Failure(EditorActionStatus.Failed, "Saving open scenes failed: " + exception.Message);
         }
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

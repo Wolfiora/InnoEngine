@@ -232,8 +232,8 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
                     component,
                     canRemove,
                     () => context.interactions
-                        .For(InspectorInteractionIDs.C_COMPONENT_AREA, editorTarget)
-                        .Enqueue(InspectorInteractionIDs.C_REMOVE_COMPONENT)
+                        .ForSelection(InspectorInteractionIDs.C_COMPONENT_AREA, editorTarget)
+                        .Enqueue(SceneActionIDs.C_REMOVE_COMPONENT)
                 ),
                 dimmed: dimmed,
                 trailingControlWidth: m_cardControls.GetWidth(canRemove),
@@ -243,7 +243,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
                     headerMaximum = Gui.GetItemMaximum();
                     _ = EditorUI.current.menus.ContextMenu(
                         $"##component_menu_{componentID}",
-                        context.interactions.For(InspectorInteractionIDs.C_COMPONENT_AREA, editorTarget)
+                        context.interactions.ForSelection(InspectorInteractionIDs.C_COMPONENT_AREA, editorTarget)
                     );
                     m_cardControls.DrawComponentDragSource(component, title, dimmed);
                 }
@@ -315,7 +315,7 @@ internal sealed class GameObjectInspectionDrawer : InspectionDrawer<GameObject>
 
         try
         {
-            EditorInteraction interaction = context.interactions.For(InspectorInteractionIDs.C_COMPONENT_AREA, gameObject);
+            EditorInteraction interaction = context.interactions.ForSelection(InspectorInteractionIDs.C_COMPONENT_AREA, gameObject);
             if (EditorUI.current.menus.DrawSearchItems(interaction, interaction.BuildMenu().items, m_componentSearch))
             {
                 Gui.CloseCurrentPopup();

@@ -9,10 +9,13 @@ using EditorUI = Inno.Editor.ImGui.EditorUISession;
 
 namespace Inno.Editor.Panel.Hierarchy;
 
-[EditorAction(HierarchyInteractionIDs.C_RENAME, priority: 100)]
-[EditorMenu(HierarchyInteractionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, "Rename", order: 200)]
-[EditorShortcut(HierarchyInteractionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, KeyCode.F2)]
-internal sealed class RenameHierarchyTargetCommand(SceneEdits edits) : EditorPresentationAction<EngineObject, InlineRenamePresentation>
+[EditorAction(SceneActionIDs.C_RENAME, priority: 100)]
+[EditorMenu(SceneActionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, "Rename", order: 200)]
+[EditorShortcut(SceneActionIDs.C_RENAME, HierarchyInteractionIDs.C_AREA, KeyCode.F2)]
+internal sealed class RenameHierarchyTargetCommand(
+    SceneEdits edits,
+    IEditorActions actions
+) : EditorPresentationAction<EngineObject, InlineRenamePresentation>
 {
     private string m_buffer = string.Empty;
     private bool m_requestFocus;
@@ -123,20 +126,13 @@ internal sealed class RenameHierarchyTargetCommand(SceneEdits edits) : EditorPre
         }
         string fallback = target is GameScene ? "Scene" : "GameObject";
         string name = string.IsNullOrWhiteSpace(m_buffer) ? fallback : m_buffer.Trim();
-        if (!string.Equals(m_originalName, name, StringComparison.Ordinal))
-        {
-            switch (target)
-            {
-                case GameScene scene:
-                    edits.RenameScene(scene, name);
-                    break;
-                case GameObject gameObject:
-                    edits.RenameGameObject(gameObject, name);
-                    break;
-            }
-        }
-
+        bool changed = !string.Equals(m_originalName, name, StringComparison.Ordinal);
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         Complete();
+        if (changed)
+        {
+            _ = actions.Execute(actions.CreateRequest(SceneActionIDs.C_RENAME, name, [reference]));
+        }
     }
 
     private void ClearState()

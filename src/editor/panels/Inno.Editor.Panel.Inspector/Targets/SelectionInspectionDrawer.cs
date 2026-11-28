@@ -178,7 +178,7 @@ internal sealed class SelectionInspectionDrawer(
         }
         try
         {
-            EditorInteraction interaction = context.interactions.For(InspectorInteractionIDs.C_COMPONENT_AREA, primary);
+            EditorInteraction interaction = context.interactions.ForSelection(InspectorInteractionIDs.C_COMPONENT_AREA, primary);
             if (EditorUISession.current.menus.DrawSearchItems(interaction, interaction.BuildMenu().items, m_componentSearch))
             {
                 Gui.CloseCurrentPopup();

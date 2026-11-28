@@ -17,6 +17,86 @@ namespace Inno.Scene;
 public static class ScenePropertySerialization
 {
     /// <summary>
+    /// Encodes a proposed property value in its scene owner's reference scope without changing that owner.
+    /// </summary>
+    /// <param name="owner">
+    /// Live scene object whose scene defines allowed object references.
+    /// </param>
+    /// <param name="value">
+    /// Borrowed value compatible with the declared property type.
+    /// </param>
+    /// <param name="valueType">
+    /// Exact declared property type supplied by current serialization metadata.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry whose converter generation is pinned until encoding finishes.
+    /// </param>
+    /// <param name="assets">
+    /// The owning asset resolver, also used by ordinary scene persistence.
+    /// </param>
+    /// <returns>
+    /// Caller-owned neutral bytes. No object, type or converter lease is retained by the result.
+    /// </returns>
+    /// <remarks>
+    /// Invoke on the scene owner thread. Stale, cross-scene and unsupported references fail through the ordinary scene converters.
+    /// </remarks>
+    public static byte[] EncodeValue(
+        EngineObject owner,
+        object? value,
+        Type valueType,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(valueType);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        using IDisposable references = CreateReferences(ResolveScene(owner)).Enter();
+        using SerializationGeneration generation = serialization.CaptureGeneration();
+        return generation.Encode(writer => writer.Write("value", value, valueType), AssetSerializationContext.Create(assets));
+    }
+
+    /// <summary>
+    /// Decodes a proposed property value in its current scene owner without assigning it to that owner.
+    /// </summary>
+    /// <param name="owner">
+    /// Live scene object whose scene resolves referenced objects.
+    /// </param>
+    /// <param name="data">
+    /// Value bytes produced by <see cref="EncodeValue"/>; ownership remains with the caller.
+    /// </param>
+    /// <param name="valueType">
+    /// Exact current declared property type; encoded data cannot select an unrelated CLR type.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry whose converter generation is pinned until decoding finishes.
+    /// </param>
+    /// <param name="assets">
+    /// Owning asset resolver used by scene persistence.
+    /// </param>
+    /// <returns>
+    /// A decoded value that may borrow current scene or asset objects. Do not retain it beyond the owning generation.
+    /// </returns>
+    /// <remarks>
+    /// Invoke on the owner thread. Invalid data or references throw before any property assignment; callers own application and rollback.
+    /// </remarks>
+    public static object? DecodeValue(
+        EngineObject owner,
+        ReadOnlySpan<byte> data,
+        Type valueType,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(valueType);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        using IDisposable references = CreateReferences(ResolveScene(owner)).Enter();
+        using SerializationGeneration generation = serialization.CaptureGeneration();
+        return generation.Decode(data, reader => reader.Read("value", valueType), AssetSerializationContext.Create(assets));
+    }
+
+    /// <summary>
     /// Captures one persistent property without serializing the complete scene.
     /// </summary>
     /// <param name="target">

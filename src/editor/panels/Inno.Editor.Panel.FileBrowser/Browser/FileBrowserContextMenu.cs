@@ -35,7 +35,7 @@ internal sealed class FileBrowserContextMenu(
         bool isOpen = EditorUI.current.menus.ContextMenu(
             id,
             CreateDirectoryInteraction(creationDirectory),
-            assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, entry)
+            assets.edits.interactions.ForSelection(FileBrowserInteractionIDs.C_AREA, entry)
         );
         if (isOpen)
         {

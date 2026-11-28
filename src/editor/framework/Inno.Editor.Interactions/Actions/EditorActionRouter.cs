@@ -65,12 +65,14 @@ internal sealed partial class EditorActionRouter(
         ArgumentNullException.ThrowIfNull(context);
         interactions.EnsureOwnerThread();
         using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
-        if (context.target is IdentityObject identityTarget
-            && (identityTarget.identity.runtimeIdentity is not RuntimeIdentity identity
+        foreach (IdentityObject identityTarget in context.targets.OfType<IdentityObject>())
+        {
+            if (identityTarget.identity.runtimeIdentity is not RuntimeIdentity identity
                 || !interactions.TryResolveIdentity(identity, out IdentityObject? live)
-                || !ReferenceEquals(live, identityTarget))
-        ) {
-            return Failure(action, context, EditorActionStatus.TargetUnavailable, "The target no longer belongs to this Editor session.");
+                || !ReferenceEquals(live, identityTarget)
+            ) {
+                return Failure(action, context, EditorActionStatus.TargetUnavailable, "A target no longer belongs to this Editor session.");
+            }
         }
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         if (resolved?.conflict is string conflict)
@@ -112,6 +114,10 @@ internal sealed partial class EditorActionRouter(
             {
                 interactions.ClearActionDiagnostic(group);
             }
+            if (result.succeeded)
+            {
+                NotifyCompleted(action, context, result);
+            }
             return result;
         }
         catch (OperationCanceledException exception)
@@ -133,7 +139,7 @@ internal sealed partial class EditorActionRouter(
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentNullException.ThrowIfNull(context);
-        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context);
+        EditorExtensionCatalog.ActionRegistration? registration = Resolve(action, context, ignoreArgument: true);
         if (registration is null)
         {
             return false;
@@ -178,7 +184,9 @@ internal sealed partial class EditorActionRouter(
                 EditorTargetReference.Capture(context.target),
                 context.target is not null,
                 EditorTargetReference.Capture(context.argument),
-                context.argument is not null
+                context.argument is not null,
+                context.targets.Select(EditorTargetReference.Capture).ToArray(),
+                context.isPresentation
             )
         );
     }
@@ -189,11 +197,31 @@ internal sealed partial class EditorActionRouter(
         {
             object? target = request.target.Resolve(interactions);
             object? argument = request.argument.Resolve(interactions);
-            if (request.hasTarget && target is null || request.hasArgument && argument is null)
-            {
+            object?[] resolvedTargets = request.targets.Select(reference => reference.Resolve(interactions)).ToArray();
+            if (request.hasTarget && target is null
+                || request.hasArgument && argument is null
+                || resolvedTargets.Any(static value => value is null)
+            ) {
+                _ = Failure(
+                    request.action,
+                    new EditorActionContext(editor, interactions, request.area, target),
+                    EditorActionStatus.TargetUnavailable,
+                    "A queued target or argument is no longer available."
+                );
                 continue;
             }
-            _ = Execute(request.action, new EditorActionContext(editor, interactions, request.area, target, argument));
+            _ = Execute(
+                request.action,
+                new EditorActionContext(
+                    editor,
+                    interactions,
+                    request.area,
+                    target,
+                    argument,
+                    Array.AsReadOnly(resolvedTargets.Select(static value => value!).ToArray()),
+                    isPresentation: request.isPresentation
+                )
+            );
         }
     }
 
@@ -272,7 +300,8 @@ internal sealed partial class EditorActionRouter(
     internal bool DispatchShortcut(
         KeyPressedEvent keyEvent,
         string area,
-        object? target
+        object? target,
+        IReadOnlyList<object> targets
     ) {
         if (keyEvent.repeat)
         {
@@ -286,7 +315,7 @@ internal sealed partial class EditorActionRouter(
         {
             return false;
         }
-        var context = new EditorActionContext(editor, interactions, area, target);
+        var context = new EditorActionContext(editor, interactions, area, target, targets: targets, isPresentation: true);
         List<ShortcutCandidate> candidates = [];
         for (int pass = 0; pass < 2; pass++)
         {
@@ -418,16 +447,18 @@ internal sealed partial class EditorActionRouter(
 
     private EditorExtensionCatalog.ActionRegistration? Resolve(
         string action,
-        EditorActionContext context
+        EditorActionContext context,
+        bool ignoreArgument = false
     ) {
-        ResolvedAction? resolved = ResolveWithSpecificity(action, context);
+        ResolvedAction? resolved = ResolveWithSpecificity(action, context, ignoreArgument: ignoreArgument);
         return resolved?.conflict is null ? resolved?.registration : null;
     }
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,
         EditorActionContext context,
-        string? argumentContract = null
+        string? argumentContract = null,
+        bool ignoreArgument = false
     ) {
         EditorExtensionCatalog.ActionRegistration? best = null;
         int bestDistance = int.MaxValue;
@@ -455,9 +486,12 @@ internal sealed partial class EditorActionRouter(
             }
 
             Type? argumentType = registration.argumentType;
+            bool acceptsArgument = argumentType is null
+                                   ? context.argument is null
+                                   : context.argument is not null && argumentType.IsInstanceOfType(context.argument);
             if (argumentContract is not null
                 ? !string.Equals(ContractName(argumentType), argumentContract, StringComparison.Ordinal)
-                : argumentType is not null && (context.argument is null || !argumentType.IsInstanceOfType(context.argument))
+                : !ignoreArgument && !acceptsArgument
             ) {
                 continue;
             }
@@ -530,6 +564,34 @@ internal sealed partial class EditorActionRouter(
         }
     }
 
+    private void NotifyCompleted(
+        string action,
+        EditorActionContext context,
+        EditorActionResult result
+    ) {
+        string group = action + "/observers";
+        try
+        {
+            interactions.events.Emit(new EditorActionCompletedEvent(action, context.area, result, context.isPresentation));
+            if (m_executionDiagnostics.Remove(group))
+            {
+                interactions.ClearActionDiagnostic(group);
+            }
+        }
+        catch (Exception exception)
+        {
+            log.Write(LogLevel.Error, "Editor action '{0}' completion observer failed: {1}", [action, exception]);
+            var diagnostic = new Diagnostic(
+                "EDITOR-ACTION-OBSERVER",
+                exception.Message,
+                DiagnosticSeverity.Error,
+                semanticID: action
+            );
+            interactions.PublishActionDiagnostic(group, diagnostic);
+            m_executionDiagnostics.Add(group);
+        }
+    }
+
     private EditorActionResult Failure(
         string action,
         EditorActionContext context,
@@ -578,7 +640,9 @@ internal sealed partial class EditorActionRouter(
         EditorTargetReference target,
         bool hasTarget,
         EditorTargetReference argument,
-        bool hasArgument
+        bool hasArgument,
+        EditorTargetReference[] targets,
+        bool isPresentation
     );
 
     private readonly record struct ResolvedAction(

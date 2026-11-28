@@ -36,7 +36,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         if (parent is not null && !ReferenceEquals(parent.gameObject.scene, scene))
         {
@@ -105,7 +105,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(prefab);
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         if (!scene.isLoaded)
         {
@@ -166,7 +166,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         if (!gameObject.isRuntimeValid)
         {

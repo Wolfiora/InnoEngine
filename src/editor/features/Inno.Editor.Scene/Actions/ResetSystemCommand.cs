@@ -1,11 +1,9 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Inspector;
+namespace Inno.Editor.Scene;
 
-[EditorAction(InspectorInteractionIDs.C_RESET_SYSTEM, priority: 100)]
-[EditorMenu(InspectorInteractionIDs.C_RESET_SYSTEM, InspectorInteractionIDs.C_SYSTEM_AREA, "Reset System", order: 100)]
+[EditorAction(SceneActionIDs.C_RESET_SYSTEM, priority: 100)]
 internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSystem>
 {
     /// <summary>
@@ -33,6 +31,6 @@ internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSy
     protected override EditorActionResult Execute(EditorActionContext<GameSystem> context)
     {
         edits.ResetSystem(context.target);
-        return isActive ? EditorActionResult.Running() : EditorActionResult.Success();
+        return EditorActionResult.Success();
     }
 }

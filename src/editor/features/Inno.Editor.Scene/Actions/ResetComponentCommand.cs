@@ -1,13 +1,10 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
-using Inno.Scene.Components;
 
-namespace Inno.Editor.Panel.Inspector;
+namespace Inno.Editor.Scene;
 
-[EditorAction(InspectorInteractionIDs.C_REMOVE_COMPONENT, priority: 100)]
-[EditorMenu(InspectorInteractionIDs.C_REMOVE_COMPONENT, InspectorInteractionIDs.C_COMPONENT_AREA, "Remove Component", order: 200)]
-internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<GameComponent>
+[EditorAction(SceneActionIDs.C_RESET_COMPONENT, priority: 100)]
+internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<GameComponent>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -19,7 +16,8 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<GameComponent> context)
-        => context.target is not Transform ? EditorActionState.enabled : EditorActionState.disabled;
+        => !context.target.isDestroyed
+           && context.target is not MissingGameComponent ? EditorActionState.enabled : EditorActionState.disabled;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -31,7 +29,8 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
-        => context.target is not Transform && edits.RemoveComponent(context.target)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target could not be removed.");
+    {
+        edits.ResetComponent(context.target);
+        return EditorActionResult.Success();
+    }
 }

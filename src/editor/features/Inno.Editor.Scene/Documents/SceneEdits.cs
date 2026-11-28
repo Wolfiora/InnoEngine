@@ -90,7 +90,7 @@ public sealed partial class SceneEdits : EditorModule
     public GameScene CreateScene(string historyName = "Create Scene")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         Guid? activeBefore = GetActiveSceneID();
         Guid? selectedBefore = GetSelectionID();
         GameScene scene = m_workspace.CreateScene();
@@ -139,7 +139,7 @@ public sealed partial class SceneEdits : EditorModule
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable presentationScope = m_workspace.EnterPresentationScope();
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         EditorSceneWorkspace.SceneDocumentSnapshot snapshot = m_workspace.CaptureDocumentSnapshot(scene);
         Guid? activeBefore = GetActiveSceneID();
         Guid? selectedBefore = GetSelectionID();

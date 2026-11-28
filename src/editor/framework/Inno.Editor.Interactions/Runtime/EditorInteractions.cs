@@ -193,6 +193,26 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     ) => new(this, area, target);
 
     /// <summary>
+    /// Captures the current selection when it contains the primary target, otherwise captures that target alone.
+    /// </summary>
+    /// <param name="area">
+    /// The presentation area collecting the explicit operation targets.
+    /// </param>
+    /// <param name="target">
+    /// The primary target used for action dispatch.
+    /// </param>
+    /// <returns>
+    /// A synchronous borrowed handle; queued execution captures identities instead of retaining these objects.
+    /// </returns>
+    public EditorInteraction ForSelection(
+        string area,
+        object? target
+    ) {
+        EnsureActionOwner();
+        return new EditorInteraction(this, area, target, CaptureSelectionTargets(target));
+    }
+
+    /// <summary>
     /// Replaces the editor selection after closing presentations owned by other targets.
     /// </summary>
     /// <param name="target">
@@ -577,7 +597,10 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     }
 
     internal bool DispatchShortcut(KeyPressedEvent keyEvent)
-        => actions.DispatchShortcut(keyEvent, m_focusedArea, focusedTarget ?? selection.selectedTarget);
+    {
+        object? target = focusedTarget ?? selection.selectedTarget;
+        return actions.DispatchShortcut(keyEvent, m_focusedArea, target, CaptureSelectionTargets(target));
+    }
 
     internal void Focus(
         string area,
@@ -593,22 +616,25 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         string action,
         string area,
         object? target,
-        object? argument
-    ) => actions.Query(action, CreateActionContext(area, target, argument));
+        object? argument,
+        IReadOnlyList<object>? targets
+    ) => actions.Query(action, CreateActionContext(area, target, argument, targets));
 
     internal EditorActionResult Execute(
         string action,
         string area,
         object? target,
-        object? argument
-    ) => actions.Execute(action, CreateActionContext(area, target, argument));
+        object? argument,
+        IReadOnlyList<object>? targets
+    ) => actions.Execute(action, CreateActionContext(area, target, argument, targets));
 
     internal void Enqueue(
         string action,
         string area,
         object? target,
-        object? argument
-    ) => actions.Enqueue(action, CreateActionContext(area, target, argument));
+        object? argument,
+        IReadOnlyList<object>? targets
+    ) => actions.Enqueue(action, CreateActionContext(area, target, argument, targets));
 
     internal bool Present(
         string action,
@@ -625,17 +651,19 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
 
     internal EditorMenuModel BuildMenu(
         string area,
-        object? target
-    ) => menus.Build(new EditorMenuContext(m_editor, this, area, target));
+        object? target,
+        IReadOnlyList<object>? targets
+    ) => menus.Build(new EditorMenuContext(m_editor, this, area, target, targets));
 
     internal EditorMenuModel BuildCommands(
         string area,
-        object? target
+        object? target,
+        IReadOnlyList<object>? targets
     ) {
-        EditorMenuModel menu = BuildMenu(area, target);
+        EditorMenuModel menu = BuildMenu(area, target, targets);
         var placed = new HashSet<string>(StringComparer.Ordinal);
         Collect(menu.items);
-        IReadOnlyList<EditorMenuItem> additional = actions.BuildUnplacedCommands(CreateActionContext(area, target, null), placed);
+        IReadOnlyList<EditorMenuItem> additional = actions.BuildUnplacedCommands(CreateActionContext(area, target, null, targets), placed);
         return new EditorMenuModel([..menu.items, ..additional]);
         void Collect(IReadOnlyList<EditorMenuItem> items)
         {
@@ -652,8 +680,9 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
 
     internal EditorToolbarModel BuildToolbar(
         string area,
-        object? target
-    ) => toolbars.Build(CreateActionContext(area, target, argument: null));
+        object? target,
+        IReadOnlyList<object>? targets
+    ) => toolbars.Build(CreateActionContext(area, target, argument: null, targets));
 
     internal bool TryGetShortcut(
         string action,
@@ -726,8 +755,20 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     private EditorActionContext CreateActionContext(
         string area,
         object? target,
-        object? argument
-    ) => new(m_editor, this, area, target, argument);
+        object? argument,
+        IReadOnlyList<object>? targets = null
+    ) => new(m_editor, this, area, target, argument, targets, isPresentation: true);
+
+    private IReadOnlyList<object> CaptureSelectionTargets(object? target)
+    {
+        if (target is null || !selection.Contains(target))
+        {
+            return Array.AsReadOnly<object>(target is null ? [] : [target]);
+        }
+        List<object> targets = [];
+        selection.CopyTargets(targets);
+        return Array.AsReadOnly(targets.Count == selection.count ? targets.ToArray() : []);
+    }
 
     private void ResolveGenerationTargets()
     {

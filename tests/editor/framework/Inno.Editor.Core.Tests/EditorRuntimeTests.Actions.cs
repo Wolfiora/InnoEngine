@@ -21,8 +21,9 @@ public sealed partial class EditorRuntimeTests
     [Fact]
     public void ExplicitArgumentContractsAllowIntentionalOverloads()
     {
-        Assert.Equal(2, m_runtime.interactions.Describe("tests.overload").Count);
+        Assert.Equal(3, m_runtime.interactions.Describe("tests.overload").Count);
         EditorInteraction interaction = m_runtime.interactions.For("tests/global");
+        Assert.Equal("prompt implementation", interaction.Execute("tests.overload").message);
         Assert.Equal("text implementation", interaction.Execute("tests.overload", "value").message);
         Assert.Equal("number implementation", interaction.Execute("tests.overload", 42).message);
         Assert.Equal(EditorActionStatus.InvalidArguments, interaction.Execute("tests.overload", true).status);

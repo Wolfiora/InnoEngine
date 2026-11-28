@@ -1,11 +1,9 @@
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
-namespace Inno.Editor.Panel.Hierarchy;
+namespace Inno.Editor.Scene;
 
-[EditorAction(HierarchyInteractionIDs.C_CREATE_GAME_OBJECT)]
-[EditorMenu(HierarchyInteractionIDs.C_CREATE_GAME_OBJECT, HierarchyInteractionIDs.C_AREA, "Create/Empty GameObject", order: 200)]
+[EditorAction(SceneActionIDs.C_CREATE_GAME_OBJECT)]
 internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>
@@ -34,9 +32,6 @@ internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
     {
         GameObject created = edits.CreateGameObject(context.target);
-        EditorInteraction interaction = context.interactions.For(HierarchyInteractionIDs.C_AREA, created);
-        _ = interaction.Select();
-        _ = interaction.Execute(HierarchyInteractionIDs.C_RENAME);
         return EditorActionResult.Success(EditorObjectReference.Capture(created));
     }
 }

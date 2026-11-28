@@ -34,6 +34,9 @@ public class EditorActionContext
     /// <param name="targets">
     /// Explicit borrowed targets for this callback, or null to use the primary target alone.
     /// </param>
+    /// <param name="isPresentation">
+    /// Whether the in-process caller requests presentation feedback after success.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancellation owned by the requesting operation.
     /// </param>
@@ -50,6 +53,7 @@ public class EditorActionContext
         object? target = null,
         object? argument = null,
         IReadOnlyList<object>? targets = null,
+        bool isPresentation = false,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(editor);
@@ -62,6 +66,7 @@ public class EditorActionContext
         this.argument = argument;
         this.targets = targets ?? Array.AsReadOnly<object>(target is null ? [] : [target]);
         this.cancellationToken = cancellationToken;
+        this.isPresentation = isPresentation;
     }
 
     /// <summary>
@@ -103,6 +108,8 @@ public class EditorActionContext
     /// Gets the optional action argument.
     /// </summary>
     internal object? argument { get; }
+
+    internal bool isPresentation { get; }
 }
 
 /// <summary>
@@ -116,7 +123,16 @@ public sealed class EditorActionContext<TTarget> : EditorActionContext
     internal EditorActionContext(
         EditorActionContext context,
         TTarget target
-    ) : base(context.editor, context.interactions, context.area, target, context.argument, context.targets, context.cancellationToken)
+    ) : base(
+        context.editor,
+        context.interactions,
+        context.area,
+        target,
+        context.argument,
+        context.targets,
+        context.isPresentation,
+        context.cancellationToken
+    )
     {
         this.target = target;
     }
@@ -142,7 +158,16 @@ public sealed class EditorActionContext<TTarget, TArgument> : EditorActionContex
         EditorActionContext context,
         TTarget target,
         TArgument argument
-    ) : base(context.editor, context.interactions, context.area, target, argument, context.targets, context.cancellationToken)
+    ) : base(
+        context.editor,
+        context.interactions,
+        context.area,
+        target,
+        argument,
+        context.targets,
+        context.isPresentation,
+        context.cancellationToken
+    )
     {
         this.target = target;
         this.argument = argument;

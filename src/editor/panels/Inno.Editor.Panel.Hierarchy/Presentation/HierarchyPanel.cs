@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
@@ -34,6 +35,8 @@ internal sealed partial class HierarchyPanel : EditorPanel
     private readonly HashSet<Guid> m_forceOpenIDs = [];
     private readonly HashSet<Guid> m_forceOpenSceneIDs = [];
     private readonly HashSet<Guid> m_initializedSceneIDs = [];
+    private EventHub? m_actionEvents;
+    private EditorObjectReference? m_createdTarget;
     private RuntimeIdentity? m_pendingSelection;
     private RuntimeIdentity? m_keyboardFocus;
     private RuntimeIdentity? m_requestedKeyboardFocus;
@@ -100,7 +103,46 @@ internal sealed partial class HierarchyPanel : EditorPanel
         }
     }
 
+    /// <inheritdoc/>
+    protected override void OnAttach(EditorContext context)
+    {
+        m_actionEvents = m_interactions.events.CreateHub();
+        m_actionEvents.Listen<EditorActionCompletedEvent>(OnActionCompleted);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDetach(EditorContext context)
+    {
+        m_actionEvents?.Dispose();
+        m_actionEvents = null;
+        m_createdTarget = null;
+    }
+
     private static HierarchyStyle hierarchyStyle => new(EditorUI.current.widgets.style);
+
+    private void OnActionCompleted(EditorActionCompletedEvent completed)
+    {
+        if (completed.isPresentation
+            && completed.action is SceneActionIDs.C_CREATE_SCENE or SceneActionIDs.C_CREATE_GAME_OBJECT or SceneActionIDs.C_CREATE_CHILD
+            && completed.result.objects.Count == 1
+        ) {
+            m_createdTarget = completed.result.objects[0];
+        }
+    }
+
+    private void PresentCreatedTarget()
+    {
+        EditorObjectReference? pending = m_createdTarget;
+        m_createdTarget = null;
+        if (pending is not EditorObjectReference reference
+            || !m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+            || target?.identity.persistentID != reference.persistentID
+        ) {
+            return;
+        }
+        m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Select();
+        _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Execute(SceneActionIDs.C_RENAME);
+    }
 
     private void DrawContent(EditorContext context)
     {
@@ -109,6 +151,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
         m_pendingSelection = null;
         m_visibleRowIndex = 0;
         m_selection.Prune();
+        PresentCreatedTarget();
         RevealSelection();
         Gui.PushStyleVar((ImGuiStyleVar.ItemSpacing), hierarchyStyle.itemSpacing);
         Gui.PushStyleVar((ImGuiStyleVar.FramePadding), EditorUI.current.widgets.style.compactFramePadding);
@@ -131,7 +174,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
             ) {
                 EditorUI.current.widgets.SelectTarget(m_interactions, target, m_visibleSelection);
                 m_keyboardFocus = pending;
-                m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Focus();
+                m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, target).Focus();
             }
             HandleKeyboardNavigation();
         }
@@ -196,14 +239,14 @@ internal sealed partial class HierarchyPanel : EditorPanel
                     m_interactions.SetSelection(target);
                 }
             }
-            m_interactions.For(HierarchyInteractionIDs.C_AREA, m_interactions.selection.selectedTarget).Focus();
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, m_interactions.selection.selectedTarget).Focus();
             if (navigation.activate)
             {
                 if (!m_interactions.selection.Contains(target))
                 {
                     m_interactions.SetSelection(target);
                 }
-                _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, target).Execute(HierarchyInteractionIDs.C_RENAME);
+                _ = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, target).Execute(SceneActionIDs.C_RENAME);
             }
         }
         if (navigation.cancel)
@@ -227,7 +270,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
                 depth = depth,
                 selected = selected,
                 requestFocus = scene.identity.runtimeIdentity == m_drawKeyboardFocus,
-                keepContentActive = m_interactions.For(HierarchyInteractionIDs.C_AREA, scene).IsActive(HierarchyInteractionIDs.C_RENAME),
+                keepContentActive = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene).IsActive(SceneActionIDs.C_RENAME),
                 showBackground = true,
                 backgroundColor = EditorPalette.title
             }
@@ -242,16 +285,16 @@ internal sealed partial class HierarchyPanel : EditorPanel
         }
         if (result.isDoubleClicked)
         {
-            _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, scene).Execute(HierarchyInteractionIDs.C_RENAME);
+            _ = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene).Execute(SceneActionIDs.C_RENAME);
         }
         _ = EditorDragDropRenderer.Source(
-            m_interactions.For(HierarchyInteractionIDs.C_AREA, scene),
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene),
             new EditorDragData(scene, scene.name),
             () => Gui.Text(scene.name)
         );
         EditorDropPlacement placement = m_dropVisual.GetScenePlacement(result, Gui.GetMousePos().Y);
         EditorDropWidgetResult drop = EditorDragDropRenderer.Target(
-            m_interactions.For(HierarchyInteractionIDs.C_AREA, new HierarchySceneDropTarget(scene)),
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, new HierarchySceneDropTarget(scene)),
             placement
         );
         if (drop.isPreviewing && drop.status.canDrop)
@@ -281,8 +324,8 @@ internal sealed partial class HierarchyPanel : EditorPanel
                 selected = m_interactions.selection.Contains(gameObject),
                 requestFocus = gameObject.identity.runtimeIdentity == m_drawKeyboardFocus,
                 keepContentActive = m_interactions
-                    .For(HierarchyInteractionIDs.C_AREA, gameObject)
-                    .IsActive(HierarchyInteractionIDs.C_RENAME),
+                    .ForSelection(HierarchyInteractionIDs.C_AREA, gameObject)
+                    .IsActive(SceneActionIDs.C_RENAME),
                 isLeaf = gameObject.transform.children.Count == 0,
                 showBackground = true,
                 backgroundColor = m_visibleRowIndex % 2 == 0 ? EditorPalette.collectionRow : EditorPalette.collectionRowAlternate,
@@ -299,16 +342,16 @@ internal sealed partial class HierarchyPanel : EditorPanel
         }
         if (result.isDoubleClicked)
         {
-            _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject).Execute(HierarchyInteractionIDs.C_RENAME);
+            _ = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, gameObject).Execute(SceneActionIDs.C_RENAME);
         }
         _ = EditorDragDropRenderer.Source(
-            m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject),
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, gameObject),
             new EditorDragData(gameObject, gameObject.name),
             () => Gui.Text(gameObject.name)
         );
         EditorDropPlacement placement = m_dropVisual.GetObjectPlacement(result, Gui.GetMousePos().Y);
         EditorDropWidgetResult drop = EditorDragDropRenderer.Target(
-            m_interactions.For(HierarchyInteractionIDs.C_AREA, new HierarchyObjectDropTarget(gameObject)),
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, new HierarchyObjectDropTarget(gameObject)),
             placement
         );
         if (drop.isPreviewing && drop.status.canDrop)
@@ -333,8 +376,8 @@ internal sealed partial class HierarchyPanel : EditorPanel
 
         try
         {
-            EditorInteraction interaction = m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject);
-            bool isRenaming = interaction.IsActive(HierarchyInteractionIDs.C_RENAME);
+            EditorInteraction interaction = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, gameObject);
+            bool isRenaming = interaction.IsActive(SceneActionIDs.C_RENAME);
             if (isRenaming)
             {
                 EditorUI.current.widgets.IconText(
@@ -349,7 +392,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
                     Gui.GetContentRegionAvailable().X - visibilityWidth - hierarchyStyle.renameTrailingGap
                 );
                 _ = interaction.Present(
-                    HierarchyInteractionIDs.C_RENAME,
+                    SceneActionIDs.C_RENAME,
                     new InlineRenamePresentation($"hierarchy_{id}", renameWidth, rowHeight, C_NAME_BUFFER_SIZE)
                 );
             }
@@ -376,8 +419,8 @@ internal sealed partial class HierarchyPanel : EditorPanel
         string id,
         float rowHeight
     ) {
-        EditorInteraction interaction = m_interactions.For(HierarchyInteractionIDs.C_AREA, scene);
-        if (!interaction.IsActive(HierarchyInteractionIDs.C_RENAME))
+        EditorInteraction interaction = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene);
+        if (!interaction.IsActive(SceneActionIDs.C_RENAME))
         {
             m_selection.DrawSceneRowContent(scene);
             return;
@@ -394,7 +437,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
             Gui.GetContentRegionAvailable().X - hierarchyStyle.renameTrailingGap
         );
         _ = interaction.Present(
-            HierarchyInteractionIDs.C_RENAME,
+            SceneActionIDs.C_RENAME,
             new InlineRenamePresentation($"scene_{id}", renameWidth, rowHeight, C_NAME_BUFFER_SIZE)
         );
     }
@@ -424,7 +467,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
         {
             m_interactions.SetSelection(scene);
         }
-        _ = EditorUI.current.menus.ContextMenu($"##scene_context_{id}", m_interactions.For(HierarchyInteractionIDs.C_AREA, scene));
+        _ = EditorUI.current.menus.ContextMenu($"##scene_context_{id}", m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene));
     }
 
     private void DrawObjectContextMenu(
@@ -436,7 +479,10 @@ internal sealed partial class HierarchyPanel : EditorPanel
         {
             m_interactions.SetSelection(gameObject);
         }
-        _ = EditorUI.current.menus.ContextMenu($"##hierarchy_context_{id}", m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject));
+        _ = EditorUI.current.menus.ContextMenu(
+            $"##hierarchy_context_{id}",
+            m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, gameObject)
+        );
     }
 
     private void DrawBlankArea(EditorContext context)
@@ -453,7 +499,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
         if (activeScene is not null)
         {
             EditorDropWidgetResult drop = EditorDragDropRenderer.Target(
-                m_interactions.For(HierarchyInteractionIDs.C_AREA, new HierarchySceneDropTarget(activeScene)),
+                m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, new HierarchySceneDropTarget(activeScene)),
                 EditorDropPlacement.Into
             );
             ApplyDropResult(drop.result);
@@ -463,7 +509,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
             "##hierarchy_blank_context",
             activeScene is null
             ? m_interactions.For(HierarchyInteractionIDs.C_AREA)
-            : m_interactions.For(HierarchyInteractionIDs.C_AREA, activeScene)
+            : m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, activeScene)
         );
     }
 
