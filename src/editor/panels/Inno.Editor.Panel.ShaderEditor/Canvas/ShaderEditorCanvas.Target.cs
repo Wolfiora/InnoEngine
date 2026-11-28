@@ -11,7 +11,7 @@ internal sealed partial class ShaderEditorCanvas
     private void DrawTarget()
     {
         string current = ShaderGraphDocument.ReadTarget(controller.document, owner.serialization, owner.context);
-        ImGuiApi.BeginDisabled(draft.readOnly);
+        ImGuiApi.BeginDisabled(draft.source.readOnly);
         try
         {
             InspectorRow("target", "Target", () =>
@@ -57,7 +57,7 @@ internal sealed partial class ShaderEditorCanvas
             GraphDocument candidate = controller.document.Clone();
             ShaderGraphDocument.SetTarget(candidate, id, owner.serialization, owner.context);
             controller.ReplaceDocument(candidate, "Change Shader Target");
-            owner.Changed(draft);
+            owner.documents.Observe(draft.source);
         }
     }
 }

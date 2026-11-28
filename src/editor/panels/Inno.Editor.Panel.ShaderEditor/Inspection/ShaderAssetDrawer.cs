@@ -32,7 +32,7 @@ internal sealed class ShaderAssetDrawer(IInspectionIconProvider<AssetFileEntry> 
     protected override string GetIcon(
         InspectionDrawContext context,
         ShaderAsset target
-    ) => context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents)
+    ) => context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents)
          && documents is not null
          && documents.assets.TryGetFileSystemEntry(
              target.assetPath,
@@ -69,7 +69,7 @@ internal sealed class ShaderAssetDrawer(IInspectionIconProvider<AssetFileEntry> 
         InspectionDrawContext context,
         ShaderAsset target
     ) {
-        if (!context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents) || documents is null)
+        if (!context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents) || documents is null)
         {
             return;
         }
@@ -77,7 +77,7 @@ internal sealed class ShaderAssetDrawer(IInspectionIconProvider<AssetFileEntry> 
         {
             return;
         }
-        if (documents.TryOpen(entry, out ShaderEditorDocuments.Draft draft))
+        if (documents.TryOpen(entry, out ShaderEditorWorkspace.Draft draft))
         {
             new ShaderEditorCanvas(documents, draft).DrawInspector(context, []);
         }

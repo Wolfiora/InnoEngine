@@ -8,22 +8,22 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-internal sealed partial class ShaderEditorDocuments
+internal sealed partial class ShaderEditorWorkspace
 {
     internal ShaderClipboardData Copy(Draft draft)
         => new(
             GraphDocumentCodec.Encode(
-                ShaderGraphClipboard.Copy(Controller(draft).document, draft.canvas.selectedNodes, serialization, context),
+                ShaderGraphClipboard.Copy(documents.Controller(draft.source).document, draft.canvas.selectedNodes, serialization, context),
                 serialization
             ),
-            draft.id
+            draft.source.id
         );
 
     internal bool CanPaste(
         Draft draft,
         ShaderClipboardData data
     ) {
-        GraphDocument destination = Controller(draft).document;
+        GraphDocument destination = documents.Controller(draft.source).document;
         GraphDocument fragment = GraphDocumentCodec.Decode(data.graph, serialization);
         HashSet<ShaderStage> existingStages = destination.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
@@ -42,18 +42,18 @@ internal sealed partial class ShaderEditorDocuments
         {
             throw new InvalidOperationException("The shader already contains an output for one of the copied stages.");
         }
-        GraphDocumentController controller = Controller(draft);
+        GraphDocumentController controller = documents.Controller(draft.source);
         ShaderGraphPasteResult result = ShaderGraphClipboard.Paste(
             controller.document,
             GraphDocumentCodec.Decode(clipboard.graph, serialization),
-            clipboard.owner == draft.id,
+            clipboard.owner == draft.source.id,
             draft.activeStage,
             serialization,
             context
         );
         controller.ReplaceDocument(result.document, "Paste Shader Nodes");
         draft.canvas.SelectNodes(result.insertedNodes);
-        Changed(draft);
+        documents.Observe(draft.source);
     }
 }
 

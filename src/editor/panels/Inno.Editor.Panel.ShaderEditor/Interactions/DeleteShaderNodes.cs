@@ -9,7 +9,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 [EditorAction("shader/delete", ShaderEditorCanvas.C_AREA)]
 [EditorShortcut("shader/delete", ShaderEditorCanvas.C_AREA, KeyCode.Delete)]
 [EditorShortcut("shader/delete", ShaderEditorCanvas.C_AREA, KeyCode.Backspace)]
-internal sealed class DeleteShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class DeleteShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether needs selection is active for the current instance.
@@ -27,8 +27,8 @@ internal sealed class DeleteShaderNodes(ShaderEditorDocuments documents) : Shade
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         using EditorHistoryTransaction transaction = context.history.BeginTransaction("Delete Shader Selection");
         if (draft.selectedEdge is GraphEdgeID edge)
         {
@@ -38,7 +38,7 @@ internal sealed class DeleteShaderNodes(ShaderEditorDocuments documents) : Shade
         transaction.Commit();
         draft.selectedEdge = null;
         draft.canvas.ClearSelection();
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

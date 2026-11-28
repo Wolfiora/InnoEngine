@@ -5,7 +5,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/reload", ShaderEditorCanvas.C_AREA)]
 internal sealed class ReloadShaderSource(
-    ShaderEditorDocuments documents,
+    ShaderEditorWorkspace documents,
     IEditorDocumentService documentService
 ) : ShaderSelectionAction(documents)
 {
@@ -29,7 +29,7 @@ internal sealed class ReloadShaderSource(
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
-        => documentService.Revert(documents.Open(context.target).documentID)
+        => documentService.Revert(documents.Open(context.target).source.documentID)
            ? EditorActionResult.Success()
            : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be reloaded.");
 }

@@ -6,7 +6,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/cut", ShaderEditorCanvas.C_AREA)]
 [EditorShortcut("shader/cut", ShaderEditorCanvas.C_AREA, KeyCode.X, primary: true)]
-internal sealed class CutShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class CutShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -19,11 +19,11 @@ internal sealed class CutShaderNodes(ShaderEditorDocuments documents) : ShaderSe
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
         documents.clipboard = documents.Copy(draft);
         documents.RemoveNodes(draft);
         draft.canvas.ClearSelection();
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

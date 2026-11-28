@@ -6,7 +6,7 @@ using Inno.Editor.ImGui.ImGuiWidget;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorModal("shader.check", "Checking Shader", order: 220)]
-internal sealed class ShaderCheckModal(ShaderEditorDocuments documents) : EditorModal
+internal sealed class ShaderCheckModal(ShaderEditorWorkspace documents) : EditorModal
 {
     private DialogPresentation m_content;
     private DialogLayout m_layout;

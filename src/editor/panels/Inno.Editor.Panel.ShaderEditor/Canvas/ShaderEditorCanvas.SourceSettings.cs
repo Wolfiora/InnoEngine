@@ -242,7 +242,6 @@ internal sealed partial class ShaderEditorCanvas
                     bool imported = owner.importSettings.Apply(info.assetPath, settings, draft.sourceSettingsFingerprint);
                     LoadSourceSettings(info.assetPath, sourceID);
                     draft.sourceSettingsStatus = imported ? "Applied · ports refreshed" : "Settings saved · import failed; see diagnostics";
-                    draft.portRevision = ulong.MaxValue;
                 }
             }
             finally

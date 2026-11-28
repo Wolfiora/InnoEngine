@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Graphs;
 using Inno.Editor.Graph;
 using Inno.Editor.Shaders;
@@ -6,11 +7,15 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-internal sealed partial class ShaderEditorDocuments
+internal sealed partial class ShaderEditorWorkspace
 {
     internal void CompleteCanvasEdit(Draft draft)
     {
-        GraphDocumentController controller = Controller(draft);
+        if (RetireClosedView(draft))
+        {
+            return;
+        }
+        GraphDocumentController controller = documents.Controller(draft.source);
         // A preview remains presentation-only until this atomic domain edit succeeds.
         // Preserve a released intent when History rejects the operation so it can be retried.
         draft.pendingMove ??= draft.pointer.previewPositions.Count == 0
@@ -26,7 +31,7 @@ internal sealed partial class ShaderEditorDocuments
             if (changed)
             {
                 controller.MoveNodes(positions);
-                Changed(draft);
+                documents.Observe(draft.source);
             }
             draft.pendingMove = null;
         }
@@ -38,7 +43,7 @@ internal sealed partial class ShaderEditorDocuments
                 .FindNode(node.id)!
                 .SetValue("editor.width", ShaderGraphDocument.Encode(draft.resizePreviewWidth, serialization, context));
             controller.ReplaceDocument(replacement, "Resize Shader Node");
-            Changed(draft);
+            documents.Observe(draft.source);
         }
         CancelCanvasEdit(draft);
     }
@@ -52,7 +57,7 @@ internal sealed partial class ShaderEditorDocuments
 
     private void CompleteCanvasEdits()
     {
-        foreach (Draft draft in m_drafts.Values)
+        foreach (Draft draft in m_drafts.Values.ToArray())
         {
             CompleteCanvasEdit(draft);
         }

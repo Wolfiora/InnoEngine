@@ -15,7 +15,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/collapse-subgraph", ShaderEditorCanvas.C_AREA)]
 internal sealed class CollapseShaderSubgraph(
-    ShaderEditorDocuments documents,
+    ShaderEditorWorkspace documents,
     AssetBrowserModule browser
 ) : ShaderSelectionAction(documents)
 {
@@ -34,8 +34,8 @@ internal sealed class CollapseShaderSubgraph(
         {
             return EditorActionState.disabled;
         }
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.Controller(draft).document;
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocument graph = documents.documents.Controller(draft.source).document;
         GraphNodeRecord[] selected = draft.canvas.selectedNodes.Select(graph.FindNode).OfType<GraphNodeRecord>().ToArray();
         if (selected.Length != draft.canvas.selectedNodes.Count
             || selected.Any(
@@ -81,8 +81,8 @@ internal sealed class CollapseShaderSubgraph(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         GraphDocument parent = controller.document;
         HashSet<GraphNodeID> selected = [..draft.canvas.selectedNodes];
         GraphNodeRecord[] nodes = parent.nodes.Where(node => selected.Contains(node.id)).ToArray();
@@ -240,10 +240,10 @@ internal sealed class CollapseShaderSubgraph(
             }
         }
 
-        AssetPath path = UniquePath(draft.path, displayName, documents);
+        AssetPath path = UniquePath(draft.source.path, displayName, documents);
         using EditorHistoryTransaction transaction = documents.interactions.history.BeginTransaction("Collapse Shader Subgraph");
         AssetFileEntry created = browser.edits.CreateSource(path, GraphDocumentCodec.Encode(child, documents.serialization));
-        Guid sourceID = documents.AssetID(created);
+        Guid sourceID = documents.documents.AssetID(created);
         ShaderGraphNodeInterface nodeInterface = ShaderGraphNodes.ReadInterface(child, documents.serialization, documents.context);
         GraphDocument candidate = parent.Clone();
         foreach (GraphNodeID id in selected)
@@ -295,7 +295,7 @@ internal sealed class CollapseShaderSubgraph(
         transaction.Commit();
         draft.canvas.SelectNodes([call.id]);
         draft.selectedGroupID = string.Empty;
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 
@@ -325,13 +325,13 @@ internal sealed class CollapseShaderSubgraph(
     }
 
     private static string SuggestedName(
-        ShaderEditorDocuments documents,
-        ShaderEditorDocuments.Draft draft,
+        ShaderEditorWorkspace documents,
+        ShaderEditorWorkspace.Draft draft,
         HashSet<GraphNodeID> selected
     ) {
         ShaderCanvasGroup? group = GroupShaderNodes.Read(
             documents,
-            documents.Controller(draft).document
+            documents.documents.Controller(draft.source).document
         ).FirstOrDefault(value => value.nodes.Length == selected.Count && value.nodes.All(id => selected.Contains(new GraphNodeID(id))));
         return group is ShaderCanvasGroup exact && !string.IsNullOrWhiteSpace(exact.title) ? exact.title : "Shader Node";
     }
@@ -339,7 +339,7 @@ internal sealed class CollapseShaderSubgraph(
     private static AssetPath UniquePath(
         AssetPath source,
         string name,
-        ShaderEditorDocuments documents
+        ShaderEditorWorkspace documents
     ) {
         AssetSourceMount mount = documents.assets.sourceMounts.Single(value => value.id == source.source);
         string directory = Path.GetDirectoryName(source.localPath)?.Replace('\\', '/') ?? string.Empty;

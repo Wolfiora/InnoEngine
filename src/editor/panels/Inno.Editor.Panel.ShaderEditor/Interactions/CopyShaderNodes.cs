@@ -6,7 +6,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/copy", ShaderEditorCanvas.C_AREA)]
 [EditorShortcut("shader/copy", ShaderEditorCanvas.C_AREA, KeyCode.C, primary: true)]
-internal sealed class CopyShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class CopyShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether writes is active for the current instance.
@@ -24,7 +24,7 @@ internal sealed class CopyShaderNodes(ShaderEditorDocuments documents) : ShaderS
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
         documents.clipboard = documents.Copy(draft);
         return EditorActionResult.Success();
     }

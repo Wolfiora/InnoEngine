@@ -13,7 +13,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorMenuSource(ShaderEditorCanvas.C_AREA)]
-internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : EditorMenuSource
+internal sealed class ShaderCanvasMenu(ShaderEditorWorkspace documents) : EditorMenuSource
 {
     /// <summary>
     /// Builds a validated result from the current immutable input snapshot.
@@ -28,7 +28,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : Editor
         EditorMenuContext context,
         EditorMenuBuilder builder
     ) {
-        if (context.target is not AssetFileEntry entry || !documents.TryGet(entry, out ShaderEditorDocuments.Draft draft))
+        if (context.target is not AssetFileEntry entry || !documents.TryGet(entry, out ShaderEditorWorkspace.Draft draft))
         {
             return;
         }
@@ -36,7 +36,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : Editor
         builder.AddGroup("Create/Graph Nodes", order: 550, separatorBefore: true);
         builder.AddGroup("Create/Domain Outputs", order: 800, separatorBefore: true);
         bool explicitStages = ShaderGraphDocument.ReadTarget(
-            documents.Controller(draft).document,
+            documents.documents.Controller(draft.source).document,
             documents.serialization,
             documents.context
         ).Length == 0;
@@ -127,7 +127,7 @@ internal sealed class ShaderCanvasMenu(ShaderEditorDocuments documents) : Editor
         ) {
             if (!documents.assets.TryGetInfo(source.assetPath, out AssetInfo? info)
                 || info is null
-                || info.persistentID == draft.id
+                || info.persistentID == draft.source.id
                 || info.status != AssetImportStatus.Imported
             ) {
                 continue;

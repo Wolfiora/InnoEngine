@@ -35,7 +35,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
     protected override string GetIcon(
         InspectionDrawContext context,
         ShaderInspectionSelection target
-    ) => context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents)
+    ) => context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents)
          && documents is not null
          && documents.assets.TryGetInfo(target.assetID, out AssetInfo? info)
          && info is not null
@@ -60,7 +60,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
         InspectionDrawContext context,
         ShaderInspectionSelection target
     ) {
-        if (context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents)
+        if (context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents)
             && documents is not null
             && documents.assets.TryGetInfo(target.assetID, out AssetInfo? info)
             && info is not null
@@ -83,7 +83,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
         InspectionDrawContext context,
         ShaderInspectionSelection target
     ) {
-        if (!context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents)
+        if (!context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents)
             || documents is null
             || !documents.assets.TryGetInfo(target.assetID, out AssetInfo? info)
             || info is null
@@ -93,14 +93,15 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
             return;
         }
 
-        if (!documents.TryOpen(entry, out ShaderEditorDocuments.Draft draft))
+        if (!documents.TryOpen(entry, out ShaderEditorWorkspace.Draft draft))
         {
             EditorUI.current.widgets.ColoredText(EditorPalette.contextText, "Waiting for Shader asset import…");
             return;
         }
 
-        if (target.nodes.Count == 1 && documents.Controller(draft).document.FindNode(target.nodes[0]) is GraphNodeRecord node)
-        {
+        if (target.nodes.Count == 1
+            && documents.documents.Controller(draft.source).document.FindNode(target.nodes[0]) is GraphNodeRecord node
+        ) {
             EditorUI.current.widgets.ColoredText(
                 EditorPalette.contextText,
                 "Node: " + new ShaderEditorCanvas(documents, draft).Title(node)
@@ -125,7 +126,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
         InspectionDrawContext context,
         ShaderInspectionSelection target
     ) {
-        if (!context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents) || documents is null)
+        if (!context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents) || documents is null)
         {
             return;
         }
@@ -137,7 +138,7 @@ internal sealed class ShaderSelectionDrawer(IInspectionIconProvider<AssetFileEnt
             return;
         }
 
-        if (documents.TryOpen(entry, out ShaderEditorDocuments.Draft draft))
+        if (documents.TryOpen(entry, out ShaderEditorWorkspace.Draft draft))
         {
             new ShaderEditorCanvas(documents, draft).DrawInspector(context, target.nodes);
         }

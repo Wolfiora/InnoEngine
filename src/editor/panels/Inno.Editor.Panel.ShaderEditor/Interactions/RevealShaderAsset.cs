@@ -8,7 +8,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/reveal-shader", ShaderEditorCanvas.C_AREA)]
 internal sealed class RevealShaderAsset(
-    ShaderEditorDocuments documents,
+    ShaderEditorWorkspace documents,
     AssetBrowserModule browser
 ) : ShaderSelectionAction(documents)
 {
@@ -33,12 +33,12 @@ internal sealed class RevealShaderAsset(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        string parent = Path.GetDirectoryName(draft.path.localPath)?.Replace('\\', '/') ?? string.Empty;
-        browser.browser.SetCurrentDirectory(new AssetPath(draft.path.source, parent).ToString());
-        if (!documents.assets.TryGetFileSystemEntry(draft.path, out AssetFileEntry entry))
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        string parent = Path.GetDirectoryName(draft.source.path.localPath)?.Replace('\\', '/') ?? string.Empty;
+        browser.browser.SetCurrentDirectory(new AssetPath(draft.source.path.source, parent).ToString());
+        if (!documents.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry entry))
         {
-            throw new FileNotFoundException("Shader source is missing from the Asset Browser.", draft.path.ToString());
+            throw new FileNotFoundException("Shader source is missing from the Asset Browser.", draft.source.path.ToString());
         }
         documents.interactions.SetSelection(entry);
         documents.interactions.OpenPanel("asset.file-browser");

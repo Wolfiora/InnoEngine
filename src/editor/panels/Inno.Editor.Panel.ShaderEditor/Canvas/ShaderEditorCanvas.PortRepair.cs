@@ -77,13 +77,8 @@ internal sealed partial class ShaderEditorCanvas
                             );
                         }
 
-                        // Keep the retired declaration in metadata for a future source restoration and Undo.
-                        candidate.FindNode(node.id)!.SetValue(
-                            ShaderEditorDocuments.C_PORT_SNAPSHOT,
-                            ShaderGraphDocument.Encode(draft.portSnapshots[node.id], owner.serialization, owner.context)
-                        );
                         controller.ReplaceDocument(candidate, "Reconnect Shader Port");
-                        owner.Changed(draft);
+                        owner.documents.Observe(draft.source);
                         break;
                     }
 

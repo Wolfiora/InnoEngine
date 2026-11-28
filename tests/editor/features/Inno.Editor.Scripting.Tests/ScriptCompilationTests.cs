@@ -387,6 +387,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
                     => definitions.Describe(node);
+
+                public static ShaderGraphInspection Inspect(ShaderDocuments documents, ShaderDocument source)
+                    => documents.Inspect(source);
                 public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
                     => new(EditorAssets.CaptureProperties(settings));
                 public static InnoEditor.Interactions.EditorActionResult Edit<T>(

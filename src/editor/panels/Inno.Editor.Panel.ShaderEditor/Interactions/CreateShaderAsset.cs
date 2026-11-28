@@ -11,7 +11,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/create-asset", "panel/asset.file-browser")]
 internal sealed class CreateShaderAsset(
-    ShaderEditorDocuments documents,
+    ShaderEditorWorkspace documents,
     AssetEditingModule browser
 ) : EditorAction<string, string>
 {

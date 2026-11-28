@@ -4,7 +4,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorMenuSource("panel/asset.file-browser")]
-internal sealed class ShaderTemplateMenu(ShaderEditorDocuments documents) : EditorMenuSource
+internal sealed class ShaderTemplateMenu(ShaderEditorWorkspace documents) : EditorMenuSource
 {
     /// <summary>
     /// Builds a validated result from the current immutable input snapshot.

@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/create-node", ShaderEditorCanvas.C_AREA)]
-internal sealed class CreateShaderNode(ShaderEditorDocuments documents) : EditorAction<AssetFileEntry, ShaderNodeCreation>
+internal sealed class CreateShaderNode(ShaderEditorWorkspace documents) : EditorAction<AssetFileEntry, ShaderNodeCreation>
 {
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
@@ -16,7 +16,7 @@ internal sealed class CreateShaderNode(ShaderEditorDocuments documents) : Editor
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
-        => documents.TryGet(context.target, out ShaderEditorDocuments.Draft draft)
+        => documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
            && documents.CanCreate(draft, context.argument) ? EditorActionState.enabled : EditorActionState.disabled;
 
     /// <summary>

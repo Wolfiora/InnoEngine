@@ -5,7 +5,7 @@ using Inno.Rendering.Assets;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("editor/open", priority: 1000)]
-internal sealed class OpenShaderEditorAction(ShaderEditorDocuments documents) : EditorAction<ShaderAsset>
+internal sealed class OpenShaderEditorAction(ShaderEditorWorkspace documents) : EditorAction<ShaderAsset>
 {
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.

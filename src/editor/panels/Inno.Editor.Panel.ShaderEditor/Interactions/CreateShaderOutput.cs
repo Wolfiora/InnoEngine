@@ -11,7 +11,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/create-output", ShaderEditorCanvas.C_AREA)]
-internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : EditorAction<AssetFileEntry, string>
+internal sealed class CreateShaderOutput(ShaderEditorWorkspace documents) : EditorAction<AssetFileEntry, string>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -24,13 +24,13 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<AssetFileEntry, string> context)
     {
-        if (!documents.TryGet(context.target, out ShaderEditorDocuments.Draft draft)
-            || draft.readOnly
+        if (!documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
+            || draft.source.readOnly
             || !Enum.TryParse(context.argument, out ShaderStage stage)
         ) {
             return EditorActionState.disabled;
         }
-        GraphDocument graph = documents.Controller(draft).document;
+        GraphDocument graph = documents.documents.Controller(draft.source).document;
         if (ShaderGraphDocument.ReadTarget(graph, documents.serialization, documents.context).Length != 0)
         {
             return EditorActionState.disabled;
@@ -62,8 +62,8 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         GraphDocument graph = controller.document.Clone();
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
             graph,
@@ -157,7 +157,7 @@ internal sealed class CreateShaderOutput(ShaderEditorDocuments documents) : Edit
         controller.ReplaceDocument(graph, "Create " + stage + " Output");
         draft.canvas.SelectNodes([id]);
         draft.activeStage = id;
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

@@ -8,7 +8,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/disconnect", ShaderEditorCanvas.C_AREA)]
-internal sealed class DisconnectShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class DisconnectShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -21,8 +21,8 @@ internal sealed class DisconnectShaderNodes(ShaderEditorDocuments documents) : S
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         using EditorHistoryTransaction transaction = context.history.BeginTransaction("Disconnect Nodes");
         foreach (GraphEdgeRecord edge in controller.document.edges
             .Where(
@@ -33,7 +33,7 @@ internal sealed class DisconnectShaderNodes(ShaderEditorDocuments documents) : S
             controller.Disconnect(edge.id);
         }
         transaction.Commit();
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

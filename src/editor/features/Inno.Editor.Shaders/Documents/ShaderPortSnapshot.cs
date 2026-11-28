@@ -1,7 +1,7 @@
 using Inno.Core.Graphs;
 using Inno.Rendering.Shaders;
 
-namespace Inno.Editor.Panel.ShaderEditor;
+namespace Inno.Editor.Shaders;
 
 internal struct ShaderPortSnapshot
 {

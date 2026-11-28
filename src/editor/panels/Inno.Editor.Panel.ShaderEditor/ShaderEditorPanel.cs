@@ -17,7 +17,7 @@ using Gui = Inno.Editor.ImGui.ImGui;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorPanel("rendering.shader-editor", "Shader Editor", order: 230, menuPath: "Authoring")]
-internal sealed class ShaderEditorPanel(ShaderEditorDocuments documents) : EditorPanel
+internal sealed class ShaderEditorPanel(ShaderEditorWorkspace documents) : EditorPanel
 {
     private EventHub? m_actionEvents;
 

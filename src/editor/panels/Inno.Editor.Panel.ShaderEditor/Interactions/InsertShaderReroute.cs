@@ -9,7 +9,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/reroute", ShaderEditorCanvas.C_AREA)]
-internal sealed class InsertShaderReroute(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class InsertShaderReroute(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether needs selection is active for the current instance.
@@ -40,8 +40,8 @@ internal sealed class InsertShaderReroute(ShaderEditorDocuments documents) : Sha
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         GraphDocument graph = controller.document.Clone();
         GraphEdgeRecord edge = graph.edges.Single(value => value.id == draft.selectedEdge);
         ShaderNodePort source = draft.ports[edge.output.nodeID].Single(value => value.id == edge.output.portID.value);
@@ -80,7 +80,7 @@ internal sealed class InsertShaderReroute(ShaderEditorDocuments documents) : Sha
         controller.ReplaceDocument(graph, "Insert Shader Reroute");
         draft.selectedEdge = null;
         draft.canvas.SelectNodes([node.id]);
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

@@ -31,7 +31,7 @@ internal sealed partial class ShaderEditorCanvas
                 key,
                 value,
                 continuous
-            ) => SetEncoded(node, key, value, continuous), owner.previews, m_inspection!, draft.readOnly)
+            ) => SetEncoded(node, key, value, continuous), owner.previews, m_inspection!, draft.source.readOnly)
         ) == true
         ) {
             return;
@@ -167,8 +167,8 @@ internal sealed partial class ShaderEditorCanvas
                     .Where(static entry => entry.extension == ".ishader")
                     .OrderBy(static entry => entry.assetPath.ToString(), StringComparer.Ordinal)
                 ) {
-                    Guid id = owner.AssetID(entry);
-                    if (id == draft.id)
+                    Guid id = owner.documents.AssetID(entry);
+                    if (id == draft.source.id)
                     {
                         continue;
                     }
@@ -353,7 +353,7 @@ internal sealed partial class ShaderEditorCanvas
         GraphDocument candidate = controller.document.Clone();
         ShaderGraphNodes.WriteSettings(candidate, settings, owner.serialization, owner.context);
         controller.ReplaceDocument(candidate, "Edit Graph Node Interface", continuous ? draft.valueGesture : null);
-        owner.Changed(draft);
+        owner.documents.Observe(draft.source);
     }
 
     private void GraphPorts(
@@ -612,10 +612,10 @@ internal sealed partial class ShaderEditorCanvas
                     .GetFileSystemEntries(includeDirectories: false)
                     .Where(static entry => entry.assetPath.localPath.EndsWith(".ishadersource", StringComparison.OrdinalIgnoreCase))
                 ) {
-                    if (EditorImGui.Selectable(entry.assetPath.ToString(), owner.AssetID(entry) == selected))
+                    if (EditorImGui.Selectable(entry.assetPath.ToString(), owner.documents.AssetID(entry) == selected))
                     {
                         using EditorHistoryTransaction transaction = owner.interactions.history.BeginTransaction("Assign Shader Function");
-                        Set(node, "sourceId", owner.AssetID(entry));
+                        Set(node, "sourceId", owner.documents.AssetID(entry));
                         Set(node, "sourcePath", entry.assetPath.ToString());
                         if (owner.assets.TryLoad(entry.assetPath, out ShaderFunctionAsset? library) && library is not null)
                         {

@@ -12,7 +12,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/reveal-source", ShaderEditorCanvas.C_AREA)]
 internal sealed class RevealShaderFunction(
-    ShaderEditorDocuments documents,
+    ShaderEditorWorkspace documents,
     AssetBrowserModule browser
 ) : ShaderSelectionAction(documents)
 {
@@ -36,9 +36,10 @@ internal sealed class RevealShaderFunction(
         {
             return EditorActionState.disabled;
         }
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocument graph = documents.documents.Controller(draft.source).document;
         string? definition = draft.canvas.selectedNodes.Count == 1
-                             ? documents.Controller(draft).document.FindNode(draft.canvas.selectedNodes.First())?.definitionID
+                             ? graph.FindNode(draft.canvas.selectedNodes.First())?.definitionID
                              : null;
         return definition is "inno.shader.source" or ShaderGraphNodes.C_CALL_DEFINITION_ID
                ? EditorActionState.enabled
@@ -56,14 +57,14 @@ internal sealed class RevealShaderFunction(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphNodeRecord node = documents.Controller(draft).document.FindNode(draft.canvas.selectedNodes.First())!;
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphNodeRecord node = documents.documents.Controller(draft.source).document.FindNode(draft.canvas.selectedNodes.First())!;
         Reveal(documents, browser, ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, documents.serialization, documents.context));
         return EditorActionResult.Success();
     }
 
     internal static void Reveal(
-        ShaderEditorDocuments documents,
+        ShaderEditorWorkspace documents,
         AssetBrowserModule browser,
         Guid sourceID
     ) {

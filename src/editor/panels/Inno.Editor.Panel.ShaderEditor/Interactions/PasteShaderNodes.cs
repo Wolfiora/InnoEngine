@@ -6,7 +6,7 @@ namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/paste", ShaderEditorCanvas.C_AREA)]
 [EditorShortcut("shader/paste", ShaderEditorCanvas.C_AREA, KeyCode.V, primary: true)]
-internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class PasteShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether needs selection is active for the current instance.
@@ -25,7 +25,7 @@ internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : Shader
     protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
         => base.Query(context).isEnabled
            && documents.clipboard is not null
-           && documents.TryGet(context.target, out ShaderEditorDocuments.Draft draft)
+           && documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
            && documents.CanPaste(draft, documents.clipboard) ? EditorActionState.enabled : EditorActionState.disabled;
 
     /// <summary>
@@ -39,7 +39,7 @@ internal sealed class PasteShaderNodes(ShaderEditorDocuments documents) : Shader
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
         if (documents.clipboard is not null)
         {
             documents.Paste(draft, documents.clipboard);

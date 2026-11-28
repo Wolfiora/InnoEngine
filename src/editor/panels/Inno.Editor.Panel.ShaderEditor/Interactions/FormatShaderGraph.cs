@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/format", ShaderEditorCanvas.C_AREA)]
-internal sealed class FormatShaderGraph(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class FormatShaderGraph(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether needs selection is active for the current instance.
@@ -23,14 +23,14 @@ internal sealed class FormatShaderGraph(ShaderEditorDocuments documents) : Shade
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocumentController controller = documents.Controller(draft);
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocumentController controller = documents.documents.Controller(draft.source);
         controller.ReplaceDocument(
             ShaderGraphAutoLayout.Apply(controller.document, documents.serialization, documents.context, documents.definitions.Describe),
             "Format Shader Graph"
         );
         draft.frameRequested = true;
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 }

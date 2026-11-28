@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/focus", ShaderEditorCanvas.C_AREA)]
-internal sealed class FocusShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class FocusShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>
     /// Gets whether writes is active for the current instance.

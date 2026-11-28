@@ -3,12 +3,12 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-internal abstract class ShaderSelectionAction(ShaderEditorDocuments documents) : EditorAction<AssetFileEntry>
+internal abstract class ShaderSelectionAction(ShaderEditorWorkspace documents) : EditorAction<AssetFileEntry>
 {
     /// <summary>
     /// Gets documents presented by this Shader Editor action.
     /// </summary>
-    protected ShaderEditorDocuments documents { get; } = documents;
+    protected ShaderEditorWorkspace documents { get; } = documents;
 
     /// <summary>
     /// Gets whether writes is active for the current instance.
@@ -30,9 +30,9 @@ internal abstract class ShaderSelectionAction(ShaderEditorDocuments documents) :
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
-        => documents.TryGet(context.target, out ShaderEditorDocuments.Draft draft)
+        => documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
            && (!writes
-               || !draft.readOnly)
+               || !draft.source.readOnly)
            && (!needsSelection
                || draft.canvas.selectedNodes.Count != 0) ? EditorActionState.enabled : EditorActionState.disabled;
 }

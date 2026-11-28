@@ -75,9 +75,9 @@ internal sealed class ShaderSourceDrawer(IInspectionIconProvider<AssetFileEntry>
         InspectionDrawContext context,
         AssetFileEntry target
     ) {
-        if (context.interactions.TryGetModule<ShaderEditorDocuments>(out ShaderEditorDocuments? documents))
+        if (context.interactions.TryGetModule<ShaderEditorWorkspace>(out ShaderEditorWorkspace? documents))
         {
-            if (documents!.TryOpen(target, out ShaderEditorDocuments.Draft draft))
+            if (documents!.TryOpen(target, out ShaderEditorWorkspace.Draft draft))
             {
                 new ShaderEditorCanvas(documents, draft).DrawInspector(context, []);
             }

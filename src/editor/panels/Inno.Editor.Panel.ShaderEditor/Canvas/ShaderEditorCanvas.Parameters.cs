@@ -290,7 +290,7 @@ internal sealed partial class ShaderEditorCanvas
                     SavePresentation(true);
                 },
                     new ParameterEdits(this),
-                    draft.readOnly,
+                    draft.source.readOnly,
                     minimum: -float.MaxValue,
                     maximum: presentation.maximum
                 );
@@ -313,7 +313,7 @@ internal sealed partial class ShaderEditorCanvas
                     SavePresentation(true);
                 },
                     new ParameterEdits(this),
-                    draft.readOnly,
+                    draft.source.readOnly,
                     minimum: presentation.minimum,
                     maximum: float.MaxValue
                 );
@@ -327,14 +327,14 @@ internal sealed partial class ShaderEditorCanvas
         {
             property.defaultValue = value;
             Save(property, true);
-        }, new ParameterEdits(this), draft.readOnly, presentation);
+        }, new ParameterEdits(this), draft.source.readOnly, presentation);
         void SavePresentation(bool continuous)
         {
             Gesture();
             GraphDocument candidate = controller.document.Clone();
             ShaderParameterPresentation.Write(candidate, property.id, presentation, owner.serialization, owner.context);
             controller.ReplaceDocument(candidate, "Edit Parameter Presentation", continuous ? EditorUI.current.widgets.editMergeKey : null);
-            owner.Changed(draft);
+            owner.documents.Observe(draft.source);
         }
 
         void Save(
@@ -357,7 +357,7 @@ internal sealed partial class ShaderEditorCanvas
             ShaderGraphDocument.Encode(owner.serialization.Serialize(definition, owner.context), owner.serialization, owner.context)
         );
         controller.ReplaceDocument(candidate, label, continuous ? EditorUI.current.widgets.editMergeKey : null);
-        owner.Changed(draft);
+        owner.documents.Observe(draft.source);
     }
 
     private sealed class ParameterEdits(ShaderEditorCanvas canvas) : IInspectionPropertyEditService

@@ -66,17 +66,22 @@ public sealed partial class EditorHostTests : IDisposable
         }
     }
 
-    private EditorHostOptions CreateOptions()
+    private EditorHostOptions CreateOptions(Action<EngineHost>? observeEngine = null)
         => new()
     {
         projectDirectory = m_project,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-        createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(EditorHostTests).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build(),
+        createEngineHost = () =>
+        {
+            EngineHost engine = new EngineHostBuilder().UseMetadataSources(
+                new DotNetAssemblyCatalogSource(typeof(EditorHostTests).Assembly),
+                new ReflectionTypeCatalogSource(),
+                new ReflectionSerializationMetadataSource()
+            ).Build();
+            observeEngine?.Invoke(engine);
+            return engine;
+        },
         createScriptModuleSource = deployment => new DotNetModuleSource
         {
             artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),

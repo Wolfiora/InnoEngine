@@ -8,7 +8,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 [EditorAction("shader/group", ShaderEditorCanvas.C_AREA)]
-internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : ShaderSelectionAction(documents)
+internal sealed class GroupShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     internal const string C_GROUPS = "inno.editor.shader.groups";
 
@@ -23,8 +23,8 @@ internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : Shader
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
-        ShaderEditorDocuments.Draft draft = documents.Open(context.target);
-        GraphDocument graph = documents.Controller(draft).document.Clone();
+        ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
+        GraphDocument graph = documents.documents.Controller(draft.source).document.Clone();
         ShaderCanvasGroup[] groups = Read(documents, graph);
         groups =
         [
@@ -37,14 +37,14 @@ internal sealed class GroupShaderNodes(ShaderEditorDocuments documents) : Shader
             }
         ];
         graph.SetMetadata(C_GROUPS, ShaderGraphDocument.Encode(groups, documents.serialization, documents.context));
-        documents.Controller(draft).ReplaceDocument(graph, "Group Shader Nodes");
+        documents.documents.Controller(draft.source).ReplaceDocument(graph, "Group Shader Nodes");
         draft.selectedGroupID = groups[^1].id;
-        documents.Changed(draft);
+        documents.documents.Observe(draft.source);
         return EditorActionResult.Success();
     }
 
     internal static ShaderCanvasGroup[] Read(
-        ShaderEditorDocuments documents,
+        ShaderEditorWorkspace documents,
         GraphDocument graph
     ) => graph.metadata.TryGetValue(
         C_GROUPS,

@@ -25,8 +25,8 @@ using ImGuiApi = Inno.Editor.ImGui.ImGui;
 namespace Inno.Editor.Panel.ShaderEditor;
 
 internal sealed partial class ShaderEditorCanvas(
-    ShaderEditorDocuments owner,
-    ShaderEditorDocuments.Draft draft
+    ShaderEditorWorkspace owner,
+    ShaderEditorWorkspace.Draft draft
 ) {
     internal const string C_AREA = "panel/rendering.shader-editor";
     private const string C_NODE_WIDTH = "editor.width";
@@ -92,7 +92,7 @@ internal sealed partial class ShaderEditorCanvas(
             SetStage(hit);
         }
 
-        if (owner.assets.TryGetFileSystemEntry(draft.path, out AssetFileEntry entry))
+        if (owner.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry entry))
         {
             EditorInteraction interaction = owner.interactions.For(C_AREA, entry);
             if (ImGuiApi.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
@@ -124,7 +124,9 @@ internal sealed partial class ShaderEditorCanvas(
                 draw.Rectangle(min, max, Color(0.65f, 0.47f, 0.88f), 0, 1f);
             }
 
-            string status = draft.readOnly ? "Read-only · copy to project to edit" : controller.isDirty ? "Unsaved changes · Save to apply" : draft.status;
+            string status = draft.source.readOnly
+                            ? "Read-only · copy to project to edit"
+                            : controller.isDirty ? "Unsaved changes · Save to apply" : draft.source.status;
             status += " · Saved asset: " + draft.compilationStatus;
             {
                 draw.Text(m_origin + new Vector2(12, 10), ImGuiApi.GetStyleColor(ImGuiCol.TextDisabled), status, 1f);
@@ -134,9 +136,9 @@ internal sealed partial class ShaderEditorCanvas(
             {
                 EditorUI.current.widgets.DrawTooltip(draft.compilationDiagnostics);
             }
-            if (draft.error.Length != 0)
+            if (draft.source.error.Length != 0)
             {
-                draw.Text(m_origin + new Vector2(12, 34), Color(1f, 0.47f, 0.44f), draft.error, 1f);
+                draw.Text(m_origin + new Vector2(12, 34), Color(1f, 0.47f, 0.44f), draft.source.error, 1f);
             }
         }
         finally
@@ -215,16 +217,15 @@ internal sealed partial class ShaderEditorCanvas(
     }
 
     internal static void DrawHeader(
-        ShaderEditorDocuments owner,
-        ShaderEditorDocuments.Draft? draft
+        ShaderEditorWorkspace owner,
+        ShaderEditorWorkspace.Draft? draft
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         EditorUI.current.widgets.HeaderSurface("##shader-header", () =>
         {
             ImGuiApi.SetNextItemWidth(-1f);
-            string title = draft is null
-                           ? "Select Shader"
-                           : Path.GetFileName(draft.path.localPath) + (owner.Controller(draft).isDirty ? " *" : string.Empty);
+            string suffix = draft is not null && owner.documents.Controller(draft.source).isDirty ? " *" : string.Empty;
+            string title = draft is null ? "Select Shader" : Path.GetFileName(draft.source.path.localPath) + suffix;
             if (EditorUI.current.widgets.BeginBoundedCombo("##shader-header-select", title))
             {
                 try
@@ -234,7 +235,7 @@ internal sealed partial class ShaderEditorCanvas(
                         .Where(static candidate => candidate.extension.Equals(".ishader", StringComparison.OrdinalIgnoreCase))
                         .OrderBy(static candidate => candidate.assetPath.ToString(), StringComparer.Ordinal)
                     ) {
-                        bool selected = draft is not null && candidate.assetPath == draft.path;
+                        bool selected = draft is not null && candidate.assetPath == draft.source.path;
                         if (ImGuiApi.Selectable(candidate.assetPath.ToString(), selected))
                         {
                             owner.interactions.SetSelection(candidate);
@@ -254,9 +255,11 @@ internal sealed partial class ShaderEditorCanvas(
             }
 
             bool noDocument = draft is null;
-            ImGuiApi.BeginDisabled(noDocument || draft!.readOnly);
-            if (ImGuiApi.Button("Save") && draft is not null && owner.assets.TryGetFileSystemEntry(draft.path, out AssetFileEntry entry))
-            {
+            ImGuiApi.BeginDisabled(noDocument || draft!.source.readOnly);
+            if (ImGuiApi.Button("Save")
+                && draft is not null
+                && owner.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry entry)
+            ) {
                 _ = owner.interactions.For(C_AREA, entry).Execute("shader/save");
             }
             EditorUI.current.widgets.DrawItemTooltip(
@@ -267,7 +270,7 @@ internal sealed partial class ShaderEditorCanvas(
             {
                 EditorActionRequest request = owner.interactions.CreateRequest(
                     EditorDocumentActionIDs.C_REVERT,
-                    new[] { draft.documentID }
+                    new[] { draft.source.documentID }
                 );
                 _ = owner.interactions.Execute(request);
             }
@@ -277,7 +280,7 @@ internal sealed partial class ShaderEditorCanvas(
             ImGuiApi.BeginDisabled(noDocument);
             if (ImGuiApi.Button("Format")
                 && draft is not null
-                && owner.assets.TryGetFileSystemEntry(draft.path, out AssetFileEntry formatEntry)
+                && owner.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry formatEntry)
             ) {
                 _ = owner.interactions.For(C_AREA, formatEntry).Execute("shader/format");
             }
@@ -287,7 +290,7 @@ internal sealed partial class ShaderEditorCanvas(
             ImGuiApi.SameLine(0f, -1f);
             if (ImGuiApi.Button("Check")
                 && draft is not null
-                && owner.assets.TryGetFileSystemEntry(draft.path, out AssetFileEntry checkEntry)
+                && owner.assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry checkEntry)
             ) {
                 _ = owner.interactions.For(C_AREA, checkEntry).Execute("shader/check");
             }
@@ -298,7 +301,7 @@ internal sealed partial class ShaderEditorCanvas(
         }, spanWindowPadding: true);
     }
 
-    private GraphDocumentController controller => owner.Controller(draft);
+    private GraphDocumentController controller => owner.documents.Controller(draft.source);
     private GraphCanvasState canvas => draft.canvas;
     private GraphCanvasView view => new(canvas, m_origin, m_size);
 
@@ -309,7 +312,7 @@ internal sealed partial class ShaderEditorCanvas(
             return;
         }
         draft.inspectedNodes = canvas.selectedNodes.ToArray();
-        draft.inspectionSelection = new ShaderInspectionSelection(draft.id, draft.inspectedNodes);
+        draft.inspectionSelection = new ShaderInspectionSelection(draft.source.id, draft.inspectedNodes);
         owner.interactions.SetSelection(draft.inspectionSelection);
     }
 
@@ -337,9 +340,9 @@ internal sealed partial class ShaderEditorCanvas(
                          && owner.interactions.TryGetModule<ShaderPreviews>(out ShaderPreviews? images)
                          && images is not null
                 ) {
-                    ShaderAsset shader = owner.assets.Load<ShaderAsset>(draft.path);
+                    ShaderAsset shader = owner.assets.Load<ShaderAsset>(draft.source.path);
                     images.Draw(
-                        draft.id,
+                        draft.source.id,
                         new MaterialAsset { shader = shader },
                         preview,
                         MathF.Max(1f, MathF.Min(256f, ImGuiApi.GetContentRegionAvailable().X))
@@ -428,9 +431,9 @@ internal sealed partial class ShaderEditorCanvas(
         }
 
         m_inspectionNodes = nodes;
-        ImGuiApi.PushID(draft.id.ToString("N"));
+        ImGuiApi.PushID(draft.source.id.ToString("N"));
         ImGuiApi.PushID(nodes[0].id.value);
-        ImGuiApi.BeginDisabled(draft.readOnly);
+        ImGuiApi.BeginDisabled(draft.source.readOnly);
         try
         {
             if (EditorUI.current.widgets.SectionHeader(
@@ -474,97 +477,23 @@ internal sealed partial class ShaderEditorCanvas(
         ) {
             return;
         }
+        ShaderGraphInspection inspection = owner.documents.Inspect(draft.source);
         draft.ports.Clear();
-        draft.missingPorts.Clear();
-        draft.nodeErrors.Clear();
-        foreach (GraphNodeRecord node in controller.document.nodes)
+        foreach ((GraphNodeID id, IReadOnlyList<ShaderNodePort> ports) in inspection.ports)
         {
-            if (!draft.portSnapshots.ContainsKey(node.id))
-            {
-                draft.portSnapshots[node.id] = Read(node, ShaderEditorDocuments.C_PORT_SNAPSHOT, Array.Empty<ShaderPortSnapshot>());
-            }
-            List<ShaderNodePort> ports = [];
-            try
-            {
-                if (node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
-                {
-                    ShaderGraphStageSettings settings = Read(node, "settings", new ShaderGraphStageSettings());
-                    ports.AddRange(
-                        settings.outputs.Select(
-                            static output => new ShaderNodePort(
-                                output.id,
-                                ShaderSourceType.Atomic(
-                                    output.kind == ShaderIrOutputKind.Depth
-                                    ? "float"
-                                    : output.kind == ShaderIrOutputKind.Varying ? "any" : "float4"
-                                ),
-                                GraphPortDirection.Input
-                            )
-                        )
-                    );
-                }
-                else
-                {
-                    ports.AddRange(owner.definitions.Describe(node));
-                }
-            }
-            catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                            && RetirementPendingException.Find(failure) is null)
-            {
-                draft.nodeErrors[node.id] = failure.Message;
-            }
-
-            foreach (ShaderPortSnapshot old in draft.portSnapshots[node.id])
-            {
-                if (!ports.Any(port => port.id == old.id))
-                {
-                    ports.Add(new ShaderNodePort(old.id, old.type.CreateType(), old.direction, old.required));
-                    draft.missingPorts.Add(new GraphEndpoint(node.id, new GraphPortID(old.id)));
-                }
-            }
-
-            foreach (GraphEdgeRecord edge in controller.document.edges)
-            {
-                if (edge.input.nodeID == node.id)
-                {
-                    KeepEndpoint(edge.input, GraphPortDirection.Input);
-                }
-                if (edge.output.nodeID == node.id)
-                {
-                    KeepEndpoint(edge.output, GraphPortDirection.Output);
-                }
-            }
-
-            draft.portSnapshots[node.id] = ports
-                .Select(
-                    static port => new ShaderPortSnapshot
-                    {
-                        id = port.id,
-                        type = ShaderGraphType.Capture(port.type),
-                        direction = port.direction,
-                        required = port.required
-                    }
-                )
-                .ToArray();
-            draft.ports.Add(node.id, ports.ToArray());
-            void KeepEndpoint(
-                GraphEndpoint endpoint,
-                GraphPortDirection direction
-            ) {
-                if (ports.Any(port => port.id == endpoint.portID.value))
-                {
-                    return;
-                }
-                ports.Add(new ShaderNodePort(endpoint.portID.value, ShaderSourceType.Atomic("missing"), direction, false));
-                draft.missingPorts.Add(endpoint);
-            }
+            draft.ports[id] = ports.ToArray();
         }
-
-        draft.portRevision = controller.revision;
+        draft.missingPorts.Clear();
+        draft.missingPorts.UnionWith(inspection.missingPorts);
+        draft.nodeErrors.Clear();
+        foreach ((GraphNodeID id, string error) in inspection.nodeErrors)
+        {
+            draft.nodeErrors[id] = error;
+        }
         draft.groups = GroupShaderNodes.Read(owner, controller.document);
+        draft.portRevision = controller.revision;
         draft.assetRevision = owner.assets.revision;
         draft.typeRevision = owner.definitions.typeVersion;
-        owner.PublishNodeDiagnostics(draft);
     }
 
     private void Navigate(bool hovered)
@@ -604,7 +533,7 @@ internal sealed partial class ShaderEditorCanvas(
         }
         if (!io.wantsText && ImGuiApi.IsKeyPressed(ImGuiKey.Escape, false))
         {
-            ShaderEditorDocuments.CancelCanvasEdit(draft);
+            ShaderEditorWorkspace.CancelCanvasEdit(draft);
             draft.navigation.Cancel();
             draft.createFromPort = null;
             RefreshGeometry();
@@ -647,7 +576,7 @@ internal sealed partial class ShaderEditorCanvas(
             return;
         }
 
-        GraphNodeRecord? resizeTarget = !draft.readOnly && hovered ? HitResizeHandle(mouse) : null;
+        GraphNodeRecord? resizeTarget = !draft.source.readOnly && hovered ? HitResizeHandle(mouse) : null;
         if (resizeTarget is not null)
         {
             ImGuiApi.SetMouseCursor(ImGuiMouseCursor.ResizeNwse);
@@ -674,7 +603,7 @@ internal sealed partial class ShaderEditorCanvas(
                 draft.selectedGroupID = selectedGroup.id;
                 canvas.SelectNodes(selectedGroup.nodes.Select(static id => new GraphNodeID(id)));
                 SynchronizeInspection();
-                if (!draft.readOnly)
+                if (!draft.source.readOnly)
                 {
                     draft.pointer.BeginMove(draft.layout, canvas.selectedNodes, mouse);
                 }
@@ -703,7 +632,7 @@ internal sealed partial class ShaderEditorCanvas(
             isDown = ImGuiApi.IsMouseButtonDown(ImGuiMouseButton.Left),
             isReleased = ImGuiApi.IsMouseReleased(ImGuiMouseButton.Left),
             shift = ImGuiApi.GetInput().shift,
-            readOnly = draft.readOnly
+            readOnly = draft.source.readOnly
         });
         if (intent.nodePressed is GraphNodeID pressed && controller.document.FindNode(pressed) is { } node)
         {
@@ -711,7 +640,7 @@ internal sealed partial class ShaderEditorCanvas(
             draft.selectedEdge = null;
             SetStage(node);
             SynchronizeInspection();
-            if (!draft.readOnly && !draft.pointer.isMoving)
+            if (!draft.source.readOnly && !draft.pointer.isMoving)
             {
                 draft.pointer.BeginMove(draft.layout, canvas.selectedNodes, mouse);
             }
@@ -728,7 +657,7 @@ internal sealed partial class ShaderEditorCanvas(
             if (outputPort.type.IsEquivalentTo(inputPort.type) || inputPort.type.id == "any")
             {
                 controller.Connect(output, input);
-                owner.Changed(draft);
+                owner.documents.Observe(draft.source);
             }
         }
         if (intent.releasedOutput is GraphEndpoint released)
@@ -792,7 +721,7 @@ internal sealed partial class ShaderEditorCanvas(
             }
         }
 
-        if (!draft.readOnly)
+        if (!draft.source.readOnly)
         {
             bool resizeHovered = ContainsResizeHandle(rect, ImGuiApi.GetMousePos());
             uint gripColor = Color(
@@ -1235,7 +1164,7 @@ internal sealed partial class ShaderEditorCanvas(
         {
             controller.SetNodeValue(node.id, key, value, mergeKey);
         }
-        owner.Changed(draft);
+        owner.documents.Observe(draft.source);
     }
 
     private void SetStage(GraphNodeRecord? node)
