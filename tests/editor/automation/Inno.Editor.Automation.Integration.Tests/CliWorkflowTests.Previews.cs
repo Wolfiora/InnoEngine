@@ -56,7 +56,7 @@ public sealed partial class CliWorkflowTests
             CliProcess.dotnet,
             "--stdio"
         );
-        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "hierarchy/create-scene" });
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         Guid session = scene.GetProperty("sessionID").GetGuid();
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);

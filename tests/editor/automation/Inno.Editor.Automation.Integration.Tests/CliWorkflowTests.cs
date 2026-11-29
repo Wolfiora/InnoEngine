@@ -24,9 +24,9 @@ public sealed partial class CliWorkflowTests : IDisposable
               "operation": "batch",
               "name": "Create scene and object",
               "steps": [
-                { "operation": "execute", "name": "scene", "action": "hierarchy/create-scene" },
+                { "operation": "execute", "name": "scene", "action": "scene/create-scene" },
                 {
-                  "operation": "execute", "name": "object", "action": "hierarchy/create-game-object",
+                  "operation": "execute", "name": "object", "action": "scene/create-game-object",
                   "targets": [{ "result": "scene", "index": 0 }]
                 }
               ]
@@ -95,12 +95,12 @@ public sealed partial class CliWorkflowTests : IDisposable
             CliProcess.dotnet,
             "--stdio"
         );
-        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "hierarchy/create-scene" });
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         JsonElement created = await owner.SendAsync(new
         {
             operation = "execute",
-            action = "hierarchy/create-game-object",
+            action = "scene/create-game-object",
             targets = new[] { Target(scene.GetProperty("data").GetProperty("objects")[0]) }
         });
         Succeeded(created);
@@ -179,7 +179,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             Assert.Equal(session, listed.GetProperty("sessionID").GetGuid());
             await listing.FinishAsync();
         }
-        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "hierarchy/create-scene" });
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         object sceneTarget = Target(scene.GetProperty("data").GetProperty("objects")[0]);
         JsonElement types = await owner.SendAsync(
@@ -202,7 +202,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         {
             operation = "execute",
             operationID = operation,
-            action = "hierarchy/create-game-object",
+            action = "scene/create-game-object",
             targets = new[] { sceneTarget }
         });
         Succeeded(created);
@@ -346,7 +346,7 @@ public sealed partial class CliWorkflowTests : IDisposable
                 {
                     operation = "execute",
                     operationID = pendingID,
-                    action = "hierarchy/create-game-object",
+                    action = "scene/create-game-object",
                     targets = new[] { sceneTarget }
                 })
             );

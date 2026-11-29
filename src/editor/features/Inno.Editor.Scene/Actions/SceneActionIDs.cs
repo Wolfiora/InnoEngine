@@ -43,12 +43,12 @@ public static class SceneActionIDs
     /// <summary>
     /// Identifies opening a scene from an explicit asset entry.
     /// </summary>
-    public const string C_LOAD_SCENE_ASSET = "hierarchy/load-scene-asset";
+    public const string C_LOAD_SCENE_ASSET = "scene/load-scene-asset";
 
     /// <summary>
     /// Identifies instantiation from an explicit prefab asset entry.
     /// </summary>
-    public const string C_INSTANTIATE_PREFAB_ASSET = "hierarchy/instantiate-prefab-asset";
+    public const string C_INSTANTIATE_PREFAB_ASSET = "scene/instantiate-prefab-asset";
 
     /// <summary>
     /// Identifies assignment of a serialized property through the scene's authoring contract.
@@ -58,37 +58,37 @@ public static class SceneActionIDs
     /// <summary>
     /// Identifies the rename action; business execution requires the new name argument.
     /// </summary>
-    public const string C_RENAME = "hierarchy/rename";
+    public const string C_RENAME = "scene/rename";
 
     /// <summary>
     /// Identifies the create scene action.
     /// </summary>
-    public const string C_CREATE_SCENE = "hierarchy/create-scene";
+    public const string C_CREATE_SCENE = "scene/create-scene";
 
     /// <summary>
     /// Identifies the create game object action.
     /// </summary>
-    public const string C_CREATE_GAME_OBJECT = "hierarchy/create-game-object";
+    public const string C_CREATE_GAME_OBJECT = "scene/create-game-object";
 
     /// <summary>
     /// Identifies the create child action.
     /// </summary>
-    public const string C_CREATE_CHILD = "hierarchy/create-child-game-object";
+    public const string C_CREATE_CHILD = "scene/create-child-game-object";
 
     /// <summary>
     /// Identifies the delete game object action.
     /// </summary>
-    public const string C_DELETE_GAME_OBJECT = "hierarchy/delete-game-object";
+    public const string C_DELETE_GAME_OBJECT = "scene/delete-game-object";
 
     /// <summary>
     /// Identifies the set active scene action.
     /// </summary>
-    public const string C_SET_ACTIVE_SCENE = "hierarchy/set-active-scene";
+    public const string C_SET_ACTIVE_SCENE = "scene/set-active-scene";
 
     /// <summary>
     /// Identifies the unload scene action.
     /// </summary>
-    public const string C_UNLOAD_SCENE = "hierarchy/unload-scene";
+    public const string C_UNLOAD_SCENE = "scene/unload-scene";
 
     /// <summary>
     /// Identifies the save action.
