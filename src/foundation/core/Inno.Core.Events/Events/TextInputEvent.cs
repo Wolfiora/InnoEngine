@@ -3,7 +3,7 @@ using System;
 namespace Inno.Core.Events;
 
 /// <summary>
-/// Raised when the platform commits UTF-8 text through keyboard, IME, or virtual-keyboard input.
+/// Raised when the platform commits Unicode text through keyboard, IME, or virtual-keyboard input.
 /// </summary>
 /// <param name="windowID">
 /// The source window identifier.

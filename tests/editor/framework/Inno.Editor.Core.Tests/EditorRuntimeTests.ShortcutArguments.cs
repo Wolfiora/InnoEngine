@@ -9,6 +9,18 @@ namespace Inno.Editor.Core.Tests;
 public sealed partial class EditorRuntimeTests
 {
     [Fact]
+    public void CompositionOwnedKeyDoesNotInvokeAnEditorShortcut()
+    {
+        TestShortcutArguments.value = "available";
+        m_runtime.interactions.For("tests/parameterized").Focus();
+        m_runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.F9, isTextInput: true));
+        Assert.Equal(0, ParameterizedShortcutAction.executeCount);
+        Assert.Equal(0, TestShortcutArguments.captureCount);
+        m_runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.F9));
+        Assert.Equal(1, ParameterizedShortcutAction.executeCount);
+    }
+
+    [Fact]
     public void MissingPresentationServiceOmitsOnlyItsShortcutBinding()
     {
         Assert.False(m_runtime.interactions.For("tests/host-shortcut").TryGetShortcut("tests.parameterized-shortcut", out _));

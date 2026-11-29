@@ -68,7 +68,8 @@ internal sealed class EditorHost : ShellHost
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
     private IInputEventSource? m_gameInputSource;
-    private EditorGameInputCapture? m_gameInputCapture;
+    private EditorViewportInputCapture? m_gameInputCapture;
+    private uint m_gameInputWindow;
     private bool m_shutdownStateSaved;
     private DiagnosticHub? m_diagnostics;
     private Action? m_frameCompletion;
@@ -174,6 +175,13 @@ internal sealed class EditorHost : ShellHost
                     if (resetWindowID != 0)
                     {
                         m_gameInputSource?.ProcessEvent(new WindowFocusChangedEvent(resetWindowID, false));
+                        m_gameInputWindow = 0;
+                    }
+                    uint focusedWindow = m_gameInputCapture?.focusedWindowID ?? 0;
+                    if (focusedWindow != 0 && focusedWindow != m_gameInputWindow)
+                    {
+                        m_gameInputSource?.ProcessEvent(new WindowFocusChangedEvent(focusedWindow, true));
+                        m_gameInputWindow = focusedWindow;
                     }
                 }
             }
@@ -260,6 +268,7 @@ internal sealed class EditorHost : ShellHost
         m_audio = null;
         m_editSession = null;
         m_authoring = null;
+        m_gameInputWindow = 0;
         m_gameInputCapture = null;
         m_gameInputSource = null;
         BootLog("Editor product resources released.");
@@ -461,7 +470,7 @@ internal sealed class EditorHost : ShellHost
             ),
             static context => context.Dispose()
         );
-        m_gameInputCapture = new EditorGameInputCapture(
+        m_gameInputCapture = new EditorViewportInputCapture(
             viewportID => (
                 presentation.TryGetWindowID(viewportID, out uint windowID)
                 && m_focusedWindowIDs.Contains(windowID)
@@ -627,6 +636,7 @@ internal sealed class EditorHost : ShellHost
         if (gameEvent is not null)
         {
             m_gameInputSource?.ProcessEvent(gameEvent);
+            if (gameEvent is WindowFocusChangedEvent { isFocused: false }) m_gameInputWindow = 0;
         }
     }
 

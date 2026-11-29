@@ -21,6 +21,9 @@ public sealed unsafe partial class Sdl3PlatformApplication
     private readonly List<Event> m_pendingEvents = [];
     private readonly Dictionary<uint, Sdl3PlatformWindow> m_windows = [];
     private readonly List<ISdl3ApplicationExtension> m_extensions = [];
+    private readonly HashSet<uint> m_composingWindows = [];
+    private readonly HashSet<uint> m_endedCompositions = [];
+    private readonly HashSet<(uint window, KeyCode key)> m_textKeys = [];
     private SDLEventFilter? m_liveResizeEventWatch;
     private SDLMainThreadCallback? m_liveResizeMainThreadCallback;
     private unsafe delegate* unmanaged[Cdecl]<void*, SDLEvent*, byte> m_liveResizeEventWatchPointer;
@@ -139,7 +142,8 @@ public sealed unsafe partial class Sdl3PlatformApplication
         }
 
         m_windows.Clear();
-        SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events);
+        RetireGamepads();
+        SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
         m_disposed = true;
     }
 
@@ -152,7 +156,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
 
         m_hostIntegration.ConfigureInitialization();
 
-        if (!SDL.Init(SDLInitFlags.Video | SDLInitFlags.Events))
+        if (!SDL.Init(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad))
         {
             throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_Init failed.");
         }
@@ -180,7 +184,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
             m_liveResizeMainThreadCallback = null;
             m_liveResizeEventWatchPointer = null;
             m_liveResizeMainThreadCallbackPointer = null;
-            SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events);
+            SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
             throw failure;
         }
     }
@@ -210,6 +214,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
     {
         m_pendingEvents.Clear();
         m_pendingEventReadIndex = 0;
+        m_endedCompositions.Clear();
 
         Dictionary<PendingEventCoalesceKey, int> latestEventIndicesByKey = [];
         SDLEvent sdlEvent = default;
@@ -286,6 +291,14 @@ public sealed unsafe partial class Sdl3PlatformApplication
         out Event? evnt
     ) {
         SDLEventType eventType = (SDLEventType)sdlEvent.Type;
+        if (TryTranslateGamepad(ref sdlEvent, out evnt)) return true;
+        if (eventType is SDLEventType.WindowFocusLost or SDLEventType.WindowHidden or SDLEventType.WindowCloseRequested)
+        {
+            uint window = sdlEvent.Window.WindowID;
+            m_composingWindows.Remove(window);
+            m_endedCompositions.Remove(window);
+            m_textKeys.RemoveWhere(value => value.window == window);
+        }
         switch (eventType)
         {
             case SDLEventType.Quit:
@@ -362,7 +375,11 @@ public sealed unsafe partial class Sdl3PlatformApplication
             {
                 KeyCode key = TranslateKey(sdlEvent.Key.Key);
                 KeyModifier modifiers = TranslateModifiers((SDLKeymod)sdlEvent.Key.Mod);
-                evnt = new KeyPressedEvent(sdlEvent.Key.WindowID, key, modifiers, sdlEvent.Key.Repeat != 0);
+                bool textOwned = m_composingWindows.Contains(sdlEvent.Key.WindowID)
+                                 || m_endedCompositions.Contains(sdlEvent.Key.WindowID)
+                                 || m_textKeys.Contains((sdlEvent.Key.WindowID, key));
+                if (textOwned) m_textKeys.Add((sdlEvent.Key.WindowID, key));
+                evnt = new KeyPressedEvent(sdlEvent.Key.WindowID, key, modifiers, sdlEvent.Key.Repeat != 0, textOwned);
                 return true;
             }
 
@@ -370,7 +387,27 @@ public sealed unsafe partial class Sdl3PlatformApplication
             {
                 KeyCode key = TranslateKey(sdlEvent.Key.Key);
                 KeyModifier modifiers = TranslateModifiers((SDLKeymod)sdlEvent.Key.Mod);
-                evnt = new KeyReleasedEvent(sdlEvent.Key.WindowID, key, modifiers);
+                evnt = new KeyReleasedEvent(sdlEvent.Key.WindowID, key, modifiers, m_textKeys.Remove((sdlEvent.Key.WindowID, key)));
+                return true;
+            }
+
+            case SDLEventType.TextEditing:
+            {
+                string text = sdlEvent.Edit.Text is null ? string.Empty : Marshal.PtrToStringUTF8((nint)sdlEvent.Edit.Text) ?? string.Empty;
+                uint window = sdlEvent.Edit.WindowId;
+                TextComposition? composition = null;
+                if (text.Length == 0)
+                {
+                    if (m_composingWindows.Remove(window)) m_endedCompositions.Add(window);
+                }
+                else
+                {
+                    m_composingWindows.Add(window);
+                    int start = ToUtf16Offset(text, sdlEvent.Edit.Start);
+                    int end = start < 0 ? -1 : ToUtf16Offset(text, sdlEvent.Edit.Start + Math.Max(sdlEvent.Edit.Length, 0));
+                    composition = new TextComposition(text, start, end < 0 ? 0 : end - start);
+                }
+                evnt = new TextCompositionEvent(window, composition);
                 return true;
             }
 
@@ -381,6 +418,10 @@ public sealed unsafe partial class Sdl3PlatformApplication
                                : Marshal.PtrToStringUTF8((nint)sdlEvent.Text.Text);
                 if (!string.IsNullOrEmpty(text))
                 {
+                    if (m_composingWindows.Remove(sdlEvent.Text.WindowID))
+                    {
+                        m_endedCompositions.Add(sdlEvent.Text.WindowID);
+                    }
                     evnt = new TextInputEvent(sdlEvent.Text.WindowID, text);
                     return true;
                 }
@@ -489,6 +530,19 @@ public sealed unsafe partial class Sdl3PlatformApplication
                 application.m_redrawFailure ??= ExceptionDispatchInfo.Capture(exception);
             }
         }
+    }
+
+    private static int ToUtf16Offset(
+        string text,
+        int characters
+    ) {
+        if (characters < 0) return -1;
+        int offset = 0;
+        while (characters-- > 0 && offset < text.Length)
+        {
+            offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
+        }
+        return offset;
     }
 
     private static KeyModifier TranslateModifiers(SDLKeymod modifiers)
@@ -661,15 +715,9 @@ public sealed unsafe partial class Sdl3PlatformApplication
         Event evnt,
         out PendingEventCoalesceKey key
     ) {
-        if (evnt is WindowEvent windowEvent)
+        if (evnt is WindowResizeEvent windowEvent)
         {
             key = new PendingEventCoalesceKey(windowEvent.windowID, evnt.GetType());
-            return true;
-        }
-
-        if (evnt is ApplicationEvent)
-        {
-            key = new PendingEventCoalesceKey(0, evnt.GetType());
             return true;
         }
 

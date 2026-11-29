@@ -11,6 +11,8 @@ using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
+using Inno.Input;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
@@ -301,6 +303,11 @@ public sealed class EditorPlayModeController :
         m_stateEvents.Dispose();
         m_disposed = true;
     }
+
+    internal InputSnapshot inputSnapshot
+        => m_state == EditorPlayModeState.Playing
+           ? m_runtimeSession!.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
+           : InputSnapshot.empty;
 
     internal void Quiesce()
     {

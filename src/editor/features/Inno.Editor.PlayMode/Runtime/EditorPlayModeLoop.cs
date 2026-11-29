@@ -1,4 +1,5 @@
 using System;
+using Inno.Input;
 
 namespace Inno.Editor.PlayMode;
 
@@ -10,6 +11,11 @@ public sealed class EditorPlayModeLoop
     private static readonly IDisposable EMPTY_SCOPE = new EmptyScope();
 
     private EditorPlayModeController? m_owner;
+
+    /// <summary>
+    /// Gets the last completed Play input frame, or an empty frame outside Play.
+    /// </summary>
+    public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
 
     /// <summary>
     /// Advances the active simulation by one complete frame when Play Mode is running.

@@ -6,3 +6,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(KeyCode), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(KeyModifier), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(MouseButton), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(TextComposition), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(GamepadControl), ScriptingApiScope.Runtime)]

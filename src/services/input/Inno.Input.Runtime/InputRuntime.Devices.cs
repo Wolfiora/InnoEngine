@@ -46,7 +46,14 @@ public sealed partial class InputRuntime
     private void PublishDeviceChange(InputDeviceChange change)
     {
         m_changes.Add(change);
-        m_events.Emit(new InputDeviceEvent(change));
+        if (m_capturingBackend)
+        {
+            m_events.Enqueue(new InputDeviceEvent(change));
+        }
+        else
+        {
+            m_events.Emit(new InputDeviceEvent(change));
+        }
     }
 
     private sealed class Connection(

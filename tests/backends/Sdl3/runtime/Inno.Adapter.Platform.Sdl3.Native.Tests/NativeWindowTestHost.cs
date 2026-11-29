@@ -8,6 +8,8 @@ internal static class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
+        ["GamepadTests.VirtualConnectionsOwnIndependentNativeHandlesAndOrderedValues"] = () => new GamepadTests().VirtualConnectionsOwnIndependentNativeHandlesAndOrderedValues(),
+        ["TextCompositionTests.NativeQueuePreservesCompositionAndMarksItsConfirmKey"] = () => new TextCompositionTests().NativeQueuePreservesCompositionAndMarksItsConfirmKey(),
         ["NativeSurfaceLifetimeTests.DisposedWindowRejectsBorrowingItsNativeSurface"] = () => new NativeSurfaceLifetimeTests()
             .DisposedWindowRejectsBorrowingItsNativeSurface(),
         ["HostIntegrationTests.WrappingFailureDestroysOnlyTheNewlyOwnedWindow"] = () => new HostIntegrationTests()

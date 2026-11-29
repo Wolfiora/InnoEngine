@@ -35,12 +35,33 @@ public sealed class UIRuntimeTests
         UI.Update(new UIContextHandle(10));
 
         UIInputSnapshot captured = Assert.IsType<UIInputSnapshot>(backend.lastInput);
+        Assert.Same(snapshot, captured.snapshot);
         Assert.Equal(new Vector2(12f, 34f), captured.mousePosition);
-        Assert.Contains(KeyCode.Enter, captured.keysPressed);
-        Assert.Contains(MouseButton.Left, captured.buttonsReleased);
-        Assert.Equal("界", Assert.Single(captured.textInput));
+        Assert.Contains(KeyCode.Enter, captured.snapshot.keysPressed);
+        Assert.Contains(MouseButton.Left, captured.snapshot.mouseButtonsReleased);
+        Assert.Equal("界", Assert.Single(captured.snapshot.textInput));
         runtime.EndFrame(frame);
         Assert.Throws<InvalidOperationException>(() => _ = UIExecutionContext.current);
+    }
+
+    [Fact]
+    public void SurfaceMappingPreservesTheSourceAndEveryOrderedTransition()
+    {
+        InputChange[] changes =
+        [
+            new InputChange(InputChangeKind.PointerMoved, position: new Vector2(20f, 30f)),
+            new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: new Vector2(20f, 30f)),
+            new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: new Vector2(20f, 30f))
+        ];
+        var source = new InputSnapshot(1, mousePosition: new Vector2(20f, 30f), changes: changes);
+        var surface = new UIInputSnapshot(source, new Vector2(10f, 20f), new Vector2(3f, 4f));
+        changes[0] = new InputChange(InputChangeKind.FocusLost);
+        Assert.Same(source, surface.snapshot);
+        Assert.Equal(new Vector2(20f, 30f), source.mousePosition);
+        Assert.Equal(new Vector2(30f, 40f), surface.mousePosition);
+        Assert.Equal(InputChangeKind.PointerMoved, surface.snapshot.changes[0].kind);
+        Assert.Equal(surface.mousePosition, surface.MapPointer(surface.snapshot.changes[1].position));
+        Assert.Throws<ArgumentException>(() => new UIInputSnapshot(source, scale: new Vector2(0f, 1f)));
     }
 
     private sealed class FixedInput(InputSnapshot snapshot) : IInputService

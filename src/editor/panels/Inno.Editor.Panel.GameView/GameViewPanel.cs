@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Inno.Core.Input;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
@@ -34,21 +33,20 @@ internal sealed class GameViewPanel : EditorPanel
     private readonly IEditorGameScenePresentation m_scenePresentation;
     private readonly IEditorPlayMode m_playMode;
     private readonly EditorPlayModeLoop m_playModeLoop;
-    private readonly EditorGameInputCapture m_inputCapture;
+    private readonly EditorViewportInputCapture m_inputCapture;
     private readonly EditorSettings m_editorSettings;
     private readonly ProjectSettingsStore m_projectSettings;
     private IDisposable? m_settingsSubscription;
     private Vector4 m_backgroundColor;
     private GamePresentationSettings m_presentation = new();
     private long m_presentationRevision = -1;
-    private bool m_leftPointerActive;
 
     internal GameViewPanel(
         EditorRenderingModule rendering,
         IEditorGameScenePresentation scenePresentation,
         IEditorPlayMode playMode,
         EditorPlayModeLoop playModeLoop,
-        EditorGameInputCapture inputCapture,
+        EditorViewportInputCapture inputCapture,
         EditorSettings editorSettings,
         ProjectSettingsStore projectSettings
     ) {
@@ -117,39 +115,6 @@ internal sealed class GameViewPanel : EditorPanel
         bool imageHovered = inside && Gui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
         bool focused = m_inputCapture.Report(viewport.id, outputOrigin - viewport.position, layout.size, gameViewFocused, imageHovered);
         bool acceptsPointer = focused && imageHovered;
-        if (!Gui.IsMouseButtonDown(ImGuiMouseButton.Left) && !Gui.IsMouseReleased(ImGuiMouseButton.Left))
-        {
-            m_leftPointerActive = false;
-        }
-
-        bool leftPressed = acceptsPointer && Gui.IsMouseClicked(ImGuiMouseButton.Left);
-        if (leftPressed)
-        {
-            m_leftPointerActive = true;
-        }
-        bool leftReleased = m_leftPointerActive && Gui.IsMouseReleased(ImGuiMouseButton.Left);
-        if (leftReleased || !focused)
-        {
-            m_leftPointerActive = false;
-        }
-        EditorUIInput io = Gui.GetInput();
-        KeyModifier modifiers = KeyModifier.None;
-        if (io.alt)
-        {
-            modifiers |= KeyModifier.Alt;
-        }
-        if (io.control)
-        {
-            modifiers |= KeyModifier.Control;
-        }
-        if (io.shift)
-        {
-            modifiers |= KeyModifier.Shift;
-        }
-        if (io.super)
-        {
-            modifiers |= KeyModifier.Super;
-        }
         m_rendering.SetOutputInput(
             C_VIEWPORT_ID,
             focused
@@ -159,13 +124,7 @@ internal sealed class GameViewPanel : EditorPanel
                     local.Y * layout.pixelHeight / layout.size.Y
                 ),
                 acceptsPointer,
-                acceptsPointer ? new EngineVector2(0f, io.wheel) : default,
-                modifiers,
-                [],
-                [],
-                leftPressed ? [MouseButton.Left] : [],
-                leftReleased ? [MouseButton.Left] : [],
-                []
+                m_playModeLoop.inputSnapshot
             )
             : RenderOutputInput.suspended
         );
@@ -224,7 +183,6 @@ internal sealed class GameViewPanel : EditorPanel
         m_settingsSubscription?.Dispose();
         m_rendering.Release(C_VIEWPORT_ID);
         m_presentationRevision = -1;
-        m_leftPointerActive = false;
     }
 
     private void ApplyEditorSettings(EditorSettings settings) => m_backgroundColor = GameViewBackgroundSetting.Read(settings);

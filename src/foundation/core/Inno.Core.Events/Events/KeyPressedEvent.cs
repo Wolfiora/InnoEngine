@@ -17,12 +17,16 @@ namespace Inno.Core.Events;
 /// <param name="repeat">
 /// The repeat used to initialize this instance.
 /// </param>
+/// <param name="isTextInput">
+/// Whether this key belongs to input-method composition and must not activate gameplay or shortcuts.
+/// </param>
 public sealed class KeyPressedEvent(
     uint windowID,
     KeyCode key,
     KeyModifier modifiers = KeyModifier.None,
-    bool repeat = false
-) : KeyEvent(windowID, key, modifiers)
+    bool repeat = false,
+    bool isTextInput = false
+) : KeyEvent(windowID, key, modifiers, isTextInput)
 {
     /// <summary>
     /// Gets whether this key press is an auto-repeat event.

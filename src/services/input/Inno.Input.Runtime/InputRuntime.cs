@@ -15,6 +15,7 @@ namespace Inno.Input.Runtime;
 public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
 {
     private readonly IInputBackend m_backend;
+    private bool m_capturingBackend;
 
     /// <summary>
     /// Creates a feature whose backend ownership transfers to this instance.
@@ -46,6 +47,9 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// </summary>
     public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
+    /// <inheritdoc/>
+    protected override void OnActivate() => m_backend.AttachDevices(this);
+
     /// <summary>
     /// Captures pending backend input and binds the resulting snapshot to the runtime frame.
     /// </summary>
@@ -54,7 +58,15 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// </param>
     protected override void OnBeginFrame(RuntimeFrame frame)
     {
-        snapshot = m_backend.Capture(frame.frameIndex);
+        m_capturingBackend = true;
+        try
+        {
+            snapshot = m_backend.Capture(frame.frameIndex);
+        }
+        finally
+        {
+            m_capturingBackend = false;
+        }
         if (m_connections.Count != 0 || m_changes.Count != 0)
         {
             snapshot = snapshot.WithDevices(m_connections.Select(static device => device.Capture()), m_changes);

@@ -432,19 +432,7 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     public void Update(UIContextHandle context)
     {
         EnsureActive();
-        m_backend.Update(
-            context,
-            new UIInputSnapshot(
-                m_input.mousePosition,
-                m_input.scrollDelta,
-                m_input.modifiers,
-                m_input.keysPressed,
-                m_input.keysReleased,
-                m_input.mouseButtonsPressed,
-                m_input.mouseButtonsReleased,
-                m_input.textInput
-            )
-        );
+        m_backend.Update(context, new UIInputSnapshot(m_input));
     }
 
     /// <summary>

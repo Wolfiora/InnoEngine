@@ -15,7 +15,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Input.Tests;
 
-public sealed class InputRuntimeTests
+public sealed partial class InputRuntimeTests
 {
     [Fact]
     public void DirectEventBackendRejectsGloballyConsumedInput()

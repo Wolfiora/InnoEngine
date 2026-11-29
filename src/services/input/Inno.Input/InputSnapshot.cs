@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Input;
@@ -11,13 +12,13 @@ namespace Inno.Input;
 /// </summary>
 public sealed class InputSnapshot
 {
-    private readonly HashSet<KeyCode> m_keysDown;
-    private readonly HashSet<KeyCode> m_keysPressed;
-    private readonly HashSet<KeyCode> m_keysReleased;
-    private readonly HashSet<MouseButton> m_mouseButtonsDown;
-    private readonly HashSet<MouseButton> m_mouseButtonsPressed;
-    private readonly HashSet<MouseButton> m_mouseButtonsReleased;
-    private readonly string[] m_textInput;
+    private readonly FrozenSet<KeyCode> m_keysDown;
+    private readonly FrozenSet<KeyCode> m_keysPressed;
+    private readonly FrozenSet<KeyCode> m_keysReleased;
+    private readonly FrozenSet<MouseButton> m_mouseButtonsDown;
+    private readonly FrozenSet<MouseButton> m_mouseButtonsPressed;
+    private readonly FrozenSet<MouseButton> m_mouseButtonsReleased;
+    private readonly IReadOnlyList<string> m_textInput;
 
     /// <summary>
     /// Creates a complete immutable input snapshot.
@@ -58,6 +59,12 @@ public sealed class InputSnapshot
     /// <param name="textInput">
     /// Ordered Unicode text commits captured since the previous snapshot.
     /// </param>
+    /// <param name="changes">
+    /// Neutral transitions in their original delivery order.
+    /// </param>
+    /// <param name="composition">
+    /// Active uncommitted input-method text, or null.
+    /// </param>
     public InputSnapshot(
         long frameIndex,
         IEnumerable<KeyCode>? keysDown = null,
@@ -70,7 +77,9 @@ public sealed class InputSnapshot
         Vector2 mouseDelta = default,
         Vector2 scrollDelta = default,
         KeyModifier modifiers = KeyModifier.None,
-        IEnumerable<string>? textInput = null
+        IEnumerable<string>? textInput = null,
+        IEnumerable<InputChange>? changes = null,
+        TextComposition? composition = null
     ) {
         ArgumentOutOfRangeException.ThrowIfNegative(frameIndex);
         this.frameIndex = frameIndex;
@@ -80,7 +89,9 @@ public sealed class InputSnapshot
         m_mouseButtonsDown = Copy(mouseButtonsDown);
         m_mouseButtonsPressed = Copy(mouseButtonsPressed);
         m_mouseButtonsReleased = Copy(mouseButtonsReleased);
-        m_textInput = textInput?.Where(static value => !string.IsNullOrEmpty(value)).ToArray() ?? [];
+        m_textInput = Array.AsReadOnly(textInput?.Where(static value => !string.IsNullOrEmpty(value)).ToArray() ?? []);
+        this.changes = Array.AsReadOnly(changes?.ToArray() ?? []);
+        this.composition = composition;
         this.mousePosition = mousePosition;
         this.mouseDelta = mouseDelta;
         this.scrollDelta = scrollDelta;
@@ -96,6 +107,16 @@ public sealed class InputSnapshot
     /// Gets the runtime frame that owns this snapshot.
     /// </summary>
     public long frameIndex { get; }
+
+    /// <summary>
+    /// Gets transitions in delivery order, including same-frame presses, releases and composition changes.
+    /// </summary>
+    public IReadOnlyList<InputChange> changes { get; }
+
+    /// <summary>
+    /// Gets uncommitted composition text at this frame boundary, or null when inactive.
+    /// </summary>
+    public TextComposition? composition { get; }
 
     /// <summary>
     /// Gets the current pointer position in window coordinates.
@@ -118,7 +139,7 @@ public sealed class InputSnapshot
     public KeyModifier modifiers { get; }
 
     /// <summary>
-    /// Gets the ordered UTF-8 text commits captured during this frame.
+    /// Gets the ordered Unicode text commits captured during this frame.
     /// </summary>
     public IReadOnlyList<string> textInput => m_textInput;
 
@@ -242,7 +263,7 @@ public sealed class InputSnapshot
         return result;
     }
 
-    private static HashSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
+    private static FrozenSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
         where TValue : struct, Enum
-            => values is null ? [] : values.ToHashSet();
+            => values is null ? FrozenSet<TValue>.Empty : values.ToFrozenSet();
 }

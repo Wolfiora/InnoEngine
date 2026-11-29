@@ -4,12 +4,15 @@ using System.Numerics;
 using Inno.Core.Events;
 using Inno.Core.Input;
 
-namespace Inno.Editor.ImGui;
+namespace Inno.Editor.PlayMode;
 
 /// <summary>
-/// Routes platform input to the Play session only while the visible Game View owns focus.
+/// Routes platform input to one session while its reported viewport owns focus.
 /// </summary>
-public sealed class EditorGameInputCapture
+/// <remarks>
+/// All calls belong to the creating presentation owner thread. The window resolver is borrowed for this capture policy's lifetime.
+/// </remarks>
+public sealed class EditorViewportInputCapture
 {
     private readonly Func<uint, uint?> m_resolveWindow;
     private readonly HashSet<MouseButton> m_pressedButtons = [];
@@ -31,22 +34,27 @@ public sealed class EditorGameInputCapture
     /// <exception cref="ArgumentNullException">
     /// Thrown when the resolver is null.
     /// </exception>
-    public EditorGameInputCapture(Func<uint, uint?> resolveWindow)
+    public EditorViewportInputCapture(Func<uint, uint?> resolveWindow)
     {
         ArgumentNullException.ThrowIfNull(resolveWindow);
         m_resolveWindow = resolveWindow;
     }
 
     /// <summary>
-    /// Starts a presentation pass in which the visible Game View must report its current bounds.
+    /// Gets the focused platform window, or zero when this viewport does not own input.
+    /// </summary>
+    public uint focusedWindowID => m_focused ? m_targetWindowID : 0;
+
+    /// <summary>
+    /// Starts a presentation pass in which the visible viewport must report its current bounds.
     /// </summary>
     public void BeginFrame() => m_reported = false;
 
     /// <summary>
-    /// Reports the Game View image in coordinates local to its platform window.
+    /// Reports the viewport image in coordinates local to its platform window.
     /// </summary>
     /// <param name="viewportID">
-    /// The presentation viewport containing the Game View.
+    /// The presentation viewport containing the game or preview output.
     /// </param>
     /// <param name="origin">
     /// The image's upper-left corner relative to that window.
@@ -55,13 +63,13 @@ public sealed class EditorGameInputCapture
     /// The visible image size in logical pixels.
     /// </param>
     /// <param name="focused">
-    /// Whether the Game View is selected and its platform window has focus.
+    /// Whether the viewport is selected and its platform window has focus.
     /// </param>
     /// <param name="hovered">
-    /// Whether the image is inside the frontmost hovered ImGui window.
+    /// Whether the image is inside the frontmost interactive presentation surface.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> when the Game View and its platform window both own focus.
+    /// <see langword="true"/> when the viewport and its platform window both own focus.
     /// </returns>
     public bool Report(
         uint viewportID,
@@ -109,13 +117,13 @@ public sealed class EditorGameInputCapture
     }
 
     /// <summary>
-    /// Filters an engine event through the current Game View focus and pointer bounds.
+    /// Filters an engine event through the current viewport focus and pointer bounds.
     /// </summary>
     /// <param name="evnt">
     /// The original backend-neutral platform event.
     /// </param>
     /// <returns>
-    /// A routed event or a synthetic focus reset, or null when the Game View must not receive input.
+    /// A routed event or a synthetic focus reset, or null when the viewport must not receive input.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     /// Thrown when the event is null.
@@ -124,10 +132,21 @@ public sealed class EditorGameInputCapture
     /// A globally consumed key, button, focus or close release is not replayed to the game.
     /// It returns a new focus-reset event so previously held input is released before simulation.
     /// Consumed pointer movement still updates hit-test bounds without reaching the game backend.
+    /// Device connection lifetimes reach every registered input endpoint; only focused endpoints receive values.
+    /// Suspension and resumption reach the endpoint even while it has no focus.
     /// </remarks>
     public Event? Route(Event evnt)
     {
         ArgumentNullException.ThrowIfNull(evnt);
+        if (evnt is ApplicationSuspensionChangedEvent suspension)
+        {
+            if (suspension.isSuspended) ReleaseCapture();
+            return new ApplicationSuspensionChangedEvent(suspension.isSuspended);
+        }
+        if (evnt is GamepadEvent { kind: not GamepadEventKind.ValueChanged } device)
+        {
+            return new GamepadEvent(device.connection, device.kind);
+        }
         if (evnt is MouseMovedEvent observed && observed.windowID == m_targetWindowID)
         {
             UpdatePointerBounds(observed);
@@ -150,6 +169,13 @@ public sealed class EditorGameInputCapture
             ReleaseCapture();
             return needsReset ? lostFocus : null;
         }
+        if (evnt is WindowVisibilityChangedEvent { isVisible: false } hidden
+            && (hidden.windowID == m_deliveredWindowID || hidden.windowID == m_targetWindowID)
+        ) {
+            bool needsReset = m_deliveredWindowID != 0;
+            ReleaseCapture();
+            return needsReset ? new WindowFocusChangedEvent(hidden.windowID, false) : null;
+        }
         if (evnt is WindowCloseEvent closed
             && (closed.windowID == m_deliveredWindowID || closed.windowID == m_targetWindowID)
         ) {
@@ -164,8 +190,10 @@ public sealed class EditorGameInputCapture
 
         Event? routed = evnt switch
         {
+            GamepadEvent gamepad => gamepad,
             KeyEvent key when key.windowID == m_targetWindowID => key,
             TextInputEvent text when text.windowID == m_targetWindowID => text,
+            TextCompositionEvent text when text.windowID == m_targetWindowID => text,
             MouseMovedEvent moved when moved.windowID == m_targetWindowID => RouteMove(moved),
             MouseButtonPressedEvent pressed when pressed.windowID == m_targetWindowID => RoutePress(pressed),
             MouseButtonReleasedEvent released when released.windowID == m_targetWindowID => RouteRelease(released),
@@ -220,6 +248,7 @@ public sealed class EditorGameInputCapture
         uint windowID
     ) => evnt switch
     {
+        GamepadEvent => true,
         KeyReleasedEvent key => key.windowID == windowID,
         MouseButtonReleasedEvent button => button.windowID == windowID,
         _ => IsWindowExit(evnt, windowID)
@@ -232,6 +261,7 @@ public sealed class EditorGameInputCapture
     {
         WindowFocusChangedEvent { isFocused: false } focus => focus.windowID == windowID,
         WindowCloseEvent close => close.windowID == windowID,
+        WindowVisibilityChangedEvent { isVisible: false } visibility => visibility.windowID == windowID,
         _ => false
     };
 }

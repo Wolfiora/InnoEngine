@@ -4,19 +4,19 @@ using Xunit;
 using Inno.Adapter.Input;
 using Inno.Core.Events;
 using Inno.Core.Input;
-using Inno.Editor.ImGui;
+using Inno.Editor.PlayMode;
 using Inno.Input;
 
-namespace Inno.Editor.PlayMode.Native.Tests;
+namespace Inno.Editor.Hosting.Tests;
 
-public sealed class EditorGameInputCaptureTests
+public sealed partial class EditorViewportInputCaptureTests
 {
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ConsumedMouseMovementStillUpdatesPointerBounds(bool pressed)
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.Report(9, new Vector2(20f, 30f), new Vector2(100f), focused: true, hovered: true);
         var moved = new MouseMovedEvent(42, 150f, 150f);
         moved.HandleInGlobal();
@@ -32,7 +32,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void ConsumedMouseMovementDoesNotReleaseCapturedInputOrChangeOtherWindows()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         var unrelated = new MouseMovedEvent(1, 150f, 150f);
         unrelated.HandleInGlobal();
@@ -55,7 +55,7 @@ public sealed class EditorGameInputCaptureTests
         bool close,
         bool consumed
     ) {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         Event exit = close ? new WindowCloseEvent(42) : new WindowFocusChangedEvent(42, false);
@@ -88,7 +88,7 @@ public sealed class EditorGameInputCaptureTests
                 evnt.HandleInHub();
             }
         });
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         Event? routed = null;
@@ -115,7 +115,7 @@ public sealed class EditorGameInputCaptureTests
         var dispatcher = new EventDispatcher();
         using EventHub ui = dispatcher.CreateHub(100);
         using IDisposable subscription = ui.Listen<KeyReleasedEvent>(evnt => evnt.HandleInGlobal());
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         using var source = new EventInputSource(0);
@@ -142,7 +142,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void ConsumedEventsCannotStartCapture()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         var pressed = new MouseButtonPressedEvent(42, MouseButton.Left);
@@ -163,7 +163,7 @@ public sealed class EditorGameInputCaptureTests
     [InlineData("close")]
     public void ConsumedReleasesResetHeldInputWithoutReplayingTheEvent(string releaseKind)
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         Assert.NotNull(capture.Route(new KeyPressedEvent(42, KeyCode.A)));
@@ -198,7 +198,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void ConsumedReleaseFromAnotherWindowDoesNotResetGameInput()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         Assert.NotNull(capture.Route(new MouseButtonPressedEvent(42, MouseButton.Left)));
@@ -214,7 +214,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void CoordinateRoutingKeepsConsumptionSharedInBothDirections()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, new Vector2(20f, 30f), new Vector2(100f), focused: true, hovered: true);
         var original = new MouseMovedEvent(42, 25f, 35f);
@@ -233,7 +233,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void DetachedFocusedGameViewReceivesOnlyItsWindowInput()
     {
-        var capture = new EditorGameInputCapture(id => id == 9 ? 42u : null);
+        var capture = new EditorViewportInputCapture(id => id == 9 ? 42u : null);
         capture.BeginFrame();
         capture.Report(9, new Vector2(20f, 30f), new Vector2(100f, 80f), focused: true, hovered: true);
         Assert.Equal(0u, capture.CompleteFrame());
@@ -250,7 +250,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void OccludedOrUnfocusedGameViewCannotStartPointerInput()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: false);
         capture.CompleteFrame();
@@ -267,7 +267,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void FocusLossAndHiddenPanelReleaseHeldInput()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         capture.CompleteFrame();
@@ -290,7 +290,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void MissingOrUnfocusedPlatformWindowCannotActivateGameView()
     {
-        var capture = new EditorGameInputCapture(_ => null);
+        var capture = new EditorViewportInputCapture(_ => null);
         capture.BeginFrame();
         Assert.False(capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true));
         Assert.Equal(0u, capture.CompleteFrame());
@@ -300,7 +300,7 @@ public sealed class EditorGameInputCaptureTests
     [Fact]
     public void CapturedPointerCanReleaseOutsideImage()
     {
-        var capture = new EditorGameInputCapture(_ => 42u);
+        var capture = new EditorViewportInputCapture(_ => 42u);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         capture.CompleteFrame();
@@ -315,7 +315,7 @@ public sealed class EditorGameInputCaptureTests
     public void MovingGameViewToAnotherPlatformWindowResetsOldInput()
     {
         uint currentWindowID = 1;
-        var capture = new EditorGameInputCapture(_ => currentWindowID);
+        var capture = new EditorViewportInputCapture(_ => currentWindowID);
         capture.BeginFrame();
         capture.Report(9, Vector2.Zero, new Vector2(100f), focused: true, hovered: true);
         capture.CompleteFrame();
