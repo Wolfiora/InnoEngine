@@ -542,7 +542,13 @@ internal sealed record ScriptSourceSet(
             builder.Append(char.ToUpperInvariant(segment[0]));
             for (int i = 1; i < segment.Length; i++)
             {
-                builder.Append(char.IsLetterOrDigit(segment[i]) ? segment[i] : '_');
+                char character = segment[i];
+                if (!char.IsLetterOrDigit(character))
+                {
+                    builder.Append('_');
+                    continue;
+                }
+                builder.Append(char.IsDigit(segment[i - 1]) ? char.ToUpperInvariant(character) : character);
             }
         }
         return builder.ToString();

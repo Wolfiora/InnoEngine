@@ -1044,6 +1044,20 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void PluginAssemblyNamesCapitalizeLettersAfterDigits()
+    {
+        using var fixture = new ScriptingFixture(WriteDigitSuffixPlugin);
+        ScriptCompilationResult result = fixture.Compile();
+        Assert.True(result.success, FormatDiagnostics(result));
+        string[] pluginAssemblies = result.runtimeAssemblyPaths
+            .Select(Path.GetFileName)
+            .Where(static name => name!.StartsWith("Inno.Plugin.", StringComparison.Ordinal))
+            .Select(static name => name!)
+            .ToArray();
+        Assert.Contains("Inno.Plugin.TestsRender2D3X.dll", pluginAssemblies);
+    }
+
+    [Fact]
     public void SourceArtifactsAreCatalogedButRuntimeExportContainsNoSourceFiles()
     {
         m_fixture.Write("Scripts/Tracked.cs", "using InnoEngine.Scene; public sealed class Tracked : GameBehavior { }");
@@ -1123,6 +1137,32 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 ["Assets/ProjectionRuntime.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
                 ["Assets/ProjectionRuntime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+            }
+        );
+    }
+
+    private static void WriteDigitSuffixPlugin(
+        string projectRoot,
+        SerializationRegistry serialization
+    ) {
+        const string C_SOURCE = """
+            using InnoEngine.Scene;
+
+            namespace DigitSuffixPlugin;
+
+            public sealed class DigitSuffixRuntime : GameBehavior
+            {
+            }
+            """;
+        WritePluginPackage(
+            projectRoot,
+            "digit-suffix.iplugin",
+            serialization,
+            new PluginManifest { pluginId = "tests.render2d-3x", displayName = "Digit Suffix Plugin" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/DigitSuffixRuntime.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
+                ["Assets/DigitSuffixRuntime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }
         );
     }
