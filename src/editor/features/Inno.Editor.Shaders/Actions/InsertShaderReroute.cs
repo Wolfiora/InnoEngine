@@ -7,7 +7,7 @@ namespace Inno.Editor.Shaders;
 internal sealed class InsertShaderReroute(ShaderDocuments documents) : EditorAction<AssetFileEntry, ShaderRerouteCreation>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderRerouteCreation> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderRerouteCreation> context)
         => documents.QueryReroute(context.target, context.argument);
 
     /// <inheritdoc/>

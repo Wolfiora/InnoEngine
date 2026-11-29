@@ -7,10 +7,10 @@ namespace Inno.Editor.Scene;
 internal sealed class SetSystemEnabledAction(SceneEdits edits) : EditorAction<GameSystem, bool>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameSystem, bool> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameSystem, bool> context)
         => context.targets.Count == 1 && context.target is not MissingGameSystem && edits.CanEdit(context.target)
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one available system in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameSystem, bool> context)

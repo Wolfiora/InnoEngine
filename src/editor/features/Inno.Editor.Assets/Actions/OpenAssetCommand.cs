@@ -19,14 +19,22 @@ internal sealed class OpenAssetCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
         if (!TryGetAssetContext(context, out AssetEditorContext? assetContext) || assetContext is null)
         {
-            return EditorActionState.hidden;
+            return EditorActionAvailability.Unavailable("The asset has no Editor context.");
         }
-        return assetContext.isDirectory ? EditorActionState.hidden : EditorActionState.enabled;
+        return assetContext.isDirectory
+               ? EditorActionAvailability.Unavailable("A folder cannot be opened as an asset.")
+               : EditorActionAvailability.available;
     }
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
+        => TryGetAssetContext(context, out AssetEditorContext? assetContext) && assetContext is { isDirectory: false }
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

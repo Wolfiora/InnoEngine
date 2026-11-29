@@ -8,10 +8,10 @@ namespace Inno.Editor.Panel.Hierarchy;
 internal sealed class RenameHierarchyTargetCommand(SceneEdits edits) : EditorAction<EngineObject>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<EngineObject> context)
+    protected override EditorActionAvailability Query(EditorActionContext<EngineObject> context)
         => edits.CanEdit(context.target) && context.target is GameObject or GameScene
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Only an object or scene in an editable scene can be renamed.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EngineObject> context)

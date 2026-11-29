@@ -18,10 +18,10 @@ internal sealed class OpenPrefabAssetAction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<PrefabAsset> context)
+    protected override EditorActionAvailability Query(EditorActionContext<PrefabAsset> context)
         => workspace.canPersist && workspace.activeScene is not null
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("A persistent active scene is required to open a Prefab.");
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

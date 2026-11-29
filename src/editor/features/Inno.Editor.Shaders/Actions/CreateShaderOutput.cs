@@ -28,18 +28,18 @@ internal sealed class CreateShaderOutput(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderOutputCreation> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderOutputCreation> context)
     {
         if (!documents.TryGet(context.target, out ShaderDocument source)
             || source.readOnly
             || !Enum.IsDefined(context.argument.stage)
         ) {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or the stage is invalid.");
         }
         GraphDocument graph = documents.Read(source).document;
         if (ShaderGraphDocument.ReadTarget(graph, serialization, AssetSerializationContext.Create(assets)).Length != 0)
         {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("A Shader with a selected target cannot add stage outputs.");
         }
         bool exists = graph.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
@@ -54,7 +54,7 @@ internal sealed class CreateShaderOutput(
                     ).stage == context.argument.stage
                 )
             );
-        return exists ? EditorActionState.disabled : EditorActionState.enabled;
+        return exists ? EditorActionAvailability.Unavailable("The Shader already contains an output for this stage.") : EditorActionAvailability.available;
     }
 
     /// <summary>

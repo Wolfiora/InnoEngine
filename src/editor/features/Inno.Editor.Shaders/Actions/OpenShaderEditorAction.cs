@@ -19,7 +19,7 @@ internal sealed class OpenShaderEditorAction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<ShaderAsset> context) => EditorActionState.enabled;
+    protected override EditorActionAvailability Query(EditorActionContext<ShaderAsset> context) => EditorActionAvailability.available;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

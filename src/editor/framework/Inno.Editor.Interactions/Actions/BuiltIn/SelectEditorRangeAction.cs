@@ -9,13 +9,13 @@ namespace Inno.Editor.Interactions;
 internal sealed class SelectEditorRangeAction : EditorAction<IdentityObject, EditorSelectionRange>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<IdentityObject, EditorSelectionRange> context)
+    protected override EditorActionAvailability Query(EditorActionContext<IdentityObject, EditorSelectionRange> context)
     {
         EditorSelectionRange range = context.argument;
         bool valid = range.anchorIndex >= 0 && range.anchorIndex < context.targets.Count
                      && range.endpointIndex >= 0 && range.endpointIndex < context.targets.Count
                      && context.targets.All(static value => value is IdentityObject);
-        return valid ? EditorActionState.enabled : new EditorActionState(true, false, unavailableReason: "Invalid selection range.");
+        return valid ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Invalid selection range.");
     }
 
     /// <inheritdoc/>

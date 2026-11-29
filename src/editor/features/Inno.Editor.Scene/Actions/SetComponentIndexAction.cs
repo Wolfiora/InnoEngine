@@ -7,11 +7,11 @@ namespace Inno.Editor.Scene;
 internal sealed class SetComponentIndexAction(SceneEdits edits) : EditorAction<GameComponent, int>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameComponent, int> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameComponent, int> context)
         => context.targets.Count == 1 && edits.CanEdit(context.target)
            && context.argument >= 0 && context.argument < context.target.gameObject.GetComponents().Count
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one editable component and an index within its object.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent, int> context)

@@ -10,10 +10,10 @@ internal sealed class SaveShader(
 ) : EditorAction<AssetFileEntry>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => documents.TryGet(context.target, out ShaderDocument source) && !source.readOnly
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The Shader source is not open or is read-only.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

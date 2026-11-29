@@ -451,21 +451,23 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
 
     internal EditorHistory historyHost => m_history;
 
-    internal EditorActionState GetPanelActionState(
+    internal EditorActionAvailability GetPanelActionAvailability(string panelID)
+    {
+        if (m_catalog is null || !m_catalog.TryGetPanelState(panelID, out _, out bool closing))
+        {
+            return EditorActionAvailability.Unavailable("This host does not provide the requested panel.");
+        }
+        return closing
+               ? EditorActionAvailability.Unavailable("The panel's previous visible interval is still retiring.")
+               : EditorActionAvailability.available;
+    }
+
+    internal EditorActionPresentation GetPanelActionPresentation(
         string panelID,
         bool toggle
-    ) {
-        if (m_catalog is null || !m_catalog.TryGetPanelState(panelID, out bool open, out bool closing))
-        {
-            return new EditorActionState(false, false, unavailableReason: "This host does not provide the requested panel.");
-        }
-        return new EditorActionState(
-            true,
-            !closing,
-            isChecked: toggle && open,
-            unavailableReason: closing ? "The panel's previous visible interval is still retiring." : null
-        );
-    }
+    ) => m_catalog is not null && m_catalog.TryGetPanelState(panelID, out bool open, out _)
+         ? new EditorActionPresentation(isChecked: toggle && open)
+         : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Toggles one panel in the currently active extension generation.
@@ -620,13 +622,21 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         m_focus = target is null ? null : EditorTargetReference.Capture(target);
     }
 
-    internal EditorActionState Query(
+    internal EditorActionAvailability Query(
         string action,
         string area,
         object? target,
         object? argument,
         IReadOnlyList<object>? targets
     ) => actions.Query(action, CreateActionContext(area, target, argument, targets));
+
+    internal EditorActionPresentation Describe(
+        string action,
+        string area,
+        object? target,
+        object? argument,
+        IReadOnlyList<object>? targets
+    ) => actions.Describe(action, CreateActionContext(area, target, argument, targets));
 
     internal EditorActionResult Execute(
         string action,

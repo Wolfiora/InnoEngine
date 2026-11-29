@@ -6,10 +6,15 @@ namespace Inno.Editor.Core.Tests;
 [EditorMenu("tests.menu-state", "tests/static-menu", "Tools/State")]
 public sealed class MenuStateAction : EditorAction
 {
-    protected override EditorActionState Query(EditorActionContext context)
+    protected override EditorActionAvailability Query(EditorActionContext context)
+        => context.target is MenuStateTarget { enabled: true }
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Current owner is read-only.");
+
+    protected override EditorActionPresentation Describe(EditorActionContext context)
         => context.target is MenuStateTarget target
-           ? new EditorActionState(target.visible, target.enabled, target.isChecked, target.label, "Current owner is read-only.")
-           : EditorActionState.hidden;
+           ? new EditorActionPresentation(target.visible, target.isChecked, target.label)
+           : EditorActionPresentation.hidden;
 
     /// <returns>
     /// The operation outcome and any produced identities.

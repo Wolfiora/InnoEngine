@@ -7,10 +7,10 @@ namespace Inno.Editor.Scene;
 internal sealed class SetBehaviorEnabledAction(SceneEdits edits) : EditorAction<GameBehavior, bool>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameBehavior, bool> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameBehavior, bool> context)
         => context.targets.Count == 1 && edits.CanEdit(context.target)
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one behavior in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameBehavior, bool> context)

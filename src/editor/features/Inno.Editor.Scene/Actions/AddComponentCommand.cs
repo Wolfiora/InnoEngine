@@ -21,10 +21,18 @@ internal sealed class AddComponentCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameObject, TypeRef> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject, TypeRef> context)
         => Targets(context).Count > 0
            && Targets(context).All(value => value.isRuntimeValid && edits.CanEdit(value))
-           && context.argument.IsValid(types) ? EditorActionState.enabled : EditorActionState.hidden;
+           && context.argument.IsValid(types)
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an editable object and the component type must be available.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<GameObject, TypeRef> context)
+        => Targets(context).Count > 0 && context.argument.IsValid(types)
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

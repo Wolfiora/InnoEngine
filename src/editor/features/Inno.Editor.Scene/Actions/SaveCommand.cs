@@ -23,9 +23,9 @@ internal sealed class SaveCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext context)
+    protected override EditorActionAvailability Query(EditorActionContext context)
         => workspace.canPersist
-           && workspace.activeScene is not null ? EditorActionState.enabled : EditorActionState.disabled;
+           && workspace.activeScene is not null ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("No active scene can be saved in this Editor session.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

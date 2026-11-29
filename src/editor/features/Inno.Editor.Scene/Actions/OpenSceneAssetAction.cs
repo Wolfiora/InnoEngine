@@ -15,10 +15,10 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<SceneAsset> context)
+    protected override EditorActionAvailability Query(EditorActionContext<SceneAsset> context)
         => workspace.canPersist
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Scenes cannot be opened in this Editor session.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

@@ -10,13 +10,15 @@ public sealed class EditorToolbarItem
         EditorToolbarIcon icon,
         string tooltip,
         int order,
-        EditorActionState status
+        EditorActionAvailability availability,
+        EditorActionPresentation presentation
     ) {
         this.actionID = actionID;
         this.icon = icon;
         this.tooltip = tooltip;
         this.order = order;
-        this.status = status;
+        this.availability = availability;
+        this.presentation = presentation;
     }
 
     /// <summary>
@@ -40,7 +42,12 @@ public sealed class EditorToolbarItem
     public int order { get; }
 
     /// <summary>
-    /// Gets the current action availability and checked state.
+    /// Gets whether the action can execute and the refusal reason shared with automation clients.
     /// </summary>
-    public EditorActionState status { get; }
+    public EditorActionAvailability availability { get; }
+
+    /// <summary>
+    /// Gets the contextual visibility, check state, and label.
+    /// </summary>
+    public EditorActionPresentation presentation { get; }
 }

@@ -16,19 +16,15 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameObject> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
     {
         if (!context.target.isRuntimeValid)
         {
-            return EditorActionState.hidden;
+            return EditorActionAvailability.Unavailable("The object is no longer valid.");
         }
         GameObject[] targets = Targets(context);
         return targets.Length != 0
-               && targets.All(edits.CanEdit) ? EditorActionState.enabled : new EditorActionState(
-                   isVisible: true,
-                   isEnabled: false,
-                   unavailableReason: "Every selected object must belong to an editable scene."
-               );
+               && targets.All(edits.CanEdit) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Every selected object must belong to an editable scene.");
     }
 
     /// <summary>
@@ -48,4 +44,8 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
 
     private static GameObject[] Targets(EditorActionContext<GameObject> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
+        => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
 }

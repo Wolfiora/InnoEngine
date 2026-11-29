@@ -12,11 +12,11 @@ public sealed partial class EditorSettings
     /// </summary>
     public Guid revision { get; private set; } = Guid.NewGuid();
 
-    internal EditorActionState QueryEdit(EditorSettingsEdit edit)
+    internal EditorActionAvailability QueryEdit(EditorSettingsEdit edit)
     {
         if (edit.values is null || edit.resets is null || edit.values.Values.Any(static value => value is null))
         {
-            return new EditorActionState(true, false, unavailableReason: "Settings require detached values and reset paths.");
+            return EditorActionAvailability.Unavailable("Settings require detached values and reset paths.");
         }
         try
         {
@@ -24,11 +24,11 @@ public sealed partial class EditorSettings
             {
                 _ = ResolveField(path);
             }
-            return EditorActionState.enabled;
+            return EditorActionAvailability.available;
         }
         catch (ArgumentException failure)
         {
-            return new EditorActionState(true, false, unavailableReason: failure.Message);
+            return EditorActionAvailability.Unavailable(failure.Message);
         }
     }
 

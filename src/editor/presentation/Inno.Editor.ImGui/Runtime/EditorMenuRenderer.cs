@@ -222,7 +222,7 @@ public sealed unsafe class EditorMenuRenderer
             }
             if (item.children.Count > 0)
             {
-                if (!NativeImGui.BeginMenu(item.label, item.status.isEnabled))
+                if (!NativeImGui.BeginMenu(item.label, item.availability.canExecute))
                 {
                     continue;
                 }
@@ -239,12 +239,12 @@ public sealed unsafe class EditorMenuRenderer
             }
 
             string shortcut = interaction.TryGetShortcut(item.actionID, out HotKeyGesture gesture) ? gesture.ToString() : string.Empty;
-            if (NativeImGui.MenuItem(item.label, shortcut, item.status.isChecked, item.status.isEnabled))
+            if (NativeImGui.MenuItem(item.label, shortcut, item.presentation.isChecked, item.availability.canExecute))
             {
                 interaction.Enqueue(item.actionID, item.argument);
             }
 
-            DrawUnavailableReason(item.status);
+            DrawUnavailableReason(item.availability);
         }
     }
 
@@ -373,7 +373,7 @@ public sealed unsafe class EditorMenuRenderer
         EditorToolbarItem item,
         Vector2 size
     ) {
-        bool disabled = !item.status.isEnabled;
+        bool disabled = !item.availability.canExecute;
         if (disabled)
         {
             NativeImGui.BeginDisabled(true);
@@ -386,7 +386,7 @@ public sealed unsafe class EditorMenuRenderer
         {
             NativeImGui.EndDisabled();
         }
-        if (item.status.isChecked || hovered || active)
+        if (item.presentation.isChecked || hovered || active)
         {
             Vector4 background = active ? EditorPalette.accentActive : hovered ? EditorPalette.accentHovered : EditorPalette.accent;
             ImGui.DrawNativeFilledRectangle(
@@ -410,7 +410,7 @@ public sealed unsafe class EditorMenuRenderer
             EditorUI.current.widgets.EndMenuTooltip();
         }
 
-        if (pressed && item.status.isEnabled)
+        if (pressed && item.availability.canExecute)
         {
             interaction.Enqueue(item.actionID);
         }
@@ -452,7 +452,7 @@ public sealed unsafe class EditorMenuRenderer
             }
 
             bool chosen;
-            NativeImGui.BeginDisabled(!item.status.isEnabled);
+            NativeImGui.BeginDisabled(!item.availability.canExecute);
             try
             {
                 chosen = NativeImGui.Selectable(path);
@@ -462,8 +462,8 @@ public sealed unsafe class EditorMenuRenderer
                 NativeImGui.EndDisabled();
             }
 
-            DrawUnavailableReason(item.status);
-            if (chosen && item.status.isEnabled)
+            DrawUnavailableReason(item.availability);
+            if (chosen && item.availability.canExecute)
             {
                 interaction.Enqueue(item.actionID, item.argument);
                 return true;
@@ -473,10 +473,10 @@ public sealed unsafe class EditorMenuRenderer
         return false;
     }
 
-    private void DrawUnavailableReason(EditorActionState state)
+    private void DrawUnavailableReason(EditorActionAvailability availability)
     {
-        if (state.isEnabled
-            || string.IsNullOrWhiteSpace(state.unavailableReason)
+        if (availability.canExecute
+            || string.IsNullOrWhiteSpace(availability.reason)
             || !NativeImGui.IsItemHovered((int)ImGuiHoveredFlags.AllowWhenDisabled)
         ) {
             return;
@@ -484,7 +484,7 @@ public sealed unsafe class EditorMenuRenderer
         NativeImGui.BeginTooltip();
         try
         {
-            EditorUI.current.widgets.WrappedText(state.unavailableReason);
+            EditorUI.current.widgets.WrappedText(availability.reason);
         }
         finally
         {

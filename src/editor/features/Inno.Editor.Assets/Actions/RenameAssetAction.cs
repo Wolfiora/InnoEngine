@@ -7,18 +7,18 @@ namespace Inno.Editor.Assets;
 internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction<AssetFileEntry, string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, string> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, string> context)
     {
         if (context.target.isReadOnly
             || !edits.TryCreateContext(context.target.assetPath.ToString(), out AssetEditorContext? asset)
             || asset is null
         ) {
-            return new EditorActionState(true, false, unavailableReason: "The asset is unavailable or read-only.");
+            return EditorActionAvailability.Unavailable("The asset is unavailable or read-only.");
         }
         EditorValidationResult validation = edits.ValidateRename(asset, context.argument);
         return validation.isValid
-               ? EditorActionState.enabled
-               : new EditorActionState(true, false, unavailableReason: validation.message);
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable(validation.message);
     }
 
     /// <inheritdoc/>

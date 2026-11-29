@@ -10,18 +10,14 @@ namespace Inno.Editor.Shaders;
 
 public sealed partial class ShaderDocuments
 {
-    internal EditorActionState QueryReroute(
+    internal EditorActionAvailability QueryReroute(
         AssetFileEntry entry,
         ShaderRerouteCreation creation
     ) {
         if (string.IsNullOrWhiteSpace(creation.nodeID)
             || !float.IsFinite(creation.x) || !float.IsFinite(creation.y)
         ) {
-            return new EditorActionState(
-                true,
-                false,
-                unavailableReason: "A reroute requires an explicit identity and finite position."
-            );
+            return EditorActionAvailability.Unavailable("A reroute requires an explicit identity and finite position.");
         }
         var selection = new ShaderGraphSelection
         {
@@ -29,15 +25,15 @@ public sealed partial class ShaderDocuments
             revision = creation.revision,
             edgeID = creation.edgeID
         };
-        EditorActionState state = QuerySelection(entry, selection, requiresNodes: false);
-        if (!state.isEnabled)
+        EditorActionAvailability state = QuerySelection(entry, selection, requiresNodes: false);
+        if (!state.canExecute)
         {
             return state;
         }
         GraphDocument graph = Read(Open(entry)).document;
         return creation.edgeID.Length != 0 && graph.FindNode(new GraphNodeID(creation.nodeID)) is null
-               ? EditorActionState.enabled
-               : new EditorActionState(true, false, unavailableReason: "The selected edge or new node identity is unavailable.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The selected edge or new node identity is unavailable.");
     }
 
     internal EditorActionResult CreateReroute(EditorActionContext<AssetFileEntry, ShaderRerouteCreation> action)

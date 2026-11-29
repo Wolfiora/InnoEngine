@@ -120,7 +120,7 @@ public sealed partial class EditorRuntimeTests
     public void EqualContributionsAreRejectedWithBothSources()
     {
         EditorInteraction interaction = m_runtime.interactions.For("tests/global", 42);
-        Assert.False(interaction.Query("tests.conflict").isEnabled);
+        Assert.False(interaction.Query("tests.conflict").canExecute);
         EditorActionResult result = interaction.Execute("tests.conflict");
         Assert.Equal(EditorActionStatus.Conflict, result.status);
         Assert.Contains(typeof(ConflictingAction).FullName!, result.message);
@@ -133,7 +133,7 @@ public sealed partial class EditorRuntimeTests
     public void ExecutionDoesNotRequireVisualPlacement()
     {
         EditorInteraction interaction = m_runtime.interactions.For("tests/global");
-        Assert.False(interaction.Query("tests.result", "ok").isVisible);
+        Assert.False(interaction.Describe("tests.result", "ok").isVisible);
         Assert.True(interaction.Execute("tests.result", "ok").succeeded);
     }
 

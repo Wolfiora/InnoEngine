@@ -8,7 +8,7 @@ internal sealed class ApplyAssetImportSettingsAction(AssetImportSettingsEdits ed
     : EditorAction<AssetFileEntry, AssetImportSettingsRequest>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, AssetImportSettingsRequest> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, AssetImportSettingsRequest> context)
         => edits.QueryRequest(context.target, context.argument);
 
     /// <inheritdoc/>

@@ -164,16 +164,13 @@ internal sealed partial class EditorActionRouter
         }
         try
         {
-            EditorActionState state = resolved.Value.registration.action.QueryInternal(context);
-            return state.isEnabled
-                   ? new EditorActionAvailability(EditorActionStatus.Succeeded, string.Empty)
-                   : new EditorActionAvailability(
-                       EditorActionStatus.Unavailable,
-                       state.unavailableReason ?? "The action is currently unavailable."
-                   );
+            EditorActionAvailability availability = resolved.Value.registration.action.QueryInternal(context);
+            m_queryFailures.Remove(action);
+            return availability;
         }
         catch (Exception exception)
         {
+            ReportQueryFailure(action, exception);
             return new EditorActionAvailability(EditorActionStatus.Failed, $"The action query failed: {exception.Message}");
         }
     }

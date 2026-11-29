@@ -9,8 +9,8 @@ public sealed class ToolbarAction : EditorAction
     public static bool isChecked;
     public static int executeCount;
 
-    protected override EditorActionState Query(EditorActionContext context)
-        => new(true, true, isChecked, isChecked ? "Stop Runtime" : "Start Runtime");
+    protected override EditorActionPresentation Describe(EditorActionContext context)
+        => new(true, isChecked, isChecked ? "Stop Runtime" : "Start Runtime");
 
     /// <returns>
     /// The operation outcome and any produced identities.

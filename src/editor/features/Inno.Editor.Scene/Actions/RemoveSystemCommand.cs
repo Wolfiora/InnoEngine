@@ -15,8 +15,8 @@ internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameS
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameSystem> context)
-        => !context.target.isDestroyed ? EditorActionState.enabled : EditorActionState.disabled;
+    protected override EditorActionAvailability Query(EditorActionContext<GameSystem> context)
+        => !context.target.isDestroyed ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The system has been destroyed.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

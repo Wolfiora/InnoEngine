@@ -35,22 +35,18 @@ public sealed partial class AssetImportSettingsEdits
         };
     }
 
-    internal EditorActionState QueryRequest(
+    internal EditorActionAvailability QueryRequest(
         AssetFileEntry entry,
         AssetImportSettingsRequest request
     ) {
         if (entry.isReadOnly || request.data is null || request.data.Length == 0 || request.fingerprint is null)
         {
-            return new EditorActionState(
-                true,
-                false,
-                unavailableReason: "Import settings require a writable source and encoded properties."
-            );
+            return EditorActionAvailability.Unavailable("Import settings require a writable source and encoded properties.");
         }
         AssetImportSettingsSnapshot current = m_assets.GetImportSettings(entry.assetPath);
         return current.value is not null && m_types.GetTypeRef(current.value.GetType()).stableID == request.typeID
-               ? EditorActionState.enabled
-               : new EditorActionState(true, false, unavailableReason: "The importer settings type is unavailable or has changed.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The importer settings type is unavailable or has changed.");
     }
 
     internal EditorActionResult ApplyRequest(EditorActionContext<AssetFileEntry, AssetImportSettingsRequest> action)

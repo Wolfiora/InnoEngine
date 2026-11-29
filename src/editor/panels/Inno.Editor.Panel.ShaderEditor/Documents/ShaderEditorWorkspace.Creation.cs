@@ -75,7 +75,7 @@ internal sealed partial class ShaderEditorWorkspace
         Draft draft,
         ShaderNodeCreation creation
     ) => assets.TryGetFileSystemEntry(draft.source.path, out AssetFileEntry entry)
-         && interactions.For(ShaderEditorCanvas.C_AREA, entry).Query(ShaderActionIDs.C_CREATE_NODE, creation).isEnabled;
+         && interactions.For(ShaderEditorCanvas.C_AREA, entry).Query(ShaderActionIDs.C_CREATE_NODE, creation).canExecute;
 
     private void OnNodeCreated(EditorActionCompletedEvent completed)
     {

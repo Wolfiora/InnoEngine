@@ -7,8 +7,8 @@ namespace Inno.Editor.Panel.Settings;
 internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAction
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext context)
-        => new(true, window.canOpen, unavailableReason: window.unavailableReason);
+    protected override EditorActionAvailability Query(EditorActionContext context)
+        => window.canOpen ? EditorActionAvailability.available : EditorActionAvailability.Unavailable(window.unavailableReason!);
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

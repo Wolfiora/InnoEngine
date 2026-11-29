@@ -14,13 +14,14 @@ namespace Inno.Editor.Shaders;
 
 public sealed partial class ShaderDocuments
 {
-    internal EditorActionState QueryCollapse(
+    internal EditorActionAvailability QueryCollapse(
         AssetFileEntry entry,
         ShaderGraphSelection selection
     ) {
-        if (!QuerySelection(entry, selection).isEnabled)
+        EditorActionAvailability selectionAvailability = QuerySelection(entry, selection);
+        if (!selectionAvailability.canExecute)
         {
-            return EditorActionState.disabled;
+            return selectionAvailability;
         }
         GraphDocument graph = Read(Open(entry)).document;
         GraphNodeRecord[] selected = selection.nodeIDs
@@ -36,7 +37,7 @@ public sealed partial class ShaderDocuments
                 )
             )
         ) {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("Stage inputs, outputs, and function boundaries cannot be collapsed.");
         }
         string[] stages = selected
             .Select(
@@ -52,12 +53,12 @@ public sealed partial class ShaderDocuments
             .ToArray();
         if (stages.Length != 1 || stages[0].Length == 0)
         {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("The selected nodes must belong to exactly one Shader stage.");
         }
         HashSet<GraphNodeID> ids = selected.Select(static node => node.id).ToHashSet();
         return graph.edges.Any(edge => ids.Contains(edge.input.nodeID) != ids.Contains(edge.output.nodeID))
-               ? EditorActionState.enabled
-               : EditorActionState.disabled;
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The selection has no edges crossing its boundary.");
     }
 
     internal EditorActionResult CollapseSelection(

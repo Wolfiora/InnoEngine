@@ -23,21 +23,22 @@ internal sealed class EditorToolbarCatalog(
                     continue;
                 }
 
-                EditorActionState status = actions.Query(registration.id, context);
-                if (!status.isVisible)
+                EditorActionPresentation presentation = actions.Describe(registration.id, context);
+                if (!presentation.isVisible)
                 {
                     continue;
                 }
-                EditorToolbarIcon icon = status.isChecked && placement.activeIcon != EditorToolbarIcon.None
+                EditorToolbarIcon icon = presentation.isChecked && placement.activeIcon != EditorToolbarIcon.None
                                          ? placement.activeIcon
                                          : placement.icon;
                 items.Add(
                     (new EditorToolbarItem(
                         registration.id,
                         icon,
-                        status.displayName ?? placement.tooltip,
+                        presentation.displayName ?? placement.tooltip,
                         placement.order,
-                        status
+                        actions.Query(registration.id, context),
+                        presentation
                     ), registration.type.FullName ?? registration.type.Name)
                 );
             }

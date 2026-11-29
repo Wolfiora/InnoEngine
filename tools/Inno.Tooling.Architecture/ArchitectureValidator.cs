@@ -423,6 +423,10 @@ public static partial class ArchitectureValidator
             {
                 RuntimeContentBoundaryValidator.Validate(relative, documentationModels.GetModel(path), failures);
             }
+            if (!sourceOnly && EditorPresentationMutationValidator.ShouldAudit(relative))
+            {
+                EditorPresentationMutationValidator.Validate(relative, documentationModels.GetModel(path), failures);
+            }
             if (!sourceOnly
                 && relative.StartsWith("platforms/", StringComparison.Ordinal)
                 && relative.Contains("/Targets/", StringComparison.Ordinal)

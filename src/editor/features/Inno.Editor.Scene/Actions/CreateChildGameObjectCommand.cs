@@ -15,10 +15,14 @@ internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAct
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameObject> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
         => context.target.isRuntimeValid
-           ? edits.CanEdit(context.target) ? EditorActionState.enabled : EditorActionState.disabled
-           : EditorActionState.hidden;
+           ? edits.CanEdit(context.target) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The parent object belongs to a read-only scene.")
+           : EditorActionAvailability.Unavailable("The parent object is no longer valid.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
+        => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

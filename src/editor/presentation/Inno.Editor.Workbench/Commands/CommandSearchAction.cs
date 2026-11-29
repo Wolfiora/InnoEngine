@@ -9,8 +9,8 @@ namespace Inno.Editor.Workbench;
 internal sealed class CommandSearchAction(CommandSearchModule commands) : EditorAction
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext context)
-        => commands.isOpen ? EditorActionState.disabled : EditorActionState.enabled;
+    protected override EditorActionAvailability Query(EditorActionContext context)
+        => commands.isOpen ? EditorActionAvailability.Unavailable("Command search is already open.") : EditorActionAvailability.available;
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)

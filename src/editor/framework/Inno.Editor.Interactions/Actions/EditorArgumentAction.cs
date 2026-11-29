@@ -13,18 +13,32 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     internal sealed override Type argumentType => typeof(TArgument);
 
     /// <summary>
-    /// Evaluates the operation's current availability and presentation state.
+    /// Evaluates whether the action can currently execute.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
     /// <returns>
-    /// The validated editor action state that represents the completed operation.
+    /// The typed availability, or an InvalidArguments refusal when the argument does not match.
     /// </returns>
-    protected sealed override EditorActionState Query(EditorActionContext context)
+    protected sealed override EditorActionAvailability Query(EditorActionContext context)
         => context.argument is TArgument argument
            ? Query(new EditorActionArgumentContext<TArgument>(context, argument))
-           : EditorActionState.hidden;
+           : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+
+    /// <summary>
+    /// Describes how presentation clients display the action for the untyped context.
+    /// </summary>
+    /// <param name="context">
+    /// The context that supplies state and services for this operation.
+    /// </param>
+    /// <returns>
+    /// The typed presentation, or hidden when the context does not match the declared types.
+    /// </returns>
+    protected sealed override EditorActionPresentation Describe(EditorActionContext context)
+        => context.argument is TArgument argument
+           ? Describe(new EditorActionArgumentContext<TArgument>(context, argument))
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Evaluates the action for a typed argument.
@@ -33,9 +47,21 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// The typed contextual request.
     /// </param>
     /// <returns>
-    /// The current presentation and availability state.
+    /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionState Query(EditorActionArgumentContext<TArgument> context) => EditorActionState.enabled;
+    protected virtual EditorActionAvailability Query(EditorActionArgumentContext<TArgument> context) => EditorActionAvailability.available;
+
+    /// <summary>
+    /// Describes how presentation clients display the action for a typed argument. Visibility never affects execution.
+    /// </summary>
+    /// <param name="context">
+    /// The contextual request.
+    /// </param>
+    /// <returns>
+    /// The current visibility, check state, and contextual label.
+    /// </returns>
+    protected virtual EditorActionPresentation Describe(EditorActionArgumentContext<TArgument> context) => EditorActionPresentation.visible;
+
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

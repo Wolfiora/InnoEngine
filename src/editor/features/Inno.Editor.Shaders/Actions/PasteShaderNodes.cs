@@ -7,7 +7,7 @@ namespace Inno.Editor.Shaders;
 internal sealed class PasteShaderNodes(ShaderDocuments documents) : EditorAction<AssetFileEntry, ShaderGraphPaste>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderGraphPaste> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderGraphPaste> context)
         => documents.QueryPaste(context.target, context.argument);
 
     /// <inheritdoc/>

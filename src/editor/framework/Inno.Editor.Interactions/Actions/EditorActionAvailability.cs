@@ -1,3 +1,5 @@
+using System;
+
 namespace Inno.Editor.Interactions;
 
 /// <summary>
@@ -14,6 +16,29 @@ public readonly record struct EditorActionAvailability
     ) {
         m_status = status;
         m_reason = reason;
+    }
+
+    /// <summary>
+    /// Gets an availability that allows execution.
+    /// </summary>
+    public static EditorActionAvailability available => new(EditorActionStatus.Succeeded, string.Empty);
+
+    /// <summary>
+    /// Creates an availability that refuses execution with an explicit reason shared by every client.
+    /// </summary>
+    /// <param name="reason">
+    /// The concise refusal reason reported to presentation and automation clients.
+    /// </param>
+    /// <returns>
+    /// An Unavailable result carrying <paramref name="reason"/>.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="reason"/> is empty.
+    /// </exception>
+    public static EditorActionAvailability Unavailable(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return new EditorActionAvailability(EditorActionStatus.Unavailable, reason);
     }
 
     /// <summary>

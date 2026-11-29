@@ -32,7 +32,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorActionContext<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionContext<, >), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionArgumentContext<>), ScriptingApiScope.Editor)]
-[assembly: ScriptingApiExport(typeof(EditorActionState), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorActionPresentation), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorShortcutAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorShortcutArguments), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorShortcutContext), ScriptingApiScope.Editor)]

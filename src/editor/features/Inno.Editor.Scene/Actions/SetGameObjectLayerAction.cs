@@ -9,10 +9,10 @@ namespace Inno.Editor.Scene;
 internal sealed class SetGameObjectLayerAction(SceneEdits edits) : EditorAction<GameObject, int>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameObject, int> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject, int> context)
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
-           && (uint)context.argument < GameLayer.C_MAX_COUNT ? EditorActionState.enabled : EditorActionState.disabled;
+           && (uint)context.argument < GameLayer.C_MAX_COUNT ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Every target must be an editable object and the layer must be in range.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, int> context)

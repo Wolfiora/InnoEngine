@@ -8,13 +8,13 @@ namespace Inno.Editor.Scene;
 internal sealed class RenameSceneTargetAction(SceneEdits edits) : EditorAction<EngineObject, string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<EngineObject, string> context)
+    protected override EditorActionAvailability Query(EditorActionContext<EngineObject, string> context)
         => !string.IsNullOrWhiteSpace(context.argument) && context.target switch
         {
             GameObject gameObject => edits.CanEdit(gameObject),
             GameScene scene => edits.CanEdit(scene),
             _ => false
-        } ? EditorActionState.enabled : new EditorActionState(true, false, unavailableReason: "The name or target is not editable.");
+        } ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The name or target is not editable.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EngineObject, string> context)

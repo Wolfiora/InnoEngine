@@ -11,20 +11,20 @@ namespace Inno.Editor.Shaders;
 
 public sealed partial class ShaderDocuments
 {
-    internal EditorActionState QueryPaste(
+    internal EditorActionAvailability QueryPaste(
         AssetFileEntry entry,
         ShaderGraphPaste paste
     ) {
         if (!TryGet(entry, out ShaderDocument source) || source.readOnly || paste.data is null || paste.data.Length == 0)
         {
-            return new EditorActionState(true, false, unavailableReason: "A writable Shader document and copied fragment are required.");
+            return EditorActionAvailability.Unavailable("A writable Shader document and copied fragment are required.");
         }
         GraphDocument destination = Read(source).document;
         GraphDocument fragment = GraphDocumentCodec.Decode(paste.data, m_serialization);
         if (paste.stageID is null || paste.stageID.Length != 0
             && destination.FindNode(new GraphNodeID(paste.stageID))?.definitionID != ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
         ) {
-            return new EditorActionState(true, false, unavailableReason: "The explicitly selected destination stage is unavailable.");
+            return EditorActionAvailability.Unavailable("The explicitly selected destination stage is unavailable.");
         }
         if (paste.stageID.Length == 0)
         {
@@ -34,7 +34,7 @@ public sealed partial class ShaderDocuments
                 if (stage.Length != 0 && fragment.FindNode(new GraphNodeID(stage)) is null
                     && (paste.sourceAssetID != source.id || destination.FindNode(new GraphNodeID(stage)) is null)
                 ) {
-                    return new EditorActionState(true, false, unavailableReason: "Choose a destination stage for the copied nodes.");
+                    return EditorActionAvailability.Unavailable("Choose a destination stage for the copied nodes.");
                 }
             }
         }
@@ -46,8 +46,8 @@ public sealed partial class ShaderDocuments
             .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
             .Any(existingStages.Contains);
         return duplicates
-               ? new EditorActionState(true, false, unavailableReason: "The Shader already contains one of the copied stages.")
-               : EditorActionState.enabled;
+               ? EditorActionAvailability.Unavailable("The Shader already contains one of the copied stages.")
+               : EditorActionAvailability.available;
     }
 
     internal EditorActionResult PasteGraph(EditorActionContext<AssetFileEntry, ShaderGraphPaste> action)

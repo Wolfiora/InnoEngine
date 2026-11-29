@@ -28,7 +28,6 @@ internal sealed partial class HierarchyPanel : EditorPanel
     private readonly List<RuntimeIdentity> m_visibleSelection = [];
     private readonly IEditorSceneWorkspace m_workspace;
     private readonly EditorInteractions m_interactions;
-    private readonly SceneEdits m_edits;
     private readonly HierarchySelection m_selection;
     private readonly EditorSettings m_settings;
     private readonly HierarchyDropVisual m_dropVisual = new();
@@ -53,16 +52,13 @@ internal sealed partial class HierarchyPanel : EditorPanel
     internal HierarchyPanel(
         IEditorSceneWorkspace workspace,
         EditorInteractions interactions,
-        SceneEdits edits,
         EditorSettings settings
     ) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(edits);
         ArgumentNullException.ThrowIfNull(settings);
         m_workspace = workspace;
         m_interactions = interactions;
-        m_edits = edits;
         m_settings = settings;
         m_rename = new HierarchyRename(interactions);
         m_selection = new HierarchySelection(workspace, interactions, m_settings);
@@ -472,7 +468,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
         Gui.SetCursorScreenPosition(new Vector2(MathF.Max(cursor.X, right), cursor.Y));
         if (EditorUI.current.widgets.ClickableIcon($"hierarchy_visibility_{id}", icon, gameObject.activeSelf ? "Deactivate" : "Activate"))
         {
-            m_edits.SetGameObjectActive(gameObject, !gameObject.activeSelf);
+            _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject).Execute(SceneActionIDs.C_SET_OBJECT_ACTIVE, !gameObject.activeSelf);
         }
     }
 

@@ -16,6 +16,6 @@ internal abstract class ShaderGraphSelectionAction(
     protected ShaderDocuments documents { get; } = owner;
 
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderGraphSelection> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderGraphSelection> context)
         => documents.QuerySelection(context.target, context.argument, requiresNodes, writes, allowsOutputs);
 }

@@ -20,9 +20,9 @@ public sealed partial class EditorRuntimeTests
             target.isChecked = index == 2;
             EditorMenuItem leaf = Assert.Single(Assert.Single(interaction.BuildMenu().items).children);
             Assert.Equal(target.label, leaf.label);
-            Assert.Equal(target.enabled, leaf.status.isEnabled);
-            Assert.Equal(target.isChecked, leaf.status.isChecked);
-            Assert.Equal(target.enabled ? null : "Current owner is read-only.", leaf.status.unavailableReason);
+            Assert.Equal(target.enabled, leaf.availability.canExecute);
+            Assert.Equal(target.isChecked, leaf.presentation.isChecked);
+            Assert.Equal(target.enabled ? string.Empty : "Current owner is read-only.", leaf.availability.reason);
         }
         target.visible = false;
         Assert.Empty(interaction.BuildMenu().items);

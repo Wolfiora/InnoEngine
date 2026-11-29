@@ -22,7 +22,18 @@ internal sealed partial class EditorActionRouter(
     private IReadOnlyDictionary<string, EditorExtensionCatalog.ActionRegistration[]>? m_byID;
     private Dictionary<(KeyCode key, KeyModifier modifiers, string area), string[]>? m_shortcutIndex;
 
-    internal EditorActionState Query(
+    internal EditorActionAvailability Query(
+        string action,
+        EditorActionContext context
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        ArgumentNullException.ThrowIfNull(context);
+        interactions.EnsureOwnerThread();
+        using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
+        return CheckAvailability(action, context);
+    }
+
+    internal EditorActionPresentation Describe(
         string action,
         EditorActionContext context
     ) {
@@ -31,32 +42,32 @@ internal sealed partial class EditorActionRouter(
         interactions.EnsureOwnerThread();
         using EditorInteractions.ActionInvocation invocation = interactions.EnterActionScope();
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
-        if (resolved?.conflict is string conflict)
+        if (resolved is null)
         {
-            return new EditorActionState(true, false, unavailableReason: conflict);
+            return EditorActionPresentation.hidden;
         }
-        EditorExtensionCatalog.ActionRegistration? registration = resolved?.registration;
-        if (registration is null)
+        if (resolved.Value.conflict is not null)
         {
-            return EditorActionState.hidden;
+            return EditorActionPresentation.visible;
         }
         try
         {
-            EditorActionState state = registration.action.QueryInternal(context);
-            m_queryFailures.Remove(action);
-            if (interactions.CheckClientEditAdmission(registration.attribute) is EditorActionResult rejected)
-            {
-                return new EditorActionState(state.isVisible, false, state.isChecked, state.displayName, rejected.message);
-            }
-            return state;
+            return resolved.Value.registration.action.DescribeInternal(context);
         }
         catch (Exception exception)
         {
-            if (m_queryFailures.Add(action))
-            {
-                log.Write(LogLevel.Error, "Editor action '{0}' query failed: {1}", [action, exception]);
-            }
-            return EditorActionState.disabled;
+            ReportQueryFailure(action, exception);
+            return EditorActionPresentation.visible;
+        }
+    }
+
+    private void ReportQueryFailure(
+        string action,
+        Exception exception
+    ) {
+        if (m_queryFailures.Add(action))
+        {
+            log.Write(LogLevel.Error, "Editor action '{0}' query failed: {1}", [action, exception]);
         }
     }
 
@@ -110,15 +121,10 @@ internal sealed partial class EditorActionRouter(
             {
                 return Failure(action, context, rejected.status, rejected.message);
             }
-            EditorActionState state = registration.action.QueryInternal(context);
-            if (!state.isEnabled)
+            EditorActionAvailability availability = registration.action.QueryInternal(context);
+            if (!availability.canExecute)
             {
-                return Failure(
-                    action,
-                    context,
-                    EditorActionStatus.Unavailable,
-                    state.unavailableReason ?? $"Action '{action}' is currently unavailable."
-                );
+                return Failure(action, context, availability.status, availability.reason);
             }
             interactions.PrepareOperation();
             if (interactions.CheckClientEditAdmission(registration.attribute) is EditorActionResult changed)
@@ -134,15 +140,10 @@ internal sealed partial class EditorActionRouter(
                     "A target retired while pending edits were completed."
                 );
             }
-            state = registration.action.QueryInternal(context);
-            if (!state.isEnabled)
+            availability = registration.action.QueryInternal(context);
+            if (!availability.canExecute)
             {
-                return Failure(
-                    action,
-                    context,
-                    EditorActionStatus.Unavailable,
-                    state.unavailableReason ?? "The action became unavailable while pending edits were completed."
-                );
+                return Failure(action, context, availability.status, availability.reason);
             }
             EditorActionResult result = registration.action.ExecuteInternal(context);
             if (!result.accepted)
@@ -278,13 +279,13 @@ internal sealed partial class EditorActionRouter(
             {
                 continue;
             }
-            EditorActionState state = Query(id, context);
-            if (!state.isVisible)
+            EditorActionPresentation presentation = Describe(id, context);
+            if (!presentation.isVisible)
             {
                 continue;
             }
-            string label = state.displayName ?? id;
-            result.Add(new EditorMenuItem(label, id, 0, false, state));
+            string label = presentation.displayName ?? id;
+            result.Add(new EditorMenuItem(label, id, 0, false, Query(id, context), presentation));
         }
 
         result.Sort(static (

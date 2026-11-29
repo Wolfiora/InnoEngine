@@ -9,7 +9,7 @@ namespace Inno.Editor.Scene;
 internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<Transform, SceneTransformAssignment>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<Transform, SceneTransformAssignment> context)
+    protected override EditorActionAvailability Query(EditorActionContext<Transform, SceneTransformAssignment> context)
     {
         SceneTransformAssignment value = context.argument;
         if (context.targets.Count != 1 || !edits.CanEdit(context.target)
@@ -18,7 +18,7 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
             || value.scale is Vector3 scale && !IsFinite(scale)
             || value.rotation is Quaternion rotation && !IsUsable(rotation)
         ) {
-            return new EditorActionState(true, false, unavailableReason: "The transform target or supplied channels are invalid.");
+            return EditorActionAvailability.Unavailable("The transform target or supplied channels are invalid.");
         }
         if (value.worldSpace && context.target.parent is Transform parent)
         {
@@ -28,10 +28,10 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
             }
             catch (InvalidOperationException exception)
             {
-                return new EditorActionState(true, false, unavailableReason: exception.Message);
+                return EditorActionAvailability.Unavailable(exception.Message);
             }
         }
-        return EditorActionState.enabled;
+        return EditorActionAvailability.available;
     }
 
     /// <inheritdoc/>

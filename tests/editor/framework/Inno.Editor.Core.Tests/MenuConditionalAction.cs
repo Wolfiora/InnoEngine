@@ -6,8 +6,8 @@ namespace Inno.Editor.Core.Tests;
 [EditorMenu("tests.menu-conditional", "tests/shared-menu", "Shared", order: 200)]
 public sealed class MenuConditionalAction : EditorAction
 {
-    protected override EditorActionState Query(EditorActionContext context)
-        => context.target is MenuStateTarget { visible: true } ? EditorActionState.enabled : EditorActionState.hidden;
+    protected override EditorActionPresentation Describe(EditorActionContext context)
+        => context.target is MenuStateTarget { visible: true } ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
 
     /// <returns>
     /// The operation outcome and any produced identities.

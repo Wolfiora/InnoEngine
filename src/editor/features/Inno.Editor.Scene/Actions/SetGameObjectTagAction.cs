@@ -8,10 +8,10 @@ namespace Inno.Editor.Scene;
 internal sealed class SetGameObjectTagAction(SceneEdits edits) : EditorAction<GameObject, string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameObject, string> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
-           && !string.IsNullOrWhiteSpace(context.argument) ? EditorActionState.enabled : EditorActionState.disabled;
+           && !string.IsNullOrWhiteSpace(context.argument) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Every target must be an editable object and the tag must not be empty.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)

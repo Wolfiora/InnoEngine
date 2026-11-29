@@ -8,11 +8,11 @@ namespace Inno.Editor.Scene;
 internal sealed class SetGameObjectActiveAction(SceneEdits edits) : EditorAction<GameObject, bool>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameObject, bool> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject, bool> context)
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an object in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, bool> context)

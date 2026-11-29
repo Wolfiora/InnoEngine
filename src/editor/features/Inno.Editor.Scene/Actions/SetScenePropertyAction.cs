@@ -9,27 +9,27 @@ namespace Inno.Editor.Scene;
 internal sealed class SetScenePropertyAction(SceneEdits edits) : EditorAction<EngineObject, ScenePropertyAssignment>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<EngineObject, ScenePropertyAssignment> context)
+    protected override EditorActionAvailability Query(EditorActionContext<EngineObject, ScenePropertyAssignment> context)
     {
         try
         {
             if (context.targets.Count == 0 || context.targets.Any(static target => target is not EngineObject))
             {
-                return new EditorActionState(true, false, unavailableReason: "Every target must be a current scene object.");
+                return EditorActionAvailability.Unavailable("Every target must be a current scene object.");
             }
             foreach (EngineObject target in context.targets.Cast<EngineObject>())
             {
                 edits.ValidatePropertyAssignment(target, context.argument);
             }
-            return EditorActionState.enabled;
+            return EditorActionAvailability.available;
         }
         catch (ArgumentException exception)
         {
-            return new EditorActionState(true, false, unavailableReason: exception.Message);
+            return EditorActionAvailability.Unavailable(exception.Message);
         }
         catch (InvalidOperationException exception)
         {
-            return new EditorActionState(true, false, unavailableReason: exception.Message);
+            return EditorActionAvailability.Unavailable(exception.Message);
         }
     }
 

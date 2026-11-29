@@ -51,7 +51,8 @@ internal static class Program
         {
             createSubsystems = static (
                 session,
-                resources
+                resources,
+                _
             ) =>
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));

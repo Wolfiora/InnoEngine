@@ -27,7 +27,7 @@ public sealed partial class ShaderDocuments
                : [];
     }
 
-    internal EditorActionState QuerySelection(
+    internal EditorActionAvailability QuerySelection(
         AssetFileEntry entry,
         ShaderGraphSelection selection,
         bool requiresNodes = true,
@@ -36,20 +36,20 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || writes && source.readOnly)
         {
-            return new EditorActionState(true, false, unavailableReason: "The Shader source is not open or is read-only.");
+            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
         }
         GraphDocument graph = Read(source).document;
         string? invalid = ValidateSelection(graph, selection, requiresNodes);
         if (invalid is not null)
         {
-            return new EditorActionState(true, false, unavailableReason: invalid);
+            return EditorActionAvailability.Unavailable(invalid);
         }
         if (!allowsOutputs && selection.nodeIDs.Any(id => (
             graph.FindNode(new GraphNodeID(id))!.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
         ))) {
-            return new EditorActionState(true, false, unavailableReason: "A Shader stage output cannot be duplicated.");
+            return EditorActionAvailability.Unavailable("A Shader stage output cannot be duplicated.");
         }
-        return EditorActionState.enabled;
+        return EditorActionAvailability.available;
     }
 
     internal EditorActionResult RemoveSelection(

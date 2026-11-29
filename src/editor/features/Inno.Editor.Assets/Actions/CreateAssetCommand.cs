@@ -7,10 +7,10 @@ namespace Inno.Editor.Assets;
 internal sealed class CreateAssetCommand(AssetEditingModule edits) : EditorArgumentAction<AssetCreationRequest>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<AssetCreationRequest> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<AssetCreationRequest> context)
         => edits.CanCreateAsset(context.argument.directory, context.argument.template)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The template or writable destination is unavailable.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The template or writable destination is unavailable.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<AssetCreationRequest> context)

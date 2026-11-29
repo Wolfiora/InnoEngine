@@ -11,11 +11,11 @@ internal sealed class SetSystemIndexAction(
 ) : EditorAction<GameSystem, int>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<GameSystem, int> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameSystem, int> context)
         => context.targets.Count == 1 && edits.CanEdit(context.target)
            && FindOwner(context.target) is GameScene scene && context.argument >= 0 && context.argument < scene.GetSystems().Count
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one editable system and an index within its scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameSystem, int> context)

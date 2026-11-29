@@ -286,8 +286,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         controller.ReplaceDocument(graph, "Add Compute Parameter");
         byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
-        Assert.True(FindCommand(interaction, ShaderActionIDs.C_DELETE).status.isEnabled);
-        Assert.True(FindCommand(interaction, ShaderActionIDs.C_CUT).status.isEnabled, "Stage selection was lost before keyboard dispatch.");
+        Assert.True(FindCommand(interaction, ShaderActionIDs.C_DELETE).availability.canExecute);
+        Assert.True(FindCommand(interaction, ShaderActionIDs.C_CUT).availability.canExecute, "Stage selection was lost before keyboard dispatch.");
         Assert.True(interaction.TryGetShortcut("shader/delete", out HotKeyGesture deleteGesture));
         Assert.Equal(KeyCode.Delete, deleteGesture.key);
         interaction.Focus();
@@ -300,7 +300,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             "Focus: "
             + m_runtime.interactions.focusedArea
             + "; cut: "
-            + FindCommand(interaction, ShaderActionIDs.C_CUT).status.isEnabled
+            + FindCommand(interaction, ShaderActionIDs.C_CUT).availability.canExecute
             + "; undo: "
             + m_runtime.interactions.history.undoName
             + "; "

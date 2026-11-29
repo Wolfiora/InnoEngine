@@ -333,8 +333,8 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void ActionResolutionPrefersExactAreaAndTarget()
     {
         var target = new DerivedTarget();
-        EditorActionState exact = m_runtime.interactions.For("tests/special", target).Query("tests.resolve");
-        EditorActionState fallback = m_runtime.interactions.For("tests/other", target).Query("tests.resolve");
+        EditorActionPresentation exact = m_runtime.interactions.For("tests/special", target).Describe("tests.resolve");
+        EditorActionPresentation fallback = m_runtime.interactions.For("tests/other", target).Describe("tests.resolve");
         Assert.Equal("area", exact.displayName);
         Assert.Equal("base", fallback.displayName);
     }
@@ -347,9 +347,9 @@ public sealed partial class EditorRuntimeTests : IDisposable
         try
         {
             EditorInteraction interaction = m_runtime.interactions.For("tests/action-metadata", new BaseTarget());
-            Assert.True(interaction.Query("tests.action-metadata").isEnabled);
+            Assert.True(interaction.Query("tests.action-metadata").canExecute);
             Assert.True(interaction.Execute("tests.action-metadata").accepted);
-            Assert.True(interaction.Query("tests.action-metadata").isEnabled);
+            Assert.True(interaction.Query("tests.action-metadata").canExecute);
         }
         finally
         {
@@ -374,14 +374,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
         NeutralHistoryHandler.value = 1;
         m_runtime.interactions.history.RecordApplied("Change Test Value", NeutralHistoryHandler.CreateChange(before: 0, after: 1));
         EditorInteraction global = m_runtime.interactions.For("editor/global");
-        EditorActionState undo = global.Query("editor/undo");
-        Assert.True(undo.isEnabled);
-        Assert.Equal("Undo Change Test Value", undo.displayName);
+        EditorActionAvailability undo = global.Query("editor/undo");
+        Assert.True(undo.canExecute);
+        Assert.Equal("Undo Change Test Value", global.Describe("editor/undo").displayName);
         Assert.True(global.Execute("editor/undo").accepted);
         Assert.Equal(0, NeutralHistoryHandler.value);
-        EditorActionState redo = global.Query("editor/redo");
-        Assert.True(redo.isEnabled);
-        Assert.Equal("Redo Change Test Value", redo.displayName);
+        EditorActionAvailability redo = global.Query("editor/redo");
+        Assert.True(redo.canExecute);
+        Assert.Equal("Redo Change Test Value", global.Describe("editor/redo").displayName);
         Assert.True(global.Execute("editor/redo").accepted);
         Assert.Equal(1, NeutralHistoryHandler.value);
     }
@@ -440,12 +440,12 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.Equal("tests.toolbar", initial.actionID);
         Assert.Equal(EditorToolbarIcon.Play, initial.icon);
         Assert.Equal("Start Runtime", initial.tooltip);
-        Assert.False(initial.status.isChecked);
+        Assert.False(initial.presentation.isChecked);
         ToolbarAction.isChecked = true;
         EditorToolbarItem active = Assert.Single(interaction.BuildToolbar().items);
         Assert.Equal(EditorToolbarIcon.Stop, active.icon);
         Assert.Equal("Stop Runtime", active.tooltip);
-        Assert.True(active.status.isChecked);
+        Assert.True(active.presentation.isChecked);
         interaction.Enqueue(active.actionID);
         m_runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
         Assert.Equal(1, ToolbarAction.executeCount);
@@ -458,7 +458,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         EditorMenuItem panel = Assert.Single(menu.items.Where(static item => item.label == "Window"));
         EditorMenuItem testing = Assert.Single(panel.children.Where(static item => item.label == "Testing"));
         EditorMenuItem test = Assert.Single(testing.children.Where(static item => item.label == "Test"));
-        Assert.False(test.status.isChecked);
+        Assert.False(test.presentation.isChecked);
         EditorMenuItem? view = menu.items.SingleOrDefault(static item => item.label == "View");
         Assert.True(view is null || view.children.All(static item => item.label != "Test"));
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", "tests.panel").succeeded);
@@ -466,7 +466,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         EditorMenuItem openPanel = Assert.Single(openMenu.items.Where(static item => item.label == "Window"));
         EditorMenuItem openTesting = Assert.Single(openPanel.children.Where(static item => item.label == "Testing"));
         EditorMenuItem openTest = Assert.Single(openTesting.children.Where(static item => item.label == "Test"));
-        Assert.True(openTest.status.isChecked);
+        Assert.True(openTest.presentation.isChecked);
     }
 
     [Fact]

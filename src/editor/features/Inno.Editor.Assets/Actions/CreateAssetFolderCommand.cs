@@ -9,10 +9,10 @@ namespace Inno.Editor.Assets;
 internal sealed class CreateAssetFolderCommand(AssetEditingModule edits) : EditorArgumentAction<string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<string> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<string> context)
         => edits.pipeline.isInitialized && IsWritableDirectory(context.argument)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The destination directory is unavailable or read-only.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The destination directory is unavailable or read-only.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)

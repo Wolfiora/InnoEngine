@@ -4,10 +4,10 @@ namespace Inno.Editor.Interactions;
 internal sealed class ClosePanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<string> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<string> context)
         => context.interactions.TryGetPanelState(context.argument, out _)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "This host does not provide the requested panel.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("This host does not provide the requested panel.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)

@@ -6,7 +6,7 @@ namespace Inno.Editor.Settings;
 internal sealed class ApplyProjectSettingsAction(ProjectSettingsEditor settings) : EditorArgumentAction<ProjectSettingsEdit>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<ProjectSettingsEdit> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<ProjectSettingsEdit> context)
         => settings.QueryEdit(context.argument);
 
     /// <inheritdoc/>

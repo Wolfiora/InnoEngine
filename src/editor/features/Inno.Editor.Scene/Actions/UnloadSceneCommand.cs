@@ -15,10 +15,10 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameScene> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
         => context.target is { isLoaded: true, isDestroyed: false }
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The scene is not loaded.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

@@ -23,36 +23,27 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext context)
+    protected override EditorActionAvailability Query(EditorActionContext context)
         => playMode.state switch
     {
-        EditorPlayModeState.Editing => new EditorActionState(true, true, displayName: "Enter Play Mode"),
-        EditorPlayModeState.Compiling => new EditorActionState(
-            true,
-            true,
-            isChecked: true,
-            displayName: "Cancel Script Compilation Wait"
-        ),
-        EditorPlayModeState.Preparing => new EditorActionState(
-            true,
-            false,
-            isChecked: true,
-            displayName: "Preparing Play Mode"
-        ),
-        EditorPlayModeState.Playing => new EditorActionState(
-            true,
-            true,
-            isChecked: true,
-            displayName: "Return to Edit Mode"
-        ),
-        EditorPlayModeState.Stopping => new EditorActionState(
-            true,
-            false,
-            isChecked: true,
-            displayName: "Restoring Edit Mode"
-        ),
-        EditorPlayModeState.Failed => new EditorActionState(true, true, displayName: "Retry Play Mode"),
-        _ => EditorActionState.hidden
+        EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Playing or EditorPlayModeState.Failed
+            => EditorActionAvailability.available,
+        EditorPlayModeState.Preparing => EditorActionAvailability.Unavailable("Play Mode is still preparing."),
+        EditorPlayModeState.Stopping => EditorActionAvailability.Unavailable("Edit Mode is still being restored."),
+        _ => EditorActionAvailability.Unavailable("Play Mode is unavailable in this Editor session.")
+    };
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext context)
+        => playMode.state switch
+    {
+        EditorPlayModeState.Editing => new EditorActionPresentation(displayName: "Enter Play Mode"),
+        EditorPlayModeState.Compiling => new EditorActionPresentation(isChecked: true, displayName: "Cancel Script Compilation Wait"),
+        EditorPlayModeState.Preparing => new EditorActionPresentation(isChecked: true, displayName: "Preparing Play Mode"),
+        EditorPlayModeState.Playing => new EditorActionPresentation(isChecked: true, displayName: "Return to Edit Mode"),
+        EditorPlayModeState.Stopping => new EditorActionPresentation(isChecked: true, displayName: "Restoring Edit Mode"),
+        EditorPlayModeState.Failed => new EditorActionPresentation(displayName: "Retry Play Mode"),
+        _ => EditorActionPresentation.hidden
     };
 
     /// <summary>

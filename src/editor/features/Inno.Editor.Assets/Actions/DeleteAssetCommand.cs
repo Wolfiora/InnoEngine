@@ -9,10 +9,10 @@ namespace Inno.Editor.Assets;
 internal sealed class DeleteAssetCommand(AssetEditingModule edits) : EditorAction<AssetFileEntry>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
         AssetOperationValidation validation = edits.ValidateDeleteSelection(Targets(context));
-        return validation.isValid ? EditorActionState.enabled : new EditorActionState(true, false, unavailableReason: validation.message);
+        return validation.isValid ? EditorActionAvailability.available : EditorActionAvailability.Unavailable(validation.message);
     }
 
     /// <inheritdoc/>

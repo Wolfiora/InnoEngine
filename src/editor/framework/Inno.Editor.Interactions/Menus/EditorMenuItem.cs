@@ -24,8 +24,11 @@ public sealed class EditorMenuItem
     /// <param name="separatorBefore">
     /// Whether a visual separator should precede this node.
     /// </param>
-    /// <param name="status">
-    /// The resolved contextual presentation state.
+    /// <param name="availability">
+    /// The resolved execution availability shared with automation clients.
+    /// </param>
+    /// <param name="presentation">
+    /// The resolved contextual visibility, check state, and label.
     /// </param>
     /// <param name="children">
     /// The immutable child nodes for a submenu.
@@ -38,7 +41,8 @@ public sealed class EditorMenuItem
         string actionID,
         int order,
         bool separatorBefore,
-        EditorActionState status,
+        EditorActionAvailability availability,
+        EditorActionPresentation presentation,
         IReadOnlyList<EditorMenuItem>? children = null,
         object? argument = null
     ) {
@@ -46,7 +50,8 @@ public sealed class EditorMenuItem
         this.actionID = actionID ?? string.Empty;
         this.order = order;
         this.separatorBefore = separatorBefore;
-        this.status = status;
+        this.availability = availability;
+        this.presentation = presentation;
         this.children = children ?? [];
         this.argument = argument;
     }
@@ -73,9 +78,14 @@ public sealed class EditorMenuItem
     public bool separatorBefore { get; }
 
     /// <summary>
-    /// Gets the current command presentation state.
+    /// Gets whether the leaf action can execute and the refusal reason shared with automation clients.
     /// </summary>
-    public EditorActionState status { get; }
+    public EditorActionAvailability availability { get; }
+
+    /// <summary>
+    /// Gets the contextual visibility, check state, and label.
+    /// </summary>
+    public EditorActionPresentation presentation { get; }
 
     /// <summary>
     /// Gets child menu nodes.

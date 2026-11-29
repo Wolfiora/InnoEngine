@@ -36,10 +36,10 @@ public sealed unsafe class SettingsApplyNativeTests
             AtomicEditorSetting.throwOnDraw = false;
         }
         Assert.True(host.reloads.CanActivateReload(out _));
-        EditorActionState state = host.runtime.interactions.For("editor/main-menu").Query("editor.settings.open");
-        Assert.True(state.isVisible);
-        Assert.False(state.isEnabled);
-        Assert.False(string.IsNullOrWhiteSpace(state.unavailableReason));
+        EditorActionAvailability state = host.runtime.interactions.For("editor/main-menu").Query("editor.settings.open");
+        Assert.True(host.runtime.interactions.For("editor/main-menu").Describe("editor.settings.open").isVisible);
+        Assert.False(state.canExecute);
+        Assert.False(string.IsNullOrWhiteSpace(state.reason));
         Assert.False(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);
         host.RefreshTypes();
         Assert.True(host.runtime.interactions.For("editor/main-menu").Execute("editor.settings.open").accepted);

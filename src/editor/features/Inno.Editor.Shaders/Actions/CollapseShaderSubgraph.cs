@@ -11,7 +11,7 @@ internal sealed class CollapseShaderSubgraph(
 ) : ShaderGraphSelectionAction(owner)
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderGraphSelection> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderGraphSelection> context)
         => documents.QueryCollapse(context.target, context.argument);
 
     /// <inheritdoc/>

@@ -23,24 +23,24 @@ internal sealed class ImportAssetSampleCommand(
     /// <returns>
     /// The visibility and availability state for importing the selected sample.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
         if (!context.target.isSample)
         {
-            return EditorActionState.hidden;
+            return EditorActionAvailability.Unavailable("Only asset samples can be imported.");
         }
         if (!imports.canImport)
         {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("Sample import is unavailable in this Editor session.");
         }
         try
         {
             AssetPath target = AssetPath.Project(AssetSample.GetImportName(context.target.assetPath));
-            return assets.edits.pipeline.TryGetFileSystemEntry(target, out _) ? EditorActionState.disabled : EditorActionState.enabled;
+            return assets.edits.pipeline.TryGetFileSystemEntry(target, out _) ? EditorActionAvailability.Unavailable("A project asset already uses the sample's import name.") : EditorActionAvailability.available;
         }
         catch (ArgumentException)
         {
-            return EditorActionState.disabled;
+            return EditorActionAvailability.Unavailable("The sample path cannot produce a project import name.");
         }
     }
 
@@ -53,6 +53,10 @@ internal sealed class ImportAssetSampleCommand(
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
+    protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
+        => context.target.isSample ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+
+    /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         imports.Request(context.target.assetPath);

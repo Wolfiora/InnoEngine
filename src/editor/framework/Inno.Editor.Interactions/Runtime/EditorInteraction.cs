@@ -71,15 +71,35 @@ public readonly struct EditorInteraction
     /// An optional action argument.
     /// </param>
     /// <returns>
-    /// The current action state.
+    /// Whether the action can execute and the explicit refusal reason shared with automation clients.
     /// </returns>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="action"/> is empty.
     /// </exception>
-    public EditorActionState Query(
+    public EditorActionAvailability Query(
         string action,
         object? argument = null
     ) => m_interactions.Query(action, area, target, argument, m_targets);
+
+    /// <summary>
+    /// Describes how presentation clients display an action for this area and target.
+    /// </summary>
+    /// <param name="action">
+    /// The stable action name.
+    /// </param>
+    /// <param name="argument">
+    /// An optional action argument.
+    /// </param>
+    /// <returns>
+    /// The current visibility, check state, and contextual label; it never authorizes execution.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="action"/> is empty.
+    /// </exception>
+    public EditorActionPresentation Describe(
+        string action,
+        object? argument = null
+    ) => m_interactions.Describe(action, area, target, argument, m_targets);
 
     /// <summary>
     /// Executes an action for this area and target.

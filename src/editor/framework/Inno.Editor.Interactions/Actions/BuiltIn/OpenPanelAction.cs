@@ -4,8 +4,12 @@ namespace Inno.Editor.Interactions;
 internal sealed class OpenPanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<string> context)
-        => context.interactions.GetPanelActionState(context.argument, toggle: false);
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<string> context)
+        => context.interactions.GetPanelActionAvailability(context.argument);
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionArgumentContext<string> context)
+        => context.interactions.GetPanelActionPresentation(context.argument, toggle: false);
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)

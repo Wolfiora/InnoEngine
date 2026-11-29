@@ -71,18 +71,14 @@ public sealed partial class ProjectSettingsEditor
         };
     }
 
-    internal EditorActionState QueryEdit(ProjectSettingsEdit edit)
+    internal EditorActionAvailability QueryEdit(ProjectSettingsEdit edit)
     {
         if (edit.values is null || edit.resets is null || edit.values.Values.Any(static value => value is null || value.Length == 0)
             || edit.values.Keys.Concat(edit.resets).Any(string.IsNullOrWhiteSpace)
         ) {
-            return new EditorActionState(
-                true,
-                false,
-                unavailableReason: "Project settings require protocol identities and property bytes."
-            );
+            return EditorActionAvailability.Unavailable("Project settings require protocol identities and property bytes.");
         }
-        return EditorActionState.enabled;
+        return EditorActionAvailability.available;
     }
 
     internal EditorActionResult ApplyEdit(ProjectSettingsEdit edit)

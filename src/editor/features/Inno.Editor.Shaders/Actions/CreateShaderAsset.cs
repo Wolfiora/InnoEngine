@@ -27,7 +27,7 @@ internal sealed class CreateShaderAsset(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionArgumentContext<AssetCreationRequest> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<AssetCreationRequest> context)
     {
         AssetPath path = AssetPath.Parse(context.argument.directory);
         return assets.sourceMounts.Any(mount => (
@@ -36,8 +36,8 @@ internal sealed class CreateShaderAsset(
             && Directory.Exists(mount.Resolve(path.localPath))
         ))
                && definitions.templates.templates.Any(template => template.id == context.argument.template)
-               ? EditorActionState.enabled
-               : new EditorActionState(true, false, unavailableReason: "The Shader template or writable destination is unavailable.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The Shader template or writable destination is unavailable.");
     }
 
     /// <summary>

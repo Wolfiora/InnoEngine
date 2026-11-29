@@ -16,13 +16,13 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameComponent> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameComponent> context)
         => context.targets.Count > 0
            && context.targets.All(target => (
                target is GameComponent component && component is not MissingGameComponent && edits.CanEdit(component)
            ))
-           ? EditorActionState.enabled
-           : EditorActionState.disabled;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an available component in an editable scene.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

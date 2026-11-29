@@ -333,8 +333,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                 [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle", transactional = true)]
                 public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
                 {
-                    protected override EditorActionState Query(EditorActionContext context)
-                        => new(true, true, false, "Generation {{version}}", null);
+                    protected override EditorActionPresentation Describe(EditorActionContext context)
+                        => new(true, false, "Generation {{version}}");
                     protected override EditorActionResult Execute(EditorActionContext context)
                     {
                         EditorActionDescriptor descriptor = actions.Describe("tests.lifecycle.action")[0];
@@ -399,7 +399,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorMenuItem item = Assert.Single(runtime.interactions.For("tests/menu-lifecycle").BuildMenu().items);
         Assert.Equal("Generation " + version, item.label);
         Assert.Equal("tests.lifecycle.action", item.actionID);
-        Assert.Equal(enabled, item.status.isEnabled);
+        Assert.Equal(enabled, item.availability.canExecute);
     }
 
     private sealed class DeferredReloadGuard : IEditorReloadGuard

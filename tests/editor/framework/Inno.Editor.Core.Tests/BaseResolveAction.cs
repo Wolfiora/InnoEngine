@@ -5,7 +5,7 @@ namespace Inno.Editor.Core.Tests;
 [EditorAction("tests.resolve")]
 public sealed class BaseResolveAction : EditorAction<BaseTarget>
 {
-    protected override EditorActionState Query(EditorActionContext<BaseTarget> context) => new(true, true, displayName: "base");
+    protected override EditorActionPresentation Describe(EditorActionContext<BaseTarget> context) => new(displayName: "base");
 
     /// <returns>
     /// The operation outcome and any produced identities.

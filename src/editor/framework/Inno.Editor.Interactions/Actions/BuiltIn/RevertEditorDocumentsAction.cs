@@ -8,17 +8,13 @@ namespace Inno.Editor.Interactions;
 internal sealed class RevertEditorDocumentsAction(IEditorDocumentService documents) : EditorArgumentAction<Guid[]>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<Guid[]> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<Guid[]> context)
     {
         if (context.argument.Length != 0 && context.argument.All(documents.CanRevert))
         {
-            return EditorActionState.enabled;
+            return EditorActionAvailability.available;
         }
-        return new EditorActionState(
-            true,
-            false,
-            unavailableReason: "Every document must have a provider supporting reversible restoration."
-        );
+        return EditorActionAvailability.Unavailable("Every document must have a provider supporting reversible restoration.");
     }
 
     /// <inheritdoc/>

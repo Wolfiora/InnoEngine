@@ -6,10 +6,10 @@ namespace Inno.Editor.Exporting;
 internal sealed class ApplyBuildSettingsAction(BuildSettingsEdits settings) : EditorArgumentAction<BuildSettingsEdit>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<BuildSettingsEdit> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<BuildSettingsEdit> context)
         => context.argument.value is not null && context.argument.expectedDocument is { Length: > 0 }
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "Build defaults require a value and captured document.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Build defaults require a value and captured document.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<BuildSettingsEdit> context)

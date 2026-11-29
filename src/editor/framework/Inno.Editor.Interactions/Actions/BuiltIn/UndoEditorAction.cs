@@ -10,15 +10,16 @@ internal sealed class UndoEditorAction : EditorAction
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
     /// <returns>
-    /// The validated editor action state that represents the completed operation.
+    /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext context)
-        => new(
-            isVisible: true,
-            isEnabled: context.history.canUndo,
-            displayName: context.history.undoName is { } name ? $"Undo {name}" : "Undo",
-            unavailableReason: context.history.undoUnavailableReason
-        );
+    protected override EditorActionAvailability Query(EditorActionContext context)
+        => context.history.canUndo
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable(context.history.undoUnavailableReason ?? "There is no change to undo.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext context)
+        => new(displayName: context.history.undoName is { } name ? $"Undo {name}" : "Undo");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

@@ -6,7 +6,7 @@ namespace Inno.Editor.Core.Tests;
 [EditorAction("tests.result")]
 public sealed class ActionResultAction : EditorArgumentAction<string>
 {
-    protected override EditorActionState Query(EditorActionArgumentContext<string> context) => new(false, true);
+    protected override EditorActionPresentation Describe(EditorActionArgumentContext<string> context) => EditorActionPresentation.hidden;
 
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
         => context.argument switch

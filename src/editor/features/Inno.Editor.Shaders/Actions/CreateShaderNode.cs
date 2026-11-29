@@ -7,7 +7,7 @@ namespace Inno.Editor.Shaders;
 internal sealed class CreateShaderNode(ShaderDocuments documents) : EditorAction<AssetFileEntry, ShaderNodeCreation>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, ShaderNodeCreation> context)
         => documents.QueryNodeCreation(context.target, context.argument);
 
     /// <inheritdoc/>

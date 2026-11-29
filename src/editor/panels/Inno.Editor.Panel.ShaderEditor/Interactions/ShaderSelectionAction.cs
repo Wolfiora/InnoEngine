@@ -29,10 +29,10 @@ internal abstract class ShaderSelectionAction(ShaderEditorWorkspace documents) :
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => documents.TryGet(context.target, out ShaderEditorWorkspace.Draft draft)
            && (!writes
                || !draft.source.readOnly)
            && (!needsSelection
-               || draft.canvas.selectedNodes.Count != 0) ? EditorActionState.enabled : EditorActionState.disabled;
+               || draft.canvas.selectedNodes.Count != 0) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or has no selected nodes.");
 }

@@ -19,12 +19,18 @@ internal sealed class InstantiatePrefabAssetCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => string.Equals(context.target.extension, ".iprefab", StringComparison.OrdinalIgnoreCase)
            ? workspace.canPersist && workspace.activeScene is { } scene && workspace.CanEdit(scene)
-             ? EditorActionState.enabled
-             : EditorActionState.disabled
-           : EditorActionState.hidden;
+             ? EditorActionAvailability.available
+             : EditorActionAvailability.Unavailable("An editable active scene is required to instantiate a Prefab.")
+           : EditorActionAvailability.Unavailable("Only Prefab assets can be instantiated.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
+        => string.Equals(context.target.extension, ".iprefab", StringComparison.OrdinalIgnoreCase)
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

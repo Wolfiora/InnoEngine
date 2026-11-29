@@ -10,8 +10,8 @@ namespace Inno.Editor.Panel.FileBrowser;
 internal sealed class RenameAssetCommand : EditorAction<AssetFileEntry>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
-        => context.target.isReadOnly ? EditorActionState.disabled : EditorActionState.enabled;
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
+        => context.target.isReadOnly ? EditorActionAvailability.Unavailable("The asset is read-only.") : EditorActionAvailability.available;
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)

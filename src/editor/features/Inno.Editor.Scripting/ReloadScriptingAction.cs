@@ -20,8 +20,8 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext context)
-        => scripting.canReload ? EditorActionState.enabled : EditorActionState.disabled;
+    protected override EditorActionAvailability Query(EditorActionContext context)
+        => scripting.canReload ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Scripts cannot reload while compilation, Play Mode, or a previous generation is active.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

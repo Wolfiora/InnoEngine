@@ -19,10 +19,16 @@ internal sealed class AddSystemCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<GameScene, TypeRef> context)
+    protected override EditorActionAvailability Query(EditorActionContext<GameScene, TypeRef> context)
         => context.target.isLoaded && context.argument.IsValid(types)
-           ? EditorActionState.enabled
-           : EditorActionState.hidden;
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The scene must be loaded and the system type must be available.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<GameScene, TypeRef> context)
+        => context.target.isLoaded && context.argument.IsValid(types)
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

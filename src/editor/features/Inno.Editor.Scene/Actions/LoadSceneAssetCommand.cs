@@ -19,12 +19,18 @@ internal sealed class LoadSceneAssetCommand(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => string.Equals(context.target.extension, ".iscene", StringComparison.OrdinalIgnoreCase)
            ? workspace.canPersist
-             ? EditorActionState.enabled
-             : EditorActionState.disabled
-           : EditorActionState.hidden;
+             ? EditorActionAvailability.available
+             : EditorActionAvailability.Unavailable("Scenes cannot be loaded in this Editor session.")
+           : EditorActionAvailability.Unavailable("Only scene assets can be loaded.");
+
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
+        => string.Equals(context.target.extension, ".iscene", StringComparison.OrdinalIgnoreCase)
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

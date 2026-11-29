@@ -10,10 +10,10 @@ internal sealed class ReloadShaderSource(
 ) : EditorAction<AssetFileEntry>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => documents.TryGet(context.target, out _)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The Shader source is not open.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Shader source is not open.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

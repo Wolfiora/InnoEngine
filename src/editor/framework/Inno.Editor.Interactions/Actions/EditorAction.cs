@@ -37,9 +37,21 @@ public abstract class EditorAction : IDisposable
     /// The editor, area, target, and optional argument for the query.
     /// </param>
     /// <returns>
-    /// The current presentation and availability state.
+    /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionState Query(EditorActionContext context) => EditorActionState.enabled;
+    protected virtual EditorActionAvailability Query(EditorActionContext context) => EditorActionAvailability.available;
+
+    /// <summary>
+    /// Describes how presentation clients display the action for the supplied context. Visibility never affects execution.
+    /// </summary>
+    /// <param name="context">
+    /// The contextual request.
+    /// </param>
+    /// <returns>
+    /// The current visibility, check state, and contextual label.
+    /// </returns>
+    protected virtual EditorActionPresentation Describe(EditorActionContext context) => EditorActionPresentation.visible;
+
 
     /// <summary>
     /// Executes the action for the supplied context.
@@ -57,10 +69,18 @@ public abstract class EditorAction : IDisposable
     /// </summary>
     protected virtual void OnDispose() {}
 
-    internal EditorActionState QueryInternal(EditorActionContext context)
+    internal const string C_MISMATCH = "The action does not accept this target or argument.";
+
+    internal EditorActionAvailability QueryInternal(EditorActionContext context)
     {
         ObjectDisposedException.ThrowIf(m_isDisposed, this);
         return Query(context);
+    }
+
+    internal EditorActionPresentation DescribeInternal(EditorActionContext context)
+    {
+        ObjectDisposedException.ThrowIf(m_isDisposed, this);
+        return Describe(context);
     }
 
     internal EditorActionResult ExecuteInternal(EditorActionContext context)
@@ -89,19 +109,34 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     internal sealed override Type argumentType => typeof(TArgument);
 
     /// <summary>
-    /// Evaluates the operation's current availability and presentation state.
+    /// Evaluates whether the action can currently execute.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
     /// <returns>
-    /// The validated editor action state that represents the completed operation.
+    /// The typed availability, or an InvalidArguments refusal when the context does not match the declared types.
     /// </returns>
-    protected sealed override EditorActionState Query(EditorActionContext context)
+    protected sealed override EditorActionAvailability Query(EditorActionContext context)
         => TryCreate(
             context,
             out EditorActionContext<TTarget, TArgument> typed
-        ) ? Query(typed) : EditorActionState.hidden;
+        ) ? Query(typed) : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+
+    /// <summary>
+    /// Describes how presentation clients display the action for the untyped context.
+    /// </summary>
+    /// <param name="context">
+    /// The context that supplies state and services for this operation.
+    /// </param>
+    /// <returns>
+    /// The typed presentation, or hidden when the context does not match the declared types.
+    /// </returns>
+    protected sealed override EditorActionPresentation Describe(EditorActionContext context)
+        => TryCreate(
+            context,
+            out EditorActionContext<TTarget, TArgument> typed
+        ) ? Describe(typed) : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Evaluates the action for a typed target and argument.
@@ -110,9 +145,21 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// The typed contextual request.
     /// </param>
     /// <returns>
-    /// The current presentation and availability state.
+    /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionState Query(EditorActionContext<TTarget, TArgument> context) => EditorActionState.enabled;
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => EditorActionAvailability.available;
+
+    /// <summary>
+    /// Describes how presentation clients display the action for a typed target and argument. Visibility never affects execution.
+    /// </summary>
+    /// <param name="context">
+    /// The contextual request.
+    /// </param>
+    /// <returns>
+    /// The current visibility, check state, and contextual label.
+    /// </returns>
+    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget, TArgument> context) => EditorActionPresentation.visible;
+
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -175,18 +222,37 @@ public abstract class EditorAction<TTarget> : EditorAction
     public sealed override Type targetType => typeof(TTarget);
 
     /// <summary>
-    /// Evaluates the operation's current availability and presentation state.
+    /// Evaluates whether the action can currently execute.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
     /// <returns>
-    /// The validated editor action state that represents the completed operation.
+    /// The typed availability, or an InvalidArguments refusal when the context does not match the declared types.
     /// </returns>
-    protected sealed override EditorActionState Query(EditorActionContext context)
+    protected sealed override EditorActionAvailability Query(EditorActionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.target is TTarget target ? Query(new EditorActionContext<TTarget>(context, target)) : EditorActionState.hidden;
+        return context.target is TTarget target
+               ? Query(new EditorActionContext<TTarget>(context, target))
+               : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+    }
+
+    /// <summary>
+    /// Describes how presentation clients display the action for the untyped context.
+    /// </summary>
+    /// <param name="context">
+    /// The context that supplies state and services for this operation.
+    /// </param>
+    /// <returns>
+    /// The typed presentation, or hidden when the context does not match the declared types.
+    /// </returns>
+    protected sealed override EditorActionPresentation Describe(EditorActionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.target is TTarget target
+               ? Describe(new EditorActionContext<TTarget>(context, target))
+               : EditorActionPresentation.hidden;
     }
 
     /// <summary>
@@ -196,9 +262,21 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// The contextual request containing the typed target.
     /// </param>
     /// <returns>
-    /// The current presentation and availability state.
+    /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionState Query(EditorActionContext<TTarget> context) => EditorActionState.enabled;
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => EditorActionAvailability.available;
+
+    /// <summary>
+    /// Describes how presentation clients display the action for a strongly typed target. Visibility never affects execution.
+    /// </summary>
+    /// <param name="context">
+    /// The contextual request.
+    /// </param>
+    /// <returns>
+    /// The current visibility, check state, and contextual label.
+    /// </returns>
+    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => EditorActionPresentation.visible;
+
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

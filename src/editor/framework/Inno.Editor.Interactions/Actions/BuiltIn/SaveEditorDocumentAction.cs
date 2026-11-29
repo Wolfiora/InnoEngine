@@ -7,10 +7,10 @@ namespace Inno.Editor.Interactions;
 internal sealed class SaveEditorDocumentAction(IEditorDocumentService documents) : EditorArgumentAction<Guid>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionArgumentContext<Guid> context)
+    protected override EditorActionAvailability Query(EditorActionArgumentContext<Guid> context)
         => documents.documents.Any(document => document.documentID == context.argument && document.isProviderAvailable)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The document or its current provider is unavailable.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The document or its current provider is unavailable.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<Guid> context)

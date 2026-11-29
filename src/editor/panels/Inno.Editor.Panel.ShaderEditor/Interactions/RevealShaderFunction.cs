@@ -30,11 +30,12 @@ internal sealed class RevealShaderFunction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
-        if (!base.Query(context).isEnabled)
+        EditorActionAvailability selection = base.Query(context);
+        if (!selection.canExecute)
         {
-            return EditorActionState.disabled;
+            return selection;
         }
         ShaderEditorWorkspace.Draft draft = documents.Open(context.target);
         GraphDocument graph = documents.documents.Read(draft.source).document;
@@ -42,8 +43,8 @@ internal sealed class RevealShaderFunction(
                              ? graph.FindNode(draft.canvas.selectedNodes.First())?.definitionID
                              : null;
         return definition is "inno.shader.source" or ShaderGraphNodes.C_CALL_DEFINITION_ID
-               ? EditorActionState.enabled
-               : EditorActionState.disabled;
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("Select exactly one Shader source or function call node.");
     }
 
     /// <summary>

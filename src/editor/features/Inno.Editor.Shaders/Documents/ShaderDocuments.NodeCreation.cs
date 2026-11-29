@@ -15,23 +15,23 @@ namespace Inno.Editor.Shaders;
 
 public sealed partial class ShaderDocuments
 {
-    internal EditorActionState QueryNodeCreation(
+    internal EditorActionAvailability QueryNodeCreation(
         AssetFileEntry entry,
         ShaderNodeCreation creation
     ) {
         if (!TryGet(entry, out ShaderDocument source) || source.readOnly)
         {
-            return new EditorActionState(true, false, unavailableReason: "The Shader source is not open or is read-only.");
+            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
         }
         try
         {
             _ = PrepareNodeCreation(Read(source).document, creation);
-            return EditorActionState.enabled;
+            return EditorActionAvailability.available;
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or IOException or FormatException)
                                         && RetirementPendingException.Find(failure) is null)
         {
-            return new EditorActionState(true, false, unavailableReason: failure.Message);
+            return EditorActionAvailability.Unavailable(failure.Message);
         }
     }
 

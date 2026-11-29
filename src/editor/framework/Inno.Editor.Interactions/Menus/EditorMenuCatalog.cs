@@ -119,20 +119,23 @@ internal sealed class EditorMenuCatalog(
         {
             IReadOnlyList<EditorMenuItem> children = Resolve(node.children, context);
             Placement? actionPlacement = null;
-            EditorActionState state = EditorActionState.hidden;
+            EditorActionPresentation presentation = EditorActionPresentation.hidden;
+            EditorActionContext? actionContext = null;
             int order = children.Count > 0 ? children[0].order : node.order;
             bool separatorBefore = false;
             foreach (Placement placement in node.placements)
             {
                 if (placement.actionID is string action)
                 {
-                    EditorActionState candidate = actions.Query(action, context.CreateActionContext(placement.argument));
+                    EditorActionContext candidateContext = context.CreateActionContext(placement.argument);
+                    EditorActionPresentation candidate = actions.Describe(action, candidateContext);
                     if (!candidate.isVisible)
                     {
                         continue;
                     }
                     actionPlacement = placement;
-                    state = candidate;
+                    actionContext = candidateContext;
+                    presentation = candidate;
                 }
                 order = placement.order;
                 separatorBefore = placement.separatorBefore;
@@ -143,16 +146,20 @@ internal sealed class EditorMenuCatalog(
                 {
                     continue;
                 }
-                state = EditorActionState.enabled;
+                presentation = EditorActionPresentation.visible;
             }
-            string label = string.IsNullOrWhiteSpace(state.displayName) ? node.label : state.displayName!;
+            EditorActionAvailability availability = actionPlacement?.actionID is string placed
+                                                    ? actions.Query(placed, actionContext!)
+                                                    : EditorActionAvailability.available;
+            string label = string.IsNullOrWhiteSpace(presentation.displayName) ? node.label : presentation.displayName!;
             result.Add(
                 new EditorMenuItem(
                     label,
                     actionPlacement?.actionID ?? string.Empty,
                     order,
                     separatorBefore,
-                    state,
+                    availability,
+                    presentation,
                     children,
                     actionPlacement?.argument
                 )

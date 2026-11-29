@@ -9,10 +9,10 @@ namespace Inno.Editor.Assets;
 internal sealed class MoveAssetAction(AssetEditingModule edits) : EditorAction<AssetFileEntry, string>
 {
     /// <inheritdoc/>
-    protected override EditorActionState Query(EditorActionContext<AssetFileEntry, string> context)
+    protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, string> context)
         => edits.CanMoveSelection(Targets(context), context.argument)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "The selected sources cannot move to this destination.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The selected sources cannot move to this destination.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
