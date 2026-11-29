@@ -25,6 +25,18 @@ public sealed partial class EditorInteractions
     }
 
     /// <inheritdoc/>
+    public IReadOnlyList<EditorPanelSnapshot> GetPanels(
+        int offset = 0,
+        int count = 100
+    ) {
+        EnsureActionOwner();
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        using ActionInvocation invocation = EnterActionScope();
+        return m_catalog?.CapturePanels(offset, count) ?? [];
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<EditorDocumentSnapshot> GetDocuments(
         int offset = 0,
         int count = 100

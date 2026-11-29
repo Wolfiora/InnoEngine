@@ -41,7 +41,7 @@ internal sealed class RevealShaderAsset(
             throw new FileNotFoundException("Shader source is missing from the Asset Browser.", draft.source.path.ToString());
         }
         _ = documents.interactions.For("editor/global", entry).Select();
-        documents.interactions.OpenPanel("asset.file-browser");
+        documents.interactions.For("editor/global").Execute("editor/open-panel", "asset.file-browser");
         return EditorActionResult.Success();
     }
 }

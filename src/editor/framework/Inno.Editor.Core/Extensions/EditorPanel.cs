@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 using Inno.Core.Execution;
 using Inno.Scripting.Api;
 
@@ -12,6 +13,8 @@ public abstract class EditorPanel
 {
     private bool m_attached;
     private bool m_ready;
+    private bool m_opened;
+    private bool m_closing;
 
     /// <summary>
     /// Gets whether the presentation backend should inset this panel body by its standard
@@ -34,9 +37,76 @@ public abstract class EditorPanel
     public virtual Vector2 initialSize => Vector2.Zero;
 
     /// <summary>
-    /// Gets or sets whether panel is visible.
+    /// Gets whether the owner has requested this panel to be visible.
     /// </summary>
-    public bool isOpen { get; set; } = true;
+    public bool isOpen { get; private set; } = true;
+
+    /// <summary>
+    /// Gets whether visibility-scoped resources are still retiring. The panel cannot reopen until they retire.
+    /// </summary>
+    public bool isClosing => m_closing;
+
+    /// <summary>
+    /// Records the host's requested visibility without invoking plugin callbacks during action dispatch.
+    /// </summary>
+    /// <param name="open">
+    /// Whether to open the panel at the next lifecycle boundary.
+    /// </param>
+    /// <exception cref="RetirementPendingException">
+    /// A previous open interval has not finished closing.
+    /// </exception>
+    /// <remarks>
+    /// Called on the Editor owner thread. Authors request visibility through Editor actions.
+    /// Initial restored visibility can be assigned before attachment. A close request immediately prevents drawing.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void SetOpen(bool open)
+    {
+        if (open && m_closing)
+        {
+            throw new RetirementPendingException("The panel's previous open interval is still retiring.");
+        }
+        isOpen = open;
+        if (!open && m_opened) m_closing = true;
+    }
+
+    /// <summary>
+    /// Applies requested visibility on the owner thread outside action dispatch and presentation traversal.
+    /// </summary>
+    /// <param name="context">
+    /// The borrowed context whose services remain available during callbacks.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// The context is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The panel has not completed attachment.
+    /// </exception>
+    /// <exception cref="RetirementPendingException">
+    /// Closing work has not drained; retain the panel and retry.
+    /// </exception>
+    /// <remarks>
+    /// Opening failures schedule close compensation. Non-pending callback failures propagate to the extension owner.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void UpdateVisibility(EditorContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!m_ready) throw new InvalidOperationException("The panel has not completed attachment.");
+        if (m_closing) Close(context);
+        if (!isOpen || m_opened) return;
+        m_opened = true;
+        try
+        {
+            OnOpen(context);
+        }
+        catch
+        {
+            isOpen = false;
+            m_closing = true;
+            throw;
+        }
+    }
 
     /// <summary>
     /// Attaches the panel after its extension generation becomes active.
@@ -87,20 +157,33 @@ public abstract class EditorPanel
             return;
         }
         m_ready = false;
+        // Keep visibility resources and generation dependencies alive while close work drains.
+        Exception? closeFailure = null;
+        try
+        {
+            Close(context);
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            closeFailure = exception;
+        }
         try
         {
             OnDetach(context);
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
+            if (closeFailure is not null) throw new AggregateException(closeFailure, pendingRetirement);
             throw;
         }
-        catch
+        catch (Exception detachFailure)
         {
             m_attached = false;
+            if (closeFailure is not null) throw new AggregateException(closeFailure, detachFailure);
             throw;
         }
         m_attached = false;
+        if (closeFailure is not null) ExceptionDispatchInfo.Capture(closeFailure).Throw();
     }
 
     /// <summary>
@@ -123,7 +206,7 @@ public abstract class EditorPanel
         {
             throw new InvalidOperationException($"Editor panel '{GetType().FullName}' is not attached.");
         }
-        OnDraw(context);
+        if (isOpen && m_opened && !m_closing) OnDraw(context);
     }
 
     /// <summary>
@@ -141,6 +224,31 @@ public abstract class EditorPanel
     /// The shared editor context for the active runtime.
     /// </param>
     protected virtual void OnAttach(EditorContext context) {}
+
+    /// <summary>
+    /// Acquires resources for one visible interval after attachment and state restoration.
+    /// </summary>
+    /// <param name="context">
+    /// The borrowed owner-thread Editor context.
+    /// </param>
+    /// <remarks>
+    /// Create panel-owned action clients and previews here. Opening again starts a new interval.
+    /// If this callback fails, OnClose compensates partially acquired resources before detachment.
+    /// </remarks>
+    protected virtual void OnOpen(EditorContext context) {}
+
+    /// <summary>
+    /// Releases visible-interval resources after a close request or before generation detachment.
+    /// </summary>
+    /// <param name="context">
+    /// The borrowed owner-thread context; scene and feature services are still available.
+    /// </param>
+    /// <remarks>
+    /// Dispose panel-owned previews and action clients here. Throw RetirementPendingException when work has not
+    /// drained, retaining unfinished resources for the next attempt. Do not repeat completed cleanup steps.
+    /// This also compensates partial OnOpen failure and never depends on another rendered frame.
+    /// </remarks>
+    protected virtual void OnClose(EditorContext context) {}
 
     /// <summary>
     /// Runs before the panel is detached from its active extension generation.
@@ -179,4 +287,26 @@ public abstract class EditorPanel
     /// panel is attached and before the panel is allowed to capture replacement state.
     /// </remarks>
     protected virtual void Restore(EditorState state) {}
+
+    private void Close(EditorContext context)
+    {
+        if (!m_opened) return;
+        m_closing = true;
+        try
+        {
+            OnClose(context);
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            throw;
+        }
+        catch
+        {
+            m_opened = false;
+            m_closing = false;
+            throw;
+        }
+        m_opened = false;
+        m_closing = false;
+    }
 }

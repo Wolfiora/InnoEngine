@@ -41,7 +41,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
     {
         AssetFileEntry entry = Create("Action Open.ishader");
         ShaderAsset asset = m_assets.Load<ShaderAsset>(AssetID(entry));
-        Assert.True(m_runtime.interactions.ClosePanel("rendering.shader-editor"));
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", "rendering.shader-editor").succeeded);
         var request = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(asset)]);
         EditorActionResult opened = m_runtime.interactions.Execute(request);
         Assert.True(opened.succeeded, opened.message);
@@ -222,6 +222,29 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Assert.True(m_runtime.interactions.documents.Close(firstDocument.documentID, EditorDocumentCloseMode.Save));
         SelectAndDraw(first);
         Assert.NotNull(Controller(first).document.FindNode(missing));
+    }
+
+    [Fact]
+    public void ClosingTheShaderPanelEndsItsNativeEditWithoutClosingTheDocument()
+    {
+        AssetFileEntry entry = Create("CloseDrag.ishader");
+        SelectAndDraw(entry);
+        GraphDocumentController controller = Controller(entry);
+        var graph = new GraphDocument();
+        var node = new GraphNodeRecord(new GraphNodeID("probe"), "tests.shader-ui-probe") { position = new(0f, 0f) };
+        graph.AddNode(node);
+        controller.ReplaceDocument(graph, "Prepare close probe");
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/focus").accepted);
+        Draw();
+        Draw();
+        BeginDragProbe(new Vector2(52f, 37f));
+        Assert.Equal(1, m_runtime.interactions.GetHistory().transactionDepth);
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", "rendering.shader-editor").succeeded);
+        m_runtime.Flush();
+        Assert.Equal(0, m_runtime.interactions.GetHistory().transactionDepth);
+        Assert.True(m_runtime.interactions.TryGetPanelState("rendering.shader-editor", out bool isOpen));
+        Assert.False(isOpen);
+        Assert.Contains(m_runtime.interactions.GetDocuments(), value => value.assetID == AssetID(entry));
     }
 
     [Fact]

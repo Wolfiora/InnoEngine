@@ -152,16 +152,21 @@ internal sealed partial class ShaderEditorWorkspace : EditorModule
     /// <inheritdoc/>
     protected override void OnStop(EditorContext editor)
     {
+        ReleasePresentation();
+        m_lifetime?.Dispose();
+        m_lifetime = null;
+        drawers = null;
+        m_drafts.Clear();
+    }
+
+    internal void ReleasePresentation()
+    {
         m_checkDraftID = null;
         foreach (Draft draft in m_drafts.Values)
         {
             CancelCanvasEdit(draft);
             ReleasePreview(draft);
         }
-        m_lifetime?.Dispose();
-        m_lifetime = null;
-        drawers = null;
-        m_drafts.Clear();
     }
 
     internal EditorShaderDraftCompilationSnapshot? Preview(Draft draft)

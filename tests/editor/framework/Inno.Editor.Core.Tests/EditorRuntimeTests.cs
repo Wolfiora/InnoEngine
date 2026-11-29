@@ -49,6 +49,11 @@ public sealed partial class EditorRuntimeTests : IDisposable
         TestModule.throwOnStart = false;
         TestModule.throwOnStop = false;
         TestModule.pendingStops = 0;
+        TestPanel.openCount = 0;
+        TestPanel.closeCount = 0;
+        TestPanel.pendingCloses = 0;
+        TestPanel.throwOnOpen = false;
+        TestPanel.throwOnClose = false;
         TestPanel.attachCount = 0;
         TestPanel.detachCount = 0;
         TestPanel.firstAttachPrecededModuleStart = false;
@@ -155,9 +160,9 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void InteractionCommandsRejectEmptyIdentifiers()
     {
         Assert.Throws<ArgumentException>(() => m_runtime.interactions.For(string.Empty));
-        Assert.Throws<ArgumentException>(() => m_runtime.interactions.TogglePanel(" "));
-        Assert.Throws<ArgumentException>(() => m_runtime.interactions.OpenPanel(" "));
-        Assert.Throws<ArgumentException>(() => m_runtime.interactions.ClosePanel(" "));
+        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", " ").succeeded);
+        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", " ").succeeded);
+        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", " ").succeeded);
     }
 
     [Fact]
@@ -170,11 +175,11 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.True(panel.isOpen);
         Assert.True(panel.TakeFocusRequest());
         Assert.False(panel.TakeFocusRequest());
-        Assert.True(m_runtime.interactions.ClosePanel("tests.panel"));
-        Assert.True(m_runtime.interactions.ClosePanel("tests.panel"));
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", "tests.panel").succeeded);
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", "tests.panel").succeeded);
         Assert.False(panel.isOpen);
         Assert.False(panel.TakeFocusRequest());
-        Assert.False(m_runtime.interactions.OpenPanel("tests.missing-panel"));
+        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.missing-panel").succeeded);
     }
 
     [Fact]
@@ -456,7 +461,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.False(test.status.isChecked);
         EditorMenuItem? view = menu.items.SingleOrDefault(static item => item.label == "View");
         Assert.True(view is null || view.children.All(static item => item.label != "Test"));
-        Assert.True(m_runtime.interactions.TogglePanel("tests.panel"));
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", "tests.panel").succeeded);
         EditorMenuModel openMenu = m_runtime.interactions.For("editor/main-menu").BuildMenu();
         EditorMenuItem openPanel = Assert.Single(openMenu.items.Where(static item => item.label == "Window"));
         EditorMenuItem openTesting = Assert.Single(openPanel.children.Where(static item => item.label == "Testing"));
@@ -724,7 +729,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         TestModule.stateValue = 42;
         EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static value => value.id == "tests.panel"));
-        panel.isOpen = true;
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
         m_runtime.Update(new EditorFrame(0.016f, 3f, isFocused: true));
         m_runtime.Dispose();
         string settingsPath = Path.Combine(m_projectRoot, "editor.ini");

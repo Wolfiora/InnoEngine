@@ -60,7 +60,8 @@ public sealed unsafe class ConsolePanelNativeLayoutTests
             );
             runtime.Start();
             EditorPanelExtension panel = Assert.Single(runtime.panels, value => value.id == "diagnostics.console");
-            panel.isOpen = true;
+            runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
+            runtime.Flush();
             using IDisposable scope = ui.Enter();
             for (int frame = 0; frame < 2; frame++)
             {
@@ -139,7 +140,8 @@ public sealed unsafe class ConsolePanelNativeLayoutTests
             }
             logs.Flush();
             EditorPanelExtension panel = Assert.Single(runtime.panels, value => value.id == "diagnostics.console");
-            panel.isOpen = true;
+            runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
+            runtime.Flush();
             void Draw(float width)
             {
                 using IDisposable scope = ui.Enter();

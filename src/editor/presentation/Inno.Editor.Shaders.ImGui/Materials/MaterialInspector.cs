@@ -108,7 +108,7 @@ internal static class MaterialInspector
             {
                 if (context.interactions.For("editor/global", material.shader).Select())
                 {
-                    context.interactions.OpenPanel("rendering.shader-editor");
+                    context.interactions.For("editor/global").Execute("editor/open-panel", "rendering.shader-editor");
                 }
             }
 

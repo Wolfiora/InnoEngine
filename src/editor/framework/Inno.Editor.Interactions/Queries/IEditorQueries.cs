@@ -28,6 +28,26 @@ public interface IEditorQueries
     EditorHistorySnapshot GetHistory();
 
     /// <summary>
+    /// Captures active panel declarations and visibility in stable panel-ID order, including quarantined contributions.
+    /// </summary>
+    /// <param name="offset">
+    /// The non-negative number of declarations to skip.
+    /// </param>
+    /// <param name="count">
+    /// The positive maximum number of declarations to return.
+    /// </param>
+    /// <returns>
+    /// Detached snapshots; a host without panel contributions returns an empty page.
+    /// </returns>
+    /// <exception cref="System.ArgumentOutOfRangeException">
+    /// The offset or count is invalid.
+    /// </exception>
+    IReadOnlyList<EditorPanelSnapshot> GetPanels(
+        int offset = 0,
+        int count = 100
+    );
+
+    /// <summary>
     /// Captures a page of currently open documents in document-identity order.
     /// </summary>
     /// <param name="offset">

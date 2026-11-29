@@ -25,10 +25,10 @@ public sealed unsafe class StatisticsPanelNativeTests
         }
         int twoSampleVertices = DrawAndCountTrendVertices(host, panel, 0.1f);
         Assert.True(twoSampleVertices > 0);
-        panel.isOpen = false;
+        host.runtime.interactions.For("editor/global").Execute("editor/close-panel", panel.id);
         host.DrawPanel(panel, deltaTime: 0.1f);
         host.DrawPanel(panel, deltaTime: 0.1f);
-        panel.isOpen = true;
+        host.runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
         Assert.Equal(0, DrawAndCountTrendVertices(host, panel, 0.1f));
     }
 

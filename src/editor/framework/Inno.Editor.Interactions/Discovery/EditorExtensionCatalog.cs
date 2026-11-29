@@ -282,7 +282,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             catch (Exception exception)
             {
                 candidate.quarantinedPanels.Add(registration.panel);
-                registration.panel.isOpen = false;
+                registration.panel.SetOpen(false);
                 DetachPanel(registration, "failed activation cleanup");
                 candidate.attachedPanels.Remove(registration.panel);
                 activation.attachedPanels.Remove(registration);
@@ -403,6 +403,29 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         return false;
     }
 
+    internal void UpdatePanelVisibility()
+    {
+        Snapshot snapshot = extensions;
+        foreach (PanelRegistration registration in snapshot.panels)
+        {
+            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
+            bool closing = registration.panel.isClosing;
+            try
+            {
+                registration.panel.UpdateVisibility(m_context);
+            }
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            {
+                // The generation retains the panel and retries before the next module update.
+            }
+            catch (Exception exception)
+            {
+                QuarantinePanel(snapshot, registration, exception);
+                if (closing) ReportRetirementFailure(exception);
+            }
+        }
+    }
+
     internal void UpdateModules()
     {
         Snapshot snapshot = extensions;
@@ -453,7 +476,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
                 continue;
             }
 
-            registration.panel.isOpen = !registration.panel.isOpen;
+            registration.panel.SetOpen(!registration.panel.isOpen);
             if (registration.panel.isOpen)
             {
                 m_pendingPanelFocus.Add(panelID);
@@ -470,9 +493,31 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
 
     internal IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations() => extensions.panelDeclarations;
 
+    internal IReadOnlyList<EditorPanelSnapshot> CapturePanels(
+        int offset,
+        int count
+    ) {
+        Snapshot snapshot = extensions;
+        return Array.AsReadOnly(
+            snapshot.panels
+                .OrderBy(static registration => registration.attribute.id, StringComparer.Ordinal)
+                .Skip(offset)
+                .Take(count)
+                .Select(registration => new EditorPanelSnapshot(
+                    registration.attribute.id,
+                    registration.attribute.title,
+                    registration.panel.isOpen,
+                    registration.panel.isClosing,
+                    snapshot.attachedPanels.Contains(registration.panel) && !snapshot.quarantinedPanels.Contains(registration.panel)
+                ))
+                .ToArray()
+        );
+    }
+
     internal bool TryGetPanelState(
         string panelID,
-        out bool isOpen
+        out bool isOpen,
+        out bool isClosing
     ) {
         Snapshot snapshot = extensions;
         foreach (PanelRegistration registration in snapshot.panels)
@@ -482,10 +527,12 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
                 continue;
             }
             isOpen = registration.panel.isOpen;
+            isClosing = registration.panel.isClosing;
             return true;
         }
 
         isOpen = false;
+        isClosing = false;
         return false;
     }
 
@@ -502,7 +549,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
                 continue;
             }
 
-            registration.panel.isOpen = true;
+            registration.panel.SetOpen(true);
             m_pendingPanelFocus.Add(panelID);
             return true;
         }
@@ -523,7 +570,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
                 continue;
             }
 
-            registration.panel.isOpen = false;
+            registration.panel.SetOpen(false);
             m_pendingPanelFocus.Remove(panelID);
             return true;
         }
@@ -553,7 +600,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         {
             return;
         }
-        registration.panel.isOpen = false;
+        registration.panel.SetOpen(false);
         m_diagnostics.ReportPanelFailure(registration.attribute.id, exception);
         m_diagnostics.Commit();
         LogError("Editor panel '{0}' failed to draw and was quarantined: {1}", registration.attribute.id, exception);
@@ -693,7 +740,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             {
                 previous.quarantinedPanels.Add(registration.panel);
                 failures.Add(exception);
-                registration.panel.isOpen = false;
+                registration.panel.SetOpen(false);
                 m_diagnostics.ReportPanelFailure(registration.attribute.id, exception);
                 LogError("Editor panel '{0}' failed while restoring the previous generation: {1}", registration.attribute.id, exception);
             }
@@ -815,7 +862,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         EditorPanelAttribute attribute = type.GetCustomAttribute<EditorPanelAttribute>(false)!;
         if (m_panelStates.TryGetValue(attribute.id, out PanelState state))
         {
-            panel.isOpen = state.isOpen;
+            panel.SetOpen(state.isOpen);
             if (panel is IEditorPanelReloadState reloadable && !state.payload.IsEmpty)
             {
                 reloadable.RestoreReloadState(state.payload);
@@ -823,7 +870,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         }
         else
         {
-            panel.isOpen = m_state.TryGetPanelOpen(attribute.id, out bool isOpen) ? isOpen : attribute.defaultOpen;
+            panel.SetOpen(m_state.TryGetPanelOpen(attribute.id, out bool isOpen) ? isOpen : attribute.defaultOpen);
         }
 
         return new PanelRegistration(attribute, type, panel);

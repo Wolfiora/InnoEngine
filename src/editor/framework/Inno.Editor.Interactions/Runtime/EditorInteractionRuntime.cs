@@ -190,13 +190,18 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         }
         SetFrame(frame);
         m_interactions.Update();
+        m_catalog.UpdatePanelVisibility();
         m_catalog.UpdateModules();
     }
 
     /// <summary>
-    /// Flushes actions queued during the current presentation traversal.
+    /// Flushes queued actions and visibility lifecycle callbacks after the presentation traversal has completed.
     /// </summary>
-    public void Flush() => m_interactions.Update();
+    public void Flush()
+    {
+        m_interactions.Update();
+        m_catalog.UpdatePanelVisibility();
+    }
 
     /// <summary>
     /// Captures every stateful active module and panel and atomically flushes changed project state

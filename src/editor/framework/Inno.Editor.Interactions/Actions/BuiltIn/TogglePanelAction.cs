@@ -5,10 +5,7 @@ internal sealed class TogglePanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>
     protected override EditorActionState Query(EditorActionArgumentContext<string> context)
-        => context.interactions.TryGetPanelState(
-            context.argument,
-            out bool isOpen
-        ) ? new EditorActionState(true, true, isChecked: isOpen) : EditorActionState.hidden;
+        => context.interactions.GetPanelActionState(context.argument, toggle: true);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

@@ -102,6 +102,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     {
         using IDisposable scope = m_ui.Enter();
         m_runtime.Update(frame);
+        RetireClosedPanelOwners(m_runtime.panels);
     }
 
     /// <summary>
@@ -188,6 +189,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
 
         m_ui.widgets.CompleteEditingFrame();
         m_runtime.Flush();
+        RetireClosedPanelOwners(m_runtime.panels);
         // Menu actions can change modal visibility after the pre-draw transition update.
         modals = m_runtime.modals;
         _ = m_modals.Update(modals, now);
@@ -310,19 +312,11 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
 
     private void DrawPanels(IReadOnlyList<EditorPanelExtension> panels)
     {
-        m_currentOwners.Clear();
+        RetireClosedPanelOwners(panels);
         for (int i = 0; i < panels.Count; i++)
         {
             EditorPanelExtension extension = panels[i];
-            m_currentOwners.Add(extension.id);
-            if (!extension.isOpen)
-            {
-                if (m_openOwners.Remove(extension.id))
-                {
-                    m_ui.RetireOwner(extension.id);
-                }
-                continue;
-            }
+            if (!extension.isOpen) continue;
 
             m_openOwners.Add(extension.id);
             using IDisposable ownerScope = m_ui.EnterOwner(extension.id);
@@ -351,9 +345,20 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
                     interactions.For($"panel/{extension.id}", interactions.selection.selectedTarget).Focus();
                 }
             }, flags, useWindowPadding);
-            extension.isOpen = isOpen;
+            if (!isOpen && extension.isOpen)
+            {
+                interactions.For("editor/global").Enqueue("editor/close-panel", extension.id);
+            }
         }
+    }
 
+    private void RetireClosedPanelOwners(IReadOnlyList<EditorPanelExtension> panels)
+    {
+        m_currentOwners.Clear();
+        foreach (EditorPanelExtension panel in panels)
+        {
+            if (panel.isOpen) m_currentOwners.Add(panel.id);
+        }
         m_retiredOwners.Clear();
         foreach (string owner in m_openOwners)
         {

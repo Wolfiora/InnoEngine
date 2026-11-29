@@ -47,13 +47,14 @@ public sealed class EditorPanelExtension
     public int order { get; }
 
     /// <summary>
-    /// Gets or sets whether this panel is open in the current extension generation.
+    /// Gets whether this panel is open in the current extension generation.
     /// </summary>
-    public bool isOpen
-    {
-        get => m_panel.isOpen;
-        set => m_panel.isOpen = value;
-    }
+    public bool isOpen => m_panel.isOpen;
+
+    /// <summary>
+    /// Gets whether resources from the previous visible interval have not yet retired.
+    /// </summary>
+    public bool isClosing => m_panel.isClosing;
 
     /// <summary>
     /// Consumes a pending request to focus this panel window.
@@ -99,7 +100,6 @@ public sealed class EditorPanelExtension
             useWindowPadding = true;
             allowScrolling = true;
             initialSize = Vector2.Zero;
-            m_panel.isOpen = false;
             m_quarantine(exception);
             return false;
         }
@@ -127,7 +127,6 @@ public sealed class EditorPanelExtension
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
-            m_panel.isOpen = false;
             m_quarantine(exception);
             return false;
         }

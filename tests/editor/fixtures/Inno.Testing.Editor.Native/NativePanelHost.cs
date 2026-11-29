@@ -178,7 +178,7 @@ public sealed unsafe class NativePanelHost : IDisposable
     public EditorPanelExtension GetPanel(string id)
     {
         EditorPanelExtension panel = runtime.panels.Single(value => value.id == id);
-        panel.isOpen = true;
+        if (!panel.isOpen) runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
         return panel;
     }
 

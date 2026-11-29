@@ -82,6 +82,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         (EditorObjectReference scene, WeakReference previous) = Start(fixture, runtime.interactions, client);
         Assert.True(runtime.interactions.TryGetModule(out IEditorPreviewSessions? previews));
         Assert.Equal("Tick 1", Assert.Single(previews!.Capture()).name);
+        VerifyPanelOwnership(fixture, runtime, previews);
         EditorActionResult rendered = client.Execute(
             runtime.interactions.CreateRequest(
                 EditorPreviewActionIDs.C_RENDER,
@@ -120,6 +121,31 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void VerifyPanelOwnership(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        IEditorPreviewSessions previews
+    ) {
+        using IDisposable execution = fixture.editorSession.EnterExecutionScope();
+        GameScene source = SceneManager.LoadNewSceneAdditive("Panel source");
+        source.AddSystem(fixture.ResolveActiveType("PreviewSystem"));
+        runtime.interactions.SetSelection(source);
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.preview-panel").succeeded);
+        runtime.Update(new EditorFrame());
+        Assert.Equal(2, previews.Capture().Count);
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/close-panel", "tests.preview-panel").succeeded);
+        runtime.Update(new EditorFrame());
+        Assert.Single(previews.Capture());
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.preview-panel").succeeded);
+        runtime.Update(new EditorFrame());
+        Assert.Equal(2, previews.Capture().Count);
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/close-panel", "tests.preview-panel").succeeded);
+        runtime.Update(new EditorFrame());
+        Assert.Single(previews.Capture());
+        Assert.Equal("Panel source", source.name);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static (EditorObjectReference scene, WeakReference previous) Start(
         ScriptingFixture fixture,
         EditorInteractions actions,
@@ -154,6 +180,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
 
     private static string EditorSource(int version) => $$"""
         using System;
+        using InnoEditor.Core;
+        using InnoEditor.Interactions;
         using InnoEditor.PlayMode;
         using InnoEngine.Reflection;
         using InnoEngine.Scene;
@@ -163,6 +191,33 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             protected override void Initialize(GameScene scene, ReadOnlyMemory<byte> initialState)
                 => scene.name = "Preview {{version}}";
+        }
+
+        [EditorPanel("tests.preview-panel", "Preview", defaultOpen: false)]
+        public sealed class PreviewPanel(EditorInteractions actions) : EditorPanel
+        {
+            private EditorActionClient? m_client;
+
+            protected override void OnOpen(EditorContext context)
+            {
+                GameScene source = actions.selection.selectedTarget as GameScene
+                    ?? throw new InvalidOperationException("Select an explicit source scene before opening this tool.");
+                m_client = actions.CreateClient();
+                EditorActionResult result = m_client.Execute(actions.CreateRequest(
+                    EditorPreviewActionIDs.C_START,
+                    new EditorPreviewStart { paused = true },
+                    new[] { EditorObjectReference.Capture(source) }
+                ));
+                if (!result.succeeded) throw new InvalidOperationException(result.message);
+            }
+
+            protected override void OnClose(EditorContext context)
+            {
+                m_client?.Dispose();
+                m_client = null;
+            }
+
+            protected override void OnDraw(EditorContext context) { }
         }
         """;
 }

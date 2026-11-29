@@ -169,7 +169,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
         isOpen = false;
-        return m_catalog?.TryGetPanelState(panelID, out isOpen) == true;
+        return m_catalog?.TryGetPanelState(panelID, out isOpen, out _) == true;
     }
 
     /// <summary>
@@ -369,24 +369,6 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public bool TryGetActiveDragIdentity(out RuntimeIdentity identity) => drops.TryGetActiveIdentity(out identity);
 
     /// <summary>
-    /// Toggles one panel in the currently active extension generation.
-    /// </summary>
-    /// <param name="panelID">
-    /// The stable panel identifier to resolve.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when an available panel was found and toggled.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="panelID"/> is empty.
-    /// </exception>
-    public bool TogglePanel(string panelID)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
-        return m_catalog?.TryTogglePanel(panelID) == true;
-    }
-
-    /// <summary>
     /// Makes a temporary Core identity domain available to selection, focus and drag resolution.
     /// </summary>
     /// <param name="allocator">
@@ -467,6 +449,42 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         return target is not null;
     }
 
+    internal EditorHistory historyHost => m_history;
+
+    internal EditorActionState GetPanelActionState(
+        string panelID,
+        bool toggle
+    ) {
+        if (m_catalog is null || !m_catalog.TryGetPanelState(panelID, out bool open, out bool closing))
+        {
+            return new EditorActionState(false, false, unavailableReason: "This host does not provide the requested panel.");
+        }
+        return new EditorActionState(
+            true,
+            !closing,
+            isChecked: toggle && open,
+            unavailableReason: closing ? "The panel's previous visible interval is still retiring." : null
+        );
+    }
+
+    /// <summary>
+    /// Toggles one panel in the currently active extension generation.
+    /// </summary>
+    /// <param name="panelID">
+    /// The stable panel identifier to resolve.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when an available panel was found and toggled.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="panelID"/> is empty.
+    /// </exception>
+    internal bool TogglePanel(string panelID)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
+        return m_catalog?.TryTogglePanel(panelID) == true;
+    }
+
     /// <summary>
     /// Opens and requests presentation focus for one panel in the active extension generation.
     /// </summary>
@@ -479,7 +497,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="panelID"/> is empty.
     /// </exception>
-    public bool OpenPanel(string panelID)
+    internal bool OpenPanel(string panelID)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
         return m_catalog?.TryOpenPanel(panelID) == true;
@@ -497,13 +515,11 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="panelID"/> is empty.
     /// </exception>
-    public bool ClosePanel(string panelID)
+    internal bool ClosePanel(string panelID)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
         return m_catalog?.TryClosePanel(panelID) == true;
     }
-
-    internal EditorHistory historyHost => m_history;
 
     internal void PrepareOperation()
     {

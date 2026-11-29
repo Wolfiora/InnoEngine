@@ -123,6 +123,13 @@ internal sealed partial class HierarchyPanel : EditorPanel
         m_rename.Cancel();
     }
 
+    /// <inheritdoc/>
+    protected override void OnClose(EditorContext context)
+    {
+        m_createdTarget = null;
+        m_rename.Cancel();
+    }
+
     private static HierarchyStyle hierarchyStyle => new(EditorUI.current.widgets.style);
 
     private void OnActionCompleted(EditorActionCompletedEvent completed)

@@ -132,7 +132,7 @@ internal sealed partial class FileBrowserPanel : EditorPanel
     }
 
     /// <summary>
-    /// Attaches this feature to its owning runtime generation.
+    /// Subscribes to generation-owned file and presentation requests.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
@@ -144,7 +144,7 @@ internal sealed partial class FileBrowserPanel : EditorPanel
     }
 
     /// <summary>
-    /// Detaches this feature and releases generation-scoped state.
+    /// Releases generation-owned file and presentation subscriptions.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
@@ -154,6 +154,9 @@ internal sealed partial class FileBrowserPanel : EditorPanel
         m_rename.Detach();
         m_changeTracker.Detach();
     }
+
+    /// <inheritdoc/>
+    protected override void OnClose(EditorContext context) => m_rename.Reset();
 
     /// <summary>
     /// Draws this feature using the current editor presentation context.

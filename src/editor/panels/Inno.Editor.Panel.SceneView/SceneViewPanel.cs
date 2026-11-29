@@ -173,12 +173,12 @@ internal sealed class SceneViewPanel : EditorPanel
     }
 
     /// <summary>
-    /// Attaches this feature to its owning runtime generation.
+    /// Acquires resources for the visible panel interval.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnAttach(EditorContext context)
+    protected override void OnOpen(EditorContext context)
     {
         _ = context;
         ApplySettings(m_settings);
@@ -186,18 +186,20 @@ internal sealed class SceneViewPanel : EditorPanel
     }
 
     /// <summary>
-    /// Detaches this feature and releases generation-scoped state.
+    /// Releases the resources owned by the visible panel interval.
     /// </summary>
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnDetach(EditorContext context)
+    protected override void OnClose(EditorContext context)
     {
         _ = context;
         m_settingsSubscription?.Dispose();
+        m_settingsSubscription = null;
         m_planarNavigation.Cancel();
         m_navigationDrag = NavigationDrag.None;
-        CommitGesture();
+        m_gestureTarget = null;
+        m_gestureTargets = [];
         m_rendering.Release(C_VIEWPORT_ID);
     }
 

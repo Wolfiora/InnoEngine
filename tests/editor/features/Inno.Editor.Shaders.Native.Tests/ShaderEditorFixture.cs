@@ -252,7 +252,8 @@ public abstract class ShaderEditorFixture : IDisposable
     protected unsafe void Draw(Vector2? size = null)
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, panel => panel.id == "rendering.shader-editor");
-        panel.isOpen = true;
+        if (!panel.isOpen) m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
+        m_runtime.Flush();
         using IDisposable uiScope = m_ui.Enter();
         ImGuiApi.NewFrame();
         ImGuiApi.SetNextWindowPos(new Vector2(0, 0));

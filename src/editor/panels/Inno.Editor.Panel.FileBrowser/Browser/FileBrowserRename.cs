@@ -35,6 +35,11 @@ internal sealed class FileBrowserRename(AssetBrowserModule assets)
     {
         m_events?.Dispose();
         m_events = null;
+        Reset();
+    }
+
+    internal void Reset()
+    {
         m_created = null;
         Cancel();
     }

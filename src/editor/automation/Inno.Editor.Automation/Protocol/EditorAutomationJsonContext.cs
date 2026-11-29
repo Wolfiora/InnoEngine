@@ -16,6 +16,7 @@ namespace Inno.Editor.Automation;
 [JsonSerializable(typeof(EditorHistorySnapshot))]
 [JsonSerializable(typeof(IReadOnlyList<EditorActionDescriptor>))]
 [JsonSerializable(typeof(IReadOnlyList<EditorDocumentSnapshot>))]
+[JsonSerializable(typeof(IReadOnlyList<EditorPanelSnapshot>))]
 [JsonSerializable(typeof(IReadOnlyList<EditorDiagnosticSnapshot>))]
 [JsonSerializable(typeof(IReadOnlyList<SceneObjectSnapshot>))]
 [JsonSerializable(typeof(IReadOnlyList<SceneTypeSnapshot>))]

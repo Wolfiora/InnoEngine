@@ -82,7 +82,7 @@ internal sealed partial class ConsolePanel : EditorPanel
     protected override void Restore(EditorState state) => m_collapse = state.Get("collapse", true);
 
     /// <inheritdoc/>
-    protected override void OnDetach(EditorContext context)
+    protected override void OnClose(EditorContext context)
     {
         ClearFocus();
         m_view.Clear();

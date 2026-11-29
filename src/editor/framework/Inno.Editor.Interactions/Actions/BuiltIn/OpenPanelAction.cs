@@ -5,9 +5,7 @@ internal sealed class OpenPanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>
     protected override EditorActionState Query(EditorActionArgumentContext<string> context)
-        => context.interactions.TryGetPanelState(context.argument, out _)
-           ? EditorActionState.enabled
-           : new EditorActionState(true, false, unavailableReason: "This host does not provide the requested panel.");
+        => context.interactions.GetPanelActionState(context.argument, toggle: false);
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)

@@ -13,6 +13,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(IEditorActions), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionClient), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorQueries), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPanelSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorHistorySnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorDocumentSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorDiagnosticSnapshot), ScriptingApiScope.Editor)]

@@ -50,6 +50,9 @@ internal sealed class ShaderEditorPanel(ShaderEditorWorkspace documents) : Edito
         m_actionEvents = null;
     }
 
+    /// <inheritdoc/>
+    protected override void OnClose(EditorContext context) => documents.ReleasePresentation();
+
     /// <summary>
     /// Draws this feature using the current editor presentation context.
     /// </summary>

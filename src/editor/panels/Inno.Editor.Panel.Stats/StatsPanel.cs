@@ -77,7 +77,7 @@ internal sealed class StatsPanel : EditorPanel
     }
 
     /// <inheritdoc/>
-    protected override void OnDetach(EditorContext context)
+    protected override void OnClose(EditorContext context)
     {
         m_statistics.Reset();
         m_previousStatistics = null;

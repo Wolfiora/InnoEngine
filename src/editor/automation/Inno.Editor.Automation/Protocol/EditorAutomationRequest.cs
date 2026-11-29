@@ -71,7 +71,8 @@ public sealed record EditorAutomationRequest
     public Guid expectedGeneration { get; set; }
 
     /// <summary>
-    /// Gets or sets the query name: selection, history, documents, diagnostics, scenes, objects, components, systems, types or properties.
+    /// Gets or sets the query name: selection, history, panels, previews, documents, diagnostics, scenes, objects,
+    /// components, systems, types or properties.
     /// </summary>
     public string query { get; set; } = string.Empty;
 
