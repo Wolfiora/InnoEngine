@@ -67,12 +67,15 @@ public sealed partial class AutomationTests
         Assert.Equal("Conflict", (await client.SendAsync(changed, budget.Token)).status);
         Assert.Equal("Succeeded", (await client.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
         Assert.Equal("Indeterminate", (await client.SendAsync(create, budget.Token)).status);
-        EditorAutomationResponse scenes = await client.SendAsync(SessionRequest(session, "query", "scenes"), budget.Token);
+        EditorAutomationResponse scenes = await client.SendAsync(SessionRequest(session, "query", "scene/scenes"), budget.Token);
         Assert.Equal(1, scenes.data!.Value.GetArrayLength());
         client.Dispose();
         using EditorAutomationClient reconnected = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         Assert.Equal("Indeterminate", (await reconnected.SendAsync(create, budget.Token)).status);
-        EditorAutomationResponse afterReconnect = await reconnected.SendAsync(SessionRequest(session, "query", "scenes"), budget.Token);
+        EditorAutomationResponse afterReconnect = await reconnected.SendAsync(
+            SessionRequest(session, "query", "scene/scenes"),
+            budget.Token
+        );
         Assert.Equal(1, afterReconnect.data!.Value.GetArrayLength());
     }
 
@@ -129,7 +132,7 @@ public sealed partial class AutomationTests
                     sessionID = session.sessionID,
                     requestID = Guid.NewGuid(),
                     operation = "query",
-                    query = "objects",
+                    query = "scene/objects",
                     targets = [target]
                 }, budget.Token);
                 if (objects.data!.Value.GetArrayLength() != 0)
@@ -138,7 +141,7 @@ public sealed partial class AutomationTests
                 }
             }
             while (objects.data!.Value.GetArrayLength() != 0);
-            EditorAutomationResponse history = await other.SendAsync(SessionRequest(session, "query", "history"), budget.Token);
+            EditorAutomationResponse history = await other.SendAsync(SessionRequest(session, "query", "editor/history"), budget.Token);
             Assert.Equal(1, history.data!.Value.GetProperty("undoCount").GetInt32());
         }
         Assert.Empty(EditorAutomationSessions.Discover(discovery));

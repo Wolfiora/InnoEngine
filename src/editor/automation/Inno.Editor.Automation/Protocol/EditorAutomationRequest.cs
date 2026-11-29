@@ -1,6 +1,5 @@
 using System;
 using System.Text.Json;
-using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation;
 
@@ -75,16 +74,6 @@ public sealed record EditorAutomationRequest
     /// components, systems, types or properties.
     /// </summary>
     public string query { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets a stable type filter for diagnostics, or empty to request all current diagnostics.
-    /// </summary>
-    public Guid typeID { get; set; }
-
-    /// <summary>
-    /// Gets or sets the component or system role for type queries.
-    /// </summary>
-    public SceneObjectKind kind { get; set; } = SceneObjectKind.Component;
 
     /// <summary>
     /// Gets or sets the non-negative query page offset.

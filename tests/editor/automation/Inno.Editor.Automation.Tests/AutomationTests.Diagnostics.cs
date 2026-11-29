@@ -14,8 +14,7 @@ public sealed partial class AutomationTests
     public void DiagnosticQueryFiltersBeforePagingAndPreservesPublicationIdentity()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         Guid missing = Guid.NewGuid();
         Guid unrelated = Guid.NewGuid();
         var failure = new Diagnostic("ACTIVATION", "Unavailable constructor service.", DiagnosticSeverity.Error, "Plugin.one")
@@ -36,8 +35,8 @@ public sealed partial class AutomationTests
             requestID = Guid.NewGuid(),
             sessionID = m_session,
             operation = "query",
-            query = "diagnostics",
-            typeID = missing,
+            query = "editor/type-diagnostics",
+            arguments = JsonSerializer.SerializeToElement(missing),
             count = 1
         };
         EditorAutomationResponse response = dispatcher.Dispatch(request);

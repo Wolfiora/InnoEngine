@@ -29,6 +29,15 @@ public sealed partial class EditorInteractions
         return new EditorActionClient(this, id);
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<EditorOperationSnapshot> GetOperations()
+    {
+        EnsureActionOwner();
+        return m_clientEdit is { } edit
+               ? [new EditorOperationSnapshot(edit.id, edit.client, edit.transaction.name, edit.generation)]
+               : [];
+    }
+
     internal Guid currentEditID => m_clientEdit?.id == m_invokingEdit ? m_invokingEdit : Guid.Empty;
 
     internal Guid currentClientID => m_invokingClient;

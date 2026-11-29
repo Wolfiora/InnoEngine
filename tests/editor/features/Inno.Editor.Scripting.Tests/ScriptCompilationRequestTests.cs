@@ -274,6 +274,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             retainedParameters.parameterContracts.Where(value => value.contract == retainedParameters.argumentContract)
         );
         Assert.Equal("label", Assert.Single(parameterRoot.members).name);
+        IEditorQueries queries = runtime.interactions;
+        EditorQueryDescriptor retainedQuery = Assert.Single(queries.DescribeQueries("tests.lifecycle.query"));
+        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
         var request = new EditorActionRequest(
             retainedDescriptor.action,
             area: retainedDescriptor.area,
@@ -291,6 +294,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.False(reload.ApplyPendingReload());
         AssertMenu(runtime, 1, enabled: false);
         Assert.True(client.Update(pendingEdit, request).succeeded);
+        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
 
         WriteAction(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -304,6 +308,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorActionDescriptor currentDescriptor = Assert.Single(actions.Describe("tests.lifecycle.action"));
         Assert.NotEqual(retainedDescriptor.generation, currentDescriptor.generation);
         Assert.True(actions.Execute(new EditorActionRequest(currentDescriptor.action, area: currentDescriptor.area)).succeeded);
+        EditorQueryDescriptor currentQuery = Assert.Single(queries.DescribeQueries("tests.lifecycle.query"));
+        Assert.NotEqual(retainedQuery.generation, currentQuery.generation);
+        Assert.Equal("Generation 2", queries.CaptureQuery(new EditorQueryRequest(currentQuery.query)).value);
         _ = CaptureActiveActionType(m_fixture, runtime, 2);
 
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
@@ -353,6 +360,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
                 [EditorMenu("tests.lifecycle.action", "tests/menu-lifecycle", "Generation")]
                 public sealed class ReloadedMenu;
+
+                [EditorQuery("tests.lifecycle.query")]
+                public sealed class ReloadedQuery : EditorQuery<string>
+                {
+                    protected override string Capture(EditorQueryContext context) => "Generation {{version}}";
+                }
                 """);
     }
 

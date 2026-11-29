@@ -13,9 +13,8 @@ public sealed partial class AutomationTests
     public void ProtocolDiscoversPanelsAndObservesTheirSharedVisibilityLifecycle()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
-        EditorAutomationResponse initial = dispatcher.Dispatch(Request("query", query: "panels"));
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        EditorAutomationResponse initial = dispatcher.Dispatch(Request("query", query: "editor/panels"));
         Assert.Equal("Succeeded", initial.status);
         JsonElement before = Assert.Single(
             initial.data!.Value.EnumerateArray(),
@@ -36,7 +35,7 @@ public sealed partial class AutomationTests
                 arguments = argument.RootElement.Clone()
             });
             Assert.Equal("Succeeded", changed.status);
-            EditorAutomationResponse state = dispatcher.Dispatch(Request("query", query: "panels"));
+            EditorAutomationResponse state = dispatcher.Dispatch(Request("query", query: "editor/panels"));
             JsonElement panel = Assert.Single(
                 state.data!.Value.EnumerateArray(),
                 value => value.GetProperty("id").GetString() == "tests.automation-panel"

@@ -9,7 +9,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>
+internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>
 {
     private readonly EditorContext m_context;
     private readonly Action m_extensionsChanged;
@@ -171,6 +171,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
             .ToArray();
         ValidateHistoryHandlers(historyHandlers);
+        QueryRegistration[] queries = CreateQueryRegistrations(types, activator);
         StateRegistration[] state = CreateStateRegistrations(modules, panels);
         return new Snapshot(
             modules,
@@ -180,6 +181,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             panels,
             modals,
             historyHandlers,
+            queries,
             state,
             activator.instances.ToArray(),
             shortcutArguments
@@ -1243,6 +1245,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         PanelRegistration[] panels,
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
+        QueryRegistration[] queries,
         StateRegistration[] state,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments

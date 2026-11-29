@@ -91,7 +91,7 @@ public sealed partial class CliWorkflowTests
             object second = Target(two.GetProperty("data").GetProperty("objects")[0]);
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "preview/step", targets = new[] { second } }));
             Succeeded(await owner.SendAsync(new { operation = "execute", action = "preview/step", targets = new[] { first } }));
-            JsonElement snapshots = await owner.SendAsync(new { operation = "query", query = "previews" });
+            JsonElement snapshots = await owner.SendAsync(new { operation = "query", query = "play/previews" });
             Succeeded(snapshots);
             string?[] names = snapshots
                 .GetProperty("data")
@@ -105,7 +105,7 @@ public sealed partial class CliWorkflowTests
         JsonElement remaining = default;
         for (int attempt = 0; attempt < 100; attempt++)
         {
-            remaining = await owner.SendAsync(new { operation = "query", query = "previews" });
+            remaining = await owner.SendAsync(new { operation = "query", query = "play/previews" });
             Succeeded(remaining);
             if (remaining.GetProperty("data").GetArrayLength() == 1)
             {
@@ -115,7 +115,7 @@ public sealed partial class CliWorkflowTests
         }
         Assert.Equal("3:empty", Assert.Single(remaining.GetProperty("data").EnumerateArray()).GetProperty("name").GetString());
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "preview/step", targets = new[] { first } }));
-        JsonElement scenes = await owner.SendAsync(new { operation = "query", query = "scenes" });
+        JsonElement scenes = await owner.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.DoesNotContain(scenes.GetProperty("data").EnumerateArray(), value => value.GetProperty("name").GetString()!.Contains(':'));
         await owner.FinishAsync();

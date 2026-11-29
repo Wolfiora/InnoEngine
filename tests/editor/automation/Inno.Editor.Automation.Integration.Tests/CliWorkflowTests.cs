@@ -60,7 +60,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             CliProcess.dotnet,
             "--stdio"
         );
-        JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scenes" });
+        JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.Empty(scenes.GetProperty("data").EnumerateArray());
         await reopened.FinishAsync();
@@ -153,11 +153,11 @@ public sealed partial class CliWorkflowTests : IDisposable
             CliProcess.dotnet,
             "--stdio"
         );
-        JsonElement initial = await owner.SendAsync(new { operation = "query", query = "scenes" });
+        JsonElement initial = await owner.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(initial);
         Guid session = initial.GetProperty("sessionID").GetGuid();
         string queryFile = Path.Combine(m_root, "query.json");
-        File.WriteAllText(queryFile, "{\"operation\":\"query\",\"query\":\"scenes\"}");
+        File.WriteAllText(queryFile, "{\"operation\":\"query\",\"query\":\"scene/scenes\"}");
         await using (var competing = new CliProcess(
             "run",
             "--project",
@@ -182,7 +182,9 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "hierarchy/create-scene" });
         Succeeded(scene);
         object sceneTarget = Target(scene.GetProperty("data").GetProperty("objects")[0]);
-        JsonElement types = await owner.SendAsync(new { operation = "query", query = "types", count = 1000 });
+        JsonElement types = await owner.SendAsync(
+            new { operation = "query", query = "scene/types", arguments = "Component", count = 1000 }
+        );
         Succeeded(types);
         Guid counter = types.GetProperty("data")
             .EnumerateArray()
@@ -219,7 +221,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement componentReference = added.GetProperty("data").GetProperty("objects")[0];
         object componentTarget = Target(componentReference);
         JsonElement properties = await owner.SendAsync(
-            new { operation = "query", query = "properties", targets = new[] { componentTarget } }
+            new { operation = "query", query = "scene/properties", targets = new[] { componentTarget } }
         );
         Succeeded(properties);
         JsonElement value = properties.GetProperty("data").EnumerateArray().Single(property => (
@@ -283,19 +285,21 @@ public sealed partial class CliWorkflowTests : IDisposable
         Succeeded(await owner.SendAsync(new { operation = "commit", operationID = operation }));
         await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
         {
-            JsonElement history = await attached.SendAsync(new { operation = "query", query = "history" });
+            JsonElement history = await attached.SendAsync(new { operation = "query", query = "editor/history" });
             Succeeded(history);
             Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/undo" }));
-            JsonElement undone = await owner.SendAsync(new { operation = "query", query = "objects", targets = new[] { sceneTarget } });
+            JsonElement undone = await owner.SendAsync(
+                new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } }
+            );
             Assert.Equal(0, undone.GetProperty("data").GetArrayLength());
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/redo" }));
             JsonElement stale = await attached.SendAsync(
-                new { operation = "query", query = "properties", targets = new[] { componentTarget } }
+                new { operation = "query", query = "scene/properties", targets = new[] { componentTarget } }
             );
             Assert.Equal("InvalidArguments", stale.GetProperty("status").GetString());
             JsonElement restoredObjects = await attached.SendAsync(
-                new { operation = "query", query = "objects", targets = new[] { sceneTarget } }
+                new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } }
             );
             Succeeded(restoredObjects);
             JsonElement restoredObject = Assert.Single(restoredObjects.GetProperty("data").EnumerateArray()).GetProperty("reference");
@@ -303,7 +307,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             JsonElement restoredComponents = await attached.SendAsync(new
             {
                 operation = "query",
-                query = "components",
+                query = "scene/components",
                 targets = new[] { Target(restoredObject) }
             });
             Succeeded(restoredComponents);
@@ -314,7 +318,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             JsonElement restored = await attached.SendAsync(new
             {
                 operation = "query",
-                query = "properties",
+                query = "scene/properties",
                 targets = new[] { Target(restoredComponent) }
             });
             Succeeded(restored);
@@ -351,7 +355,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement afterDisconnect = default;
         for (int attempt = 0; attempt < 100; attempt++)
         {
-            afterDisconnect = await owner.SendAsync(new { operation = "query", query = "objects", targets = new[] { sceneTarget } });
+            afterDisconnect = await owner.SendAsync(new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } });
             Succeeded(afterDisconnect);
             if (afterDisconnect.GetProperty("data").GetArrayLength() == 1)
             {
@@ -372,13 +376,13 @@ public sealed partial class CliWorkflowTests : IDisposable
             CliProcess.dotnet,
             "--stdio"
         );
-        JsonElement reopenedScenes = await reopened.SendAsync(new { operation = "query", query = "scenes" });
+        JsonElement reopenedScenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(reopenedScenes);
         JsonElement reloadedScene = Assert.Single(reopenedScenes.GetProperty("data").EnumerateArray());
         JsonElement reloadedObjects = await reopened.SendAsync(new
         {
             operation = "query",
-            query = "objects",
+            query = "scene/objects",
             targets = new[] { Target(reloadedScene.GetProperty("reference")) }
         });
         Succeeded(reloadedObjects);
@@ -387,7 +391,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement reloadedComponents = await reopened.SendAsync(new
         {
             operation = "query",
-            query = "components",
+            query = "scene/components",
             targets = new[] { Target(reloadedObject) }
         });
         Succeeded(reloadedComponents);
@@ -398,7 +402,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement reloadedValues = await reopened.SendAsync(new
         {
             operation = "query",
-            query = "properties",
+            query = "scene/properties",
             targets = new[] { Target(reloadedComponent) }
         });
         Succeeded(reloadedValues);
@@ -453,7 +457,7 @@ public sealed partial class CliWorkflowTests : IDisposable
     ) {
         for (int attempt = 0; attempt < 100; attempt++)
         {
-            JsonElement assets = await client.SendAsync(new { operation = "query", query = "assets", count = 1000 });
+            JsonElement assets = await client.SendAsync(new { operation = "query", query = "scene/assets", count = 1000 });
             Succeeded(assets);
             foreach (JsonElement asset in assets.GetProperty("data").EnumerateArray())
             {

@@ -64,16 +64,12 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
         {
             if (!hosted)
             {
-                if (!host.interactions.TryGetModule(out SceneQueries? scenes))
-                {
-                    throw new InvalidOperationException("The authoring product did not supply scene queries.");
-                }
                 server = new EditorAutomationServer(new EditorAutomationServerOptions
                 {
                     projectDirectory = host.project.projectDirectory,
                     discoveryDirectory = discovery,
                     responseCacheBytes = cacheBytes
-                }, host.interactions, scenes!);
+                }, host.interactions);
             }
             m_ready.SetResult(server?.session ?? EditorAutomationSessions.Discover(discovery).Single());
             while (!m_stopping.IsCancellationRequested)

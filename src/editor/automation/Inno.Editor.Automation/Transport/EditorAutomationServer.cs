@@ -8,7 +8,6 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation;
 
@@ -24,7 +23,6 @@ public sealed partial class EditorAutomationServer : IDisposable
 {
     private readonly EditorAutomationServerOptions m_options;
     private readonly EditorInteractions m_interactions;
-    private readonly SceneQueries m_scenes;
     private readonly EditorAutomationRequestLedger m_requests;
     private readonly CancellationTokenSource m_stopping = new();
     private readonly ConcurrentDictionary<Guid, Connection> m_connections = [];
@@ -44,17 +42,12 @@ public sealed partial class EditorAutomationServer : IDisposable
     /// <param name="interactions">
     /// Borrowed active action owner; it must outlive this endpoint.
     /// </param>
-    /// <param name="scenes">
-    /// Borrowed active scene query module; replacement requires endpoint retirement first.
-    /// </param>
     public EditorAutomationServer(
         EditorAutomationServerOptions options,
-        EditorInteractions interactions,
-        SceneQueries scenes
+        EditorInteractions interactions
     ) {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(scenes);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.discoveryDirectory);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.maximumConnections, 1);
@@ -65,7 +58,6 @@ public sealed partial class EditorAutomationServer : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(options.responseCacheBytes, 1024);
         m_options = options;
         m_interactions = interactions;
-        m_scenes = scenes;
         Guid identity = Guid.NewGuid();
         this.session = new EditorAutomationSession
         {
@@ -243,7 +235,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             }
             else
             {
-                connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions, m_scenes);
+                connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
                 response = connection.dispatcher.Dispatch(request, connection.cancellationToken);
             }
             m_requests.Complete(response);

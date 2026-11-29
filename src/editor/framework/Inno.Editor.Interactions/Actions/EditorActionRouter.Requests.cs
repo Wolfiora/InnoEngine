@@ -175,6 +175,9 @@ internal sealed partial class EditorActionRouter
         }
     }
 
+    internal static string ContractName(Type? type)
+        => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
+
     private EditorActionResult? ResolveTargets(
         EditorActionRequest request,
         out IReadOnlyList<object> targets
@@ -196,7 +199,4 @@ internal sealed partial class EditorActionRouter
         }
         return null;
     }
-
-    private static string ContractName(Type? type)
-        => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
 }

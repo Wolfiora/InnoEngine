@@ -114,4 +114,34 @@ public interface IEditorQueries
         int offset = 0,
         int count = 100
     );
+
+    /// <summary>
+    /// Describes the read-only queries declared by engine features and plugins in the active catalog generation.
+    /// </summary>
+    /// <param name="query">
+    /// An exact identifier filter, or null for every declaration.
+    /// </param>
+    /// <returns>
+    /// Caller-owned descriptors ordered by implementing type.
+    /// </returns>
+    IReadOnlyList<EditorQueryDescriptor> DescribeQueries(string? query = null);
+
+    /// <summary>
+    /// Captures one declared query without recording History or changing domain state.
+    /// </summary>
+    /// <param name="request">
+    /// The query identifier, explicit targets, optional argument and page.
+    /// </param>
+    /// <returns>
+    /// The caller-owned snapshot, or the structured rejection shared with action results.
+    /// </returns>
+    EditorQueryResult CaptureQuery(EditorQueryRequest request);
+
+    /// <summary>
+    /// Captures the pending continuous edits owned by UI gestures, settings sessions and automation clients.
+    /// </summary>
+    /// <returns>
+    /// Caller-owned snapshots; empty when no client owns a pending edit.
+    /// </returns>
+    IReadOnlyList<EditorOperationSnapshot> GetOperations();
 }

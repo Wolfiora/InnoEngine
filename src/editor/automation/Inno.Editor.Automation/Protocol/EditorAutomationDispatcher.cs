@@ -5,8 +5,6 @@ using System.Text.Json;
 using System.Threading;
 using Inno.Core.Execution;
 using Inno.Editor.Interactions;
-using Inno.Editor.PlayMode;
-using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation;
 
@@ -22,7 +20,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
 {
     private readonly Guid m_sessionID;
     private readonly EditorInteractions m_interactions;
-    private readonly SceneQueries m_scenes;
     private readonly EditorActionClient m_client;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_disposed;
@@ -36,23 +33,17 @@ public sealed class EditorAutomationDispatcher : IDisposable
     /// <param name="interactions">
     /// Borrowed action/query owner, which must outlive this client.
     /// </param>
-    /// <param name="scenes">
-    /// Borrowed current scene query module, valid for this dispatcher's generation.
-    /// </param>
     public EditorAutomationDispatcher(
         Guid sessionID,
-        EditorInteractions interactions,
-        SceneQueries scenes
+        EditorInteractions interactions
     ) {
         if (sessionID == Guid.Empty)
         {
             throw new ArgumentException("A live session identity is required.", nameof(sessionID));
         }
         ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(scenes);
         m_sessionID = sessionID;
         m_interactions = interactions;
-        m_scenes = scenes;
         m_client = interactions.CreateClient();
     }
 
@@ -89,6 +80,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             {
                 "actions" => Success(request, m_interactions.Describe()),
                 "describe" => Success(request, m_interactions.Describe(request.action)),
+                "queries" => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query)),
                 "query" => Query(request),
                 "execute" => ActionReply(request, Execute(request, null, request.operationID, cancellationToken)),
                 "begin" => ActionReply(request, m_client.BeginEdit(request.name)),
@@ -145,33 +137,23 @@ public sealed class EditorAutomationDispatcher : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(request.offset);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.count, 1000);
-        return request.query switch
-        {
-            "selection" => Success(request, m_interactions.GetSelection()),
-            "history" => Success(request, m_interactions.GetHistory()),
-            "previews" => m_interactions.TryGetModule(out IEditorPreviewSessions? previews)
-                          ? Success<IReadOnlyList<EditorPreviewSnapshot>>(
-                              request,
-                              previews!.Capture().Skip(request.offset).Take(request.count).ToArray()
-                          )
-                          : Reply(request, "Unavailable", "This product has no isolated scene preview service."),
-            "documents" => Success(request, m_interactions.GetDocuments(request.offset, request.count)),
-            "panels" => Success(request, m_interactions.GetPanels(request.offset, request.count)),
-            "diagnostics" => Success(
-                request,
-                request.typeID == Guid.Empty
-                ? m_interactions.GetDiagnostics(request.offset, request.count)
-                : m_interactions.GetDiagnosticsForType(request.typeID, request.offset, request.count)
-            ),
-            "scenes" => Success(request, m_scenes.GetScenes(request.offset, request.count)),
-            "objects" => Success(request, m_scenes.GetObjects(SingleTarget(request), request.offset, request.count)),
-            "components" => Success(request, m_scenes.GetComponents(SingleTarget(request), request.offset, request.count)),
-            "systems" => Success(request, m_scenes.GetSystems(SingleTarget(request), request.offset, request.count)),
-            "types" => Success(request, m_scenes.GetTypes(request.kind, request.offset, request.count)),
-            "properties" => Success(request, m_scenes.GetProperties(SingleTarget(request), request.offset, request.count)),
-            "assets" => Success(request, m_scenes.GetAssets(request.offset, request.count)),
-            _ => Reply(request, "InvalidRequest", "The query is unknown.")
-        };
+        EditorQueryResult result = m_interactions.CaptureQuery(
+            new EditorQueryRequest(
+                request.query,
+                ResolveTargets(request, null),
+                request.arguments?.GetRawText(),
+                request.offset,
+                request.count
+            )
+        );
+        return result.succeeded
+               ? Reply(
+                   request,
+                   "Succeeded",
+                   string.Empty,
+                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!)
+               )
+               : Reply(request, result.status.ToString(), result.message);
     }
 
     private EditorActionResult Execute(
@@ -263,12 +245,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
             }
             throw;
         }
-    }
-
-    private EditorObjectReference SingleTarget(EditorAutomationRequest request)
-    {
-        IReadOnlyList<EditorObjectReference> targets = ResolveTargets(request, null);
-        return targets.Count == 1 ? targets[0] : throw new ArgumentException("This query requires exactly one explicit target.");
     }
 
     private IReadOnlyList<EditorObjectReference> ResolveTargets(

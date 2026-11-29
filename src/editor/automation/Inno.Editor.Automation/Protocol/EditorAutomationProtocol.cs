@@ -23,6 +23,11 @@ public static class EditorAutomationProtocol
         RespectNullableAnnotations = true
     });
 
+    private static readonly JsonSerializerOptions QUERY_RESULTS = new(JSON.Options)
+    {
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(JSON, new DefaultJsonTypeInfoResolver())
+    };
+
     /// <summary>
     /// Decodes an owned request without resolving targets or executing actions.
     /// </summary>
@@ -91,6 +96,11 @@ public static class EditorAutomationProtocol
         ValidateLength(result.Length);
         return result;
     }
+
+    internal static JsonElement CaptureQueryResult(
+        object? value,
+        Type type
+    ) => JsonSerializer.SerializeToElement(value, QUERY_RESULTS.GetTypeInfo(type));
 
     internal static JsonElement Capture<T>(T value)
         => JsonSerializer.SerializeToElement(value, (JsonTypeInfo<T>)JSON.GetTypeInfo(typeof(T))!);

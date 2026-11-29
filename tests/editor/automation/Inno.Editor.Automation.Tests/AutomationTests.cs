@@ -39,9 +39,8 @@ public sealed partial class AutomationTests : IDisposable
     public void DisposingAClientCancelsItsEditWhileOtherClientsCanOnlyRead()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var first = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
-        using var other = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
+        using var first = new EditorAutomationDispatcher(m_session, host.interactions);
+        using var other = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene));
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
@@ -70,7 +69,7 @@ public sealed partial class AutomationTests : IDisposable
             sessionID = m_session,
             requestID = Guid.NewGuid(),
             operation = "query",
-            query = "objects",
+            query = "scene/objects",
             targets = [address]
         };
         Assert.Equal(1, other.Dispatch(query).data!.Value.GetArrayLength());
@@ -105,8 +104,7 @@ public sealed partial class AutomationTests : IDisposable
     public void TransportBatchUsesSharedHistoryAndPreservesObjectIdentity()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor rename = Assert.Single(host.interactions.Describe(SceneActionIDs.C_RENAME));
         var batch = new EditorAutomationRequest
@@ -156,8 +154,7 @@ public sealed partial class AutomationTests : IDisposable
     public void BatchRejectsIrreversibleStepsBeforeCreatingAnything()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor save = Assert.Single(host.interactions.Describe(EditorDocumentActionIDs.C_SAVE));
         var request = new EditorAutomationRequest
@@ -194,8 +191,7 @@ public sealed partial class AutomationTests : IDisposable
     public void InvalidUpdateRollsBackOwnedEditsAndSessionMismatchCannotDispatch()
     {
         using EditorHost host = Open();
-        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
-        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions, scenes!);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         EditorAutomationResponse begun = dispatcher.Dispatch(Request("begin", name: "Canceled edit"));
         Guid operation = begun.data!.Value.GetProperty("operationID").GetGuid();
@@ -232,7 +228,7 @@ public sealed partial class AutomationTests : IDisposable
         Assert.Equal("InvalidRequest", dispatcher.Dispatch(foreign).status);
         Assert.Single(host.session.scenes.loadedScenes);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("actions")).status);
-        Assert.Equal("Succeeded", dispatcher.Dispatch(Request("query", query: "scenes")).status);
+        Assert.Equal("Succeeded", dispatcher.Dispatch(Request("query", query: "scene/scenes")).status);
     }
 
     public void Dispose()
