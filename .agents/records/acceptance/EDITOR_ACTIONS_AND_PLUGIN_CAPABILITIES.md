@@ -386,3 +386,21 @@ Not covered: visible Editor UI parity driven through the desktop presentation, p
 ## Presentation mutation validator removed
 
 The owner decided that "presentation submits Editor actions instead of writing domain data" is a design guideline, not a validation gate. `EditorPresentationMutationValidator` and its fixtures were removed; project-reference boundary validation is unchanged. The earlier fixture evidence above no longer describes an active rule.
+
+## Queries, continuous operations, descriptions and macOS parity checkpoint (2026-11-29)
+
+Inputs: `c63b551b` through `0cb8b0ce` on macOS ARM64, .NET SDK 10.0.402. Full `validate run` on `0cb8b0ce`: 364 passed, 1 failed (the known Release non-CI `DevelopmentBuildProvenanceTests` Source Link host limitation), 9 NotApplicable.
+
+- Queries are registered by features and plugins through `[EditorQuery]` in the extension catalog; the automation dispatcher no longer references Scene or PlayMode. Action and query descriptors carry an authored `description` that `actions`, `describe` and `queries` return. The temporary CLI listed 88 actions and 15 queries.
+- Formal Scene action identifiers use `scene/*`; the Hierarchy input interaction `hierarchy/rename-input` stays panel-owned.
+- `scene/overwrite-prefab-asset` overwrites an existing Prefab. Plugin reload with file-backed Storage, cancellation, corrupt and truncated data and dual-session isolation run in one journey. Previews retire before ordinary Play prepares its session.
+- `EditorExtensionCatalog`, `EditorHistory`, `ShaderEditorCanvas` and `SceneViewPanel` were split into responsibility-named partial files without contract changes. `.agents/skills/inno-editor-cli` documents the CLI workflow.
+- Interactions 55 and Automation 14 cases passed; the Automation integration CLI workflows passed in the full run.
+
+Three-entry parity on FlappyBird copies (`create-game-object` → rename `ParityProbe` → Transform position (1.5, -2, 0) → undo → redo → explicit save → close → reopen → query). The visible Editor used the Hierarchy menu, F2, Inspector fields, Cmd+Z/Cmd+Shift+Z and Cmd+S; the attached CLI read its state. Normalized scenes after reopen are equal across the visible Editor, the standalone CLI and the attached CLI: 71 objects, the probe persistent ID is stable across reopen, the Transform values match, no diagnostics, no faulted history, and the saved scene files have the same size (113400 bytes). History lengths before save differ by presentation granularity only: the Inspector records two field edits (4 entries) where the CLI submits one Transform assignment (3 entries).
+
+The standalone CLI parity run used a temporary, uncommitted product composition. The committed `InnoEngine.Editor.Cli` cannot open FlappyBird: plugin Editor scripts reference ImGui inspection drawers that the windowless product does not compose, and the Bgfx shader language is only provided by platform-owned desktop Editor products. Resolving this requires a decision on how a windowless product composes presentation script APIs and platform shader toolchains without composing a presentation backend; it remains open.
+
+Preview and Play (#65) in the visible Editor: an attached client started and rendered a FlappyBird preview (`outputReady`); entering ordinary Play from the toolbar removed it within one poll; `preview/start` was Unavailable during Play with the shared refusal reason; after Play stopped, a new preview started and rendered. Editor screenshots before, during and after Play were captured. Preview output has no pixel readback surface, so the preview image itself is not captured.
+
+Not covered: Windows acceptance of this head, physical controllers, Chinese IME, a committed windowless product that opens projects with plugin Editor UI scripts. No issue is closed.
