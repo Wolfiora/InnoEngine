@@ -885,6 +885,10 @@ public static partial class ArchitectureValidator
         {
             return "src/editor/hosting";
         }
+        if (projectName == "Inno.Editor.Automation")
+        {
+            return "src/editor/automation";
+        }
         if (projectName is "Inno.Editor.ImGui"
             or "Inno.Editor.Workbench"
             or "Inno.Editor.Assets.ImGui"

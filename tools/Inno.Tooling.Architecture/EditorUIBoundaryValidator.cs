@@ -25,19 +25,25 @@ internal static class EditorUIBoundaryValidator
             string name = Path.GetFileNameWithoutExtension(path);
             string relative = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
             bool feature = relative.StartsWith("src/editor/features/", StringComparison.Ordinal);
+            bool automation = relative.StartsWith("src/editor/automation/", StringComparison.Ordinal);
+            bool framework = relative.StartsWith("src/editor/framework/", StringComparison.Ordinal);
             bool panel = relative.StartsWith("src/editor/panels/", StringComparison.Ordinal);
             foreach (XElement reference in XDocument.Load(path).Descendants("ProjectReference"))
             {
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if ((feature || name is "Inno.Editor.Inspection" or "Inno.Editor.Hosting")
+                if ((feature || automation || name is "Inno.Editor.Inspection" or "Inno.Editor.Hosting")
                     && (dependency.Contains("ImGui", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
                         || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Hosting" or "Inno.Editor.Hosting.Desktop")
                 ) {
                     failures.Add($"{relative}: Editor feature editing must be presentation-independent; remove {dependency}.");
+                }
+                if ((feature || framework) && dependency == "Inno.Editor.Automation")
+                {
+                    failures.Add($"{relative}: Editor authoring services cannot depend on automation transport.");
                 }
                 if (panel && dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal))
                 {

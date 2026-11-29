@@ -108,3 +108,6 @@ Scene query checkpoint: paged neutral scene/member/type discovery passes headles
 
 
 Property checkpoint: shared metadata codec, neutral property snapshots and JSON assignments pass compound-history, references, isolation, capture-failure, formal projection and source checks. Next implement real automation protocol/CLI run and attach, then finish all remaining UI, issue and product/Docs acceptance.
+
+
+Automation dispatch checkpoint: generated neutral protocol and shared action/query dispatch pass five contract and 26 boundary cases plus current source review. Next implement same-user IPC, bounded replay records, session discovery and actual CLI run/attach; remaining UI, six issues and product/Docs delivery stay open.
