@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -132,6 +133,9 @@ public sealed partial class CliWorkflowTests : IDisposable
             {
                 [SerializableProperty]
                 public int value { get; set; }
+
+                [SerializableProperty]
+                public GameObject? linked { get; set; }
             }
             """);
         await using var owner = new CliProcess(
@@ -232,6 +236,25 @@ public sealed partial class CliWorkflowTests : IDisposable
                 }
             })
         );
+        JsonElement linked = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "linked"
+        ));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                operationID = operation,
+                action = "scene/set-property",
+                targets = new[] { componentTarget },
+                argumentContract = propertyContract,
+                arguments = new
+                {
+                    property = "linked",
+                    valueContract = linked.GetProperty("contracts")[0].GetProperty("contract").GetString(),
+                    json = JsonSerializer.Serialize(SceneToken(objectReference))
+                }
+            })
+        );
         Succeeded(await owner.SendAsync(new { operation = "commit", operationID = operation }));
         await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
         {
@@ -274,6 +297,7 @@ public sealed partial class CliWorkflowTests : IDisposable
                 property.GetProperty("inspection").GetProperty("name").GetString() == "value"
                 && property.GetProperty("json").GetString() == "42"
             ));
+            AssertLinked(restored, objectReference);
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/save" }));
             await attached.FinishAsync(expectedExit: 1);
         }
@@ -356,6 +380,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             property.GetProperty("inspection").GetProperty("name").GetString() == "value"
             && property.GetProperty("json").GetString() == "42"
         ));
+        AssertLinked(reloadedValues, objectReference);
         await reopened.FinishAsync();
     }
 
@@ -374,6 +399,26 @@ public sealed partial class CliWorkflowTests : IDisposable
             runtimeID = reference.GetProperty("runtimeIdentity").GetProperty("runtimeID").GetInt32(),
             persistentID = reference.GetProperty("persistentID").GetGuid()
         };
+
+    private static string SceneToken(JsonElement reference)
+    {
+        JsonElement identity = reference.GetProperty("runtimeIdentity");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"scene/{identity.GetProperty("domainID").GetProperty("value").GetInt32()}/{identity.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
+        );
+    }
+
+    private static void AssertLinked(
+        JsonElement properties,
+        JsonElement target
+    ) {
+        string json = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "linked"
+        )).GetProperty("json").GetString()!;
+        string token = JsonSerializer.Deserialize<string>(json)!;
+        Assert.EndsWith("/" + target.GetProperty("persistentID").GetGuid().ToString("D"), token, StringComparison.Ordinal);
+    }
 
     private static string ArgumentContract(JsonElement description)
     {
