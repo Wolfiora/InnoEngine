@@ -255,29 +255,25 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     }
 
     /// <summary>
-    /// Adds or removes a member while preserving the existing range anchor.
+    /// Submits the shared toggle action while preserving the existing range anchor.
     /// </summary>
     /// <param name="target">
     /// A currently registered selection target.
     /// </param>
+    /// <returns>
+    /// The shared action result; rejected execution preserves the selection.
+    /// </returns>
     /// <exception cref="ArgumentNullException">
     /// The target is null.
     /// </exception>
-    public void ToggleSelection(IdentityObject target)
+    public EditorActionResult ToggleSelection(IdentityObject target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        List<IdentityObject> values = [];
-        _ = selection.CopyTargets(values);
-        bool removed = values.Remove(target);
-        if (!removed)
-        {
-            values.Add(target);
-        }
-        SetSelection(values, selection.anchor as IdentityObject ?? target);
+        return For(EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target).Execute(EditorBuiltInInteractionIDs.C_TOGGLE_SELECTION);
     }
 
     /// <summary>
-    /// Selects the inclusive visible range between the current anchor and the clicked target.
+    /// Captures visible range parameters and submits the shared selection action for presentation input.
     /// </summary>
     /// <param name="orderedTargets">
     /// Runtime identities in the current visible sort and filter order, resolved through Core Identity only when selected.
@@ -288,6 +284,9 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// <param name="additive">
     /// Whether to preserve existing members outside the selected range.
     /// </param>
+    /// <returns>
+    /// The shared action result after pending presentation edits finish and the explicit range is captured.
+    /// </returns>
     /// <exception cref="ArgumentNullException">
     /// The visible targets or endpoint is null.
     /// </exception>
@@ -297,59 +296,48 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// <exception cref="InvalidOperationException">
     /// A range identity is unavailable; the current selection remains unchanged.
     /// </exception>
-    public void SelectRange(
+    public EditorActionResult SelectRange(
         IReadOnlyList<RuntimeIdentity> orderedTargets,
         IdentityObject target,
         bool additive = false
     ) {
         ArgumentNullException.ThrowIfNull(orderedTargets);
         ArgumentNullException.ThrowIfNull(target);
-        IdentityObject anchor = selection.anchor as IdentityObject ?? target;
-        int first = -1;
-        int last = -1;
-        for (int i = 0; i < orderedTargets.Count; i++)
+        PreparePresentationAction();
+        EditorSelectionSnapshot snapshot = GetSelection();
+        var values = new List<object>(orderedTargets.Count);
+        int endpoint = -1;
+        int anchor = -1;
+        for (int index = 0; index < orderedTargets.Count; index++)
         {
-            if (orderedTargets[i] == anchor.identity.runtimeIdentity)
-            {
-                first = i;
-            }
-            if (orderedTargets[i] == target.identity.runtimeIdentity)
-            {
-                last = i;
-            }
-        }
-
-        if (last < 0)
-        {
-            throw new ArgumentException("The selection endpoint is not in the visible order.", nameof(target));
-        }
-        if (first < 0)
-        {
-            first = last;
-            anchor = target;
-        }
-
-        List<IdentityObject> values = [];
-        if (additive)
-        {
-            _ = selection.CopyTargets(values);
-        }
-        var included = new HashSet<IdentityObject>(values, ReferenceEqualityComparer.Instance);
-        for (int i = Math.Min(first, last); i <= Math.Max(first, last); i++)
-        {
-            if (!TryResolveIdentity(orderedTargets[i], out IdentityObject? value) || value is null)
+            RuntimeIdentity identity = orderedTargets[index];
+            if (!TryResolveIdentity(identity, out IdentityObject? value) || value is null)
             {
                 throw new InvalidOperationException("The visible selection range contains an unavailable identity.");
             }
-            if (!ReferenceEquals(value, target) && included.Add(value))
+            values.Add(value);
+            if (ReferenceEquals(value, target))
             {
-                values.Add(value);
+                endpoint = index;
+            }
+            if (identity == snapshot.anchor)
+            {
+                anchor = index;
             }
         }
-
-        _ = values.Remove(target);
-        values.Add(target);
-        SetSelection(values, anchor);
+        if (endpoint < 0)
+        {
+            throw new ArgumentException("The selection endpoint is not in the visible order.", nameof(target));
+        }
+        var range = new EditorSelectionRange
+        {
+            endpointIndex = endpoint,
+            anchorIndex = anchor < 0 ? endpoint : anchor,
+            additive = additive,
+            selectionVersion = snapshot.version
+        };
+        return new EditorInteraction(this, EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target, values)
+            .Execute(EditorBuiltInInteractionIDs.C_SELECT_RANGE, range);
     }
 
     /// <summary>

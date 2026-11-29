@@ -37,9 +37,9 @@ internal sealed partial class FileBrowserTree
         ) {
             if (m_pendingActivation)
             {
-                if (!interactions.selection.Contains(entry))
+                if (!interactions.selection.Contains(entry) && !interactions.For("editor/global", entry).Select())
                 {
-                    interactions.SetSelection(entry);
+                    return;
                 }
                 m_navigation.OpenEntry(context, entry, this);
             }
@@ -110,7 +110,7 @@ internal sealed partial class FileBrowserTree
                     }
                     else
                     {
-                        interactions.SetSelection(asset);
+                        _ = interactions.For("editor/global", asset).Select();
                     }
                 }
                 if (navigation.activate)

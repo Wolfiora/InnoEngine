@@ -50,7 +50,7 @@ public sealed unsafe partial class ImGuiWidget
         }
         else
         {
-            interactions.SetSelection(target);
+            _ = interactions.For("editor/global", target).Select();
         }
     }
 

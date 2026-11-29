@@ -166,7 +166,7 @@ internal sealed partial class FileBrowserPanel
                 }
                 else
                 {
-                    interactions.SetSelection(target);
+                    _ = interactions.For("editor/global", target).Select();
                 }
             }
             interactions.For(FileBrowserInteractionIDs.C_AREA, interactions.selection.selectedTarget).Focus();

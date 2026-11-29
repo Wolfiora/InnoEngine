@@ -81,7 +81,7 @@ internal sealed class RevealShaderFunction(
         }
         string parent = Path.GetDirectoryName(info.assetPath.localPath)?.Replace('\\', '/') ?? string.Empty;
         browser.browser.SetCurrentDirectory(new AssetPath(info.assetPath.source, parent).ToString());
-        documents.interactions.SetSelection(entry);
+        _ = documents.interactions.For("editor/global", entry).Select();
         documents.interactions.OpenPanel("asset.file-browser");
     }
 }

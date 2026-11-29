@@ -216,3 +216,12 @@ BuildSettingsEdits and settings/apply-build now belong to Exporting. The History
 Settings presentation now combines Editor, Project and Build edits through EditorActionClient, with no panel-owned History transaction or BuildSettingsStore writer. Fifty-four host cases passed before replacing the build writer with History.Execute; the two affected Build cases subsequently passed against the final implementation. Four native Settings regressions, formal projected compilation and eighteen-source style/XML review passed. Logs use inno-editor-build-settings-. Source-only initial failures were two line-layout issues and were corrected. First failures are retained.
 
 Remaining next work is selection/navigation routing, neutral queries and structured action arguments, then CLI/process and the six issue contracts. Full product and Docs acceptance remain incomplete.
+
+
+## Shared selection actions
+
+Panel and presentation selection now uses editor/select or editor/clear-selection. Toggle and visible-range helpers submit declared actions rather than directly mutating membership. Range requests contain explicit ordered targets, anchor/endpoint indices and an expected selection revision. Stale membership and retired identities reject the request. No content History entry is created; other clients cannot replace selection during an owned pending edit.
+
+Eighty-five Editor runtime cases, two new windowless request cases, 183 selected native panel workflow cases, all 152 native Shader cases, formal Editor projection and twenty-source style/XML review passed. The first runtime run exposed that a targetless argument context deliberately discards targets; the range action now declares its IdentityObject target contract. Two documentation-order findings were corrected. Logs use inno-editor-selection-actions-, retaining initial failures.
+
+Source settings, selection and core editing actions are further along; remaining navigation/presentation state, neutral feature queries, structured JSON arguments, CLI, issue contracts and final product/Docs verification still remain.

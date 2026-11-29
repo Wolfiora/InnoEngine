@@ -43,7 +43,8 @@ public sealed partial class EditorRuntimeTests
             order[index] = targets[index].identity.runtimeIdentity!.Value;
         }
         m_runtime.interactions.SetSelection(targets[0]);
-        m_runtime.interactions.SelectRange(order, targets[^1]);
+        EditorActionResult result = m_runtime.interactions.SelectRange(order, targets[^1]);
+        Assert.True(result.succeeded, result.message);
         Assert.Equal(targets.Length, m_runtime.interactions.selection.count);
         Assert.Same(targets[^1], m_runtime.interactions.selection.selectedTarget);
         foreach (SelectionQueueTarget target in targets)

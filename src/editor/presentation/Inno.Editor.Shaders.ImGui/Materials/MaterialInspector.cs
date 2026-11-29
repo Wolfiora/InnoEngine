@@ -106,8 +106,10 @@ internal static class MaterialInspector
 
             if (materialOpen && Gui.SmallButton("Open Shader Editor"))
             {
-                context.interactions.SetSelection(material.shader);
-                context.interactions.OpenPanel("rendering.shader-editor");
+                if (context.interactions.For("editor/global", material.shader).Select())
+                {
+                    context.interactions.OpenPanel("rendering.shader-editor");
+                }
             }
 
             if (materialOpen)
@@ -116,7 +118,7 @@ internal static class MaterialInspector
                 if (Gui.SmallButton("Locate Shader")
                     && documents.assets.TryGetFileSystemEntry(material.shader.assetPath, out AssetFileEntry shaderEntry)
                 ) {
-                    context.interactions.SetSelection(shaderEntry);
+                    _ = context.interactions.For("editor/global", shaderEntry).Select();
                 }
             }
 

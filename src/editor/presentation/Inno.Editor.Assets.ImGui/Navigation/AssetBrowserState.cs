@@ -157,7 +157,7 @@ public sealed class AssetBrowserState
             }
         }
 
-        m_interactions.SetSelection(target);
+        _ = m_interactions.For("editor/global", target).Select();
     }
 
     /// <summary>

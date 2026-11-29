@@ -96,3 +96,6 @@ Settings checkpoint: Editor/Project changes now use versioned actions and owner-
 
 
 Build settings checkpoint: Exporting owns edits/history; the Settings window uses one shared action client for its batch. Matching headless, native and formal projection checks pass. Continue selection/navigation routing, neutral feature queries, structured request decoding and the CLI before the outstanding issue/product/Docs stages.
+
+
+Selection checkpoint: panel selection is routed through actions; versioned explicit range requests and toggle actions pass owner-thread, headless, native and formal-script checks. Next provide structured JSON arguments through the existing request router, then neutral feature queries and real automation processes; continue remaining state writers and all approved issue/product/Docs acceptance.

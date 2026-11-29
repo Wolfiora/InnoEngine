@@ -245,8 +245,10 @@ internal sealed partial class ShaderEditorCanvas(
                         bool selected = draft is not null && candidate.assetPath == draft.source.path;
                         if (ImGuiApi.Selectable(candidate.assetPath.ToString(), selected))
                         {
-                            owner.interactions.SetSelection(candidate);
-                            _ = owner.Open(candidate);
+                            if (owner.interactions.For("editor/global", candidate).Select())
+                            {
+                                _ = owner.Open(candidate);
+                            }
                         }
 
                         if (selected)
@@ -322,7 +324,7 @@ internal sealed partial class ShaderEditorCanvas(
         }
         draft.inspectedNodes = canvas.selectedNodes.ToArray();
         draft.inspectionSelection = new ShaderInspectionSelection(draft.source.id, draft.inspectedNodes);
-        owner.interactions.SetSelection(draft.inspectionSelection);
+        _ = owner.interactions.For("editor/global", draft.inspectionSelection).Select();
     }
 
     private void DrawInspectorContents(IReadOnlyList<GraphNodeID> selected)

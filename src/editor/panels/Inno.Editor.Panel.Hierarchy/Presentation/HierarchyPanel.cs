@@ -257,15 +257,15 @@ internal sealed partial class HierarchyPanel : EditorPanel
                 }
                 else
                 {
-                    m_interactions.SetSelection(target);
+                    _ = m_interactions.For("editor/global", target).Select();
                 }
             }
             m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, m_interactions.selection.selectedTarget).Focus();
             if (navigation.activate)
             {
-                if (!m_interactions.selection.Contains(target))
+                if (!m_interactions.selection.Contains(target) && !m_interactions.For("editor/global", target).Select())
                 {
-                    m_interactions.SetSelection(target);
+                    return;
                 }
                 _ = m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, target).Execute(HierarchyInteractionIDs.C_RENAME_INPUT);
             }
@@ -476,7 +476,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
     ) {
         if (Gui.IsItemClicked(ImGuiMouseButton.Right) && !m_interactions.selection.Contains(scene))
         {
-            m_interactions.SetSelection(scene);
+            _ = m_interactions.For("editor/global", scene).Select();
         }
         _ = EditorUI.current.menus.ContextMenu($"##scene_context_{id}", m_interactions.ForSelection(HierarchyInteractionIDs.C_AREA, scene));
     }
@@ -488,7 +488,7 @@ internal sealed partial class HierarchyPanel : EditorPanel
     ) {
         if (Gui.IsItemClicked(ImGuiMouseButton.Right) && !m_interactions.selection.Contains(gameObject))
         {
-            m_interactions.SetSelection(gameObject);
+            _ = m_interactions.For("editor/global", gameObject).Select();
         }
         _ = EditorUI.current.menus.ContextMenu(
             $"##hierarchy_context_{id}",

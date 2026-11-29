@@ -375,7 +375,7 @@ internal sealed class SceneViewPanel : EditorPanel
                 .ToArray();
             if (owners.Length == 1 && owners[0].Resolve<GameObject>() is { isDestroyed: false } owner)
             {
-                m_interactions.SetSelection(owner);
+                _ = m_interactions.For("editor/global", owner).Select();
                 iconClicked = true;
             }
             else if (owners.Length > 1)
@@ -408,7 +408,7 @@ internal sealed class SceneViewPanel : EditorPanel
             {
                 continue;
             }
-            m_interactions.SetSelection(owner);
+            _ = m_interactions.For("editor/global", owner).Select();
             Gui.CloseCurrentPopup();
             break;
         }

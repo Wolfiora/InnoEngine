@@ -29,7 +29,7 @@ internal sealed class FileBrowserContextMenu(
         }
         if (Gui.IsItemClicked(ImGuiMouseButton.Right) && !assets.edits.interactions.selection.Contains(entry))
         {
-            assets.edits.interactions.SetSelection(entry);
+            _ = assets.edits.interactions.For("editor/global", entry).Select();
         }
         string creationDirectory = entry.isDirectory ? entry.assetPath.ToString() : GetParentDirectory(entry.assetPath.ToString());
         bool isOpen = EditorUI.current.menus.ContextMenu(

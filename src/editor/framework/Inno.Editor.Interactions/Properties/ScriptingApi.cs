@@ -84,3 +84,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorEditGesture), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorSelectionSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorDocumentActionIDs), ScriptingApiScope.Editor)]
+
+[assembly: ScriptingApiExport(typeof(EditorSelectionRange), ScriptingApiScope.Editor)]

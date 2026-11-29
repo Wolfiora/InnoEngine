@@ -394,6 +394,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public static class PipelineSettingsProbe
             {
+                public static EditorActionResult SelectRange(
+                    IEditorActions actions,
+                    IReadOnlyList<EditorObjectReference> targets,
+                    EditorSelectionRange range
+                ) => actions.Execute(actions.CreateRequest("editor/select-range", range, targets));
+
                 public static EditorActionResult CreateNode(
                     IEditorActions actions,
                     EditorObjectReference target,
