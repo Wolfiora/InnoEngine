@@ -15,6 +15,7 @@ Architecture, responsibility, dependency direction, low coupling and resource ow
 - [inno-verify](.agents/skills/inno-verify/SKILL.md): unified validation, failures and evidence identities.
 - [inno-api-docs](.agents/skills/inno-api-docs/SKILL.md): actual symbols, use contracts, project documentation and examples.
 - [inno-delivery](.agents/skills/inno-delivery/SKILL.md): semantic review, accurate acceptance and delivery.
+- [inno-editor-cli](.agents/skills/inno-editor-cli/SKILL.md): Editor actions and queries through the headless or attached CLI.
 
 Skills describe workflows; they do not replace rules or maintain test lists. Default to one implementer per owner. Parallel work needs independent file responsibility, workspaces and output ownership. Do not duplicate repository scans, builds or acceptance across agents.
 
