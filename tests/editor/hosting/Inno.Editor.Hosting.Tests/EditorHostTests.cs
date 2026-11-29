@@ -8,6 +8,7 @@ using Inno.Build;
 using Inno.Build.Toolchains;
 using Inno.Core.Input;
 using Inno.Editor.Core;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Runtime;
 using Inno.Scene;
@@ -69,11 +70,13 @@ public sealed partial class EditorHostTests : IDisposable
 
     private EditorHostOptions CreateOptions(
         Action<EngineHost>? observeEngine = null,
-        BuildSettings? defaultBuildSettings = null
+        BuildSettings? defaultBuildSettings = null,
+        EditorPreviewOptions? previews = null
     ) => new()
     {
         projectDirectory = m_project,
         defaultBuildSettings = defaultBuildSettings,
+        previews = previews,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         createEngineHost = () =>

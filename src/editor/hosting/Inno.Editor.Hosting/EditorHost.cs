@@ -199,6 +199,10 @@ public sealed class EditorHost : IDisposable
                     )
                 );
             }
+            if (options.previews is not null)
+            {
+                services.Add(options.previews);
+            }
             if (options.automationDiscoveryDirectory is string discovery)
             {
                 services.Add(new EditorAutomationServerOptions

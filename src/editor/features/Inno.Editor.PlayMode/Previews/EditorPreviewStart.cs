@@ -1,0 +1,32 @@
+using System;
+using Inno.Core.Serialization;
+
+namespace Inno.Editor.PlayMode;
+
+/// <summary>
+/// Supplies explicit initial state for a preview/start action targeting an open editing scene.
+/// </summary>
+/// <remarks>
+/// The action captures these values before dispatch. The initializer runs once on the isolated copy before
+/// its first simulation tick. Neither a failed initializer nor cancellation publishes a partial preview.
+/// </remarks>
+public sealed class EditorPreviewStart : ISerializable
+{
+    /// <summary>
+    /// Gets or sets the stable type identity of a parameterless EditorPreviewInitializer, or empty for an unchanged copy.
+    /// </summary>
+    [SerializableProperty]
+    public Guid initializer { get; set; }
+
+    /// <summary>
+    /// Gets or sets caller-owned initial state bytes interpreted solely by the selected initializer.
+    /// </summary>
+    [SerializableProperty]
+    public byte[] initialState { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets whether the preview waits for explicit preview/step actions instead of advancing each editor frame.
+    /// </summary>
+    [SerializableProperty]
+    public bool paused { get; set; }
+}

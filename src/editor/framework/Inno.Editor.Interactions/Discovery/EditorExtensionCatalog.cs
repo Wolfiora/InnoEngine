@@ -793,7 +793,12 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             action.argumentType,
             menus.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
             toolbars.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
-            shortcuts.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray()
+            shortcuts.Where(
+                placement => (
+                    string.Equals(placement.action, attribute.action, StringComparison.Ordinal)
+                    && (placement.arguments is null || activator.CanCreate(placement.arguments))
+                )
+            ).ToArray()
         );
     }
 

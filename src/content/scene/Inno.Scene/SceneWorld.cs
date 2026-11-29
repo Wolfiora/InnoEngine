@@ -19,6 +19,7 @@ public sealed class SceneWorld : IDisposable
     private static readonly ExecutionSlot<SceneWorld> CURRENT_SCOPE = new("scene world");
 
     private readonly List<GameScene> m_loadedScenes = [];
+    private readonly HashSet<GameScene> m_preparingScenes = [];
     private readonly IdentityAllocator m_identities;
     private readonly SceneTypeCatalog m_types;
     private SerializationRegistry? m_prefabSerialization;
@@ -209,17 +210,60 @@ public sealed class SceneWorld : IDisposable
     /// <param name="makeActive">
     /// Whether the loaded scene becomes active.
     /// </param>
+    /// <param name="initialize">
+    /// Optional synchronous initialization before publication and activation callbacks. The scene must be unloaded;
+    /// edit its members without loading it elsewhere or retaining it. Failure destroys the candidate and preserves
+    /// previously loaded scenes. The callback runs in the caller's session execution scope.
+    /// </param>
     public void LoadSceneAdditive(
         GameScene scene,
-        bool makeActive = true
+        bool makeActive = true,
+        Action<GameScene>? initialize = null
     ) {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(scene);
+        if (m_preparingScenes.Contains(scene))
+        {
+            throw new InvalidOperationException("This scene is already being prepared for loading.");
+        }
+        if (initialize is not null && scene.isLoaded)
+        {
+            throw new InvalidOperationException("Initial state requires an unloaded scene candidate.");
+        }
         if (!m_loadedScenes.Contains(scene))
         {
-            m_loadedScenes.Add(scene);
-            InvalidateSnapshot();
-            scene.Load(this);
+            if (scene.isLoaded)
+            {
+                throw new InvalidOperationException("The scene already belongs to another loaded world.");
+            }
+            m_preparingScenes.Add(scene);
+            GameScene? previousActive = m_activeScene;
+            try
+            {
+                initialize?.Invoke(scene);
+                m_loadedScenes.Add(scene);
+                InvalidateSnapshot();
+                scene.Load(this);
+            }
+            catch (Exception failure)
+            {
+                m_loadedScenes.Remove(scene);
+                InvalidateSnapshot();
+                m_activeScene = previousActive;
+                try
+                {
+                    scene.Unload();
+                }
+                catch (Exception cleanupFailure)
+                {
+                    throw new AggregateException("Scene preparation and candidate cleanup failed.", failure, cleanupFailure);
+                }
+                throw;
+            }
+            finally
+            {
+                m_preparingScenes.Remove(scene);
+            }
         }
         if (makeActive || m_activeScene is null)
         {

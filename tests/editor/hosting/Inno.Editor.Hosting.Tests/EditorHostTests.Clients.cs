@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using Xunit;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
@@ -11,6 +12,35 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ClientRetirementRetainsOwnershipUntilFeatureCleanupFinishes()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorActionClient client = host.interactions.CreateClient();
+        using EditorActionClient other = host.interactions.CreateClient();
+        using EventHub events = host.interactions.events.CreateHub();
+        int attempts = 0;
+        events.Listen<EditorActionClientRetiringEvent>(message =>
+        {
+            if (message.clientID != client.id)
+            {
+                return;
+            }
+            Assert.Equal(EditorActionStatus.Conflict, other.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).status);
+            attempts++;
+            if (attempts == 1)
+            {
+                throw new RetirementPendingException("Feature work is still draining.");
+            }
+        });
+        Assert.Throws<RetirementPendingException>(client.Dispose);
+        Assert.Throws<ObjectDisposedException>(() => client.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)));
+        client.Dispose();
+        Assert.Equal(2, attempts);
+        client.Dispose();
+        Assert.True(other.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
+    }
+
     [Fact]
     public void PresentationCommandsFinishTheirOwnGestureBeforeCallbacksButExplicitRequestsDoNot()
     {

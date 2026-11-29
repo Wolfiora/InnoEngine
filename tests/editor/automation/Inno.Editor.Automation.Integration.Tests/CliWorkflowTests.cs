@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Inno.Editor.Automation.Integration.Tests;
 
-public sealed class CliWorkflowTests : IDisposable
+public sealed partial class CliWorkflowTests : IDisposable
 {
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoEditorCliIntegration", Guid.NewGuid().ToString("N"));
 

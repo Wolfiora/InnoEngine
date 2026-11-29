@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using Inno.Core.Execution;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation;
@@ -148,6 +149,12 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             "selection" => Success(request, m_interactions.GetSelection()),
             "history" => Success(request, m_interactions.GetHistory()),
+            "previews" => m_interactions.TryGetModule(out IEditorPreviewSessions? previews)
+                          ? Success<IReadOnlyList<EditorPreviewSnapshot>>(
+                              request,
+                              previews!.Capture().Skip(request.offset).Take(request.count).ToArray()
+                          )
+                          : Reply(request, "Unavailable", "This product has no isolated scene preview service."),
             "documents" => Success(request, m_interactions.GetDocuments(request.offset, request.count)),
             "diagnostics" => Success(request, m_interactions.GetDiagnostics(request.offset, request.count)),
             "scenes" => Success(request, m_scenes.GetScenes(request.offset, request.count)),

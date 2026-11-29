@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Text;
+using Xunit;
+using Inno.Adapter.Input;
+using Inno.Adapter.Storage;
+using Inno.Assets;
+using Inno.Core.Serialization;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
+using Inno.Editor.Rendering;
+using Inno.Input.Runtime;
+using Inno.Plugins;
+using Inno.Runtime.Contracts;
+using Inno.Scene;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
+using Inno.Storage.Runtime;
+using Inno.Testing.Scripting;
+
+namespace Inno.Editor.Scripting.Tests;
+
+public sealed class PreviewPluginTests : ScriptingPipelineFixture
+{
+    [Fact]
+    public void InstalledPreviewPluginRetiresScenesBeforeItsOldAssembliesAreCollected()
+    {
+        int version = 1;
+        Guid runtimeSource = Guid.NewGuid();
+        Guid editorSource = Guid.NewGuid();
+        Guid editorDirectory = Guid.NewGuid();
+        void Install(
+            string root,
+            SerializationRegistry serialization
+        ) => WritePluginPackage(
+            root,
+            "previews.iplugin",
+            serialization,
+            new PluginManifest { pluginId = "tests.previews", displayName = "Preview lifecycle" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/PreviewSystem.cs"] = Encoding.UTF8.GetBytes(version == 0 ? "invalid C# candidate" : RuntimeSource(version)),
+                ["Assets/PreviewSystem.cs.imeta"] = CreateScriptSourceMeta(serialization, runtimeSource),
+                ["Assets/Editor.imeta"] = serialization.Serialize(new ScriptingAssetSourceMeta
+                {
+                    persistentId = editorDirectory,
+                    sourceKind = (int)AssetSourceKind.Directory
+                }),
+                ["Assets/Editor/PreviewInitializer.editor.cs"] = Encoding.UTF8.GetBytes(EditorSource(version)),
+                ["Assets/Editor/PreviewInitializer.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, editorSource)
+            }
+        );
+        using var fixture = new ScriptingFixture(Install);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
+        ScriptCompilationResult compiled = fixture.CompilePending(reload);
+        Assert.True(compiled.success, FormatDiagnostics(compiled));
+        Assert.True(reload.ApplyPendingReload());
+        var rendering = new PreviewRenderingHost();
+        PreviewViewportContributor.names.Clear();
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads, new EditorPreviewOptions
+        {
+            createSubsystems = static (
+                session,
+                resources
+            ) =>
+            {
+                EventInputSource input = resources.Own(new EventInputSource(0));
+                return
+                [
+                    RuntimeSubsystemBinding.For<InputRuntime>(
+                        _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
+                    ),
+                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                ];
+            }
+        }, rendering);
+        runtime.Start();
+        using EditorActionClient client = runtime.interactions.CreateClient();
+        (EditorObjectReference scene, WeakReference previous) = Start(fixture, runtime.interactions, client);
+        Assert.True(runtime.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        Assert.Equal("Tick 1", Assert.Single(previews!.Capture()).name);
+        EditorActionResult rendered = client.Execute(
+            runtime.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_RENDER,
+                new EditorPreviewRender { pixelWidth = 320, pixelHeight = 200 },
+                [scene]
+            )
+        );
+        Assert.True(rendered.succeeded, rendered.message);
+        Assert.True(previews.TryGetOutput(Assert.Single(previews.Capture()).id, out EditorPreviewHandle output));
+        Assert.Equal(320, output.pixelWidth);
+        string viewportID = Assert.Single(rendering.submitted);
+        Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
+        version = 0;
+        Install(fixture.projectRoot, fixture.host.serialization);
+        Assert.True(fixture.RefreshPlugins());
+        Assert.False(fixture.CompilePendingPluginReload(reload).success);
+        Assert.False(reload.ApplyPendingReload());
+        fixture.RejectPluginCandidate();
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
+        Assert.DoesNotContain(viewportID, rendering.released);
+        version = 2;
+        Install(fixture.projectRoot, fixture.host.serialization);
+        Assert.True(fixture.RefreshPlugins());
+        ScriptCompilationResult updated = fixture.CompilePendingPluginReload(reload);
+        Assert.True(updated.success, FormatDiagnostics(updated));
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+        Assert.False(previous.IsAlive);
+        Assert.Empty(previews.Capture());
+        Assert.Contains(viewportID, rendering.released);
+        Assert.Equal(
+            EditorActionStatus.TargetUnavailable,
+            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).status
+        );
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (EditorObjectReference scene, WeakReference previous) Start(
+        ScriptingFixture fixture,
+        EditorInteractions actions,
+        EditorActionClient client
+    ) {
+        using IDisposable execution = fixture.editorSession.EnterExecutionScope();
+        GameScene source = SceneManager.LoadNewScene("Editing");
+        Type type = fixture.ResolveActiveType("PreviewSystem");
+        source.AddSystem(type);
+        EditorActionResult created = client.Execute(
+            actions.CreateRequest(EditorPreviewActionIDs.C_START, new EditorPreviewStart
+            {
+                initializer = Guid.Parse("f61e6c39-46c4-4e14-9f5a-8ad58fb817bb"),
+                paused = true
+            }, [EditorObjectReference.Capture(source)])
+        );
+        Assert.True(created.succeeded, created.message);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, created.objects)).succeeded);
+        return (Assert.Single(created.objects), new WeakReference(type));
+    }
+
+    private static string RuntimeSource(int version) => $$"""
+        using InnoEngine.Reflection;
+        using InnoEngine.Scene;
+
+        [StableTypeID("3aa0522b-c5f2-4799-a15f-caa633b098b2")]
+        public sealed class PreviewSystem : GameSystem
+        {
+            protected override void OnUpdate() => scene.name = "Tick {{version}}";
+        }
+        """;
+
+    private static string EditorSource(int version) => $$"""
+        using System;
+        using InnoEditor.PlayMode;
+        using InnoEngine.Reflection;
+        using InnoEngine.Scene;
+
+        [StableTypeID("f61e6c39-46c4-4e14-9f5a-8ad58fb817bb")]
+        public sealed class PreviewInitializer : EditorPreviewInitializer
+        {
+            protected override void Initialize(GameScene scene, ReadOnlyMemory<byte> initialState)
+                => scene.name = "Preview {{version}}";
+        }
+        """;
+}

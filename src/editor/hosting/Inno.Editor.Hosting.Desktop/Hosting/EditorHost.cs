@@ -6,6 +6,7 @@ using Inno.Adapter;
 using Inno.Adapter.Audio;
 using Inno.Adapter.Input;
 using Inno.Adapter.Presentation;
+using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -23,6 +24,7 @@ using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Hosting;
 using Inno.Editor.ImGui;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
@@ -514,6 +516,13 @@ internal sealed class EditorHost : ShellHost
             engineHost.types,
             engineHost.logs,
             [
+                new EditorPreviewOptions
+                {
+                    createSubsystems = (
+                        owner,
+                        resources
+                    ) => CreateStandardRuntimeSubsystems(activeAudio, resources.Own(new EventInputSource(0)), owner)
+                },
                 new EditorAutomationServerOptions
                 {
                     projectDirectory = projectDirectory,
@@ -599,9 +608,13 @@ internal sealed class EditorHost : ShellHost
                     ? settings
                     : new AudioProjectSettings()
                 ),
-                () => adapters.storage.CreateStorage(
-                    adapterSelection.storage,
-                    new StorageScope(owner.options.applicationID)
+                () => (
+                    owner.options.kind == RuntimeSessionKind.Preview
+                    ? new TransientApplicationStorage()
+                    : adapters.storage.CreateStorage(
+                        adapterSelection.storage,
+                        new StorageScope(owner.options.applicationID)
+                    )
                 ),
                 activeAudio.BindRuntimeSubsystem(owner)
             )

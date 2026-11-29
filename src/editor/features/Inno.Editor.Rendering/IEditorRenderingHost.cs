@@ -30,7 +30,24 @@ public interface IEditorRenderingHost
     EditorViewportOutput Submit(EditorViewportComposition composition);
 
     /// <summary>
-    /// Draws a ready viewport output inside the current ImGui window.
+    /// Borrows a generation-checked preview handle for an output submitted by this host.
+    /// </summary>
+    /// <param name="output">
+    /// The current output returned by Submit; stale, warming or foreign outputs are rejected.
+    /// </param>
+    /// <param name="handle">
+    /// Handle drawable through IEditorPreviewService until resize, retirement or device replacement.
+    /// </param>
+    /// <returns>
+    /// True when the output still identifies this host's current resident texture.
+    /// </returns>
+    bool TryGetPreview(
+        EditorViewportOutput output,
+        out EditorPreviewHandle handle
+    );
+
+    /// <summary>
+    /// Draws a ready viewport output inside the current presentation surface.
     /// </summary>
     /// <param name="output">
     /// Output returned by <see cref="Submit"/>.

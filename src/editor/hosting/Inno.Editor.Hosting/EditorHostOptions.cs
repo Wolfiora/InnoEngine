@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Inno.Build;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
+using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -50,6 +51,11 @@ public sealed class EditorHostOptions
     /// Gets product-selected build defaults; omission leaves build-default editing unavailable.
     /// </summary>
     public BuildSettings? defaultBuildSettings { get; init; }
+
+    /// <summary>
+    /// Gets explicit isolated preview composition, or null when this product does not provide preview sessions.
+    /// </summary>
+    public EditorPreviewOptions? previews { get; init; }
 
     /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.

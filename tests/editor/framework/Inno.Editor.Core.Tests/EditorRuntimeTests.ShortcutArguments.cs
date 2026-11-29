@@ -9,6 +9,25 @@ namespace Inno.Editor.Core.Tests;
 public sealed partial class EditorRuntimeTests
 {
     [Fact]
+    public void MissingPresentationServiceOmitsOnlyItsShortcutBinding()
+    {
+        Assert.False(m_runtime.interactions.For("tests/host-shortcut").TryGetShortcut("tests.parameterized-shortcut", out _));
+        Assert.True(m_runtime.interactions.For("editor/global").Execute("tests.parameterized-shortcut", "explicit").succeeded);
+        Assert.Equal("explicit", ParameterizedShortcutAction.received);
+        using EditorInteractionRuntime runtime = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            new TestHostService()
+        );
+        runtime.Start();
+        EditorInteraction surface = runtime.interactions.For("tests/host-shortcut");
+        surface.Focus();
+        Assert.True(surface.TryGetShortcut("tests.parameterized-shortcut", out HotKeyGesture gesture));
+        Assert.Equal(KeyCode.F10, gesture.key);
+        runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.F10));
+        Assert.Equal("host", ParameterizedShortcutAction.received);
+    }
+
+    [Fact]
     public void ShortcutArgumentsCaptureAfterPreparationAndExplicitCallsUseTheirOwnValues()
     {
         TestShortcutArguments.value = "before";

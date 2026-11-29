@@ -95,6 +95,7 @@ public sealed class EditorShortcutAttribute : Attribute
     /// <remarks>
     /// The type must derive from EditorShortcutArguments. It only reads input on the workspace thread;
     /// the selected EditorAction still owns validation and execution. Null binds an argumentless action.
+    /// A host that lacks the provider's constructor services omits this binding while keeping the action callable.
     /// </remarks>
     public Type? arguments { get; set; }
 }

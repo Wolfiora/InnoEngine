@@ -16,5 +16,9 @@ public enum RuntimeSessionKind
     /// <summary>
     /// A deployed standalone game session backed only by runtime artifacts.
     /// </summary>
-    Player
+    Player,
+    /// <summary>
+    /// An independently simulated Editor preview with temporary storage and separately routed input.
+    /// </summary>
+    Preview
 }

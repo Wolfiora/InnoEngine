@@ -70,6 +70,7 @@ public class EditorActionContext
         this.cancellationToken = cancellationToken;
         this.isPresentation = isPresentation;
         this.operationID = interactions.currentEditID;
+        this.clientID = interactions.currentClientID;
     }
 
     /// <summary>
@@ -80,6 +81,15 @@ public class EditorActionContext
     /// It grants no authority to commit or cancel the operation; the client retains that ownership.
     /// </remarks>
     public Guid operationID { get; }
+
+    /// <summary>
+    /// Gets the requesting client's workspace identity, or empty for an unowned discrete invocation.
+    /// </summary>
+    /// <remarks>
+    /// Features use this identity to authorize client-owned activities. It is not a cross-workspace handle.
+    /// Actions creating activities must reject an empty identity and retire them when the client disconnects.
+    /// </remarks>
+    public Guid clientID { get; }
 
     /// <summary>
     /// Gets the transactional history used to record reversible mutations performed by this action.

@@ -258,18 +258,32 @@ internal sealed class EditorRenderingHostService :
     public bool TryRender(
         EditorViewportComposition composition,
         out EditorPreviewHandle handle
+    ) => TryGetPreview(Submit(composition), out handle);
+
+    /// <inheritdoc/>
+    public bool TryGetPreview(
+        EditorViewportOutput output,
+        out EditorPreviewHandle handle
     ) {
-        EditorViewportOutput output = Submit(composition);
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (string.IsNullOrEmpty(output.viewportID) || !m_viewports.TryGetValue(output.viewportID, out ViewportState? state)
+            || state.presentationTexture != output.texture
+            || state.target.descriptor.width != output.pixelWidth
+            || state.target.descriptor.height != output.pixelHeight
+        ) {
+            handle = default;
+            return false;
+        }
         if (!output.isReady)
         {
-            if (m_renderedPreviews.Remove(composition.viewportID, out PreviewState? stale))
+            if (m_renderedPreviews.Remove(output.viewportID, out PreviewState? stale))
             {
                 m_previewsByID.Remove(stale.handle.value);
             }
             handle = default;
             return false;
         }
-        if (m_renderedPreviews.TryGetValue(composition.viewportID, out PreviewState? current)
+        if (m_renderedPreviews.TryGetValue(output.viewportID, out PreviewState? current)
             && current.presentationTexture == output.texture && current.handle.deviceGeneration == deviceGeneration
         ) {
             handle = current.handle;
@@ -285,8 +299,8 @@ internal sealed class EditorRenderingHostService :
             value = ++m_nextPreviewID;
         }
         handle = new(value, deviceGeneration, output.pixelWidth, output.pixelHeight);
-        var preview = new PreviewState(default, handle, default, output.texture, composition.viewportID);
-        m_renderedPreviews[composition.viewportID] = preview;
+        var preview = new PreviewState(default, handle, default, output.texture, output.viewportID);
+        m_renderedPreviews[output.viewportID] = preview;
         m_previewsByID.Add(value, preview);
         return true;
     }

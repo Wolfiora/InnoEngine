@@ -117,6 +117,23 @@ public sealed class EditorRenderingModule : EditorModule
     public bool HasContributors(EditorViewportKindID kind) => kind.isValid && m_contributors.contributors.byKind.ContainsKey(kind);
 
     /// <summary>
+    /// Borrows an existing host output through the shared generation-checked preview service.
+    /// </summary>
+    /// <param name="output">
+    /// The current output returned by TrySubmit.
+    /// </param>
+    /// <param name="handle">
+    /// A borrowed preview handle, invalidated by resize, release or device replacement.
+    /// </param>
+    /// <returns>
+    /// True when the host can expose the current resident output through IEditorPreviewService.
+    /// </returns>
+    public bool TryGetPreview(
+        EditorViewportOutput output,
+        out EditorPreviewHandle handle
+    ) => m_host.TryGetPreview(output, out handle);
+
+    /// <summary>
     /// Supplies viewport-local input captured by the output panel for this frame.
     /// </summary>
     /// <param name="viewportID">

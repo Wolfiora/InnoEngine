@@ -1,12 +1,18 @@
 using System;
 using System.IO;
 using System.Threading;
+using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Adapter.Storage;
 using Inno.Core.Input;
 using Inno.Editor.Core;
 using Inno.Editor.Hosting;
+using Inno.Editor.PlayMode;
+using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
+using Inno.Storage.Runtime;
 
 namespace InnoEngine.Editor.Cli;
 
@@ -41,6 +47,23 @@ internal static class Program
         projectDirectory = request.projectDirectory,
         dotnetHost = request.dotnetHost,
         automationDiscoveryDirectory = request.discoveryDirectory,
+        previews = new EditorPreviewOptions
+        {
+            createSubsystems = static (
+                session,
+                resources
+            ) =>
+            {
+                EventInputSource input = resources.Own(new EventInputSource(0));
+                return
+                [
+                    RuntimeSubsystemBinding.For<InputRuntime>(
+                        _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
+                    ),
+                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                ];
+            }
+        },
         keyboard = OperatingSystem.IsMacOS()
                    ? new EditorKeyboardPolicy(KeyModifier.Super, "Cmd")
                    : new EditorKeyboardPolicy(KeyModifier.Control, "Super"),

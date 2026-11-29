@@ -139,13 +139,14 @@ public sealed class EditorActionClient : IDisposable
     }
 
     /// <summary>
-    /// Cancels unfinished editing before releasing this client's ownership; repeated successful disposal is harmless.
+    /// Cancels unfinished editing and retires client-owned feature activities before releasing ownership.
+    /// Repeated successful disposal is harmless.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Rollback faulted history, or the call is outside the workspace owner thread.
     /// </exception>
     /// <exception cref="RetirementPendingException">
-    /// An executing callback or blocked rollback retains this client for an explicit disposal retry.
+    /// An executing callback, blocked rollback or pending feature retirement retains this client for an explicit disposal retry.
     /// </exception>
     public void Dispose()
     {

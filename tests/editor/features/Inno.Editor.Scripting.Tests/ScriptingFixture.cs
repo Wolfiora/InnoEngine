@@ -19,6 +19,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Plugins.Authoring;
@@ -231,6 +232,8 @@ internal sealed class ScriptingFixture : IDisposable
 
     internal bool RefreshPlugins() => m_plugins.Refresh();
 
+    internal void RejectPluginCandidate() => m_plugins.RollbackPending();
+
     internal Type ResolveActiveType(string name)
     {
         TypeCacheSnapshot snapshot = host.types.current;
@@ -239,30 +242,41 @@ internal sealed class ScriptingFixture : IDisposable
             .Single(type => string.Equals(type.Name, name, StringComparison.Ordinal));
     }
 
-    internal EditorInteractionRuntime CreateEditorRuntime(EditorReloadCoordinator? reloads = null)
-    {
+    internal EditorInteractionRuntime CreateEditorRuntime(
+        EditorReloadCoordinator? reloads = null,
+        EditorPreviewOptions? previews = null,
+        params object[] additionalServices
+    ) {
         ScriptingCompilationProbe.Reset();
         SceneReloadProbe.Reset();
         reloads ??= new EditorReloadCoordinator();
         RuntimeSession editorSession = CreateEditorSession();
+        List<object> services =
+        [
+            host.types,
+            host.serialization,
+            m_identities,
+            editorSession.identities,
+            host.modules,
+            assets,
+            m_plugins,
+            m_settings,
+            compiler,
+            new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
+            editorSession,
+            reloads
+        ];
+        if (previews is not null)
+        {
+            services.Add(host);
+            services.Add(previews);
+        }
+        services.AddRange(additionalServices);
         return new EditorInteractionRuntime(
             new EditorContext(projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             host.types,
             host.logs,
-            [
-                host.types,
-                host.serialization,
-                m_identities,
-                editorSession.identities,
-                host.modules,
-                assets,
-                m_plugins,
-                m_settings,
-                compiler,
-                new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
-                editorSession,
-                reloads
-            ]
+            services.ToArray()
         );
     }
 

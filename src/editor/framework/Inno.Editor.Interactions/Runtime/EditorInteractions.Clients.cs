@@ -8,6 +8,7 @@ namespace Inno.Editor.Interactions;
 public sealed partial class EditorInteractions
 {
     private readonly HashSet<Guid> m_actionClients = [];
+    private readonly HashSet<Guid> m_retiringClients = [];
     private ClientEdit? m_clientEdit;
     private Guid m_invokingClient;
     private Guid m_invokingEdit;
@@ -29,6 +30,8 @@ public sealed partial class EditorInteractions
     }
 
     internal Guid currentEditID => m_clientEdit?.id == m_invokingEdit ? m_invokingEdit : Guid.Empty;
+
+    internal Guid currentClientID => m_invokingClient;
 
     internal void PreparePresentationAction()
     {
@@ -176,15 +179,21 @@ public sealed partial class EditorInteractions
         {
             return;
         }
+        if (m_actionInvocations != 0 && !(m_preparingPresentationAction && m_actionInvocations == 1))
+        {
+            throw new RetirementPendingException("Executing action callbacks must finish before client disposal.");
+        }
+        m_retiringClients.Add(client);
         if (m_clientEdit?.client == client)
         {
-            if (m_actionInvocations != 0)
-            {
-                throw new RetirementPendingException("The client's executing action must finish before disposal.");
-            }
             RequireClientEditRetirement();
         }
+        using (ActionInvocation invocation = EnterActionScope())
+        {
+            events.Emit(new EditorActionClientRetiringEvent(client));
+        }
         m_actionClients.Remove(client);
+        m_retiringClients.Remove(client);
     }
 
     internal EditorActionResult? CheckClientEditAdmission(EditorActionAttribute declaration)
@@ -236,7 +245,10 @@ public sealed partial class EditorInteractions
             throw new RetirementPendingException("Action callbacks must finish before their workspace can retire.");
         }
         RequireClientEditRetirement();
-        m_actionClients.Clear();
+        foreach (Guid client in new List<Guid>(m_actionClients))
+        {
+            ReleaseActionClient(client);
+        }
     }
 
     private EditorActionResult? ValidateClientEdit(
@@ -296,7 +308,7 @@ public sealed partial class EditorInteractions
     private void EnsureClient(Guid client)
     {
         EnsureActionOwner();
-        if (!m_actionClients.Contains(client))
+        if (!m_actionClients.Contains(client) || m_retiringClients.Contains(client))
         {
             throw new ObjectDisposedException(nameof(EditorActionClient));
         }
