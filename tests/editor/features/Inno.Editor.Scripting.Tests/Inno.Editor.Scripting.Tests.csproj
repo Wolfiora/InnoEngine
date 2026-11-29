@@ -17,6 +17,7 @@
     <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
     <ProjectReference Include="../../../../src/adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" />
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
+    <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />
     <None Include="../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InnoValidationSubject Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
@@ -47,6 +48,8 @@
     <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" PrivateAssets="compile" />

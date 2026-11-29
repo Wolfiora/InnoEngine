@@ -1,21 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
 using Inno.Assets;
+using Inno.Audio.Runtime;
 using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
+using Inno.Editor.Audio;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Input.Runtime;
 using Inno.Plugins;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
@@ -64,6 +69,17 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         var rendering = new PreviewRenderingHost();
         using var inputs = new EditorViewportInputs(_ => 7);
         PreviewViewportContributor.names.Clear();
+        using var audio = new EditorAudioHost(
+            fixture.host.types,
+            fixture.assets,
+            fixture.host.diagnostics,
+            static () => new MutedAudioDevice()
+        );
+        var play = new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            applicationID = "tests.preview-play"
+        };
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads, new EditorPreviewOptions
         {
             inputs = inputs,
@@ -83,7 +99,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
-        }, rendering);
+        }, rendering, new EditorPlayModeLoop(), play, audio, new ReadyScriptCompilation());
         runtime.Start();
         using EditorActionClient client = runtime.interactions.CreateClient();
         (EditorObjectReference scene, WeakReference previous) = Start(fixture, runtime.interactions, client);
@@ -135,6 +151,55 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             EditorActionStatus.TargetUnavailable,
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).status
         );
+        VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
+    }
+
+    private static void VerifyOrdinaryPlayRetirement(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        EditorActionClient client,
+        IEditorPreviewSessions previews
+    ) {
+        EditorInteractions actions = runtime.interactions;
+        (EditorObjectReference running, _) = Start(fixture, actions, client);
+        Assert.Single(previews.Capture());
+        Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
+        var previewsAtTransition = new List<(EditorPlayModeState state, int previews)>();
+        using IDisposable transitions = playMode!.ListenStateChanges(
+            state => previewsAtTransition.Add((state, previews.Capture().Count))
+        );
+        Assert.True(client.Execute(new EditorActionRequest("play-mode/toggle", [])).succeeded);
+        Assert.Equal(EditorPlayModeState.Compiling, playMode.state);
+        Stopwatch elapsed = Stopwatch.StartNew();
+        while (playMode.state is EditorPlayModeState.Compiling or EditorPlayModeState.Preparing
+               && elapsed.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            runtime.Update(new EditorFrame());
+            Thread.Sleep(5);
+        }
+        Assert.Equal(EditorPlayModeState.Playing, playMode.state);
+        Assert.Equal(
+            [
+                (EditorPlayModeState.Compiling, 1),
+                (EditorPlayModeState.Preparing, 0),
+                (EditorPlayModeState.Playing, 0)
+            ],
+            previewsAtTransition
+        );
+        Assert.Empty(previews.Capture());
+        Assert.Equal(
+            EditorActionStatus.TargetUnavailable,
+            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [running])).status
+        );
+        Assert.True(client.Execute(new EditorActionRequest("play-mode/toggle", [])).succeeded);
+        for (int frame = 0; frame < 8 && playMode.state != EditorPlayModeState.Editing; frame++)
+        {
+            runtime.Update(new EditorFrame());
+        }
+        Assert.Equal(EditorPlayModeState.Editing, playMode.state);
+        (EditorObjectReference restarted, _) = Start(fixture, actions, client);
+        Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [restarted])).succeeded);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
