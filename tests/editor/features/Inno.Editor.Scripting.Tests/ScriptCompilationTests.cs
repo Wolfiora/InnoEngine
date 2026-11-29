@@ -41,6 +41,30 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void FrameworkTypesBindOnlyToTheSelectedSdkReferences(bool runtimeDeployment)
+    {
+        m_fixture.Write("FrameworkContract.cs", """
+            using System;
+            using System.Xml;
+
+            public sealed class FrameworkContract
+            {
+                public string Read(string address, string text)
+                {
+                    var uri = new Uri(address);
+                    var document = new XmlDocument();
+                    document.LoadXml(text);
+                    return uri.Host + document.DocumentElement!.Name;
+                }
+            }
+            """);
+        ScriptCompilationResult result = runtimeDeployment ? m_fixture.CompileRuntimeDeployment() : m_fixture.Compile();
+        Assert.True(result.success, FormatDiagnostics(result));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void PluginContractsCompileFromTheInstalledPackage(bool runtimeDeployment)
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PluginContracts", "Controller.cs.txt"));

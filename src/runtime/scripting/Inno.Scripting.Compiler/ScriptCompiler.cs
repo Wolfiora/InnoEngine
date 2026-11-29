@@ -109,7 +109,7 @@ public sealed class ScriptCompiler
         m_assets,
         m_plugins,
         includeEditor: true,
-        targetRuntimeDirectory: null,
+        deploymentInputs: null,
         progress is null
         ? null
         : (
@@ -123,8 +123,8 @@ public sealed class ScriptCompiler
     /// <summary>
     /// Compiles only the runtime assembly closure required by a deployed Player and binds it to that Player runtime.
     /// </summary>
-    /// <param name="targetRuntimeDirectory">
-    /// The verified Player Support Pack directory whose runtime assemblies will execute the emitted scripts.
+    /// <param name="deploymentInputs">
+    /// The verified Player Support Pack references and generators whose contracts will execute the emitted scripts.
     /// </param>
     /// <param name="progress">
     /// Optional observer for monotonic compiler progress.
@@ -134,18 +134,13 @@ public sealed class ScriptCompiler
     /// </param>
     /// <returns>
     /// The immutable diagnostics and runtime-only artifacts produced by the compilation attempt.
+    /// Missing or mismatched selected Player inputs return failure before project source compilation.
     /// </returns>
     /// <exception cref="OperationCanceledException">
     /// Thrown when <paramref name="cancellationToken"/> is canceled.
     /// </exception>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="targetRuntimeDirectory"/> is empty.
-    /// </exception>
-    /// <exception cref="DirectoryNotFoundException">
-    /// Thrown when <paramref name="targetRuntimeDirectory"/> does not exist.
-    /// </exception>
-    /// <exception cref="InvalidDataException">
-    /// Thrown when the target runtime has no valid Inno runtime assembly closure.
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="deploymentInputs"/> is null.
     /// </exception>
     /// <exception cref="IOException">
     /// Artifact publication fails, or cleanup fails after a complete cache tree commits.
@@ -162,17 +157,17 @@ public sealed class ScriptCompiler
     /// commit preserves the installed tree and remaining backup without activating a generation.
     /// </remarks>
     public ValueTask<ScriptCompilationResult> CompileRuntimeDeploymentAsync(
-        string targetRuntimeDirectory,
+        ScriptRuntimeDeploymentInputs deploymentInputs,
         IProgress<ScriptCompilationProgress>? progress = null,
         CancellationToken cancellationToken = default
     ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetRuntimeDirectory);
+        ArgumentNullException.ThrowIfNull(deploymentInputs);
         return ScriptCompilerEngine.CompileAsync(
             m_options,
             m_assets,
             m_plugins,
             includeEditor: false,
-            targetRuntimeDirectory: targetRuntimeDirectory,
+            deploymentInputs: deploymentInputs,
             progress is null
             ? null
             : (

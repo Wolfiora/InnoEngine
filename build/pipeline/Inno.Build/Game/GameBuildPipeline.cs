@@ -125,7 +125,10 @@ internal sealed class GameBuildPipeline
 
             ScriptCompilationResult compilation = await m_compiler
                 .CompileRuntimeDeploymentAsync(
-                    Path.Combine(supportPack, "References"),
+                    new ScriptRuntimeDeploymentInputs(
+                        Path.Combine(supportPack, "References"),
+                        Path.Combine(supportPack, "PlayerLink", "Analyzers")
+                    ),
                     new ScriptBuildProgress(progress),
                     stagingToken
                 )

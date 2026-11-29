@@ -88,11 +88,12 @@ internal sealed class ScriptingFixture : IDisposable
             Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
+        this.compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot);
         this.compiler = new ScriptCompiler(
             new ScriptCompilerOptions
             {
                 projectRootDirectory = projectRoot,
-                compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
+                compilationEnvironment = compilationEnvironment
             },
             assets,
             m_plugins
@@ -118,6 +119,8 @@ internal sealed class ScriptingFixture : IDisposable
             Directory.Delete(projectRoot, recursive: true);
         }
     }
+
+    internal IScriptCompilationEnvironmentProvider compilationEnvironment { get; }
 
     internal string projectRoot { get; }
     internal EngineHost host { get; }
@@ -179,7 +182,14 @@ internal sealed class ScriptingFixture : IDisposable
     ) {
         Rescan();
         return compiler
-            .CompileRuntimeDeploymentAsync(targetRuntimeDirectory ?? AppContext.BaseDirectory, progress, cancellationToken)
+            .CompileRuntimeDeploymentAsync(
+                new ScriptRuntimeDeploymentInputs(
+                    targetRuntimeDirectory ?? AppContext.BaseDirectory,
+                    targetRuntimeDirectory ?? AppContext.BaseDirectory
+                ),
+                progress,
+                cancellationToken
+            )
             .GetAwaiter()
             .GetResult();
     }

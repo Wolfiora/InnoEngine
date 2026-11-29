@@ -19,4 +19,5 @@
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="../../../../build/msbuild/Inno.Scripting.GeneratorContract.targets" />
 </Project>

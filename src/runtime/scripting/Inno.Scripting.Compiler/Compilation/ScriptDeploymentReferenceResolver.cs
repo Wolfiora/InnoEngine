@@ -1,19 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Inno.Core.Serialization.Generators;
+using Inno.Runtime.Generators;
 
 namespace Inno.Scripting.Compiler;
 
 internal static class ScriptDeploymentReferenceResolver
 {
-    internal static ScriptDeploymentReferenceSet Resolve(string runtimeDirectory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeDirectory);
-        string normalizedDirectory = Path.GetFullPath(runtimeDirectory);
+    private const string C_GENERATOR_CONTRACT = "Inno.ScriptingGeneratorContract";
+
+    internal static ScriptDeploymentReferenceSet Resolve(
+        ScriptRuntimeDeploymentInputs inputs,
+        CancellationToken cancellationToken
+    ) {
+        string normalizedDirectory = inputs.referenceDirectory;
         if (!Directory.Exists(normalizedDirectory))
         {
             throw new DirectoryNotFoundException(
@@ -33,14 +43,19 @@ internal static class ScriptDeploymentReferenceResolver
         }
 
         var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<MetadataReference> references = [];
         using IncrementalHash fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Append(fingerprint, "Inno.ScriptDeploymentReferences");
         foreach (string path in paths)
         {
-            AssemblyName identity;
+            cancellationToken.ThrowIfCancellationRequested();
+            ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(path));
+            string simpleName;
             try
             {
-                identity = AssemblyName.GetAssemblyName(path);
+                using var reader = new PEReader(image);
+                MetadataReader metadata = ReadMetadata(reader, path);
+                simpleName = metadata.GetString(metadata.GetAssemblyDefinition().Name);
             }
             catch (Exception exception) when (exception is IOException or BadImageFormatException)
             {
@@ -50,10 +65,6 @@ internal static class ScriptDeploymentReferenceResolver
                 );
             }
 
-            string simpleName = identity.Name
-                                ?? throw new InvalidDataException(
-                                    $"Target Player runtime assembly '{Path.GetFileName(path)}' has no assembly identity."
-                                );
             if (!identities.Add(simpleName))
             {
                 throw new InvalidDataException(
@@ -62,11 +73,88 @@ internal static class ScriptDeploymentReferenceResolver
             }
 
             Append(fingerprint, Path.GetFileName(path));
-            using FileStream stream = File.OpenRead(path);
-            fingerprint.AppendData(SHA256.HashData(stream));
+            fingerprint.AppendData(SHA256.HashData(image.AsSpan()));
+            references.Add(MetadataReference.CreateFromImage(image, filePath: path));
         }
 
-        return new ScriptDeploymentReferenceSet(paths, Convert.ToHexString(fingerprint.GetHashAndReset()));
+        Assembly[] generators = [typeof(RuntimeModuleCatalogGenerator).Assembly, typeof(SerializationConverterGenerator).Assembly];
+        foreach (Assembly generator in generators)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string name = generator.GetName().Name!;
+            string path = Path.Combine(inputs.generatorDirectory, name + ".dll");
+            string? expected = generator.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .SingleOrDefault(static attribute => attribute.Key == C_GENERATOR_CONTRACT)?.Value;
+            ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(path));
+            using var reader = new PEReader(image);
+            MetadataReader metadata = ReadMetadata(reader, path);
+            string actualName = metadata.GetString(metadata.GetAssemblyDefinition().Name);
+            string? actual = ReadGeneratorContract(metadata);
+            if (string.IsNullOrEmpty(expected) || !string.Equals(name, actualName, StringComparison.Ordinal)
+                || !string.Equals(expected, actual, StringComparison.Ordinal)
+            ) {
+                throw new InvalidDataException(
+                    $"Selected Player generator '{path}' does not match the compiler inputs. "
+                    + $"Expected '{name}' contract '{expected ?? "<missing>"}', found '{actualName}' contract '{actual ?? "<missing>"}'. "
+                    + "Prepare the Player Support Pack from the same generator sources and SDK inputs."
+                );
+            }
+            Append(fingerprint, name);
+            fingerprint.AppendData(SHA256.HashData(image.AsSpan()));
+        }
+
+        return new ScriptDeploymentReferenceSet(references, Convert.ToHexString(fingerprint.GetHashAndReset()));
+    }
+
+    private static MetadataReader ReadMetadata(
+        PEReader reader,
+        string path
+    ) {
+        if (!reader.HasMetadata)
+        {
+            throw new InvalidDataException($"Selected Player input '{path}' has no managed metadata.");
+        }
+        MetadataReader metadata = reader.GetMetadataReader();
+        if (!metadata.IsAssembly)
+        {
+            throw new InvalidDataException($"Selected Player input '{path}' is not an assembly.");
+        }
+        return metadata;
+    }
+
+    private static string? ReadGeneratorContract(MetadataReader metadata)
+    {
+        string? contract = null;
+        foreach (CustomAttributeHandle handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            CustomAttribute attribute = metadata.GetCustomAttribute(handle);
+            if (attribute.Constructor.Kind != HandleKind.MemberReference)
+            {
+                continue;
+            }
+            MemberReference constructor = metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+            if (constructor.Parent.Kind != HandleKind.TypeReference)
+            {
+                continue;
+            }
+            TypeReference type = metadata.GetTypeReference((TypeReferenceHandle)constructor.Parent);
+            if (metadata.GetString(type.Namespace) != "System.Reflection"
+                || metadata.GetString(type.Name) != nameof(AssemblyMetadataAttribute)
+            ) {
+                continue;
+            }
+            BlobReader value = metadata.GetBlobReader(attribute.Value);
+            if (value.ReadUInt16() != 1 || value.ReadSerializedString() != C_GENERATOR_CONTRACT)
+            {
+                continue;
+            }
+            if (contract is not null)
+            {
+                throw new InvalidDataException("A selected Player generator declares duplicate input contracts.");
+            }
+            contract = value.ReadSerializedString();
+        }
+        return contract;
     }
 
     private static void Append(
@@ -80,6 +168,6 @@ internal static class ScriptDeploymentReferenceResolver
 }
 
 internal sealed record ScriptDeploymentReferenceSet(
-    IReadOnlyList<string> paths,
+    IReadOnlyList<MetadataReference> references,
     string fingerprint
 );

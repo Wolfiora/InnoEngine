@@ -1,5 +1,7 @@
 # Editor actions and plugin capabilities
 
+Current continuation: [implementation and remaining-work handoff](EDITOR_ACTIONS_CONTINUATION.md). On 2026-11-29 the user paused Docs and requested completion/commit of only the active Player-input preflight before handoff. The original full plan remains unfinished; the handoff supersedes older checkpoint next-action lists without deleting their history.
+
 ## Scope and delivery
 
 The approved work continues on `feat/extend-plugin-contracts`, preserving `e5c783ba`. Deliver one engine pull request targeting `master`. Product documentation belongs in the explicitly selected InnoEngine.Docs checkout on `draft`; this record does not publish the website. Commit and PR titles use `type(scope): description`.
