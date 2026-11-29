@@ -20,7 +20,7 @@ namespace Inno.Runtime;
 /// <summary>
 /// Owns all mutable simulation, identity, asset, scheduling, and logging state for one isolated execution session.
 /// </summary>
-public sealed class RuntimeSession : IDisposable
+public sealed partial class RuntimeSession : IDisposable
 {
     private readonly EngineHost m_host;
     private readonly IdentityAllocator m_identities;
@@ -33,6 +33,7 @@ public sealed class RuntimeSession : IDisposable
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
+    private IAssetReferenceResolver? m_snapshotAssets;
     private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
     private float m_fixedAccumulator;
@@ -131,7 +132,7 @@ public sealed class RuntimeSession : IDisposable
     public IDisposable EnterExecutionScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        var scopes = new List<IDisposable>(7);
+        var scopes = new List<IDisposable>(8);
         try
         {
             scopes.Add(m_host.logs.EnterScope());
@@ -140,6 +141,7 @@ public sealed class RuntimeSession : IDisposable
             scopes.Add(scenes.EnterScope());
             scopes.Add(m_clock.EnterScope());
             scopes.Add(SessionCoroutines.EnterScope(this));
+            scopes.Add(SessionSnapshots.EnterScope(this));
             if (m_assets is not null)
             {
                 scopes.Add(AssetExecutionContext.EnterScope(m_assets));
@@ -322,6 +324,7 @@ public sealed class RuntimeSession : IDisposable
                                                   : [.. options.referenceResolvers];
         IAssetReferenceResolver? prefabAssets = m_assets
                                                 ?? options.referenceResolvers.OfType<IAssetReferenceResolver>().SingleOrDefault();
+        m_snapshotAssets = prefabAssets;
         if (prefabAssets is not null)
         {
             scenes.ConfigurePrefabInstantiation(m_host.serialization, prefabAssets);
@@ -386,6 +389,7 @@ public sealed class RuntimeSession : IDisposable
         try
         {
             using IDisposable? scope = scenes is null ? null : EnterExecutionScope();
+            using IDisposable snapshotAdmission = SessionSnapshots.Suspend();
             using (SessionCoroutines.Suspend())
             {
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);
@@ -414,6 +418,7 @@ public sealed class RuntimeSession : IDisposable
             (m_retirementFailures ??= []).Add(exception);
         }
         m_disposed = true;
+        m_snapshotAssets = null;
         if (m_jobs is not null)
         {
             DisposeStage(m_jobs, ref m_retirementFailures);
