@@ -136,6 +136,38 @@ public interface IEditorSceneWorkspace
     );
 
     /// <summary>
+    /// Determines whether a source path names an existing writable prefab that can be replaced in place.
+    /// </summary>
+    /// <param name="prefabPath">
+    /// The source-relative prefab path.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when persistence is available and the path is an existing writable prefab source.
+    /// </returns>
+    bool CanOverwritePrefab(string prefabPath);
+
+    /// <summary>
+    /// Replaces the content of an existing prefab with one object subtree while preserving the prefab's persistent identity.
+    /// </summary>
+    /// <param name="gameObject">
+    /// The new prefab root.
+    /// </param>
+    /// <param name="prefabPath">
+    /// The source-relative path of the existing prefab.
+    /// </param>
+    /// <returns>
+    /// The normalized source-relative path that was written.
+    /// </returns>
+    /// <exception cref="System.InvalidOperationException">
+    /// Thrown while Play Mode runtime copies are active, when the path is not an existing writable prefab or when the
+    /// asset cannot be persisted.
+    /// </exception>
+    string OverwritePrefab(
+        GameObject gameObject,
+        string prefabPath
+    );
+
+    /// <summary>
     /// Tries to get the current source-relative asset path of a saved scene.
     /// </summary>
     /// <param name="scene">

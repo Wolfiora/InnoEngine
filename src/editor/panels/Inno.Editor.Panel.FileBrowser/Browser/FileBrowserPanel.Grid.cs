@@ -175,6 +175,10 @@ internal sealed partial class FileBrowserPanel
                 {
                     m_dragDrop.DrawDirectoryTarget(context, entry.assetPath.ToString());
                 }
+                else
+                {
+                    m_dragDrop.DrawFileTarget(entry);
+                }
             }
 
             DrawGridItemVisual(icon, name, selected, m_gridScale, itemHovered, itemActive, itemMin, itemMax, drawName: !editing);

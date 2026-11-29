@@ -75,4 +75,28 @@ internal sealed class FileBrowserDragDrop(AssetBrowserModule assets)
         }
         EditorUI.current.widgets.DropTargetHighlight(minimum, maximum);
     }
+
+    /// <summary>
+    /// Binds a writable file entry as a drop target so declared handlers can replace its content.
+    /// </summary>
+    /// <param name="entry">
+    /// The file entry bound to the last native item.
+    /// </param>
+    internal void DrawFileTarget(AssetFileEntry entry)
+    {
+        if (entry.isDirectory || entry.isReadOnly)
+        {
+            return;
+        }
+        Vector2 minimum = Gui.GetItemMinimum();
+        Vector2 maximum = Gui.GetItemMaximum();
+        EditorDropWidgetResult result = EditorDragDropRenderer.Target(
+            assets.edits.interactions.For(FileBrowserInteractionIDs.C_AREA, entry)
+        );
+        if (!result.isPreviewing || !result.status.canDrop)
+        {
+            return;
+        }
+        EditorUI.current.widgets.DropTargetHighlight(minimum, maximum);
+    }
 }

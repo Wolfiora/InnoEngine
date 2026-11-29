@@ -101,7 +101,30 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(SceneActionIDs.C_SAVE_PREFAB_ASSET, string.Empty, [EditorObjectReference.Capture(root)])
         );
         Assert.True(prefab.succeeded, prefab.message);
-        Assert.True(File.Exists(Path.Combine(m_project, "Assets", prefab.values[SceneActionIDs.C_PATH_VALUE])));
+        string prefabPath = prefab.values[SceneActionIDs.C_PATH_VALUE];
+        string prefabFile = Path.Combine(m_project, "Assets", prefabPath);
+        Assert.True(File.Exists(prefabFile));
+        byte[] original = File.ReadAllBytes(prefabFile);
+        edits.RenameGameObject(root, "OverwrittenRoot");
+        EditorActionRequest overwrite = host.interactions.CreateRequest(
+            SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+            prefabPath,
+            [EditorObjectReference.Capture(root)]
+        );
+        EditorActionResult overwritten = host.interactions.Execute(overwrite);
+        Assert.True(overwritten.succeeded, overwritten.message);
+        Assert.Equal(prefabPath, overwritten.values[SceneActionIDs.C_PATH_VALUE]);
+        Assert.NotEqual(original, File.ReadAllBytes(prefabFile));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(prefabFile)!, "*.iprefab"));
+        Assert.False(
+            host.interactions.Query(
+                host.interactions.CreateRequest(
+                    SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+                    "Missing.iprefab",
+                    [EditorObjectReference.Capture(root)]
+                )
+            ).canExecute
+        );
 
         EditorActionResult saved = host.interactions.Execute(
             host.interactions.CreateRequest(SceneActionIDs.C_SAVE_SCENE_TO_DIRECTORY, string.Empty, [EditorObjectReference.Capture(first)])

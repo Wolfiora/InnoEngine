@@ -26,7 +26,7 @@ internal static class EditorPresentationMutationValidator
         {
             "BeginTransaction", "Execute", "RecordApplied", "Undo", "Redo"
         },
-        ["Inno.Editor.Scene.IEditorSceneWorkspace"] = new(StringComparer.Ordinal) { "SavePrefab", "SaveToDirectory" },
+        ["Inno.Editor.Scene.IEditorSceneWorkspace"] = new(StringComparer.Ordinal) { "SavePrefab", "OverwritePrefab", "SaveToDirectory" },
         ["Inno.Editor.Diagnostics.IEditorConsole"] = new(StringComparer.Ordinal) { "Clear" }
     };
 

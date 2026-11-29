@@ -261,6 +261,10 @@ internal sealed partial class FileBrowserPanel
                 {
                     m_dragDrop.DrawDirectoryTarget(context, entry.assetPath.ToString());
                 }
+                else
+                {
+                    m_dragDrop.DrawFileTarget(entry);
+                }
             }
 
             Gui.SameLine(iconTextPos.X - Gui.GetWindowPos().X, 0f);

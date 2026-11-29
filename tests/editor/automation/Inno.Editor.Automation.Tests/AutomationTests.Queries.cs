@@ -84,4 +84,21 @@ public sealed partial class AutomationTests
         Assert.Empty(observer.Dispatch(Request("query", query: "editor/operations")).data!.Value.EnumerateArray());
         Assert.Equal(0, host.interactions.GetHistory().undoCount);
     }
+
+    [Fact]
+    public void OperationQueryShowsPresentationEditAndRetiresItWhenItsClientCloses()
+    {
+        using EditorHost host = Open();
+        using var observer = new EditorAutomationDispatcher(m_session, host.interactions);
+        EditorActionClient presentation = host.interactions.CreateClient();
+        Assert.Equal(EditorActionStatus.Running, presentation.BeginEdit("Drag Transform").status);
+        JsonElement pending = Assert.Single(
+            observer.Dispatch(Request("query", query: "editor/operations")).data!.Value.EnumerateArray()
+        );
+        Assert.Equal("Drag Transform", pending.GetProperty("name").GetString());
+        Assert.NotEqual(Guid.Empty, pending.GetProperty("clientID").GetGuid());
+        presentation.Dispose();
+        Assert.Empty(observer.Dispatch(Request("query", query: "editor/operations")).data!.Value.EnumerateArray());
+        Assert.Equal(0, host.interactions.GetHistory().undoCount);
+    }
 }

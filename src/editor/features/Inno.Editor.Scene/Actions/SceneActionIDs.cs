@@ -141,6 +141,11 @@ public static class SceneActionIDs
     public const string C_SAVE_PREFAB_ASSET = "scene/save-prefab-asset";
 
     /// <summary>
+    /// Identifies replacing an existing prefab asset with one object subtree while preserving its persistent identity.
+    /// </summary>
+    public const string C_OVERWRITE_PREFAB_ASSET = "scene/overwrite-prefab-asset";
+
+    /// <summary>
     /// Identifies saving one loaded scene into an explicit asset directory and adopting that document path.
     /// </summary>
     public const string C_SAVE_SCENE_TO_DIRECTORY = "scene/save-scene-to-directory";

@@ -191,6 +191,59 @@ internal sealed partial class EditorSceneWorkspace
     }
 
     /// <summary>
+    /// Determines whether a source path names an existing writable prefab.
+    /// </summary>
+    /// <param name="prefabPath">
+    /// Source-relative prefab path.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the prefab can be replaced in place.
+    /// </returns>
+    public bool CanOverwritePrefab(string prefabPath)
+    {
+        if (!canPersist || string.IsNullOrWhiteSpace(prefabPath))
+        {
+            return false;
+        }
+        string relativePath = NormalizePath(prefabPath);
+        return relativePath.EndsWith(C_PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase)
+               && m_assets.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry)
+               && !entry.isDirectory
+               && !entry.isReadOnly;
+    }
+
+    /// <summary>
+    /// Replaces an existing prefab's content with one object subtree.
+    /// </summary>
+    /// <param name="gameObject">
+    /// New prefab root.
+    /// </param>
+    /// <param name="prefabPath">
+    /// Source-relative path of the existing prefab.
+    /// </param>
+    /// <returns>
+    /// The normalized source-relative path.
+    /// </returns>
+    public string OverwritePrefab(
+        GameObject gameObject,
+        string prefabPath
+    ) {
+        ArgumentNullException.ThrowIfNull(gameObject);
+        EnsureCanPersist();
+        EnsureEditable(gameObject.scene);
+        if (!CanOverwritePrefab(prefabPath))
+        {
+            throw new InvalidOperationException($"'{prefabPath}' is not an existing writable prefab source.");
+        }
+        string relativePath = NormalizePath(prefabPath);
+        if (!m_assets.Save(AssetPath.Parse(relativePath), PrefabAsset.Capture(gameObject, m_serialization, m_assets)))
+        {
+            throw new InvalidOperationException($"No asset importer could save prefab '{relativePath}'.");
+        }
+        return relativePath;
+    }
+
+    /// <summary>
     /// Opens a scene asset additively as the active editor scene.
     /// </summary>
     /// <param name="relativePath">
