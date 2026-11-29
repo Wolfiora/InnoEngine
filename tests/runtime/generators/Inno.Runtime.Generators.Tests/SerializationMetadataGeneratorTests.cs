@@ -18,6 +18,33 @@ namespace Inno.Runtime.Generators.Tests;
 
 public sealed class SerializationMetadataGeneratorTests
 {
+    [Fact]
+    public void GeneratedConvertersPreserveNullableMembersAndCollectionElements()
+    {
+        CSharpCompilation input = CreateCompilation("Inno.NullableConverterFixture", """
+            using System.Collections.Generic;
+            using Inno.Core.Serialization;
+            namespace Fixture;
+            [GenerateSerializationConverter]
+            public sealed class State : ISerializable
+            {
+                [SerializableProperty] public State? child { get; set; }
+                [SerializableProperty] public string? text;
+                [SerializableProperty] public List<string?>? entries { get; set; }
+                [SerializableProperty] public int? count { get; set; }
+            }
+            """, []);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new SerializationConverterGenerator().AsSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(input, out Compilation output, out ImmutableArray<Diagnostic> diagnostics);
+        Assert.Empty(diagnostics);
+        using var stream = new MemoryStream();
+        EmitResult emitted = output.Emit(stream);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Assert.Empty(
+            emitted.Diagnostics.Where(static diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+        );
+    }
+
     [Theory]
     [InlineData("[SerializableProperty] public int value => 1;", "INNOSER010")]
     [InlineData("[OnSerializableRestored] private int Restored() => 0;", "INNOSER011")]

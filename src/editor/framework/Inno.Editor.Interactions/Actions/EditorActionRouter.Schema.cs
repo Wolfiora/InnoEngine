@@ -106,6 +106,10 @@ internal sealed partial class EditorActionRouter
 
     private static EditorActionValueKind ParameterKind(Type type)
     {
+        if (type == typeof(byte[]))
+        {
+            return EditorActionValueKind.Binary;
+        }
         if (type == typeof(bool))
         {
             return EditorActionValueKind.Boolean;

@@ -104,7 +104,10 @@ internal sealed partial class EditorActionRouter
             }
             try
             {
-                argument = DecodeArgument(argumentType, request.argumentBytes, serialization);
+                byte[]? structured = request.argumentJson is string json
+                                     ? EncodeArgument(argumentType, EditorActionJson.Read(json, argumentType, serialization), serialization)
+                                     : null;
+                argument = DecodeArgument(argumentType, structured is null ? request.argumentBytes : structured, serialization);
                 if (argument is null || !argumentType.IsInstanceOfType(argument))
                 {
                     return EditorActionResult.Failure(

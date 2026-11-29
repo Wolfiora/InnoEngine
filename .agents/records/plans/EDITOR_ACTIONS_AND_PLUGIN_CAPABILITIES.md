@@ -99,3 +99,6 @@ Build settings checkpoint: Exporting owns edits/history; the Settings window use
 
 
 Selection checkpoint: panel selection is routed through actions; versioned explicit range requests and toggle actions pass owner-thread, headless, native and formal-script checks. Next provide structured JSON arguments through the existing request router, then neutral feature queries and real automation processes; continue remaining state writers and all approved issue/product/Docs acceptance.
+
+
+Structured argument checkpoint: exact-declaration JSON requests use the shared action path and pass host, generator, formal projection and source checks. Next implement neutral scene/type/property queries and real CLI processes, then finish remaining action callers and all approved issue/product/Docs acceptance.

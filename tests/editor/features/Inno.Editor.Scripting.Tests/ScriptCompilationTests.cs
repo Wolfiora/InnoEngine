@@ -394,6 +394,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public static class PipelineSettingsProbe
             {
+                public static EditorActionRequest StructuredRequest(
+                    EditorActionDescriptor action,
+                    string json,
+                    IReadOnlyList<EditorObjectReference> targets
+                ) => new EditorActionRequest(action.action, action.argumentContract, json, targets, expectedGeneration: action.generation);
+
                 public static EditorActionResult SelectRange(
                     IEditorActions actions,
                     IReadOnlyList<EditorObjectReference> targets,

@@ -225,3 +225,11 @@ Panel and presentation selection now uses editor/select or editor/clear-selectio
 Eighty-five Editor runtime cases, two new windowless request cases, 183 selected native panel workflow cases, all 152 native Shader cases, formal Editor projection and twenty-source style/XML review passed. The first runtime run exposed that a targetless argument context deliberately discards targets; the range action now declares its IdentityObject target contract. Two documentation-order findings were corrected. Logs use inno-editor-selection-actions-, retaining initial failures.
 
 Source settings, selection and core editing actions are further along; remaining navigation/presentation state, neutral feature queries, structured JSON arguments, CLI, issue contracts and final product/Docs verification still remain.
+
+## Structured action arguments
+
+EditorActionRequest accepts bounded JSON values alongside Core binary arguments. The existing router resolves the exact current declaration and identities before decoding through Core metadata; it then uses ordinary Core serialization and the same query, execution and History path. Unknown/repeated fields, incompatible values, output-only fields, arbitrary type activation, oversized/deep inputs and stale generations are rejected. Binary arrays have an explicit Base64 descriptor. Nested converter generation preserves nullable member and collection-element annotations.
+
+All 72 shared-host cases, 11 serialization generator cases, formal Editor projected compilation and eleven-source style/XML review passed. Host cases include nested maps, binary values, flags, stable type references, cancellation and unchanged History after refusal. Initial missing fixture converter and nullable generation warnings were corrected; no warning was suppressed. Formatting-only findings were corrected without changing behavior. Logs use inno-editor-json-arguments- and inno-editor-json-generator in the executing user's temporary directory; first failures are retained.
+
+Neutral feature queries, CLI process/attachment workflows, remaining presentation state writers, all six issue contracts and final product/Docs acceptance remain unfinished.

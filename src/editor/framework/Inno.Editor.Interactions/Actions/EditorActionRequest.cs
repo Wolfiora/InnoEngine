@@ -36,7 +36,7 @@ public sealed class EditorActionRequest
         IReadOnlyList<EditorObjectReference>? targets = null,
         string area = "editor/global",
         Guid expectedGeneration = default
-    ) : this(action, string.Empty, [], targets, area, expectedGeneration) {}
+    ) : this(action, string.Empty, ReadOnlySpan<byte>.Empty, targets, area, expectedGeneration) {}
 
     /// <summary>
     /// Copies an encoded request for transport or deferred owner-thread dispatch.
@@ -69,13 +69,73 @@ public sealed class EditorActionRequest
         IReadOnlyList<EditorObjectReference>? targets = null,
         string area = "editor/global",
         Guid expectedGeneration = default
+    ) : this(action, argumentContract, arguments, targets, area, expectedGeneration, null) {}
+
+    /// <summary>
+    /// Creates a structured request decoded only against the selected action's declared Core metadata.
+    /// </summary>
+    /// <param name="action">
+    /// The stable action identifier.
+    /// </param>
+    /// <param name="argumentContract">
+    /// Exact contract from the current action descriptor; arbitrary CLR type activation is not supported.
+    /// </param>
+    /// <param name="argumentJson">
+    /// A JSON argument value, bounded to 1,048,576 characters and 64 nesting levels. Byte arrays use Base64 strings;
+    /// enums use declared names and TypeRef values use stable GUIDs. Unknown or repeated object members are rejected.
+    /// </param>
+    /// <param name="targets">
+    /// Explicit ordered identities, copied without retaining domain objects.
+    /// </param>
+    /// <param name="area">
+    /// Explicit routing area, independent of window focus.
+    /// </param>
+    /// <param name="expectedGeneration">
+    /// Required catalog generation, or empty for current-generation resolution.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// An identifier or payload is empty, the payload is oversized, or targets are invalid or repeated.
+    /// </exception>
+    /// <remarks>
+    /// Construction is thread-independent and does not instantiate plugin types. Query and execution decode on the
+    /// workspace owner thread and report invalid arguments without performing the action or creating History.
+    /// </remarks>
+    public EditorActionRequest(
+        string action,
+        string argumentContract,
+        string argumentJson,
+        IReadOnlyList<EditorObjectReference>? targets = null,
+        string area = "editor/global",
+        Guid expectedGeneration = default
+    ) : this(action, argumentContract, ReadOnlySpan<byte>.Empty, targets, area, expectedGeneration, argumentJson)
+    {
+        ArgumentNullException.ThrowIfNull(argumentJson);
+    }
+
+    private EditorActionRequest(
+        string action,
+        string argumentContract,
+        ReadOnlySpan<byte> arguments,
+        IReadOnlyList<EditorObjectReference>? targets,
+        string area,
+        Guid expectedGeneration,
+        string? argumentJson
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentException.ThrowIfNullOrWhiteSpace(area);
         ArgumentNullException.ThrowIfNull(argumentContract);
-        if (arguments.IsEmpty != (argumentContract.Length == 0))
+        if (argumentJson is null && arguments.IsEmpty != (argumentContract.Length == 0))
         {
             throw new ArgumentException("An encoded argument requires both its contract and its payload.");
+        }
+        if (argumentJson is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(argumentContract);
+            ArgumentException.ThrowIfNullOrWhiteSpace(argumentJson);
+            if (argumentJson.Length > 1_048_576 || !arguments.IsEmpty)
+            {
+                throw new ArgumentException("JSON arguments require one bounded payload.", nameof(argumentJson));
+            }
         }
         EditorObjectReference[] copied = targets?.ToArray() ?? [];
         var seen = new HashSet<EditorObjectReference>();
@@ -90,6 +150,7 @@ public sealed class EditorActionRequest
         this.area = area;
         this.argumentContract = argumentContract;
         this.expectedGeneration = expectedGeneration;
+        this.argumentJson = argumentJson;
         this.targets = Array.AsReadOnly(copied);
         m_arguments = arguments.ToArray();
     }
@@ -115,6 +176,11 @@ public sealed class EditorActionRequest
     public string argumentContract { get; }
 
     /// <summary>
+    /// Gets the immutable JSON argument, or null when this request uses Core binary bytes or no argument.
+    /// </summary>
+    public string? argumentJson { get; }
+
+    /// <summary>
     /// Gets the required catalog generation, or empty for current-generation resolution.
     /// </summary>
     public Guid expectedGeneration { get; }
@@ -123,9 +189,15 @@ public sealed class EditorActionRequest
     /// Copies the argument payload without borrowing the request's storage.
     /// </summary>
     /// <returns>
-    /// Independently owned bytes; no argument produces an empty array.
+    /// Independently owned Core bytes; no argument produces an empty array.
     /// </returns>
-    public byte[] ReadArguments() => (byte[])m_arguments.Clone();
+    /// <exception cref="InvalidOperationException">
+    /// This request carries argumentJson instead of a Core binary payload.
+    /// </exception>
+    public byte[] ReadArguments()
+        => argumentJson is null
+           ? (byte[])m_arguments.Clone()
+           : throw new InvalidOperationException("This request carries JSON arguments.");
 
     internal ReadOnlySpan<byte> argumentBytes => m_arguments;
 }

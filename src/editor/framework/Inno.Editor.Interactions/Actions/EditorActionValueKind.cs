@@ -52,5 +52,9 @@ public enum EditorActionValueKind
     /// <summary>
     /// An object described exclusively by registered Core serialization members.
     /// </summary>
-    Object
+    Object,
+    /// <summary>
+    /// Independently owned byte data, represented by a Base64 string in structured requests.
+    /// </summary>
+    Binary
 }

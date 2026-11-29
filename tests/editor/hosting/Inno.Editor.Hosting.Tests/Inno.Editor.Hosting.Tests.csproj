@@ -12,6 +12,7 @@
   </PropertyGroup>
   <Import Project="../../../../src/editor/EditorAuthoringProduct.props" />
   <ItemGroup>
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization.Generators/Inno.Core.Serialization.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Graph/Inno.Editor.Graph.csproj" />
