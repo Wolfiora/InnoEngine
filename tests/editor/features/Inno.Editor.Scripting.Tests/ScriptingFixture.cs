@@ -212,6 +212,7 @@ internal sealed class ScriptingFixture : IDisposable
         host.modules,
         m_settings,
         reloads ?? new EditorReloadCoordinator(),
+        host.diagnostics,
         CreateScriptModuleSource
     );
 
@@ -254,6 +255,7 @@ internal sealed class ScriptingFixture : IDisposable
         List<object> services =
         [
             host.types,
+            host.diagnostics,
             host.serialization,
             m_identities,
             editorSession.identities,

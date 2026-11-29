@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Diagnostics;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
@@ -26,6 +27,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
     private readonly ScriptCompiler m_compiler;
     private readonly Func<ScriptModuleDeployment, IModuleSource> m_moduleSourceFactory;
     private readonly Logger m_log;
+    private readonly DiagnosticHub m_diagnostics;
     private ScriptReloadHost? m_manager;
     private Task<ScriptCompilationResult>? m_compilation;
     private ScriptCompilationTicket? m_compilationTicket;
@@ -47,6 +49,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         ScriptCompiler compiler,
         EditorReloadCoordinator reloads,
         LogRouter logs,
+        DiagnosticHub diagnostics,
         Func<ScriptModuleDeployment, IModuleSource> moduleSourceFactory
     ) {
         ArgumentNullException.ThrowIfNull(assets);
@@ -56,6 +59,8 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         ArgumentNullException.ThrowIfNull(compiler);
         ArgumentNullException.ThrowIfNull(reloads);
         ArgumentNullException.ThrowIfNull(moduleSourceFactory);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        m_diagnostics = diagnostics;
         m_assets = assets;
         m_plugins = plugins;
         m_modules = modules;
@@ -218,6 +223,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
             m_modules,
             m_settings,
             m_reloads,
+            m_diagnostics,
             m_moduleSourceFactory
         );
         m_manager.Start();

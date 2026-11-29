@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Inno.Editor.Core;
+using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
 internal sealed class EditorExtensionActivator
 {
     private readonly EditorContext m_context;
+    private readonly TypeCacheSnapshot m_types;
     private readonly EditorInteractions m_interactions;
     private readonly Type[] m_moduleTypes;
     private readonly object[] m_hostServices;
@@ -19,6 +21,7 @@ internal sealed class EditorExtensionActivator
     internal EditorExtensionActivator(
         EditorContext context,
         EditorInteractions interactions,
+        TypeCacheSnapshot types,
         IEnumerable<Type> moduleTypes,
         IEnumerable<Type> activeTypes,
         IEnumerable<object> hostServices,
@@ -29,6 +32,7 @@ internal sealed class EditorExtensionActivator
         ArgumentNullException.ThrowIfNull(activeTypes);
         ArgumentNullException.ThrowIfNull(hostServices);
         m_context = context;
+        m_types = types;
         m_interactions = interactions;
         m_moduleTypes = moduleTypes
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
@@ -164,6 +168,10 @@ internal sealed class EditorExtensionActivator
             }
             m_instances.Add(type, instance);
             return instance;
+        }
+        catch (Exception exception) when (exception is not TypeActivationException)
+        {
+            throw m_types.CaptureActivationFailure(type, "activate Editor extension", exception);
         }
         finally
         {

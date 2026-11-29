@@ -34,6 +34,9 @@ public sealed class ScriptReloadHost : IDisposable
     private readonly AssetPipeline m_assets;
     private readonly ScriptCompiler m_compiler;
     private readonly ModuleHost m_modules;
+    private readonly DiagnosticHub m_diagnostics;
+    private readonly DiagnosticSource m_activationSource;
+    private readonly DiagnosticReporter m_activationDiagnostics;
     private readonly ScriptReloadOptions m_options;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -95,6 +98,9 @@ public sealed class ScriptReloadHost : IDisposable
     /// <param name="reloads">
     /// The host-owned coordinator that commits dependent state together with script generations.
     /// </param>
+    /// <param name="diagnostics">
+    /// The host-owned diagnostic hub. This reload host owns and retires its activation reporter.
+    /// </param>
     /// <param name="moduleSourceFactory">
     /// The composition-owned factory that chooses the loading policy for each immutable script module.
     /// It must return a fresh source without activating or publishing the module.
@@ -113,6 +119,7 @@ public sealed class ScriptReloadHost : IDisposable
         ModuleHost modules,
         ProjectSettingsStore settings,
         IScriptReloadCoordinator reloads,
+        DiagnosticHub diagnostics,
         Func<ScriptModuleDeployment, IModuleSource> moduleSourceFactory
     ) {
         ArgumentNullException.ThrowIfNull(options);
@@ -122,6 +129,7 @@ public sealed class ScriptReloadHost : IDisposable
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(reloads);
+        ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(moduleSourceFactory);
         if (options.debounceMilliseconds < 0)
         {
@@ -168,6 +176,9 @@ public sealed class ScriptReloadHost : IDisposable
             retentionTimeout = options.unloadRetentionTimeout
         });
         m_lifetimeToken = m_lifetimeCancellation.Token;
+        m_diagnostics = diagnostics;
+        m_activationSource = new DiagnosticSource($"inno.scripting.activation/{Guid.NewGuid():N}", "Script extension activation");
+        m_activationDiagnostics = diagnostics.CreateReporter(m_activationSource);
     }
 
     /// <summary>
@@ -459,45 +470,55 @@ public sealed class ScriptReloadHost : IDisposable
             return false;
         }
 
-        ReloadPlan plan = SelectReloadPlan(pending);
-        if (plan.requests.Count == 0 && plan.removedModuleNames.Count == 0)
+        try
         {
-            m_plugins.ApplyPendingChange();
-            CompletePendingReload(pending);
-            m_reloads.RefreshDiagnostics();
-            SetCompilationProgress(1f, "No scripting changes detected.", pending.operationID);
-            return false;
-        }
+            ReloadPlan plan = SelectReloadPlan(pending);
+            if (plan.requests.Count == 0 && plan.removedModuleNames.Count == 0)
+            {
+                m_plugins.ApplyPendingChange();
+                ResolveActivationFailures(plan);
+                CompletePendingReload(pending);
+                m_reloads.RefreshDiagnostics();
+                SetCompilationProgress(1f, "No scripting changes detected.", pending.operationID);
+                return false;
+            }
 
-        SetCompilationProgress(C_STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
-        using AssemblyReloadSession reload = m_modules.BeginReload(
-            plan.requests.Select(m_moduleSourceFactory).ToArray(),
-            plan.removedModuleNames
-        );
-        SetCompilationProgress(C_MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
-        IAssemblyUnloadProbe unload = PublishGeneration(reload);
-        m_modules.generations.TrackRetirement(unload);
-        m_retiringProgressOperation = pending.operationID;
-        m_activeCompilationDirectory = pending.unavailability is null
-                                       ? pending.compilation.outputDirectory
-                                       : null;
-        _ = m_compiler.CollectArtifacts(m_activeCompilationDirectory is null ? [] : [m_activeCompilationDirectory]);
-        RefreshModuleHandles();
-        UpdateActiveFingerprints(plan);
-        string completedStatus = pending.unavailability is null
-                                 ? "Script reload completed."
-                                 : "Plugin availability change committed. Unavailable scene types are preserved as Missing until their "
-                                   + "Stable IDs return.";
-        SetCompilationProgress(
-            !isUnloadVerificationPending ? 1f : C_UNLOAD_VERIFICATION_PROGRESS,
-            !isUnloadVerificationPending
-            ? completedStatus
-            : completedStatus + " Verifying retired assembly unload...",
-            pending.operationID
-        );
-        m_reloads.RefreshDiagnostics();
-        CompletePendingReload(pending);
-        return true;
+            SetCompilationProgress(C_STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
+            using AssemblyReloadSession reload = m_modules.BeginReload(
+                plan.requests.Select(m_moduleSourceFactory).ToArray(),
+                plan.removedModuleNames
+            );
+            SetCompilationProgress(C_MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
+            IAssemblyUnloadProbe unload = PublishGeneration(reload);
+            m_modules.generations.TrackRetirement(unload);
+            m_retiringProgressOperation = pending.operationID;
+            m_activeCompilationDirectory = pending.unavailability is null
+                                           ? pending.compilation.outputDirectory
+                                           : null;
+            _ = m_compiler.CollectArtifacts(m_activeCompilationDirectory is null ? [] : [m_activeCompilationDirectory]);
+            RefreshModuleHandles();
+            UpdateActiveFingerprints(plan);
+            string completedStatus = pending.unavailability is null
+                                     ? "Script reload completed."
+                                     : "Plugin availability change committed. Unavailable scene types are preserved as Missing until their "
+                                       + "Stable IDs return.";
+            SetCompilationProgress(
+                !isUnloadVerificationPending ? 1f : C_UNLOAD_VERIFICATION_PROGRESS,
+                !isUnloadVerificationPending
+                ? completedStatus
+                : completedStatus + " Verifying retired assembly unload...",
+                pending.operationID
+            );
+            m_reloads.RefreshDiagnostics();
+            ResolveActivationFailures(plan);
+            CompletePendingReload(pending);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            PublishActivationFailures(exception);
+            throw;
+        }
     }
 
     /// <summary>
@@ -591,6 +612,7 @@ public sealed class ScriptReloadHost : IDisposable
         }
         finally
         {
+            m_activationDiagnostics.Dispose();
             m_disposalCompleted.TrySetResult(disposalFailure);
         }
     }
@@ -637,6 +659,67 @@ public sealed class ScriptReloadHost : IDisposable
                 "Generation retirement failed. Restart the host before Play, Build, Export or reload."
             );
             return true;
+        }
+    }
+
+    private void ResolveActivationFailures(ReloadPlan plan)
+    {
+        HashSet<string> resolved = plan.requests.Select(static request => request.moduleName)
+            .Concat(plan.removedModuleNames)
+            .ToHashSet(StringComparer.Ordinal);
+        HashSet<string> installed = m_plugins.discovery.candidates
+            .Select(static candidate => candidate.manifest.pluginId)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (Diagnostic diagnostic in m_diagnostics.Capture()
+            .Where(report => report.source == m_activationSource)
+            .SelectMany(static report => report.diagnostics)
+        ) {
+            if (diagnostic.semanticID is { } owner && resolved.Contains(owner)
+                || diagnostic.origin?.providerID is { } provider && !installed.Contains(provider)
+            ) {
+                m_activationDiagnostics.Resolve(diagnostic.code, diagnostic.semanticID, diagnostic.objectID);
+            }
+        }
+    }
+
+    private void PublishActivationFailures(Exception exception)
+    {
+        if (exception is TypeActivationException activation)
+        {
+            TypeActivationFailure failure = activation.failure;
+            PluginCandidate? plugin = m_plugins.compilationPlugins.SingleOrDefault(
+                candidate => "Plugin." + candidate.manifest.pluginId == failure.moduleName
+            );
+            string ownerID = failure.moduleName ?? failure.assemblyName;
+            m_activationDiagnostics.Publish(new Diagnostic(
+                "INNO-EXT-ACTIVATION",
+                activation.ToString(),
+                DiagnosticSeverity.Error,
+                semanticID: ownerID,
+                location: plugin is null ? null : new DiagnosticLocation(plugin.sourcePath)
+            )
+            {
+                origin = new DiagnosticOrigin(
+                    ownerID,
+                    failure.moduleGeneration == 0 ? failure.catalogVersion : failure.moduleGeneration,
+                    failure.typeID,
+                    failure.affectedTypes,
+                    plugin?.manifest.pluginId,
+                    plugin?.contentHash
+                )
+            });
+            return;
+        }
+        if (exception is AggregateException aggregate)
+        {
+            foreach (Exception inner in aggregate.InnerExceptions)
+            {
+                PublishActivationFailures(inner);
+            }
+        }
+        else if (exception.InnerException is { } inner)
+        {
+            PublishActivationFailures(inner);
         }
     }
 

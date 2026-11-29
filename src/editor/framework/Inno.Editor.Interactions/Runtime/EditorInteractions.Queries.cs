@@ -58,19 +58,19 @@ public sealed partial class EditorInteractions
     public IReadOnlyList<EditorDiagnosticSnapshot> GetDiagnostics(
         int offset = 0,
         int count = 100
+    ) => CaptureDiagnostics(null, offset, count);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<EditorDiagnosticSnapshot> GetDiagnosticsForType(
+        Guid typeID,
+        int offset = 0,
+        int count = 100
     ) {
-        EnsureActionOwner();
-        ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        DiagnosticHub diagnostics = m_queryDiagnostics ?? throw new InvalidOperationException("This Editor host has no diagnostic source.");
-        return Array.AsReadOnly(
-            diagnostics.Capture()
-                .SelectMany(static report => report.diagnostics.Select(diagnostic => (report, diagnostic)))
-                .Skip(offset)
-                .Take(count)
-                .Select(static entry => new EditorDiagnosticSnapshot(entry.report, entry.diagnostic))
-                .ToArray()
-        );
+        if (typeID == Guid.Empty)
+        {
+            throw new ArgumentException("A diagnostic query requires a stable type identity.", nameof(typeID));
+        }
+        return CaptureDiagnostics(typeID, offset, count);
     }
 
     internal void PublishActionDiagnostic(
@@ -79,6 +79,26 @@ public sealed partial class EditorInteractions
     ) => m_queryDiagnostics?.Set(ActionDiagnosticSource(action), [diagnostic]);
 
     internal void ClearActionDiagnostic(string action) => m_queryDiagnostics?.Clear(ActionDiagnosticSource(action));
+
+    private IReadOnlyList<EditorDiagnosticSnapshot> CaptureDiagnostics(
+        Guid? typeID,
+        int offset,
+        int count
+    ) {
+        EnsureActionOwner();
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        DiagnosticHub diagnostics = m_queryDiagnostics ?? throw new InvalidOperationException("This Editor host has no diagnostic source.");
+        return Array.AsReadOnly(
+            diagnostics.Capture()
+                .SelectMany(static report => report.diagnostics.Select(diagnostic => (report, diagnostic)))
+                .Where(entry => typeID is null || entry.diagnostic.origin?.relatedTypeIDs.Contains(typeID.Value) == true)
+                .Skip(offset)
+                .Take(count)
+                .Select(static entry => new EditorDiagnosticSnapshot(entry.report, entry.diagnostic))
+                .ToArray()
+        );
+    }
 
     private static DiagnosticSource ActionDiagnosticSource(string action) => new($"editor.action/{action}", $"Editor action '{action}'");
 }

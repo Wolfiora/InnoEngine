@@ -71,6 +71,22 @@ public sealed class TypeCacheTests : IDisposable
     }
 
     [Fact]
+    public void BootstrapActivationFailureDoesNotAttributeOtherAssemblyTypes()
+    {
+        TypeCacheSnapshot snapshot = m_types.current;
+        var cause = new InvalidOperationException("Unavailable constructor dependency.");
+        TypeActivationException failure = snapshot.CaptureActivationFailure(typeof(TestDerived), "activate extension", cause);
+        Assert.Same(cause, failure.InnerException);
+        Assert.Equal(snapshot.version, failure.failure.catalogVersion);
+        Assert.Null(failure.failure.moduleName);
+        Assert.Equal(0, failure.failure.moduleGeneration);
+        Assert.Equal(snapshot.GetTypeRef(typeof(TestDerived)).stableID, Assert.Single(failure.failure.affectedTypes));
+        Assert.Throws<InvalidOperationException>(
+            () => snapshot.CaptureActivationFailure(typeof(int), "activate extension", cause)
+        );
+    }
+
+    [Fact]
     public void QueriesReturnOnlyConcreteMatchingTypes()
     {
         Assert.Contains(m_types.GetTypeRef(typeof(TestDerived)), m_types.GetSubTypesOf<TestBase>());

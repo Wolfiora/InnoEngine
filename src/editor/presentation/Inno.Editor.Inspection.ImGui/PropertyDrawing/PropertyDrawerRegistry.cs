@@ -72,41 +72,48 @@ public sealed class PropertyDrawerRegistry : IDisposable
         SerializationRegistry serialization,
         IReadOnlyList<object> drawerServices
     ) {
-        ConstructorInfo[] constructors = type.GetConstructors(
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-        );
-        if (constructors.Length != 1)
+        try
         {
-            throw new InvalidOperationException($"Property drawer '{type.FullName}' must declare exactly one constructor.");
-        }
-        ParameterInfo[] parameters = constructors[0].GetParameters();
-        var arguments = new object?[parameters.Length];
-        for (int index = 0; index < parameters.Length; index++)
-        {
-            Type parameterType = parameters[index].ParameterType;
-            object[] matches = drawerServices
-                .Where(parameterType.IsInstanceOfType)
-                .Prepend(parameterType == typeof(TypeCacheSnapshot) ? types : null)
-                .Prepend(parameterType == typeof(SerializationRegistry) ? serialization : null)
-                .Prepend(parameterType == typeof(EditorInteractions) ? interactions : null)
-                .Where(static service => service is not null)
-                .Cast<object>()
-                .Distinct(ReferenceEqualityComparer.Instance)
-                .ToArray();
-            arguments[index] = matches.Length switch
+            ConstructorInfo[] constructors = type.GetConstructors(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            );
+            if (constructors.Length != 1)
             {
-                1 => matches[0],
-                0 => throw new InvalidOperationException(
-                    $"Property drawer '{type.FullName}' requests unavailable service "
-                    + $"'{parameterType.FullName}'."
-                ),
-                _ => throw new InvalidOperationException(
-                    $"Property drawer '{type.FullName}' requests ambiguous service "
-                    + $"'{parameterType.FullName}'."
-                )
-            };
+                throw new InvalidOperationException($"Property drawer '{type.FullName}' must declare exactly one constructor.");
+            }
+            ParameterInfo[] parameters = constructors[0].GetParameters();
+            var arguments = new object?[parameters.Length];
+            for (int index = 0; index < parameters.Length; index++)
+            {
+                Type parameterType = parameters[index].ParameterType;
+                object[] matches = drawerServices
+                    .Where(parameterType.IsInstanceOfType)
+                    .Prepend(parameterType == typeof(TypeCacheSnapshot) ? types : null)
+                    .Prepend(parameterType == typeof(SerializationRegistry) ? serialization : null)
+                    .Prepend(parameterType == typeof(EditorInteractions) ? interactions : null)
+                    .Where(static service => service is not null)
+                    .Cast<object>()
+                    .Distinct(ReferenceEqualityComparer.Instance)
+                    .ToArray();
+                arguments[index] = matches.Length switch
+                {
+                    1 => matches[0],
+                    0 => throw new InvalidOperationException(
+                        $"Property drawer '{type.FullName}' requests unavailable service "
+                        + $"'{parameterType.FullName}'."
+                    ),
+                    _ => throw new InvalidOperationException(
+                        $"Property drawer '{type.FullName}' requests ambiguous service "
+                        + $"'{parameterType.FullName}'."
+                    )
+                };
+            }
+            return (IPropertyDrawer)constructors[0].Invoke(arguments);
         }
-        return (IPropertyDrawer)constructors[0].Invoke(arguments);
+        catch (Exception exception) when (exception is not TypeActivationException)
+        {
+            throw types.CaptureActivationFailure(type, "activate Inspector drawer", exception);
+        }
     }
 
     private static void EnsureNoConflict(

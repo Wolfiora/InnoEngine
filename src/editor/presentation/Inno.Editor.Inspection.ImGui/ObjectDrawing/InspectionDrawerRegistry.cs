@@ -217,7 +217,7 @@ public sealed class InspectionDrawerRegistry : IDisposable
             ) {
                 IInspectionDrawer drawer = drawers.TryGetValue(drawerType, out IInspectionDrawer? existing)
                                            ? existing
-                                           : OwnCandidateExtension(m_factory(drawerType));
+                                           : OwnCandidateExtension(CreateDrawer(drawerType, types));
                 if (!drawerType.IsInstanceOfType(drawer))
                 {
                     throw new InvalidOperationException(
@@ -304,6 +304,20 @@ public sealed class InspectionDrawerRegistry : IDisposable
         }
 
         internal IInspectionDrawer? ResolveExact(object target) => Resolve(target, exactOnly: true);
+
+        private IInspectionDrawer CreateDrawer(
+            Type drawerType,
+            TypeCacheSnapshot types
+        ) {
+            try
+            {
+                return m_factory(drawerType);
+            }
+            catch (Exception exception) when (exception is not TypeActivationException)
+            {
+                throw types.CaptureActivationFailure(drawerType, "activate inspection drawer", exception);
+            }
+        }
     }
 
     private sealed record Registration(

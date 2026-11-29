@@ -203,6 +203,7 @@ internal sealed class GameSceneInspectionDrawer : InspectionDrawer<GameScene>
                             $"Missing system script ({missing.missingType.stableID:D}). " + "Its serialized state is preserved and will recover automatically when the type returns."
                         );
                         Gui.PopStyleColor();
+                        InspectorMissingDiagnostics.Draw(context.interactions, missing.missingType.stableID);
                         return;
                     }
 

@@ -80,6 +80,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
         var activator = new EditorExtensionActivator(
             m_context,
             m_interactions,
+            types,
             moduleTypes,
             types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
             m_hostServices,

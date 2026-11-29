@@ -66,6 +66,16 @@ public sealed class Diagnostic
     }
 
     /// <summary>
+    /// Gets this publication's identity, shared by every consumer of the same diagnostic snapshot.
+    /// </summary>
+    public Guid id { get; init; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Gets the optional copied candidate identity; it never retains plugin code or an exception.
+    /// </summary>
+    public DiagnosticOrigin? origin { get; init; }
+
+    /// <summary>
     /// Gets the related protocol identifier without treating it as a source file.
     /// </summary>
     public string? semanticID { get; }

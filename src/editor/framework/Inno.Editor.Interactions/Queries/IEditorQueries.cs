@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions;
@@ -80,6 +81,36 @@ public interface IEditorQueries
     /// The host did not supply a diagnostic source.
     /// </exception>
     IReadOnlyList<EditorDiagnosticSnapshot> GetDiagnostics(
+        int offset = 0,
+        int count = 100
+    );
+
+    /// <summary>
+    /// Captures diagnostics whose verified candidate supplied the specified stable type.
+    /// </summary>
+    /// <param name="typeID">
+    /// The Missing component or system's stable type identity.
+    /// </param>
+    /// <param name="offset">
+    /// The non-negative number of matching diagnostics to skip.
+    /// </param>
+    /// <param name="count">
+    /// The positive maximum number of matching diagnostics to return.
+    /// </param>
+    /// <returns>
+    /// Detached diagnostics with the same publication IDs returned by the unfiltered query.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The type identity is empty.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The page is invalid.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The host has no diagnostic source or this is not its owner thread.
+    /// </exception>
+    IReadOnlyList<EditorDiagnosticSnapshot> GetDiagnosticsForType(
+        Guid typeID,
         int offset = 0,
         int count = 100
     );

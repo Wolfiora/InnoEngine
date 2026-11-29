@@ -157,7 +157,12 @@ public sealed class EditorAutomationDispatcher : IDisposable
                           : Reply(request, "Unavailable", "This product has no isolated scene preview service."),
             "documents" => Success(request, m_interactions.GetDocuments(request.offset, request.count)),
             "panels" => Success(request, m_interactions.GetPanels(request.offset, request.count)),
-            "diagnostics" => Success(request, m_interactions.GetDiagnostics(request.offset, request.count)),
+            "diagnostics" => Success(
+                request,
+                request.typeID == Guid.Empty
+                ? m_interactions.GetDiagnostics(request.offset, request.count)
+                : m_interactions.GetDiagnosticsForType(request.typeID, request.offset, request.count)
+            ),
             "scenes" => Success(request, m_scenes.GetScenes(request.offset, request.count)),
             "objects" => Success(request, m_scenes.GetObjects(SingleTarget(request), request.offset, request.count)),
             "components" => Success(request, m_scenes.GetComponents(SingleTarget(request), request.offset, request.count)),

@@ -211,47 +211,54 @@ public sealed class InspectorAttributeDrawerRegistry : IDisposable
             Type drawerType,
             TypeCacheSnapshot types
         ) {
-            ConstructorInfo[] constructors = drawerType.GetConstructors(
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-            );
-            if (constructors.Length != 1)
+            try
             {
-                throw new InvalidOperationException(
-                    $"Inspector attribute drawer '{drawerType.FullName}' must declare exactly one constructor."
+                ConstructorInfo[] constructors = drawerType.GetConstructors(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
                 );
-            }
-            ParameterInfo[] parameters = constructors[0].GetParameters();
-            var arguments = new object?[parameters.Length];
-            for (int index = 0; index < parameters.Length; index++)
-            {
-                Type parameterType = parameters[index].ParameterType;
-                object[] matches = m_services
-                    .Where(parameterType.IsInstanceOfType)
-                    .Prepend(parameterType == typeof(TypeCacheSnapshot) ? types : null)
-                    .Prepend(parameterType == typeof(SerializationRegistry) ? m_serialization : null)
-                    .Prepend(parameterType == typeof(EditorInteractions) ? m_interactions : null)
-                    .Where(static service => service is not null)
-                    .Cast<object>()
-                    .Distinct(ReferenceEqualityComparer.Instance)
-                    .ToArray();
-                arguments[index] = matches.Length switch
+                if (constructors.Length != 1)
                 {
-                    1 => matches[0],
-                    0 => throw new InvalidOperationException(
-                        $"Inspector attribute drawer '{drawerType.FullName}' requests unavailable service "
-                        + $"'{parameterType.FullName}'."
-                    ),
-                    _ => throw new InvalidOperationException(
-                        $"Inspector attribute drawer '{drawerType.FullName}' requests ambiguous service "
-                        + $"'{parameterType.FullName}'."
-                    )
-                };
+                    throw new InvalidOperationException(
+                        $"Inspector attribute drawer '{drawerType.FullName}' must declare exactly one constructor."
+                    );
+                }
+                ParameterInfo[] parameters = constructors[0].GetParameters();
+                var arguments = new object?[parameters.Length];
+                for (int index = 0; index < parameters.Length; index++)
+                {
+                    Type parameterType = parameters[index].ParameterType;
+                    object[] matches = m_services
+                        .Where(parameterType.IsInstanceOfType)
+                        .Prepend(parameterType == typeof(TypeCacheSnapshot) ? types : null)
+                        .Prepend(parameterType == typeof(SerializationRegistry) ? m_serialization : null)
+                        .Prepend(parameterType == typeof(EditorInteractions) ? m_interactions : null)
+                        .Where(static service => service is not null)
+                        .Cast<object>()
+                        .Distinct(ReferenceEqualityComparer.Instance)
+                        .ToArray();
+                    arguments[index] = matches.Length switch
+                    {
+                        1 => matches[0],
+                        0 => throw new InvalidOperationException(
+                            $"Inspector attribute drawer '{drawerType.FullName}' requests unavailable service "
+                            + $"'{parameterType.FullName}'."
+                        ),
+                        _ => throw new InvalidOperationException(
+                            $"Inspector attribute drawer '{drawerType.FullName}' requests ambiguous service "
+                            + $"'{parameterType.FullName}'."
+                        )
+                    };
+                }
+                return constructors[0].Invoke(arguments) as IInspectorAttributeDrawer
+                       ?? throw new InvalidOperationException(
+                           $"Inspector attribute drawer '{drawerType.FullName}' does not implement "
+                           + $"'{typeof(IInspectorAttributeDrawer).FullName}'."
+                       );
             }
-            return constructors[0].Invoke(arguments) as IInspectorAttributeDrawer
-                   ?? throw new InvalidOperationException(
-                       $"Inspector attribute drawer '{drawerType.FullName}' does not implement "
-                       + $"'{typeof(IInspectorAttributeDrawer).FullName}'."
-                   );
+            catch (Exception exception) when (exception is not TypeActivationException)
+            {
+                throw types.CaptureActivationFailure(drawerType, "activate Inspector drawer", exception);
+            }
         }
     }
 

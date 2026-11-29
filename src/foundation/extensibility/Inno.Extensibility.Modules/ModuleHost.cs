@@ -20,7 +20,7 @@ public sealed class ModuleHost : IDisposable
     private readonly Dictionary<AssemblyModuleHandle, AssemblyModuleEntry> m_modules = [];
 
     private readonly ModuleHostOptions m_options;
-    private AssemblyCatalogSnapshot m_currentCatalog = new(0, []);
+    private AssemblyCatalogSnapshot m_currentCatalog = new(0, [], new Dictionary<Assembly, AssemblyModuleInfo>());
     private long m_catalogVersion;
     private volatile bool m_hostCatalogDirty;
     private bool m_catalogTransitionInProgress;
@@ -1019,21 +1019,26 @@ public sealed class ModuleHost : IDisposable
         IReadOnlyDictionary<AssemblyModuleHandle, AssemblyModuleEntry> replacements,
         IReadOnlySet<AssemblyModuleHandle>? removed = null
     ) {
-        Assembly[] assemblies = GetActiveAssemblies(replacements, removed ?? new HashSet<AssemblyModuleHandle>());
-        return new AssemblyCatalogSnapshot(++m_catalogVersion, assemblies);
-    }
-
-    private Assembly[] GetActiveAssemblies(
-        IReadOnlyDictionary<AssemblyModuleHandle, AssemblyModuleEntry> replacements,
-        IReadOnlySet<AssemblyModuleHandle> removed
-    ) {
-        IEnumerable<Assembly> host = m_options.catalogSource.GetAssemblies();
-        IEnumerable<AssemblyModuleEntry> modules = m_modules.Values
+        removed ??= new HashSet<AssemblyModuleHandle>();
+        AssemblyModuleEntry[] modules = m_modules.Values
             .Where(module => !removed.Contains(module.handle))
             .Select(module => replacements.GetValueOrDefault(module.handle, module))
-            .Concat(replacements.Values.Where(candidate => !m_modules.ContainsKey(candidate.handle)));
-        IEnumerable<Assembly> moduleAssemblies = modules.SelectMany(static module => module.assemblies);
-        return host.Concat(moduleAssemblies).Distinct().ToArray();
+            .Concat(replacements.Values.Where(candidate => !m_modules.ContainsKey(candidate.handle)))
+            .ToArray();
+        Assembly[] assemblies = m_options.catalogSource.GetAssemblies()
+            .Concat(modules.SelectMany(static module => module.assemblies))
+            .Distinct()
+            .ToArray();
+        var origins = new Dictionary<Assembly, AssemblyModuleInfo>();
+        foreach (AssemblyModuleEntry module in modules)
+        {
+            AssemblyModuleInfo info = module.CreateInfo();
+            foreach (Assembly assembly in module.assemblies)
+            {
+                origins.Add(assembly, info);
+            }
+        }
+        return new AssemblyCatalogSnapshot(++m_catalogVersion, assemblies, origins);
     }
 
     private AssemblyModuleEntry StageModule(
@@ -1359,7 +1364,7 @@ public sealed class ModuleHost : IDisposable
         }
 
         EnsureRetirementSafe();
-        var emptyCatalog = new AssemblyCatalogSnapshot(++m_catalogVersion, []);
+        var emptyCatalog = new AssemblyCatalogSnapshot(++m_catalogVersion, [], new Dictionary<Assembly, AssemblyModuleInfo>());
         AssemblyCatalogRefreshSet? refresh = null;
         try
         {
@@ -1391,7 +1396,7 @@ public sealed class ModuleHost : IDisposable
         m_rebuildPending = false;
         m_reloadInProgress = false;
         m_catalogVersion = 0;
-        m_currentCatalog = new AssemblyCatalogSnapshot(0, []);
+        m_currentCatalog = new AssemblyCatalogSnapshot(0, [], new Dictionary<Assembly, AssemblyModuleInfo>());
     }
 
     private void RetainFailedRetirement(

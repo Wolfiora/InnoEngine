@@ -57,9 +57,11 @@ internal static class SceneStateDiagnosticPublisher
         GameScene scene,
         Guid elementID,
         string missingTypeName
-    ) => Diagnostic.Warning(
+    ) => new(
         "INNOHR0002",
         $"'{missingTypeName}' is unavailable in scene '{scene.name}' "
-        + $"({scene.identity.persistentID:D}), element {elementID:D}. Its identity and serialized state are preserved."
+        + $"({scene.identity.persistentID:D}), element {elementID:D}. Its identity and serialized state are preserved.",
+        DiagnosticSeverity.Warning,
+        objectID: elementID
     );
 }

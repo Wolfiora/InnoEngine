@@ -29,12 +29,14 @@ internal sealed class AssemblyModuleEntry
             domain,
             scope,
             AssemblyModuleStatus.Active,
-            assemblies
-                .Select(static assembly => assembly.GetName().Name ?? assembly.FullName ?? "Unknown")
-                .OrderBy(static name => name, StringComparer.Ordinal)
-                .ToArray()
+            Array.AsReadOnly(
+                assemblies
+                    .Select(static assembly => assembly.GetName().Name ?? assembly.FullName ?? "Unknown")
+                    .OrderBy(static name => name, StringComparer.Ordinal)
+                    .ToArray()
+            )
         )
     {
-        upstreamModuleNames = upstreamModuleNames
+        upstreamModuleNames = Array.AsReadOnly(upstreamModuleNames.ToArray())
     };
 }

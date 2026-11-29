@@ -77,6 +77,11 @@ public sealed record EditorAutomationRequest
     public string query { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a stable type filter for diagnostics, or empty to request all current diagnostics.
+    /// </summary>
+    public Guid typeID { get; set; }
+
+    /// <summary>
     /// Gets or sets the component or system role for type queries.
     /// </summary>
     public SceneObjectKind kind { get; set; } = SceneObjectKind.Component;
