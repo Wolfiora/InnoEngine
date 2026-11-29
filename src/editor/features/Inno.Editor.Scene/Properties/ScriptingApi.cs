@@ -9,3 +9,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ScenePropertyAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneTransformAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneHierarchyEdit), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneQueries), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneObjectKind), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneObjectSnapshot), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneTypeSnapshot), ScriptingApiScope.Editor)]

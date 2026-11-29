@@ -1,0 +1,78 @@
+using System;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Scene;
+
+/// <summary>
+/// Captures one scene member without retaining the object, its type or its plugin generation.
+/// </summary>
+public sealed class SceneObjectSnapshot
+{
+    internal SceneObjectSnapshot(
+        EditorObjectReference reference,
+        EditorObjectReference scene,
+        EditorObjectReference? parent,
+        SceneObjectKind kind,
+        Guid typeID,
+        string typeName,
+        string name,
+        bool isEditable,
+        bool isMissing
+    ) {
+        this.reference = reference;
+        this.scene = scene;
+        this.parent = parent;
+        this.kind = kind;
+        this.typeID = typeID;
+        this.typeName = typeName;
+        this.name = name;
+        this.isEditable = isEditable;
+        this.isMissing = isMissing;
+    }
+
+    /// <summary>
+    /// Gets the exact live address and persistent identity to use in an action request.
+    /// </summary>
+    public EditorObjectReference reference { get; }
+
+    /// <summary>
+    /// Gets the owning scene reference; a scene refers to itself.
+    /// </summary>
+    public EditorObjectReference scene { get; }
+
+    /// <summary>
+    /// Gets the parent object, component owner or scene owner; scenes have no parent.
+    /// </summary>
+    public EditorObjectReference? parent { get; }
+
+    /// <summary>
+    /// Gets the member's role in the scene hierarchy.
+    /// </summary>
+    public SceneObjectKind kind { get; }
+
+    /// <summary>
+    /// Gets the declared stable type identity, including the original identity of missing content.
+    /// </summary>
+    public Guid typeID { get; }
+
+    /// <summary>
+    /// Gets the captured qualified display name; names never resolve action targets.
+    /// </summary>
+    public string typeName { get; }
+
+    /// <summary>
+    /// Gets the captured object name, or the type name for a component or system.
+    /// </summary>
+    public string name { get; }
+
+    /// <summary>
+    /// Gets whether the scene allowed authoring when this snapshot was captured.
+    /// Individual actions still validate their own requirements at execution time.
+    /// </summary>
+    public bool isEditable { get; }
+
+    /// <summary>
+    /// Gets whether the member preserves an unavailable component or system declaration.
+    /// </summary>
+    public bool isMissing { get; }
+}

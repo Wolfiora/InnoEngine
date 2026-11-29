@@ -394,6 +394,15 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public static class PipelineSettingsProbe
             {
+                public static IReadOnlyList<InnoEditor.Scene.SceneObjectSnapshot> ReadScene(
+                    InnoEditor.Scene.SceneQueries queries,
+                    EditorObjectReference scene
+                ) => queries.GetObjects(scene);
+
+                public static IReadOnlyList<InnoEditor.Scene.SceneTypeSnapshot> ReadComponentTypes(
+                    InnoEditor.Scene.SceneQueries queries
+                ) => queries.GetTypes(InnoEditor.Scene.SceneObjectKind.Component);
+
                 public static EditorActionRequest StructuredRequest(
                     EditorActionDescriptor action,
                     string json,

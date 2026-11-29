@@ -102,3 +102,6 @@ Selection checkpoint: panel selection is routed through actions; versioned expli
 
 
 Structured argument checkpoint: exact-declaration JSON requests use the shared action path and pass host, generator, formal projection and source checks. Next implement neutral scene/type/property queries and real CLI processes, then finish remaining action callers and all approved issue/product/Docs acceptance.
+
+
+Scene query checkpoint: paged neutral scene/member/type discovery passes headless owner/isolation, formal projection and source checks. Next complete property query/value contracts and assignment, then real CLI processes, remaining state writers, all six issue contracts and final product/Docs delivery.
