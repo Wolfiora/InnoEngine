@@ -3,33 +3,59 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-internal static class EditorActionJson
+public static partial class EditorValueCodec
 {
-    internal static object Read(
+    /// <summary>
+    /// Decodes bounded structured data against an exact current declaration and Core metadata.
+    /// </summary>
+    /// <param name="json">
+    /// Caller-owned JSON with at most 1,048,576 characters, 64 levels and 100,000 values.
+    /// </param>
+    /// <param name="type">
+    /// Borrowed declared type supplied by the domain owner, never selected by a JSON type name.
+    /// </param>
+    /// <param name="serialization">
+    /// The owning registry whose generation the caller pins across this synchronous operation.
+    /// </param>
+    /// <param name="references">
+    /// Optional owner-specific identity resolver; identity values are rejected when it is absent.
+    /// </param>
+    /// <returns>
+    /// A detached data candidate that may borrow canonical references; null is allowed by nullable declarations.
+    /// </returns>
+    /// <remarks>
+    /// Call on the domain owner thread. No value is assigned to a live target. Invalid data throws before publication;
+    /// converter-owned shapes require their owner's explicit representation. Neither types nor resolvers are retained.
+    /// </remarks>
+    public static object? ReadJson(
         string json,
         Type type,
-        SerializationRegistry serialization
+        SerializationRegistry serialization,
+        IEditorValueReferences? references = null
     ) {
         ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(serialization);
         if (json.Length > 1_048_576)
         {
             throw new ArgumentException("An action argument exceeds the one-megacharacter limit.", nameof(json));
         }
         using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 64 });
         int remaining = 100_000;
-        return ReadValue(document.RootElement, type, serialization, "$", ref remaining)
-               ?? throw new ArgumentException("The root action argument cannot be null.", nameof(json));
+        return ReadValue(document.RootElement, type, serialization, references, "$", ref remaining);
     }
 
     private static object? ReadValue(
         JsonElement value,
         Type type,
         SerializationRegistry serialization,
+        IEditorValueReferences? references,
         string path,
         ref int remaining
     ) {
@@ -47,6 +73,14 @@ internal static class EditorActionJson
         type = underlying ?? type;
         try
         {
+            if (typeof(IdentityObject).IsAssignableFrom(type))
+            {
+                object resolved = (references ?? throw new NotSupportedException("This value owner has no reference resolver."))
+                    .Read(type, value.GetString()!);
+                return type.IsInstanceOfType(resolved)
+                       ? resolved
+                       : throw new ArgumentException("The resolved reference does not satisfy its declared type.");
+            }
             if (type == typeof(string))
             {
                 return value.GetString();
@@ -92,7 +126,9 @@ internal static class EditorActionJson
                 {
                     throw new ArgumentException("A JSON number is required.");
                 }
-                object number = Convert.ChangeType(value.GetRawText(), type, CultureInfo.InvariantCulture);
+                object number = type == typeof(decimal)
+                                ? value.GetDecimal()
+                                : Convert.ChangeType(value.GetRawText(), type, CultureInfo.InvariantCulture);
                 if (number is float single && !float.IsFinite(single) || number is double scalar && !double.IsFinite(scalar))
                 {
                     throw new ArgumentException("A finite number is required.");
@@ -105,8 +141,8 @@ internal static class EditorActionJson
                 throw new NotSupportedException("An explicit converter owns this parameter; no structural JSON contract is available.");
             }
             return metadata.collection is SerializationCollectionMetadata collection
-                   ? ReadCollection(value, collection, serialization, path, ref remaining)
-                   : ReadObject(value, metadata, serialization, path, ref remaining);
+                   ? ReadCollection(value, collection, serialization, references, path, ref remaining)
+                   : ReadObject(value, metadata, serialization, references, path, ref remaining);
         }
         catch (Exception exception) when (exception is FormatException or OverflowException or InvalidOperationException)
         {
@@ -118,6 +154,7 @@ internal static class EditorActionJson
         JsonElement value,
         SerializationTypeMetadata metadata,
         SerializationRegistry serialization,
+        IEditorValueReferences? references,
         string path,
         ref int remaining
     ) {
@@ -140,7 +177,7 @@ internal static class EditorActionJson
             {
                 throw new ArgumentException($"{path}.{field.Name} is not an input parameter.");
             }
-            supplied.Add((member, ReadValue(field.Value, member.type, serialization, path + "." + field.Name, ref remaining)));
+            supplied.Add((member, ReadValue(field.Value, member.type, serialization, references, path + "." + field.Name, ref remaining)));
         }
         object target = metadata.CreateInstance();
         foreach ((SerializationMemberMetadata member, object? candidate) in supplied)
@@ -154,6 +191,7 @@ internal static class EditorActionJson
         JsonElement value,
         SerializationCollectionMetadata collection,
         SerializationRegistry serialization,
+        IEditorValueReferences? references,
         string path,
         ref int remaining
     ) {
@@ -167,7 +205,7 @@ internal static class EditorActionJson
             int index = 0;
             foreach (JsonElement element in value.EnumerateArray())
             {
-                entries.Add(ReadValue(element, collection.elementType, serialization, $"{path}[{index++}]", ref remaining));
+                entries.Add(ReadValue(element, collection.elementType, serialization, references, $"{path}[{index++}]", ref remaining));
             }
             return collection.buildSequence!(entries);
         }
@@ -184,7 +222,14 @@ internal static class EditorActionJson
                 pairs.Add(
                     new KeyValuePair<object?, object?>(
                         property.Name,
-                        ReadValue(property.Value, collection.elementType, serialization, path + "." + property.Name, ref remaining)
+                        ReadValue(
+                            property.Value,
+                            collection.elementType,
+                            serialization,
+                            references,
+                            path + "." + property.Name,
+                            ref remaining
+                        )
                     )
                 );
             }
@@ -206,8 +251,22 @@ internal static class EditorActionJson
                 }
                 pairs.Add(
                     new KeyValuePair<object?, object?>(
-                        ReadValue(pair.GetProperty("key"), collection.keyType, serialization, $"{path}[{index}].key", ref remaining),
-                        ReadValue(pair.GetProperty("value"), collection.elementType, serialization, $"{path}[{index}].value", ref remaining)
+                        ReadValue(
+                            pair.GetProperty("key"),
+                            collection.keyType,
+                            serialization,
+                            references,
+                            $"{path}[{index}].key",
+                            ref remaining
+                        ),
+                        ReadValue(
+                            pair.GetProperty("value"),
+                            collection.elementType,
+                            serialization,
+                            references,
+                            $"{path}[{index}].value",
+                            ref remaining
+                        )
                     )
                 );
                 index++;

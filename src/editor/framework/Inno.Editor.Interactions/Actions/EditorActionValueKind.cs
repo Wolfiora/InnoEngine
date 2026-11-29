@@ -56,5 +56,9 @@ public enum EditorActionValueKind
     /// <summary>
     /// Independently owned byte data, represented by a Base64 string in structured requests.
     /// </summary>
-    Binary
+    Binary,
+    /// <summary>
+    /// An identity reference represented and resolved by the value's explicit domain owner.
+    /// </summary>
+    Reference
 }

@@ -1,14 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-internal sealed partial class EditorActionRouter
+public static partial class EditorValueCodec
 {
-    private static IReadOnlyList<EditorActionValueContract> DescribeParameters(
+    /// <summary>
+    /// Describes a borrowed current declaration using neutral metadata without retaining plugin types.
+    /// </summary>
+    /// <param name="root">
+    /// The current value declaration, or null for an absent argument.
+    /// </param>
+    /// <param name="serialization">
+    /// The owning Core metadata registry, or null when only scalar declarations are available.
+    /// </param>
+    /// <returns>
+    /// Independently owned declarations, including nested shapes, on the caller's owner thread.
+    /// </returns>
+    public static IReadOnlyList<EditorActionValueContract> Describe(
         Type? root,
         SerializationRegistry? serialization
     ) {
@@ -106,6 +119,10 @@ internal sealed partial class EditorActionRouter
 
     private static EditorActionValueKind ParameterKind(Type type)
     {
+        if (typeof(IdentityObject).IsAssignableFrom(type))
+        {
+            return EditorActionValueKind.Reference;
+        }
         if (type == typeof(byte[]))
         {
             return EditorActionValueKind.Binary;

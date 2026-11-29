@@ -403,6 +403,23 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     InnoEditor.Scene.SceneQueries queries
                 ) => queries.GetTypes(InnoEditor.Scene.SceneObjectKind.Component);
 
+                public static EditorActionRequest ChangeProperty(
+                    IEditorActions actions,
+                    InnoEditor.Scene.SceneQueries queries,
+                    EditorObjectReference target,
+                    string json
+                )
+                {
+                    InnoEditor.Scene.ScenePropertySnapshot property = queries.GetProperties(target)[0];
+                    return actions.CreateRequest(InnoEditor.Scene.SceneActionIDs.C_SET_PROPERTY,
+                        new InnoEditor.Scene.ScenePropertyAssignment
+                        {
+                            property = property.inspection.name,
+                            valueContract = property.contracts[0].contract,
+                            json = json
+                        }, new[] { target });
+                }
+
                 public static EditorActionRequest StructuredRequest(
                     EditorActionDescriptor action,
                     string json,

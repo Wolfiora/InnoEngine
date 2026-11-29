@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Threading;
 using Xunit;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -77,7 +77,11 @@ public sealed partial class EditorHostTests
         Assert.Throws<ArgumentException>(() => queries.GetComponents(sceneReference));
         var mismatched = new EditorObjectReference(ownerReference.runtimeIdentity, Guid.NewGuid());
         Assert.Throws<ArgumentException>(() => queries.GetComponents(mismatched));
-        Task.Run(() => Assert.Throws<InvalidOperationException>(() => queries.GetScenes())).GetAwaiter().GetResult();
+        Exception? wrongThread = null;
+        var worker = new Thread(() => wrongThread = Record.Exception(() => queries.GetScenes()));
+        worker.Start();
+        worker.Join();
+        Assert.IsType<InvalidOperationException>(wrongThread);
         Assert.True(scene.DestroyObject(owner));
         Assert.Throws<ArgumentException>(() => queries.GetComponents(ownerReference));
         Assert.Equal("Captured", captured.name);

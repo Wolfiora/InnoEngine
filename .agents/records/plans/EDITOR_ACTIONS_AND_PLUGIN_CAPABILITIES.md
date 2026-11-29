@@ -105,3 +105,6 @@ Structured argument checkpoint: exact-declaration JSON requests use the shared a
 
 
 Scene query checkpoint: paged neutral scene/member/type discovery passes headless owner/isolation, formal projection and source checks. Next complete property query/value contracts and assignment, then real CLI processes, remaining state writers, all six issue contracts and final product/Docs delivery.
+
+
+Property checkpoint: shared metadata codec, neutral property snapshots and JSON assignments pass compound-history, references, isolation, capture-failure, formal projection and source checks. Next implement real automation protocol/CLI run and attach, then finish all remaining UI, issue and product/Docs acceptance.

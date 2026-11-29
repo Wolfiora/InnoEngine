@@ -111,9 +111,13 @@ public sealed partial class SceneEdits
         {
             throw new ArgumentException("The property value contract has changed.", nameof(assignment));
         }
-        if (assignment.data is null || assignment.data.Length == 0)
+        if (assignment.data is null || (assignment.data.Length == 0) == (assignment.json is null))
         {
-            throw new ArgumentException("An encoded property value is required.", nameof(assignment));
+            throw new ArgumentException("Exactly one binary or JSON property value is required.", nameof(assignment));
+        }
+        if (assignment.json is not null && (assignment.json.Length == 0 || assignment.json.Length > 1_048_576))
+        {
+            throw new ArgumentException("A bounded JSON property value is required.", nameof(assignment));
         }
         if (assignment.componentName is not null)
         {
@@ -133,14 +137,29 @@ public sealed partial class SceneEdits
             throw new ArgumentException("A property assignment requires an explicit target.", nameof(targets));
         }
         var prepared = new List<(EngineObject target, SerializedProperty property, object? value)>(targets.Count);
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         foreach (EngineObject target in targets.Distinct())
         {
             cancellationToken.ThrowIfCancellationRequested();
             ValidatePropertyAssignment(target, assignment);
             SerializedProperty property = ResolveEditableProperty(target, assignment.property);
+            byte[] data = assignment.json is string json
+                          ? ScenePropertySerialization.EncodeValue(
+                              target,
+                              EditorValueCodec.ReadJson(
+                                  json,
+                                  property.propertyType,
+                                  m_workspace.serialization,
+                                  new ScenePropertyReferences(ResolveOwnerScene(target), m_workspace, m_interactions)
+                              ),
+                              property.propertyType,
+                              m_workspace.serialization,
+                              m_workspace.assets
+                          )
+                          : assignment.data;
             object? value = ScenePropertySerialization.DecodeValue(
                 target,
-                assignment.data,
+                data,
                 property.propertyType,
                 m_workspace.serialization,
                 m_workspace.assets

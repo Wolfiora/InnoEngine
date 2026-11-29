@@ -18,7 +18,7 @@ namespace Inno.Editor.Scene;
 /// Results remain readable after edits or shutdown. Refresh between pages if the scene changes.
 /// </remarks>
 [EditorModule("scene-queries", order: 211)]
-public sealed class SceneQueries : EditorModule
+public sealed partial class SceneQueries : EditorModule
 {
     private readonly EditorSceneWorkspace m_workspace;
     private readonly EditorInteractions m_interactions;
