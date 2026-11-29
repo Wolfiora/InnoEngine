@@ -46,6 +46,21 @@ public sealed class EditorViewportInputCapture
     public uint focusedWindowID => m_focused ? m_targetWindowID : 0;
 
     /// <summary>
+    /// Maps a focused session's logical caret into the same platform window used for pointer routing.
+    /// </summary>
+    /// <param name="area">
+    /// The caret rectangle relative to the viewport image.
+    /// </param>
+    /// <returns>
+    /// The window-local rectangle, or null when this viewport does not own input.
+    /// </returns>
+    public TextInputArea? MapTextInput(TextInputArea area)
+    {
+        ArgumentNullException.ThrowIfNull(area);
+        return focusedWindowID == 0 ? null : new TextInputArea(area.x + m_origin.X, area.y + m_origin.Y, area.width, area.height);
+    }
+
+    /// <summary>
     /// Starts a presentation pass in which the visible viewport must report its current bounds.
     /// </summary>
     public void BeginFrame() => m_reported = false;

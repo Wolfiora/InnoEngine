@@ -10,3 +10,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(TextComposition), ScriptingApiScope.Runtime)]
 
 [assembly: ScriptingApiExport(typeof(GamepadControl), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(TextInputArea), ScriptingApiScope.Runtime)]

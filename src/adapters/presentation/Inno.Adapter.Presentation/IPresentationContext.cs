@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Inno.Platform;
 using Inno.Rendering;
 
 namespace Inno.Adapter.Presentation;
@@ -9,6 +10,13 @@ namespace Inno.Adapter.Presentation;
 /// </summary>
 public interface IPresentationContext : IRenderFrameGraphContributor, IDisposable
 {
+    /// <summary>
+    /// Gets the text-entry request from the focused presentation control after rendering, or null.
+    /// The host arbitrates with game surfaces and applies the request through the platform application.
+    /// Presentation code must not independently start or stop platform text entry.
+    /// </summary>
+    PlatformTextInputRequest? textInputRequest { get; }
+
     /// <summary>
     /// Resolves the platform window that owns a presentation viewport.
     /// </summary>

@@ -130,6 +130,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
             }
         }
 
+        StopTextInput();
         foreach (ISdl3ApplicationExtension extension in m_extensions.ToArray())
         {
             extension.OnApplicationDisposing(this);
@@ -294,6 +295,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         if (TryTranslateGamepad(ref sdlEvent, out evnt)) return true;
         if (eventType is SDLEventType.WindowFocusLost or SDLEventType.WindowHidden or SDLEventType.WindowCloseRequested)
         {
+            if (sdlEvent.Window.WindowID == m_textInputWindowID) StopTextInput();
             uint window = sdlEvent.Window.WindowID;
             m_composingWindows.Remove(window);
             m_endedCompositions.Remove(window);

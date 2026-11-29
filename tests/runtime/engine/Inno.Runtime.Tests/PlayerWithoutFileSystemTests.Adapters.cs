@@ -14,6 +14,7 @@ using Inno.Adapter.UI;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Events;
+using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Input;
 using Inno.Platform;
@@ -107,6 +108,11 @@ public sealed partial class PlayerWithoutFileSystemTests
             }
         }
 
+        public void SetTextInput(PlatformTextInputRequest? request)
+        {
+            if (request is not null) throw new NotSupportedException("This fixture has no platform text service.");
+        }
+
         public IPlatformWindow CreateWindow(PlatformWindowOptions options) => new MemoryWindow(retired);
 
         public bool PollEvent(out Event? evnt) => events.TryDequeue(out evnt);
@@ -128,6 +134,7 @@ public sealed partial class PlayerWithoutFileSystemTests
         public int pixelHeight => 32;
         public bool isClosed { get; private set; }
         public bool isFocused => true;
+        public bool supportsTextInput => false;
 
         public void RequestClose() => isClosed = true;
 
@@ -137,6 +144,8 @@ public sealed partial class PlayerWithoutFileSystemTests
     private sealed class MemoryInputSource(List<string> retired) : IInputEventSource
     {
         private readonly EventInputSource m_source = new(1);
+
+        public TextInputRequest? textInputRequest => null;
 
         public IInputBackend CreateBackend() => m_source.CreateBackend();
 

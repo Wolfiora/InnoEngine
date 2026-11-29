@@ -24,6 +24,7 @@ public sealed partial class EventInputBackend : IInputBackend
     private readonly HashSet<KeyCode> m_compositionKeys = [];
     private readonly Lock m_sync = new();
     private readonly uint m_windowID;
+    private readonly bool m_supportsTextInput;
     private TextComposition? m_composition;
     private Action<EventInputBackend>? m_disposeCallback;
     private IDisposable? m_subscription;
@@ -31,6 +32,7 @@ public sealed partial class EventInputBackend : IInputBackend
     private Vector2 m_mouseDelta;
     private Vector2 m_scrollDelta;
     private KeyModifier m_modifiers;
+    private bool m_textHostConnected;
     private bool m_disposed;
     private bool m_focused = true;
     private bool m_suspended;
@@ -42,14 +44,29 @@ public sealed partial class EventInputBackend : IInputBackend
     /// The translated event window identifier, or zero to accept input from every window.
     /// </param>
     public EventInputBackend(uint windowID)
-        : this(windowID, null) {}
+        : this(windowID, null, false) {}
 
     internal EventInputBackend(
         uint windowID,
-        Action<EventInputBackend>? disposeCallback
+        Action<EventInputBackend>? disposeCallback,
+        bool supportsTextInput
     ) {
         m_windowID = windowID;
+        m_supportsTextInput = supportsTextInput;
+        m_textHostConnected = supportsTextInput;
         m_disposeCallback = disposeCallback;
+    }
+
+    /// <inheritdoc/>
+    public void SetTextInput(TextInputRequest? request)
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (request is not null && !m_supportsTextInput)
+        {
+            throw new NotSupportedException("The input source has no platform text-entry host.");
+        }
+        ObjectDisposedException.ThrowIf(request is not null && !m_textHostConnected, this);
+        textInputRequest = request;
     }
 
     /// <summary>
@@ -267,6 +284,7 @@ public sealed partial class EventInputBackend : IInputBackend
         {
             RetireGamepads();
             m_disposed = true;
+            textInputRequest = null;
             m_composition = null;
             m_compositionKeys.Clear();
             m_subscription?.Dispose();
@@ -285,10 +303,14 @@ public sealed partial class EventInputBackend : IInputBackend
         }
     }
 
+    internal TextInputRequest? textInputRequest { get; private set; }
+
     internal void ConnectSource(IDisposable subscription) => m_subscription = subscription;
 
     internal void DisconnectSource()
     {
+        m_textHostConnected = false;
+        textInputRequest = null;
         m_subscription?.Dispose();
         m_subscription = null;
         m_disposeCallback = null;

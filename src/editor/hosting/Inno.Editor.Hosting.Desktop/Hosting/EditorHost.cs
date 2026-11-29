@@ -61,6 +61,7 @@ internal sealed class EditorHost : ShellHost
     private readonly PresentationBackendID m_presentationBackend;
     private readonly EditorHostResourceStack m_resources;
     private readonly string m_bootLogPath;
+    private IPresentationContext? m_presentation;
     private RuntimeSession? m_editSession;
     private IEditorAudioHost? m_audio;
     private EditorProject? m_authoring;
@@ -191,6 +192,20 @@ internal sealed class EditorHost : ShellHost
         {
             BootLog("First editor frame completed.");
         }
+    }
+
+    /// <inheritdoc/>
+    protected override PlatformTextInputRequest? GetTextInputRequest()
+    {
+        if (m_presentation?.textInputRequest is { } presentationRequest) return presentationRequest;
+        if (m_gameInputCapture is not { focusedWindowID: not 0 } capture
+            || m_gameInputSource?.textInputRequest is not { } request
+        ) {
+            return null;
+        }
+        return capture.MapTextInput(request.area) is { } mapped
+               ? new PlatformTextInputRequest(capture.focusedWindowID, request.owner, mapped)
+               : null;
     }
 
     /// <inheritdoc/>
@@ -470,6 +485,8 @@ internal sealed class EditorHost : ShellHost
             ),
             static context => context.Dispose()
         );
+        m_presentation = presentation;
+        m_resources.Register(() => m_presentation = null);
         m_gameInputCapture = new EditorViewportInputCapture(
             viewportID => (
                 presentation.TryGetWindowID(viewportID, out uint windowID)

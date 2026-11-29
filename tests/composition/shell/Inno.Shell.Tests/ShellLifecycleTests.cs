@@ -14,6 +14,8 @@ using Inno.Adapter.Text;
 using Inno.Adapter.UI;
 using Inno.Audio;
 using Inno.Core.Events;
+using Inno.Core.Identity;
+using Inno.Core.Input;
 using Inno.Input;
 using Inno.Platform;
 using Inno.Rendering;
@@ -28,6 +30,31 @@ namespace Inno.Shell.Tests;
 
 public sealed class ShellLifecycleTests
 {
+    [Fact]
+    public async Task ProductAppliesTheInputOwnerAfterItsFrameAndCancelsItWhenStopping()
+    {
+        var catalog = new TestCatalog();
+        using var shell = new TestShell(catalog, suspendWhenHidden: true);
+        using IInputBackend backend = catalog.source!.CreateBackend();
+        var identities = new IdentityAllocator();
+        var owner = new TextOwner();
+        identities.Register(owner);
+        var request = new TextInputRequest(owner.identity.runtimeIdentity!.Value, new TextInputArea(10f, 20f, 1f, 18f));
+        backend.SetTextInput(request);
+        await shell.RunAsync(new PollingShellFrameDriver(), smokeFrameLimit: 1);
+        Assert.Collection(
+            catalog.application.textRequests,
+            value =>
+            {
+                Assert.NotNull(value);
+                Assert.Equal(1u, value.windowID);
+                Assert.Equal(request.owner, value.owner);
+                Assert.Equal(request.area, value.area);
+            },
+            value => Assert.Null(value)
+        );
+    }
+
     [Fact]
     public async Task SuspensionReasonsComposeWithoutFramesOrBackgroundClockCatchUp()
     {
@@ -185,6 +212,7 @@ public sealed class ShellLifecycleTests
         }
 
         public TestApplication application { get; }
+        public TestInputSource? source { get; private set; }
         public List<string> retired { get; } = [];
         public IPlatformBackendFactory platform => this;
         public IInputBackendFactory input => this;
@@ -207,7 +235,7 @@ public sealed class ShellLifecycleTests
             InputBackendID backend,
             IPlatformWindow window,
             bool acceptAllWindows
-        ) => new TestInputSource(retired);
+        ) => source = new TestInputSource(retired);
 
         public IRenderDevice CreateDevice(
             RenderingBackendID backend,
@@ -237,6 +265,7 @@ public sealed class ShellLifecycleTests
         private Action<uint>? m_redraw;
         public Queue<Event> events { get; } = new();
         public int redrawSubscribers { get; private set; }
+        public List<PlatformTextInputRequest?> textRequests { get; } = [];
 
         public event Action<uint>? redrawRequested
         {
@@ -251,6 +280,8 @@ public sealed class ShellLifecycleTests
                 redrawSubscribers--;
             }
         }
+
+        public void SetTextInput(PlatformTextInputRequest? request) => textRequests.Add(request);
 
         public IPlatformWindow CreateWindow(PlatformWindowOptions options) => new TestWindow(retired);
 
@@ -273,6 +304,7 @@ public sealed class ShellLifecycleTests
         public int pixelHeight => 32;
         public bool isClosed { get; private set; }
         public bool isFocused => true;
+        public bool supportsTextInput => true;
 
         public void RequestClose() => isClosed = true;
 
@@ -281,7 +313,9 @@ public sealed class ShellLifecycleTests
 
     private sealed class TestInputSource(List<string> retired) : IInputEventSource
     {
-        private readonly EventInputSource m_source = new(1);
+        private readonly EventInputSource m_source = new(1, supportsTextInput: true);
+
+        public TextInputRequest? textInputRequest => m_source.textInputRequest;
 
         public IInputBackend CreateBackend() => m_source.CreateBackend();
 
@@ -376,4 +410,6 @@ public sealed class ShellLifecycleTests
 
         public void Dispose() => retired.Add("render");
     }
+
+    private sealed class TextOwner : IdentityObject;
 }

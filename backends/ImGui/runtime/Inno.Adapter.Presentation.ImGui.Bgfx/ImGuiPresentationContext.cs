@@ -3,6 +3,7 @@ using System.Numerics;
 using Inno.Adapter.Platform.Sdl3;
 using Inno.Adapter.Presentation;
 using Inno.Adapter.Presentation.ImGui;
+using Inno.Platform;
 using Inno.Rendering;
 
 namespace Inno.Adapter.Presentation.ImGui;
@@ -46,6 +47,8 @@ internal sealed class ImGuiPresentationContext : IPresentationContext
             throw;
         }
     }
+
+    PlatformTextInputRequest? IPresentationContext.textInputRequest => m_context.textInputRequest;
 
     void IPresentationContext.SetLayoutFile(string? filePath) => m_context.SetIniFile(filePath);
 

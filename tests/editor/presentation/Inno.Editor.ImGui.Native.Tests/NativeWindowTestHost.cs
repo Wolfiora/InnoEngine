@@ -8,6 +8,7 @@ internal static class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
+        ["TextEntryOwnershipTests.NativeImeCallbackPublishesCaretWithoutActivatingThePlatform"] = () => new TextEntryOwnershipTests().NativeImeCallbackPublishesCaretWithoutActivatingThePlatform(),
         ["ViewportMetricsTests.FramePreparationRunsBeforeNativeCreationAndRejectsReentrantOperations"] = () => new ViewportMetricsTests()
             .FramePreparationRunsBeforeNativeCreationAndRejectsReentrantOperations(),
         ["ViewportMetricsTests.FailedPreparationDoesNotBeginOrPublishANativeFrame"] = () => new ViewportMetricsTests()

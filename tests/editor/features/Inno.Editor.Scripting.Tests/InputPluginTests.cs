@@ -27,6 +27,10 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
         [StableTypeID("78d4b29e-2c95-4f8a-83c5-0b1ed60ce008")]
         public sealed class InputSystem : GameSystem
         {
+            private TextInputSession? m_text;
+
+            protected override void OnDestroy() => m_text?.Dispose();
+
             protected override void Start()
             {
                 InputSnapshot frame = Input.snapshot;
@@ -37,6 +41,8 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
                 if (controller.typeID != Gamepad.C_TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
                     || frame.deviceChanges[1].controlID != Gamepad.GetControlID(GamepadControl.South))
                     throw new InvalidOperationException("The standard device did not reach the plugin.");
+                m_text = Input.BeginTextInput(new TextInputArea(4f, 8f, 1f, 18f));
+                m_text.Update(new TextInputArea(6f, 8f, 1f, 18f));
                 scene.name = "input ready";
             }
         }
@@ -71,7 +77,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string RunPlugin(ScriptingFixture fixture)
     {
-        using var input = new EventInputSource(1);
+        using var input = new EventInputSource(1, supportsTextInput: true);
         using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -91,6 +97,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
         input.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
         input.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
         session.Tick(0.01f);
+        Assert.Equal(new TextInputArea(6f, 8f, 1f, 18f), input.textInputRequest!.area);
         return scene.name;
     }
 }

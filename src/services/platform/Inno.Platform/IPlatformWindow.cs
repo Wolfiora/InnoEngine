@@ -8,6 +8,12 @@ namespace Inno.Platform;
 public interface IPlatformWindow : IDisposable
 {
     /// <summary>
+    /// Gets whether the owning platform implements text-entry activation and caret placement for this window.
+    /// Actual admission still depends on focus and the product host's selection.
+    /// </summary>
+    bool supportsTextInput { get; }
+
+    /// <summary>
     /// Gets the application-local identifier of this window.
     /// </summary>
     uint windowID { get; }

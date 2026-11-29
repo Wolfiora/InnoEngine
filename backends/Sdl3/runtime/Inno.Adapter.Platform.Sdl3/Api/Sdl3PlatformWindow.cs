@@ -9,6 +9,9 @@ namespace Inno.Adapter.Platform.Sdl3;
 /// </summary>
 public sealed unsafe partial class Sdl3PlatformWindow : IPlatformWindow, INativeWindowSurface
 {
+    /// <inheritdoc/>
+    public bool supportsTextInput => true;
+
     /// <summary>
     /// Gets the platform window identifier.
     /// </summary>

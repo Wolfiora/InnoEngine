@@ -9,6 +9,19 @@ namespace Inno.Editor.Hosting.Tests;
 
 public sealed partial class EditorViewportInputCaptureTests
 {
+    [Fact]
+    public void TextCaretUsesTheFocusedViewportOriginAndExpiresWithFocus()
+    {
+        var capture = new EditorViewportInputCapture(_ => 3u);
+        var area = new TextInputArea(5f, 7f, 1f, 18f);
+        Assert.Null(capture.MapTextInput(area));
+        capture.Report(1, new Vector2(100f, 200f), new Vector2(300f), true, true);
+        Assert.Equal(new TextInputArea(105f, 207f, 1f, 18f), capture.MapTextInput(area));
+        capture.BeginFrame();
+        _ = capture.CompleteFrame();
+        Assert.Null(capture.MapTextInput(area));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -15,6 +15,7 @@ namespace Inno.Input.Runtime;
 public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
 {
     private readonly IInputBackend m_backend;
+    private TextRequest? m_textRequest;
     private bool m_capturingBackend;
 
     /// <summary>
@@ -82,6 +83,14 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     {
         m_accepting = false;
         List<Exception>? failures = null;
+        try
+        {
+            m_textRequest?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            (failures ??= []).Add(exception);
+        }
         foreach (Connection device in m_connections.ToArray())
         {
             try

@@ -16,6 +16,7 @@ public sealed class EventInputSource : IInputEventSource
     private readonly EventDispatcher m_events = new();
     private readonly EventHub m_inputHub;
     private readonly uint m_windowID;
+    private readonly bool m_supportsTextInput;
     private bool m_disposed;
     private bool m_gamepadFocused = true;
     private bool m_suspended;
@@ -26,10 +27,36 @@ public sealed class EventInputSource : IInputEventSource
     /// <param name="windowID">
     /// The platform window identifier accepted by this source; zero accepts events from every window.
     /// </param>
-    public EventInputSource(uint windowID)
-    {
+    /// <param name="supportsTextInput">
+    /// Whether the product owns a platform text-entry path for requests from this source.
+    /// </param>
+    public EventInputSource(
+        uint windowID,
+        bool supportsTextInput = false
+    ) {
         m_windowID = windowID;
+        m_supportsTextInput = supportsTextInput;
         m_inputHub = m_events.CreateHub();
+    }
+
+    /// <inheritdoc/>
+    public TextInputRequest? textInputRequest
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            TextInputRequest? requested = null;
+            foreach (EventInputBackend backend in m_backends)
+            {
+                if (backend.textInputRequest is not { } area) continue;
+                if (requested is not null)
+                {
+                    throw new InvalidOperationException("Multiple sessions requested text entry from the same input source.");
+                }
+                requested = area;
+            }
+            return requested;
+        }
     }
 
     /// <summary>
@@ -44,7 +71,7 @@ public sealed class EventInputSource : IInputEventSource
     public IInputBackend CreateBackend()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        var backend = new EventInputBackend(m_windowID, RemoveBackend);
+        var backend = new EventInputBackend(m_windowID, RemoveBackend, m_supportsTextInput);
         backend.ConnectSource(m_inputHub.Listen<Event>(backend.ProcessEvent));
         foreach ((Guid connection, Dictionary<GamepadControl, double> controls) in m_gamepads)
         {

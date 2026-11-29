@@ -30,6 +30,22 @@ public static class Input
     public static Vector2 scrollDelta => snapshot.scrollDelta;
 
     /// <summary>
+    /// Requests text entry for a text control in the current session. Dispose the returned request
+    /// when the control or its owning plugin retires; update its caret when layout changes.
+    /// The host handles focus and platform activation. Unsupported hosts fail explicitly.
+    /// </summary>
+    /// <param name="area">
+    /// The caret rectangle in logical input-surface coordinates.
+    /// </param>
+    /// <returns>
+    /// A caller-owned text-entry request.
+    /// </returns>
+    public static TextInputSession BeginTextInput(TextInputArea area)
+        => InputExecutionContext.current is ITextInputService service
+           ? service.BeginTextInput(area)
+           : throw new NotSupportedException("The selected input service does not support text entry.");
+
+    /// <summary>
     /// Connects a plugin device to the currently executing input session.
     /// </summary>
     /// <param name="typeID">

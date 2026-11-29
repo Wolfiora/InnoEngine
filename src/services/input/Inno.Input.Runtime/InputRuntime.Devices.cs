@@ -11,14 +11,14 @@ public sealed partial class InputRuntime
     private readonly List<InputDeviceChange> m_changes = [];
     private readonly IdentityAllocator m_identities;
     private readonly EventDispatcher m_events;
-    private readonly int m_deviceThread = Environment.CurrentManagedThreadId;
+    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_accepting = true;
 
     /// <inheritdoc/>
     public InputDeviceConnection ConnectDevice(string typeID)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeID);
-        EnsureDeviceThread();
+        EnsureInputThread();
         ObjectDisposedException.ThrowIf(!m_accepting, this);
         var device = new Connection(this, typeID);
         m_identities.Register(device);
@@ -35,11 +35,11 @@ public sealed partial class InputRuntime
         }
     }
 
-    private void EnsureDeviceThread()
+    private void EnsureInputThread()
     {
-        if (Environment.CurrentManagedThreadId != m_deviceThread)
+        if (Environment.CurrentManagedThreadId != m_ownerThread)
         {
-            throw new InvalidOperationException("Device transitions require the input session thread.");
+            throw new InvalidOperationException("Input mutations require the input session thread.");
         }
     }
 
@@ -73,7 +73,7 @@ public sealed partial class InputRuntime
             ArgumentException.ThrowIfNullOrWhiteSpace(controlID);
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
             InputRuntime owner = m_source ?? throw new ObjectDisposedException(nameof(InputDeviceConnection));
-            owner.EnsureDeviceThread();
+            owner.EnsureInputThread();
             m_controls[controlID] = value;
             m_cached = null;
             Publish(InputDeviceChangeKind.ValueChanged, controlID, value);
@@ -83,7 +83,7 @@ public sealed partial class InputRuntime
         public override void Dispose()
         {
             if (m_source is not { } owner) return;
-            owner.EnsureDeviceThread();
+            owner.EnsureInputThread();
             InputDeviceChange change = MakeChange(InputDeviceChangeKind.Disconnected, null, 0);
             m_source = null;
             owner.m_connections.Remove(this);
