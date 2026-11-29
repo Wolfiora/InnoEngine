@@ -2,6 +2,7 @@ using System;
 using Inno.Core.Graphs;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Shaders;
+
 using EditorUI = Inno.Editor.ImGui.EditorUISession;
 
 namespace Inno.Editor.Panel.ShaderEditor;

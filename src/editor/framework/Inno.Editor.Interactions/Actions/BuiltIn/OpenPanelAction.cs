@@ -1,9 +1,6 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction(
-    "editor/open-panel",
-    description = "Opens the named Editor panel."
-)]
+[EditorAction("editor/open-panel", description = "Opens the named Editor panel.")]
 internal sealed class OpenPanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>

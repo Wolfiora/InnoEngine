@@ -4,11 +4,7 @@ using Inno.Rendering.Assets;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(
-    "editor/open",
-    priority: 1000,
-    description = "Opens the target shader asset in the Shader Editor."
-)]
+[EditorAction("editor/open", priority: 1000, description = "Opens the target shader asset in the Shader Editor.")]
 internal sealed class OpenShaderEditorAction(
     ShaderDocuments documents,
     AssetPipeline assets

@@ -164,7 +164,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         (EditorObjectReference running, _) = Start(fixture, actions, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
-        var previewsAtTransition = new List<(EditorPlayModeState state, int previews)>();
+        List<(EditorPlayModeState state, int previews)> previewsAtTransition = [];
         using IDisposable transitions = playMode!.ListenStateChanges(
             state => previewsAtTransition.Add((state, previews.Capture().Count))
         );
@@ -172,8 +172,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(EditorPlayModeState.Compiling, playMode.state);
         Stopwatch elapsed = Stopwatch.StartNew();
         while (playMode.state is EditorPlayModeState.Compiling or EditorPlayModeState.Preparing
-               && elapsed.Elapsed < TimeSpan.FromSeconds(30))
-        {
+               && elapsed.Elapsed < TimeSpan.FromSeconds(30)
+        ) {
             runtime.Update(new EditorFrame());
             Thread.Sleep(5);
         }

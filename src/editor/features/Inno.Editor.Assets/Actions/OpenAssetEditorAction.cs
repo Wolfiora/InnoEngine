@@ -3,10 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(
-    AssetActionIDs.C_OPEN,
-    description = "Opens the target asset in the Editor document that owns its type."
-)]
+[EditorAction(AssetActionIDs.C_OPEN, description = "Opens the target asset in the Editor document that owns its type.")]
 internal sealed class OpenAssetEditorAction(AssetEditingModule edits) : EditorAction<AssetObject>
 {
     /// <inheritdoc/>

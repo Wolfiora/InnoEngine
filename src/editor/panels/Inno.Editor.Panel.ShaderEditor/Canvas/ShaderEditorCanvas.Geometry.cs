@@ -6,6 +6,7 @@ using Inno.Core.Graphs;
 using Inno.Editor.Graph.ImGui;
 using Inno.Editor.ImGui;
 using Inno.Rendering.Shaders;
+
 using ImGuiApi = Inno.Editor.ImGui.ImGui;
 
 namespace Inno.Editor.Panel.ShaderEditor;

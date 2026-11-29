@@ -9,10 +9,7 @@ namespace Inno.Editor.Workbench;
 /// <param name="zoom">
 /// The zoom used to initialize this instance.
 /// </param>
-[EditorAction(
-    GlobalInteractionIDs.C_ZOOM_OUT,
-    description = "Decreases the Editor interface zoom."
-)]
+[EditorAction(GlobalInteractionIDs.C_ZOOM_OUT, description = "Decreases the Editor interface zoom.")]
 [EditorMenu(GlobalInteractionIDs.C_ZOOM_OUT, GlobalInteractionIDs.C_MAIN_MENU_AREA, "View/Zoom Out", order: 110)]
 [EditorShortcut(GlobalInteractionIDs.C_ZOOM_OUT, KeyCode.Minus, primary: true)]
 internal sealed class ZoomOutEditorAction(EditorZoomModule zoom) : EditorAction

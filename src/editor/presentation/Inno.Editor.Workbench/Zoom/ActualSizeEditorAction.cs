@@ -9,10 +9,7 @@ namespace Inno.Editor.Workbench;
 /// <param name="zoom">
 /// The zoom used to initialize this instance.
 /// </param>
-[EditorAction(
-    GlobalInteractionIDs.C_ZOOM_RESET,
-    description = "Resets the Editor interface zoom to 100 percent."
-)]
+[EditorAction(GlobalInteractionIDs.C_ZOOM_RESET, description = "Resets the Editor interface zoom to 100 percent.")]
 [EditorMenu(GlobalInteractionIDs.C_ZOOM_RESET, GlobalInteractionIDs.C_MAIN_MENU_AREA, "View/Actual Size", order: 120)]
 [EditorShortcut(GlobalInteractionIDs.C_ZOOM_RESET, KeyCode.D0, primary: true)]
 internal sealed class ActualSizeEditorAction(EditorZoomModule zoom) : EditorAction

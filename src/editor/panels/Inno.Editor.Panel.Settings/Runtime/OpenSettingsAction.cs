@@ -2,10 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.Settings;
 
-[EditorAction(
-    SettingsInteractionIDs.C_OPEN,
-    description = "Opens the Settings window."
-)]
+[EditorAction(SettingsInteractionIDs.C_OPEN, description = "Opens the Settings window.")]
 [EditorMenu(SettingsInteractionIDs.C_OPEN, SettingsInteractionIDs.C_MAIN_MENU_AREA, "Edit/Settings...", order: 1000)]
 internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAction
 {
