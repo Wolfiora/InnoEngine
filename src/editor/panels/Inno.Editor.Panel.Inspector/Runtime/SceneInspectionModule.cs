@@ -7,6 +7,7 @@ using Inno.Editor.Core;
 using Inno.Editor.Inspection;
 using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
+using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.Settings;
 using Inno.Extensibility.Types;
@@ -59,6 +60,9 @@ internal sealed class SceneInspectionModule : EditorModule
     /// <param name="logs">
     /// The host-owned log router used by inspection error isolation.
     /// </param>
+    /// <param name="previews">
+    /// The host-owned preview output service supplied to drawers that display rendered previews.
+    /// </param>
     /// <exception cref="System.ArgumentNullException">
     /// Thrown when <paramref name="interactions"/>, <paramref name="edits"/>,
     /// <paramref name="assetIcons"/>, <paramref name="classificationSettings"/>, or <paramref name="settings"/>
@@ -74,7 +78,8 @@ internal sealed class SceneInspectionModule : EditorModule
         TypeCatalog types,
         SerializationRegistry serialization,
         RuntimeSession runtimeSession,
-        LogRouter logs
+        LogRouter logs,
+        IEditorPreviewService previews
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(edits);
@@ -86,6 +91,7 @@ internal sealed class SceneInspectionModule : EditorModule
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(runtimeSession);
         ArgumentNullException.ThrowIfNull(logs);
+        ArgumentNullException.ThrowIfNull(previews);
         m_assets = assets;
         var activator = new InspectionDrawerActivator(
             interactions,
@@ -94,7 +100,8 @@ internal sealed class SceneInspectionModule : EditorModule
             classificationSettings,
             settings,
             serialization,
-            logs
+            logs,
+            previews
         );
         m_inspectors = new InspectionDrawerRegistry(interactions, activator.Create, types, serialization);
         m_properties = new PropertyDrawerRegistry(interactions, types, serialization, [assets, runtimeSession]);
