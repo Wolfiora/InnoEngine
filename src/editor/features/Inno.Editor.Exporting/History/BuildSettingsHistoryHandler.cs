@@ -3,7 +3,7 @@ using System.IO;
 using Inno.Build;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.Settings;
+namespace Inno.Editor.Exporting;
 
 [EditorHistoryHandler(BuildSettingsHistory.C_KIND)]
 internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) : EditorHistoryHandler

@@ -207,3 +207,12 @@ Editor and Project settings now use versioned shared actions. Project values are
 Fourteen Settings tests, the new headless project-settings case, four native Settings panel regressions, formal Editor projected compilation and eighteen-source style/XML review passed. The existing 51 host regressions also passed before the new case was added. Checks cover copied candidates, stale revisions, Undo/Redo, partial-candidate rejection, resets, cancellation, failed Apply draft retention and rollback faults. Logs use inno-editor-settings-actions- and inno-editor-project-settings-. Initial formatting and fixture declaration findings remain retained.
 
 Next migrate Build settings/history from the panel and replace its combination transaction with a shared action client. The broader approved plan remains incomplete.
+
+
+## Build-default feature ownership and Settings client transactions
+
+BuildSettingsEdits and settings/apply-build now belong to Exporting. The History payload and handler moved from the panel without duplicate registration. The action validates and serializes candidates before applying through History.Execute, retaining its compensation/fault protocol. Explicit baseline bytes reject external changes. A product may supply build defaults to the windowless host; omission does not create an inferred target. The shared authoring closure includes Exporting, and value-only Build/Managed identities are explicitly projected for Editor scripts.
+
+Settings presentation now combines Editor, Project and Build edits through EditorActionClient, with no panel-owned History transaction or BuildSettingsStore writer. Fifty-four host cases passed before replacing the build writer with History.Execute; the two affected Build cases subsequently passed against the final implementation. Four native Settings regressions, formal projected compilation and eighteen-source style/XML review passed. Logs use inno-editor-build-settings-. Source-only initial failures were two line-layout issues and were corrected. First failures are retained.
+
+Remaining next work is selection/navigation routing, neutral queries and structured action arguments, then CLI/process and the six issue contracts. Full product and Docs acceptance remain incomplete.

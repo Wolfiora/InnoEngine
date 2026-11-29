@@ -93,3 +93,6 @@ Import-settings checkpoint: explicit asset actions now own source settings, with
 
 
 Settings checkpoint: Editor/Project changes now use versioned actions and owner-context candidate capture, with headless, native, formal projection and source checks passing. Build settings and the Settings window combination transaction are the next migration; remaining actions, automation, six issues and product/Docs acceptance remain outstanding.
+
+
+Build settings checkpoint: Exporting owns edits/history; the Settings window uses one shared action client for its batch. Matching headless, native and formal projection checks pass. Continue selection/navigation routing, neutral feature queries, structured request decoding and the CLI before the outstanding issue/product/Docs stages.

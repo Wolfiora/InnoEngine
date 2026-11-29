@@ -3,6 +3,7 @@ using System.IO;
 using Inno.Build.Managed;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Scripting.Api;
 
 namespace Inno.Build;
 
@@ -144,6 +145,7 @@ public sealed class BuildSettings : ISerializable
     /// <returns>
     /// A newly owned profile that may be changed for one build without mutating these settings.
     /// </returns>
+    [ScriptingApiIgnore]
     public BuildProfile CreateGameProfile(ProjectID projectID)
         => new()
     {

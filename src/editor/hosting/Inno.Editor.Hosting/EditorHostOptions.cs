@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Build;
 using Inno.Editor.Core;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -37,6 +38,11 @@ public sealed class EditorHostOptions
     /// Gets the factory transferring each formally compiled script source to the existing reload transaction.
     /// </summary>
     public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
+
+    /// <summary>
+    /// Gets product-selected build defaults; omission leaves build-default editing unavailable.
+    /// </summary>
+    public BuildSettings? defaultBuildSettings { get; init; }
 
     /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.

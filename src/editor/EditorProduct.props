@@ -7,7 +7,6 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)presentation/Inno.Editor.Shaders.ImGui/Inno.Editor.Shaders.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)presentation/Inno.Editor.Assets.ImGui/Inno.Editor.Assets.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />

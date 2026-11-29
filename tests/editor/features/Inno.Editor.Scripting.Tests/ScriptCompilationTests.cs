@@ -410,6 +410,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     InnoEditor.Settings.ProjectSettingsEdit edit
                 ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.C_APPLY_PROJECT, edit));
 
+                public static EditorActionResult ApplyBuildSettings(
+                    IEditorActions actions,
+                    InnoEditor.Exporting.BuildSettingsEdits edits
+                )
+                {
+                    InnoEditor.Exporting.BuildSettingsEdit edit = edits.Capture();
+                    edit.value.gameProductName = "Probe";
+                    edit.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
+                    edit.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
+                    return actions.Execute(actions.CreateRequest(InnoEditor.Exporting.BuildSettingsActionIDs.C_APPLY, edit));
+                }
+
                 public static AssetImportSettingsRequest CaptureImporter(
                     AssetImportSettingsEdits edits,
                     ISerializable settings,

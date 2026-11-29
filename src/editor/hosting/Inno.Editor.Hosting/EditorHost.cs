@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Build;
 using Inno.Core.Execution;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
@@ -168,28 +171,35 @@ public sealed class EditorHost : IDisposable
             _ = resources.Own(session.EnterExecutionScope());
             var reloads = new EditorReloadCoordinator();
             var context = new EditorContext(project.projectDirectory, options.keyboard);
-            EditorInteractionRuntime runtime = resources.Own(
-                new EditorInteractionRuntime(
-                    context,
-                    engine.types,
-                    engine.logs,
-                    [
-                        engine,
-                        engine.modules,
-                        engine.diagnostics,
-                        engine.types,
+            List<object> services =
+            [
+                engine,
+                engine.modules,
+                engine.diagnostics,
+                engine.types,
+                engine.serialization,
+                session,
+                session.identities,
+                project.assets,
+                project.identities,
+                project.plugins,
+                project.compiler,
+                project.settings,
+                reloads,
+                options.createScriptModuleSource
+            ];
+            if (options.defaultBuildSettings is BuildSettings defaults)
+            {
+                services.Add(
+                    new BuildSettingsStore(
+                        Path.Combine(project.projectDirectory, SettingsFileNames.C_BUILD),
                         engine.serialization,
-                        session,
-                        session.identities,
-                        project.assets,
-                        project.identities,
-                        project.plugins,
-                        project.compiler,
-                        project.settings,
-                        reloads,
-                        options.createScriptModuleSource
-                    ]
-                )
+                        defaults
+                    )
+                );
+            }
+            EditorInteractionRuntime runtime = resources.Own(
+                new EditorInteractionRuntime(context, engine.types, engine.logs, services.ToArray())
             );
             cancellationToken.ThrowIfCancellationRequested();
             runtime.Start();

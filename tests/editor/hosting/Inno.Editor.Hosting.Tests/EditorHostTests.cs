@@ -4,6 +4,7 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Build;
 using Inno.Build.Toolchains;
 using Inno.Core.Input;
 using Inno.Editor.Core;
@@ -66,10 +67,13 @@ public sealed partial class EditorHostTests : IDisposable
         }
     }
 
-    private EditorHostOptions CreateOptions(Action<EngineHost>? observeEngine = null)
-        => new()
+    private EditorHostOptions CreateOptions(
+        Action<EngineHost>? observeEngine = null,
+        BuildSettings? defaultBuildSettings = null
+    ) => new()
     {
         projectDirectory = m_project,
+        defaultBuildSettings = defaultBuildSettings,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         createEngineHost = () =>

@@ -1,6 +1,7 @@
 using System;
 using Inno.Build;
 using Inno.Editor.Core;
+using Inno.Editor.Exporting;
 using Inno.Editor.Interactions;
 using Inno.Editor.Settings;
 
@@ -11,7 +12,7 @@ internal sealed class SettingsWindowModule(
     EditorSettings editorSettings,
     ProjectSettingsEditor projectSettings,
     BuildPipeline buildPipeline,
-    BuildSettingsStore buildSettings,
+    BuildSettingsEdits buildSettings,
     EditorInteractions interactions,
     EditorReloadCoordinator reloads
 ) : EditorModule, IEditorReloadGuard

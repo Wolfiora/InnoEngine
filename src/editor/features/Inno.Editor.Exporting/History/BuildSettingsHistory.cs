@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 using System.IO;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.Settings;
+namespace Inno.Editor.Exporting;
 
 internal static class BuildSettingsHistory
 {

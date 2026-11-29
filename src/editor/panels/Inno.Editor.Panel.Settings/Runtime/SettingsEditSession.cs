@@ -4,6 +4,7 @@ using System.Linq;
 using Inno.Build;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Editor.Exporting;
 using Inno.Editor.Interactions;
 using Inno.Editor.Settings;
 
@@ -24,7 +25,7 @@ internal sealed class SettingsEditSession : IDisposable
     private readonly HashSet<ProjectSettingID> m_projectResets = [];
     private readonly Dictionary<ProjectSettingID, ISerializable> m_projectOriginalValues = [];
     private readonly Dictionary<ProjectSettingID, ISerializable> m_projectValues = [];
-    private readonly BuildSettingsStore m_buildSettings;
+    private readonly BuildSettingsEdits m_buildSettings;
     private readonly BuildPipeline m_buildPipeline;
     private readonly IEditorHistory m_history;
     private readonly EditorInteractions m_interactions;
@@ -34,13 +35,15 @@ internal sealed class SettingsEditSession : IDisposable
     private BuildSettings m_buildDefault;
     private BuildSettings m_buildOriginal;
     private BuildSettings m_buildValue;
-    private EditorHistoryTransaction? m_applyTransaction;
+    private EditorActionClient? m_applyClient;
+    private Guid m_applyOperation;
+    private byte[] m_buildBaseline;
 
     internal SettingsEditSession(
         EditorSettings editorSettings,
         ProjectSettingsEditor projectSettings,
         BuildPipeline buildPipeline,
-        BuildSettingsStore buildSettings,
+        BuildSettingsEdits buildSettings,
         EditorInteractions interactions
     ) {
         ArgumentNullException.ThrowIfNull(editorSettings);
@@ -60,7 +63,9 @@ internal sealed class SettingsEditSession : IDisposable
         this.editorCatalogRevision = editorSettings.catalogRevision;
         this.projectCatalogRevision = projectSettings.catalogRevision;
         m_buildDefault = buildSettings.defaultSettings;
-        m_buildOriginal = buildSettings.Load();
+        BuildSettingsEdit capturedBuild = buildSettings.Capture();
+        m_buildOriginal = capturedBuild.value;
+        m_buildBaseline = capturedBuild.expectedDocument;
         m_buildValue = m_buildOriginal.Copy();
 
         List<SettingsField> fields = [];
@@ -116,8 +121,9 @@ internal sealed class SettingsEditSession : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        m_applyTransaction?.Dispose();
-        m_applyTransaction = null;
+        m_applyClient?.Dispose();
+        m_applyClient = null;
+        m_applyOperation = Guid.Empty;
     }
 
     internal long editorCatalogRevision { get; }
@@ -127,7 +133,7 @@ internal sealed class SettingsEditSession : IDisposable
     internal bool isEditorDirty => m_editorModified.Count > 0 || m_editorResets.Count > 0;
     internal bool isProjectDirty => m_projectModified.Count > 0 || m_projectResets.Count > 0;
     internal bool isBuildDirty => !BuildSettingsField.ValuesEqual(m_buildValue, m_buildOriginal);
-    internal bool canApply => m_applyTransaction is null && !m_history.isFaulted;
+    internal bool canApply => m_applyClient is null && !m_history.isFaulted;
     internal bool isHistoryFaulted => m_history.isFaulted;
     internal bool isDirty => isEditorDirty || isProjectDirty || isBuildDirty;
 
@@ -287,9 +293,13 @@ internal sealed class SettingsEditSession : IDisposable
         bool changed = false;
         bool editorApplied = false;
         bool projectApplied = false;
-        m_applyTransaction = m_history.BeginTransaction("Apply Settings");
+        bool buildApplied = false;
+        m_applyClient = m_interactions.CreateClient();
         try
         {
+            EditorActionResult started = m_applyClient.BeginEdit("Apply Settings");
+            RequireSuccess(started);
+            m_applyOperation = started.operationID;
             if (editorDirty)
             {
                 changed |= ApplyEditor();
@@ -303,9 +313,10 @@ internal sealed class SettingsEditSession : IDisposable
             if (buildDirty)
             {
                 changed |= ApplyBuild();
+                buildApplied = true;
             }
-            m_applyTransaction.Commit();
-            m_applyTransaction = null;
+            RequireSuccess(m_applyClient.Commit(m_applyOperation));
+            Dispose();
         }
         catch (Exception failure)
         {
@@ -319,6 +330,10 @@ internal sealed class SettingsEditSession : IDisposable
                 if (projectApplied)
                 {
                     m_projectRevision = m_projectSettings.revision;
+                }
+                if (buildApplied)
+                {
+                    m_buildBaseline = m_buildSettings.Capture().expectedDocument;
                 }
             }
             catch (Exception rollbackFailure)
@@ -360,7 +375,7 @@ internal sealed class SettingsEditSession : IDisposable
             values = values,
             resets = m_editorResets.ToArray()
         };
-        EditorActionResult result = m_interactions.Execute(m_interactions.CreateRequest(SettingsActionIDs.C_APPLY_EDITOR, edit));
+        EditorActionResult result = ApplyAction(SettingsActionIDs.C_APPLY_EDITOR, edit);
         if (!result.succeeded)
         {
             throw new InvalidOperationException(result.message);
@@ -391,7 +406,7 @@ internal sealed class SettingsEditSession : IDisposable
     {
         Dictionary<ProjectSettingID, ISerializable> values = m_projectModified.ToDictionary(id => id, id => m_projectValues[id]);
         ProjectSettingsEdit edit = m_projectSettings.CaptureEdit(values, m_projectResets, m_projectOwnerID, m_projectRevision);
-        EditorActionResult result = m_interactions.Execute(m_interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, edit));
+        EditorActionResult result = ApplyAction(SettingsActionIDs.C_APPLY_PROJECT, edit);
         if (!result.succeeded)
         {
             throw new InvalidOperationException(result.message);
@@ -424,28 +439,34 @@ internal sealed class SettingsEditSession : IDisposable
 
     private bool ApplyBuild()
     {
-        byte[] before = m_buildSettings.CaptureDocument();
-        m_buildSettings.Save(m_buildValue);
-        byte[] after = m_buildSettings.CaptureDocument();
-        try
-        {
-            using EditorHistoryChange change = BuildSettingsHistory.CreateChange(before, after);
-            m_history.RecordApplied("Apply Build Settings", change);
-        }
-        catch
-        {
-            m_buildSettings.RestoreDocument(before);
-            throw;
-        }
+        var edit = new BuildSettingsEdit { expectedDocument = m_buildBaseline, value = m_buildValue };
+        EditorActionResult result = ApplyAction(BuildSettingsActionIDs.C_APPLY, edit);
+        return result.values["changed"] == "true";
+    }
 
-        return true;
+    private EditorActionResult ApplyAction(
+        string id,
+        ISerializable argument
+    ) {
+        EditorActionResult result = m_applyClient!.Update(m_applyOperation, m_interactions.CreateRequest(id, argument));
+        RequireSuccess(result);
+        return result;
     }
 
     private void AcceptBuildValues()
     {
+        m_buildBaseline = m_buildSettings.Capture().expectedDocument;
         m_buildDefault = m_buildSettings.defaultSettings;
         m_buildOriginal = m_buildValue.Copy();
         m_buildValue = m_buildOriginal.Copy();
+    }
+
+    private static void RequireSuccess(EditorActionResult result)
+    {
+        if (!result.succeeded && result.status != EditorActionStatus.Running)
+        {
+            throw new InvalidOperationException(result.message);
+        }
     }
 
     private static void UpdateDirty<T>(
