@@ -111,3 +111,6 @@ Property checkpoint: shared metadata codec, neutral property snapshots and JSON 
 
 
 Automation dispatch checkpoint: generated neutral protocol and shared action/query dispatch pass five contract and 26 boundary cases plus current source review. Next implement same-user IPC, bounded replay records, session discovery and actual CLI run/attach; remaining UI, six issues and product/Docs delivery stay open.
+
+
+Transport checkpoint: same-user pipes, bounded request/result retention, disconnect rollback and complete worker retirement pass seven automation cases, focused Core IO permissions and source review. Next wire the endpoint into shared/desktop lifecycle and implement actual CLI run/attach; the full plan remains unfinished.

@@ -16,7 +16,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Automation.Tests;
 
-public sealed class AutomationTests : IDisposable
+public sealed partial class AutomationTests : IDisposable
 {
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoAutomationTests", Guid.NewGuid().ToString("N"));
     private readonly Guid m_session = Guid.NewGuid();

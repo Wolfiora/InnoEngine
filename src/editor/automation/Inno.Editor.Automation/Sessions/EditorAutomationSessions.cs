@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Inno.Core.IO;
+
+namespace Inno.Editor.Automation;
+
+/// <summary>
+/// Publishes and reads current-user discovery records; connecting to the endpoint establishes actual liveness.
+/// </summary>
+public static class EditorAutomationSessions
+{
+    /// <summary>
+    /// Gets the current user's dedicated Editor discovery directory.
+    /// </summary>
+    public static string defaultDirectory
+        => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "InnoEngine",
+            "Editor",
+            "Sessions"
+        );
+
+    /// <summary>
+    /// Reads neutral endpoint records without touching projects or executing Editor operations.
+    /// </summary>
+    /// <param name="directory">
+    /// Explicit discovery directory, normally defaultDirectory; it is not created by this query.
+    /// </param>
+    /// <returns>
+    /// Valid record snapshots in session-identity order. Unreadable, damaged and stale-format records are omitted.
+    /// Callers must handshake before displaying a session as connectable.
+    /// </returns>
+    public static IReadOnlyList<EditorAutomationSession> Discover(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+        List<EditorAutomationSession> sessions = [];
+        foreach (string path in Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            try
+            {
+                if (new FileInfo(path).Length is <= 0 or > 65_536)
+                {
+                    continue;
+                }
+                EditorAutomationSession? session = JsonSerializer.Deserialize(
+                    File.ReadAllBytes(path),
+                    EditorAutomationJsonContext.Default.EditorAutomationSession
+                );
+                if (session is not null && session.protocolVersion == 1 && session.sessionID != Guid.Empty
+                    && session.pipeName == PipeName(session.sessionID) && Path.IsPathFullyQualified(session.projectDirectory)
+                    && Path.GetFileNameWithoutExtension(path) == session.sessionID.ToString("N")
+                ) {
+                    sessions.Add(session);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                // A partial external record or a retired endpoint is not an available session.
+            }
+        }
+        return Array.AsReadOnly(sessions.OrderBy(static session => session.sessionID).ToArray());
+    }
+
+    internal static string Publish(
+        string directory,
+        EditorAutomationSession session
+    ) {
+        string root = CurrentUserDirectory.Ensure(directory);
+        string path = Path.Combine(root, session.sessionID.ToString("N") + ".json");
+        AtomicFile.WriteAllBytes(
+            path,
+            JsonSerializer.SerializeToUtf8Bytes(session, EditorAutomationJsonContext.Default.EditorAutomationSession),
+            overwrite: false
+        );
+        return path;
+    }
+
+    internal static string PipeName(Guid sessionID) => "inno-editor-" + sessionID.ToString("N");
+}

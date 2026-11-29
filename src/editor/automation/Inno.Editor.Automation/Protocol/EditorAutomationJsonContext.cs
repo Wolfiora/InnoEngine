@@ -8,6 +8,7 @@ namespace Inno.Editor.Automation;
 [JsonSourceGenerationOptions(WriteIndented = false)]
 [JsonSerializable(typeof(EditorAutomationRequest))]
 [JsonSerializable(typeof(EditorAutomationResponse))]
+[JsonSerializable(typeof(EditorAutomationSession))]
 [JsonSerializable(typeof(EditorActionResult))]
 [JsonSerializable(typeof(EditorActionAvailability))]
 [JsonSerializable(typeof(EditorSelectionSnapshot))]

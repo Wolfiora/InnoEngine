@@ -1,0 +1,171 @@
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Inno.Editor.Automation;
+
+/// <summary>
+/// Owns one same-user connection to an explicitly selected Editor session.
+/// </summary>
+/// <remarks>
+/// Requests are serialized on the connection. Transport failure after sending has an unknown outcome;
+/// reconnect and query the original request identity instead of creating another mutation automatically.
+/// Disposing or canceling an in-flight exchange disconnects this client and cancels its unfinished edit on the Editor thread.
+/// </remarks>
+public sealed class EditorAutomationClient : IDisposable
+{
+    private readonly NamedPipeClientStream m_pipe;
+    private readonly SemaphoreSlim m_exchange = new(1, 1);
+    private readonly object m_lifetime = new();
+    private int m_activeExchanges;
+    private int m_disposed;
+
+    private EditorAutomationClient(
+        EditorAutomationSession session,
+        NamedPipeClientStream pipe
+    ) {
+        this.session = session;
+        m_pipe = pipe;
+    }
+
+    /// <summary>
+    /// Gets the handshaken session's discovery identity.
+    /// </summary>
+    public EditorAutomationSession session { get; }
+
+    /// <summary>
+    /// Sends one owned request and validates its correlated response without automatically retrying mutations.
+    /// </summary>
+    /// <param name="request">
+    /// Explicit request addressed to this session with a nonempty identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels admission or disconnects an in-flight exchange; already committed edits remain committed.
+    /// </param>
+    /// <returns>
+    /// Independently owned neutral outcome values.
+    /// </returns>
+    public async Task<EditorAutomationResponse> SendAsync(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (m_lifetime)
+        {
+            ObjectDisposedException.ThrowIf(m_disposed != 0, this);
+            m_activeExchanges++;
+        }
+        bool acquired = false;
+        try
+        {
+            if (request.sessionID != session.sessionID || request.requestID == Guid.Empty || request.protocolVersion != 1)
+            {
+                throw new ArgumentException("The request must identify this exact live session and protocol.", nameof(request));
+            }
+            byte[] bytes = EditorAutomationProtocol.WriteRequest(request);
+            await m_exchange.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref m_disposed) != 0, this);
+            await EditorAutomationFrames.WriteAsync(m_pipe, bytes, cancellationToken).ConfigureAwait(false);
+            byte[] responseBytes = await EditorAutomationFrames.ReadAsync(m_pipe, cancellationToken).ConfigureAwait(false)
+                                   ?? throw new EndOfStreamException("The Editor disconnected before returning an outcome.");
+            EditorAutomationResponse response = EditorAutomationProtocol.ReadResponse(responseBytes);
+            if (response.sessionID != session.sessionID || response.requestID != request.requestID || response.protocolVersion != 1)
+            {
+                throw new InvalidDataException("The Editor response does not match the requested session and operation.");
+            }
+            return response;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+        finally
+        {
+            if (acquired)
+            {
+                m_exchange.Release();
+            }
+            lock (m_lifetime)
+            {
+                m_activeExchanges--;
+                if (m_disposed != 0 && m_activeExchanges == 0)
+                {
+                    m_exchange.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Disconnects this client without changing committed History. Successful repeated calls are harmless.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (m_lifetime)
+        {
+            if (Interlocked.Exchange(ref m_disposed, 1) == 0)
+            {
+                m_pipe.Dispose();
+                if (m_activeExchanges == 0)
+                {
+                    m_exchange.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Connects to the selected current-user endpoint and verifies the exact live session before returning ownership.
+    /// </summary>
+    /// <param name="session">
+    /// Explicit discovery record, whose session-qualified pipe name is validated before connecting.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels connection or handshake and releases the partially opened transport.
+    /// </param>
+    /// <returns>
+    /// An owned connected client. The caller must dispose it when finished or disconnected.
+    /// </returns>
+    public static async Task<EditorAutomationClient> ConnectAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.sessionID == Guid.Empty || session.protocolVersion != 1
+            || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
+        ) {
+            throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
+        }
+        var pipe = new NamedPipeClientStream(
+            ".",
+            session.pipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        var client = new EditorAutomationClient(session, pipe);
+        try
+        {
+            await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
+            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "hello"
+            }, cancellationToken).ConfigureAwait(false);
+            if (response.status != "Succeeded")
+            {
+                throw new IOException("The Editor rejected this session handshake: " + response.message);
+            }
+            return client;
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+}

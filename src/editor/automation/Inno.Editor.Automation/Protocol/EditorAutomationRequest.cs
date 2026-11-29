@@ -25,6 +25,12 @@ public sealed class EditorAutomationRequest
     public Guid requestID { get; init; }
 
     /// <summary>
+    /// Gets or initializes the preceding request identity inspected by a result lookup.
+    /// A missing retained response is reported as Indeterminate and is never re-executed by that lookup.
+    /// </summary>
+    public Guid resultRequestID { get; init; }
+
+    /// <summary>
     /// Gets or initializes the exact live Editor session identity.
     /// </summary>
     public Guid sessionID { get; init; }
