@@ -31,7 +31,8 @@ public sealed partial class EditorInteractions
                     value.type.Assembly.GetName().Name ?? string.Empty,
                     EditorActionRouter.ContractName(value.query.argumentType),
                     EditorValueCodec.Describe(value.query.argumentType, m_actionSerialization),
-                    EditorActionRouter.ContractName(value.query.resultType)
+                    EditorActionRouter.ContractName(value.query.resultType),
+                    value.description
                 ))
                 .ToArray()
         );

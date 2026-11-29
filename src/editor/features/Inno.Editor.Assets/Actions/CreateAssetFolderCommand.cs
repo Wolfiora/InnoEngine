@@ -5,7 +5,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_CREATE_FOLDER, transactional = true)]
+[EditorAction(
+    AssetActionIDs.C_CREATE_FOLDER,
+    transactional = true,
+    description = "Creates a new folder in the project asset tree."
+)]
 internal sealed class CreateAssetFolderCommand(AssetEditingModule edits) : EditorArgumentAction<string>
 {
     /// <inheritdoc/>

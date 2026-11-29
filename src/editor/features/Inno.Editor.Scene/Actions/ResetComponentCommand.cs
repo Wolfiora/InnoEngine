@@ -4,7 +4,12 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_RESET_COMPONENT, priority: 100, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_RESET_COMPONENT,
+    priority: 100,
+    transactional = true,
+    description = "Resets the target components to their default property values."
+)]
 internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<GameComponent>
 {
     /// <summary>

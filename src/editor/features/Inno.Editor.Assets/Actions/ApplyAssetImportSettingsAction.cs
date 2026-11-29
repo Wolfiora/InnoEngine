@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_IMPORT_SETTINGS, transactional = true)]
+[EditorAction(
+    AssetActionIDs.C_IMPORT_SETTINGS,
+    transactional = true,
+    description = "Applies edited importer settings to an asset sidecar and reimports the asset."
+)]
 internal sealed class ApplyAssetImportSettingsAction(AssetImportSettingsEdits edits)
     : EditorAction<AssetFileEntry, AssetImportSettingsRequest>
 {

@@ -4,7 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_LOAD_SCENE_ASSET, priority: 200)]
+[EditorAction(
+    SceneActionIDs.C_LOAD_SCENE_ASSET,
+    priority: 200,
+    description = "Loads the target scene asset into the Editor workspace."
+)]
 internal sealed class LoadSceneAssetCommand(
     IEditorSceneWorkspace workspace,
     IEditorActions actions

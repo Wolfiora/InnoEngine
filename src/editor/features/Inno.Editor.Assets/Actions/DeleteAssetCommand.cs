@@ -5,7 +5,12 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_DELETE, priority: 100, transactional = true)]
+[EditorAction(
+    AssetActionIDs.C_DELETE,
+    priority: 100,
+    transactional = true,
+    description = "Deletes the target assets or folders from the project."
+)]
 internal sealed class DeleteAssetCommand(AssetEditingModule edits) : EditorAction<AssetFileEntry>
 {
     /// <inheritdoc/>

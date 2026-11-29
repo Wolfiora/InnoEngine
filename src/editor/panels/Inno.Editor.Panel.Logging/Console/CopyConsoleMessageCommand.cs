@@ -5,7 +5,11 @@ using Gui = Inno.Editor.ImGui.ImGui;
 
 namespace Inno.Editor.Panel.Logging;
 
-[EditorAction(LoggingInteractionIDs.C_COPY_MESSAGE, LoggingInteractionIDs.C_ENTRY_AREA)]
+[EditorAction(
+    LoggingInteractionIDs.C_COPY_MESSAGE,
+    LoggingInteractionIDs.C_ENTRY_AREA,
+    description = "Copies the target Console entry message to the clipboard."
+)]
 [EditorMenu(LoggingInteractionIDs.C_COPY_MESSAGE, LoggingInteractionIDs.C_ENTRY_AREA, "Copy Message", order: 100)]
 [EditorShortcut(LoggingInteractionIDs.C_COPY_MESSAGE, LoggingInteractionIDs.C_ENTRY_AREA, KeyCode.C, primary: true)]
 internal sealed class CopyConsoleMessageCommand : EditorAction<ConsoleEntryCopyTarget>

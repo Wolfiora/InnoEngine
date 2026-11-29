@@ -1,6 +1,10 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorBuiltInInteractionIDs.C_REDO, priority: 1000)]
+[EditorAction(
+    EditorBuiltInInteractionIDs.C_REDO,
+    priority: 1000,
+    description = "Redoes the most recently undone History entry."
+)]
 internal sealed class RedoEditorAction : EditorAction
 {
     /// <summary>

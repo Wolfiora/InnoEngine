@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-[EditorAction("shader/check", ShaderEditorCanvas.C_AREA)]
+[EditorAction(
+    "shader/check",
+    ShaderEditorCanvas.C_AREA,
+    description = "Validates the open shader graph and shows its diagnostics."
+)]
 internal sealed class ShowShaderDiagnostics(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

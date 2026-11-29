@@ -1,6 +1,9 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction("editor/close-panel")]
+[EditorAction(
+    "editor/close-panel",
+    description = "Closes the named Editor panel."
+)]
 internal sealed class ClosePanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>

@@ -5,7 +5,11 @@ using Inno.Scene.Components;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_TRANSFORM, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_TRANSFORM,
+    transactional = true,
+    description = "Assigns position, rotation or scale on the target game object transforms."
+)]
 internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<Transform, SceneTransformAssignment>
 {
     /// <inheritdoc/>

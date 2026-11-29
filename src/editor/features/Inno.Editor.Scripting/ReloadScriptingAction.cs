@@ -2,7 +2,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scripting;
 
-[EditorAction(ScriptingInteractionIDs.C_RELOAD_SCRIPTING, ScriptingInteractionIDs.C_MAIN_MENU_AREA)]
+[EditorAction(
+    ScriptingInteractionIDs.C_RELOAD_SCRIPTING,
+    ScriptingInteractionIDs.C_MAIN_MENU_AREA,
+    description = "Recompiles and reloads project scripts."
+)]
 [EditorMenu(
     ScriptingInteractionIDs.C_RELOAD_SCRIPTING,
     ScriptingInteractionIDs.C_MAIN_MENU_AREA,

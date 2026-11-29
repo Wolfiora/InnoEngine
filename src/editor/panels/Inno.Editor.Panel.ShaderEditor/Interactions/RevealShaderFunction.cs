@@ -10,7 +10,11 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-[EditorAction("shader/reveal-source", ShaderEditorCanvas.C_AREA)]
+[EditorAction(
+    "shader/reveal-source",
+    ShaderEditorCanvas.C_AREA,
+    description = "Reveals the source of the selected shader function node."
+)]
 internal sealed class RevealShaderFunction(
     ShaderEditorWorkspace documents,
     AssetBrowserModule browser

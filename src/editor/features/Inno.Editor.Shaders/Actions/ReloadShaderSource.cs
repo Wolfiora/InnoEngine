@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_RELOAD, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_RELOAD,
+    transactional = true,
+    description = "Reloads the open shader graph from its source file, discarding unsaved changes."
+)]
 internal sealed class ReloadShaderSource(
     ShaderDocuments documents,
     IEditorDocumentService documentService

@@ -3,7 +3,10 @@ using System.Linq;
 
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorDocumentActionIDs.C_SAVE)]
+[EditorAction(
+    EditorDocumentActionIDs.C_SAVE,
+    description = "Saves the target Editor documents."
+)]
 internal sealed class SaveEditorDocumentAction(IEditorDocumentService documents) : EditorArgumentAction<Guid>
 {
     /// <inheritdoc/>

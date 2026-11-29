@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_COMPONENT_INDEX, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_COMPONENT_INDEX,
+    transactional = true,
+    description = "Moves the target component to another position on its game object."
+)]
 internal sealed class SetComponentIndexAction(SceneEdits edits) : EditorAction<GameComponent, int>
 {
     /// <inheritdoc/>

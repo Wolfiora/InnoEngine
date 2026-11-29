@@ -2,7 +2,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 
-[EditorAction(BuildSettingsActionIDs.C_APPLY, transactional = true)]
+[EditorAction(
+    BuildSettingsActionIDs.C_APPLY,
+    transactional = true,
+    description = "Applies edited build settings to the project."
+)]
 internal sealed class ApplyBuildSettingsAction(BuildSettingsEdits settings) : EditorArgumentAction<BuildSettingsEdit>
 {
     /// <inheritdoc/>

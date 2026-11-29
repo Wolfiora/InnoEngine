@@ -5,7 +5,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_PROPERTY, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_PROPERTY,
+    transactional = true,
+    description = "Assigns a serialized property value on the target scene object, component or system."
+)]
 internal sealed class SetScenePropertyAction(SceneEdits edits) : EditorAction<EngineObject, ScenePropertyAssignment>
 {
     /// <inheritdoc/>

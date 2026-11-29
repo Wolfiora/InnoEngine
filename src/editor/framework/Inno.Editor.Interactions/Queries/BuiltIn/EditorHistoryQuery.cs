@@ -1,6 +1,9 @@
 namespace Inno.Editor.Interactions;
 
-[EditorQuery("editor/history")]
+[EditorQuery(
+    "editor/history",
+    description = "Lists undo and redo History entries."
+)]
 internal sealed class EditorHistoryQuery(IEditorQueries queries) : EditorQuery<EditorHistorySnapshot>
 {
     /// <inheritdoc/>

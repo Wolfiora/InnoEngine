@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_CREATE_GAME_OBJECT, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_CREATE_GAME_OBJECT,
+    transactional = true,
+    description = "Creates an empty root game object in the target or active scene."
+)]
 internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<GameScene>
 {
     /// <summary>

@@ -2,7 +2,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_EDIT_DRAFT, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_EDIT_DRAFT,
+    transactional = true,
+    description = "Applies an edit to the open shader graph draft."
+)]
 internal sealed class EditShaderGraphAction(ShaderDocuments documents) : EditorArgumentAction<ShaderGraphEdit>
 {
     /// <inheritdoc/>

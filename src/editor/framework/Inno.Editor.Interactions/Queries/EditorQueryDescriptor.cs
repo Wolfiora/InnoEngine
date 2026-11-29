@@ -15,7 +15,8 @@ public sealed class EditorQueryDescriptor
         string source,
         string argumentContract,
         IReadOnlyList<EditorActionValueContract> parameterContracts,
-        string resultContract
+        string resultContract,
+        string description
     ) {
         this.generation = generation;
         this.query = query;
@@ -24,6 +25,7 @@ public sealed class EditorQueryDescriptor
         this.argumentContract = argumentContract;
         this.parameterContracts = parameterContracts;
         this.resultContract = resultContract;
+        this.description = description;
     }
 
     /// <summary>
@@ -60,4 +62,9 @@ public sealed class EditorQueryDescriptor
     /// Gets the result snapshot contract.
     /// </summary>
     public string resultContract { get; }
+
+    /// <summary>
+    /// Gets the declared one-sentence purpose, or an empty string when the declaration provides none.
+    /// </summary>
+    public string description { get; }
 }

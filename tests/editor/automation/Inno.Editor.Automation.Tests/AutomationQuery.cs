@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;
 
-[EditorQuery("tests.automation-query")]
+[EditorQuery("tests.automation-query", description = "Lists labeled probe entries for automation tests.")]
 public sealed class AutomationQuery(IEditorQueries queries) : EditorQuery<string, IReadOnlyList<AutomationQueryEntry>>
 {
     protected override IReadOnlyList<AutomationQueryEntry> Capture(EditorQueryContext<string> context)

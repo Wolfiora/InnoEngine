@@ -1,6 +1,9 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorBuiltInInteractionIDs.C_TOGGLE_PANEL)]
+[EditorAction(
+    EditorBuiltInInteractionIDs.C_TOGGLE_PANEL,
+    description = "Opens the named Editor panel when closed, or closes it when open."
+)]
 internal sealed class TogglePanelAction : EditorArgumentAction<string>
 {
     /// <inheritdoc/>

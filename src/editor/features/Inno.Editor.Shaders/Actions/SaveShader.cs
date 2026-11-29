@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_SAVE)]
+[EditorAction(
+    ShaderActionIDs.C_SAVE,
+    description = "Saves the open shader graph to its asset."
+)]
 internal sealed class SaveShader(
     ShaderDocuments documents,
     IEditorDocumentService documentService

@@ -4,7 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_COLLAPSE_SUBGRAPH, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_COLLAPSE_SUBGRAPH,
+    transactional = true,
+    description = "Collapses the selected shader nodes into a new subgraph."
+)]
 internal sealed class CollapseShaderSubgraph(
     ShaderDocuments owner,
     AssetEditingModule browser

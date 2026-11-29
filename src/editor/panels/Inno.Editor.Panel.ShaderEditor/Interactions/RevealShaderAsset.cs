@@ -6,7 +6,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-[EditorAction("shader/reveal-shader", ShaderEditorCanvas.C_AREA)]
+[EditorAction(
+    "shader/reveal-shader",
+    ShaderEditorCanvas.C_AREA,
+    description = "Reveals the open shader asset in the File Browser."
+)]
 internal sealed class RevealShaderAsset(
     ShaderEditorWorkspace documents,
     AssetBrowserModule browser

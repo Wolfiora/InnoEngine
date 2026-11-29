@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
-[EditorQuery("scene/scenes")]
+[EditorQuery(
+    "scene/scenes",
+    description = "Lists the scenes in the Editor workspace with their state and stable references."
+)]
 internal sealed class SceneScenesQuery(SceneQueries scenes) : EditorQuery<IReadOnlyList<SceneObjectSnapshot>>
 {
     /// <inheritdoc/>

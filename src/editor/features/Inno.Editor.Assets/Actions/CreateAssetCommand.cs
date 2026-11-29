@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_CREATE_ASSET, transactional = true)]
+[EditorAction(
+    AssetActionIDs.C_CREATE_ASSET,
+    transactional = true,
+    description = "Creates a new asset of the requested type in a project folder."
+)]
 internal sealed class CreateAssetCommand(AssetEditingModule edits) : EditorArgumentAction<AssetCreationRequest>
 {
     /// <inheritdoc/>

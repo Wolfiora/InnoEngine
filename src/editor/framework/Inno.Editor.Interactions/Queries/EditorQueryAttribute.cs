@@ -33,4 +33,12 @@ public sealed class EditorQueryAttribute : Attribute
     /// Gets the stable query identifier.
     /// </summary>
     public string query { get; }
+
+    /// <summary>
+    /// Gets or sets one English sentence that tells users and automation clients what the query does.
+    /// </summary>
+    /// <remarks>
+    /// Catalog descriptors publish an empty string when no description is declared.
+    /// </remarks>
+    public string description { get; set; } = string.Empty;
 }

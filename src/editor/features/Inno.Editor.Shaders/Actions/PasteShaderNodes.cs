@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_PASTE, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_PASTE,
+    transactional = true,
+    description = "Pastes shader nodes from the shader clipboard into the open graph."
+)]
 internal sealed class PasteShaderNodes(ShaderDocuments documents) : EditorAction<AssetFileEntry, ShaderGraphPaste>
 {
     /// <inheritdoc/>

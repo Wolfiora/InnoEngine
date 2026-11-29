@@ -4,7 +4,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_OBJECT_ACTIVE, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_OBJECT_ACTIVE,
+    transactional = true,
+    description = "Activates or deactivates the target game objects."
+)]
 internal sealed class SetGameObjectActiveAction(SceneEdits edits) : EditorAction<GameObject, bool>
 {
     /// <inheritdoc/>

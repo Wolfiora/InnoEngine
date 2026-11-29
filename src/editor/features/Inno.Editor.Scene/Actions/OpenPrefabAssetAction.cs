@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction("editor/open", priority: 200)]
+[EditorAction(
+    "editor/open",
+    priority: 200,
+    description = "Opens the target prefab asset for editing in the scene workspace."
+)]
 internal sealed class OpenPrefabAssetAction(
     IEditorSceneWorkspace workspace,
     SceneEdits edits

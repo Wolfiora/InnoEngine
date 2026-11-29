@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction("editor/open", priority: 200)]
+[EditorAction(
+    "editor/open",
+    priority: 200,
+    description = "Opens the target scene asset in the scene workspace."
+)]
 internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : EditorAction<SceneAsset>
 {
     /// <summary>

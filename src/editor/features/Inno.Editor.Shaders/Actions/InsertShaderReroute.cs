@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_REROUTE, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_REROUTE,
+    transactional = true,
+    description = "Inserts a reroute node on the selected shader connection."
+)]
 internal sealed class InsertShaderReroute(ShaderDocuments documents) : EditorAction<AssetFileEntry, ShaderRerouteCreation>
 {
     /// <inheritdoc/>

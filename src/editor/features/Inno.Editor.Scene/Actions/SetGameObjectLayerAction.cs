@@ -5,7 +5,11 @@ using Inno.Scene.Layers;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_OBJECT_LAYER, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_OBJECT_LAYER,
+    transactional = true,
+    description = "Assigns a layer to the target game objects."
+)]
 internal sealed class SetGameObjectLayerAction(SceneEdits edits) : EditorAction<GameObject, int>
 {
     /// <inheritdoc/>

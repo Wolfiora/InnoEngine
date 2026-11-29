@@ -6,7 +6,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_ADD_COMPONENT, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_ADD_COMPONENT,
+    transactional = true,
+    description = "Adds a component of the requested type to the target game objects."
+)]
 internal sealed class AddComponentCommand(
     SceneEdits edits,
     TypeCatalog types

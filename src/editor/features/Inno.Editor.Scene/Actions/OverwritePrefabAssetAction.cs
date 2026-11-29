@@ -4,7 +4,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_OVERWRITE_PREFAB_ASSET)]
+[EditorAction(
+    SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+    description = "Overwrites an existing prefab asset with the target game object while keeping the asset identity."
+)]
 internal sealed class OverwritePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
 {
     /// <inheritdoc/>

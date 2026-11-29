@@ -15,10 +15,12 @@ internal sealed partial class EditorExtensionCatalog
             .Select(typeRef => typeRef.Resolve(types))
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .Where(activator.CanCreate)
-            .Select(type => new QueryRegistration(
-                type.GetCustomAttribute<EditorQueryAttribute>(false)!.query,
-                type,
-                activator.CreateExtension<EditorQuery>(type)
+            .Select(type => (type, attribute: type.GetCustomAttribute<EditorQueryAttribute>(false)!))
+            .Select(value => new QueryRegistration(
+                value.attribute.query,
+                value.attribute.description,
+                value.type,
+                activator.CreateExtension<EditorQuery>(value.type)
             ))
             .ToArray();
         string? duplicate = queries.GroupBy(static value => value.id, StringComparer.Ordinal)
@@ -32,6 +34,7 @@ internal sealed partial class EditorExtensionCatalog
 
     internal sealed record QueryRegistration(
         string id,
+        string description,
         Type type,
         EditorQuery query
     );

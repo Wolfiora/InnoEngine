@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.ShaderEditor;
 
-[EditorAction("shader/focus", ShaderEditorCanvas.C_AREA)]
+[EditorAction(
+    "shader/focus",
+    ShaderEditorCanvas.C_AREA,
+    description = "Frames the selected shader nodes in the Shader Editor canvas."
+)]
 internal sealed class FocusShaderNodes(ShaderEditorWorkspace documents) : ShaderSelectionAction(documents)
 {
     /// <summary>

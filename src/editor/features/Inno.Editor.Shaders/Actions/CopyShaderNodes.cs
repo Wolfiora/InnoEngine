@@ -3,7 +3,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_COPY, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_COPY,
+    transactional = true,
+    description = "Copies the selected shader nodes to the shader clipboard."
+)]
 internal sealed class CopyShaderNodes(ShaderDocuments owner) : ShaderGraphSelectionAction(owner, writes: false)
 {
     /// <inheritdoc/>

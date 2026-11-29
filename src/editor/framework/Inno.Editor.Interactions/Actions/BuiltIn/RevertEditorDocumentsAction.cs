@@ -4,7 +4,11 @@ using System.Linq;
 
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorDocumentActionIDs.C_REVERT, transactional = true)]
+[EditorAction(
+    EditorDocumentActionIDs.C_REVERT,
+    transactional = true,
+    description = "Discards unsaved changes in the target Editor documents."
+)]
 internal sealed class RevertEditorDocumentsAction(IEditorDocumentService documents) : EditorArgumentAction<Guid[]>
 {
     /// <inheritdoc/>

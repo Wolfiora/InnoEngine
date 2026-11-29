@@ -4,7 +4,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SAVE_PREFAB_ASSET)]
+[EditorAction(
+    SceneActionIDs.C_SAVE_PREFAB_ASSET,
+    description = "Saves the target game object as a new prefab asset in a project folder."
+)]
 internal sealed class SavePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
 {
     /// <inheritdoc/>

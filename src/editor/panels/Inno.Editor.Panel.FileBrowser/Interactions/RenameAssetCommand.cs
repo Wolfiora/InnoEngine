@@ -4,7 +4,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.FileBrowser;
 
-[EditorAction(FileBrowserInteractionIDs.C_RENAME_INPUT)]
+[EditorAction(
+    FileBrowserInteractionIDs.C_RENAME_INPUT,
+    description = "Starts inline renaming of the target asset in the File Browser."
+)]
 [EditorMenu(FileBrowserInteractionIDs.C_RENAME_INPUT, FileBrowserInteractionIDs.C_AREA, "Rename", order: 100)]
 [EditorShortcut(FileBrowserInteractionIDs.C_RENAME_INPUT, FileBrowserInteractionIDs.C_AREA, KeyCode.F2)]
 internal sealed class RenameAssetCommand : EditorAction<AssetFileEntry>

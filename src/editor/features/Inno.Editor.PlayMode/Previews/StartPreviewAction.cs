@@ -3,7 +3,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(EditorPreviewActionIDs.C_START)]
+[EditorAction(
+    EditorPreviewActionIDs.C_START,
+    description = "Starts an isolated scene preview session for the target scene or prefab asset."
+)]
 internal sealed class StartPreviewAction(EditorPreviewModule previews) : EditorAction<GameScene, EditorPreviewStart>
 {
     /// <inheritdoc/>

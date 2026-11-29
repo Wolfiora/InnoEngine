@@ -1,6 +1,9 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorBuiltInInteractionIDs.C_CLEAR_SELECTION)]
+[EditorAction(
+    EditorBuiltInInteractionIDs.C_CLEAR_SELECTION,
+    description = "Clears the current Editor selection."
+)]
 internal sealed class ClearEditorSelectionAction : EditorAction
 {
     /// <summary>

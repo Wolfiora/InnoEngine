@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE)]
+[EditorAction(
+    PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE,
+    description = "Enters Play Mode from editing, or exits Play Mode while compiling, preparing or playing."
+)]
 [EditorToolbarItem(
     PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE,
     PlayModeInteractionIDs.C_MAIN_MENU_AREA,

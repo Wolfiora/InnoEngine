@@ -4,7 +4,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_ADD_SYSTEM, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_ADD_SYSTEM,
+    transactional = true,
+    description = "Adds a game system of the requested type to the target scene."
+)]
 internal sealed class AddSystemCommand(
     SceneEdits edits,
     TypeCatalog types

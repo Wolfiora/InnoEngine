@@ -5,7 +5,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_MOVE, transactional = true)]
+[EditorAction(
+    AssetActionIDs.C_MOVE,
+    transactional = true,
+    description = "Moves the target assets or folders to another project folder."
+)]
 internal sealed class MoveAssetAction(AssetEditingModule edits) : EditorAction<AssetFileEntry, string>
 {
     /// <inheritdoc/>

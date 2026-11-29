@@ -2,7 +2,10 @@ using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions;
 
-[EditorQuery("editor/documents")]
+[EditorQuery(
+    "editor/documents",
+    description = "Lists open Editor documents and whether they have unsaved changes."
+)]
 internal sealed class EditorDocumentsQuery(IEditorQueries queries) : EditorQuery<IReadOnlyList<EditorDocumentSnapshot>>
 {
     /// <inheritdoc/>

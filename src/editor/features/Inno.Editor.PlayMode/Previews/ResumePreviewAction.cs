@@ -3,7 +3,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(EditorPreviewActionIDs.C_RESUME)]
+[EditorAction(
+    EditorPreviewActionIDs.C_RESUME,
+    description = "Resumes the target paused isolated scene preview."
+)]
 internal sealed class ResumePreviewAction(EditorPreviewModule previews) : EditorAction<GameScene>
 {
     /// <inheritdoc/>

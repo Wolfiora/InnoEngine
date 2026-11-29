@@ -31,7 +31,8 @@ internal sealed partial class EditorActionRouter
                 ContractName(registration.targetType),
                 ContractName(registration.argumentType),
                 EditorValueCodec.Describe(registration.argumentType, serialization),
-                registration.attribute.transactional
+                registration.attribute.transactional,
+                registration.attribute.description
             )).ToArray()
         );
         return action is null

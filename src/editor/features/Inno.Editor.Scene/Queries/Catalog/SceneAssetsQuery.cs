@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
-[EditorQuery("scene/assets")]
+[EditorQuery(
+    "scene/assets",
+    description = "Lists project assets with the stable references that scene properties accept."
+)]
 internal sealed class SceneAssetsQuery(SceneQueries scenes) : EditorQuery<IReadOnlyList<SceneAssetSnapshot>>
 {
     /// <inheritdoc/>

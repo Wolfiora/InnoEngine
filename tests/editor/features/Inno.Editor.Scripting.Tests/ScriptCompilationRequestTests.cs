@@ -276,6 +276,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("label", Assert.Single(parameterRoot.members).name);
         IEditorQueries queries = runtime.interactions;
         EditorQueryDescriptor retainedQuery = Assert.Single(queries.DescribeQueries("tests.lifecycle.query"));
+        Assert.Equal("Runs the generation 1 lifecycle action.", retainedDescriptor.description);
+        Assert.Equal(string.Empty, retainedParameters.description);
+        Assert.Equal("Reads the generation 1 label.", retainedQuery.description);
         Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
         var request = new EditorActionRequest(
             retainedDescriptor.action,
@@ -310,6 +313,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(actions.Execute(new EditorActionRequest(currentDescriptor.action, area: currentDescriptor.area)).succeeded);
         EditorQueryDescriptor currentQuery = Assert.Single(queries.DescribeQueries("tests.lifecycle.query"));
         Assert.NotEqual(retainedQuery.generation, currentQuery.generation);
+        Assert.Equal("Runs the generation 2 lifecycle action.", currentDescriptor.description);
+        Assert.Equal("Reads the generation 2 label.", currentQuery.description);
         Assert.Equal("Generation 2", queries.CaptureQuery(new EditorQueryRequest(currentQuery.query)).value);
         _ = CaptureActiveActionType(m_fixture, runtime, 2);
 
@@ -337,7 +342,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                         => EditorActionResult.Success();
                 }
 
-                [EditorAction("tests.lifecycle.action", "tests/menu-lifecycle", transactional = true)]
+                [EditorAction(
+                    "tests.lifecycle.action",
+                    "tests/menu-lifecycle",
+                    transactional = true,
+                    description = "Runs the generation {{version}} lifecycle action."
+                )]
                 public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
                 {
                     protected override EditorActionPresentation Describe(EditorActionContext context)
@@ -361,7 +371,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
                 [EditorMenu("tests.lifecycle.action", "tests/menu-lifecycle", "Generation")]
                 public sealed class ReloadedMenu;
 
-                [EditorQuery("tests.lifecycle.query")]
+                [EditorQuery("tests.lifecycle.query", description = "Reads the generation {{version}} label.")]
                 public sealed class ReloadedQuery : EditorQuery<string>
                 {
                     protected override string Capture(EditorQueryContext context) => "Generation {{version}}";

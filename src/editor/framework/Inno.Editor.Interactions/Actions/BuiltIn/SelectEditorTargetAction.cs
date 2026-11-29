@@ -1,6 +1,9 @@
 namespace Inno.Editor.Interactions;
 
-[EditorAction(EditorBuiltInInteractionIDs.C_SELECT)]
+[EditorAction(
+    EditorBuiltInInteractionIDs.C_SELECT,
+    description = "Replaces the Editor selection with the targets."
+)]
 internal sealed class SelectEditorTargetAction : EditorAction<object>
 {
     /// <summary>

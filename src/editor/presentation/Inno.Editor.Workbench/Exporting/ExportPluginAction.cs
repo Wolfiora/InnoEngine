@@ -2,7 +2,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Workbench;
 
-[EditorAction(ExportInteractionIDs.C_EXPORT_PLUGIN)]
+[EditorAction(
+    ExportInteractionIDs.C_EXPORT_PLUGIN,
+    description = "Opens the plugin export dialog for packaging a plugin."
+)]
 [EditorMenu(
     ExportInteractionIDs.C_EXPORT_PLUGIN,
     ExportInteractionIDs.C_MAIN_MENU_AREA,

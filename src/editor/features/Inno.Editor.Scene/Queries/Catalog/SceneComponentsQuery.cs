@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
-[EditorQuery("scene/components")]
+[EditorQuery(
+    "scene/components",
+    description = "Lists the components on the target game object with their stable references."
+)]
 internal sealed class SceneComponentsQuery(SceneQueries scenes) : EditorQuery<IReadOnlyList<SceneObjectSnapshot>>
 {
     /// <inheritdoc/>

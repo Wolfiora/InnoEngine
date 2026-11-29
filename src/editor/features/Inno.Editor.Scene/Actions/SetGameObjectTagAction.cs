@@ -4,7 +4,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_OBJECT_TAG, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_OBJECT_TAG,
+    transactional = true,
+    description = "Assigns a tag to the target game objects."
+)]
 internal sealed class SetGameObjectTagAction(SceneEdits edits) : EditorAction<GameObject, string>
 {
     /// <inheritdoc/>

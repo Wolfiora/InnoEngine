@@ -3,7 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.Logging;
 
-[EditorAction(LoggingInteractionIDs.C_CLEAR)]
+[EditorAction(
+    LoggingInteractionIDs.C_CLEAR,
+    description = "Clears all entries from the Console."
+)]
 internal sealed class ClearConsoleCommand(IEditorConsole console) : EditorAction
 {
     /// <summary>

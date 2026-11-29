@@ -18,7 +18,8 @@ public sealed class EditorActionDescriptor
         string targetContract,
         string argumentContract,
         IReadOnlyList<EditorActionValueContract> parameterContracts,
-        bool transactional
+        bool transactional,
+        string description
     ) {
         this.generation = generation;
         this.action = action;
@@ -30,6 +31,7 @@ public sealed class EditorActionDescriptor
         this.argumentContract = argumentContract;
         this.parameterContracts = parameterContracts;
         this.transactional = transactional;
+        this.description = description;
     }
 
     /// <summary>
@@ -85,4 +87,9 @@ public sealed class EditorActionDescriptor
     /// Gets whether this contribution can participate in a client-owned reversible editing operation.
     /// </summary>
     public bool transactional { get; }
+
+    /// <summary>
+    /// Gets the declared one-sentence purpose, or an empty string when the declaration provides none.
+    /// </summary>
+    public string description { get; }
 }

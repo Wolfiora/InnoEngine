@@ -9,7 +9,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_COPY_TO_PROJECT, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_COPY_TO_PROJECT,
+    transactional = true,
+    description = "Copies the target shader into the project as an editable asset."
+)]
 internal sealed class CopyShaderToProject(
     ShaderDocuments owner,
     AssetEditingModule browser,

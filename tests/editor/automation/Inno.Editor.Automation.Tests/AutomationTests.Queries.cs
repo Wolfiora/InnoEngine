@@ -3,6 +3,7 @@ using System.Text.Json;
 using Xunit;
 using Inno.Editor.Hosting;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
 
@@ -22,6 +23,17 @@ public sealed partial class AutomationTests
         Assert.Contains("tests.automation-query", declared);
         Assert.Contains("scene/objects", declared);
         Assert.Contains("editor/history", declared);
+        JsonElement probe = System.Linq.Enumerable.Single(
+            described.data!.Value.EnumerateArray(),
+            static value => value.GetProperty("query").GetString() == "tests.automation-query"
+        );
+        Assert.Equal("Lists labeled probe entries for automation tests.", probe.GetProperty("description").GetString());
+        EditorAutomationResponse actions = dispatcher.Dispatch(Request("actions"));
+        JsonElement rename = System.Linq.Enumerable.Single(
+            actions.data!.Value.EnumerateArray(),
+            static value => value.GetProperty("action").GetString() == SceneActionIDs.C_RENAME
+        );
+        Assert.Equal("Renames the target scene or game object.", rename.GetProperty("description").GetString());
         EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("tests.automation-query"));
         Assert.Equal(typeof(AutomationQuery).Assembly.GetName().Name, descriptor.source);
         Assert.EndsWith("/System.String", descriptor.argumentContract, StringComparison.Ordinal);

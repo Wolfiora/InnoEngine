@@ -4,7 +4,12 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_DELETE_GAME_OBJECT, priority: 100, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_DELETE_GAME_OBJECT,
+    priority: 100,
+    transactional = true,
+    description = "Deletes the target game objects and their children."
+)]
 internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<GameObject>
 {
     /// <summary>

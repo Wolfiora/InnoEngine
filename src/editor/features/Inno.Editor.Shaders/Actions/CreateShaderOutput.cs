@@ -12,7 +12,11 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_CREATE_OUTPUT, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_CREATE_OUTPUT,
+    transactional = true,
+    description = "Creates an output node in the open shader graph."
+)]
 internal sealed class CreateShaderOutput(
     ShaderDocuments documents,
     SerializationRegistry serialization,

@@ -4,7 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorAction(AssetActionIDs.C_OPEN, priority: 100)]
+[EditorAction(
+    AssetActionIDs.C_OPEN,
+    priority: 100,
+    description = "Opens the target asset with its registered Editor or the operating system."
+)]
 internal sealed class OpenAssetCommand(
     AssetEditingModule edits,
     IEditorActions actions

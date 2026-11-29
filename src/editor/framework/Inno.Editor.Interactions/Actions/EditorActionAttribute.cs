@@ -77,4 +77,12 @@ public sealed class EditorActionAttribute : Attribute
     /// The implementation must record every domain mutation and keep each child history change atomic.
     /// </remarks>
     public bool transactional { get; set; }
+
+    /// <summary>
+    /// Gets or sets one English sentence that tells users and automation clients what the action does.
+    /// </summary>
+    /// <remarks>
+    /// Catalog descriptors publish an empty string when no description is declared.
+    /// </remarks>
+    public string description { get; set; } = string.Empty;
 }

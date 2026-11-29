@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_CREATE_SCENE, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_CREATE_SCENE,
+    transactional = true,
+    description = "Creates a new empty scene in the Editor workspace."
+)]
 internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
 {
     /// <summary>

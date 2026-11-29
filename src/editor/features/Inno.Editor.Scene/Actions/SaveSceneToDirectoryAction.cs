@@ -4,7 +4,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SAVE_SCENE_TO_DIRECTORY)]
+[EditorAction(
+    SceneActionIDs.C_SAVE_SCENE_TO_DIRECTORY,
+    description = "Saves the target scene as a new scene asset in a project folder."
+)]
 internal sealed class SaveSceneToDirectoryAction(IEditorSceneWorkspace workspace) : EditorAction<GameScene, string>
 {
     /// <inheritdoc/>

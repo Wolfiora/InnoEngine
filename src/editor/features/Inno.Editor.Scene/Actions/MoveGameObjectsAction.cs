@@ -6,7 +6,11 @@ using Inno.Scene.Components;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_MOVE_GAME_OBJECTS, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_MOVE_GAME_OBJECTS,
+    transactional = true,
+    description = "Reparents or reorders the target game objects, including moves between scenes."
+)]
 internal sealed class MoveGameObjectsAction(
     SceneEdits edits,
     IEditorSceneWorkspace workspace

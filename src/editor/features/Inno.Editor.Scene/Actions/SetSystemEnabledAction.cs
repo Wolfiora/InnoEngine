@@ -3,7 +3,11 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SET_ENABLED, transactional = true)]
+[EditorAction(
+    SceneActionIDs.C_SET_ENABLED,
+    transactional = true,
+    description = "Enables or disables the target game systems."
+)]
 internal sealed class SetSystemEnabledAction(SceneEdits edits) : EditorAction<GameSystem, bool>
 {
     /// <inheritdoc/>

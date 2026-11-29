@@ -10,7 +10,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorAction(ShaderActionIDs.C_CREATE_ASSET, transactional = true)]
+[EditorAction(
+    ShaderActionIDs.C_CREATE_ASSET,
+    transactional = true,
+    description = "Creates a new shader graph asset in a project folder."
+)]
 internal sealed class CreateShaderAsset(
     AssetPipeline assets,
     SerializationRegistry serialization,

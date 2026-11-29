@@ -7,7 +7,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Panel.FileBrowser;
 
-[EditorAction(FileBrowserInteractionIDs.C_IMPORT_SAMPLE, FileBrowserInteractionIDs.C_AREA)]
+[EditorAction(
+    FileBrowserInteractionIDs.C_IMPORT_SAMPLE,
+    FileBrowserInteractionIDs.C_AREA,
+    description = "Imports the target asset sample into the project source."
+)]
 [EditorMenu(FileBrowserInteractionIDs.C_IMPORT_SAMPLE, FileBrowserInteractionIDs.C_AREA, "Import Sample", order: 120)]
 internal sealed class ImportAssetSampleCommand(
     AssetBrowserModule assets,
