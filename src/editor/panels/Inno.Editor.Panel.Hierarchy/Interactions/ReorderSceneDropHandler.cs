@@ -8,10 +8,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorDrop(HierarchyInteractionIDs.C_AREA)]
-internal sealed class ReorderSceneDropHandler(
-    IEditorSceneWorkspace workspace,
-    SceneEdits edits
-) : EditorDrop<GameScene, HierarchySceneDropTarget>
+internal sealed class ReorderSceneDropHandler(IEditorSceneWorkspace workspace) : EditorDrop<GameScene, HierarchySceneDropTarget>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -57,7 +54,15 @@ internal sealed class ReorderSceneDropHandler(
         {
             insertionIndex--;
         }
-        edits.SetSceneIndex(source, insertionIndex);
+        EditorActionRequest request = context.interactions.CreateRequest(
+            SceneActionIDs.C_SET_SCENE_INDEX,
+            insertionIndex,
+            [EditorObjectReference.Capture(source)]
+        );
+        if (!context.interactions.Execute(request).succeeded)
+        {
+            return EditorDropResult.rejected;
+        }
         _ = context.interactions.For(context.area, source).Select();
         return EditorDropResult.Accepted(source);
     }

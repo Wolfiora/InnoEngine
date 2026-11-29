@@ -10,7 +10,7 @@ using Inno.Scene.Components;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorDrop(HierarchyInteractionIDs.C_AREA)]
-internal sealed class ReparentGameObjectDropHandler(SceneEdits edits) : EditorDrop<GameObject, HierarchyObjectDropTarget>
+internal sealed class ReparentGameObjectDropHandler : EditorDrop<GameObject, HierarchyObjectDropTarget>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -23,25 +23,12 @@ internal sealed class ReparentGameObjectDropHandler(SceneEdits edits) : EditorDr
     /// </returns>
     protected override EditorDropStatus Query(EditorDropContext<GameObject, HierarchyObjectDropTarget> context)
     {
-        GameObject target = context.target.gameObject;
         GameObject[] sources = SelectedSources(context);
         if (sources.Length == 0
-            || !target.isRuntimeValid
-            || !edits.CanEdit(target)
-            || sources.Any(value => !value.isRuntimeValid || !edits.CanEdit(value))
+            || !context.target.gameObject.isRuntimeValid
+            || sources.Contains(context.target.gameObject)
+            || !context.interactions.Query(CreateRequest(context, sources)).canExecute
         ) {
-            return EditorDropStatus.rejected;
-        }
-        Transform? parent = context.placement == EditorDropPlacement.Into ? target.transform : target.transform.parent;
-        for (Transform? ancestor = parent; ancestor is not null; ancestor = ancestor.parent)
-        {
-            if (sources.Any(value => ReferenceEquals(value.transform, ancestor)))
-            {
-                return EditorDropStatus.rejected;
-            }
-        }
-        if (sources.Contains(target))
-        {
             return EditorDropStatus.rejected;
         }
         return EditorDropStatus.Accept(
@@ -69,28 +56,41 @@ internal sealed class ReparentGameObjectDropHandler(SceneEdits edits) : EditorDr
         {
             return EditorDropResult.rejected;
         }
+        return context.interactions.Execute(CreateRequest(context, SelectedSources(context))).succeeded
+               ? EditorDropResult.Accepted(context.source, context.target)
+               : EditorDropResult.rejected;
+    }
+
+    private static EditorActionRequest CreateRequest(
+        EditorDropContext<GameObject, HierarchyObjectDropTarget> context,
+        GameObject[] sources
+    ) {
         GameObject target = context.target.gameObject;
-        GameObject[] sources = SelectedSources(context);
         Transform? parent = context.placement == EditorDropPlacement.Into ? target.transform : target.transform.parent;
-        int insertionIndex = int.MaxValue;
+        int? insertionIndex = null;
         if (context.placement != EditorDropPlacement.Into)
         {
-            insertionIndex = target.transform.siblingIndex;
-            insertionIndex -= sources.Count(
+            int index = target.transform.siblingIndex;
+            index -= sources.Count(
                 value => (
                     ReferenceEquals(value.transform.parent, parent)
                     && ReferenceEquals(value.scene, target.scene)
                     && value.transform.siblingIndex < target.transform.siblingIndex
                 )
             );
-            if (context.placement == EditorDropPlacement.After)
-            {
-                insertionIndex++;
-            }
+            insertionIndex = context.placement == EditorDropPlacement.After ? index + 1 : index;
         }
-
-        edits.MoveGameObjects(sources, target.scene, parent?.gameObject, insertionIndex);
-        return EditorDropResult.Accepted(context.source, context.target);
+        var placement = new SceneObjectMove
+        {
+            scene = target.scene.identity.persistentID,
+            parent = parent?.gameObject.identity.persistentID ?? Guid.Empty,
+            index = insertionIndex
+        };
+        return context.interactions.CreateRequest(
+            SceneActionIDs.C_MOVE_GAME_OBJECTS,
+            placement,
+            sources.Select(value => EditorObjectReference.Capture(value)).ToArray()
+        );
     }
 
     private static GameObject[] SelectedSources(EditorDropContext<GameObject, HierarchyObjectDropTarget> context)

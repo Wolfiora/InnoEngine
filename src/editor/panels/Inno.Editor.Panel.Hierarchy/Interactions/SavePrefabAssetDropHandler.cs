@@ -11,16 +11,11 @@ namespace Inno.Editor.Panel.Hierarchy;
 [EditorDrop(HierarchyInteractionIDs.C_FILE_BROWSER_AREA)]
 internal sealed class SavePrefabAssetDropHandler : EditorDrop<GameObject, string>
 {
-    private readonly IEditorSceneWorkspace m_workspace;
     private readonly AssetPipeline m_assets;
 
-    internal SavePrefabAssetDropHandler(
-        IEditorSceneWorkspace workspace,
-        AssetPipeline assets
-    ) {
-        ArgumentNullException.ThrowIfNull(workspace);
+    internal SavePrefabAssetDropHandler(AssetPipeline assets)
+    {
         ArgumentNullException.ThrowIfNull(assets);
-        m_workspace = workspace;
         m_assets = assets;
     }
 
@@ -34,9 +29,7 @@ internal sealed class SavePrefabAssetDropHandler : EditorDrop<GameObject, string
     /// The validated editor drop status that represents the completed operation.
     /// </returns>
     protected override EditorDropStatus Query(EditorDropContext<GameObject, string> context)
-        => m_workspace.canPersist && context.source.isRuntimeValid
-           ? EditorDropStatus.Accept()
-           : EditorDropStatus.rejected;
+        => context.interactions.Query(CreateRequest(context)).canExecute ? EditorDropStatus.Accept() : EditorDropStatus.rejected;
 
     /// <summary>
     /// Validates and applies the current editor drag-and-drop interaction atomically.
@@ -49,12 +42,21 @@ internal sealed class SavePrefabAssetDropHandler : EditorDrop<GameObject, string
     /// </returns>
     protected override EditorDropResult Drop(EditorDropContext<GameObject, string> context)
     {
-        string path = m_workspace.SavePrefab(context.source, context.target);
-        if (!m_assets.TryGetFileSystemEntry(AssetPath.Parse(path), out AssetFileEntry selection))
-        {
+        EditorActionResult result = context.interactions.Execute(CreateRequest(context));
+        if (!result.succeeded
+            || !result.values.TryGetValue(SceneActionIDs.C_PATH_VALUE, out string? path)
+            || !m_assets.TryGetFileSystemEntry(AssetPath.Parse(path), out AssetFileEntry selection)
+        ) {
             return EditorDropResult.rejected;
         }
         _ = context.interactions.For(context.area, selection).Select();
         return EditorDropResult.Accepted(selection);
     }
+
+    private static EditorActionRequest CreateRequest(EditorDropContext<GameObject, string> context)
+        => context.interactions.CreateRequest(
+            SceneActionIDs.C_SAVE_PREFAB_ASSET,
+            context.target,
+            [EditorObjectReference.Capture(context.source)]
+        );
 }

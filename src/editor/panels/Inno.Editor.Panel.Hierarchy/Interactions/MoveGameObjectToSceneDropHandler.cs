@@ -9,7 +9,7 @@ using Inno.Scene;
 namespace Inno.Editor.Panel.Hierarchy;
 
 [EditorDrop(HierarchyInteractionIDs.C_AREA)]
-internal sealed class MoveGameObjectToSceneDropHandler(SceneEdits edits) : EditorDrop<GameObject, HierarchySceneDropTarget>
+internal sealed class MoveGameObjectToSceneDropHandler : EditorDrop<GameObject, HierarchySceneDropTarget>
 {
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -23,11 +23,9 @@ internal sealed class MoveGameObjectToSceneDropHandler(SceneEdits edits) : Edito
     protected override EditorDropStatus Query(EditorDropContext<GameObject, HierarchySceneDropTarget> context)
     {
         GameObject[] sources = SelectedSources(context);
-        GameScene target = context.target.scene;
-        return sources.Length > 0
-               && sources.All(value => value.isRuntimeValid && edits.CanEdit(value))
-               && edits.CanEdit(target)
-               && target is { isLoaded: true, isDestroyed: false } ? EditorDropStatus.Accept() : EditorDropStatus.rejected;
+        return sources.Length > 0 && context.interactions.Query(CreateRequest(context, sources)).canExecute
+               ? EditorDropStatus.Accept()
+               : EditorDropStatus.rejected;
     }
 
     /// <summary>
@@ -45,9 +43,19 @@ internal sealed class MoveGameObjectToSceneDropHandler(SceneEdits edits) : Edito
         {
             return EditorDropResult.rejected;
         }
-        edits.MoveGameObjects(SelectedSources(context), context.target.scene);
-        return EditorDropResult.Accepted(context.source, context.target);
+        return context.interactions.Execute(CreateRequest(context, SelectedSources(context))).succeeded
+               ? EditorDropResult.Accepted(context.source, context.target)
+               : EditorDropResult.rejected;
     }
+
+    private static EditorActionRequest CreateRequest(
+        EditorDropContext<GameObject, HierarchySceneDropTarget> context,
+        GameObject[] sources
+    ) => context.interactions.CreateRequest(
+        SceneActionIDs.C_MOVE_GAME_OBJECTS,
+        new SceneObjectMove { scene = context.target.scene.identity.persistentID },
+        sources.Select(value => EditorObjectReference.Capture(value)).ToArray()
+    );
 
     private static GameObject[] SelectedSources(EditorDropContext<GameObject, HierarchySceneDropTarget> context)
     {

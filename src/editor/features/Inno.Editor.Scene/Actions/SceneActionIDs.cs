@@ -124,4 +124,29 @@ public static class SceneActionIDs
     /// Identifies the reset system action.
     /// </summary>
     public const string C_RESET_SYSTEM = "inspector/reset-system";
+
+    /// <summary>
+    /// Identifies moving addressed objects beneath an explicit scene or parent through one history entry.
+    /// </summary>
+    public const string C_MOVE_GAME_OBJECTS = "scene/move-game-objects";
+
+    /// <summary>
+    /// Identifies moving one loaded scene to an explicit hierarchy index.
+    /// </summary>
+    public const string C_SET_SCENE_INDEX = "scene/set-scene-index";
+
+    /// <summary>
+    /// Identifies capturing one object subtree as a new prefab asset in an explicit asset directory.
+    /// </summary>
+    public const string C_SAVE_PREFAB_ASSET = "scene/save-prefab-asset";
+
+    /// <summary>
+    /// Identifies saving one loaded scene into an explicit asset directory and adopting that document path.
+    /// </summary>
+    public const string C_SAVE_SCENE_TO_DIRECTORY = "scene/save-scene-to-directory";
+
+    /// <summary>
+    /// Names the result value that reports the source-relative path written by a save action.
+    /// </summary>
+    public const string C_PATH_VALUE = "path";
 }

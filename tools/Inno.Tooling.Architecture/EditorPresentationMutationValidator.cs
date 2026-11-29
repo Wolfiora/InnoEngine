@@ -8,7 +8,7 @@ namespace Inno.Tooling.Architecture;
 
 /// <summary>
 /// Rejects live Editor domain writes from presentation code by resolving the actual written symbols.
-/// Formal action and drop handlers are the only presentation-assembly owners allowed to perform these writes.
+/// Formal action handlers are the only presentation-assembly owners allowed to perform these writes; drop handlers submit actions.
 /// </summary>
 internal static class EditorPresentationMutationValidator
 {
@@ -26,12 +26,13 @@ internal static class EditorPresentationMutationValidator
         {
             "BeginTransaction", "Execute", "RecordApplied", "Undo", "Redo"
         },
+        ["Inno.Editor.Scene.IEditorSceneWorkspace"] = new(StringComparer.Ordinal) { "SavePrefab", "SaveToDirectory" },
         ["Inno.Editor.Diagnostics.IEditorConsole"] = new(StringComparer.Ordinal) { "Clear" }
     };
 
     private static readonly HashSet<string> HANDLER_BASES = new(StringComparer.Ordinal)
     {
-        "Inno.Editor.Interactions.EditorAction", "Inno.Editor.Interactions.EditorDrop"
+        "Inno.Editor.Interactions.EditorAction"
     };
 
     internal static bool ShouldAudit(string relative)

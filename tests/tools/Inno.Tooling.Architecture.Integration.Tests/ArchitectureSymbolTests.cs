@@ -493,7 +493,7 @@ public sealed class ArchitectureSymbolTests
     [InlineData("class Probe { void Run(LiveHistory history) => history.Undo(); }", true)]
     [InlineData("class Probe { bool Run(SceneEdits edits, object target) => edits.CanEdit(target); }", false)]
     [InlineData("class Probe : EditorAction { void Run(SceneEdits edits, object target) => edits.DeleteGameObject(target); }", false)]
-    [InlineData("class Probe : EditorDrop { void Run(IEditorHistory history) => history.Redo(); }", false)]
+    [InlineData("class Probe : EditorDrop { void Run(IEditorHistory history) => history.Redo(); }", true)]
     [InlineData(
         "sealed class Owner(IEditorHistory inner) : IEditorHistory { void IEditorHistory.Undo() => inner.Undo(); public void Redo() { } }",
         false
