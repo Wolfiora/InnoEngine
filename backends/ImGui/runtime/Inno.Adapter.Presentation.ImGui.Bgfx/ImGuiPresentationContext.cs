@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Inno.Adapter.Platform.Sdl3;
 using Inno.Adapter.Presentation;
@@ -90,6 +91,14 @@ internal sealed class ImGuiPresentationContext : IPresentationContext
     }
 
     void IRenderFrameGraphContributor.PrepareFrame(ulong frameIndex) => m_renderer.PrepareFrame(frameIndex);
+
+    void IPresentationContext.DrawViewport(
+        string id,
+        PresentationTextureHandle texture,
+        Vector2 size
+    ) => m_context.DrawViewport(id, new ImGuiTextureHandle(texture.value), size);
+
+    IReadOnlyList<PresentationViewportInput> IPresentationContext.CaptureViewportInput() => m_context.CaptureViewportInput();
 
     void IRenderFrameGraphContributor.AddRenderPasses(
         RenderGraphBuilder graph,

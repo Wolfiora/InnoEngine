@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
 using Inno.Assets;
+using Inno.Core.Events;
+using Inno.Core.Input;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -59,15 +62,19 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
         var rendering = new PreviewRenderingHost();
+        using var inputs = new EditorViewportInputs(_ => 7);
         PreviewViewportContributor.names.Clear();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads, new EditorPreviewOptions
         {
-            createSubsystems = static (
+            inputs = inputs,
+            createSubsystems = (
                 session,
-                resources
+                resources,
+                viewportID
             ) =>
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
+                resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
                 return
                 [
                     RuntimeSubsystemBinding.For<InputRuntime>(
@@ -95,6 +102,15 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(320, output.pixelWidth);
         string viewportID = Assert.Single(rendering.submitted);
         Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
+        inputs.BeginFrame();
+        inputs.Report(viewportID, 1, Vector2.Zero, new Vector2(320, 200), true, true);
+        inputs.CompleteFrame();
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.Equal("Key 1", Assert.Single(previews.Capture()).name);
+        inputs.ReleaseFocus(viewportID);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         version = 0;
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
@@ -114,6 +130,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.False(previous.IsAlive);
         Assert.Empty(previews.Capture());
         Assert.Contains(viewportID, rendering.released);
+        Assert.False(inputs.Contains(viewportID));
         Assert.Equal(
             EditorActionStatus.TargetUnavailable,
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).status
@@ -168,13 +185,14 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     }
 
     private static string RuntimeSource(int version) => $$"""
+        using InnoEngine.Input;
         using InnoEngine.Reflection;
         using InnoEngine.Scene;
 
         [StableTypeID("3aa0522b-c5f2-4799-a15f-caa633b098b2")]
         public sealed class PreviewSystem : GameSystem
         {
-            protected override void OnUpdate() => scene.name = "Tick {{version}}";
+            protected override void OnUpdate() => scene.name = Input.snapshot.IsKeyDown(KeyCode.A) ? "Key {{version}}" : "Tick {{version}}";
         }
         """;
 

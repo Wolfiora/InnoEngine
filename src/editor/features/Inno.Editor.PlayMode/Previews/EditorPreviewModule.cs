@@ -13,6 +13,8 @@ using Inno.Editor.Rendering;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
+using Inno.Input.Runtime;
+using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Scene;
 
@@ -161,7 +163,7 @@ internal sealed class EditorPreviewModule(
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                    createSubsystems = owner => options.createSubsystems(owner, preview.resources),
+                    createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     referenceResolvers = [assets]
                 })
             );
@@ -361,28 +363,22 @@ internal sealed class EditorPreviewModule(
         }
     }
 
-    private static void Tick(
-        Preview preview,
-        float deltaTime
-    ) {
-        try
-        {
-            preview.session!.Tick(deltaTime);
-        }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
-        {
-            preview.failure = exception.Message;
-            preview.paused = true;
-        }
-    }
-
-    private static string? UpdateOutput(Preview preview)
+    private string? UpdateOutput(Preview preview)
     {
         try
         {
             EditorRenderingModule renderer = preview.renderer!;
             using IDisposable execution = preview.session!.EnterExecutionScope();
             renderer.SetContentScope(preview.viewportID, SceneContentSource.CreateScope(preview.session.scenes));
+            renderer.SetOutputInput(
+                preview.viewportID,
+                options.inputs?.GetOutputInput(
+                    preview.viewportID,
+                    preview.session.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot,
+                    preview.pixelWidth,
+                    preview.pixelHeight
+                ) ?? RenderOutputInput.suspended
+            );
             if (!renderer.TrySubmit(
                 new EditorViewportKindID("inno.editor.viewport.game"),
                 preview.viewportID,
@@ -406,6 +402,21 @@ internal sealed class EditorPreviewModule(
             preview.output = null;
         }
         return preview.renderFailure;
+    }
+
+    private static void Tick(
+        Preview preview,
+        float deltaTime
+    ) {
+        try
+        {
+            preview.session!.Tick(deltaTime);
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            preview.failure = exception.Message;
+            preview.paused = true;
+        }
     }
 
     private sealed class Preview(

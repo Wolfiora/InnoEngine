@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Inno.Platform;
 using Inno.Rendering;
@@ -123,4 +124,36 @@ public interface IPresentationContext : IRenderFrameGraphContributor, IDisposabl
         PresentationTextureHandle texture,
         Vector2 size
     );
+
+    /// <summary>
+    /// Draws an interactive runtime image with an independently focusable control.
+    /// </summary>
+    /// <param name="id">
+    /// Unique host-owned rendering identity; draw it at most once in a frame.
+    /// </param>
+    /// <param name="texture">
+    /// Borrowed registered presentation texture.
+    /// </param>
+    /// <param name="size">
+    /// Positive finite image size in logical pixels.
+    /// </param>
+    /// <remarks>
+    /// Owner-thread drawing only. The backend owns transient focus state; no runtime session is retained.
+    /// </remarks>
+    void DrawViewport(
+        string id,
+        PresentationTextureHandle texture,
+        Vector2 size
+    );
+
+    /// <summary>
+    /// Captures the final focus and bounds of images drawn in the most recently completed frame.
+    /// </summary>
+    /// <returns>
+    /// An immutable copied snapshot; omitted images cannot retain input focus.
+    /// </returns>
+    /// <remarks>
+    /// Call on the presentation owner thread after RenderFrame. Later controls and popups affect this result.
+    /// </remarks>
+    IReadOnlyList<PresentationViewportInput> CaptureViewportInput();
 }

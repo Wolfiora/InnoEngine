@@ -145,6 +145,8 @@ public sealed partial class PlayerWithoutFileSystemTests
     {
         private readonly EventInputSource m_source = new(1);
 
+        public IReadOnlyList<Guid> connectedGamepads => [];
+
         public TextInputRequest? textInputRequest => null;
 
         public IInputBackend CreateBackend() => m_source.CreateBackend();

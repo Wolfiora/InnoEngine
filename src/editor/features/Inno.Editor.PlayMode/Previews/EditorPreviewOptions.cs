@@ -19,7 +19,12 @@ public sealed class EditorPreviewOptions
     /// <summary>
     /// Gets the factory creating fresh subsystem bindings for each candidate preview.
     /// </summary>
-    public required Func<RuntimeSession, LifetimeScope, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }
+    public required Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }
+
+    /// <summary>
+    /// Gets the borrowed product input owner, or null for a host without interactive preview surfaces.
+    /// </summary>
+    public EditorViewportInputs? inputs { get; init; }
 
     /// <summary>
     /// Gets the maximum number of simultaneously owned previews, including candidates awaiting retirement.

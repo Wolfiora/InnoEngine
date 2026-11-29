@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Input;
@@ -40,6 +41,16 @@ public sealed class EventInputSource : IInputEventSource
     }
 
     /// <inheritdoc/>
+    public IReadOnlyList<Guid> connectedGamepads
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            return Array.AsReadOnly(m_gamepads.Keys.ToArray());
+        }
+    }
+
+    /// <inheritdoc/>
     public TextInputRequest? textInputRequest
     {
         get
@@ -73,6 +84,8 @@ public sealed class EventInputSource : IInputEventSource
         ObjectDisposedException.ThrowIf(m_disposed, this);
         var backend = new EventInputBackend(m_windowID, RemoveBackend, m_supportsTextInput);
         backend.ConnectSource(m_inputHub.Listen<Event>(backend.ProcessEvent));
+        backend.ProcessEvent(new WindowFocusChangedEvent(m_windowID, m_gamepadFocused));
+        if (m_suspended) backend.ProcessEvent(new ApplicationSuspensionChangedEvent(true));
         foreach ((Guid connection, Dictionary<GamepadControl, double> controls) in m_gamepads)
         {
             backend.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));

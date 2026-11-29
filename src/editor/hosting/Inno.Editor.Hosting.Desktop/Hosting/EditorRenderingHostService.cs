@@ -6,6 +6,7 @@ using Inno.Adapter.Presentation;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Editor.Core;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
@@ -25,6 +26,7 @@ internal sealed class EditorRenderingHostService :
 {
     private readonly RenderRuntime m_runtime;
     private readonly IPresentationContext m_presentation;
+    private readonly EditorViewportInputs m_inputs;
     private readonly IDisposable m_reloadRegistration;
     private readonly Dictionary<string, ViewportState> m_viewports = new(StringComparer.Ordinal);
     private readonly Dictionary<RenderTextureArtifactReference, PreviewState> m_previews = [];
@@ -38,10 +40,13 @@ internal sealed class EditorRenderingHostService :
     internal EditorRenderingHostService(
         RenderRuntime runtime,
         IPresentationContext presentation,
-        EditorReloadCoordinator reloads
+        EditorReloadCoordinator reloads,
+        EditorViewportInputs inputs
     ) {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(presentation);
+        ArgumentNullException.ThrowIfNull(inputs);
+        m_inputs = inputs;
         m_runtime = runtime;
         m_presentation = presentation;
         ArgumentNullException.ThrowIfNull(reloads);
@@ -417,7 +422,14 @@ internal sealed class EditorRenderingHostService :
         {
             throw new ArgumentOutOfRangeException(nameof(logicalSize), "Preview size must be positive.");
         }
-        m_presentation.DrawImage(preview.presentationTexture, logicalSize);
+        if (preview.viewportID is { } viewportID && m_inputs.Contains(viewportID))
+        {
+            m_presentation.DrawViewport(viewportID, preview.presentationTexture, logicalSize);
+        }
+        else
+        {
+            m_presentation.DrawImage(preview.presentationTexture, logicalSize);
+        }
     }
 
     /// <summary>
@@ -440,7 +452,14 @@ internal sealed class EditorRenderingHostService :
                 $"Editor viewport '{output.viewportID}' has no completed render texture yet."
             );
         }
-        m_presentation.DrawImage(output.texture, logicalSize);
+        if (m_inputs.Contains(output.viewportID))
+        {
+            m_presentation.DrawViewport(output.viewportID, output.texture, logicalSize);
+        }
+        else
+        {
+            m_presentation.DrawImage(output.texture, logicalSize);
+        }
     }
 
     /// <summary>

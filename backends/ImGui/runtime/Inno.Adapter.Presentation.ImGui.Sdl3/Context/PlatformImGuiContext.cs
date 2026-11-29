@@ -31,6 +31,7 @@ public sealed unsafe partial class PlatformImGuiContext
     private const double C_LIVE_RESIZE_HOVER_LOCK_TIMEOUT_SECONDS = 0.25;
 
     private readonly IdentityAllocator m_textInputIdentities = new();
+    private readonly Dictionary<string, ViewportInputItem> m_viewportInputs = new(StringComparer.Ordinal);
     private readonly ImGuiInteractionOptions m_interaction;
     private readonly Sdl3PlatformWindow m_window;
     private readonly ImGuiNativeContext* m_context;
@@ -373,6 +374,7 @@ public sealed unsafe partial class PlatformImGuiContext
         m_lastFrameTime = now;
 
         m_isFrameOperationActive = true;
+        m_viewportInputs.Clear();
         try
         {
             SynchronizePendingLiveResizeWindows();
@@ -382,6 +384,7 @@ public sealed unsafe partial class PlatformImGuiContext
         }
         catch (Exception failure)
         {
+            m_viewportInputs.Clear();
             try
             {
                 AbortNativeFrame();

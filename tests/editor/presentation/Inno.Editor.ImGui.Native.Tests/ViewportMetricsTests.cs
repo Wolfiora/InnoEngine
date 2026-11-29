@@ -21,7 +21,7 @@ using NativeVector2 = Inno.Native.ImGui.ImVec2C;
 
 namespace Inno.Editor.ImGui.Native.Tests;
 
-public sealed unsafe class ViewportMetricsTests
+public sealed unsafe partial class ViewportMetricsTests
 {
     [Fact]
     public void FramePreparationRunsBeforeNativeCreationAndRejectsReentrantOperations()

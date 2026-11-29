@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
@@ -21,6 +22,48 @@ namespace Inno.Editor.Hosting.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
+    public void PreviewActionsOwnIndependentRoutedInputAndRetireTheirEndpoints()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(routing: inputs)));
+        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        _ = source.AddSystem<PreviewCounterSystem>();
+        using EditorActionClient first = host.interactions.CreateClient();
+        using EditorActionClient second = host.interactions.CreateClient();
+        EditorActionResult one = StartPreview(host, first, source, 2);
+        EditorActionResult two = StartPreview(host, second, source, 8);
+        Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        EditorPreviewSnapshot firstState = previews!.Capture().Single(value => value.clientID == first.id);
+        EditorPreviewSnapshot secondState = previews.Capture().Single(value => value.clientID == second.id);
+        string firstViewport = "inno.editor.preview." + firstState.id.ToString("N");
+        string secondViewport = "inno.editor.preview." + secondState.id.ToString("N");
+        PreviewCounterSystem firstSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, one).GetSystems()));
+        PreviewCounterSystem secondSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, two).GetSystems()));
+        inputs.BeginFrame();
+        inputs.Report(firstViewport, 1, Vector2.Zero, new Vector2(100), true, true);
+        inputs.CompleteFrame();
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
+        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, two.objects)).succeeded);
+        Assert.True(firstSystem.keyDown);
+        Assert.False(secondSystem.keyDown);
+        inputs.BeginFrame();
+        inputs.Report(secondViewport, 1, Vector2.Zero, new Vector2(100), true, true);
+        inputs.CompleteFrame();
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
+        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, two.objects)).succeeded);
+        Assert.False(firstSystem.keyDown);
+        Assert.True(secondSystem.keyDown);
+        first.Dispose();
+        Assert.False(inputs.Contains(firstViewport));
+        Assert.True(inputs.Contains(secondViewport));
+        second.Dispose();
+        Assert.False(inputs.Contains(secondViewport));
+        Assert.Empty(previews.Capture());
+    }
+
+    [Fact]
     public void PreviewRetirementKeepsItsDependenciesUntilAdmittedWorkFinishes()
     {
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -31,11 +74,12 @@ public sealed partial class EditorHostTests
             {
                 createSubsystems = (
                     session,
-                    resources
+                    resources,
+                    viewportID
                 ) =>
                 {
                     resources.Track(pending.Task);
-                    return composition.createSubsystems(session, resources);
+                    return composition.createSubsystems(session, resources, viewportID);
                 }
             })
         );
@@ -202,15 +246,23 @@ public sealed partial class EditorHostTests
         return Assert.IsType<GameScene>(target);
     }
 
-    private static EditorPreviewOptions PreviewComposition(Action<EventInputSource>? created = null)
-        => new()
+    private static EditorPreviewOptions PreviewComposition(
+        Action<EventInputSource>? created = null,
+        EditorViewportInputs? routing = null
+    ) => new()
     {
+        inputs = routing,
         createSubsystems = (
             session,
-            resources
+            resources,
+            viewportID
         ) =>
         {
             EventInputSource input = resources.Own(new EventInputSource(0));
+            if (routing is not null)
+            {
+                resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
+            }
             created?.Invoke(input);
             return
             [

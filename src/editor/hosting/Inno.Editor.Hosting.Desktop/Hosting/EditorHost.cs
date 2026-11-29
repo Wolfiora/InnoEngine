@@ -16,6 +16,7 @@ using Inno.Build;
 using Inno.Build.Composition;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Input;
 using Inno.Core.Layers;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
@@ -68,9 +69,7 @@ internal sealed class EditorHost : ShellHost
     private RenderRuntime? m_rendering;
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
-    private IInputEventSource? m_gameInputSource;
-    private EditorViewportInputCapture? m_gameInputCapture;
-    private uint m_gameInputWindow;
+    private EditorViewportInputs? m_viewportInputs;
     private bool m_shutdownStateSaved;
     private DiagnosticHub? m_diagnostics;
     private Action? m_frameCompletion;
@@ -165,24 +164,22 @@ internal sealed class EditorHost : ShellHost
             using (editSession.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope())
             {
                 layers.OnUpdate(frame.deltaTime);
-                m_gameInputCapture?.BeginFrame();
+                m_viewportInputs?.BeginFrame();
+                bool presented = false;
                 try
                 {
                     layers.OnLateUpdate(frame.deltaTime);
+                    presented = true;
                 }
                 finally
                 {
-                    uint resetWindowID = m_gameInputCapture?.CompleteFrame() ?? 0;
-                    if (resetWindowID != 0)
+                    if (m_viewportInputs is { } inputs)
                     {
-                        m_gameInputSource?.ProcessEvent(new WindowFocusChangedEvent(resetWindowID, false));
-                        m_gameInputWindow = 0;
-                    }
-                    uint focusedWindow = m_gameInputCapture?.focusedWindowID ?? 0;
-                    if (focusedWindow != 0 && focusedWindow != m_gameInputWindow)
-                    {
-                        m_gameInputSource?.ProcessEvent(new WindowFocusChangedEvent(focusedWindow, true));
-                        m_gameInputWindow = focusedWindow;
+                        foreach (PresentationViewportInput input in presented ? m_presentation!.CaptureViewportInput() : [])
+                        {
+                            inputs.Report(input.id, input.viewportID, input.origin, input.size, input.focused, input.hovered);
+                        }
+                        inputs.CompleteFrame();
                     }
                 }
             }
@@ -198,13 +195,8 @@ internal sealed class EditorHost : ShellHost
     protected override PlatformTextInputRequest? GetTextInputRequest()
     {
         if (m_presentation?.textInputRequest is { } presentationRequest) return presentationRequest;
-        if (m_gameInputCapture is not { focusedWindowID: not 0 } capture
-            || m_gameInputSource?.textInputRequest is not { } request
-        ) {
-            return null;
-        }
-        return capture.MapTextInput(request.area) is { } mapped
-               ? new PlatformTextInputRequest(capture.focusedWindowID, request.owner, mapped)
+        return m_viewportInputs?.TryGetTextInput(out uint windowID, out TextInputRequest? request) == true
+               ? new PlatformTextInputRequest(windowID, request!.owner, request.area)
                : null;
     }
 
@@ -283,9 +275,7 @@ internal sealed class EditorHost : ShellHost
         m_audio = null;
         m_editSession = null;
         m_authoring = null;
-        m_gameInputWindow = 0;
-        m_gameInputCapture = null;
-        m_gameInputSource = null;
+        m_viewportInputs = null;
         BootLog("Editor product resources released.");
     }
 
@@ -487,21 +477,32 @@ internal sealed class EditorHost : ShellHost
         );
         m_presentation = presentation;
         m_resources.Register(() => m_presentation = null);
-        m_gameInputCapture = new EditorViewportInputCapture(
-            viewportID => (
+        EditorViewportInputs viewportInputs = m_resources.Acquire(
+            () => new EditorViewportInputs(viewportID => (
                 presentation.TryGetWindowID(viewportID, out uint windowID)
                 && m_focusedWindowIDs.Contains(windowID)
                 ? windowID
                 : null
-            )
+            )),
+            static inputs => inputs.Dispose()
         );
+        m_viewportInputs = viewportInputs;
         IInputEventSource gameInputSource = m_resources.Acquire(
             () => adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true),
             static source => source.Dispose()
         );
-        m_gameInputSource = gameInputSource;
-        activeEditSession.events.dispatched += RouteGameInput;
-        m_resources.Register(() => activeEditSession.events.dispatched -= RouteGameInput);
+        foreach (Guid connection in inputSource.connectedGamepads)
+        {
+            gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
+        }
+        IDisposable gameInputRegistration = viewportInputs.Register(
+            "game-view",
+            gameInputSource.ProcessEvent,
+            () => gameInputSource.textInputRequest
+        );
+        m_resources.Register(gameInputRegistration.Dispose);
+        activeEditSession.events.dispatched += viewportInputs.ProcessEvent;
+        m_resources.Register(() => activeEditSession.events.dispatched -= viewportInputs.ProcessEvent);
         var renderingLayer = new RenderRuntime(
             engineHost.types,
             renderDevice,
@@ -516,7 +517,7 @@ internal sealed class EditorHost : ShellHost
         UseHostPipeline(hostPipeline);
         var reloadCoordinator = new EditorReloadCoordinator(action => m_frameCompletion += action);
         EditorRenderingHostService renderingHost = m_resources.Acquire(
-            () => new EditorRenderingHostService(renderingLayer, presentation, reloadCoordinator),
+            () => new EditorRenderingHostService(renderingLayer, presentation, reloadCoordinator, viewportInputs),
             static service => service.Dispose()
         );
         var editorContext = new EditorContext(projectDirectory, m_launch.keyboard, EditorDefaultLayout.document);
@@ -533,7 +534,11 @@ internal sealed class EditorHost : ShellHost
             maxFrameDeltaTime = 0.25f,
             maxFixedStepsPerFrame = 8,
             jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
-            createSubsystems = owner => CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner),
+            createSubsystems = owner =>
+            {
+                viewportInputs.ReleaseFocus("game-view");
+                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner);
+            },
             referenceResolvers = [activeAuthoring.assets]
         };
         var layer = new EditorLayer(
@@ -544,10 +549,23 @@ internal sealed class EditorHost : ShellHost
             [
                 new EditorPreviewOptions
                 {
+                    inputs = viewportInputs,
                     createSubsystems = (
                         owner,
-                        resources
-                    ) => CreateStandardRuntimeSubsystems(activeAudio, resources.Own(new EventInputSource(0)), owner)
+                        resources,
+                        viewportID
+                    ) =>
+                    {
+                        IInputEventSource source = resources.Own(
+                            adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true)
+                        );
+                        foreach (Guid connection in inputSource.connectedGamepads)
+                        {
+                            source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
+                        }
+                        resources.Own(viewportInputs.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner);
+                    }
                 },
                 new EditorAutomationServerOptions
                 {
@@ -555,7 +573,7 @@ internal sealed class EditorHost : ShellHost
                     discoveryDirectory = m_launch.automationDiscoveryDirectory
                 },
                 renderingHost,
-                m_gameInputCapture,
+                viewportInputs,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,
                 reloadCoordinator,
@@ -645,16 +663,6 @@ internal sealed class EditorHost : ShellHost
                 activeAudio.BindRuntimeSubsystem(owner)
             )
         );
-    }
-
-    private void RouteGameInput(Event evnt)
-    {
-        Event? gameEvent = m_gameInputCapture?.Route(evnt);
-        if (gameEvent is not null)
-        {
-            m_gameInputSource?.ProcessEvent(gameEvent);
-            if (gameEvent is WindowFocusChangedEvent { isFocused: false }) m_gameInputWindow = 0;
-        }
     }
 
     private bool HasEditorFocus() => m_focusedWindowIDs.Count > 0;

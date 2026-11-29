@@ -315,6 +315,8 @@ public sealed class ShellLifecycleTests
     {
         private readonly EventInputSource m_source = new(1, supportsTextInput: true);
 
+        public IReadOnlyList<Guid> connectedGamepads => [];
+
         public TextInputRequest? textInputRequest => m_source.textInputRequest;
 
         public IInputBackend CreateBackend() => m_source.CreateBackend();

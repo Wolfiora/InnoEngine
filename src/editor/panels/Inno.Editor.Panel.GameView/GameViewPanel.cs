@@ -15,7 +15,6 @@ using Inno.Runtime;
 
 using EditorUI = Inno.Editor.ImGui.EditorUISession;
 using EngineColor = Inno.Core.Mathematics.Color;
-using EngineVector2 = Inno.Core.Mathematics.Vector2;
 using Gui = Inno.Editor.ImGui.ImGui;
 
 namespace Inno.Editor.Panel.GameView;
@@ -33,7 +32,7 @@ internal sealed class GameViewPanel : EditorPanel
     private readonly IEditorGameScenePresentation m_scenePresentation;
     private readonly IEditorPlayMode m_playMode;
     private readonly EditorPlayModeLoop m_playModeLoop;
-    private readonly EditorViewportInputCapture m_inputCapture;
+    private readonly EditorViewportInputs m_inputCapture;
     private readonly EditorSettings m_editorSettings;
     private readonly ProjectSettingsStore m_projectSettings;
     private IDisposable? m_settingsSubscription;
@@ -46,7 +45,7 @@ internal sealed class GameViewPanel : EditorPanel
         IEditorGameScenePresentation scenePresentation,
         IEditorPlayMode playMode,
         EditorPlayModeLoop playModeLoop,
-        EditorViewportInputCapture inputCapture,
+        EditorViewportInputs inputCapture,
         EditorSettings editorSettings,
         ProjectSettingsStore projectSettings
     ) {
@@ -106,26 +105,10 @@ internal sealed class GameViewPanel : EditorPanel
             )
         );
         m_rendering.SetContentScope(C_VIEWPORT_ID, CreateContentScope());
-        Vector2 outputOrigin = Gui.GetCursorScreenPosition() + layout.offset;
-        Vector2 mouse = Gui.GetMousePos();
-        Vector2 local = mouse - outputOrigin;
-        bool inside = local.X >= 0f && local.Y >= 0f && local.X < layout.size.X && local.Y < layout.size.Y;
-        (uint id, Vector2 position) viewport = Gui.GetViewport();
-        bool gameViewFocused = m_playMode.isPlaying && Gui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
-        bool imageHovered = inside && Gui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
-        bool focused = m_inputCapture.Report(viewport.id, outputOrigin - viewport.position, layout.size, gameViewFocused, imageHovered);
-        bool acceptsPointer = focused && imageHovered;
         m_rendering.SetOutputInput(
             C_VIEWPORT_ID,
-            focused
-            ? new RenderOutputInput(
-                new EngineVector2(
-                    local.X * layout.pixelWidth / layout.size.X,
-                    local.Y * layout.pixelHeight / layout.size.Y
-                ),
-                acceptsPointer,
-                m_playModeLoop.inputSnapshot
-            )
+            m_playMode.isPlaying
+            ? m_inputCapture.GetOutputInput(C_VIEWPORT_ID, m_playModeLoop.inputSnapshot, layout.pixelWidth, layout.pixelHeight)
             : RenderOutputInput.suspended
         );
         if (!m_rendering.TrySubmit(KIND, C_VIEWPORT_ID, layout.pixelWidth, layout.pixelHeight, out EditorViewportOutput output))
