@@ -14,7 +14,7 @@ namespace Inno.Editor.Settings;
 /// Owns the discovered Settings catalog and the project-root Settings document.
 /// </summary>
 [EditorModule("editor-settings", order: int.MinValue)]
-public sealed class EditorSettings : EditorModule
+public sealed partial class EditorSettings : EditorModule
 {
     private readonly EventDispatcher m_events;
     private readonly EditorSettingsCatalog m_catalog;
@@ -135,6 +135,38 @@ public sealed class EditorSettings : EditorModule
     }
 
     /// <summary>
+    /// Releases resources retained by this feature after it has stopped.
+    /// </summary>
+    protected override void OnDispose() => m_catalog.Dispose();
+
+    internal void RestoreFromHistory(ReadOnlySpan<byte> document)
+    {
+        lock (m_sync)
+        {
+            m_store.ReplaceDocument(document);
+            revision = Guid.NewGuid();
+        }
+    }
+
+    internal byte[] CaptureDocument()
+    {
+        lock (m_sync)
+        {
+            return m_store.GetDocument();
+        }
+    }
+
+    internal void ValidateDocument(ReadOnlySpan<byte> document)
+    {
+        lock (m_sync)
+        {
+            m_store.ValidateDocument(document);
+        }
+    }
+
+    internal void NotifyChanged() => m_events.Emit(new EditorSettingsChangedEvent(this));
+
+    /// <summary>
     /// Atomically applies staged field objects as one shared Undo and Redo history entry.
     /// </summary>
     /// <param name="values">
@@ -158,7 +190,7 @@ public sealed class EditorSettings : EditorModule
     /// <exception cref="UnauthorizedAccessException">
     /// Thrown when the project-root document is inaccessible.
     /// </exception>
-    public bool Apply(
+    private bool ApplyValues(
         IReadOnlyDictionary<string, EditorSettingObject> values,
         IReadOnlySet<string>? resets = null
     ) {
@@ -238,40 +270,10 @@ public sealed class EditorSettings : EditorModule
             throw;
         }
 
+        revision = Guid.NewGuid();
         NotifyChanged();
         return true;
     }
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose() => m_catalog.Dispose();
-
-    internal void RestoreFromHistory(ReadOnlySpan<byte> document)
-    {
-        lock (m_sync)
-        {
-            m_store.ReplaceDocument(document);
-        }
-    }
-
-    internal byte[] CaptureDocument()
-    {
-        lock (m_sync)
-        {
-            return m_store.GetDocument();
-        }
-    }
-
-    internal void ValidateDocument(ReadOnlySpan<byte> document)
-    {
-        lock (m_sync)
-        {
-            m_store.ValidateDocument(document);
-        }
-    }
-
-    internal void NotifyChanged() => m_events.Emit(new EditorSettingsChangedEvent(this));
 
     private EditorSetting ResolveField(string path)
     {

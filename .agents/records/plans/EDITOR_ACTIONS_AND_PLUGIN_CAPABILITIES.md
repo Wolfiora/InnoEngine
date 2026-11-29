@@ -90,3 +90,6 @@ Shader extraction checkpoint: reroute, subgraph extraction and source copying ar
 
 
 Import-settings checkpoint: explicit asset actions now own source settings, with copied parameters and separate save/import results. Compound Shader controls submit one candidate without opening History directly. Matching headless, native, projection and source evidence passes. Next migrate Settings mutation/History ownership and remaining UI selection/navigation callers, then finish neutral queries, real CLI processes, the six issue contracts and final delivery.
+
+
+Settings checkpoint: Editor/Project changes now use versioned actions and owner-context candidate capture, with headless, native, formal projection and source checks passing. Build settings and the Settings window combination transaction are the next migration; remaining actions, automation, six issues and product/Docs acceptance remain outstanding.

@@ -64,7 +64,7 @@ internal sealed class SettingsWindowModule(
                 projectSettings,
                 buildPipeline,
                 buildSettings,
-                interactions.history
+                interactions
             );
             sessionRevision++;
         }
@@ -87,7 +87,7 @@ internal sealed class SettingsWindowModule(
             projectSettings,
             buildPipeline,
             buildSettings,
-            interactions.history
+            interactions
         );
         sessionRevision++;
     }

@@ -1,0 +1,18 @@
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Settings;
+
+[EditorAction(SettingsActionIDs.C_APPLY_EDITOR, transactional = true)]
+internal sealed class ApplyEditorSettingsAction(EditorSettings settings) : EditorArgumentAction<EditorSettingsEdit>
+{
+    /// <inheritdoc/>
+    protected override EditorActionState Query(EditorActionArgumentContext<EditorSettingsEdit> context)
+        => settings.QueryEdit(context.argument);
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionArgumentContext<EditorSettingsEdit> context)
+    {
+        context.cancellationToken.ThrowIfCancellationRequested();
+        return settings.ApplyEdit(context.argument);
+    }
+}

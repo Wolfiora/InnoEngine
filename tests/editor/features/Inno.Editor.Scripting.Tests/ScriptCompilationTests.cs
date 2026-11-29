@@ -400,6 +400,16 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     ShaderNodeCreation creation
                 ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
 
+                public static EditorActionResult ApplyEditorSettings(
+                    IEditorActions actions,
+                    InnoEditor.Settings.EditorSettingsEdit edit
+                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.C_APPLY_EDITOR, edit));
+
+                public static EditorActionResult ApplyProjectSettings(
+                    IEditorActions actions,
+                    InnoEditor.Settings.ProjectSettingsEdit edit
+                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.C_APPLY_PROJECT, edit));
+
                 public static AssetImportSettingsRequest CaptureImporter(
                     AssetImportSettingsEdits edits,
                     ISerializable settings,

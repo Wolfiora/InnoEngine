@@ -198,3 +198,12 @@ Asset importer edits now use assets/apply-import-settings with copied property b
 All 51 shared-host cases, all 152 native Shader cases, formal Editor projected compilation and 12-source style/XML review passed. New headless acceptance covers detached capture, failed import persistence, stale fingerprint rejection, Undo/Redo and client cancellation. Native source-settings cases now use the actual action and preserve their external-sidecar protection assertions. The formal fixture compiles the new request and capture API. Initial compilation missed an Assets namespace; the headless fixture initially queried its filesystem index before rescanning an externally written file. Both were corrected. Logs use inno-editor-import-actions-, with first failures and retries retained. Final UI compound-edit changes compiled and ran in the native suite; the formal check's exported API inputs are unchanged.
 
 The remaining UI selection/navigation callers, Settings mutations, neutral feature queries, automation and all previously outstanding issue/product/Docs acceptance remain open.
+
+
+## Settings actions and project-owned value capture
+
+Editor and Project settings now use versioned shared actions. Project values are copied and restored through their existing Core owner's full serialization/reference context. Execution decodes all candidates before applying any override; a stale owner or revision is rejected. Runtime setting definitions work without presentation drawers. The settings window submits these actions while retaining its existing combination transaction until Build settings migration.
+
+Fourteen Settings tests, the new headless project-settings case, four native Settings panel regressions, formal Editor projected compilation and eighteen-source style/XML review passed. The existing 51 host regressions also passed before the new case was added. Checks cover copied candidates, stale revisions, Undo/Redo, partial-candidate rejection, resets, cancellation, failed Apply draft retention and rollback faults. Logs use inno-editor-settings-actions- and inno-editor-project-settings-. Initial formatting and fixture declaration findings remain retained.
+
+Next migrate Build settings/history from the panel and replace its combination transaction with a shared action client. The broader approved plan remains incomplete.

@@ -73,6 +73,42 @@ public sealed class EditorSettingsTests : IDisposable
     }
 
     [Fact]
+    public void ActionCaptureRejectsStaleValuesAndCancellationRestoresTheOwner()
+    {
+        const string C_PATH = "Editor/Tests/Values/Project Count";
+        EditorSettingObject value = m_settings.Get(C_PATH);
+        value.SetAsInt32("value", 17);
+        EditorActionRequest request = Request(value);
+        value.SetAsInt32("value", 99);
+        Assert.True(m_runtime.interactions.Execute(request).succeeded);
+        Assert.Equal(17, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(request).status);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(3, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(request).status);
+        using (EditorActionClient client = m_runtime.interactions.CreateClient())
+        {
+            Guid operation = client.BeginEdit("Stage Editor settings").operationID;
+            Assert.True(client.Update(operation, Request(value)).succeeded);
+            Assert.Equal(99, m_settings.Get(C_PATH).GetAsInt32("value"));
+            Assert.True(client.Cancel(operation).succeeded);
+        }
+        Assert.Equal(3, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(0, m_runtime.interactions.GetHistory().undoCount);
+
+        EditorActionRequest Request(EditorSettingObject candidate)
+            => m_runtime.interactions.CreateRequest(
+                SettingsActionIDs.C_APPLY_EDITOR,
+                new EditorSettingsEdit
+                {
+                    revision = m_settings.revision,
+                    catalogRevision = m_settings.catalogRevision,
+                    values = new Dictionary<string, EditorSettingObject> { [C_PATH] = candidate }
+                }
+            );
+    }
+
+    [Fact]
     public void ApplyPersistsObjectsAtTheProjectRootAndPublishesOnlyTheService()
     {
         int changedCount = 0;
@@ -85,7 +121,7 @@ public sealed class EditorSettingsTests : IDisposable
         var value = new EditorSettingObject();
         value.SetAsInt32("value", 10);
         Assert.True(
-            m_settings.Apply(
+            Apply(
                 new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { ["Editor/Tests/Values/Project Count"] = value }
             )
         );
@@ -106,7 +142,7 @@ public sealed class EditorSettingsTests : IDisposable
         var value = new EditorSettingObject();
         value.SetAsInt32("value", 11);
         Assert.True(
-            m_settings.Apply(
+            Apply(
                 new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { ["Editor/Tests/Values/Project Count"] = value }
             )
         );
@@ -138,10 +174,10 @@ public sealed class EditorSettingsTests : IDisposable
         );
         var value = new EditorSettingObject();
         value.SetAsInt32("value", 8);
-        Assert.True(m_settings.Apply(new Dictionary<string, EditorSettingObject> { ["Editor/Tests/Values/Project Count"] = value }));
+        Assert.True(Apply(new Dictionary<string, EditorSettingObject> { ["Editor/Tests/Values/Project Count"] = value }));
         Assert.False(definition.IsDefault(m_settings.Get("Editor/Tests/Values/Project Count")));
         Assert.True(
-            m_settings.Apply(
+            Apply(
                 new Dictionary<string, EditorSettingObject>(),
                 new HashSet<string>(StringComparer.Ordinal) { "Editor/Tests/Values/Project Count" }
             )
@@ -160,7 +196,7 @@ public sealed class EditorSettingsTests : IDisposable
         var toggle = new EditorSettingObject();
         toggle.SetAsBoolean("value", false);
         Assert.True(
-            m_settings.Apply(
+            Apply(
                 new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal)
                 {
                     ["Editor/Tests/Values/Project Count"] = count,
@@ -185,7 +221,7 @@ public sealed class EditorSettingsTests : IDisposable
         Assert.True(m_console.clearOnPlay);
         var disabled = new EditorSettingObject();
         disabled.SetAsBoolean("value", false);
-        Assert.True(m_settings.Apply(new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { [C_PATH] = disabled }));
+        Assert.True(Apply(new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { [C_PATH] = disabled }));
         Assert.False(m_console.clearOnPlay);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.True(m_console.clearOnPlay);
@@ -225,7 +261,7 @@ public sealed class EditorSettingsTests : IDisposable
         value.SetAsDoubleArray("doubles", [3.5d, 4.5d]);
         value.SetAsStringArray("strings", ["first", null, "third"]);
         Assert.True(
-            m_settings.Apply(
+            Apply(
                 new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { ["Editor/Tests/Objects/Primitives"] = value }
             )
         );
@@ -267,6 +303,24 @@ public sealed class EditorSettingsTests : IDisposable
         var alreadyCommitted = new EditorSettingObject();
         alreadyCommitted.SetAsInt32("value", 42);
         Assert.False(definition.Draw(alreadyCommitted));
+    }
+
+    private bool Apply(
+        Dictionary<string, EditorSettingObject> values,
+        IReadOnlySet<string>? resets = null
+    ) {
+        var edit = new EditorSettingsEdit
+        {
+            revision = m_settings.revision,
+            catalogRevision = m_settings.catalogRevision,
+            values = values,
+            resets = resets?.ToArray() ?? []
+        };
+        EditorActionResult result = m_runtime.interactions.Execute(
+            m_runtime.interactions.CreateRequest(SettingsActionIDs.C_APPLY_EDITOR, edit)
+        );
+        Assert.True(result.succeeded, result.message);
+        return result.values["changed"] == "true";
     }
 
     [EditorModule("tests.settings-capture", order: int.MaxValue)]

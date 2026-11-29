@@ -27,6 +27,10 @@ internal sealed class SettingsEditSession : IDisposable
     private readonly BuildSettingsStore m_buildSettings;
     private readonly BuildPipeline m_buildPipeline;
     private readonly IEditorHistory m_history;
+    private readonly EditorInteractions m_interactions;
+    private readonly Guid m_projectOwnerID;
+    private Guid m_editorRevision;
+    private long m_projectRevision;
     private BuildSettings m_buildDefault;
     private BuildSettings m_buildOriginal;
     private BuildSettings m_buildValue;
@@ -37,18 +41,22 @@ internal sealed class SettingsEditSession : IDisposable
         ProjectSettingsEditor projectSettings,
         BuildPipeline buildPipeline,
         BuildSettingsStore buildSettings,
-        IEditorHistory history
+        EditorInteractions interactions
     ) {
         ArgumentNullException.ThrowIfNull(editorSettings);
         ArgumentNullException.ThrowIfNull(projectSettings);
         ArgumentNullException.ThrowIfNull(buildPipeline);
         ArgumentNullException.ThrowIfNull(buildSettings);
-        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(interactions);
         m_editorSettings = editorSettings;
         m_projectSettings = projectSettings;
         m_buildPipeline = buildPipeline;
         m_buildSettings = buildSettings;
-        m_history = history;
+        m_interactions = interactions;
+        m_history = interactions.history;
+        m_editorRevision = editorSettings.revision;
+        m_projectOwnerID = projectSettings.ownerID;
+        m_projectRevision = projectSettings.revision;
         this.editorCatalogRevision = editorSettings.catalogRevision;
         this.projectCatalogRevision = projectSettings.catalogRevision;
         m_buildDefault = buildSettings.defaultSettings;
@@ -277,16 +285,20 @@ internal sealed class SettingsEditSession : IDisposable
         bool projectDirty = isProjectDirty;
         bool buildDirty = isBuildDirty;
         bool changed = false;
+        bool editorApplied = false;
+        bool projectApplied = false;
         m_applyTransaction = m_history.BeginTransaction("Apply Settings");
         try
         {
             if (editorDirty)
             {
                 changed |= ApplyEditor();
+                editorApplied = true;
             }
             if (projectDirty)
             {
                 changed |= ApplyProject();
+                projectApplied = true;
             }
             if (buildDirty)
             {
@@ -300,6 +312,14 @@ internal sealed class SettingsEditSession : IDisposable
             try
             {
                 Dispose();
+                if (editorApplied)
+                {
+                    m_editorRevision = m_editorSettings.revision;
+                }
+                if (projectApplied)
+                {
+                    m_projectRevision = m_projectSettings.revision;
+                }
             }
             catch (Exception rollbackFailure)
             {
@@ -333,11 +353,24 @@ internal sealed class SettingsEditSession : IDisposable
             path => m_editorValues[path],
             StringComparer.Ordinal
         );
-        return m_editorSettings.Apply(values, m_editorResets);
+        var edit = new EditorSettingsEdit
+        {
+            revision = m_editorRevision,
+            catalogRevision = editorCatalogRevision,
+            values = values,
+            resets = m_editorResets.ToArray()
+        };
+        EditorActionResult result = m_interactions.Execute(m_interactions.CreateRequest(SettingsActionIDs.C_APPLY_EDITOR, edit));
+        if (!result.succeeded)
+        {
+            throw new InvalidOperationException(result.message);
+        }
+        return result.values["changed"] == "true";
     }
 
     private void AcceptEditorValues()
     {
+        m_editorRevision = m_editorSettings.revision;
         m_editorModified.Clear();
         m_editorInitiallyNonDefault.Clear();
         m_editorResetIntent.Clear();
@@ -357,11 +390,18 @@ internal sealed class SettingsEditSession : IDisposable
     private bool ApplyProject()
     {
         Dictionary<ProjectSettingID, ISerializable> values = m_projectModified.ToDictionary(id => id, id => m_projectValues[id]);
-        return m_projectSettings.Apply(values, m_projectResets);
+        ProjectSettingsEdit edit = m_projectSettings.CaptureEdit(values, m_projectResets, m_projectOwnerID, m_projectRevision);
+        EditorActionResult result = m_interactions.Execute(m_interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, edit));
+        if (!result.succeeded)
+        {
+            throw new InvalidOperationException(result.message);
+        }
+        return result.values["changed"] == "true";
     }
 
     private void AcceptProjectValues()
     {
+        m_projectRevision = m_projectSettings.revision;
         m_projectModified.Clear();
         m_projectInitiallyNonDefault.Clear();
         m_projectResetIntent.Clear();

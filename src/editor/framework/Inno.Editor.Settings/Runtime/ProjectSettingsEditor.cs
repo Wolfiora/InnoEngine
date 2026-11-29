@@ -13,7 +13,7 @@ namespace Inno.Editor.Settings;
 /// Owns the reloadable Editor presentations and history-aware project override workflow for runtime settings.
 /// </summary>
 [EditorModule("project-settings-editor", order: int.MinValue + 1)]
-public sealed class ProjectSettingsEditor : EditorModule
+public sealed partial class ProjectSettingsEditor : EditorModule
 {
     private readonly ProjectSettingEditorCatalog m_catalog;
     private readonly IEditorHistory m_history;
@@ -119,6 +119,17 @@ public sealed class ProjectSettingsEditor : EditorModule
     }
 
     /// <summary>
+    /// Releases resources retained by this feature after it has stopped.
+    /// </summary>
+    protected override void OnDispose() => m_catalog.Dispose();
+
+    internal byte[] CaptureDocument() => m_settings.CaptureDocument();
+
+    internal void ValidateDocument(ReadOnlySpan<byte> document) => m_settings.ValidateDocument(document);
+
+    internal void RestoreFromHistory(ReadOnlySpan<byte> document) => m_settings.RestoreDocument(document);
+
+    /// <summary>
     /// Atomically applies project-authored overrides and records one stable history entry.
     /// </summary>
     /// <param name="values">
@@ -133,7 +144,7 @@ public sealed class ProjectSettingsEditor : EditorModule
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="values"/> is <see langword="null"/>.
     /// </exception>
-    public bool Apply(
+    private bool ApplyValues(
         IReadOnlyDictionary<ProjectSettingID, ISerializable> values,
         IReadOnlySet<ProjectSettingID>? resets = null
     ) {
@@ -156,15 +167,4 @@ public sealed class ProjectSettingsEditor : EditorModule
         }
         return true;
     }
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose() => m_catalog.Dispose();
-
-    internal byte[] CaptureDocument() => m_settings.CaptureDocument();
-
-    internal void ValidateDocument(ReadOnlySpan<byte> document) => m_settings.ValidateDocument(document);
-
-    internal void RestoreFromHistory(ReadOnlySpan<byte> document) => m_settings.RestoreDocument(document);
 }
