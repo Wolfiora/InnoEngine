@@ -17,7 +17,7 @@
     <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
     <ProjectReference Include="../../../../src/adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" />
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
-    <None Include="../../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InnoValidationSubject Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />

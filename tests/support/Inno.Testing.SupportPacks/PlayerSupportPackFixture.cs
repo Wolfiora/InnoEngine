@@ -73,8 +73,10 @@ public abstract class PlayerSupportPackFixture : IDisposable
         }
         string analyzers = Path.Combine(link, "Analyzers");
         Directory.CreateDirectory(analyzers);
-        File.WriteAllText(Path.Combine(analyzers, "Inno.Runtime.Generators.dll"), "fixture analyzer");
-        File.WriteAllText(Path.Combine(analyzers, "Inno.Core.Serialization.Generators.dll"), "fixture analyzer");
+        foreach (string generator in new[] { "Inno.Runtime.Generators.dll", "Inno.Core.Serialization.Generators.dll" })
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, generator), Path.Combine(analyzers, generator));
+        }
         string linkReferences = Path.Combine(link, "References");
         Directory.CreateDirectory(linkReferences);
         foreach (string source in Directory.EnumerateFiles(references, "*.dll"))

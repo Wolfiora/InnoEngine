@@ -44,7 +44,7 @@ public sealed class ArchitectureOutputOwnerTests
             File.WriteAllText(project, """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-                  <ItemGroup><ProjectReference Include="../../../../foundation/core/Inno.Core.Contract/Inno.Core.Contract.csproj" /></ItemGroup>
+                  <ItemGroup><ProjectReference Include="../../../foundation/core/Inno.Core.Contract/Inno.Core.Contract.csproj" /></ItemGroup>
                 </Project>
                 """);
             string source = Path.Combine(editor, "Probe.cs");
