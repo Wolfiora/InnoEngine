@@ -54,7 +54,9 @@ internal sealed class CreateShaderOutput(
                     ).stage == context.argument.stage
                 )
             );
-        return exists ? EditorActionAvailability.Unavailable("The Shader already contains an output for this stage.") : EditorActionAvailability.available;
+        return exists
+               ? EditorActionAvailability.Unavailable("The Shader already contains an output for this stage.")
+               : EditorActionAvailability.available;
     }
 
     /// <summary>

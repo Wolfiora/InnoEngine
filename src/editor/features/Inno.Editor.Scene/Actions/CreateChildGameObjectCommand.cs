@@ -17,7 +17,9 @@ internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAct
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
         => context.target.isRuntimeValid
-           ? edits.CanEdit(context.target) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The parent object belongs to a read-only scene.")
+           ? edits.CanEdit(context.target)
+             ? EditorActionAvailability.available
+             : EditorActionAvailability.Unavailable("The parent object belongs to a read-only scene.")
            : EditorActionAvailability.Unavailable("The parent object is no longer valid.");
 
     /// <inheritdoc/>

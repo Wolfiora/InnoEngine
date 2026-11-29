@@ -21,7 +21,9 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => scripting.canReload ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
+        => scripting.canReload
+        ? EditorActionAvailability.available
+        : EditorActionAvailability.Unavailable("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

@@ -34,5 +34,7 @@ internal abstract class ShaderSelectionAction(ShaderEditorWorkspace documents) :
            && (!writes
                || !draft.source.readOnly)
            && (!needsSelection
-               || draft.canvas.selectedNodes.Count != 0) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or has no selected nodes.");
+               || draft.canvas.selectedNodes.Count != 0)
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or has no selected nodes.");
 }

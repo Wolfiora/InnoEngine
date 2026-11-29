@@ -27,6 +27,17 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
            : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
 
     /// <summary>
+    /// Evaluates the action for a typed argument.
+    /// </summary>
+    /// <param name="context">
+    /// The typed contextual request.
+    /// </param>
+    /// <returns>
+    /// The current execution availability and its explicit refusal reason.
+    /// </returns>
+    protected virtual EditorActionAvailability Query(EditorActionArgumentContext<TArgument> context) => EditorActionAvailability.available;
+
+    /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
     /// </summary>
     /// <param name="context">
@@ -41,17 +52,6 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
            : EditorActionPresentation.hidden;
 
     /// <summary>
-    /// Evaluates the action for a typed argument.
-    /// </summary>
-    /// <param name="context">
-    /// The typed contextual request.
-    /// </param>
-    /// <returns>
-    /// The current execution availability and its explicit refusal reason.
-    /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionArgumentContext<TArgument> context) => EditorActionAvailability.available;
-
-    /// <summary>
     /// Describes how presentation clients display the action for a typed argument. Visibility never affects execution.
     /// </summary>
     /// <param name="context">
@@ -61,7 +61,6 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// The current visibility, check state, and contextual label.
     /// </returns>
     protected virtual EditorActionPresentation Describe(EditorActionArgumentContext<TArgument> context) => EditorActionPresentation.visible;
-
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

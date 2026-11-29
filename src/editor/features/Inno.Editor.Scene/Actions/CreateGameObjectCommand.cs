@@ -17,7 +17,9 @@ internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<G
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
         => context.target.isLoaded
-           ? edits.CanEdit(context.target) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The scene is read-only.")
+           ? edits.CanEdit(context.target)
+             ? EditorActionAvailability.available
+             : EditorActionAvailability.Unavailable("The scene is read-only.")
            : EditorActionAvailability.Unavailable("The scene is not loaded.");
 
     /// <inheritdoc/>

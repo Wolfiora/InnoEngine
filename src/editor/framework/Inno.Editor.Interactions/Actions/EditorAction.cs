@@ -7,6 +7,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public abstract class EditorAction : IDisposable
 {
+    internal const string C_MISMATCH = "The action does not accept this target or argument.";
+
     private bool m_isDisposed;
 
     /// <summary>
@@ -52,7 +54,6 @@ public abstract class EditorAction : IDisposable
     /// </returns>
     protected virtual EditorActionPresentation Describe(EditorActionContext context) => EditorActionPresentation.visible;
 
-
     /// <summary>
     /// Executes the action for the supplied context.
     /// </summary>
@@ -68,8 +69,6 @@ public abstract class EditorAction : IDisposable
     /// Releases constructor-owned resources on the workspace owner thread during generation retirement.
     /// </summary>
     protected virtual void OnDispose() {}
-
-    internal const string C_MISMATCH = "The action does not accept this target or argument.";
 
     internal EditorActionAvailability QueryInternal(EditorActionContext context)
     {
@@ -124,6 +123,17 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
         ) ? Query(typed) : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
 
     /// <summary>
+    /// Evaluates the action for a typed target and argument.
+    /// </summary>
+    /// <param name="context">
+    /// The typed contextual request.
+    /// </param>
+    /// <returns>
+    /// The current execution availability and its explicit refusal reason.
+    /// </returns>
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => EditorActionAvailability.available;
+
+    /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
     /// </summary>
     /// <param name="context">
@@ -139,17 +149,6 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
         ) ? Describe(typed) : EditorActionPresentation.hidden;
 
     /// <summary>
-    /// Evaluates the action for a typed target and argument.
-    /// </summary>
-    /// <param name="context">
-    /// The typed contextual request.
-    /// </param>
-    /// <returns>
-    /// The current execution availability and its explicit refusal reason.
-    /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => EditorActionAvailability.available;
-
-    /// <summary>
     /// Describes how presentation clients display the action for a typed target and argument. Visibility never affects execution.
     /// </summary>
     /// <param name="context">
@@ -158,8 +157,8 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget, TArgument> context) => EditorActionPresentation.visible;
-
+    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget, TArgument> context)
+        => EditorActionPresentation.visible;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -239,6 +238,17 @@ public abstract class EditorAction<TTarget> : EditorAction
     }
 
     /// <summary>
+    /// Evaluates the action for a strongly typed target.
+    /// </summary>
+    /// <param name="context">
+    /// The contextual request containing the typed target.
+    /// </param>
+    /// <returns>
+    /// The current execution availability and its explicit refusal reason.
+    /// </returns>
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => EditorActionAvailability.available;
+
+    /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
     /// </summary>
     /// <param name="context">
@@ -256,17 +266,6 @@ public abstract class EditorAction<TTarget> : EditorAction
     }
 
     /// <summary>
-    /// Evaluates the action for a strongly typed target.
-    /// </summary>
-    /// <param name="context">
-    /// The contextual request containing the typed target.
-    /// </param>
-    /// <returns>
-    /// The current execution availability and its explicit refusal reason.
-    /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => EditorActionAvailability.available;
-
-    /// <summary>
     /// Describes how presentation clients display the action for a strongly typed target. Visibility never affects execution.
     /// </summary>
     /// <param name="context">
@@ -276,7 +275,6 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// The current visibility, check state, and contextual label.
     /// </returns>
     protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => EditorActionPresentation.visible;
-
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

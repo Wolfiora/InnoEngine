@@ -25,7 +25,9 @@ internal sealed class SaveCommand(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => workspace.canPersist
-           && workspace.activeScene is not null ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("No active scene can be saved in this Editor session.");
+           && workspace.activeScene is not null
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("No active scene can be saved in this Editor session.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

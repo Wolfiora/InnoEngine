@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
@@ -21,7 +22,6 @@
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" />
     <ProjectReference Include="../../features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
-    <ProjectReference Include="../../framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" />
     <ProjectReference Include="../Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" />

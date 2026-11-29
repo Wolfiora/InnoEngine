@@ -13,7 +13,7 @@ internal static class MSBuildProjectGraphValidator
 {
     private static readonly HashSet<string> EXECUTABLE_PRODUCTS = new(StringComparer.Ordinal)
     {
-        "InnoEngine.Editor", "InnoEngine.Build"
+        "InnoEngine.Editor", "InnoEngine.Editor.Cli", "InnoEngine.Build"
     };
 
     // Suites that prove one behavior across several production projects, so no single project names them.

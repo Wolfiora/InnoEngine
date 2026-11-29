@@ -24,7 +24,9 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
         }
         GameObject[] targets = Targets(context);
         return targets.Length != 0
-               && targets.All(edits.CanEdit) ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Every selected object must belong to an editable scene.");
+               && targets.All(edits.CanEdit)
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("Every selected object must belong to an editable scene.");
     }
 
     /// <summary>
@@ -42,10 +44,10 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
         return EditorActionResult.Success();
     }
 
-    private static GameObject[] Targets(EditorActionContext<GameObject> context)
-        => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
-
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
         => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+
+    private static GameObject[] Targets(EditorActionContext<GameObject> context)
+        => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

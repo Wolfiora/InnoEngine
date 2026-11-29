@@ -82,5 +82,5 @@ public static class EditorAutomationSessions
         return path;
     }
 
-    internal static string PipeName(Guid sessionID) => "inno-editor-" + sessionID.ToString("N");
+    internal static string PipeName(Guid sessionID) => "inno-" + sessionID.ToString("N");
 }

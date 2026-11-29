@@ -61,16 +61,6 @@ internal sealed partial class EditorActionRouter(
         }
     }
 
-    private void ReportQueryFailure(
-        string action,
-        Exception exception
-    ) {
-        if (m_queryFailures.Add(action))
-        {
-            log.Write(LogLevel.Error, "Editor action '{0}' query failed: {1}", [action, exception]);
-        }
-    }
-
     internal EditorActionResult Execute(
         string action,
         EditorActionContext context
@@ -300,6 +290,16 @@ internal sealed partial class EditorActionRouter(
             static registration => registration.id,
             StringComparer.Ordinal
         ).ToDictionary(static group => group.Key, static group => group.ToArray(), StringComparer.Ordinal);
+
+    private void ReportQueryFailure(
+        string action,
+        Exception exception
+    ) {
+        if (m_queryFailures.Add(action))
+        {
+            log.Write(LogLevel.Error, "Editor action '{0}' query failed: {1}", [action, exception]);
+        }
+    }
 
     private ResolvedAction? ResolveWithSpecificity(
         string action,

@@ -24,7 +24,9 @@ internal sealed class ActualSizeEditorAction(EditorZoomModule zoom) : EditorActi
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => zoom.isActualSize ? EditorActionAvailability.Unavailable("The Editor already uses its actual size.") : EditorActionAvailability.available;
+        => zoom.isActualSize
+           ? EditorActionAvailability.Unavailable("The Editor already uses its actual size.")
+           : EditorActionAvailability.available;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

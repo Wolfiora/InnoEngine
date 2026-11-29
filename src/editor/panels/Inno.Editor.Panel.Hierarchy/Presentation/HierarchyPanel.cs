@@ -468,7 +468,9 @@ internal sealed partial class HierarchyPanel : EditorPanel
         Gui.SetCursorScreenPosition(new Vector2(MathF.Max(cursor.X, right), cursor.Y));
         if (EditorUI.current.widgets.ClickableIcon($"hierarchy_visibility_{id}", icon, gameObject.activeSelf ? "Deactivate" : "Activate"))
         {
-            _ = m_interactions.For(HierarchyInteractionIDs.C_AREA, gameObject).Execute(SceneActionIDs.C_SET_OBJECT_ACTIVE, !gameObject.activeSelf);
+            _ = m_interactions
+                .For(HierarchyInteractionIDs.C_AREA, gameObject)
+                .Execute(SceneActionIDs.C_SET_OBJECT_ACTIVE, !gameObject.activeSelf);
         }
     }
 

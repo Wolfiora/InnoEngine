@@ -24,6 +24,21 @@ public readonly record struct EditorActionAvailability
     public static EditorActionAvailability available => new(EditorActionStatus.Succeeded, string.Empty);
 
     /// <summary>
+    /// Gets whether the action can execute against the checked generation and targets.
+    /// </summary>
+    public bool canExecute => status == EditorActionStatus.Succeeded;
+
+    /// <summary>
+    /// Gets Succeeded for availability, or the precise rejection category.
+    /// </summary>
+    public EditorActionStatus status => m_status ?? EditorActionStatus.Unavailable;
+
+    /// <summary>
+    /// Gets the rejection reason, or an empty string when available.
+    /// </summary>
+    public string reason => m_reason ?? "The action has not been checked.";
+
+    /// <summary>
     /// Creates an availability that refuses execution with an explicit reason shared by every client.
     /// </summary>
     /// <param name="reason">
@@ -40,19 +55,4 @@ public readonly record struct EditorActionAvailability
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         return new EditorActionAvailability(EditorActionStatus.Unavailable, reason);
     }
-
-    /// <summary>
-    /// Gets whether the action can execute against the checked generation and targets.
-    /// </summary>
-    public bool canExecute => status == EditorActionStatus.Succeeded;
-
-    /// <summary>
-    /// Gets Succeeded for availability, or the precise rejection category.
-    /// </summary>
-    public EditorActionStatus status => m_status ?? EditorActionStatus.Unavailable;
-
-    /// <summary>
-    /// Gets the rejection reason, or an empty string when available.
-    /// </summary>
-    public string reason => m_reason ?? "The action has not been checked.";
 }

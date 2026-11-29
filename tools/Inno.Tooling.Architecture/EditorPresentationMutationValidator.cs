@@ -50,8 +50,11 @@ internal static class EditorPresentationMutationValidator
         foreach (SimpleNameSyntax name in model.SyntaxTree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
         {
             ISymbol? symbol = model.GetSymbolInfo(name).Symbol;
-            if (symbol is not IMethodSymbol method || !IsWriter(method) || IsFormalHandler(model, name))
-            {
+            if (symbol is not IMethodSymbol method
+                || !IsWriter(method)
+                || IsFormalHandler(model, name)
+                || IsOwnerImplementation(model, name)
+            ) {
                 continue;
             }
             int line = model.SyntaxTree.GetLineSpan(name.Span).StartLinePosition.Line + 1;
@@ -79,8 +82,8 @@ internal static class EditorPresentationMutationValidator
             foreach (IMethodSymbol member in contract.GetMembers(definition.Name).OfType<IMethodSymbol>())
             {
                 if (Matches(member)
-                    && SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(member), definition))
-                {
+                    && SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(member), definition)
+                ) {
                     return true;
                 }
             }
@@ -99,8 +102,10 @@ internal static class EditorPresentationMutationValidator
     ) {
         foreach (TypeDeclarationSyntax declaration in node.Ancestors().OfType<TypeDeclarationSyntax>())
         {
-            for (INamedTypeSymbol? type = (model.GetDeclaredSymbol(declaration) as INamedTypeSymbol)?.BaseType; type is not null; type = type.BaseType)
-            {
+            for (INamedTypeSymbol? type = (model.GetDeclaredSymbol(
+                declaration
+            ) as INamedTypeSymbol)?.BaseType; type is not null; type = type.BaseType
+            ) {
                 if (HANDLER_BASES.Contains(type.OriginalDefinition.ToDisplayString()))
                 {
                     return true;
@@ -109,4 +114,11 @@ internal static class EditorPresentationMutationValidator
         }
         return false;
     }
+
+    private static bool IsOwnerImplementation(
+        SemanticModel model,
+        SyntaxNode node
+    ) => node.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault() is { } declaration
+         && model.GetDeclaredSymbol(declaration) is IMethodSymbol method
+         && (IsWriter(method) || method.ExplicitInterfaceImplementations.Any(Matches));
 }

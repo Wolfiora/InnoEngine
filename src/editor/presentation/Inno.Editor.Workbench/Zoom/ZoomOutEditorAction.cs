@@ -24,7 +24,9 @@ internal sealed class ZoomOutEditorAction(EditorZoomModule zoom) : EditorAction
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => zoom.canZoomOut ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The Editor is already at its minimum zoom.");
+        => zoom.canZoomOut
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Editor is already at its minimum zoom.");
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

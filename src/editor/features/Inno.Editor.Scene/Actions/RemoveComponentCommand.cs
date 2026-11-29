@@ -21,7 +21,9 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
         => context.targets.Count > 0
            && context.targets.All(target => target is GameComponent component && component is not Transform && edits.CanEdit(component))
            ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Every target must be a removable component in an editable scene; Transform cannot be removed.");
+           : EditorActionAvailability.Unavailable(
+               "Every target must be a removable component in an editable scene; Transform cannot be removed."
+           );
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

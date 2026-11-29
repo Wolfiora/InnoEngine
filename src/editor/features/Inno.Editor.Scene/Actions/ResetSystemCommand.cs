@@ -17,7 +17,9 @@ internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSy
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameSystem> context)
         => !context.target.isDestroyed
-           && context.target is not MissingGameSystem ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Only an available, undestroyed system can be reset.");
+           && context.target is not MissingGameSystem
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Only an available, undestroyed system can be reset.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

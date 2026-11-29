@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../contracts/Inno.Editor.Annotations/Inno.Editor.Annotations.csproj" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>
 </Project>

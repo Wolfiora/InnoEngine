@@ -36,7 +36,9 @@ internal sealed class ImportAssetSampleCommand(
         try
         {
             AssetPath target = AssetPath.Project(AssetSample.GetImportName(context.target.assetPath));
-            return assets.edits.pipeline.TryGetFileSystemEntry(target, out _) ? EditorActionAvailability.Unavailable("A project asset already uses the sample's import name.") : EditorActionAvailability.available;
+            return assets.edits.pipeline.TryGetFileSystemEntry(target, out _)
+                   ? EditorActionAvailability.Unavailable("A project asset already uses the sample's import name.")
+                   : EditorActionAvailability.available;
         }
         catch (ArgumentException)
         {
