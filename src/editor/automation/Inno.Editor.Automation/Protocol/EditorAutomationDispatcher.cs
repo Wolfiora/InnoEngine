@@ -169,6 +169,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             "systems" => Success(request, m_scenes.GetSystems(SingleTarget(request), request.offset, request.count)),
             "types" => Success(request, m_scenes.GetTypes(request.kind, request.offset, request.count)),
             "properties" => Success(request, m_scenes.GetProperties(SingleTarget(request), request.offset, request.count)),
+            "assets" => Success(request, m_scenes.GetAssets(request.offset, request.count)),
             _ => Reply(request, "InvalidRequest", "The query is unknown.")
         };
     }

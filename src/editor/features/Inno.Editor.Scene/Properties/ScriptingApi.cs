@@ -13,4 +13,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(SceneObjectKind), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneObjectSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneTypeSnapshot), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneAssetSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ScenePropertySnapshot), ScriptingApiScope.Editor)]

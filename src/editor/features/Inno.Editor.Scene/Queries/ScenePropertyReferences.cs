@@ -51,7 +51,7 @@ internal sealed class ScenePropertyReferences(
             {
                 throw new InvalidOperationException("The property references a different asset generation.");
             }
-            return $"asset/{asset.identity.persistentID:D}/{type:D}";
+            return FormatAsset(asset.identity.persistentID, type);
         }
         if (value is not EngineObject target || target.isDestroyed || !BelongsToScene(target)
             || target.identity.runtimeIdentity is not RuntimeIdentity address
@@ -64,6 +64,11 @@ internal sealed class ScenePropertyReferences(
             $"scene/{address.domainID.value}/{address.runtimeID}/{target.identity.persistentID:D}"
         );
     }
+
+    internal static string FormatAsset(
+        Guid persistentID,
+        Guid typeID
+    ) => $"asset/{persistentID:D}/{typeID:D}";
 
     private bool BelongsToScene(EngineObject target)
         => target switch

@@ -198,6 +198,8 @@ internal sealed partial class EditorSceneWorkspace :
 
     internal IAssetReferenceResolver assets => m_assets;
 
+    internal AssetPipeline pipeline => m_assets;
+
     internal TypeCatalog types => m_types;
 
     /// <summary>

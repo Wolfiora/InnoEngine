@@ -123,7 +123,9 @@ public sealed partial class CliWorkflowTests : IDisposable
         string project = Path.Combine(m_root, "Project");
         string discovery = Path.Combine(m_root, "Sessions");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        File.WriteAllText(Path.Combine(project, "Assets", "Note.txt"), "CLI note");
         File.WriteAllText(Path.Combine(project, "Assets", "Counter.cs"), """
+            using InnoEngine.Assets;
             using InnoEngine.Reflection;
             using InnoEngine.Scene;
             using InnoEngine.Serialization;
@@ -136,6 +138,9 @@ public sealed partial class CliWorkflowTests : IDisposable
 
                 [SerializableProperty]
                 public GameObject? linked { get; set; }
+
+                [SerializableProperty]
+                public TextAsset? note { get; set; }
             }
             """);
         await using var owner = new CliProcess(
@@ -255,6 +260,26 @@ public sealed partial class CliWorkflowTests : IDisposable
                 }
             })
         );
+        string noteToken = await FindAssetAsync(owner, "Note.txt");
+        JsonElement note = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "note"
+        ));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                operationID = operation,
+                action = "scene/set-property",
+                targets = new[] { componentTarget },
+                argumentContract = propertyContract,
+                arguments = new
+                {
+                    property = "note",
+                    valueContract = note.GetProperty("contracts")[0].GetProperty("contract").GetString(),
+                    json = JsonSerializer.Serialize(noteToken)
+                }
+            })
+        );
         Succeeded(await owner.SendAsync(new { operation = "commit", operationID = operation }));
         await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
         {
@@ -298,6 +323,7 @@ public sealed partial class CliWorkflowTests : IDisposable
                 && property.GetProperty("json").GetString() == "42"
             ));
             AssertLinked(restored, objectReference);
+            AssertProperty(restored, "note", noteToken);
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/save" }));
             await attached.FinishAsync(expectedExit: 1);
         }
@@ -381,6 +407,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             && property.GetProperty("json").GetString() == "42"
         ));
         AssertLinked(reloadedValues, objectReference);
+        AssertProperty(reloadedValues, "note", noteToken);
         await reopened.FinishAsync();
     }
 
@@ -418,6 +445,45 @@ public sealed partial class CliWorkflowTests : IDisposable
         )).GetProperty("json").GetString()!;
         string token = JsonSerializer.Deserialize<string>(json)!;
         Assert.EndsWith("/" + target.GetProperty("persistentID").GetGuid().ToString("D"), token, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> FindAssetAsync(
+        CliProcess client,
+        string path
+    ) {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            JsonElement assets = await client.SendAsync(new { operation = "query", query = "assets", count = 1000 });
+            Succeeded(assets);
+            foreach (JsonElement asset in assets.GetProperty("data").EnumerateArray())
+            {
+                if (asset.GetProperty("path").GetString() == path)
+                {
+                    string token = asset.GetProperty("reference").GetString()!;
+                    Assert.Equal(
+                        "asset/"
+                        + asset.GetProperty("persistentID").GetGuid().ToString("D")
+                        + "/"
+                        + asset.GetProperty("typeID").GetGuid().ToString("D"),
+                        token
+                    );
+                    return token;
+                }
+            }
+            await Task.Delay(50);
+        }
+        throw new InvalidOperationException("The asset query did not report " + path + ".");
+    }
+
+    private static void AssertProperty(
+        JsonElement properties,
+        string name,
+        string token
+    ) {
+        string json = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == name
+        )).GetProperty("json").GetString()!;
+        Assert.Equal(token, JsonSerializer.Deserialize<string>(json));
     }
 
     private static string ArgumentContract(JsonElement description)
