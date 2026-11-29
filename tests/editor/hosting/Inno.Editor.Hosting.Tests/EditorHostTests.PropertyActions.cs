@@ -1,5 +1,6 @@
 using System;
 using Xunit;
+using Inno.Core.Identity;
 using Inno.Core.Mathematics;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -40,6 +41,23 @@ public sealed partial class EditorHostTests
         Assert.Same(owner, target.details.linked);
         Assert.Equal(0, Assert.IsType<int>(edits.CapturePropertyValue(target, "locked")));
         Assert.Throws<InvalidOperationException>(() => edits.CreatePropertyAssignment(target, "locked", 1));
+    }
+
+    [Fact]
+    public void PropertyCandidatesUseTheSceneOwnerScopeWhenAnotherIdentityDomainIsCurrent()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameObject owner = edits!.CreateGameObject(host.session.scenes.LoadNewSceneAdditive());
+        ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
+        target.details = new ActionPropertyValue { labels = ["original"], linked = owner };
+        using (new IdentityAllocator().EnterScope())
+        {
+            ActionPropertyValue candidate = Assert.IsType<ActionPropertyValue>(edits.CapturePropertyValue(target, "details"));
+            Assert.Same(owner, candidate.linked);
+            ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(target, "details", candidate);
+            Assert.NotEmpty(assignment.data);
+        }
     }
 
     [Fact]

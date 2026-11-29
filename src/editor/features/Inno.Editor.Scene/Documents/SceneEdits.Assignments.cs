@@ -34,6 +34,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         if (target.isDestroyed || target is not ISerializable serializable || !m_workspace.scenes.Contains(ResolveOwnerScene(target)))
         {
             throw new ArgumentException("The target is not a current serialized object in this workspace.", nameof(target));
@@ -79,6 +80,7 @@ public sealed partial class SceneEdits
         object? value,
         string? componentName = null
     ) {
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         SerializedProperty property = ResolveEditableProperty(target, propertyName);
         ValidateAssignedValue(target, property, value);
         if (componentName is not null)
