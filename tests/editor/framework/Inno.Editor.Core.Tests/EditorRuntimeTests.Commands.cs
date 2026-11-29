@@ -34,6 +34,24 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
+    public void DisabledActionsShareOneRefusalReasonAcrossMenuQueryAndExecution()
+    {
+        var target = new MenuStateTarget { enabled = false, visible = false };
+        EditorInteraction interaction = m_runtime.interactions.For("tests/static-menu", target);
+        EditorActionAvailability availability = interaction.Query("tests.menu-state");
+        EditorActionResult result = interaction.Execute("tests.menu-state");
+        Assert.False(interaction.Describe("tests.menu-state").isVisible);
+        Assert.Equal(EditorActionStatus.Unavailable, result.status);
+        Assert.Equal(availability.reason, result.message);
+        target.visible = true;
+        EditorMenuItem leaf = Assert.Single(Assert.Single(interaction.BuildMenu().items).children);
+        Assert.Equal(availability.reason, leaf.availability.reason);
+        target.enabled = true;
+        Assert.True(interaction.Execute("tests.menu-state").succeeded);
+        GC.KeepAlive(target);
+    }
+
+    [Fact]
     public void HiddenHigherOrderPlacementDoesNotEraseTheVisibleAction()
     {
         var target = new MenuStateTarget { visible = false };

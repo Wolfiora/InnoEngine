@@ -20,6 +20,9 @@
     <ProjectReference Include="../../../../src/adapters/common/Inno.Adapter/Inno.Adapter.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" />
     <ProjectReference Include="../../../../src/runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
+    <ProjectReference Include="../../../../src/services/storage/Inno.Storage/Inno.Storage.csproj" />
+    <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
+    <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />
     <ProjectReference Include="../../../../src/content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
   </ItemGroup>
 

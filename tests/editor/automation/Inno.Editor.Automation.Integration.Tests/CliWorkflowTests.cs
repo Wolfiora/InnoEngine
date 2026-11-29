@@ -80,6 +80,43 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task ActionsWithoutMenuPlacementExecuteThroughIndependentCli()
+    {
+        string project = Path.Combine(m_root, "Project");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        await using var owner = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            Path.Combine(m_root, "Sessions"),
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "hierarchy/create-scene" });
+        Succeeded(scene);
+        JsonElement created = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "hierarchy/create-game-object",
+            targets = new[] { Target(scene.GetProperty("data").GetProperty("objects")[0]) }
+        });
+        Succeeded(created);
+        string contract = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "scene/set-object-active" }));
+        JsonElement deactivated = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/set-object-active",
+            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
+            argumentContract = contract,
+            arguments = false
+        });
+        Succeeded(deactivated);
+        await owner.FinishAsync();
+    }
+
+    [Fact]
     public async Task IndependentAndAttachedProcessesShareCompoundHistoryIdentityAndExplicitSave()
     {
         string project = Path.Combine(m_root, "Project");
