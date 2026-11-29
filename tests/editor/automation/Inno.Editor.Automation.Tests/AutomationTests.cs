@@ -22,6 +22,20 @@ public sealed partial class AutomationTests : IDisposable
     private readonly Guid m_session = Guid.NewGuid();
 
     [Fact]
+    public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
+    {
+        EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
+        Assert.Equal(1, request.protocolVersion);
+        Assert.Equal(100, request.count);
+        Assert.Equal("editor/global", request.area);
+        EditorAutomationRequest bound = request with { sessionID = m_session, requestID = Guid.NewGuid() };
+        Assert.Equal(1, bound.protocolVersion);
+        Assert.Equal("actions", bound.operation);
+        Assert.NotEqual(Guid.Empty, bound.requestID);
+        Assert.Equal(m_session, bound.sessionID);
+    }
+
+    [Fact]
     public void DisposingAClientCancelsItsEditWhileOtherClientsCanOnlyRead()
     {
         using EditorHost host = Open();
@@ -242,10 +256,13 @@ public sealed partial class AutomationTests : IDisposable
         query = query
     };
 
-    private EditorHost Open()
+    private EditorHost Open() => Open(null);
+
+    private EditorHost Open(string? discovery)
         => EditorHost.Open(new EditorHostOptions
     {
         projectDirectory = m_project,
+        automationDiscoveryDirectory = discovery,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(

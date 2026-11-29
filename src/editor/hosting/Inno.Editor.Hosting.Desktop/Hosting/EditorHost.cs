@@ -19,6 +19,7 @@ using Inno.Core.Layers;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Audio;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Hosting;
 using Inno.Editor.ImGui;
@@ -513,6 +514,11 @@ internal sealed class EditorHost : ShellHost
             engineHost.types,
             engineHost.logs,
             [
+                new EditorAutomationServerOptions
+                {
+                    projectDirectory = projectDirectory,
+                    discoveryDirectory = m_launch.automationDiscoveryDirectory
+                },
                 renderingHost,
                 m_gameInputCapture,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),

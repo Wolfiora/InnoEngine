@@ -51,6 +51,7 @@ public static class EditorApplication
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
         ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.automationDiscoveryDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.supportPackRoot);
         if (options.smokeFrameLimit is <= 0)
         {

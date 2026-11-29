@@ -382,7 +382,7 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
     }
 
     internal bool TryGetModule<TModule>(out TModule? module)
-        where TModule : EditorModule
+        where TModule : class
     {
         Snapshot? snapshot = m_active;
         if (snapshot is not null)
@@ -390,8 +390,8 @@ internal sealed class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatal
             foreach (ModuleRegistration registration in snapshot.modules)
             {
                 if (registration.module is TModule candidate
-                    && snapshot.startedModules.Contains(candidate)
-                    && !snapshot.quarantinedModules.Contains(candidate)
+                    && snapshot.startedModules.Contains(registration.module)
+                    && !snapshot.quarantinedModules.Contains(registration.module)
                 ) {
                     module = candidate;
                     return true;

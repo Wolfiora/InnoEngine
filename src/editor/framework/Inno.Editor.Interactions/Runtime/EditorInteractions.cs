@@ -105,7 +105,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// Resolves an active feature module for immediate use in the current Editor callback.
     /// </summary>
     /// <typeparam name="TModule">
-    /// The feature module contract to resolve.
+    /// The feature module type or an interface implemented by a started module; host services are not searched.
     /// </typeparam>
     /// <param name="module">
     /// The started, non-quarantined module, or null when unavailable.
@@ -117,7 +117,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// Do not retain the result across callbacks or generation changes. Candidate modules are never exposed.
     /// </remarks>
     public bool TryGetModule<TModule>(out TModule? module)
-        where TModule : EditorModule
+        where TModule : class
     {
         if (m_catalog is not null)
         {

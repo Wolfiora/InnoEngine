@@ -38,12 +38,13 @@ public sealed partial class EditorHostTests
         EditorActionResult opened = actions.Execute(load);
         Assert.True(opened.succeeded, opened.message);
         EditorObjectReference reopened = Assert.Single(opened.objects);
-        Assert.NotEqual(scene.persistentID, reopened.persistentID);
+        Assert.Equal(scene.persistentID, reopened.persistentID);
+        Assert.NotEqual(scene.runtimeIdentity, reopened.runtimeIdentity);
         GameScene restored = Assert.IsType<GameScene>(host.session.identities.Get<GameScene>(reopened.persistentID));
         GameObject restoredObject = Assert.Single(restored.GetObjects());
         Assert.Equal("Persisted Object", restoredObject.name);
-        Assert.NotEqual(objectID, restoredObject.identity.persistentID);
-        Assert.Null(host.session.identities.Get<GameObject>(objectID));
+        Assert.Equal(objectID, restoredObject.identity.persistentID);
+        Assert.Same(restoredObject, host.session.identities.Get<GameObject>(objectID));
         Assert.Null(host.interactions.selection.selectedTarget);
     }
 

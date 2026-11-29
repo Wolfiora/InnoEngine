@@ -110,6 +110,7 @@ public sealed class EditorApplicationTests
         return new EditorLaunchOptions
         {
             projectDirectory = project,
+            automationDiscoveryDirectory = Path.Combine(project, "Endpoints"),
             keyboard = keyboard ? new EditorKeyboardPolicy(KeyModifier.Control, "Super") : null!,
             adapterCatalog = adapters,
             shell = new ShellOptions { adapters = selection ?? StandardAdapterSelection.Create(StorageBackendID.fileSystem) },

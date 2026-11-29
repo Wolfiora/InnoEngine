@@ -114,3 +114,5 @@ Automation dispatch checkpoint: generated neutral protocol and shared action/que
 
 
 Transport checkpoint: same-user pipes, bounded request/result retention, disconnect rollback and complete worker retirement pass seven automation cases, focused Core IO permissions and source review. Next wire the endpoint into shared/desktop lifecycle and implement actual CLI run/attach; the full plan remains unfinished.
+
+CLI checkpoint: independent and attached real processes share actions, history, formal project scripts and explicit persistence. Authored scene restoration preserves persistent identities. Matching contracts pass as recorded; desktop product composition is still being checked. Next implement session snapshots, then isolated previews and remaining input/diagnostic/publishing contracts while completing UI writer enforcement and final product/Docs evidence. The full plan is unfinished.

@@ -7,6 +7,7 @@ using Inno.Assets.Pipeline;
 using Inno.Build;
 using Inno.Core.Execution;
 using Inno.Core.Settings;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Runtime;
@@ -197,6 +198,14 @@ public sealed class EditorHost : IDisposable
                         defaults
                     )
                 );
+            }
+            if (options.automationDiscoveryDirectory is string discovery)
+            {
+                services.Add(new EditorAutomationServerOptions
+                {
+                    projectDirectory = project.projectDirectory,
+                    discoveryDirectory = discovery
+                });
             }
             EditorInteractionRuntime runtime = resources.Own(
                 new EditorInteractionRuntime(context, engine.types, engine.logs, services.ToArray())

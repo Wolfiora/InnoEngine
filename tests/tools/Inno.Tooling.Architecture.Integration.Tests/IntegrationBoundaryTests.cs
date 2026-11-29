@@ -288,6 +288,24 @@ public sealed class IntegrationBoundaryTests
         "reusable Graph mechanisms cannot depend",
         true
     )]
+    [InlineData(
+        "entry/InnoEngine.Editor.Cli",
+        "src/editor/hosting/Inno.Editor.Hosting",
+        "Editor CLI startup must reference shared windowless hosting directly",
+        false
+    )]
+    [InlineData(
+        "entry/InnoEngine.Editor.Cli",
+        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
+        "Editor CLI startup must not compose a desktop product or presentation backend",
+        true
+    )]
+    [InlineData(
+        "entry/InnoEngine.Editor.Cli",
+        "platforms/WindowsX64/editor/Inno.Editor.WindowsX64",
+        "Editor CLI startup must not compose a desktop product or presentation backend",
+        true
+    )]
     public void CliChecksActualPlatformIntegrationProjectReferences(
         string owner,
         string dependency,

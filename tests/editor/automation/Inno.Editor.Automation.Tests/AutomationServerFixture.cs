@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
@@ -17,9 +18,10 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     internal AutomationServerFixture(
         Func<EditorHost> open,
         string discovery,
-        int cacheBytes = 16 * 1024 * 1024
+        int cacheBytes = 16 * 1024 * 1024,
+        bool hosted = false
     ) {
-        var owner = new Thread(() => Run(open, discovery, cacheBytes)) { IsBackground = true, Name = "Editor automation fixture" };
+        var owner = new Thread(() => Run(open, discovery, cacheBytes, hosted)) { IsBackground = true, Name = "Editor automation fixture" };
         owner.Start();
     }
 
@@ -35,11 +37,12 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     private void Run(
         Func<EditorHost> open,
         string discovery,
-        int cacheBytes
+        int cacheBytes,
+        bool hosted
     ) {
         try
         {
-            RunHost(open, discovery, cacheBytes);
+            RunHost(open, discovery, cacheBytes, hosted);
             m_finished.SetResult();
         }
         catch (Exception exception)
@@ -52,43 +55,57 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     private void RunHost(
         Func<EditorHost> open,
         string discovery,
-        int cacheBytes
+        int cacheBytes,
+        bool hosted
     ) {
-        using EditorHost host = open();
-        if (!host.interactions.TryGetModule(out SceneQueries? scenes))
-        {
-            throw new InvalidOperationException("The authoring product did not supply scene queries.");
-        }
-        var server = new EditorAutomationServer(new EditorAutomationServerOptions
-        {
-            projectDirectory = host.project.projectDirectory,
-            discoveryDirectory = discovery,
-            responseCacheBytes = cacheBytes
-        }, host.interactions, scenes!);
+        EditorHost host = open();
+        EditorAutomationServer? server = null;
         try
         {
-            m_ready.SetResult(server.session);
+            if (!hosted)
+            {
+                if (!host.interactions.TryGetModule(out SceneQueries? scenes))
+                {
+                    throw new InvalidOperationException("The authoring product did not supply scene queries.");
+                }
+                server = new EditorAutomationServer(new EditorAutomationServerOptions
+                {
+                    projectDirectory = host.project.projectDirectory,
+                    discoveryDirectory = discovery,
+                    responseCacheBytes = cacheBytes
+                }, host.interactions, scenes!);
+            }
+            m_ready.SetResult(server?.session ?? EditorAutomationSessions.Discover(discovery).Single());
             while (!m_stopping.IsCancellationRequested)
             {
-                server.Pump();
+                server?.Pump();
                 host.Update(0);
                 Thread.Sleep(1);
             }
         }
         finally
         {
-            Stopwatch retirement = Stopwatch.StartNew();
-            while (true)
+            if (server is not null)
             {
-                try
-                {
-                    server.Dispose();
-                    break;
-                }
-                catch (RetirementPendingException) when (retirement.Elapsed < TimeSpan.FromSeconds(5))
-                {
-                    Thread.Sleep(1);
-                }
+                Retire(server.Dispose);
+            }
+            Retire(host.Dispose);
+        }
+    }
+
+    private static void Retire(Action release)
+    {
+        Stopwatch retirement = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                release();
+                return;
+            }
+            catch (RetirementPendingException) when (retirement.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Thread.Sleep(1);
             }
         }
     }

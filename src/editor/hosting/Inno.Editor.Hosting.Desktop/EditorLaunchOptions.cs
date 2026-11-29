@@ -22,6 +22,11 @@ public sealed class EditorLaunchOptions
     public required string projectDirectory { get; init; }
 
     /// <summary>
+    /// Gets the dedicated current-user directory selected by the product for local automation discovery.
+    /// </summary>
+    public required string automationDiscoveryDirectory { get; init; }
+
+    /// <summary>
     /// Gets explicit keyboard conventions selected by the Editor product.
     /// </summary>
     public required EditorKeyboardPolicy keyboard { get; init; }

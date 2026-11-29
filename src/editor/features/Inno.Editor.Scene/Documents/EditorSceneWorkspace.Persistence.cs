@@ -216,7 +216,7 @@ internal sealed partial class EditorSceneWorkspace
         }
 
         SceneAsset asset = m_assets.Load<SceneAsset>(AssetPath.Parse(normalizedPath));
-        GameScene scene = asset.Instantiate(m_serialization, m_assets);
+        GameScene scene = asset.Restore(m_serialization, m_assets);
         scene.name = GetAssetName(normalizedPath);
         byte[] savedHash = ComputeSceneHash(scene);
         m_runtimeSession.scenes.LoadSceneAdditive(scene);

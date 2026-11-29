@@ -198,6 +198,21 @@ internal static class PlatformOwnershipValidator
                 failures.Add($"{relative}: Editor startup must consume the platform-owned development product reference.");
             }
         }
+        else if (relative == "entry/InnoEngine.Editor.Cli/InnoEngine.Editor.Cli.csproj")
+        {
+            if (!references.Any(static reference => (
+                reference.Attribute("Include")?.Value.EndsWith("/Inno.Editor.Hosting.csproj", StringComparison.Ordinal) == true
+            ))) {
+                failures.Add($"{relative}: Editor CLI startup must reference shared windowless hosting directly.");
+            }
+            if (references.Any(static reference => (
+                reference.Attribute("Include")?.Value.Contains(".Desktop", StringComparison.Ordinal) == true
+                || reference.Attribute("Include")?.Value.Contains("ImGui", StringComparison.Ordinal) == true
+                || reference.Attribute("Include")?.Value.Contains("platforms/", StringComparison.Ordinal) == true
+            ))) {
+                failures.Add($"{relative}: Editor CLI startup must not compose a desktop product or presentation backend.");
+            }
+        }
         else if (relative == "entry/InnoEngine.Build/InnoEngine.Build.csproj")
         {
             if (!references.Any(static reference => (
@@ -208,7 +223,7 @@ internal static class PlatformOwnershipValidator
         }
         else
         {
-            failures.Add($"{relative}: only the two ordinary executable entry projects are maintained.");
+            failures.Add($"{relative}: only the Editor, Editor CLI and Build executable entries are maintained.");
         }
     }
 }

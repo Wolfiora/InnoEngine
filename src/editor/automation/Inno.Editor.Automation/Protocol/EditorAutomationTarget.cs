@@ -9,29 +9,29 @@ namespace Inno.Editor.Automation;
 public sealed class EditorAutomationTarget
 {
     /// <summary>
-    /// Gets or initializes the numeric identity domain; used only for explicit addresses.
+    /// Gets or sets the numeric identity domain; used only for explicit addresses.
     /// </summary>
-    public int domain { get; init; }
+    public int domain { get; set; }
 
     /// <summary>
-    /// Gets or initializes the exact runtime identity; never persisted as game content.
+    /// Gets or sets the exact runtime identity; never persisted as game content.
     /// </summary>
-    public int runtimeID { get; init; }
+    public int runtimeID { get; set; }
 
     /// <summary>
-    /// Gets or initializes the persistent identity checked against the live address.
+    /// Gets or sets the persistent identity checked against the live address.
     /// </summary>
-    public Guid persistentID { get; init; }
+    public Guid persistentID { get; set; }
 
     /// <summary>
-    /// Gets or initializes a preceding action result name; empty selects the explicit address.
+    /// Gets or sets a preceding action result name; empty selects the explicit address.
     /// </summary>
-    public string result { get; init; } = string.Empty;
+    public string result { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or initializes the zero-based object index in a named action result.
+    /// Gets or sets the zero-based object index in a named action result.
     /// </summary>
-    public int index { get; init; }
+    public int index { get; set; }
 
     /// <summary>
     /// Copies a validated query or action reference into neutral transport fields.

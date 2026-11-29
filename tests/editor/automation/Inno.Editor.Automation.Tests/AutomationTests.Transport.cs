@@ -4,12 +4,31 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Editor.Hosting;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests
 {
+    [Fact]
+    public async Task SelectedHostModuleOwnsEndpointAdmissionAndRetirement()
+    {
+        string discovery = Path.Combine(m_project, "HostedEndpoints");
+        await using (var fixture = new AutomationServerFixture(() => Open(discovery), discovery, hosted: true))
+        {
+            EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+            EditorAutomationResponse actions = await client.SendAsync(SessionRequest(session, "actions"), budget.Token);
+            Assert.Equal("Succeeded", actions.status);
+            Assert.NotEqual(0, actions.data!.Value.GetArrayLength());
+        }
+        Assert.Empty(EditorAutomationSessions.Discover(discovery));
+        using EditorHost reopened = Open();
+        Assert.Empty(EditorAutomationSessions.Discover(discovery));
+    }
+
     [Fact]
     public async Task LocalTransportReplaysCommittedResultsAndNeverReexecutesEvictedRequests()
     {

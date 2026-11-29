@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Build;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -38,6 +39,12 @@ public sealed class EditorHostOptions
     /// Gets the factory transferring each formally compiled script source to the existing reload transaction.
     /// </summary>
     public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
+
+    /// <summary>
+    /// Gets the dedicated current-user endpoint discovery directory, or null to omit local automation transport.
+    /// Products may select <see cref="EditorAutomationSessions.defaultDirectory"/>. No endpoint is inferred by shared hosting.
+    /// </summary>
+    public string? automationDiscoveryDirectory { get; init; }
 
     /// <summary>
     /// Gets product-selected build defaults; omission leaves build-default editing unavailable.

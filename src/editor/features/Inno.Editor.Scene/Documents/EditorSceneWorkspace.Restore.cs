@@ -121,7 +121,7 @@ internal sealed partial class EditorSceneWorkspace
                     continue;
                 }
                 SceneAsset asset = m_assets.Load<SceneAsset>(AssetPath.Parse(path));
-                GameScene scene = asset.Instantiate(m_serialization, m_assets);
+                GameScene scene = asset.Restore(m_serialization, m_assets);
                 scene.name = GetAssetName(path);
                 candidates.Add((scene, path, asset.identity.persistentID, ComputeSceneHash(scene)));
             }
