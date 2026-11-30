@@ -18,6 +18,9 @@ namespace Inno.Editor.PlayMode;
 /// <param name="failure">
 /// The most recent transition or simulation failure, or <see langword="null"/>.
 /// </param>
+/// <param name="randomSeed">
+/// The seed of the active session's random stream, or <see langword="null"/> without a session.
+/// </param>
 /// <param name="scenes">
 /// Exact references of the loaded Play scenes; pass them to scene queries and runtime actions.
 /// </param>
@@ -26,5 +29,6 @@ public sealed record EditorPlayModeSnapshot(
     bool paused,
     long frameCount,
     string? failure,
+    int? randomSeed,
     IReadOnlyList<EditorObjectReference> scenes
 );

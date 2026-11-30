@@ -86,6 +86,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </returns>
     public bool EnterPlayMode() => m_controller.EnterPlayMode();
 
+    internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);
+
     /// <summary>
     /// Requests disposal of the active runtime session or dismisses a failed transition.
     /// </summary>

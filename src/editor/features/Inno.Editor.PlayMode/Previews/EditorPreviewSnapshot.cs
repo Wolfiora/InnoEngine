@@ -45,6 +45,9 @@ namespace Inno.Editor.PlayMode;
 /// <param name="captureFailure">
 /// The latest capture failure, or null unless the capture failed.
 /// </param>
+/// <param name="randomSeed">
+/// The seed of the preview session's random stream; pass it to preview/start to reproduce the run.
+/// </param>
 public sealed record EditorPreviewSnapshot(
     Guid id,
     Guid clientID,
@@ -58,5 +61,6 @@ public sealed record EditorPreviewSnapshot(
     bool outputReady,
     EditorPreviewCaptureState captureState,
     string? capturePath,
-    string? captureFailure
+    string? captureFailure,
+    int randomSeed
 );

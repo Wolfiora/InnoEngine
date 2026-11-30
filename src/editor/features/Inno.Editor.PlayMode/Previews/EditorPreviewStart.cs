@@ -29,4 +29,10 @@ public sealed class EditorPreviewStart : ISerializable
     /// </summary>
     [SerializableProperty]
     public bool paused { get; set; }
+
+    /// <summary>
+    /// Gets or sets the seed of the preview session's random stream, or null to draw one from operating system entropy.
+    /// </summary>
+    [SerializableProperty]
+    public int? randomSeed { get; set; }
 }

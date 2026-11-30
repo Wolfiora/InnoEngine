@@ -10,7 +10,7 @@ namespace Inno.Runtime;
 /// <summary>
 /// Defines storage, scheduling, and timing policy for one runtime session.
 /// </summary>
-public sealed class RuntimeSessionOptions
+public sealed record RuntimeSessionOptions
 {
     /// <summary>
     /// Gets or initializes the session role.

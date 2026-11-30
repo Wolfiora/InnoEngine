@@ -79,7 +79,8 @@ internal sealed class EditorPreviewModule(
                 preview.output?.isValid == true,
                 preview.capture?.state ?? EditorPreviewCaptureState.None,
                 preview.capture?.path,
-                preview.capture?.failure
+                preview.capture?.failure,
+                preview.session.randomSeed
             ))
             .ToArray();
     }
@@ -176,6 +177,7 @@ internal sealed class EditorPreviewModule(
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    randomSeed = context.argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     referenceResolvers = [assets]
                 })
@@ -288,16 +290,34 @@ internal sealed class EditorPreviewModule(
                 {
                     return EditorActionResult.Failure(EditorActionStatus.Conflict, "Pause the preview before requesting a single step.");
                 }
-                Tick(preview, preview.session!.options.fixedDeltaTime);
-                if (preview.failure is not null)
-                {
-                    return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
-                }
-                break;
+                return Step(preview, 1);
             default:
                 throw new ArgumentOutOfRangeException(nameof(action));
         }
         return EditorActionResult.Success(preview.sceneReference);
+    }
+
+    internal EditorActionResult Step(
+        GameScene target,
+        Guid clientID,
+        int frames,
+        bool pause
+    ) {
+        EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+        if (preview!.retiring || preview.failure is not null)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, preview.failure ?? "The preview is retiring.");
+        }
+        if (!preview.paused && !pause)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Pause the preview before requesting steps.");
+        }
+        preview.paused = true;
+        return Step(preview, frames);
     }
 
     internal EditorActionResult Render(EditorActionContext<GameScene, EditorPreviewRender> context)
@@ -370,6 +390,28 @@ internal sealed class EditorPreviewModule(
         }
         return EditorActionResult.Success(preview.sceneReference);
     }
+
+    private EditorActionResult Step(
+        Preview preview,
+        int frames
+    ) {
+        for (int frame = 0; frame < frames; frame++)
+        {
+            Tick(preview, preview.session!.options.fixedDeltaTime);
+            if (preview.failure is not null)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
+            }
+        }
+        return EditorActionResult.Success(preview.sceneReference);
+    }
+
+    internal IEnumerable<GameScene> OwnedScenes(Guid clientID)
+        => m_previews.Values
+            .Where(preview => preview.published && !preview.retiring && preview.clientID == clientID && clientID != Guid.Empty)
+            .Select(preview => preview.session!.identities.Get<GameScene>(preview.sceneReference.persistentID))
+            .OfType<GameScene>()
+            .ToArray();
 
     internal EditorActionResult? FindViewport(
         GameScene target,

@@ -56,6 +56,7 @@ public sealed class EditorPlayModeController :
     private float m_playTime;
     private long m_frameCount;
     private bool m_paused;
+    private int? m_randomSeed;
     private string? m_lastFailure;
     private LogSessionID m_activeSessionID;
     private bool m_disposed;
@@ -189,7 +190,7 @@ public sealed class EditorPlayModeController :
     }
 
     /// <summary>
-    /// Requests a fresh script generation before preparing an isolated runtime session.
+    /// Requests a fresh script generation before preparing an isolated runtime session with the configured seed policy.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the controller accepted a new request; otherwise, <see langword="false"/>.
@@ -197,7 +198,21 @@ public sealed class EditorPlayModeController :
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the controller has been disposed.
     /// </exception>
-    public bool EnterPlayMode()
+    public bool EnterPlayMode() => EnterPlayMode(null);
+
+    /// <summary>
+    /// Requests a fresh script generation before preparing an isolated runtime session.
+    /// </summary>
+    /// <param name="randomSeed">
+    /// The seed of the Play session's random stream, or null to use the configured session seed policy.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the controller accepted a new request; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">
+    /// Thrown after the controller has been disposed.
+    /// </exception>
+    public bool EnterPlayMode(int? randomSeed)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_state is not (EditorPlayModeState.Editing or EditorPlayModeState.Failed))
@@ -206,6 +221,7 @@ public sealed class EditorPlayModeController :
         }
         m_engineHost.generations.EnsureReady("enter Play Mode");
         m_entryFailed = false;
+        m_randomSeed = randomSeed;
         m_retirement = null;
         m_lastFailure = null;
         m_activeSessionID = LogSessionID.none;
@@ -498,7 +514,9 @@ public sealed class EditorPlayModeController :
         try
         {
             m_historyIsolation = m_history.BeginHistoryIsolation();
-            m_runtimeSession = m_engineHost.CreateSession(m_runtimeOptions);
+            m_runtimeSession = m_engineHost.CreateSession(
+                m_randomSeed is null ? m_runtimeOptions : m_runtimeOptions with { randomSeed = m_randomSeed }
+            );
             m_generationLease = m_engineHost.generations.AcquireRead("active Play Mode session");
             using (m_runtimeSession.EnterExecutionScope())
             {
