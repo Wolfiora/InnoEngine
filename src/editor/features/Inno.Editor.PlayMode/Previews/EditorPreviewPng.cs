@@ -62,7 +62,7 @@ internal static class EditorPreviewPng
         stream.Write(word);
         stream.Write(type);
         stream.Write(data);
-        uint crc = Update(Update(0xFFFFFFFFu, type), data) ^ 0xFFFFFFFFu;
+        uint crc = Update(Update(0xFFFF_FFFFu, type), data) ^ 0xFFFF_FFFFu;
         BinaryPrimitives.WriteUInt32BigEndian(word, crc);
         stream.Write(word);
     }
@@ -86,7 +86,7 @@ internal static class EditorPreviewPng
             uint c = n;
             for (int k = 0; k < 8; k++)
             {
-                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                c = (c & 1) != 0 ? 0xEDB8_8320u ^ (c >> 1) : c >> 1;
             }
             table[n] = c;
         }

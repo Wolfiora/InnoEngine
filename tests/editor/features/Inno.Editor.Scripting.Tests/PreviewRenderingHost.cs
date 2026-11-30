@@ -1,10 +1,10 @@
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Rendering;
 using Inno.Editor.Rendering;
+using Inno.Rendering;
 using Inno.Rendering.Runtime;
 
 namespace Inno.Editor.Scripting.Tests;
@@ -46,7 +46,7 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
             RenderTextureFormat.RGBA8,
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.Readback
         );
-        byte[] pixels = new byte[output.pixelWidth * output.pixelHeight * 4];
+        var pixels = new byte[output.pixelWidth * output.pixelHeight * 4];
         Array.Fill(pixels, (byte)0x7F);
         return ValueTask.FromResult(new RenderTextureReadbackResult(descriptor, 0, output.pixelWidth * 4, pixels));
     }

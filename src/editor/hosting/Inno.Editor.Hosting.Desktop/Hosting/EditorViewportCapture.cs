@@ -18,7 +18,10 @@ internal sealed class EditorViewportCapture(
     internal bool copied { get; set; }
     internal int waitedFrames { get; set; }
 
-    internal TaskCompletionSource<RenderTextureReadbackResult> completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal TaskCompletionSource<RenderTextureReadbackResult> completion { get; } = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
     internal PersistentTextureHandle texture { get; set; }
     internal RenderTextureDescriptor? descriptor { get; set; }
 

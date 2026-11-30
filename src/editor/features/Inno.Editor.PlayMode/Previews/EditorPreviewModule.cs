@@ -386,25 +386,6 @@ internal sealed class EditorPreviewModule(
         return null;
     }
 
-    private static void CompleteCapture(PreviewCapture? capture)
-    {
-        if (capture is null || capture.state != EditorPreviewCaptureState.Pending || !capture.readback.IsCompleted)
-        {
-            return;
-        }
-        try
-        {
-            RenderTextureReadbackResult result = capture.readback.GetAwaiter().GetResult();
-            Directory.CreateDirectory(Path.GetDirectoryName(capture.path)!);
-            AtomicFile.WriteAllBytes(capture.path, EditorPreviewPng.Encode(result));
-            capture.Complete(null);
-        }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
-        {
-            capture.Complete(exception.Message);
-        }
-    }
-
     private bool CanStart(GameScene scene)
         => !scene.isDestroyed && editing.scenes.loadedScenes.Contains(scene) && !IsPlaying();
 
@@ -494,6 +475,25 @@ internal sealed class EditorPreviewModule(
             preview.viewportOutput = null;
         }
         return preview.renderFailure;
+    }
+
+    private static void CompleteCapture(PreviewCapture? capture)
+    {
+        if (capture is null || capture.state != EditorPreviewCaptureState.Pending || !capture.readback.IsCompleted)
+        {
+            return;
+        }
+        try
+        {
+            RenderTextureReadbackResult result = capture.readback.GetAwaiter().GetResult();
+            Directory.CreateDirectory(Path.GetDirectoryName(capture.path)!);
+            AtomicFile.WriteAllBytes(capture.path, EditorPreviewPng.Encode(result));
+            capture.Complete(null);
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            capture.Complete(exception.Message);
+        }
     }
 
     private static void Tick(

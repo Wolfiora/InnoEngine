@@ -349,127 +349,6 @@ internal sealed class EditorRenderingHostService :
         return new ValueTask<RenderTextureReadbackResult>(capture.completion.Task);
     }
 
-    private void StartCaptureReadbacks()
-    {
-        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
-        {
-            EditorViewportCapture capture = m_submittedCaptures[index];
-            if (!capture.copied && ++capture.waitedFrames < C_CAPTURE_COPY_FRAMES)
-            {
-                continue;
-            }
-            m_submittedCaptures.RemoveAt(index);
-            if (!capture.copied)
-            {
-                capture.completion.TrySetException(
-                    new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
-                );
-                continue;
-            }
-            try
-            {
-                Task<RenderTextureReadbackResult> readback = m_runtime.resources
-                    .ReadTextureAsync(capture.texture, 0, capture.cancellationToken)
-                    .AsTask();
-                _ = readback.ContinueWith(capture.Complete, TaskContinuationOptions.ExecuteSynchronously);
-            }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
-            {
-                capture.completion.TrySetException(failure);
-            }
-        }
-    }
-
-    private void CancelSubmittedCaptures(string viewportID)
-    {
-        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
-        {
-            if (m_submittedCaptures[index].viewportID == viewportID)
-            {
-                m_submittedCaptures[index].completion.TrySetCanceled();
-                m_submittedCaptures.RemoveAt(index);
-            }
-        }
-    }
-
-    private void SubmitCapture(
-        EditorViewportComposition composition,
-        ViewportState state,
-        RenderTarget target,
-        RenderViewport viewport
-    ) {
-        EditorViewportCapture? capture = state.capture;
-        if (capture is null || capture.completion.Task.IsCompleted)
-        {
-            state.capture = null;
-            return;
-        }
-        var descriptor = new RenderTextureDescriptor(
-            composition.pixelWidth,
-            composition.pixelHeight,
-            composition.targetFormat,
-            RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
-        );
-        if (!descriptor.Equals(capture.descriptor))
-        {
-            capture.descriptor = descriptor;
-            capture.texture = default;
-        }
-        if (capture.texture == default)
-        {
-            // The readback texture is created at the next frame safety point.
-            return;
-        }
-        state.capture = null;
-        try
-        {
-            var data = new RenderFrameData();
-            data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
-            m_runtime.Submit(
-                new RenderRequest(
-                    $"Editor:{composition.viewportID}:capture",
-                    target,
-                    viewport,
-                    new RenderPipelineAsset { pipelineTypeId = EditorViewportCapturePipeline.C_ID },
-                    data,
-                    int.MaxValue
-                )
-            );
-            m_submittedCaptures.Add(capture);
-        }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
-        {
-            capture.completion.TrySetException(failure);
-        }
-    }
-
-    private void AcquireCaptureTextures()
-    {
-        foreach (ViewportState state in m_viewports.Values)
-        {
-            if (state.capture is not { descriptor: RenderTextureDescriptor descriptor } capture || capture.texture != default)
-            {
-                continue;
-            }
-            try
-            {
-                int bytes = checked(descriptor.width * descriptor.height * 4);
-                capture.texture = m_runtime.resources.AcquireTexture(
-                    new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX),
-                    0,
-                    descriptor,
-                    [new RenderTextureSubresourceData(0, 0, new byte[bytes])],
-                    $"Editor/{capture.viewportID}/Capture"
-                );
-            }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
-            {
-                state.capture = null;
-                capture.completion.TrySetException(failure);
-            }
-        }
-    }
-
     /// <summary>
     /// Releases the caller-owned rendered lifetime and its retained resources.
     /// </summary>
@@ -757,6 +636,127 @@ internal sealed class EditorRenderingHostService :
     }
 
     void IEditorReloadParticipant.RefreshDiagnostics() {}
+
+    private void StartCaptureReadbacks()
+    {
+        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
+        {
+            EditorViewportCapture capture = m_submittedCaptures[index];
+            if (!capture.copied && ++capture.waitedFrames < C_CAPTURE_COPY_FRAMES)
+            {
+                continue;
+            }
+            m_submittedCaptures.RemoveAt(index);
+            if (!capture.copied)
+            {
+                capture.completion.TrySetException(
+                    new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
+                );
+                continue;
+            }
+            try
+            {
+                Task<RenderTextureReadbackResult> readback = m_runtime.resources
+                    .ReadTextureAsync(capture.texture, 0, capture.cancellationToken)
+                    .AsTask();
+                _ = readback.ContinueWith(capture.Complete, TaskContinuationOptions.ExecuteSynchronously);
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                capture.completion.TrySetException(failure);
+            }
+        }
+    }
+
+    private void CancelSubmittedCaptures(string viewportID)
+    {
+        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
+        {
+            if (m_submittedCaptures[index].viewportID == viewportID)
+            {
+                m_submittedCaptures[index].completion.TrySetCanceled();
+                m_submittedCaptures.RemoveAt(index);
+            }
+        }
+    }
+
+    private void SubmitCapture(
+        EditorViewportComposition composition,
+        ViewportState state,
+        RenderTarget target,
+        RenderViewport viewport
+    ) {
+        EditorViewportCapture? capture = state.capture;
+        if (capture is null || capture.completion.Task.IsCompleted)
+        {
+            state.capture = null;
+            return;
+        }
+        var descriptor = new RenderTextureDescriptor(
+            composition.pixelWidth,
+            composition.pixelHeight,
+            composition.targetFormat,
+            RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
+        );
+        if (!descriptor.Equals(capture.descriptor))
+        {
+            capture.descriptor = descriptor;
+            capture.texture = default;
+        }
+        if (capture.texture == default)
+        {
+            // The readback texture is created at the next frame safety point.
+            return;
+        }
+        state.capture = null;
+        try
+        {
+            var data = new RenderFrameData();
+            data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
+            m_runtime.Submit(
+                new RenderRequest(
+                    $"Editor:{composition.viewportID}:capture",
+                    target,
+                    viewport,
+                    new RenderPipelineAsset { pipelineTypeId = EditorViewportCapturePipeline.C_ID },
+                    data,
+                    int.MaxValue
+                )
+            );
+            m_submittedCaptures.Add(capture);
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            capture.completion.TrySetException(failure);
+        }
+    }
+
+    private void AcquireCaptureTextures()
+    {
+        foreach (ViewportState state in m_viewports.Values)
+        {
+            if (state.capture is not { descriptor: RenderTextureDescriptor descriptor } capture || capture.texture != default)
+            {
+                continue;
+            }
+            try
+            {
+                int bytes = checked(descriptor.width * descriptor.height * 4);
+                capture.texture = m_runtime.resources.AcquireTexture(
+                    new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX),
+                    0,
+                    descriptor,
+                    [new RenderTextureSubresourceData(0, 0, new byte[bytes])],
+                    $"Editor/{capture.viewportID}/Capture"
+                );
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                state.capture = null;
+                capture.completion.TrySetException(failure);
+            }
+        }
+    }
 
     private void ReleaseAllPreviews()
     {

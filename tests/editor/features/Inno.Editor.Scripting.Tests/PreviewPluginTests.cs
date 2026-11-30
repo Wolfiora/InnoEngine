@@ -168,7 +168,11 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(
             EditorActionStatus.InvalidArguments,
             client.Execute(
-                runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = "preview.png" }, [scene])
+                runtime.interactions.CreateRequest(
+                    EditorPreviewActionIDs.C_CAPTURE,
+                    new EditorPreviewCapture { path = "preview.png" },
+                    [scene]
+                )
             ).status
         );
         using (EditorActionClient other = runtime.interactions.CreateClient())

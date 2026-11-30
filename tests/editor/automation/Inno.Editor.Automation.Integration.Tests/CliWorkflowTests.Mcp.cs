@@ -34,11 +34,22 @@ public sealed partial class CliWorkflowTests
         await server.WriteAsync(new { jsonrpc = "2.0", method = "notifications/initialized" });
 
         JsonElement listed = await server.SendAsync(new { jsonrpc = "2.0", id = 2, method = "tools/list" });
-        string[] tools = [.. listed.GetProperty("result").GetProperty("tools").EnumerateArray().Select(static tool => tool.GetProperty("name").GetString()!)];
-        Assert.Equal(new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch" }, tools);
+        string[] tools =
+        [
+            .. listed.GetProperty("result")
+                .GetProperty("tools")
+                .EnumerateArray()
+                .Select(static tool => tool.GetProperty("name").GetString()!)
+        ];
+        Assert.Equal(
+            new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch" },
+            tools
+        );
 
         JsonElement actions = Response(await server.SendAsync(Call(3, "actions", new { })), expectError: false);
-        JsonElement create = actions.GetProperty("data").EnumerateArray().Single(static value => value.GetProperty("action").GetString() == "scene/create-scene");
+        JsonElement create = actions.GetProperty("data")
+            .EnumerateArray()
+            .Single(static value => value.GetProperty("action").GetString() == "scene/create-scene");
         Assert.False(string.IsNullOrWhiteSpace(create.GetProperty("description").GetString()));
 
         JsonElement scene = Response(await server.SendAsync(Call(4, "execute", new { action = "scene/create-scene" })), expectError: false);
@@ -57,14 +68,17 @@ public sealed partial class CliWorkflowTests
         JsonElement history = Response(await server.SendAsync(Call(6, "query", new { query = "editor/history" })), expectError: false);
         Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
 
-        JsonElement missing = Response(await server.SendAsync(Call(7, "execute", new { action = "tests/missing-action" })), expectError: true);
+        JsonElement missing = Response(
+            await server.SendAsync(Call(7, "execute", new { action = "tests/missing-action" })),
+            expectError: true
+        );
         Assert.Equal("NotFound", missing.GetProperty("status").GetString());
 
         JsonElement selected = await server.SendAsync(Call(8, "execute", new { operation = "batch", action = "scene/create-scene" }));
         Assert.True(selected.GetProperty("result").GetProperty("isError").GetBoolean());
 
         JsonElement unknown = await server.SendAsync(new { jsonrpc = "2.0", id = 9, method = "resources/list" });
-        Assert.Equal(-32601, unknown.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(-32_601, unknown.GetProperty("error").GetProperty("code").GetInt32());
         await server.FinishAsync();
     }
 

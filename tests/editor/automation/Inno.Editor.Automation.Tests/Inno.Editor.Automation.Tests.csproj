@@ -9,7 +9,6 @@
     <InnoValidationEnvironment>windows;macos;linux</InnoValidationEnvironment>
     <InnoAssemblyScope>Editor</InnoAssemblyScope>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <Import Project="../../../../src/editor/EditorAuthoringProduct.props" />

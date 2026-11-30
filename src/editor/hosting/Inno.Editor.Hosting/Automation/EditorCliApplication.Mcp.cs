@@ -13,10 +13,10 @@ public static partial class EditorCliApplication
 {
     private const string C_MCP_PROTOCOL_VERSION = "2025-06-18";
 
-    private const string C_MCP_INSTRUCTIONS =
-        "Each tool is one Editor automation operation. Call actions and queries first, choose actions by their "
-        + "description and contracts, execute them, save explicitly and verify by querying again. "
-        + "Never edit engine asset files directly.";
+    private const string C_MCP_INSTRUCTIONS = "Each tool is one Editor automation operation. "
+                                              + "Call actions and queries first, choose actions by their description and contracts, "
+                                              + "execute them, save explicitly and verify by querying again. "
+                                              + "Never edit engine asset files directly.";
 
     private static readonly (string name, string description, string schema)[] MCP_TOOLS =
     [
@@ -74,7 +74,7 @@ public static partial class EditorCliApplication
             }
             if (message is null || message["method"] is not JsonValue methodValue || !methodValue.TryGetValue(out string? method))
             {
-                await WriteMcpAsync(output, McpError(null, -32700, "The message is not a JSON-RPC request."));
+                await WriteMcpAsync(output, McpError(null, -32_700, "The message is not a JSON-RPC request."));
                 continue;
             }
             JsonNode? id = message["id"]?.DeepClone();
@@ -96,7 +96,7 @@ public static partial class EditorCliApplication
                 "ping" => McpResult(id, []),
                 "tools/list" => McpResult(id, new JsonObject { ["tools"] = McpToolList() }),
                 "tools/call" => McpResult(id, await CallMcpToolAsync(parameters, client, host, timeout, lifetime.Token)),
-                _ => McpError(id, -32601, $"The method '{method}' is not supported.")
+                _ => McpError(id, -32_601, $"The method '{method}' is not supported.")
             };
             await WriteMcpAsync(output, reply);
         }

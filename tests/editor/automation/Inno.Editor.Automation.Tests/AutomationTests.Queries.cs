@@ -17,10 +17,11 @@ public sealed partial class AutomationTests
         EditorAutomationResponse described = dispatcher.Dispatch(Request("queries"));
         Assert.Equal("Succeeded", described.status);
 
-        string Description(string query) => System.Linq.Enumerable.Single(
-            described.data!.Value.EnumerateArray(),
-            value => value.GetProperty("query").GetString() == query
-        ).GetProperty("description").GetString()!;
+        string Description(string query)
+            => System.Linq.Enumerable.Single(
+                described.data!.Value.EnumerateArray(),
+                value => value.GetProperty("query").GetString() == query
+            ).GetProperty("description").GetString()!;
 
         Assert.Equal("Reports the AutomationQuery probe count from compiler XML.", Description("tests.automation-summary-query"));
         Assert.Equal("Uses the authored description.", Description("tests.automation-authored-query"));

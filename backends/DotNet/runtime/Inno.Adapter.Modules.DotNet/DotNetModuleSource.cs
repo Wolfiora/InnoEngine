@@ -413,11 +413,7 @@ public sealed class DotNetModuleSource : IModuleSource
         string sourceDocumentation = Path.ChangeExtension(sourcePath, ".xml");
         if (File.Exists(sourceDocumentation))
         {
-            File.Copy(
-                sourceDocumentation,
-                Path.Combine(destinationDirectory, assemblyName + ".xml"),
-                overwrite: true
-            );
+            File.Copy(sourceDocumentation, Path.Combine(destinationDirectory, assemblyName + ".xml"), overwrite: true);
         }
         string sourceDeps = Path.ChangeExtension(sourcePath, ".deps.json");
         if (File.Exists(sourceDeps))
