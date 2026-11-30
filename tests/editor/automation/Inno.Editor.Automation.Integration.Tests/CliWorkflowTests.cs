@@ -118,6 +118,54 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task EditorLogsQueryReturnsRetainedEntriesAfterACursor()
+    {
+        string project = Path.Combine(m_root, "Project");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        await using var owner = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            Path.Combine(m_root, "Sessions"),
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement queries = await owner.SendAsync(new { operation = "queries" });
+        Succeeded(queries);
+        JsonElement descriptor = System.Linq.Enumerable.Single(
+            queries.GetProperty("data").EnumerateArray(),
+            static value => value.GetProperty("query").GetString() == "editor/logs"
+        );
+        string contract = descriptor.GetProperty("argumentContract").GetString()!;
+        Assert.False(string.IsNullOrWhiteSpace(descriptor.GetProperty("description").GetString()));
+        JsonElement all = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = 0L }
+        });
+        Succeeded(all);
+        JsonElement[] entries = [.. all.GetProperty("data").EnumerateArray()];
+        long cursor = entries.Length == 0 ? 0 : entries[^1].GetProperty("sequence").GetInt64();
+        JsonElement after = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = cursor }
+        });
+        Succeeded(after);
+        Assert.All(
+            after.GetProperty("data").EnumerateArray(),
+            entry => Assert.True(entry.GetProperty("sequence").GetInt64() > cursor)
+        );
+        await owner.FinishAsync();
+    }
+
+    [Fact]
     public async Task IndependentAndAttachedProcessesShareCompoundHistoryIdentityAndExplicitSave()
     {
         string project = Path.Combine(m_root, "Project");
