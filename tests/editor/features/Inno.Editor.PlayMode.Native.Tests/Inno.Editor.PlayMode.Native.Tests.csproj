@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/managed/Inno.Build.Managed/Inno.Build.Managed.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" PrivateAssets="compile" />

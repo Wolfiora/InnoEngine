@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using Inno.Core.IO;
+using Inno.Editor.Automation;
 #if INNO_HOST_WINDOWS_X64
 using Inno.Editor.WindowsX64;
 #elif INNO_HOST_MACOS_ARM64
@@ -27,6 +28,19 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
+            if (arguments is ["--help"] or ["-h"] or ["--headless", "--help"])
+            {
+                Console.Out.WriteLine("InnoEngine.Editor [project]");
+                Console.Out.WriteLine("InnoEngine.Editor --headless run --project <directory> (--stdio | --file <path> | --mcp)");
+                Console.Out.WriteLine("InnoEngine.Editor attach --session <id> (--stdio | --file <path> | --mcp)");
+                Console.Out.WriteLine("InnoEngine.Editor sessions list");
+                return 0;
+            }
+            if (arguments.Length > 0 && arguments[0] is "attach" or "sessions")
+            {
+                using var input = new StreamReader(Console.OpenStandardInput());
+                return EditorCliApplication.Run(arguments, null, input, Console.Out, Console.Error, cancellation.Token);
+            }
             string ownership = ReadProductLock();
             // Product clean must wait until the running Editor has released its deployment.
             if (!File.Exists(ownership))

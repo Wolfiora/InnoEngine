@@ -24,14 +24,18 @@ public sealed partial class CliWorkflowTests
             CliProcess.dotnet,
             "--mcp"
         );
+        JsonElement beforeInitialize = await server.SendAsync(new { jsonrpc = "2.0", id = 0, method = "tools/list" });
+        Assert.Equal(-32_000, beforeInitialize.GetProperty("error").GetProperty("code").GetInt32());
         JsonElement initialized = await server.SendAsync(new
         {
             jsonrpc = "2.0",
             id = 1,
             method = "initialize",
-            @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "tests", version = "1" } }
+            @params = new { protocolVersion = "2999-01-01", capabilities = new { }, clientInfo = new { name = "tests", version = "1" } }
         });
         Assert.Equal("2025-06-18", initialized.GetProperty("result").GetProperty("protocolVersion").GetString());
+        JsonElement beforeNotification = await server.SendAsync(new { jsonrpc = "2.0", id = 10, method = "tools/list" });
+        Assert.Equal(-32_000, beforeNotification.GetProperty("error").GetProperty("code").GetInt32());
         await server.WriteAsync(new { jsonrpc = "2.0", method = "notifications/initialized" });
 
         JsonElement listed = await server.SendAsync(new { jsonrpc = "2.0", id = 2, method = "tools/list" });

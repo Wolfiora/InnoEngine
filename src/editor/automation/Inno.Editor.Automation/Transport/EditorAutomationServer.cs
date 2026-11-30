@@ -111,6 +111,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             throw new InvalidOperationException("The automation listener failed.", m_listener.Exception);
         }
         RetireDisconnected();
+        m_requests.ExpireArtifacts();
         int handled = 0;
         while (handled < maximumRequests && m_pending.Reader.TryRead(out PendingRequest? pending))
         {
@@ -140,6 +141,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         foreach (Connection connection in m_connections.Values)
         {
             connection.Close();
+            m_requests.Disconnect(connection.id);
             connection.dispatcher?.Dispose();
             connection.dispatcher = null;
         }
@@ -181,7 +183,7 @@ public sealed partial class EditorAutomationServer : IDisposable
                 try
                 {
                     await pipe.WaitForConnectionAsync(m_stopping.Token).ConfigureAwait(false);
-                    var connection = new Connection(pipe, m_pending.Writer, m_stopping.Token);
+                    var connection = new Connection(pipe, session.sessionID, m_pending.Writer, m_requests, m_stopping.Token);
                     connection.Start();
                     if (!m_connections.TryAdd(connection.id, connection))
                     {
@@ -201,13 +203,26 @@ public sealed partial class EditorAutomationServer : IDisposable
 
     private void Dispatch(PendingRequest pending)
     {
+        bool deferred = false;
+        try
+        {
+            Dispatch(pending, ref deferred);
+        }
+        finally
+        {
+            if (!deferred)
+            {
+                pending.connection.CompleteRequest(pending.request.requestID);
+            }
+        }
+    }
+
+    private void Dispatch(
+        PendingRequest pending,
+        ref bool deferred
+    ) {
         EditorAutomationRequest request = pending.request;
         Connection connection = pending.connection;
-        if (request.protocolVersion != 1 || request.sessionID != session.sessionID || request.requestID == Guid.Empty)
-        {
-            connection.Reply(Reply(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));
-            return;
-        }
         if (request.operation == "hello")
         {
             connection.Reply(new EditorAutomationResponse
@@ -219,47 +234,39 @@ public sealed partial class EditorAutomationServer : IDisposable
             });
             return;
         }
-        if (request.operation == "result")
-        {
-            connection.Reply(m_requests.Lookup(request.resultRequestID, request.requestID));
-            return;
-        }
-        EditorAutomationResponse? previous = m_requests.Admit(request);
-        if (previous is not null)
-        {
-            connection.Reply(previous);
-            return;
-        }
+        m_requests.Start(request.requestID);
         EditorAutomationResponse response;
         try
         {
-            if (connection.isClosed)
+            if (pending.cancellationToken.IsCancellationRequested)
             {
-                response = Reply(request, "Canceled", "The client disconnected before dispatch.");
+                response = Reply(request, "Canceled", "The request was canceled before dispatch.");
             }
             else
             {
                 connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
-                Task<EditorAutomationResponse> work = connection.dispatcher.DispatchAsync(request, connection.cancellationToken);
+                Task<EditorAutomationResponse> work = connection.dispatcher.DispatchAsync(request, pending.cancellationToken);
                 if (!work.IsCompleted)
                 {
                     m_requests.Defer(request.requestID);
                     m_deferred.Add(new DeferredReply(connection, request, work));
+                    deferred = true;
                     return;
                 }
                 response = work.GetAwaiter().GetResult();
             }
-            m_requests.Complete(response);
+            response = m_requests.Complete(response, connection.isClosed ? null : connection.id);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
+            _ = m_requests.Complete(Reply(request, "Indeterminate", "The admitted operation could not finish retirement."), null);
             connection.Close();
             throw;
         }
         catch (Exception exception)
         {
             response = Reply(request, "Indeterminate", $"The admitted operation did not produce a retained outcome: {exception.Message}");
-            m_requests.Complete(response);
+            response = m_requests.Complete(response, connection.isClosed ? null : connection.id);
         }
         connection.Reply(response);
     }
@@ -283,8 +290,15 @@ public sealed partial class EditorAutomationServer : IDisposable
                                                     "The admitted operation did not produce a retained outcome: "
                                                     + (deferred.response.Exception?.GetBaseException().Message ?? "it was canceled.")
                                                 );
-            m_requests.Complete(response);
-            deferred.connection.Reply(response);
+            try
+            {
+                Connection connection = deferred.connection;
+                connection.Reply(m_requests.Complete(response, connection.isClosed ? null : connection.id));
+            }
+            finally
+            {
+                deferred.connection.CompleteRequest(deferred.request.requestID);
+            }
         }
     }
 
@@ -296,6 +310,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             {
                 continue;
             }
+            m_requests.Disconnect(connection.id);
             connection.dispatcher?.Dispose();
             connection.dispatcher = null;
             if (connection.work.IsCompleted && m_connections.TryRemove(connection.id, out _))

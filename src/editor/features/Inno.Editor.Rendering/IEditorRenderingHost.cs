@@ -67,7 +67,7 @@ public interface IEditorRenderingHost
     /// Cancellation for the caller's wait.
     /// </param>
     /// <returns>
-    /// The immutable mip-zero pixels of the output texture.
+    /// The immutable mip-zero pixels and the identity of the copied render frame.
     /// </returns>
     /// <exception cref="System.InvalidOperationException">
     /// The output is stale, released or has no completed texture.
@@ -75,7 +75,7 @@ public interface IEditorRenderingHost
     /// <exception cref="System.NotSupportedException">
     /// The active backend cannot read textures back.
     /// </exception>
-    ValueTask<RenderTextureReadbackResult> ReadAsync(
+    ValueTask<EditorViewportReadback> ReadAsync(
         EditorViewportOutput output,
         CancellationToken cancellationToken
     );

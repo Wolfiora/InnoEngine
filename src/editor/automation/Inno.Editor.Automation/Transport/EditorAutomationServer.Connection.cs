@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Text.Json;
@@ -12,7 +13,8 @@ public sealed partial class EditorAutomationServer
 {
     private sealed record PendingRequest(
         Connection connection,
-        EditorAutomationRequest request
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
     );
 
     private sealed record DeferredReply(
@@ -23,14 +25,18 @@ public sealed partial class EditorAutomationServer
 
     private sealed class Connection
     {
+        private const int C_MAX_ACTIVE_REQUESTS = 32;
         private readonly NamedPipeServerStream m_pipe;
+        private readonly Guid m_sessionID;
         private readonly ChannelWriter<PendingRequest> m_pending;
+        private readonly EditorAutomationRequestLedger m_requests;
         private readonly CancellationTokenSource m_stopping;
+        private readonly Dictionary<Guid, CancellationTokenSource> m_active = [];
 
         private readonly Channel<byte[]> m_responses = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(16)
         {
             SingleReader = true,
-            SingleWriter = true,
+            SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
 
@@ -38,18 +44,21 @@ public sealed partial class EditorAutomationServer
 
         internal Connection(
             NamedPipeServerStream pipe,
+            Guid sessionID,
             ChannelWriter<PendingRequest> pending,
+            EditorAutomationRequestLedger requests,
             CancellationToken cancellationToken
         ) {
             m_pipe = pipe;
+            m_sessionID = sessionID;
             m_pending = pending;
+            m_requests = requests;
             m_stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         }
 
         internal Guid id { get; } = Guid.NewGuid();
         internal Task work { get; private set; } = Task.CompletedTask;
         internal bool isClosed => Volatile.Read(ref m_closed) != 0;
-        internal CancellationToken cancellationToken => m_stopping.Token;
         internal EditorAutomationDispatcher? dispatcher { get; set; }
 
         internal void Start() => work = RunAsync();
@@ -75,7 +84,26 @@ public sealed partial class EditorAutomationServer
         internal void Release()
         {
             Close();
+            lock (m_active)
+            {
+                foreach (CancellationTokenSource request in m_active.Values)
+                {
+                    request.Dispose();
+                }
+                m_active.Clear();
+            }
             m_stopping.Dispose();
+        }
+
+        internal void CompleteRequest(Guid requestID)
+        {
+            lock (m_active)
+            {
+                if (m_active.Remove(requestID, out CancellationTokenSource? request))
+                {
+                    request.Dispose();
+                }
+            }
         }
 
         private async Task RunAsync()
@@ -110,10 +138,88 @@ public sealed partial class EditorAutomationServer
                 {
                     return;
                 }
-                EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest(bytes);
-                await m_pending.WriteAsync(new PendingRequest(this, request), m_stopping.Token).ConfigureAwait(false);
+                Admit(EditorAutomationProtocol.ReadRequest(bytes));
             }
         }
+
+        private void Admit(EditorAutomationRequest request)
+        {
+            if (request.operation == "cancel-request")
+            {
+                if (request.protocolVersion != 1 || request.sessionID != m_sessionID || request.resultRequestID == Guid.Empty)
+                {
+                    Close();
+                    return;
+                }
+                lock (m_active)
+                {
+                    if (m_active.TryGetValue(request.resultRequestID, out CancellationTokenSource? target))
+                    {
+                        target.Cancel();
+                    }
+                }
+                return;
+            }
+
+            if (request.protocolVersion != 1 || request.sessionID != m_sessionID || request.requestID == Guid.Empty)
+            {
+                Reply(Refuse(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));
+                return;
+            }
+            if (request.operation == "result")
+            {
+                Reply(m_requests.Lookup(request.resultRequestID, request.requestID, id));
+                return;
+            }
+
+            EditorAutomationResponse response;
+            lock (m_active)
+            {
+                if (m_active.ContainsKey(request.requestID))
+                {
+                    response = Refuse(request, "Conflict", "A request with this identity is already active on this connection.");
+                }
+                else if (m_active.Count >= C_MAX_ACTIVE_REQUESTS)
+                {
+                    response = Refuse(
+                        request,
+                        "Unavailable",
+                        "This connection's active request limit was reached; no operation was executed."
+                    );
+                }
+                else
+                {
+                    CancellationTokenSource source = CancellationTokenSource.CreateLinkedTokenSource(m_stopping.Token);
+                    m_active.Add(request.requestID, source);
+                    var pending = new PendingRequest(this, request, source.Token);
+                    EditorAutomationResponse? refused = request.operation == "hello"
+                                                        ? m_pending.TryWrite(pending)
+                                                          ? null
+                                                          : Refuse(request, "Unavailable", "The Editor request queue is full.")
+                                                        : m_requests.Admit(request, id, () => m_pending.TryWrite(pending));
+                    if (refused is null)
+                    {
+                        return;
+                    }
+                    m_active.Remove(request.requestID);
+                    source.Dispose();
+                    response = refused;
+                }
+            }
+            Reply(response);
+        }
+
+        private EditorAutomationResponse Refuse(
+            EditorAutomationRequest request,
+            string status,
+            string message
+        ) => new()
+        {
+            requestID = request.requestID,
+            sessionID = m_sessionID,
+            status = status,
+            message = message
+        };
 
         private async Task WriteAsync()
         {

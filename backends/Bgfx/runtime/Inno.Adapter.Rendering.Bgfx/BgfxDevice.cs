@@ -143,7 +143,16 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                 this.generation = unchecked((uint)Interlocked.Increment(ref s_nextGeneration));
             }
 
-            this.capabilities = BgfxCapabilityMapper.FromNative(bgfx.Raw.get_caps());
+            bgfx.Caps* caps = bgfx.Raw.get_caps();
+            this.capabilities = BgfxCapabilityMapper.FromNative(caps);
+            if (options.requiredAdapterVendor is ushort vendor
+                && (options.preferredBackend != capabilities.backend || caps->vendorId != vendor || caps->deviceId == 0)
+            ) {
+                throw new NotSupportedException(
+                    $"BGFX initialized {capabilities.backend} on adapter {caps->vendorId:x4}:{caps->deviceId:x4}; "
+                    + $"required {options.preferredBackend} on vendor {vendor:x4}."
+                );
+            }
         }
         catch
         {

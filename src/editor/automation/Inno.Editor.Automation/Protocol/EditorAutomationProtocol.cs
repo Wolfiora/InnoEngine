@@ -1,5 +1,8 @@
 using System;
+using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
@@ -104,6 +107,20 @@ public static class EditorAutomationProtocol
 
     internal static JsonElement Capture<T>(T value)
         => JsonSerializer.SerializeToElement(value, (JsonTypeInfo<T>)JSON.GetTypeInfo(typeof(T))!);
+
+    internal static JsonNode DescribeRequestProperty(string name)
+    {
+        Type type = JSON.EditorAutomationRequest.Properties.Single(property => property.Name == name).PropertyType;
+        if (type == typeof(JsonElement?))
+        {
+            return new JsonObject();
+        }
+        if (type == typeof(Guid))
+        {
+            return new JsonObject { ["type"] = "string", ["format"] = "uuid" };
+        }
+        return JSON.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
+    }
 
     private static void ValidateLength(int length)
     {

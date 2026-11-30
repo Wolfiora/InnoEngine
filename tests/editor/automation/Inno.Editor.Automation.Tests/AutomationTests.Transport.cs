@@ -1,10 +1,12 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
+using System.IO.Pipes;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Editor.Application;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
@@ -51,11 +53,70 @@ public sealed partial class AutomationTests
         {
             running = await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token);
         }
-        while (running.status == "NotFound" && !outcome.IsCompleted);
+        while ((running.status == "NotFound"
+                || (running.status == "Running" && running.data?.GetProperty("requestState").GetString() != "Deferred"))
+               && !outcome.IsCompleted);
         Assert.Equal("Running", running.status);
+        Assert.Equal("Deferred", running.data?.GetProperty("requestState").GetString());
         Assert.False(outcome.IsCompleted);
         Assert.Equal("Succeeded", (await outcome).status);
         Assert.Equal("Succeeded", (await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token)).status);
+    }
+
+    /// <summary>
+    /// Verifies that a saturated business queue does not prevent cancellation of an admitted request.
+    /// </summary>
+    [Fact]
+    public Task CancelControlIsAdmittedWhileTheBusinessQueueIsFull()
+        => Task.Factory.StartNew(ExerciseSaturatedQueue, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    [Fact]
+    public async Task ArtifactBytesBelongToTheOriginatingConnectionButReceiptsSurviveDisconnect()
+    {
+        string discovery = Path.Combine(m_project, "ArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var execute = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-artifact"
+        };
+
+        EditorAutomationResponse produced = await owner.SendAsync(execute, budget.Token);
+        Assert.Equal("Succeeded", produced.status);
+        Assert.NotNull(produced.artifact);
+        Assert.Equal("application/octet-stream", produced.artifact.mediaType);
+        Assert.Equal(3, produced.artifact.byteCount);
+        Assert.Equal("AQID", produced.artifact.base64);
+        EditorAutomationResponse replay = await owner.SendAsync(ResultRequest(session, execute.requestID), budget.Token);
+        Assert.Equal(produced.artifact, replay.artifact);
+        EditorAutomationResponse foreign = await observer.SendAsync(ResultRequest(session, execute.requestID), budget.Token);
+        Assert.Equal("Succeeded", foreign.status);
+        Assert.Equal(produced.artifact with { base64 = null }, foreign.artifact);
+
+        EditorAutomationRequest oversized = execute with
+        {
+            requestID = Guid.NewGuid(),
+            action = "tests/automation-large-artifact"
+        };
+        EditorAutomationResponse saved = await owner.SendAsync(oversized, budget.Token);
+        Assert.Equal("Succeeded", saved.status);
+        Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, Assert.IsType<EditorAutomationArtifact>(saved.artifact).byteCount);
+        Assert.Null(saved.artifact.base64);
+        EditorAutomationResponse savedReceipt = await owner.SendAsync(ResultRequest(session, oversized.requestID), budget.Token);
+        Assert.Equal("Succeeded", savedReceipt.status);
+        Assert.Equal(saved.artifact, savedReceipt.artifact);
+
+        owner.Dispose();
+        using EditorAutomationClient reconnected = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        EditorAutomationResponse receipt = await reconnected.SendAsync(execute, budget.Token);
+        Assert.Equal("Succeeded", receipt.status);
+        Assert.Equal(foreign.artifact, receipt.artifact);
     }
 
     [Fact]
@@ -176,6 +237,70 @@ public sealed partial class AutomationTests
         Assert.Empty(EditorAutomationSessions.Discover(discovery));
         using var reconnectBudget = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         await Assert.ThrowsAsync<TimeoutException>(() => EditorAutomationClient.ConnectAsync(session, reconnectBudget.Token));
+    }
+
+    private void ExerciseSaturatedQueue()
+    {
+        string discovery = Path.Combine(m_project, "SaturatedEndpoints");
+        using EditorHost host = Open();
+        var server = new EditorAutomationServer(new EditorAutomationServerOptions
+        {
+            projectDirectory = host.project.projectDirectory,
+            discoveryDirectory = discovery,
+            queueCapacity = 1
+        }, host.interactions);
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", server.session.pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            pipe.ConnectAsync(budget.Token).GetAwaiter().GetResult();
+            EditorAutomationRequest action = SessionRequest(server.session, "actions");
+            EditorAutomationRequest overflow = SessionRequest(server.session, "actions");
+            WriteFrame(action);
+            WriteFrame(overflow);
+            EditorAutomationResponse rejected = ReadFrame();
+            Assert.Equal(overflow.requestID, rejected.requestID);
+            Assert.Equal("Unavailable", rejected.status);
+
+            WriteFrame(ResultRequest(server.session, action.requestID));
+            EditorAutomationResponse queued = ReadFrame();
+            Assert.Equal("Running", queued.status);
+            Assert.Equal("Queued", queued.data?.GetProperty("requestState").GetString());
+
+            WriteFrame(SessionRequest(server.session, "cancel-request") with { resultRequestID = action.requestID });
+            EditorAutomationRequest barrier = SessionRequest(server.session, "actions");
+            WriteFrame(barrier);
+            EditorAutomationResponse stillFull = ReadFrame();
+            Assert.Equal(barrier.requestID, stillFull.requestID);
+            Assert.Equal("Unavailable", stillFull.status);
+
+            Assert.Equal(1, server.Pump());
+            EditorAutomationResponse canceled = ReadFrame();
+            Assert.Equal(action.requestID, canceled.requestID);
+            Assert.Equal("Canceled", canceled.status);
+
+            void WriteFrame(EditorAutomationRequest request)
+            {
+                byte[] payload = EditorAutomationProtocol.WriteRequest(request);
+                var frame = new byte[4 + payload.Length];
+                BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+                payload.CopyTo(frame.AsSpan(4));
+                pipe.WriteAsync(frame, budget.Token).AsTask().GetAwaiter().GetResult();
+            }
+
+            EditorAutomationResponse ReadFrame()
+            {
+                var header = new byte[4];
+                pipe.ReadExactlyAsync(header, budget.Token).AsTask().GetAwaiter().GetResult();
+                var payload = new byte[BinaryPrimitives.ReadInt32LittleEndian(header)];
+                pipe.ReadExactlyAsync(payload, budget.Token).AsTask().GetAwaiter().GetResult();
+                return EditorAutomationProtocol.ReadResponse(payload);
+            }
+        }
+        finally
+        {
+            AutomationServerFixture.Retire(server.Dispose);
+        }
     }
 
     private static EditorAutomationRequest ResultRequest(

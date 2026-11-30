@@ -2,6 +2,7 @@
 
 - [Editor actions and plugin capabilities](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md): approved source migration, shared authoring actions and six plugin capability issues; implementation in progress.
 - [AI runtime automation](AI_RUNTIME_AUTOMATION.md): approved runtime world queries, Play control, virtual input, seeded random, windowless rendering, logs, events, project tests and composite authoring.
+- [Windowless GPU Editor and Automation architecture](EDITOR_HEADLESS_B.md): approved Headless B design and its current acceptance ledger.
 - [Editor continuation handoff](EDITOR_ACTIONS_CONTINUATION.md): current implementation, remaining twelve-stage acceptance and next-agent execution order; Docs paused by the user.
 
 - [CI/CD, platform and test ownership refactor](cicd-optimization.md): implementation scope and verified delivery.

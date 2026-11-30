@@ -19,4 +19,5 @@ namespace Inno.Editor.Automation;
 [JsonSerializable(typeof(IReadOnlyList<EditorPanelSnapshot>))]
 [JsonSerializable(typeof(IReadOnlyList<EditorDiagnosticSnapshot>))]
 [JsonSerializable(typeof(Dictionary<string, EditorActionResult>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class EditorAutomationJsonContext : JsonSerializerContext;

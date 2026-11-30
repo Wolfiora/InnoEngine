@@ -4,7 +4,14 @@
 
 ## Scope and status
 
-Phases 1–10 are implemented on `feat/ai-runtime-automation` ([PR #124](https://github.com/Wolfiora/InnoEngine/pull/124)). The current-source macOS and Windows product flows below passed; incomplete matrix coverage and known limitations are recorded separately. No issue is closed.
+See the [Headless B ledger](../plans/EDITOR_HEADLESS_B.md) for current acceptance on `feat/ai-runtime-automation` ([PR #124](https://github.com/Wolfiora/InnoEngine/pull/124)). The earlier product flows below used a hidden surface. They are historical and do not certify the new windowless product.
+
+## Headless B development evidence
+
+- Managed checks on macOS used SDK `10.0.402`. Application (136 cases) and Scripting (85 cases) covered composition, project lifecycle, project tests, cold scene targets and cancellation during Preview readback. Automation integration covered version negotiation, bounded queue control, typed MCP cancellation independent of edit cancellation, and connection-owned artifact replay. Core Mathematics (25 cases) and Runtime random (2 cases) exercised the deterministic stream and scope behavior.
+- Reproduce from the engine root with `dotnet test` for `tests/composition/editor/Inno.Editor.Application.Tests`, `tests/editor/features/Inno.Editor.Scripting.Tests`, `tests/editor/automation/Inno.Editor.Automation.Tests` and `tests/foundation/core/Inno.Core.Mathematics.Tests`; select `RuntimeRandomTests` in the Runtime suite. Use `validate plan` against the PR merge base for the required checks, not these individual suite totals as a substitute for the matrix.
+- The macOS Editor product build failed twice during native BGFX preparation because the archive/link step ran out of space (errno 28). No runnable product was certified from those attempts. macOS still needs physical Apple Silicon service startup before login. Windows still needs a verified hardware-only D3D11 offscreen backend and a Session 0 run; the current factory explicitly refuses this startup.
+- Capture binds the copied frame to the viewport generation and uses the existing same-directory atomic writer. Readiness still waits on the provider's aggregate pending count. The managed regression with an existing file covers cancellation during readback, not both orderings at atomic publication or physical GPU drain.
 
 ## Committed input identities
 
@@ -60,7 +67,7 @@ Visible Editor at `a35f9ca4`: attached `test/run` passed FlappyBird 2/2; before 
 
 Headless stdio, FlappyBird at Samples `2ded2ac`, `preview/start {paused, randomSeed:7}` with no `preview/render` and no polling: the first `preview/capture` Succeeded after 2.08 s with the complete title frame (scene, pipes, bird and Canvas panel) at 1280×720; captures after flaps and after 300 frames returned in 0.18 s and 0.23 s with the flight and GAME OVER frames. A relative path was InvalidArguments; a capture after `preview/stop` reported that the exact target is unavailable. Over MCP the same capture Succeeded in 1.96 s with `isError: false` and one `image/png` content item byte-identical to the file.
 
-## Current-source product acceptance
+## Historical product acceptance at the hidden-surface revision
 
 Engine `1b4a7ebbc4f4d78a2252da030a7cae9aebe93fe6`; base `5548e966777827859d02ccd5772b3e9e73709778`; Samples `2ded2acc8d1b07fcbe594aca53bf75955b7efe61`.
 
@@ -76,7 +83,7 @@ Engine `1b4a7ebbc4f4d78a2252da030a7cae9aebe93fe6`; base `5548e966777827859d02ccd
 
 The [macOS evidence](https://app.devin.ai/sessions/cf3468634fec4706a6b6cfa5bda373db) includes `macos-final-1b4a7ebb-edited.mp4`, the Editor Play and test-result screenshots, the headless screenshots and the attached MCP PNG. The [Windows evidence](https://app.devin.ai/sessions/15b8ef1a256c49d8963c309ef3e5c567) includes `evidence-1b-2ded2acc.zip` (report, logs and headless PNGs), full Editor Edit/Play screenshots, and `windows-editor-1b-2ded2acc-edited.mp4`. The separate standalone macOS Player screenshots are historical; neither platform's Player is certified by the current-source recordings.
 
-## Semantic review and open boundaries
+## Historical semantic review and boundaries at the hidden-surface revision
 
 - **Ownership and extension:** GUI and external callers resolve the same declarations; the MCP adapter translates transport messages, while Editor actions and queries own Editor state. New actions and queries belong in the owning Editor feature or plugin and do not require a CLI/MCP tool registration. A new platform needs its Editor product composition, surface and renderer backend; it should not fork the capture action. Preview capture owns the offscreen target and completion.
 - **Mutation and identity:** Undo and transactions stay in the Editor. Preview is read-only; Play cannot persist authoring changes to Edit. Persisted identity is useful for rediscovery; a live target still needs the current runtime address, and retired Preview targets must fail.

@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Xunit;
+using Inno.Adapter.Input;
+using Inno.Core.Events;
+using Inno.Core.Identity;
+using Inno.Core.Input;
+using Inno.Editor.PlayMode;
+using Inno.Input;
+using Inno.Input.Runtime;
+using Inno.Rendering.Runtime;
+
+namespace Inno.Editor.Application.Tests;
+
+public sealed class EditorViewportInputsTests
+{
+    [Fact]
+    public void FocusTransfersOrderedInputAndReleasesThePreviousSession()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
+        Guid gamepad = Guid.NewGuid();
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
+        Focus(inputs, "first");
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        inputs.ProcessEvent(new TextCompositionEvent(7, new TextComposition("ni")));
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
+        InputSnapshot original = first.Capture();
+        InputSnapshot inactive = second.Capture();
+        Assert.True(original.IsKeyDown(KeyCode.A));
+        Assert.NotNull(original.composition);
+        Assert.Equal(1, Gamepad.GetValue(Assert.Single(original.devices), GamepadControl.South));
+        Assert.False(inactive.IsKeyDown(KeyCode.A));
+        Assert.Null(inactive.composition);
+        Assert.Equal(0, Gamepad.GetValue(Assert.Single(inactive.devices), GamepadControl.South));
+
+        Focus(inputs, "second");
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
+        inputs.ProcessEvent(new KeyReleasedEvent(7, KeyCode.B));
+        inputs.ProcessEvent(new TextInputEvent(7, "你"));
+        InputSnapshot released = first.Capture();
+        InputSnapshot selected = second.Capture();
+        Assert.False(released.IsKeyDown(KeyCode.A));
+        Assert.Null(released.composition);
+        Assert.Equal(0, Gamepad.GetValue(Assert.Single(released.devices), GamepadControl.South));
+        Assert.True(selected.WasKeyPressed(KeyCode.B));
+        Assert.True(selected.WasKeyReleased(KeyCode.B));
+        Assert.Equal("你", Assert.Single(selected.textInput));
+        Assert.True(original.IsKeyDown(KeyCode.A));
+        Assert.NotNull(original.composition);
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Disconnected));
+        Assert.Empty(first.Capture().devices);
+        Assert.Empty(second.Capture().devices);
+    }
+
+    [Fact]
+    public void AutomationInputFocusesOnlyItsSessionUntilPresentationFocusMoves()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
+        Assert.False(inputs.Deliver("missing", new KeyPressedEvent(0, KeyCode.A)));
+        Assert.True(inputs.Deliver("first", new KeyPressedEvent(0, KeyCode.A)));
+        Assert.True(first.Capture().IsKeyDown(KeyCode.A));
+        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
+        Focus(inputs, "second");
+        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
+        Assert.True(second.Capture().IsKeyDown(KeyCode.B));
+        Assert.False(first.Capture().IsKeyDown(KeyCode.B));
+    }
+
+    [Fact]
+    public void ClosingTheFocusedImageCancelsTextAndDoesNotAffectAnotherPreview()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
+        Focus(inputs, "first");
+        using TextInputSession text = first.runtime.BeginTextInput(new TextInputArea(3f, 4f, 1f, 12f));
+        Assert.True(inputs.TryGetTextInput(out uint window, out TextInputRequest? request));
+        Assert.Equal(7u, window);
+        Assert.Equal(new TextInputArea(23f, 34f, 1f, 12f), request!.area);
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        first.registration.Dispose();
+        Assert.False(inputs.TryGetTextInput(out _, out _));
+        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
+        Assert.False(inputs.Contains("first"));
+        Assert.True(inputs.Contains("second"));
+        Focus(inputs, "second");
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
+        Assert.True(second.Capture().IsKeyDown(KeyCode.B));
+        Assert.False(first.Capture().IsKeyDown(KeyCode.B));
+    }
+
+    [Fact]
+    public void AmbiguousFocusAndMissingImagesReleaseEveryHeldControl()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
+        Focus(inputs, "first");
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        inputs.BeginFrame();
+        inputs.Report("first", 1, Vector2.Zero, new Vector2(100), true, true);
+        inputs.Report("second", 1, Vector2.Zero, new Vector2(100), true, true);
+        Assert.Throws<InvalidOperationException>(inputs.CompleteFrame);
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
+        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
+        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
+        Focus(inputs, "second");
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        inputs.BeginFrame();
+        inputs.CompleteFrame();
+        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
+        Assert.Throws<InvalidOperationException>(() => inputs.Register("first", _ => {}, () => null));
+    }
+
+    [Fact]
+    public void OutputCoordinatesUseTheSessionFrameAndCurrentViewportScale()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var endpoint = new Endpoint(inputs, "first");
+        Focus(inputs, "first");
+        inputs.ProcessEvent(new MouseMovedEvent(7, 45, 70));
+        InputSnapshot frame = endpoint.Capture();
+        RenderOutputInput output = inputs.GetOutputInput("first", frame, 200, 300);
+        Assert.Same(frame, output.snapshot);
+        Assert.Equal(50f, output.pointerPosition.x);
+        Assert.Equal(120f, output.pointerPosition.y);
+        Assert.True(output.pointerInside);
+        inputs.ReleaseFocus("first");
+        Assert.False(inputs.GetOutputInput("first", frame, 200, 300).interactionEnabled);
+    }
+
+    [Fact]
+    public void AutomationOutputUsesPixelBoundsAndPreservesInjectedPointerAndKeyboard()
+    {
+        using var inputs = new EditorViewportInputs(static _ => null);
+        using var target = new Endpoint(inputs, "preview");
+        using var other = new Endpoint(inputs, "other");
+        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
+
+        Assert.True(inputs.Deliver("preview", new MouseMovedEvent(0, 150, 250)));
+        Assert.True(inputs.Deliver("preview", new MouseButtonPressedEvent(0, MouseButton.Left)));
+        Assert.True(inputs.Deliver("preview", new KeyPressedEvent(0, KeyCode.A)));
+        InputSnapshot frame = target.Capture();
+        RenderOutputInput output = inputs.GetOutputInput("preview", frame, 200, 300);
+        Assert.True(output.interactionEnabled);
+        Assert.True(output.pointerInside);
+        Assert.Equal(150f, output.pointerPosition.x);
+        Assert.Equal(250f, output.pointerPosition.y);
+        Assert.True(output.snapshot.WasMouseButtonPressed(MouseButton.Left));
+        Assert.True(output.snapshot.WasKeyPressed(KeyCode.A));
+        Assert.False(inputs.GetOutputInput("preview", frame, 150, 300).pointerInside);
+        Assert.False(inputs.GetOutputInput("other", other.Capture(), 200, 300).interactionEnabled);
+        inputs.ReleaseFocus("preview");
+        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
+    }
+
+    [Fact]
+    public void LateInputBackendsInheritFocusAndConnectionTopologyWithoutForeignHeldValues()
+    {
+        using var original = new EventInputSource(0);
+        Guid gamepad = Guid.NewGuid();
+        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
+        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
+        IReadOnlyList<Guid> connections = original.connectedGamepads;
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var preview = new Endpoint(inputs, "preview", original);
+        InputSnapshot before = preview.Capture();
+        Assert.Equal(0, Gamepad.GetValue(Assert.Single(before.devices), GamepadControl.South));
+        preview.source.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
+        Assert.False(preview.Capture().IsKeyDown(KeyCode.A));
+        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Disconnected));
+        Assert.Equal(gamepad, Assert.Single(connections));
+        Assert.Empty(original.connectedGamepads);
+    }
+
+    private static void Focus(
+        EditorViewportInputs inputs,
+        string id
+    ) {
+        inputs.BeginFrame();
+        inputs.Report(id, 1, new Vector2(20, 30), new Vector2(100), true, true);
+        inputs.CompleteFrame();
+    }
+
+    private sealed class Endpoint : IDisposable
+    {
+        internal readonly EventInputSource source = new(0, supportsTextInput: true);
+        internal readonly IDisposable registration;
+        internal readonly InputRuntime runtime;
+
+        internal Endpoint(
+            EditorViewportInputs inputs,
+            string id,
+            IInputEventSource? existing = null
+        ) {
+            foreach (Guid connection in existing?.connectedGamepads ?? [])
+            {
+                source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
+            }
+            this.registration = inputs.Register(id, source.ProcessEvent, () => source.textInputRequest);
+            this.runtime = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+            runtime.Attach();
+        }
+
+        public void Dispose()
+        {
+            registration.Dispose();
+            runtime.Dispose();
+            source.Dispose();
+        }
+
+        internal InputSnapshot Capture()
+        {
+            runtime.BeginFrame(default);
+            InputSnapshot frame = runtime.snapshot;
+            runtime.EndFrame(default);
+            return frame;
+        }
+    }
+}

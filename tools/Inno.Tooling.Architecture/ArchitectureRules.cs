@@ -40,7 +40,6 @@ internal static partial class ArchitectureRules
         "Inno.Rendering.Core",
         "Inno.Native.Dll",
         "Inno.Adapter.Input.Sdl3",
-        "Inno.Editor.Application",
         "Inno.Player",
         "Inno.Build.Toolchains.Host",
         "Inno.Build.Toolchains.Browser",
@@ -669,7 +668,7 @@ internal static partial class ArchitectureRules
         ICollection<string> failures
     ) {
         ValidateHost("Inno.Player.Runtime");
-        ValidateHost("Inno.Editor.Hosting.Desktop");
+        ValidateHost("Inno.Editor.Interactive");
         void ValidateHost(string projectName)
         {
             ProjectNode? host = graph.Values.SingleOrDefault(value => string.Equals(value.name, projectName, StringComparison.Ordinal));

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets.Pipeline;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
+using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -18,7 +20,7 @@ public sealed partial class SceneQueries
     /// Maximum page size, from one through one thousand.
     /// </param>
     /// <returns>
-    /// Owned asset identities whose reference tokens can be assigned to compatible scene properties.
+    /// Owned asset identities with property reference tokens and, for live scene assets, a separate opening target.
     /// Directories, uncataloged sources and types outside the current type generation are omitted.
     /// </returns>
     public IReadOnlyList<SceneAssetSnapshot> GetAssets(
@@ -43,7 +45,10 @@ public sealed partial class SceneQueries
                     persistentID,
                     typeRef.stableID,
                     type.FullName ?? type.Name,
-                    ScenePropertyReferences.FormatAsset(persistentID, typeRef.stableID)
+                    ScenePropertyReferences.FormatAsset(persistentID, typeRef.stableID),
+                    type == typeof(SceneAsset) && entry.identity.runtimeIdentity.HasValue
+                    ? EditorObjectReference.Capture(entry)
+                    : null
                 )
             );
         }

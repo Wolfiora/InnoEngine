@@ -1,10 +1,9 @@
 using System;
-using Inno.Adapter.Presentation;
 
 namespace Inno.Editor.Rendering;
 
 /// <summary>
-/// Identifies a renderer-owned editor viewport image through an opaque presentation token.
+/// Identifies a renderer-owned editor viewport image without requiring a presentation surface.
 /// </summary>
 public readonly record struct EditorViewportOutput
 {
@@ -14,8 +13,8 @@ public readonly record struct EditorViewportOutput
     /// <param name="viewportID">
     /// Stable viewport identity.
     /// </param>
-    /// <param name="texture">
-    /// Opaque presentation token, or an invalid token while warming up.
+    /// <param name="generation">
+    /// Renderer-owned texture generation, or zero while warming up.
     /// </param>
     /// <param name="pixelWidth">
     /// Current target width.
@@ -25,7 +24,7 @@ public readonly record struct EditorViewportOutput
     /// </param>
     public EditorViewportOutput(
         string viewportID,
-        PresentationTextureHandle texture,
+        ulong generation,
         int pixelWidth,
         int pixelHeight
     ) {
@@ -33,7 +32,7 @@ public readonly record struct EditorViewportOutput
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         this.viewportID = viewportID;
-        this.texture = texture;
+        this.generation = generation;
         this.pixelWidth = pixelWidth;
         this.pixelHeight = pixelHeight;
     }
@@ -44,9 +43,9 @@ public readonly record struct EditorViewportOutput
     public string viewportID { get; }
 
     /// <summary>
-    /// Gets the opaque presentation token.
+    /// Gets the generation of the resident viewport texture.
     /// </summary>
-    public PresentationTextureHandle texture { get; }
+    public ulong generation { get; }
 
     /// <summary>
     /// Gets the current target width.
@@ -59,7 +58,7 @@ public readonly record struct EditorViewportOutput
     public int pixelHeight { get; }
 
     /// <summary>
-    /// Gets whether a completed target can be drawn.
+    /// Gets whether a completed target is resident.
     /// </summary>
-    public bool isReady => texture.isValid;
+    public bool isReady => generation != 0;
 }

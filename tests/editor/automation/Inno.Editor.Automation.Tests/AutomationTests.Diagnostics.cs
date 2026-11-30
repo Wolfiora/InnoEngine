@@ -2,14 +2,38 @@ using System;
 using System.Text.Json;
 using Xunit;
 using Inno.Core.Diagnostics;
-using Inno.Editor.Hosting;
+using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
+
+using CoreDiagnostics = Inno.Core.Diagnostics.Diagnostics;
 
 namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests
 {
+    [Fact]
+    public void LogQueryWorksWithoutAConsolePanel()
+    {
+        using EditorHost host = Open();
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        CoreDiagnostics.Set("Panel-free fixture", [Diagnostic.Error("LOG_FIXTURE", "Panel-free diagnostic.")]);
+        EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("editor/logs"));
+        Assert.Equal("Inno.Editor.Diagnostics", descriptor.source);
+        EditorAutomationResponse response = dispatcher.Dispatch(
+            Request("query", query: "editor/logs") with
+            {
+                argumentContract = descriptor.argumentContract,
+                arguments = JsonSerializer.SerializeToElement(new { afterSequence = 0L })
+            }
+        );
+        Assert.Equal("Succeeded", response.status);
+        Assert.Contains(
+            response.data!.Value.EnumerateArray(),
+            entry => entry.GetProperty("message").GetString() == "Panel-free diagnostic."
+        );
+    }
+
     [Fact]
     public void DiagnosticQueryFiltersBeforePagingAndPreservesPublicationIdentity()
     {
@@ -21,7 +45,7 @@ public sealed partial class AutomationTests
         {
             origin = new DiagnosticOrigin("Plugin.one", 3, Guid.NewGuid(), [missing], "one", "candidate-three")
         };
-        Diagnostics.Set("Activation fixture", [
+        CoreDiagnostics.Set("Activation fixture", [
             new Diagnostic("OTHER", "Unrelated failure.", DiagnosticSeverity.Error)
             {
                 origin = new DiagnosticOrigin("Plugin.two", 1, Guid.NewGuid(), [unrelated], "two", "candidate-one")
@@ -47,7 +71,7 @@ public sealed partial class AutomationTests
         EditorAutomationResponse empty = dispatcher.Dispatch(request with { requestID = Guid.NewGuid(), offset = 1 });
         Assert.Empty(empty.data!.Value.EnumerateArray());
         Assert.Empty(host.interactions.GetDiagnosticsForType(Guid.NewGuid()));
-        Diagnostics.Clear("Activation fixture");
+        CoreDiagnostics.Clear("Activation fixture");
         Assert.Empty(host.interactions.GetDiagnosticsForType(missing));
         Assert.Equal("candidate-three", direct.diagnostic.origin!.inputID);
     }

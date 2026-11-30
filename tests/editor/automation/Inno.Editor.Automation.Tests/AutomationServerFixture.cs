@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
-using Inno.Editor.Hosting;
+using Inno.Editor.Application;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
@@ -33,6 +33,23 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     }
 
     internal Task<EditorAutomationSession> ready => m_ready.Task;
+
+    internal static void Retire(Action release)
+    {
+        Stopwatch retirement = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                release();
+                return;
+            }
+            catch (RetirementPendingException) when (retirement.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Thread.Sleep(1);
+            }
+        }
+    }
 
     private void Run(
         Func<EditorHost> open,
@@ -86,23 +103,6 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
                 Retire(server.Dispose);
             }
             Retire(host.Dispose);
-        }
-    }
-
-    private static void Retire(Action release)
-    {
-        Stopwatch retirement = Stopwatch.StartNew();
-        while (true)
-        {
-            try
-            {
-                release();
-                return;
-            }
-            catch (RetirementPendingException) when (retirement.Elapsed < TimeSpan.FromSeconds(5))
-            {
-                Thread.Sleep(1);
-            }
         }
     }
 }

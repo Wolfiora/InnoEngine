@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 

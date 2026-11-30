@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Inno.Editor.Automation.Tests;
+
+public sealed partial class AutomationTests
+{
+    /// <summary>
+    /// Verifies protocol readiness and cancellation without affecting an independent edit.
+    /// </summary>
+    [Fact]
+    public async Task McpCancelsOnlyTheMatchingRequestAndKeepsTheEditOpen()
+    {
+        string discovery = Path.Combine(m_project, "McpEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using var input = new McpInput();
+        using var output = new McpOutput();
+        Task<int> adapter = Task.Run(() => EditorCliApplication.Run(
+            ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
+            null,
+            input,
+            output,
+            TextWriter.Null,
+            budget.Token
+        ));
+        try
+        {
+            input.Send("""{"jsonrpc":"2.0","id":0,"method":"tools/list"}""");
+            Assert.Equal(-32_000, (await output.ReadAsync(budget.Token)).GetProperty("error").GetProperty("code").GetInt32());
+            input.Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"invalid"}}""");
+            Assert.Equal(-32_602, (await output.ReadAsync(budget.Token)).GetProperty("error").GetProperty("code").GetInt32());
+            input.Send("""{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2999-01-01"}}""");
+            Assert.Equal(
+                "2025-06-18",
+                (await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("protocolVersion").GetString()
+            );
+            input.Send("""{"jsonrpc":"2.0","id":"not-ready","method":"tools/list"}""");
+            Assert.Equal(-32_000, (await output.ReadAsync(budget.Token)).GetProperty("error").GetProperty("code").GetInt32());
+            input.Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            input.Send("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""");
+            JsonElement tools = (await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("tools");
+            JsonElement executeSchema = tools.EnumerateArray()
+                .Single(tool => tool.GetProperty("name").GetString() == "execute")
+                .GetProperty("inputSchema");
+            Assert.Equal("uuid", executeSchema.GetProperty("properties").GetProperty("requestID").GetProperty("format").GetString());
+            JsonElement targets = executeSchema.GetProperty("properties").GetProperty("targets").GetProperty("items");
+            Assert.Equal("integer", targets.GetProperty("properties").GetProperty("runtimeID").GetProperty("type").GetString());
+            JsonElement receiptSchema = tools.EnumerateArray()
+                .Single(tool => tool.GetProperty("name").GetString() == "result")
+                .GetProperty("inputSchema");
+            Assert.Equal("resultRequestID", Assert.Single(receiptSchema.GetProperty("required").EnumerateArray()).GetString());
+            input.Send(
+                """{"jsonrpc":"2.0","id":"unknown-field","method":"tools/call","params":{"name":"actions","arguments":{"operation":"commit"}}}"""
+            );
+            Assert.True((await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("isError").GetBoolean());
+            Guid request = Guid.NewGuid();
+            input.Send($$$$"""
+                {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"execute","arguments":{"action":"tests/automation-cancelable","requestID":"{{{{request:D}}}}"}}}
+                """);
+            EditorAutomationResponse observed;
+            do
+            {
+                observed = await observer.SendAsync(ResultRequest(session, request), budget.Token);
+            }
+            while (observed.status == "NotFound");
+            Assert.Equal("Running", observed.status);
+            EditorAutomationResponse begun = await observer.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "begin",
+                name = "Independent edit"
+            }, budget.Token);
+            Assert.Equal("Running", begun.status);
+            Guid edit = begun.data!.Value.GetProperty("operationID").GetGuid();
+            input.Send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"4"}}""");
+            input.Send("""{"jsonrpc":"2.0","id":"barrier","method":"ping"}""");
+            Assert.Equal("barrier", (await output.ReadAsync(budget.Token)).GetProperty("id").GetString());
+            Assert.Equal("Running", (await observer.SendAsync(ResultRequest(session, request), budget.Token)).status);
+            input.Send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":4}}""");
+            do
+            {
+                observed = await observer.SendAsync(ResultRequest(session, request), budget.Token);
+            }
+            while (observed.status == "Running");
+            Assert.Equal("Canceled", observed.status);
+
+            EditorAutomationResponse committed = await observer.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "commit",
+                operationID = edit
+            }, budget.Token);
+            Assert.Equal("Succeeded", committed.status);
+            input.Send("""{"jsonrpc":"2.0","id":"alive","method":"ping"}""");
+            Assert.Equal("alive", (await output.ReadAsync(budget.Token)).GetProperty("id").GetString());
+            JsonElement receipt;
+            do
+            {
+                input.Send($$$$"""
+                    {"jsonrpc":"2.0","id":"receipt","method":"tools/call","params":{"name":"result","arguments":{"resultRequestID":"{{{{request:D}}}}"}}}
+                    """);
+                receipt = await output.ReadAsync(budget.Token);
+            }
+            while (receipt.TryGetProperty("error", out _));
+            string receiptText = receipt.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+            using JsonDocument parsed = JsonDocument.Parse(receiptText);
+            Assert.Equal("Canceled", parsed.RootElement.GetProperty("status").GetString());
+            input.Complete();
+            Assert.Equal(0, await adapter.WaitAsync(budget.Token));
+        }
+        finally
+        {
+            budget.Cancel();
+            await adapter.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private sealed class McpInput : TextReader
+    {
+        private readonly Channel<string> m_lines = Channel.CreateUnbounded<string>();
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<char> buffer,
+            CancellationToken cancellationToken = default
+        ) {
+            if (!await m_lines.Reader.WaitToReadAsync(cancellationToken))
+            {
+                return 0;
+            }
+            string line = await m_lines.Reader.ReadAsync(cancellationToken);
+            line.AsMemory().CopyTo(buffer);
+            return line.Length;
+        }
+
+        internal void Send(string line) => Assert.True(m_lines.Writer.TryWrite(line + "\n"));
+
+        internal void Complete() => m_lines.Writer.Complete();
+    }
+
+    private sealed class McpOutput : StringWriter
+    {
+        private readonly Channel<JsonElement> m_lines = Channel.CreateUnbounded<JsonElement>();
+
+        public override Task WriteLineAsync(string? line)
+        {
+            Assert.True(m_lines.Writer.TryWrite(JsonSerializer.Deserialize<JsonElement>(line!)));
+            return Task.CompletedTask;
+        }
+
+        internal ValueTask<JsonElement> ReadAsync(CancellationToken cancellationToken)
+            => m_lines.Reader.ReadAsync(cancellationToken);
+    }
+}

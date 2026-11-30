@@ -15,6 +15,7 @@ internal static class EditorUIBoundaryValidator
     ) {
         string editorRoot = Path.Combine(repositoryRoot, "src/editor");
         var projects = new List<string>(RepositorySourceInventory.Files(editorRoot, "*.csproj"));
+        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/composition/editor"), "*.csproj"));
         string sdkHost = Path.Combine(repositoryRoot, "build/cli/Inno.Build.Cli/Inno.Build.Cli.csproj");
         if (File.Exists(sdkHost))
         {
@@ -33,11 +34,11 @@ internal static class EditorUIBoundaryValidator
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if ((feature || automation || name is "Inno.Editor.Inspection" or "Inno.Editor.Hosting")
+                if ((feature || automation || framework || name is "Inno.Editor.Project" or "Inno.Editor.Application")
                     && (dependency.Contains("ImGui", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
-                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Hosting" or "Inno.Editor.Hosting.Desktop")
+                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Application" or "Inno.Editor.Interactive" or "Inno.Shell")
                 ) {
                     failures.Add($"{relative}: Editor feature editing must be presentation-independent; remove {dependency}.");
                 }
@@ -63,7 +64,7 @@ internal static class EditorUIBoundaryValidator
                     }
                 }
                 if (name != "Inno.Editor.ImGui"
-                    && name != "Inno.Editor.Hosting.Desktop"
+                    && name != "Inno.Editor.Interactive"
                     && dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                 ) {
                     failures.Add($"{relative}: native UI access belongs to the Editor ImGui adapter, not {name}.");

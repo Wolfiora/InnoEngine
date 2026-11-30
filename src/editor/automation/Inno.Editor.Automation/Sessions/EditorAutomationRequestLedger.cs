@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
 
 namespace Inno.Editor.Automation;
 
@@ -9,70 +11,161 @@ internal sealed class EditorAutomationRequestLedger(
     int maximumRequests,
     int maximumResponseBytes
 ) {
-    private readonly Dictionary<Guid, byte[]> m_seen = [];
+    private readonly Lock m_gate = new();
+    private readonly Dictionary<Guid, Entry> m_seen = [];
     private readonly Dictionary<Guid, byte[]> m_responses = [];
     private readonly Queue<Guid> m_responseOrder = [];
-    private readonly HashSet<Guid> m_running = [];
+    private readonly EditorAutomationArtifactStore m_artifacts = new();
     private long m_responseBytes;
 
-    internal EditorAutomationResponse? Admit(EditorAutomationRequest request)
-    {
+    internal EditorAutomationResponse? Admit(
+        EditorAutomationRequest request,
+        Guid connectionID,
+        Func<bool> enqueue
+    ) {
         byte[] digest = SHA256.HashData(EditorAutomationProtocol.WriteRequest(request));
-        if (m_seen.TryGetValue(request.requestID, out byte[]? previous))
+        lock (m_gate)
         {
-            return previous.AsSpan().SequenceEqual(digest)
-                   ? Lookup(request.requestID, request.requestID)
-                   : Failure(request.requestID, "Conflict", "This request identity already describes a different operation.");
+            if (m_seen.TryGetValue(request.requestID, out Entry? previous))
+            {
+                return previous.digest.AsSpan().SequenceEqual(digest)
+                       ? LookupCore(request.requestID, request.requestID, connectionID)
+                       : Failure(request.requestID, "Conflict", "This request identity already describes a different operation.");
+            }
+            if (m_seen.Count >= maximumRequests)
+            {
+                return Failure(
+                    request.requestID,
+                    "Unavailable",
+                    "This session's request identity capacity is exhausted; no operation was executed."
+                );
+            }
+            if (!enqueue())
+            {
+                return Failure(request.requestID, "Unavailable", "The Editor request queue is full; no operation was executed.");
+            }
+            m_seen.Add(request.requestID, new Entry(digest));
+            return null;
         }
-        if (m_seen.Count >= maximumRequests)
-        {
-            return Failure(
-                request.requestID,
-                "Unavailable",
-                "This session's request identity capacity is exhausted; no operation was executed."
-            );
-        }
-        m_seen.Add(request.requestID, digest);
-        return null;
     }
 
-    internal void Defer(Guid requestID) => m_running.Add(requestID);
-
-    internal void Complete(EditorAutomationResponse response)
+    internal void Start(Guid requestID)
     {
-        m_running.Remove(response.requestID);
-        byte[] bytes = EditorAutomationProtocol.WriteResponse(response);
+        lock (m_gate)
+        {
+            m_seen[requestID].state = RequestState.Running;
+        }
+    }
+
+    internal void Defer(Guid requestID)
+    {
+        lock (m_gate)
+        {
+            m_seen[requestID].state = RequestState.Deferred;
+        }
+    }
+
+    internal EditorAutomationResponse Complete(
+        EditorAutomationResponse response,
+        Guid? connectionID
+    ) {
+        lock (m_gate)
+        {
+            EditorAutomationResponse result = Retain(response, connectionID);
+            m_seen[response.requestID].state = response.status switch
+            {
+                "Succeeded" or "Running" => RequestState.Succeeded,
+                "Canceled" => RequestState.Canceled,
+                "Indeterminate" => RequestState.Indeterminate,
+                _ => RequestState.Failed
+            };
+            return result;
+        }
+    }
+
+    internal void ExpireArtifacts()
+    {
+        lock (m_gate)
+        {
+            m_artifacts.Expire();
+        }
+    }
+
+    internal void Disconnect(Guid connectionID)
+    {
+        lock (m_gate)
+        {
+            m_artifacts.Disconnect(connectionID);
+        }
+    }
+
+    internal EditorAutomationResponse Lookup(
+        Guid requested,
+        Guid replyID,
+        Guid connectionID
+    ) {
+        lock (m_gate)
+        {
+            return LookupCore(requested, replyID, connectionID);
+        }
+    }
+
+    private EditorAutomationResponse Retain(
+        EditorAutomationResponse response,
+        Guid? connectionID
+    ) {
+        EditorAutomationArtifact? artifact = response.artifact;
+        byte[] bytes = EditorAutomationProtocol.WriteResponse(
+            artifact is null ? response : response with { artifact = artifact with { base64 = null } }
+        );
         while (m_responseOrder.Count > 0 && m_responseBytes + bytes.Length > maximumResponseBytes)
         {
             Guid oldest = m_responseOrder.Dequeue();
             if (m_responses.Remove(oldest, out byte[]? removed))
             {
                 m_responseBytes -= removed.Length;
+                m_artifacts.Remove(oldest);
             }
         }
-        if (bytes.Length <= maximumResponseBytes)
+        if (bytes.Length > maximumResponseBytes)
         {
-            m_responses.Add(response.requestID, bytes);
-            m_responseOrder.Enqueue(response.requestID);
-            m_responseBytes += bytes.Length;
+            return artifact is null ? response : response with { artifact = artifact with { base64 = null } };
         }
+        m_responses.Add(response.requestID, bytes);
+        m_responseOrder.Enqueue(response.requestID);
+        m_responseBytes += bytes.Length;
+        return artifact is null
+               ? response
+               : response with
+               {
+                   artifact = artifact with
+                   {
+                       base64 = connectionID is Guid owner
+                                && artifact.base64 is string payload
+                                && FitsReply(payload, EditorAutomationProtocol.C_MAX_MESSAGE_BYTES - bytes.Length)
+                                ? m_artifacts.Retain(response.requestID, owner, payload, artifact.byteCount)
+                                : null
+                   }
+               };
     }
 
-    internal EditorAutomationResponse Lookup(
+    private EditorAutomationResponse LookupCore(
         Guid requested,
-        Guid replyID
+        Guid replyID,
+        Guid connectionID
     ) {
-        if (!m_seen.ContainsKey(requested))
+        if (!m_seen.TryGetValue(requested, out Entry? entry))
         {
             return Failure(replyID, "NotFound", "This session has not admitted that request.");
         }
-        if (m_running.Contains(requested))
+        if (entry.state is RequestState.Queued or RequestState.Running or RequestState.Deferred)
         {
-            return Failure(
-                replyID,
-                "Running",
-                "The request is still running; its response is delivered to the connection that sent it."
-            );
+            return Failure(replyID, "Running", "The request has not produced an outcome yet.") with
+            {
+                data = EditorAutomationProtocol.Capture(
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["requestState"] = entry.state.ToString() }
+                )
+            };
         }
         if (!m_responses.TryGetValue(requested, out byte[]? bytes))
         {
@@ -90,7 +183,10 @@ internal sealed class EditorAutomationRequestLedger(
             sessionID = sessionID,
             status = result.status,
             message = result.message,
-            data = result.data
+            data = result.data,
+            artifact = result.artifact is EditorAutomationArtifact artifact
+                       ? artifact with { base64 = m_artifacts.Read(requested, connectionID) }
+                       : null
         };
     }
 
@@ -105,4 +201,27 @@ internal sealed class EditorAutomationRequestLedger(
         status = status,
         message = message
     };
+
+    private static bool FitsReply(
+        string base64,
+        int remaining
+    ) => base64.Length <= remaining / 6
+         || (base64.Length <= remaining && JsonEncodedText.Encode(base64).EncodedUtf8Bytes.Length <= remaining);
+
+    private enum RequestState
+    {
+        Queued,
+        Running,
+        Deferred,
+        Succeeded,
+        Failed,
+        Canceled,
+        Indeterminate
+    }
+
+    private sealed class Entry(byte[] digest)
+    {
+        internal byte[] digest { get; } = digest;
+        internal RequestState state { get; set; }
+    }
 }

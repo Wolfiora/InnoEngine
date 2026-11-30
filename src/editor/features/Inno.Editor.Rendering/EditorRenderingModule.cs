@@ -153,9 +153,9 @@ public sealed class EditorRenderingModule : EditorModule
     /// Cancellation for the caller's wait.
     /// </param>
     /// <returns>
-    /// The immutable mip-zero pixels, completed after a later GPU frame.
+    /// The immutable mip-zero pixels and the identity of the copied render frame.
     /// </returns>
-    public ValueTask<RenderTextureReadbackResult> ReadAsync(
+    public ValueTask<EditorViewportReadback> ReadAsync(
         EditorViewportOutput output,
         CancellationToken cancellationToken
     ) => m_host.ReadAsync(output, cancellationToken);

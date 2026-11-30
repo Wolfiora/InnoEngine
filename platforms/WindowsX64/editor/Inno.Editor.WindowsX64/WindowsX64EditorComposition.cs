@@ -21,9 +21,10 @@ using Inno.Build.WindowsX64;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting.Desktop;
+using Inno.Editor.Interactive;
 using Inno.Extensibility.Modules;
 using Inno.Integration.WindowsX64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;
@@ -46,16 +47,12 @@ public static class WindowsX64EditorComposition
     /// </summary>
     public const string C_HEADLESS = "--headless";
 
-    private const string C_ATTACH = "attach";
-    private const string C_SESSIONS = "sessions";
-
     /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
-    /// an Editor CLI command, or the CLI's <c>attach</c> and <c>sessions</c> commands, run the Editor CLI without a
-    /// visible window instead.
+    /// a <c>run</c> command starts the windowless product instead. Client-only commands are routed by the entry.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -72,10 +69,9 @@ public static class WindowsX64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length > 0 && arguments[0] is C_HEADLESS or C_ATTACH or C_SESSIONS)
+            if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
             {
-                // Attaching and session listing never open a project, so they need no headless marker.
-                return RunHeadless(arguments[0] == C_HEADLESS ? arguments[1..] : arguments, cancellationToken);
+                return RunHeadless(arguments[1..], cancellationToken);
             }
             if (arguments.Length == 0)
             {
@@ -187,6 +183,10 @@ public static class WindowsX64EditorComposition
                     Path.Combine(Path.GetFullPath(project), "Library", "PersistentData")
                 ),
                 adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
+                createOffscreenDevice = static () => throw new PlatformNotSupportedException(
+                    "Windowless D3D11 requires a hardware device integration that rejects WARP and avoids DXGI window association. "
+                    + "The current backend cannot verify this contract."
+                ),
                 keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
                 createEngineHost = CreateEngineHost,
                 createScriptModuleSource = CreateScriptModuleSource

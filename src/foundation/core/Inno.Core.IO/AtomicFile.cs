@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace Inno.Core.IO;
 
@@ -57,7 +58,30 @@ public static class AtomicFile
         string path,
         ReadOnlySpan<byte> data,
         bool overwrite = true
+    ) => WriteAllBytes(path, data, overwrite, CancellationToken.None);
+
+    /// <summary>
+    /// Stages the bytes and checks cancellation before atomically installing the complete file.
+    /// </summary>
+    /// <param name="path">
+    /// The destination path.
+    /// </param>
+    /// <param name="data">
+    /// The complete file payload.
+    /// </param>
+    /// <param name="overwrite">
+    /// Whether an existing destination may be replaced.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation checked before staging and at the publication boundary. Cancellation after publication does not undo it.
+    /// </param>
+    public static void WriteAllBytes(
+        string path,
+        ReadOnlySpan<byte> data,
+        bool overwrite,
+        CancellationToken cancellationToken
     ) {
+        cancellationToken.ThrowIfCancellationRequested();
         string destination = NormalizeDestination(path);
         string candidate = destination + C_CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
         try
@@ -73,6 +97,7 @@ public static class AtomicFile
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);
             }
+            cancellationToken.ThrowIfCancellationRequested();
             Install(candidate, destination, overwrite);
         }
         finally

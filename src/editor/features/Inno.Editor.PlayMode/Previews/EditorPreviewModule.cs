@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio.Runtime;
 using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
@@ -38,12 +35,8 @@ internal sealed class EditorPreviewModule(
     EditorReloadCoordinator reloads,
     EditorInteractions interactions,
     ProjectSettingsStore settings
-) : EditorModule, IEditorPreviewSessions, IEditorReloadParticipant
+) : EditorModule, IEditorPreviewSessions, IEditorPlayTestScope, IEditorReloadParticipant
 {
-    private const int C_CAPTURE_SETTLED_FRAMES = 3;
-
-    private static readonly TimeSpan CAPTURE_TIMEOUT = TimeSpan.FromSeconds(60);
-
     private readonly Dictionary<Guid, Preview> m_previews = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private EventHub? m_events;
@@ -99,6 +92,61 @@ internal sealed class EditorPreviewModule(
     /// <inheritdoc/>
     public void RefreshDiagnostics() {}
 
+    /// <inheritdoc/>
+    public void Run(
+        GameScene source,
+        int seed,
+        Action<IEditorPlayTestWorld> test,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(test);
+        cancellationToken.ThrowIfCancellationRequested();
+        Guid clientID = Guid.NewGuid();
+        EditorActionResult started = Start(
+            source,
+            clientID,
+            new EditorPreviewStart { paused = true, randomSeed = seed },
+            cancellationToken
+        );
+        if (!started.succeeded || started.objects.Count != 1)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("The test preview could not start: " + started.message);
+        }
+        EditorObjectReference target = started.objects[0];
+        EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
+        if (refusal is not null)
+        {
+            throw new InvalidOperationException(refusal.message);
+        }
+        Preview owned = preview!;
+        try
+        {
+            RuntimeSession session = owned.session!;
+            using IDisposable execution = session.EnterExecutionScope();
+            using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
+                                       ? runtimeAudio!.EnterExecutionScope()
+                                       : null;
+            using IDisposable? ui = RuntimeUIScope.Enter(session);
+            GameScene scene = session.identities.Get<GameScene>(target.persistentID)
+                              ?? throw new InvalidOperationException("The preview scene could not be resolved.");
+            var world = new PlayTestWorld(this, owned, scene, cancellationToken);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                test(world);
+            }
+            finally
+            {
+                world.Retire();
+            }
+        }
+        finally
+        {
+            BeginRetire(owned);
+        }
+    }
+
     internal EditorViewportInputs? inputs => options.inputs;
 
     /// <inheritdoc/>
@@ -139,10 +187,10 @@ internal sealed class EditorPreviewModule(
             {
                 Tick(preview, context.frame.deltaTime);
             }
-            if (!preview.retiring && preview.published && preview.renderer is not null)
+            if (!preview.retiring && preview.published && preview.renderer is EditorRenderingModule renderer)
             {
                 _ = UpdateOutput(preview);
-                AdvanceCapture(preview);
+                preview.capture?.Advance(renderer, preview.viewportOutput, preview.renderFailure);
             }
         }
     }
@@ -342,8 +390,15 @@ internal sealed class EditorPreviewModule(
         {
             return refusal;
         }
+        if (preview!.capture?.state == EditorPreviewCaptureState.Pending)
+        {
+            return EditorActionResult.Failure(
+                EditorActionStatus.Conflict,
+                "The preview output cannot be configured during a pending capture."
+            );
+        }
         EditorActionResult? unavailable = AttachRenderer(
-            preview!,
+            preview,
             context.argument.pixelWidth,
             context.argument.pixelHeight,
             context.cancellationToken
@@ -384,37 +439,8 @@ internal sealed class EditorPreviewModule(
             return unavailable;
         }
         context.cancellationToken.ThrowIfCancellationRequested();
-        preview.capture = new PreviewCapture(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
+        preview.capture = new EditorPreviewCaptureJob(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
         return EditorActionResult.Pending(preview.capture.completion);
-    }
-
-    internal long RunScopedAndStop(
-        EditorObjectReference target,
-        Guid clientID,
-        Func<GameScene, long> run
-    ) {
-        EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
-        if (refusal is not null)
-        {
-            throw new InvalidOperationException(refusal.message);
-        }
-        Preview owned = preview!;
-        try
-        {
-            RuntimeSession session = owned.session!;
-            using IDisposable execution = session.EnterExecutionScope();
-            using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
-                                       ? runtimeAudio!.EnterExecutionScope()
-                                       : null;
-            using IDisposable? ui = RuntimeUIScope.Enter(session);
-            GameScene scene = session.identities.Get<GameScene>(target.persistentID)
-                              ?? throw new InvalidOperationException("The preview scene could not be resolved.");
-            return run(scene);
-        }
-        finally
-        {
-            BeginRetire(owned);
-        }
     }
 
     internal IEnumerable<GameScene> OwnedScenes(Guid clientID)
@@ -590,7 +616,7 @@ internal sealed class EditorPreviewModule(
             else
             {
                 preview.output = renderer.TryGetPreview(output, out EditorPreviewHandle handle) ? handle : null;
-                preview.viewportOutput = preview.output is null ? null : output;
+                preview.viewportOutput = output.isReady ? output : null;
                 preview.renderFailure = null;
             }
         }
@@ -601,75 +627,6 @@ internal sealed class EditorPreviewModule(
             preview.viewportOutput = null;
         }
         return preview.renderFailure;
-    }
-
-    private static void AdvanceCapture(Preview preview)
-    {
-        PreviewCapture? capture = preview.capture;
-        if (capture is null || capture.state != EditorPreviewCaptureState.Pending)
-        {
-            return;
-        }
-        if (capture.requestCancellation.IsCancellationRequested)
-        {
-            capture.Cancel(EditorActionStatus.Canceled, "The capture request was canceled.");
-            return;
-        }
-        if (preview.renderFailure is string failure)
-        {
-            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Unavailable, failure));
-            return;
-        }
-        try
-        {
-            if (capture.readback is null)
-            {
-                // Content whose shaders or textures are still compiling is omitted from the output, so a capture waits
-                // until several consecutive frames rendered with every artifact present.
-                string? waiting = preview.viewportOutput is null
-                                  ? "the first rendered frame"
-                                  : preview.renderer!.pendingTargetArtifacts is > 0 and int pending
-                                    ? $"{pending} shader or texture artifacts to compile"
-                                    : null;
-                capture.settledFrames = waiting is null ? capture.settledFrames + 1 : 0;
-                if (capture.settledFrames < C_CAPTURE_SETTLED_FRAMES)
-                {
-                    capture.TimeOutAfter(CAPTURE_TIMEOUT, waiting ?? "the rendered output to settle");
-                    return;
-                }
-                capture.readback = preview.renderer!.ReadAsync(preview.viewportOutput!.Value, capture.cancellation.Token).AsTask();
-            }
-            if (!capture.readback.IsCompleted)
-            {
-                capture.TimeOutAfter(CAPTURE_TIMEOUT, "the GPU readback");
-                return;
-            }
-            RenderTextureReadbackResult result = capture.readback.GetAwaiter().GetResult();
-            Directory.CreateDirectory(Path.GetDirectoryName(capture.path)!);
-            AtomicFile.WriteAllBytes(capture.path, EditorPreviewPng.Encode(result));
-            capture.Complete(
-                EditorActionResult.SuccessWithValues(
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["path"] = capture.path,
-                        ["mimeType"] = "image/png",
-                        ["width"] = result.descriptor.width.ToString(CultureInfo.InvariantCulture),
-                        ["height"] = result.descriptor.height.ToString(CultureInfo.InvariantCulture)
-                    },
-                    capture.scene
-                )
-            );
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
-                                          && RetirementPendingException.Find(exception) is null
-        )
-        {
-            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Unavailable, exception.Message));
-        }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
-        {
-            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message));
-        }
     }
 
     private static void Tick(
@@ -688,6 +645,69 @@ internal sealed class EditorPreviewModule(
         }
     }
 
+    private sealed class PlayTestWorld(
+        EditorPreviewModule previews,
+        Preview preview,
+        GameScene isolatedScene,
+        CancellationToken cancellationToken
+    ) : IEditorPlayTestWorld
+    {
+        private bool m_active = true;
+
+        /// <inheritdoc/>
+        public GameScene scene
+        {
+            get
+            {
+                RequireActive();
+                return isolatedScene;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Step(int frames)
+        {
+            RequireActive();
+            if (frames is < 1 or > EditorFrameStep.C_MAX_FRAMES)
+            {
+                throw new ArgumentOutOfRangeException(nameof(frames));
+            }
+            for (int index = 0; index < frames; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                EditorActionResult result = previews.Step(isolatedScene, preview.clientID, 1, pause: false);
+                if (!result.succeeded)
+                {
+                    throw new InvalidOperationException(result.message);
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Input(EditorRuntimeInput input)
+        {
+            RequireActive();
+            ArgumentNullException.ThrowIfNull(input);
+            if (previews.inputs is not EditorViewportInputs inputs
+                || !inputs.Deliver(preview.viewportID, InjectRuntimeInputAction.CreateEvent(input))
+            ) {
+                throw new InvalidOperationException("The test preview has no input endpoint in this host.");
+            }
+        }
+
+        internal void Retire() => m_active = false;
+
+        private void RequireActive()
+        {
+            previews.EnsureQueryOwner();
+            if (!m_active || preview.retiring)
+            {
+                throw new InvalidOperationException("The test Preview scope has ended.");
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
     private sealed class Preview(
         Guid clientID,
         EditorObjectReference source,
@@ -698,7 +718,7 @@ internal sealed class EditorPreviewModule(
         internal EditorRenderingModule? renderer { get; set; }
         internal EditorPreviewHandle? output { get; set; }
         internal EditorViewportOutput? viewportOutput { get; set; }
-        internal PreviewCapture? capture { get; set; }
+        internal EditorPreviewCaptureJob? capture { get; set; }
         internal int pixelWidth { get; set; }
         internal int pixelHeight { get; set; }
         internal Guid clientID { get; } = clientID;
@@ -711,61 +731,6 @@ internal sealed class EditorPreviewModule(
         internal bool retiring { get; set; }
         internal string? failure { get; set; }
         internal string? renderFailure { get; set; }
-    }
-
-    private sealed class PreviewCapture(
-        string path,
-        EditorObjectReference scene,
-        CancellationToken cancellationToken
-    ) {
-        private readonly TaskCompletionSource<EditorActionResult> m_completion = new();
-        private readonly Stopwatch m_clock = Stopwatch.StartNew();
-
-        internal string path { get; } = path;
-        internal EditorObjectReference scene { get; } = scene;
-        internal CancellationToken requestCancellation { get; } = cancellationToken;
-        internal CancellationTokenSource cancellation { get; } = new();
-        internal Task<EditorActionResult> completion => m_completion.Task;
-        internal Task<RenderTextureReadbackResult>? readback { get; set; }
-        internal int settledFrames { get; set; }
-        internal EditorPreviewCaptureState state { get; private set; } = EditorPreviewCaptureState.Pending;
-        internal string? failure { get; private set; }
-
-        internal void TimeOutAfter(
-            TimeSpan timeout,
-            string waiting
-        ) {
-            if (m_clock.Elapsed >= timeout)
-            {
-                cancellation.Cancel();
-                Complete(
-                    EditorActionResult.Failure(
-                        EditorActionStatus.Unavailable,
-                        $"The capture timed out after {timeout.TotalSeconds:0} seconds waiting for {waiting}."
-                    )
-                );
-            }
-        }
-
-        internal void Complete(EditorActionResult result)
-        {
-            state = result.succeeded ? EditorPreviewCaptureState.Completed : EditorPreviewCaptureState.Failed;
-            failure = result.succeeded ? null : result.message;
-            cancellation.Dispose();
-            m_completion.SetResult(result);
-        }
-
-        internal void Cancel(
-            EditorActionStatus status,
-            string reason
-        ) {
-            if (state != EditorPreviewCaptureState.Pending)
-            {
-                return;
-            }
-            cancellation.Cancel();
-            Complete(EditorActionResult.Failure(status, reason));
-        }
     }
 
     private sealed class ReloadChange(EditorPreviewModule owner) : IGenerationChange

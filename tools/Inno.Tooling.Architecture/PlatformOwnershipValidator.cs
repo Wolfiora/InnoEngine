@@ -169,7 +169,7 @@ internal static class PlatformOwnershipValidator
         ) {
             failures.Add($"{relative}: neutral build composition must receive concrete contributions {dependency}.");
         }
-        if (relative.StartsWith("src/editor/hosting/", StringComparison.Ordinal)
+        if (relative.StartsWith("src/composition/editor/", StringComparison.Ordinal)
             && (dependency.StartsWith("backends/", StringComparison.Ordinal)
                 || dependency.StartsWith("build/distributions/", StringComparison.Ordinal)
                 || dependency.StartsWith("src/composition/adapters/", StringComparison.Ordinal))

@@ -1,11 +1,18 @@
 using System;
+using System.IO;
 using System.Linq;
 using Xunit;
+using Inno.Adapter.Modules.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
+using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
+using Inno.Extensibility.Types;
 
 namespace Inno.Editor.PlayMode.Native.Tests;
 
@@ -17,22 +24,42 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     private readonly IDisposable m_diagnosticScope;
     private readonly IDisposable m_logScope;
     private readonly EditorConsole m_console;
+    private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoPlayLogs", Guid.NewGuid().ToString("N"));
+    private readonly ModuleHost m_modules;
+    private readonly TypeCatalog m_types;
+    private readonly EditorInteractionRuntime m_runtime;
 
     public PlayModeLogRetentionTests()
     {
         m_logScope = m_logRouter.EnterScope();
         m_diagnosticScope = m_diagnosticHub.EnterScope();
         m_logRouter.SetMinimumLevel(LogLevel.Debug);
-        m_console = new EditorConsole(m_logRouter, m_diagnosticHub, m_playMode);
+        m_console = new EditorConsole(m_logRouter, m_diagnosticHub);
         m_console.Start();
+        Directory.CreateDirectory(m_project);
+        m_modules = new ModuleHost(
+            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorHost).Assembly) }
+        );
+        m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        m_runtime = new EditorInteractionRuntime(
+            new EditorContext(m_project, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
+            m_types,
+            m_logRouter,
+            [m_console, m_playMode]
+        );
+        m_runtime.Start();
     }
 
     public void Dispose()
     {
+        m_runtime.Dispose();
+        m_types.Dispose();
+        m_modules.Dispose();
         m_console.Dispose();
         m_diagnosticScope.Dispose();
         m_logScope.Dispose();
         m_logRouter.Dispose();
+        Directory.Delete(m_project, recursive: true);
     }
 
     [Fact]

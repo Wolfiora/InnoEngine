@@ -27,7 +27,8 @@
     <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
 
     <ProjectReference Include="../../build/Inno.Build.WindowsX64/Inno.Build.WindowsX64.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/hosting/Inno.Editor.Hosting.Desktop/Inno.Editor.Hosting.Desktop.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Interactive/Inno.Editor.Interactive.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/adapters/Inno.Adapter.Authoring.Default/Inno.Adapter.Authoring.Default.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />

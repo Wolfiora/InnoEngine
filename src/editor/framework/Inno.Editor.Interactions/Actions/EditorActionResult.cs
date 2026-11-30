@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Inno.Core.Diagnostics;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -19,7 +20,8 @@ public sealed class EditorActionResult
         EditorObjectReference[] objects,
         Guid operationID = default,
         IReadOnlyDictionary<string, string>? values = null,
-        Task<EditorActionResult>? completion = null
+        Task<EditorActionResult>? completion = null,
+        EditorActionArtifact? artifact = null
     ) {
         this.status = status;
         this.message = message;
@@ -30,6 +32,7 @@ public sealed class EditorActionResult
             values is null ? new Dictionary<string, string>() : new Dictionary<string, string>(values, StringComparer.Ordinal)
         );
         this.completion = completion;
+        this.artifact = artifact;
     }
 
     /// <summary>
@@ -76,6 +79,13 @@ public sealed class EditorActionResult
     public IReadOnlyDictionary<string, string> values { get; }
 
     /// <summary>
+    /// Gets an optional immutable artifact produced by this action.
+    /// </summary>
+    [JsonIgnore]
+    [ScriptingApiIgnore]
+    public EditorActionArtifact? artifact { get; }
+
+    /// <summary>
     /// Gets the final outcome of an action that finishes on a later Editor frame, or null when this result is final.
     /// </summary>
     /// <remarks>
@@ -100,6 +110,28 @@ public sealed class EditorActionResult
     public static EditorActionResult SuccessWithValues(
         IReadOnlyDictionary<string, string> values,
         params EditorObjectReference[] objects
+    ) => SuccessWithArtifact(values, null, objects);
+
+    /// <summary>
+    /// Reports successful completion with a neutral artifact and independently copied values.
+    /// </summary>
+    /// <param name="values">
+    /// Named text values; keys must be nonempty and values must not be null.
+    /// </param>
+    /// <param name="artifact">
+    /// The immutable output, or null if the action produced none.
+    /// </param>
+    /// <param name="objects">
+    /// Live references produced by this action.
+    /// </param>
+    /// <returns>
+    /// An independently readable successful result.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static EditorActionResult SuccessWithArtifact(
+        IReadOnlyDictionary<string, string> values,
+        EditorActionArtifact? artifact,
+        params EditorObjectReference[] objects
     ) {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(objects);
@@ -108,7 +140,7 @@ public sealed class EditorActionResult
             ArgumentException.ThrowIfNullOrWhiteSpace(key);
             ArgumentNullException.ThrowIfNull(value);
         }
-        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values);
+        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values, artifact: artifact);
     }
 
     /// <summary>

@@ -19,6 +19,12 @@ public sealed class BgfxDeviceOptions
     public GraphicsApi? preferredBackend { get; set; }
 
     /// <summary>
+    /// Gets or sets the vendor ID required from the initialized renderer for a platform that reports actual
+    /// device identity. When set, renderer fallback is also rejected.
+    /// </summary>
+    public ushort? requiredAdapterVendor { get; set; }
+
+    /// <summary>
     /// Gets or sets the platform window used as the main swapchain surface.
     /// </summary>
     public IPlatformWindow? window { get; set; }

@@ -370,7 +370,23 @@ public sealed class EditorAutomationDispatcher : IDisposable
     private EditorAutomationResponse ActionReply(
         EditorAutomationRequest request,
         EditorActionResult result
-    ) => Reply(request, result.status.ToString(), result.message, EditorAutomationProtocol.Capture(result));
+    ) {
+        EditorAutomationResponse response = Reply(
+            request,
+            result.status.ToString(),
+            result.message,
+            EditorAutomationProtocol.Capture(result)
+        );
+        if (result.artifact is not EditorActionArtifact artifact)
+        {
+            return response;
+        }
+        const int C_MAX_INLINE_BYTES = EditorAutomationProtocol.C_MAX_MESSAGE_BYTES / 4 * 3;
+        string? payload = artifact.byteCount is > 0 and <= C_MAX_INLINE_BYTES && !artifact.bytes.IsEmpty
+                          ? Convert.ToBase64String(artifact.bytes)
+                          : null;
+        return response with { artifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, payload) };
+    }
 
     private EditorAutomationResponse Success<T>(
         EditorAutomationRequest request,

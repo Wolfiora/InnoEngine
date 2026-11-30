@@ -1,0 +1,52 @@
+# Windowless GPU Editor and Automation architecture
+
+Status: partial implementation and verification; not certified as Headless B. Single delivery in [PR #124](https://github.com/Wolfiora/InnoEngine/pull/124), on `feat/ai-runtime-automation`. No separate release, new branch, merge, or adjacent repository changes.
+
+| Input | Identity |
+|---|---|
+| Reviewed Engine baseline | `a51e07d1` |
+| [Approved design](https://app.devin.ai/attachments/8f28ca65-8e0b-4469-8e4a-6a982e56c522/innoengine-headless-b-architecture-plan.md) | SHA-256 `0eba0076e840e16a6f4ebae45354db4386e1b2a2afb855d56c680632a64920f2` |
+
+## Architecture gates
+
+- One executable, authoring pipeline, action/query catalog, History and Preview lifecycle owner. Attach and discovery do not open a project or initialize product resources.
+- Real GPU with no native window, surface, drawable, swap chain or Present. Physical hosts must run before interactive login; no hidden-window, null-renderer or software fallback.
+- Protocol adapters consume neutral inputs and artifacts. Never special-case business IDs, re-read artifact paths, or turn request cancellation into transaction cancellation.
+- Keep platform SDK policy, project leases, neutral product lifecycle, interactive shell, tests, diagnostics, mathematics and Scene target validation with their respective owners.
+- Enforce evaluated references, effective product closure, script exports, native resources, owner-thread transitions, cancellation/commit races, rollback and cleanup. No compatibility layers or test backdoors.
+
+## Acceptance ledger
+
+Progress counts rows that passed on matching inputs. Partial, failed, unavailable and historical evidence do not count. Reconcile with the [acceptance record](../acceptance/AI_RUNTIME_AUTOMATION.md).
+
+| Plan ID | Owner | Required result | Status |
+|---|---|---|---|
+| ARCH-1 | Tooling | Enforced project/solution, native, and script dependency boundaries | Partial: evaluated source references; complete compiled API and native matrix outstanding. |
+| ARCH-2 | Composition | One extensible catalog; panels not required for logs | Partial: shared catalog and panel-free logs checked; current GUI/external extension comparison outstanding. |
+| ENTRY-1 | Product | Help, list and attach initialize no product resources | Partial: routing and attached IPC covered; deployed-process resource tracing outstanding. |
+| ENTRY-2 | Project | Project lease, rollback, explicit save and restart | Partial: lease refusal, rollback and reopening covered locally; two-product contention outstanding. |
+| ENTRY-3 | Product | Script diagnostics, generation publication and reload retirement | Partial: candidate refusal and Preview retirement tested locally; deployed-product reload outstanding. |
+| EDIT-1 | Interactions | GUI and external editing, rollback, Undo/Redo | Partial: reversible actions and rollback covered; current GUI, file, stdio and MCP comparison outstanding. |
+| EDIT-2 | Inspection | Serializable-property inspection and actionable refusals | Partial: structured, hidden, foreign and stale reference cases covered locally; current product script-property probe outstanding. |
+| MAC-B | macOS + Backend | Physical Apple Silicon, no login since boot, real Metal GPU and no presentation | Blocked: native build retries ran out of disk; the logged-in VM cannot certify a physical boot without login. |
+| WIN-B | Windows + Backend | Physical Windows x64 Session 0, no login since boot, real hardware D3D11 and no presentation | Incomplete: locked backend has an unverified hardware-only initialization path; the offscreen factory refuses startup. Session 0 evidence unavailable. |
+| GPU-NEG | Native | Unsupported capabilities fail without a hidden surface or software fallback | Partial: strict checks and Windows refusal in source; deployed negative matrix outstanding. |
+| GUI | Interactive | Two-platform visual and input regression; macOS screenshot and video | Unrun on current inputs; the recorded visual evidence below the acceptance history is for earlier binaries. |
+| RUN-1 | PlayMode | Seed, pause, stepping, run-until and world isolation | Partial: managed behavior checked; real windowless platform runs outstanding. |
+| INPUT-1 | PlayMode | Windowless virtual pointer, keys and text through game UI | Partial: routing and input retirement covered locally; physical Canvas verification outstanding. |
+| AUDIO-1 | Runtime + Product | Offline sound and correctly scoped Play tests | Partial: offline selection and scoped tests; offline sample/event evidence on both products outstanding. |
+| CAP-1 | Preview + Rendering | Target-generation-aware GPU readback and once-awaited capture | Partial: generation/frame receipt and single awaited result tested; readiness still uses a global pending count; GPU pixels unverified. |
+| CAP-2 | Capture + Automation | Cancellation racing atomic publish and accurate terminal receipts | Partial: cancellation during readback preserved the destination; exact commit races and GPU retirement outstanding. |
+| MCP-1 | Adapter | Negotiated protocol lifecycle, derived tool contract and valid stdout | Partial: early-call gating, version negotiation and schemas tested over an attached adapter; current deployed client journey outstanding. |
+| MCP-2 | Session+Transport | Connection-owned request cancellation and independent edit transactions | Partial: typed cancellation, isolated edits and saturated queue exercised over IPC; current deployed demonstration outstanding. |
+| ART-1 | Store | Stable typed bytes, ownership, budgets, replay and retirement | Partial: owned bytes, oversized receipt and disconnect replay covered; timed expiry, budget saturation and real PNG parity outstanding. |
+| TEST-1 | ProjectTests | Project tests and Player exclusion; Preview-scoped execution | Partial: project tests run via Preview-owned scope; final Player projection and current product journey outstanding. |
+| LOG-1 | Diagnostics | Diagnostics owns logs and preserves clear-on-play | Partial: panel-free query and retained active diagnostics tested; reload subscription and journal coverage outstanding. |
+| RNG-1 | Math/Runtime | Core stream preserves bit-level sequences and Runtime scope/API | Passed locally: Core Mathematics 25/25; RuntimeRandomTests 2/2 |
+| SCENE-1 | Scene | Cold-start discover/open, durable identity and invalid-target refusals | Partial: fresh live target opens after restart and stale target is refused locally; two-platform IPC journey outstanding. |
+| SHUT-1 | Product+Backend | Drain, dependency disposal, rollback, cleanup and reopening | Partial: managed cleanup, rollback and reopening checked; native drain order and failing-driver paths outstanding. |
+| DOC-1 | Delivery | Rule, validation, product guidance and evidence reconciliation | Partial: rules, CLI guidance and evidence index updated; full current-input validation outstanding. |
+
+## Evidence prerequisites
+
+The current macOS environment is a VM with an active user console. It can provide development and regression evidence, not the physical no-login Metal acceptance row. Physical Windows Session 0 and Apple Silicon service execution availability remains to be established. Existing hidden-window artifacts are historical and cannot certify B.

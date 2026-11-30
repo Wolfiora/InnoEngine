@@ -4,12 +4,11 @@ using System.Linq;
 using System.Threading;
 using Inno.Core.Diagnostics;
 using Inno.Core.Logging;
-using Inno.Editor.PlayMode;
 
 namespace Inno.Editor.Diagnostics;
 
 /// <summary>
-/// Owns one editor's bounded Console history, current diagnostics, grouping, and Play Mode clearing policy.
+/// Owns one editor's bounded Console history, current diagnostics and grouping.
 /// </summary>
 public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, IDisposable
 {
@@ -17,18 +16,16 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
     private readonly Dictionary<string, EditorConsoleOccurrence[]> m_diagnostics = new(StringComparer.Ordinal);
     private readonly DiagnosticHub m_diagnosticHub;
     private readonly LogRouter m_logRouter;
-    private readonly IEditorPlayMode m_playMode;
     private readonly object m_sync = new();
 
     private int m_capacity = 1024;
     private long m_nextSequence;
     private long m_revision;
-    private IDisposable? m_playModeSubscription;
     private bool m_started;
     private bool m_disposed;
 
     /// <summary>
-    /// Creates a Console service that observes one editor Play Mode controller.
+    /// Creates a Console service for one editor.
     /// </summary>
     /// <param name="logRouter">
     /// The host logging router whose entries are presented by this Console.
@@ -36,23 +33,14 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
     /// <param name="diagnosticHub">
     /// The host diagnostic hub whose current reports are presented by this Console.
     /// </param>
-    /// <param name="playMode">
-    /// The Play Mode source used to clear ordinary logs when a new simulation request begins.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="playMode"/> is <see langword="null"/>.
-    /// </exception>
     public EditorConsole(
         LogRouter logRouter,
-        DiagnosticHub diagnosticHub,
-        IEditorPlayMode playMode
+        DiagnosticHub diagnosticHub
     ) {
         ArgumentNullException.ThrowIfNull(logRouter);
         ArgumentNullException.ThrowIfNull(diagnosticHub);
-        ArgumentNullException.ThrowIfNull(playMode);
         m_logRouter = logRouter;
         m_diagnosticHub = diagnosticHub;
-        m_playMode = playMode;
     }
 
     /// <summary>
@@ -90,7 +78,7 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
     public bool clearOnPlay { get; set; } = true;
 
     /// <summary>
-    /// Attaches this service to the process logging, diagnostic, and Play Mode sources.
+    /// Attaches this service to the host logging and diagnostic sources.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after this service has been disposed.
@@ -102,19 +90,16 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
         {
             return;
         }
-        IDisposable subscription = m_playMode.ListenStateChanges(OnPlayModeStateChanged);
         try
         {
             m_logRouter.RegisterSink(this);
             m_diagnosticHub.RegisterSink(this);
-            m_playModeSubscription = subscription;
             m_started = true;
         }
         catch
         {
             m_diagnosticHub.UnregisterSink(this);
             m_logRouter.UnregisterSink(this);
-            subscription.Dispose();
             throw;
         }
     }
@@ -223,35 +208,11 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
         }
         if (m_started)
         {
-            m_playModeSubscription?.Dispose();
-            m_playModeSubscription = null;
             m_logRouter.UnregisterSink(this);
             m_diagnosticHub.UnregisterSink(this);
             m_started = false;
         }
         m_disposed = true;
-    }
-
-    private void OnPlayModeStateChanged(EditorPlayModeState state)
-    {
-        if (state == EditorPlayModeState.Compiling && clearOnPlay)
-        {
-            ClearLogsForPlay();
-        }
-    }
-
-    private void ClearLogsForPlay()
-    {
-        m_logRouter.Flush();
-        lock (m_sync)
-        {
-            if (m_logs.Count == 0)
-            {
-                return;
-            }
-            m_logs.Clear();
-            m_revision++;
-        }
     }
 
     private long NextSequence() => Interlocked.Increment(ref m_nextSequence);

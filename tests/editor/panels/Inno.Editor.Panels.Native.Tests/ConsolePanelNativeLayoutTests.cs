@@ -115,7 +115,7 @@ public sealed unsafe class ConsolePanelNativeLayoutTests
             using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
             using var logs = new LogRouter();
             var hub = new DiagnosticHub();
-            using var console = new EditorConsole(logs, hub, new InactivePlayMode());
+            using var console = new EditorConsole(logs, hub);
             console.Start();
             using DiagnosticReporter reporter = hub.CreateReporter(new DiagnosticSource("shader", "Rendering"));
             using var ui = new EditorUISession();

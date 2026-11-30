@@ -1,7 +1,7 @@
 using System.Linq;
 using System.Text.Json;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;

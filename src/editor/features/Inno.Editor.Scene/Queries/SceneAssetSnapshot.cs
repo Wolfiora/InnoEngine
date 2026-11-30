@@ -1,4 +1,5 @@
 using System;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
@@ -12,13 +13,15 @@ public sealed class SceneAssetSnapshot
         Guid persistentID,
         Guid typeID,
         string typeName,
-        string reference
+        string reference,
+        EditorObjectReference? target
     ) {
         this.path = path;
         this.persistentID = persistentID;
         this.typeID = typeID;
         this.typeName = typeName;
         this.reference = reference;
+        this.target = target;
     }
 
     /// <summary>
@@ -45,4 +48,9 @@ public sealed class SceneAssetSnapshot
     /// Gets the asset reference token accepted as a JSON string value by a compatible scene property assignment.
     /// </summary>
     public string reference { get; }
+
+    /// <summary>
+    /// Gets the live action target for opening a scene asset in the current Editor session, if available.
+    /// </summary>
+    public EditorObjectReference? target { get; }
 }

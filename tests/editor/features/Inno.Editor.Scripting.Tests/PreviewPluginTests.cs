@@ -197,8 +197,10 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 ).status
             );
         }
+        using var publishCancellation = new CancellationTokenSource();
         EditorActionResult captured = client.Execute(
-            runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene])
+            runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene]),
+            publishCancellation.Token
         );
         Assert.Equal(EditorActionStatus.Running, captured.status);
         Task<EditorActionResult> completion = Assert.IsAssignableFrom<Task<EditorActionResult>>(captured.completion);
@@ -229,8 +231,19 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
         Assert.Equal(320, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
         Assert.Equal(200, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        Assert.Equal("1", completed.data["outputGeneration"]);
+        Assert.Equal("42", completed.data["frame"]);
+        Assert.Equal(png, Assert.IsType<EditorActionArtifact>(completed.artifact).bytes.ToArray());
+        publishCancellation.Cancel();
+        runtime.Update(new EditorFrame());
+        VerifyCaptureOutcome(completion, EditorActionStatus.Succeeded);
+        Assert.Equal(png, File.ReadAllBytes(path));
 
         string canceledPath = Path.Combine(fixture.projectRoot, "Library", "Captures", "canceled.png");
+        byte[] previous = [0x2A];
+        File.WriteAllBytes(canceledPath, previous);
+        var barrier = new TaskCompletionSource();
+        rendering.holdReadback = barrier;
         using var cancellation = new CancellationTokenSource();
         EditorActionResult canceledCapture = client.Execute(
             runtime.interactions.CreateRequest(
@@ -241,10 +254,20 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             cancellation.Token
         );
         Task<EditorActionResult> canceled = Assert.IsAssignableFrom<Task<EditorActionResult>>(canceledCapture.completion);
+        for (int frame = 0; frame < 5; frame++)
+        {
+            runtime.Update(new EditorFrame());
+        }
+        Assert.True(rendering.readbackCancellation.CanBeCanceled);
+        Assert.False(canceled.IsCompleted);
         cancellation.Cancel();
         runtime.Update(new EditorFrame());
+        Assert.True(rendering.readbackCancellation.IsCancellationRequested);
+        barrier.SetResult();
+        runtime.Update(new EditorFrame());
         VerifyCaptureOutcome(canceled, EditorActionStatus.Canceled);
-        Assert.False(File.Exists(canceledPath));
+        Assert.Equal(previous, File.ReadAllBytes(canceledPath));
+        Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(canceledPath)!, "canceled.png*"));
     }
 
     private static void VerifyCaptureOutcome(

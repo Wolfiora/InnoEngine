@@ -1,0 +1,373 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Adapter.Audio;
+using Inno.Adapter.Input;
+using Inno.Adapter.Presentation;
+using Inno.Adapter.Rendering;
+using Inno.Adapter.Storage;
+using Inno.Audio;
+using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
+using Inno.Editor.Audio;
+using Inno.Editor.Automation;
+using Inno.Editor.PlayMode;
+using Inno.Editor.Project;
+using Inno.Editor.Rendering;
+using Inno.Editor.Scripting;
+using Inno.Engine.Default;
+using Inno.Rendering;
+using Inno.Rendering.Assets.Authoring;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
+using Inno.Runtime.Contracts;
+
+namespace Inno.Editor.Application;
+
+/// <summary>
+/// Runs the shared Editor CLI without a window, presentation or a physical audio endpoint.
+/// </summary>
+/// <remarks>
+/// Edit, Preview and Play sessions receive the same input, storage, text, UI, animation and audio subsystems as the
+/// visible Editor. Input is virtual, application storage is transient, and audio advances through offline mixing.
+/// The platform supplies an offscreen GPU device with no presentation surface. Previews use the same render graph
+/// and readback as the visible Editor.
+/// </remarks>
+public static class EditorHeadlessApplication
+{
+    /// <summary>
+    /// Runs one CLI command on the caller's thread and retires every created resource before returning.
+    /// </summary>
+    /// <param name="arguments">
+    /// The shared Editor CLI arguments, such as <c>run --project &lt;directory&gt; --stdio</c>.
+    /// </param>
+    /// <param name="options">
+    /// The borrowed platform composition.
+    /// </param>
+    /// <param name="input">
+    /// Borrowed line input for stdio requests.
+    /// </param>
+    /// <param name="output">
+    /// Borrowed writer receiving only protocol responses.
+    /// </param>
+    /// <param name="error">
+    /// Borrowed writer receiving session announcements and failures.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels admission, compilation or I/O.
+    /// </param>
+    /// <returns>
+    /// The shared CLI exit code.
+    /// </returns>
+    public static int Run(
+        string[] arguments,
+        EditorHeadlessOptions options,
+        TextReader input,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.createAdapterCatalog);
+        ArgumentNullException.ThrowIfNull(options.createOffscreenDevice);
+        ArgumentNullException.ThrowIfNull(options.keyboard);
+        ArgumentNullException.ThrowIfNull(options.createEngineHost);
+        ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
+        using var composition = new Composition(options);
+        return EditorCliApplication.Run(arguments, composition.OpenAsync, input, output, error, cancellationToken);
+    }
+
+    private static async Task PrepareScriptsAsync(
+        EditorHost host,
+        CancellationToken cancellationToken
+    ) {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ScriptsReady(host))
+            {
+                return;
+            }
+            host.Update(0.01f);
+            await Task.Delay(10, cancellationToken);
+        }
+    }
+
+    private static EditorHost OpenHost(
+        EditorHostOptions composition,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            return EditorHost.Open(composition, cancellationToken);
+        }
+        catch (TimeoutException exception)
+        {
+            string sessions = string.Join(
+                ", ",
+                EditorAutomationSessions.Discover(composition.automationDiscoveryDirectory!)
+                    .Where(session => session.projectDirectory == composition.projectDirectory)
+                    .Select(static session => session.sessionID.ToString("D"))
+            );
+            throw new InvalidOperationException(
+                $"Project '{composition.projectDirectory}' could not acquire exclusive write ownership. "
+                + "Use sessions list to verify a running owner, then attach --session <id>. "
+                + $"Advertised sessions: {sessions}.",
+                exception
+            );
+        }
+    }
+
+    private static bool ScriptsReady(EditorHost host)
+    {
+        if (!host.interactions.TryGetModule(out IEditorScriptCompilation? scripting) || scripting is null)
+        {
+            throw new InvalidOperationException("The windowless product did not compose formal project scripting.");
+        }
+        if (scripting.state == EditorScriptCompilationState.Failed)
+        {
+            string diagnostics = string.Join(
+                Environment.NewLine,
+                scripting.lastCompilation?.diagnostics.Select(static diagnostic => (
+                    $"{diagnostic.id} {diagnostic.filePath}({diagnostic.line},{diagnostic.column}): {diagnostic.message}"
+                )) ?? []
+            );
+            throw new InvalidOperationException(
+                "Project scripts could not activate: " + scripting.progress.status + Environment.NewLine + diagnostics
+            );
+        }
+        return scripting.state == EditorScriptCompilationState.Ready;
+    }
+
+    private sealed class LocalSession(
+        EditorHost host,
+        EditorAutomationSession endpoint
+    ) : IEditorCliSession
+    {
+        /// <inheritdoc/>
+        public EditorAutomationSession session => endpoint;
+
+        /// <inheritdoc/>
+        public void Update(float deltaTime) => host.Update(deltaTime);
+
+        /// <inheritdoc/>
+        public void Dispose() => host.Dispose();
+    }
+
+    private sealed class Composition : IDisposable
+    {
+        private readonly EditorHeadlessOptions m_options;
+        private readonly EditorViewportInputs m_routing = new(static _ => null);
+        private readonly EventInputSource m_editInput = CreateInputSource();
+        private readonly EventInputSource m_gameInput = CreateInputSource();
+        private readonly IDisposable m_gameView;
+        private IAuthoringAdapterCatalog? m_adapters;
+        private EditorProject? m_project;
+        private EditorAudioHost? m_audio;
+        private RuntimeSubsystemPipeline? m_renderFrames;
+        private RenderRuntime? m_rendering;
+        private long m_frameIndex;
+        private double m_frameTime;
+
+        internal Composition(EditorHeadlessOptions options)
+        {
+            m_options = options;
+            m_gameView = m_routing.Register(
+                EditorViewportInputs.C_GAME_VIEW,
+                m_gameInput.ProcessEvent,
+                () => m_gameInput.textInputRequest
+            );
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            // The host lifetime already retired the audio and rendering owners inside the CLI run.
+            m_gameView.Dispose();
+            m_gameInput.Dispose();
+            m_editInput.Dispose();
+            m_routing.Dispose();
+        }
+
+        internal async Task<IEditorCliSession> OpenAsync(
+            EditorCliHostRequest request,
+            CancellationToken cancellationToken
+        ) {
+            EditorHost host = OpenHost(CreateHostOptions(request), cancellationToken);
+            try
+            {
+                await PrepareScriptsAsync(host, cancellationToken);
+                EditorAutomationSession endpoint = EditorAutomationSessions.Discover(request.discoveryDirectory).Single(
+                    candidate => candidate.processID == Environment.ProcessId && candidate.projectDirectory == host.project.projectDirectory
+                );
+                return new LocalSession(host, endpoint);
+            }
+            catch
+            {
+                var retirement = new RetirementBarrier("Editor startup rollback");
+                while (!retirement.TryComplete(host.Dispose))
+                {
+                    await Task.Delay(1);
+                }
+                throw;
+            }
+        }
+
+        private EditorHostOptions CreateHostOptions(EditorCliHostRequest request)
+        {
+            m_adapters = m_options.createAdapterCatalog(request.projectDirectory);
+            return new EditorHostOptions
+            {
+                projectDirectory = request.projectDirectory,
+                dotnetHost = request.dotnetHost,
+                automationDiscoveryDirectory = request.discoveryDirectory,
+                keyboard = m_options.keyboard,
+                createEngineHost = m_options.createEngineHost,
+                createScriptModuleSource = deployment => m_options.createScriptModuleSource(request.projectDirectory, deployment),
+                composeServices = ComposeServices,
+                runFrame = RunFrame,
+                createSubsystems = session => Compose(session, m_editInput, Audio().BindRuntimeSubsystem(session)),
+                previews = new EditorPreviewOptions
+                {
+                    inputs = m_routing,
+                    createSubsystems = (
+                        session,
+                        resources,
+                        viewportID
+                    ) =>
+                    {
+                        EventInputSource source = resources.Own(CreateInputSource());
+                        _ = resources.Own(m_routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                        return Compose(session, source, Audio().BindRuntimeSubsystem(session));
+                    }
+                },
+                playMode = new EditorPlayModeHostOptions
+                {
+                    createAudioDevice = CreateOfflineAudioDevice,
+                    createSubsystems = (
+                        session,
+                        audio
+                    ) => Compose(session, m_gameInput, audio)
+                }
+            };
+        }
+
+        private IReadOnlyList<object> ComposeServices(EditorProjectComposition composition)
+        {
+            EngineHost engine = composition.engine;
+            EditorProject project = composition.project;
+            IAuthoringAdapterCatalog adapters = m_adapters ?? throw new InvalidOperationException("The adapter catalog is not composed.");
+            RenderingBackendID backend = m_options.adapters.rendering;
+            m_project = project;
+            IRenderDevice device = composition.resources.Own(m_options.createOffscreenDevice());
+            if (device.primaryPresentationSize is not null
+                || device.capabilities.backend == GraphicsApi.noop
+                || !device.capabilities.Supports(GraphicsCapability.TextureReadback | GraphicsCapability.TextureBlit)
+            ) {
+                throw new NotSupportedException("The offscreen Editor requires a surface-free device with GPU texture readback and blit.");
+            }
+            m_audio = composition.resources.Own(
+                new EditorAudioHost(
+                    engine.types,
+                    project.assets,
+                    engine.diagnostics,
+                    CreateOfflineAudioDevice,
+                    AudioSettings
+                )
+            );
+            DiagnosticReporter diagnostics = composition.resources.Own(
+                engine.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.rendering", "Rendering"))
+            );
+            EditorRenderTargetArtifactProvider artifacts = composition.resources.Own(
+                new EditorRenderTargetArtifactProvider(
+                    project.assets,
+                    engine.serialization,
+                    engine.types,
+                    new ShaderCompiler(adapters.renderingAuthoring.CreateShaderCompilerToolchain(backend)),
+                    adapters.renderingAuthoring.CreateTextureTargetCompiler(backend),
+                    diagnostics
+                )
+            );
+            var rendering = new RenderRuntime(
+                engine.types,
+                device,
+                diagnostics,
+                targetArtifacts: artifacts,
+                compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(backend)
+            );
+            // The pipeline owns the rendering runtime and retires it before the device it borrows.
+            m_renderFrames = composition.resources.Own(engine.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(rendering)));
+            m_rendering = rendering;
+            EditorRenderingHostService host = composition.resources.Own(
+                new EditorRenderingHostService(rendering, null, artifacts, composition.reloads, m_routing)
+            );
+            return [host, artifacts, new EditorShaderCompilation(artifacts, host)];
+        }
+
+        private void RunFrame(
+            float deltaTime,
+            Action update
+        ) {
+            RuntimeSubsystemPipeline frames = m_renderFrames ?? throw new InvalidOperationException("Rendering is not composed.");
+            m_frameTime += deltaTime;
+            var frame = new RuntimeFrame(m_frameIndex++, (float)m_frameTime, (float)m_frameTime, deltaTime, deltaTime, 1f, false);
+            frames.BeginFrame(frame);
+            try
+            {
+                using (m_rendering!.EnterExecutionScope())
+                {
+                    update();
+                }
+                frames.Update(frame);
+                frames.LateUpdate(frame);
+                frames.RenderFrame(frame, static () => {});
+            }
+            finally
+            {
+                frames.EndFrame(frame);
+            }
+        }
+
+        private IReadOnlyList<RuntimeSubsystemBinding> Compose(
+            RuntimeSession session,
+            IInputEventSource input,
+            RuntimeSubsystemBinding audio
+        ) {
+            EditorProject project = m_project ?? throw new InvalidOperationException("Runtime sessions require the opened project.");
+            return DefaultEngine.CreateSessionSubsystems(
+                new EngineSessionComposition(
+                    session,
+                    m_adapters ?? throw new InvalidOperationException("The adapter catalog is not composed."),
+                    m_options.adapters,
+                    input,
+                    project.assets,
+                    AudioSettings,
+                    static () => new TransientApplicationStorage(),
+                    audio
+                )
+            );
+        }
+
+        private EditorAudioHost Audio()
+            => m_audio ?? throw new InvalidOperationException("The audio host opens with the project.");
+
+        private IAudioDevice CreateOfflineAudioDevice()
+        {
+            IAuthoringAdapterCatalog adapters = m_adapters ?? throw new InvalidOperationException("The adapter catalog is not composed.");
+            return adapters.audio.CreateDevice(m_options.adapters.audio, new AudioBackendOptions { noDevice = true });
+        }
+
+        private AudioProjectSettings AudioSettings()
+            => m_project is EditorProject project
+               && project.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? configured)
+               && configured is not null
+               ? configured
+               : new AudioProjectSettings();
+
+        private static EventInputSource CreateInputSource() => new(0, supportsTextInput: true);
+    }
+}
