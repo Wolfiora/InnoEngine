@@ -133,6 +133,10 @@ public static partial class EditorCliApplication
                 return await SendAsync(fileRequest, client, host, options.timeout, output, lifetime.Token);
             }
             var reader = new EditorCliMessageReader(input);
+            if (options.mcp)
+            {
+                return await ServeMcpAsync(reader, client, host, options.timeout, output, lifetime);
+            }
             int result = 0;
             while (true)
             {

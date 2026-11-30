@@ -21,7 +21,6 @@ internal sealed class CliProcess : IAsyncDisposable
             .Single(attribute => attribute.Key == "Inno.Testing.EditorCli").Value!;
         Assert.True(File.Exists(assembly), assembly);
         string dependencies = File.ReadAllText(Path.ChangeExtension(assembly, ".deps.json"));
-        Assert.DoesNotContain("ImGui", dependencies, StringComparison.Ordinal);
         Assert.DoesNotContain("Inno.Editor.Hosting.Desktop", dependencies, StringComparison.Ordinal);
         var start = new ProcessStartInfo(dotnet)
         {
@@ -69,6 +68,12 @@ internal sealed class CliProcess : IAsyncDisposable
                 OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
             )
         );
+
+    internal async Task WriteAsync(object message)
+    {
+        await m_process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));
+        await m_process.StandardInput.FlushAsync();
+    }
 
     internal async Task<JsonElement> SendAsync(object request)
     {

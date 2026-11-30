@@ -13,6 +13,7 @@ internal sealed record EditorCliOptions(
     Guid sessionID,
     string? file,
     bool stdio,
+    bool mcp,
     TimeSpan timeout
 ) {
     internal static EditorCliOptions Parse(string[] arguments)
@@ -20,7 +21,7 @@ internal sealed record EditorCliOptions(
         if (arguments.Length == 0)
         {
             throw new ArgumentException(
-                "Use sessions list, run --project <directory>, or attach --session <id>; select --file or --stdio."
+                "Use sessions list, run --project <directory>, or attach --session <id>; select --file, --stdio or --mcp."
             );
         }
         string command = arguments[0];
@@ -35,12 +36,18 @@ internal sealed record EditorCliOptions(
         }
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         bool stdio = false;
+        bool mcp = false;
         for (int index = start; index < arguments.Length; index++)
         {
             string option = arguments[index];
             if (option == "--stdio" && !stdio)
             {
                 stdio = true;
+                continue;
+            }
+            if (option == "--mcp" && !mcp)
+            {
+                mcp = true;
                 continue;
             }
             if (option is not "--project" and not "--session" and not "--file" and not "--discovery"
@@ -56,11 +63,11 @@ internal sealed record EditorCliOptions(
         if (command == "run" && (string.IsNullOrWhiteSpace(project) || values.ContainsKey("--session"))
             || command == "attach" && (!Guid.TryParse(values.GetValueOrDefault("--session"), out session)
                                        || session == Guid.Empty || values.ContainsKey("--project") || values.ContainsKey("--dotnet"))
-            || command == "sessions" && (stdio || file is not null || values.ContainsKey("--project")
+            || command == "sessions" && (stdio || mcp || file is not null || values.ContainsKey("--project")
                                          || values.ContainsKey("--session") || values.ContainsKey("--dotnet"))
-            || command != "sessions" && stdio == (file is not null)
+            || command != "sessions" && (stdio ? 1 : 0) + (mcp ? 1 : 0) + (file is null ? 0 : 1) != 1
         ) {
-            throw new ArgumentException("Specify exactly the selected command's project/session and one of --file or --stdio.");
+            throw new ArgumentException("Specify exactly the selected command's project/session and one of --file, --stdio or --mcp.");
         }
         int seconds = 300;
         if (values.TryGetValue("--timeout-seconds", out string? timeout)
@@ -76,6 +83,7 @@ internal sealed record EditorCliOptions(
             session,
             file is null ? null : Path.GetFullPath(file),
             stdio,
+            mcp,
             TimeSpan.FromSeconds(seconds)
         );
     }

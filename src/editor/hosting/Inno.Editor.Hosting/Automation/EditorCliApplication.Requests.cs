@@ -17,6 +17,18 @@ public static partial class EditorCliApplication
         TextWriter output,
         CancellationToken cancellationToken
     ) {
+        EditorAutomationResponse response = await ExchangeAsync(request, client, host, timeout, cancellationToken);
+        await WriteAsync(output, response);
+        return response.status is "Succeeded" or "Running" ? 0 : 1;
+    }
+
+    private static async Task<EditorAutomationResponse> ExchangeAsync(
+        EditorAutomationRequest request,
+        EditorAutomationClient client,
+        EditorHost? host,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) {
         if (request.sessionID != Guid.Empty && request.sessionID != client.session.sessionID)
         {
             throw new ArgumentException("The request addresses a different Editor session.");
@@ -28,9 +40,7 @@ public static partial class EditorCliApplication
         };
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         operation.CancelAfter(timeout);
-        EditorAutomationResponse response = await PumpUntilAsync(client.SendAsync(request, operation.Token), host, operation);
-        await WriteAsync(output, response);
-        return response.status is "Succeeded" or "Running" ? 0 : 1;
+        return await PumpUntilAsync(client.SendAsync(request, operation.Token), host, operation);
     }
 
     private static async Task<int> ListSessionsAsync(
