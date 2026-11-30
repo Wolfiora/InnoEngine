@@ -616,7 +616,7 @@ internal sealed class EditorPreviewModule(
             else
             {
                 preview.output = renderer.TryGetPreview(output, out EditorPreviewHandle handle) ? handle : null;
-                preview.viewportOutput = output.isReady ? output : null;
+                preview.viewportOutput = output;
                 preview.renderFailure = null;
             }
         }

@@ -85,24 +85,6 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
     }
 
     /// <summary>
-    /// Gets the number of requested shader and texture artifacts that are still compiling for their first use.
-    /// </summary>
-    /// <remarks>
-    /// Content that depends on these artifacts is absent from rendered output until they are ready.
-    /// </remarks>
-    public int pendingArtifacts
-    {
-        get
-        {
-            lock (m_sync)
-            {
-                return m_shaders.Values.Count(static entry => entry.artifact is null && entry.pending is not null)
-                       + m_textures.Values.Count(static entry => entry.artifact is null && entry.pending is not null);
-            }
-        }
-    }
-
-    /// <summary>
     /// Returns a matching compiled shader when available and schedules a new candidate when source state changed.
     /// </summary>
     /// <param name="shader">

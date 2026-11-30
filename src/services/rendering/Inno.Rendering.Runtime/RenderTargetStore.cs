@@ -112,7 +112,8 @@ public sealed class RenderTargetStore : IDisposable
     ) {
         ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
         ArgumentNullException.ThrowIfNull(target);
-        if (m_targets.TryGetValue(target, out TargetEntry? entry)
+        if (!m_pendingReleases.Contains(target)
+            && m_targets.TryGetValue(target, out TargetEntry? entry)
             && entry.revision == target.contentRevision
             && entry.hasWritten
         ) {
@@ -122,6 +123,33 @@ public sealed class RenderTargetStore : IDisposable
 
         texture = default;
         return false;
+    }
+
+    /// <summary>
+    /// Gets the outcome of the requested frame for the current revision of one output.
+    /// </summary>
+    /// <param name="target">
+    /// Persistent output whose render work is being checked.
+    /// </param>
+    /// <param name="frameIndex">
+    /// Exact recorded render frame, not the current collecting frame.
+    /// </param>
+    /// <returns>
+    /// The artifact resolution outcome for that frame, or null for an absent, stale or released frame.
+    /// A ready result requires a recorded write to this target.
+    /// </returns>
+    public RenderTargetArtifactStatus? GetOutputStatus(
+        RenderTexture target,
+        ulong frameIndex
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
+        ArgumentNullException.ThrowIfNull(target);
+        return m_targets.TryGetValue(target, out TargetEntry? entry)
+               && entry.revision == target.contentRevision
+               && entry.statusFrame == frameIndex
+               && !m_pendingReleases.Contains(target)
+               ? entry.status
+               : null;
     }
 
     /// <summary>
@@ -239,20 +267,41 @@ public sealed class RenderTargetStore : IDisposable
     }
 
     /// <summary>
-    /// Publishes target availability only after the backend recorded a graph write to its active revision.
+    /// Publishes each target's artifact and write outcome after frame submission.
     /// </summary>
     /// <param name="graph">
-    /// The graph whose backend command recording completed without an exception.
+    /// The graph whose backend command recording completed without an exception, or null after compilation failure.
     /// </param>
-    internal void MarkWrittenOutputs(CompiledRenderGraph graph)
-    {
+    /// <param name="dependencies">
+    /// Artifact outcomes observed by each scheduled output during graph construction.
+    /// </param>
+    /// <param name="frameIndex">
+    /// Exact frame whose outcome is being published.
+    /// </param>
+    internal void MarkWrittenOutputs(
+        CompiledRenderGraph? graph,
+        IReadOnlyDictionary<RenderTexture, RenderTargetArtifactStatus> dependencies,
+        ulong frameIndex
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
-        ArgumentNullException.ThrowIfNull(graph);
-        foreach (TargetEntry entry in m_targets.Values)
+        foreach ((RenderTexture target, TargetEntry entry) in m_targets)
         {
-            if (!entry.hasWritten && WritesTarget(graph, entry.handle))
+            if (entry.revision != target.contentRevision || m_pendingReleases.Contains(target))
+            {
+                continue;
+            }
+            bool tracked = dependencies.TryGetValue(target, out RenderTargetArtifactStatus status);
+            bool written = graph is not null && (tracked || !entry.hasWritten) && WritesTarget(graph, entry.handle);
+            if (written)
             {
                 entry.hasWritten = true;
+            }
+            if (tracked || written)
+            {
+                entry.statusFrame = frameIndex;
+                entry.status = !written && status == RenderTargetArtifactStatus.Ready
+                               ? RenderTargetArtifactStatus.Unavailable
+                               : status;
             }
         }
     }
@@ -288,7 +337,7 @@ public sealed class RenderTargetStore : IDisposable
             {
                 foreach (CompiledRenderAttachment attachment in pass.attachments)
                 {
-                    if (attachment.texture == texture.handle)
+                    if (attachment.texture == texture.handle && attachment.storeAction == RenderStoreAction.Store)
                     {
                         return true;
                     }
@@ -304,5 +353,7 @@ public sealed class RenderTargetStore : IDisposable
         PersistentTextureHandle handle
     ) {
         internal bool hasWritten { get; set; }
+        internal ulong? statusFrame { get; set; }
+        internal RenderTargetArtifactStatus status { get; set; }
     }
 }

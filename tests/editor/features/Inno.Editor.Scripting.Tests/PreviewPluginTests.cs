@@ -23,6 +23,7 @@ using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Input.Runtime;
 using Inno.Plugins;
+using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -204,14 +205,14 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         );
         Assert.Equal(EditorActionStatus.Running, captured.status);
         Task<EditorActionResult> completion = Assert.IsAssignableFrom<Task<EditorActionResult>>(captured.completion);
-        rendering.pendingTargetArtifacts = 1;
+        rendering.readiness = RenderTargetArtifactStatus.Pending;
         for (int frame = 0; frame < 5; frame++)
         {
             runtime.Update(new EditorFrame());
         }
         Assert.False(completion.IsCompleted);
         Assert.Equal(EditorPreviewCaptureState.Pending, Assert.Single(previews.Capture()).captureState);
-        rendering.pendingTargetArtifacts = 0;
+        rendering.readiness = RenderTargetArtifactStatus.Ready;
         for (int frame = 0; frame < 5 && !completion.IsCompleted; frame++)
         {
             runtime.Update(new EditorFrame());
@@ -268,6 +269,31 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         VerifyCaptureOutcome(canceled, EditorActionStatus.Canceled);
         Assert.Equal(previous, File.ReadAllBytes(canceledPath));
         Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(canceledPath)!, "canceled.png*"));
+
+        rendering.holdReadback = null;
+        rendering.readiness = RenderTargetArtifactStatus.Failed;
+        VerifyRejectedCapture();
+        rendering.readiness = RenderTargetArtifactStatus.Ready;
+        rendering.readbackFrame = 0;
+        VerifyRejectedCapture();
+
+        void VerifyRejectedCapture()
+        {
+            EditorActionResult rejected = client.Execute(
+                runtime.interactions.CreateRequest(
+                    EditorPreviewActionIDs.C_CAPTURE,
+                    new EditorPreviewCapture { path = canceledPath },
+                    [scene]
+                )
+            );
+            Task<EditorActionResult> rejectedCompletion = Assert.IsAssignableFrom<Task<EditorActionResult>>(rejected.completion);
+            for (int frame = 0; frame < 5 && !rejectedCompletion.IsCompleted; frame++)
+            {
+                runtime.Update(new EditorFrame());
+            }
+            VerifyCaptureOutcome(rejectedCompletion, EditorActionStatus.Unavailable);
+            Assert.Equal(previous, File.ReadAllBytes(canceledPath));
+        }
     }
 
     private static void VerifyCaptureOutcome(

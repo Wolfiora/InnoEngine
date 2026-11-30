@@ -532,8 +532,10 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         runtime.Detach();
     }
 
-    [Fact]
-    public void PendingShaderCompilationDoesNotPublishAnUnavailableArtifactError()
+    [Theory]
+    [InlineData(RenderTargetArtifactStatus.Pending)]
+    [InlineData(RenderTargetArtifactStatus.Failed)]
+    public void OneOutputWithAnUnreadyShaderDoesNotBlockAnotherOutput(RenderTargetArtifactStatus shaderStatus)
     {
         var contract = new ShaderContractID("tests.pending.contract");
         var role = new ShaderPassRoleID("draw");
@@ -561,25 +563,34 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         var diagnostics = new TestDiagnosticSink();
         var compiler = new DelayedTextureArtifactSource();
-        var runtime = new RenderRuntime(
-            m_types,
-            new RecordingRenderDevice(),
-            diagnostics,
-            targetArtifacts: new DelayedArtifactProvider(compiler)
-        );
-        var asset = new RenderPipelineAsset { pipelineTypeId = PendingShaderPipeline.C_EXTENSION_ID };
-        runtime.Submit(CreateRequest("Pending Shader", asset));
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        proxy.presentationSize = null;
+        var artifacts = new DelayedArtifactProvider(compiler) { shaderStatus = shaderStatus };
+        using var runtime = new RenderRuntime(m_types, device, diagnostics, targetArtifacts: artifacts);
+        var shaderPipeline = new RenderPipelineAsset { pipelineTypeId = PendingShaderPipeline.C_EXTENSION_ID };
+        var clearPipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        var descriptor = new RenderTextureDescriptor(64, 64, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment);
+        var dependent = new RenderTexture("Dependent", descriptor);
+        var independent = new RenderTexture("Independent", descriptor);
+        var viewport = new RenderViewport(0, 0, 64, 64);
+        runtime.Submit(new RenderRequest("Dependent Shader", RenderTarget.FromTexture(dependent), viewport, shaderPipeline));
+        runtime.Submit(new RenderRequest("Dependent Clear", RenderTarget.FromTexture(dependent), viewport, clearPipeline));
+        runtime.Submit(new RenderRequest("Independent Clear", RenderTarget.FromTexture(independent), viewport, clearPipeline));
+        ulong frame = runtime.currentFrameIndex;
 
         BeginRenderFrame(runtime, 0f);
         runtime.AfterRender(default);
         runtime.EndFrame(default);
 
         Assert.False(PendingShaderPipeline.resolved);
+        Assert.Equal(shaderStatus, runtime.targets.GetOutputStatus(dependent, frame));
+        Assert.Equal(RenderTargetArtifactStatus.Ready, runtime.targets.GetOutputStatus(independent, frame));
+        Assert.Null(runtime.targets.GetOutputStatus(independent, runtime.currentFrameIndex));
         Assert.DoesNotContain(
             diagnostics.items,
             static diagnostic => diagnostic.code == "RENDER_SHADER_TARGET_UNAVAILABLE"
         );
-        runtime.Detach();
+        proxy.ReleaseRecordedGraph();
     }
 
     [Fact]
@@ -648,6 +659,28 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle current));
         Assert.NotEqual(previous, current);
+        proxy.ReleaseRecordedGraph();
+    }
+
+    [Fact]
+    public void FailedDeviceSubmissionDoesNotPublishACaptureFrame()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        proxy.presentationSize = null;
+        proxy.failNextEndFrame = true;
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var pipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        var descriptor = new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment);
+        var target = new RenderTexture("Offscreen", descriptor);
+        runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), pipeline));
+        ulong frame = runtime.currentFrameIndex;
+        BeginRenderFrame(runtime, 0f);
+
+        Assert.Throws<InvalidOperationException>(() => runtime.AfterRender(default));
+        runtime.EndFrame(default);
+
+        Assert.False(runtime.targets.TryGetTexture(target, out _));
+        Assert.Null(runtime.targets.GetOutputStatus(target, frame));
         proxy.ReleaseRecordedGraph();
     }
 

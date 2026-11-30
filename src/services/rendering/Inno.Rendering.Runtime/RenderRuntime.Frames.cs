@@ -233,6 +233,7 @@ public sealed partial class RenderRuntime
         int culledPassCount = 0;
         int graphCompileCount = 0;
         bool retirementPending = false;
+        RenderGraphCompileResult? recordedOutput = null;
         try
         {
             lock (m_requestLock)
@@ -271,16 +272,36 @@ public sealed partial class RenderRuntime
             });
             foreach (ScheduledWork work in m_scratch.scheduled)
             {
+                m_resourceService.BeginOutput();
+                RenderTarget target;
+                bool built;
                 if (work.composition is CompositionRequest composition)
                 {
-                    BuildComposition(graph, composition, ref requestIndex);
-                    continue;
+                    target = composition.target;
+                    built = BuildComposition(graph, composition, ref requestIndex);
                 }
-                RenderRequest request = work.request!;
-                bool preservePresentationTarget = presentation.MustPreserve(request);
-                if (TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget))
+                else
                 {
-                    presentation.Commit(request);
+                    RenderRequest request = work.request!;
+                    target = request.target;
+                    bool preservePresentationTarget = presentation.MustPreserve(request);
+                    built = TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget);
+                    if (built)
+                    {
+                        presentation.Commit(request);
+                    }
+                }
+                if (target.texture is RenderTexture output)
+                {
+                    RenderTargetArtifactStatus status = m_resourceService.outputDependencies;
+                    if (!built && status == RenderTargetArtifactStatus.Ready)
+                    {
+                        status = RenderTargetArtifactStatus.Failed;
+                    }
+                    m_scratch.outputDependencies[output] = RenderResourceService.CombineOutputDependencies(
+                        m_scratch.outputDependencies.GetValueOrDefault(output),
+                        status
+                    );
                 }
             }
 
@@ -296,10 +317,10 @@ public sealed partial class RenderRuntime
                 {
                     m_resourceService.EndMutation();
                     m_device.Execute(result.graph, m_frameIndex);
-                    targets.MarkWrittenOutputs(result.graph);
                     m_resourceService.BeginMutation();
                 }
             }
+            recordedOutput = result;
             m_resourceService.SweepUnused();
             m_uploads.SweepUnused();
         }
@@ -310,11 +331,17 @@ public sealed partial class RenderRuntime
         }
         finally
         {
-            m_scratch.Clear();
-            m_frameContributors = RenderContributorSnapshot.EMPTY;
-            if (!retirementPending)
+            try
             {
-                EndRenderingFrame(executedViewCount, culledPassCount, graphCompileCount);
+                if (!retirementPending)
+                {
+                    EndRenderingFrame(executedViewCount, culledPassCount, graphCompileCount, recordedOutput);
+                }
+            }
+            finally
+            {
+                m_scratch.Clear();
+                m_frameContributors = RenderContributorSnapshot.EMPTY;
             }
         }
     }
@@ -322,7 +349,8 @@ public sealed partial class RenderRuntime
     private void EndRenderingFrame(
         int executedViewCount,
         int culledPassCount,
-        int graphCompileCount
+        int graphCompileCount,
+        RenderGraphCompileResult? recordedOutput
     ) {
         RenderDeviceFrameCounters counters = m_device.frameCounters;
         RenderDeviceAllocationCounters? allocations = m_device.allocationCounters;
@@ -340,7 +368,17 @@ public sealed partial class RenderRuntime
             CompleteFrameState();
             throw;
         }
-        CompleteFrameState();
+        try
+        {
+            if (recordedOutput is { } output)
+            {
+                targets.MarkWrittenOutputs(output.graph, m_scratch.outputDependencies, m_frameIndex);
+            }
+        }
+        finally
+        {
+            CompleteFrameState();
+        }
 
         void CompleteFrameState()
         {

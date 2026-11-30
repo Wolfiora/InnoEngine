@@ -22,12 +22,21 @@ public interface IEditorRenderingHost
     ulong currentFrameIndex { get; }
 
     /// <summary>
-    /// Gets the number of shader and texture target artifacts still compiling for their first use.
+    /// Gets the dependency outcome of this viewport's most recent recorded frame.
     /// </summary>
-    /// <remarks>
-    /// Content that depends on these artifacts is absent from submitted output until the count reaches zero.
-    /// </remarks>
-    int pendingTargetArtifacts { get; }
+    /// <param name="output">
+    /// Current output snapshot returned by <see cref="Submit"/>, including a warming viewport.
+    /// </param>
+    /// <param name="frameIndex">
+    /// Receives the recorded frame identity when an outcome is available.
+    /// </param>
+    /// <returns>
+    /// The recorded outcome, or <see langword="null"/> before the first frame or for a stale output.
+    /// </returns>
+    RenderTargetArtifactStatus? GetCaptureReadiness(
+        EditorViewportOutput output,
+        out ulong frameIndex
+    );
 
     /// <summary>
     /// Submits or updates one composed offscreen editor viewport.

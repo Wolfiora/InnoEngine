@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Inno.Rendering;
 using Inno.Rendering.Assets;
 
 namespace Inno.Rendering.Runtime;
@@ -9,6 +10,7 @@ public sealed partial class RenderRuntime
     {
         internal readonly List<RenderContributorSnapshot.Entry> contributors = [];
         internal readonly List<ScheduledWork> scheduled = [];
+        internal readonly Dictionary<RenderTexture, RenderTargetArtifactStatus> outputDependencies = [];
         internal readonly List<KeyValuePair<RenderPipelineAsset, GenerationCacheEntry>> generations = [];
         internal readonly List<RenderExtensionRegistry.RenderModelEntry> applicableModels = [];
         internal readonly List<RenderExtensionRegistry.RenderModelEntry> orderedModels = [];
@@ -19,6 +21,7 @@ public sealed partial class RenderRuntime
         {
             contributors.Clear();
             scheduled.Clear();
+            outputDependencies.Clear();
             generations.Clear();
             presentation.Clear();
             applicableModels.Clear();

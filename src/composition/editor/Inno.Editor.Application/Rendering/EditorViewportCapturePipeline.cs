@@ -25,18 +25,22 @@ internal sealed class EditorViewportCapturePipeline : RenderPipeline
         }
         RenderTextureHandle source = context.outputTexture;
         RenderTextureHandle destination = context.graph.ImportTexture("Viewport Capture", capture.texture, descriptor);
+        ulong frame = context.frameIndex;
         context.graph
             .AddCopyPass(
                 "Viewport Capture",
                 PHASE,
-                (source, destination),
+                (source, destination, capture, frame),
                 static (
                     textures,
                     pass
-                ) => pass.commands.CopyTexture(textures.source, textures.destination)
+                ) =>
+                {
+                    pass.commands.CopyTexture(textures.source, textures.destination);
+                    textures.capture.copiedFrame = textures.frame;
+                }
             )
             .CopyTexture(source, destination)
             .HasSideEffect();
-        capture.copiedFrame = context.frameIndex;
     }
 }

@@ -682,6 +682,11 @@ public abstract class RenderRuntimeFixture : IDisposable
             Assert.True(frameOpen);
             frameOpen = false;
             endFrameCount++;
+            if (failNextEndFrame)
+            {
+                failNextEndFrame = false;
+                throw new InvalidOperationException("The device failed to submit the frame.");
+            }
             return checked((uint)endFrameCount);
         }
 
@@ -826,6 +831,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal List<PersistentTextureHandle> destroyedTextures { get; } = [];
         internal bool frameOpen { get; private set; }
         internal int endFrameCount { get; private set; }
+        internal bool failNextEndFrame { get; set; }
         internal int executeCount { get; private set; }
         internal int textureRetirementAttempts { get; private set; }
         internal bool failFirstTextureRetirement { get; set; }
@@ -1101,7 +1107,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             _ = variant;
             _ = capabilities;
             artifact = null;
-            return RenderTargetArtifactStatus.Pending;
+            return shaderStatus;
         }
 
         public RenderTargetArtifactStatus GetTextureArtifact(
@@ -1118,5 +1124,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             artifact = ReadOnlyMemory<byte>.Empty;
             return RenderTargetArtifactStatus.Pending;
         }
+
+        internal RenderTargetArtifactStatus shaderStatus { get; set; } = RenderTargetArtifactStatus.Pending;
     }
 }

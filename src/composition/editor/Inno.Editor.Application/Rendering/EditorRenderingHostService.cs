@@ -106,7 +106,23 @@ public sealed class EditorRenderingHostService :
     public ulong currentFrameIndex => m_runtime.currentFrameIndex;
 
     /// <inheritdoc/>
-    public int pendingTargetArtifacts => m_targetArtifacts.pendingArtifacts;
+    public RenderTargetArtifactStatus? GetCaptureReadiness(
+        EditorViewportOutput output,
+        out ulong frameIndex
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        frameIndex = 0;
+        if (currentFrameIndex == 0 || string.IsNullOrEmpty(output.viewportID)
+            || !m_viewports.TryGetValue(output.viewportID, out ViewportState? state)
+            || state.generation != output.generation
+            || state.target.descriptor.width != output.pixelWidth
+            || state.target.descriptor.height != output.pixelHeight
+        ) {
+            return null;
+        }
+        frameIndex = currentFrameIndex - 1;
+        return m_runtime.targets.GetOutputStatus(state.target, frameIndex);
+    }
 
     /// <summary>
     /// Requests validation of a compiled shader artifact for this device generation.
@@ -691,6 +707,15 @@ public sealed class EditorRenderingHostService :
             {
                 capture.completion.TrySetException(
                     new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
+                );
+                continue;
+            }
+            if (!m_viewports.TryGetValue(capture.viewportID, out ViewportState? state)
+                || state.generation != capture.output.generation
+                || m_runtime.targets.GetOutputStatus(state.target, capture.copiedFrame.Value) != RenderTargetArtifactStatus.Ready
+            ) {
+                capture.completion.TrySetException(
+                    new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not produce a ready capture frame.")
                 );
                 continue;
             }

@@ -70,13 +70,11 @@ public sealed class EditorRenderingModule : EditorModule
         m_gizmos = new EditorGizmoProviderRegistry(types);
     }
 
-    /// <summary>
-    /// Gets the number of shader and texture target artifacts still compiling for their first use.
-    /// </summary>
-    /// <remarks>
-    /// Rendered output omits content that depends on these artifacts until the count reaches zero.
-    /// </remarks>
-    public int pendingTargetArtifacts => m_host.pendingTargetArtifacts;
+    /// <inheritdoc cref="IEditorRenderingHost.GetCaptureReadiness"/>
+    public RenderTargetArtifactStatus? GetCaptureReadiness(
+        EditorViewportOutput output,
+        out ulong frameIndex
+    ) => m_host.GetCaptureReadiness(output, out frameIndex);
 
     /// <summary>
     /// Collects Editor-only icons and bounds for the current Scene viewport.

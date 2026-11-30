@@ -9,6 +9,7 @@ using Inno.Core.IO;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Rendering;
+using Inno.Rendering.Runtime;
 
 namespace Inno.Editor.PlayMode;
 
@@ -25,6 +26,7 @@ internal sealed class EditorPreviewCaptureJob(
     private Task<EditorViewportReadback>? m_readback;
     private ulong m_outputGeneration;
     private int m_settledFrames;
+    private ulong? m_lastObservedFrame;
 
     internal string path { get; } = path;
     internal Task<EditorActionResult> completion => m_completion.Task;
@@ -58,14 +60,36 @@ internal sealed class EditorPreviewCaptureJob(
                 if (m_outputGeneration != generation)
                 {
                     m_settledFrames = 0;
+                    m_lastObservedFrame = null;
                     m_outputGeneration = generation;
                 }
-                string? waiting = output is null
-                                  ? "the first rendered frame"
-                                  : renderer.pendingTargetArtifacts is > 0 and int pending
-                                    ? $"{pending} shader or texture artifacts to compile"
+                ulong frame = 0;
+                RenderTargetArtifactStatus? readiness = output is EditorViewportOutput submitted
+                                                        ? renderer.GetCaptureReadiness(submitted, out frame)
+                                                        : null;
+                if (readiness is RenderTargetArtifactStatus.Failed or RenderTargetArtifactStatus.Unavailable)
+                {
+                    Cancel(
+                        EditorActionStatus.Unavailable,
+                        "The preview output could not render with its required shader or texture artifacts."
+                    );
+                    return;
+                }
+                string? waiting = readiness == RenderTargetArtifactStatus.Pending
+                                  ? "the preview's shader or texture artifacts"
+                                  : output is not { isReady: true } || readiness is null
+                                    ? "a rendered frame"
                                     : null;
-                m_settledFrames = waiting is null ? m_settledFrames + 1 : 0;
+                if (waiting is not null)
+                {
+                    m_settledFrames = 0;
+                    m_lastObservedFrame = null;
+                }
+                else if (m_lastObservedFrame != frame)
+                {
+                    m_settledFrames = frame > 0 && m_lastObservedFrame == frame - 1 ? m_settledFrames + 1 : 1;
+                    m_lastObservedFrame = frame;
+                }
                 if (m_settledFrames < C_SETTLED_FRAMES)
                 {
                     CheckTimeout(waiting ?? "the rendered output to settle");
@@ -84,9 +108,9 @@ internal sealed class EditorPreviewCaptureJob(
                 return;
             }
             EditorViewportReadback readback = m_readback.GetAwaiter().GetResult();
-            if (readback.output != output)
+            if (readback.output != output || readback.frameIndex <= m_lastObservedFrame)
             {
-                Cancel(EditorActionStatus.Unavailable, "The captured frame belongs to a different preview output.");
+                Cancel(EditorActionStatus.Unavailable, "The captured frame is stale or belongs to a different preview output.");
                 return;
             }
             RenderTextureReadbackResult result = readback.pixels;
