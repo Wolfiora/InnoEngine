@@ -11,6 +11,7 @@ using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
@@ -33,7 +34,8 @@ internal sealed class EditorPreviewModule(
     AssetPipeline assets,
     EditorPreviewOptions options,
     EditorReloadCoordinator reloads,
-    EditorInteractions interactions
+    EditorInteractions interactions,
+    ProjectSettingsStore settings
 ) : EditorModule, IEditorPreviewSessions, IEditorReloadParticipant
 {
     private readonly Dictionary<Guid, Preview> m_previews = [];
@@ -337,11 +339,14 @@ internal sealed class EditorPreviewModule(
         {
             return refusal;
         }
-        if (context.argument.pixelWidth is < 1 or > 4096 || context.argument.pixelHeight is < 1 or > 4096)
+        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+        int pixelWidth = context.argument.pixelWidth == 0 ? presentation.referenceWidth : context.argument.pixelWidth;
+        int pixelHeight = context.argument.pixelHeight == 0 ? presentation.referenceHeight : context.argument.pixelHeight;
+        if (pixelWidth is < 1 or > 4096 || pixelHeight is < 1 or > 4096)
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
-                "Preview dimensions must be between one and 4096 pixels."
+                "Preview dimensions must be zero for the project's Game presentation size or between one and 4096 pixels."
             );
         }
         if (!interactions.TryGetModule(out EditorRenderingModule? renderer))
@@ -350,8 +355,8 @@ internal sealed class EditorPreviewModule(
         }
         context.cancellationToken.ThrowIfCancellationRequested();
         preview!.renderer = renderer;
-        preview.pixelWidth = context.argument.pixelWidth;
-        preview.pixelHeight = context.argument.pixelHeight;
+        preview.pixelWidth = pixelWidth;
+        preview.pixelHeight = pixelHeight;
         string? failure = UpdateOutput(preview);
         return failure is null
                ? EditorActionResult.Success(preview.sceneReference)
