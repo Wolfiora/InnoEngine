@@ -12,13 +12,13 @@ namespace Inno.Editor.Scene;
 public sealed partial class SceneQueries
 {
     /// <summary>
-    /// Captures visible property contracts and values without changing the target or its History.
+    /// Captures readable serialized property contracts and values without changing the target or its History.
     /// </summary>
     /// <param name="reference">
     /// Exact current scene, object, component or system identity.
     /// </param>
     /// <param name="offset">
-    /// Non-negative number of visible properties to skip.
+    /// Non-negative number of readable properties to skip.
     /// </param>
     /// <param name="count">
     /// Maximum page size, from one through one thousand.
@@ -28,7 +28,9 @@ public sealed partial class SceneQueries
     /// Capture failures are reported per property, while stale targets and retirement barriers reject the query.
     /// </returns>
     /// <remarks>
-    /// Core serialization metadata and Inspection annotations determine visibility and editability.
+    /// Core serialization metadata selects readable properties. Properties that Inspector conditions currently hide are
+    /// included with <see cref="InspectionPropertyState.isVisible"/> false and the members their conditions read, so a
+    /// caller can discover them and assign their prerequisites first. Inspection annotations determine editability.
     /// A scene reference token contains its exact runtime address and persistent identity; asset tokens contain
     /// persistent asset and stable type identities. Assignment resolves them in the current property owner.
     /// </remarks>
@@ -50,7 +52,6 @@ public sealed partial class SceneQueries
             m_workspace.serialization.GetProperties(serializable)
                 .Where(static property => property.canRead)
                 .Select(property => (property, inspection: DescribeInspection(target, scene, property)))
-                .Where(static item => item.inspection.isVisible)
                 .Skip(offset)
                 .Take(count)
                 .Select(item => CaptureProperty(item.property, item.inspection, references))

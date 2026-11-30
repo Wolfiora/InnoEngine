@@ -1,5 +1,6 @@
 using Inno.Assets;
 using Inno.Core.Serialization;
+using Inno.Editor.Annotations;
 using Inno.Extensibility.Types;
 using Inno.Scene;
 
@@ -16,6 +17,13 @@ public sealed class PropertyQueryComponent : GameComponent
 
     [SerializableProperty]
     public decimal price { get; set; }
+
+    [SerializableProperty]
+    public bool advanced { get; set; }
+
+    [SerializableProperty]
+    [ShowIf(nameof(advanced))]
+    public int detail { get; set; }
 
     [SerializableProperty(PropertyVisibility.Hide)]
     public int hidden { get; set; }

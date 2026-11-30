@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scene;
 
 /// <summary>
-/// Captures a visible scene property as neutral metadata and a bounded structured value.
+/// Captures a readable scene property as neutral metadata and a bounded structured value.
 /// </summary>
 public sealed class ScenePropertySnapshot
 {
@@ -39,7 +39,7 @@ public sealed class ScenePropertySnapshot
 
     /// <summary>
     /// Gets why this value could not be captured, or an empty string after successful capture.
-    /// A failed property does not prevent reading other visible properties.
+    /// A failed property does not prevent reading other properties.
     /// </summary>
     public string unavailableReason { get; }
 }

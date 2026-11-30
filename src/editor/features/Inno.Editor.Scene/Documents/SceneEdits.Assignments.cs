@@ -204,9 +204,16 @@ public sealed partial class SceneEdits
                         || (property.visibility & PropertyVisibility.Serialize) == 0
                         || (property.visibility & PropertyVisibility.Deserialize) == 0;
         InspectionPropertyState state = InspectionMetadata.Describe(target, propertyName, readOnly);
-        if (!state.isVisible || state.isReadOnly)
+        if (!state.isVisible)
         {
-            throw new InvalidOperationException($"Property '{propertyName}' is not currently editable.");
+            string prerequisites = string.Join(", ", state.conditionMembers.Select(static name => $"'{name}'"));
+            throw new InvalidOperationException(
+                $"Property '{propertyName}' is hidden by Inspector conditions on {prerequisites}; assign those members first."
+            );
+        }
+        if (state.isReadOnly)
+        {
+            throw new InvalidOperationException($"Property '{propertyName}' is read-only.");
         }
         return property;
     }

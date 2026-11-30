@@ -63,6 +63,50 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void PropertyQueriesListConditionallyHiddenPropertiesWithTheirPrerequisites()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        PropertyQueryComponent component = host.session.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
+        EditorObjectReference reference = EditorObjectReference.Capture(component);
+        ScenePropertySnapshot detail = queries!.GetProperties(reference).Single(item => item.inspection.name == "detail");
+        Assert.False(detail.inspection.isVisible);
+        Assert.Equal(["advanced"], detail.inspection.conditionMembers);
+        Assert.Empty(queries.GetProperties(reference).Single(item => item.inspection.name == "advanced").inspection.conditionMembers);
+        var assignment = new ScenePropertyAssignment { property = "detail", valueContract = detail.contracts[0].contract, json = "7" };
+        EditorActionResult hidden = host.interactions.Execute(
+            host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, assignment, [reference])
+        );
+        Assert.False(hidden.succeeded);
+        Assert.Contains("'advanced'", hidden.message);
+        Assert.Equal(0, component.detail);
+        ScenePropertySnapshot advanced = queries.GetProperties(reference).Single(item => item.inspection.name == "advanced");
+        var prerequisite = new ScenePropertyAssignment { property = "advanced", valueContract = advanced.contracts[0].contract, json = "true" };
+        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, prerequisite, [reference])).succeeded);
+        Assert.True(queries.GetProperties(reference).Single(item => item.inspection.name == "detail").inspection.isVisible);
+        EditorActionResult shown = host.interactions.Execute(
+            host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, assignment, [reference])
+        );
+        Assert.True(shown.succeeded, shown.message);
+        Assert.Equal(7, component.detail);
+    }
+
+    [Fact]
+    public void MismatchedTargetsReportTheReceivedAndDeclaredContracts()
+    {
+        using EditorHost host = EditorHost.Open(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        _ = host.session.scenes.LoadNewSceneAdditive();
+        EditorObjectReference scene = Assert.Single(queries!.GetScenes()).reference;
+        EditorActionResult result = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SET_PROPERTY, [scene]));
+        Assert.Equal(EditorActionStatus.InvalidArguments, result.status);
+        Assert.Contains("Received target GameScene", result.message);
+        Assert.Contains("argument none", result.message);
+        Assert.Contains("argument Inno.Editor.Scene/Inno.Editor.Scene.ScenePropertyAssignment", result.message);
+        Assert.Equal(EditorActionStatus.NotFound, host.interactions.Execute(new EditorActionRequest("scene/unknown-action")).status);
+    }
+
+    [Fact]
     public void StructuredSceneWorkflowCreatesEditsAndRestoresOneHistoryEntryWithOriginalIdentities()
     {
         using EditorHost host = EditorHost.Open(CreateOptions());
