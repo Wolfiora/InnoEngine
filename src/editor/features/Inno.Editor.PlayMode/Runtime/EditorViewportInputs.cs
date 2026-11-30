@@ -19,6 +19,11 @@ namespace Inno.Editor.PlayMode;
 /// </remarks>
 public sealed class EditorViewportInputs : IDisposable
 {
+    /// <summary>
+    /// The rendering identity of the Play Mode game view.
+    /// </summary>
+    public const string C_GAME_VIEW = "game-view";
+
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<uint, uint?> m_resolveWindow;
     private readonly Dictionary<string, Endpoint> m_endpoints = new(StringComparer.Ordinal);

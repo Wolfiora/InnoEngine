@@ -5,6 +5,7 @@ using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Adapter.Storage;
+using Inno.Audio.Runtime;
 using Inno.Core.Input;
 using Inno.Editor.Core;
 using Inno.Editor.Hosting;
@@ -33,7 +34,21 @@ internal static class Program
         try
         {
             using var input = new StreamReader(Console.OpenStandardInput());
-            return EditorCliApplication.Run(arguments, CreateHostOptions, input, Console.Out, Console.Error, cancellation.Token);
+            using var routing = new EditorViewportInputs(static _ => null);
+            using var gameInput = new EventInputSource(0);
+            using IDisposable gameView = routing.Register(
+                EditorViewportInputs.C_GAME_VIEW,
+                gameInput.ProcessEvent,
+                () => gameInput.textInputRequest
+            );
+            return EditorCliApplication.Run(
+                arguments,
+                request => CreateHostOptions(request, routing, gameInput),
+                input,
+                Console.Out,
+                Console.Error,
+                cancellation.Token
+            );
         }
         finally
         {
@@ -41,21 +56,26 @@ internal static class Program
         }
     }
 
-    private static EditorHostOptions CreateHostOptions(EditorCliHostRequest request)
-        => new()
+    private static EditorHostOptions CreateHostOptions(
+        EditorCliHostRequest request,
+        EditorViewportInputs routing,
+        EventInputSource gameInput
+    ) => new()
     {
         projectDirectory = request.projectDirectory,
         dotnetHost = request.dotnetHost,
         automationDiscoveryDirectory = request.discoveryDirectory,
         previews = new EditorPreviewOptions
         {
-            createSubsystems = static (
+            inputs = routing,
+            createSubsystems = (
                 session,
                 resources,
-                _
+                viewportID
             ) =>
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
+                _ = resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
                 return
                 [
                     RuntimeSubsystemBinding.For<InputRuntime>(
@@ -64,6 +84,17 @@ internal static class Program
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
+        },
+        playMode = new EditorPlayModeHostOptions
+        {
+            createAudioDevice = static () => new MutedAudioDevice(),
+            createSubsystems = session =>
+            [
+                RuntimeSubsystemBinding.For<InputRuntime>(
+                    _ => new InputRuntime(gameInput.CreateBackend(), session.identities, session.events)
+                ),
+                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+            ]
         },
         keyboard = OperatingSystem.IsMacOS()
                    ? new EditorKeyboardPolicy(KeyModifier.Super, "Cmd")

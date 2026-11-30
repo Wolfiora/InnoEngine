@@ -17,6 +17,7 @@
     <ProjectReference Include="../../../../src/adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" />
     <ProjectReference Include="../../../../src/services/input/Inno.Input.Runtime/Inno.Input.Runtime.csproj" />
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
+    <ProjectReference Include="../../../../src/services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization.Generators/Inno.Core.Serialization.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" />

@@ -496,7 +496,7 @@ internal sealed class EditorHost : ShellHost
             gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         }
         IDisposable gameInputRegistration = viewportInputs.Register(
-            "game-view",
+            EditorViewportInputs.C_GAME_VIEW,
             gameInputSource.ProcessEvent,
             () => gameInputSource.textInputRequest
         );
@@ -536,7 +536,7 @@ internal sealed class EditorHost : ShellHost
             jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
             createSubsystems = owner =>
             {
-                viewportInputs.ReleaseFocus("game-view");
+                viewportInputs.ReleaseFocus(EditorViewportInputs.C_GAME_VIEW);
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner);
             },
             referenceResolvers = [activeAuthoring.assets]

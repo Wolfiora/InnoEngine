@@ -58,6 +58,11 @@ public sealed class EditorHostOptions
     public EditorPreviewOptions? previews { get; init; }
 
     /// <summary>
+    /// Gets optional Play Mode composition; without it the host does not offer Play Mode.
+    /// </summary>
+    public EditorPlayModeHostOptions? playMode { get; init; }
+
+    /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];

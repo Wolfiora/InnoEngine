@@ -4,12 +4,15 @@ using System.IO;
 using System.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Audio;
 using Inno.Build;
 using Inno.Core.Execution;
 using Inno.Core.Settings;
+using Inno.Editor.Audio;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Runtime;
 
 namespace Inno.Editor.Hosting;
@@ -26,6 +29,7 @@ public sealed class EditorHost : IDisposable
     private readonly LifetimeScope m_resources;
     private readonly int m_ownerThread;
     private readonly EditorInteractionRuntime m_runtime;
+    private readonly EditorPlayModeLoop? m_playMode;
     private bool m_disposed;
     private bool m_retiring;
     private bool m_stateSaved;
@@ -35,11 +39,13 @@ public sealed class EditorHost : IDisposable
         LifetimeScope resources,
         EditorProject project,
         RuntimeSession session,
-        EditorInteractionRuntime runtime
+        EditorInteractionRuntime runtime,
+        EditorPlayModeLoop? playMode
     ) {
         m_resources = resources;
         m_ownerThread = Environment.CurrentManagedThreadId;
         m_runtime = runtime;
+        m_playMode = playMode;
         this.project = project;
         this.session = session;
     }
@@ -82,6 +88,7 @@ public sealed class EditorHost : IDisposable
         }
         project.Update();
         session.Tick(deltaTime);
+        m_playMode?.Tick(deltaTime);
         m_totalTime += deltaTime;
         m_runtime.Update(new EditorFrame(deltaTime, m_totalTime, true));
         m_runtime.Flush();
@@ -203,6 +210,13 @@ public sealed class EditorHost : IDisposable
             {
                 services.Add(options.previews);
             }
+            if (options.previews?.inputs is EditorViewportInputs inputs)
+            {
+                services.Add(inputs);
+            }
+            EditorPlayModeLoop? playMode = options.playMode is EditorPlayModeHostOptions play
+                                           ? ComposePlayMode(play, engine, project, services, resources)
+                                           : null;
             if (options.automationDiscoveryDirectory is string discovery)
             {
                 services.Add(new EditorAutomationServerOptions
@@ -216,13 +230,53 @@ public sealed class EditorHost : IDisposable
             );
             cancellationToken.ThrowIfCancellationRequested();
             runtime.Start();
-            return new EditorHost(resources, project, session, runtime);
+            return new EditorHost(resources, project, session, runtime, playMode);
         }
         catch
         {
             resources.Dispose();
             throw;
         }
+    }
+
+    private static EditorPlayModeLoop ComposePlayMode(
+        EditorPlayModeHostOptions play,
+        EngineHost engine,
+        EditorProject project,
+        List<object> services,
+        LifetimeScope resources
+    ) {
+        ArgumentNullException.ThrowIfNull(play.createAudioDevice);
+        ArgumentNullException.ThrowIfNull(play.createSubsystems);
+        EditorAudioHost audio = resources.Own(
+            new EditorAudioHost(
+                engine.types,
+                project.assets,
+                engine.diagnostics,
+                play.createAudioDevice,
+                () => (
+                    project.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? configured)
+                    && configured is not null
+                    ? configured
+                    : new AudioProjectSettings()
+                )
+            )
+        );
+        var loop = new EditorPlayModeLoop();
+        services.Add(audio);
+        services.Add(loop);
+        services.Add(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            applicationID = "inno.editor.play",
+            fixedDeltaTime = 1f / 60f,
+            maxFrameDeltaTime = 0.25f,
+            maxFixedStepsPerFrame = 8,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createSubsystems = owner => [.. play.createSubsystems(owner), audio.BindRuntimeSubsystem(owner)],
+            referenceResolvers = [project.assets]
+        });
+        return loop;
     }
 
     private void EnsureOwner()

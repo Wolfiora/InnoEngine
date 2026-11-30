@@ -71,12 +71,14 @@ public sealed partial class EditorHostTests : IDisposable
     private EditorHostOptions CreateOptions(
         Action<EngineHost>? observeEngine = null,
         BuildSettings? defaultBuildSettings = null,
-        EditorPreviewOptions? previews = null
+        EditorPreviewOptions? previews = null,
+        EditorPlayModeHostOptions? playMode = null
     ) => new()
     {
         projectDirectory = m_project,
         defaultBuildSettings = defaultBuildSettings,
         previews = previews,
+        playMode = playMode,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         createEngineHost = () =>

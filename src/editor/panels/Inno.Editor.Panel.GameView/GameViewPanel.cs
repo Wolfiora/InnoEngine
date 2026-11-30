@@ -25,7 +25,7 @@ namespace Inno.Editor.Panel.GameView;
 [EditorPanel("rendering.game-view", "Game", order: 220, menuPath: "Viewports")]
 internal sealed class GameViewPanel : EditorPanel
 {
-    private const string C_VIEWPORT_ID = "game-view";
+    private const string C_VIEWPORT_ID = EditorViewportInputs.C_GAME_VIEW;
     private static readonly EditorViewportKindID KIND = new("inno.editor.viewport.game");
     private static readonly Vector2 UNAVAILABLE_PADDING = new(48f, 32f);
     private readonly EditorRenderingModule m_rendering;
