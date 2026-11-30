@@ -14,6 +14,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
+using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
@@ -219,6 +220,10 @@ internal sealed class EditorPreviewModule(
                 preview.sceneReference = EditorObjectReference.Capture(scene);
             }
             _ = preview.resources.Own(interactions.RegisterIdentityDomain(session.identities));
+            if (interactions.TryGetModule(out IEditorRuntimeWorlds? worlds))
+            {
+                _ = preview.resources.Own(worlds!.Register(session));
+            }
             preview.published = true;
             return EditorActionResult.SuccessWithValues(
                 new Dictionary<string, string> { ["previewID"] = preview.id.ToString("D", CultureInfo.InvariantCulture) },
