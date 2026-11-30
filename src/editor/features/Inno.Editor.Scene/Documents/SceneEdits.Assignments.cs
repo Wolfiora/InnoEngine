@@ -107,7 +107,6 @@ public sealed partial class SceneEdits
         EngineObject target,
         ScenePropertyAssignment assignment
     ) {
-        ArgumentNullException.ThrowIfNull(assignment);
         SerializedProperty property = ResolveEditableProperty(target, assignment.property);
         if (!string.Equals(PropertyContract(property.propertyType), assignment.valueContract, StringComparison.Ordinal))
         {

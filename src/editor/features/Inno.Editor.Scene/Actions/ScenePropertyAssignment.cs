@@ -10,8 +10,13 @@ namespace Inno.Editor.Scene;
 /// Obtain encoded values through SceneEdits.CreatePropertyAssignment, or supply JSON using the property query's contract.
 /// Execution revalidates the current property before changing any target.
 /// </remarks>
-public sealed class ScenePropertyAssignment : ISerializable
+public struct ScenePropertyAssignment : ISerializable
 {
+    /// <summary>
+    /// Creates an empty assignment with no property or value.
+    /// </summary>
+    public ScenePropertyAssignment() {}
+
     /// <summary>
     /// Gets or sets the exact persistent property key supplied by the property query.
     /// </summary>
