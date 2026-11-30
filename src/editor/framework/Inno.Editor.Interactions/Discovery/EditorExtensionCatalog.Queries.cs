@@ -18,7 +18,7 @@ internal sealed partial class EditorExtensionCatalog
             .Select(type => (type, attribute: type.GetCustomAttribute<EditorQueryAttribute>(false)!))
             .Select(value => new QueryRegistration(
                 value.attribute.query,
-                value.attribute.description,
+                EditorXmlDocumentation.Describe(value.type, value.attribute.description),
                 value.type,
                 activator.CreateExtension<EditorQuery>(value.type)
             ))

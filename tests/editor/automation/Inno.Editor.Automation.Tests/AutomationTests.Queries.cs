@@ -10,6 +10,26 @@ namespace Inno.Editor.Automation.Tests;
 public sealed partial class AutomationTests
 {
     [Fact]
+    public void EmptyAuthoredDescriptionsFallBackToTheNormalizedTypeSummary()
+    {
+        using EditorHost host = Open();
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        EditorAutomationResponse described = dispatcher.Dispatch(Request("queries"));
+        Assert.Equal("Succeeded", described.status);
+
+        string Description(string query) => System.Linq.Enumerable.Single(
+            described.data!.Value.EnumerateArray(),
+            value => value.GetProperty("query").GetString() == query
+        ).GetProperty("description").GetString()!;
+
+        Assert.Equal("Reports the AutomationQuery probe count from compiler XML.", Description("tests.automation-summary-query"));
+        Assert.Equal("Uses the authored description.", Description("tests.automation-authored-query"));
+        Assert.Equal(string.Empty, Description("tests.automation-undocumented-query"));
+        EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("tests.automation-summary-query"));
+        Assert.Equal("Reports the AutomationQuery probe count from compiler XML.", descriptor.description);
+    }
+
+    [Fact]
     public void ExtensionDeclaredQueriesAreDescribedAndCapturedThroughTheSharedCatalog()
     {
         using EditorHost host = Open();
