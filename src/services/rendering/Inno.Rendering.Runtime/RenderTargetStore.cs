@@ -112,8 +112,10 @@ public sealed class RenderTargetStore : IDisposable
     ) {
         ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
         ArgumentNullException.ThrowIfNull(target);
-        if (m_targets.TryGetValue(target, out TargetEntry? entry) && entry.hasWritten)
-        {
+        if (m_targets.TryGetValue(target, out TargetEntry? entry)
+            && entry.revision == target.contentRevision
+            && entry.hasWritten
+        ) {
             texture = entry.handle;
             return true;
         }

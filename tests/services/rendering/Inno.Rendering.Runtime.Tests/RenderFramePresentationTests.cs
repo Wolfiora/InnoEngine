@@ -623,6 +623,35 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void ResizedOffscreenTargetIsUnavailableUntilItsCurrentRevisionIsWritten()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        proxy.presentationSize = null;
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        const RenderTextureUsage C_USAGE = RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled;
+        var target = new RenderTexture("Offscreen", new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, C_USAGE));
+        runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), asset));
+        BeginRenderFrame(runtime, 0f);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+        Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle previous));
+
+        target.Resize(new RenderTextureDescriptor(64, 48, RenderTextureFormat.RGBA8, C_USAGE));
+
+        Assert.False(runtime.targets.TryGetTexture(target, out _));
+
+        runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 64, 48), asset));
+        BeginRenderFrame(runtime, 0f);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle current));
+        Assert.NotEqual(previous, current);
+        proxy.ReleaseRecordedGraph();
+    }
+
+    [Fact]
     public void RestoringPrimaryOutputPublishesRealExtentToTheNextCompleteFrame()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
