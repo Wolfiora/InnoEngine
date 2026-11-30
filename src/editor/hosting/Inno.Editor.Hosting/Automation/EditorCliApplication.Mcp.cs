@@ -25,8 +25,8 @@ public static partial class EditorCliApplication
         ("queries", "Lists Editor queries, or describes one query when query is set.", """{"query":{"type":"string"}}"""),
         (
             "query",
-            "Captures one Editor query snapshot.",
-            """{"query":{"type":"string"},"arguments":{},"offset":{"type":"integer"},"count":{"type":"integer"}}|query"""
+            "Captures one Editor query snapshot for optional stable target references.",
+            """{"query":{"type":"string"},"arguments":{},"targets":{"type":"array","items":{"type":"object"}},"offset":{"type":"integer"},"count":{"type":"integer"}}|query"""
         ),
         (
             "execute",

@@ -48,6 +48,11 @@ public sealed partial class CliWorkflowTests
             expectError: false
         );
         Assert.Single(created.GetProperty("data").GetProperty("objects").EnumerateArray());
+        JsonElement objects = Response(
+            await server.SendAsync(Call(51, "query", new { query = "scene/objects", targets = new[] { Target(reference) } })),
+            expectError: false
+        );
+        Assert.Single(objects.GetProperty("data").EnumerateArray());
 
         JsonElement history = Response(await server.SendAsync(Call(6, "query", new { query = "editor/history" })), expectError: false);
         Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
