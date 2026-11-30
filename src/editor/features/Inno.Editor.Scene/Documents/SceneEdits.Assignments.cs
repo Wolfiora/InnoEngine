@@ -108,9 +108,15 @@ public sealed partial class SceneEdits
         ScenePropertyAssignment assignment
     ) {
         SerializedProperty property = ResolveEditableProperty(target, assignment.property);
-        if (!string.Equals(PropertyContract(property.propertyType), assignment.valueContract, StringComparison.Ordinal))
+        string contract = PropertyContract(property.propertyType);
+        if (!string.Equals(contract, assignment.valueContract, StringComparison.Ordinal))
         {
-            throw new ArgumentException("The property value contract has changed.", nameof(assignment));
+            throw new ArgumentException(
+                string.IsNullOrEmpty(assignment.valueContract)
+                ? $"Property '{assignment.property}' requires the value contract '{contract}' reported by scene/properties."
+                : $"The value contract of property '{assignment.property}' is '{contract}', not '{assignment.valueContract}'.",
+                nameof(assignment)
+            );
         }
         if (assignment.data is null || (assignment.data.Length == 0) == (assignment.json is null))
         {
