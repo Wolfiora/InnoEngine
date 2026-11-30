@@ -136,6 +136,31 @@ public sealed class EditorViewportInputsTests
     }
 
     [Fact]
+    public void AutomationOutputUsesPixelBoundsAndPreservesInjectedPointerAndKeyboard()
+    {
+        using var inputs = new EditorViewportInputs(static _ => null);
+        using var target = new Endpoint(inputs, "preview");
+        using var other = new Endpoint(inputs, "other");
+        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
+
+        Assert.True(inputs.Deliver("preview", new MouseMovedEvent(0, 150, 250)));
+        Assert.True(inputs.Deliver("preview", new MouseButtonPressedEvent(0, MouseButton.Left)));
+        Assert.True(inputs.Deliver("preview", new KeyPressedEvent(0, KeyCode.A)));
+        InputSnapshot frame = target.Capture();
+        RenderOutputInput output = inputs.GetOutputInput("preview", frame, 200, 300);
+        Assert.True(output.interactionEnabled);
+        Assert.True(output.pointerInside);
+        Assert.Equal(150f, output.pointerPosition.x);
+        Assert.Equal(250f, output.pointerPosition.y);
+        Assert.True(output.snapshot.WasMouseButtonPressed(MouseButton.Left));
+        Assert.True(output.snapshot.WasKeyPressed(KeyCode.A));
+        Assert.False(inputs.GetOutputInput("preview", frame, 150, 300).pointerInside);
+        Assert.False(inputs.GetOutputInput("other", other.Capture(), 200, 300).interactionEnabled);
+        inputs.ReleaseFocus("preview");
+        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
+    }
+
+    [Fact]
     public void LateInputBackendsInheritFocusAndConnectionTopologyWithoutForeignHeldValues()
     {
         using var original = new EventInputSource(0);

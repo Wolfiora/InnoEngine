@@ -10,6 +10,118 @@ namespace Inno.Editor.Automation.Integration.Tests;
 public sealed partial class CliWorkflowTests
 {
     [Fact]
+    public async Task HeadlessPreviewSupportsScopedPlayTestsAndVirtualTextEntry()
+    {
+        string project = Path.Combine(m_root, "TextProject");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        File.WriteAllText(Path.Combine(project, "Assets", "PreviewAudio.test.cs"), """
+            using InnoEditor.PlayMode;
+            using InnoEngine.Audio;
+
+            public sealed class PreviewAudio
+            {
+                [PlayTest]
+                public void UsesPreviewAudio(PlayTestContext context)
+                {
+                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable.");
+                    context.Step();
+                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
+                }
+            }
+            """);
+        File.WriteAllText(Path.Combine(project, "Assets", "TextEntry.cs"), """
+            using InnoEngine.Input;
+            using InnoEngine.Reflection;
+            using InnoEngine.Scene;
+
+            [StableTypeID("dcb99335-666a-45a4-9642-7818bd49decc")]
+            public sealed class TextEntry : GameSystem
+            {
+                private TextInputSession? m_request;
+
+                protected override void Start()
+                {
+                    m_request = Input.BeginTextInput(new TextInputArea(1, 2, 3, 4));
+                    scene.name = "Text request opened";
+                }
+
+                protected override void OnUpdate()
+                {
+                    if (m_request is null || Input.snapshot.textInput.Count == 0)
+                    {
+                        return;
+                    }
+
+                    m_request.Update(new TextInputArea(5, 6, 7, 8));
+                    m_request.Dispose();
+                    m_request = null;
+                    using TextInputSession reopened = Input.BeginTextInput(new TextInputArea(1, 2, 3, 4));
+                    scene.name = "Text received: " + Input.snapshot.textInput[0];
+                }
+
+                protected override void OnDestroy() => m_request?.Dispose();
+            }
+            """);
+        await using var owner = new CliProcess(
+            "--headless",
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            Path.Combine(m_root, "Sessions"),
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
+        Succeeded(scene);
+        JsonElement test = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "test/run",
+            arguments = new { filter = "PreviewAudio.UsesPreviewAudio" }
+        });
+        Succeeded(test);
+        Assert.Equal("1", test.GetProperty("data").GetProperty("values").GetProperty("passed").GetString());
+        object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
+        Succeeded(await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "inspector/add-system",
+            targets = new[] { source },
+            arguments = "dcb99335-666a-45a4-9642-7818bd49decc"
+        }));
+        JsonElement started = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "preview/start",
+            targets = new[] { source },
+            arguments = new { paused = true }
+        });
+        Succeeded(started);
+        object[] targets = [Target(started.GetProperty("data").GetProperty("objects")[0])];
+        await StepAndCheckName("Text request opened");
+        Succeeded(await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "runtime/input",
+            targets,
+            arguments = new { kind = "Text", text = "你好" }
+        }));
+        await StepAndCheckName("Text received: 你好");
+        await owner.FinishAsync();
+
+        async Task StepAndCheckName(string expected)
+        {
+            Succeeded(await owner.SendAsync(new { operation = "execute", action = "preview/step", targets }));
+            JsonElement snapshots = await owner.SendAsync(new { operation = "query", query = "play/previews" });
+            Succeeded(snapshots);
+            Assert.Equal(expected, Assert.Single(snapshots.GetProperty("data").EnumerateArray()).GetProperty("name").GetString());
+        }
+    }
+
+    [Fact]
     public async Task FormalScriptInitializerRunsIndependentPreviewsAndDisconnectReleasesOnlyItsOwner()
     {
         string project = Path.Combine(m_root, "PreviewProject");

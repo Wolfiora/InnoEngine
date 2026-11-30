@@ -80,8 +80,8 @@ public static class EditorHeadlessApplication
     {
         private readonly EditorHeadlessOptions m_options;
         private readonly EditorViewportInputs m_routing = new(static _ => null);
-        private readonly EventInputSource m_editInput = new(0);
-        private readonly EventInputSource m_gameInput = new(0);
+        private readonly EventInputSource m_editInput = CreateInputSource();
+        private readonly EventInputSource m_gameInput = CreateInputSource();
         private readonly IDisposable m_gameView;
         private IAuthoringAdapterCatalog? m_adapters;
         private EngineHost? m_engine;
@@ -136,7 +136,7 @@ public static class EditorHeadlessApplication
                         viewportID
                     ) =>
                     {
-                        EventInputSource source = resources.Own(new EventInputSource(0));
+                        EventInputSource source = resources.Own(CreateInputSource());
                         _ = resources.Own(m_routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
                         return Compose(session, source, Audio().BindRuntimeSubsystem(session));
                     }
@@ -263,6 +263,8 @@ public static class EditorHeadlessApplication
                 )
             );
         }
+
+        private static EventInputSource CreateInputSource() => new(0, supportsTextInput: true);
 
         private EditorAudioHost Audio()
             => m_audio ?? throw new InvalidOperationException("The audio host opens with the project.");

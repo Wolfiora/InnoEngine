@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Audio.Runtime;
 using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.IO;
@@ -387,17 +388,33 @@ internal sealed class EditorPreviewModule(
         return EditorActionResult.Pending(preview.capture.completion);
     }
 
-    internal EditorActionResult Stop(
-        GameScene target,
-        Guid clientID
+    internal long RunScopedAndStop(
+        EditorObjectReference target,
+        Guid clientID,
+        Func<GameScene, long> run
     ) {
         EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
         if (refusal is not null)
         {
-            return refusal;
+            throw new InvalidOperationException(refusal.message);
         }
-        BeginRetire(preview!);
-        return EditorActionResult.Success();
+        Preview owned = preview!;
+        try
+        {
+            RuntimeSession session = owned.session!;
+            using IDisposable execution = session.EnterExecutionScope();
+            using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
+                                       ? runtimeAudio!.EnterExecutionScope()
+                                       : null;
+            using IDisposable? ui = RuntimeUIScope.Enter(session);
+            GameScene scene = session.identities.Get<GameScene>(target.persistentID)
+                              ?? throw new InvalidOperationException("The preview scene could not be resolved.");
+            return run(scene);
+        }
+        finally
+        {
+            BeginRetire(owned);
+        }
     }
 
     internal IEnumerable<GameScene> OwnedScenes(Guid clientID)
@@ -436,11 +453,14 @@ internal sealed class EditorPreviewModule(
         GameScene target,
         Guid clientID,
         out Preview? preview
+    ) => FindOwned(EditorObjectReference.Capture(target), clientID, out preview);
+
+    private EditorActionResult? FindOwned(
+        EditorObjectReference target,
+        Guid clientID,
+        out Preview? preview
     ) {
-        preview = m_previews.Values.FirstOrDefault(candidate => (
-            candidate.published
-            && candidate.sceneReference == EditorObjectReference.Capture(target)
-        ));
+        preview = m_previews.Values.FirstOrDefault(candidate => candidate.published && candidate.sceneReference == target);
         if (preview is null || preview.retiring)
         {
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The preview has retired.");

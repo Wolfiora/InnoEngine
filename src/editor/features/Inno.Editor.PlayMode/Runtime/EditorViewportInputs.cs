@@ -311,7 +311,7 @@ public sealed class EditorViewportInputs : IDisposable
     }
 
     /// <summary>
-    /// Maps the session's immutable frame into physical output pixels using its last presented bounds.
+    /// Maps presented input into physical output pixels. Without a presentation, automation uses output pixels directly.
     /// </summary>
     /// <param name="viewportID">
     /// Registered rendering identity.
@@ -326,7 +326,7 @@ public sealed class EditorViewportInputs : IDisposable
     /// Positive render-target height.
     /// </param>
     /// <returns>
-    /// Admitted output input, or suspended input when the image has no focus.
+    /// Admitted output input, or suspended input when neither presentation nor automation holds focus.
     /// </returns>
     public RenderOutputInput GetOutputInput(
         string viewportID,
@@ -338,11 +338,20 @@ public sealed class EditorViewportInputs : IDisposable
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
-        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint) || endpoint.capture.focusedWindowID == 0)
+        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint))
         {
             return RenderOutputInput.suspended;
         }
         EngineVector2 pointer = snapshot.mousePosition;
+        if (endpoint.capture.focusedWindowID == 0)
+        {
+            if (!endpoint.automationFocused)
+            {
+                return RenderOutputInput.suspended;
+            }
+            bool insideOutput = pointer.x >= 0f && pointer.y >= 0f && pointer.x < pixelWidth && pointer.y < pixelHeight;
+            return new RenderOutputInput(pointer, insideOutput, snapshot);
+        }
         bool inside = endpoint.hovered && pointer.x >= 0f && pointer.y >= 0f
                       && pointer.x < endpoint.size.X && pointer.y < endpoint.size.Y;
         return new RenderOutputInput(

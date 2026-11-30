@@ -1,11 +1,14 @@
 using System.Linq;
 using Inno.Core.Input;
 using Inno.Editor.PlayMode;
+using Inno.Scene;
 
 namespace Inno.Editor.Hosting.Tests;
 
 public sealed class ProjectTestFixtures
 {
+    private readonly GameScene? m_constructedScene = SceneManager.activeScene;
+
     [EditorTest]
     public void EditorSeesOpenScenes(EditorTestContext context) => TestAssert.True(context.scenes.Count > 0, "No open scene.");
 
@@ -24,5 +27,17 @@ public sealed class ProjectTestFixtures
         context.Step(2);
         TestAssert.Equal(before + 3, system.count);
         TestAssert.Equal(3L, context.frames);
+    }
+
+    [PlayTest(randomSeed = 7)]
+    public void PlayReplacesOnlyItsOwnScene(PlayTestContext context)
+    {
+        TestAssert.Equal(context.scene, m_constructedScene);
+        context.Step();
+        TestAssert.Equal(context.scene, SceneManager.activeScene);
+        TestAssert.Equal(7, Inno.Runtime.Random.seed);
+        GameScene replacement = SceneManager.LoadNewScene("Play Test Replacement");
+        TestAssert.Equal(replacement, SceneManager.activeScene);
+        TestAssert.True(context.scene.isDestroyed, "The original preview scene was not replaced.");
     }
 }

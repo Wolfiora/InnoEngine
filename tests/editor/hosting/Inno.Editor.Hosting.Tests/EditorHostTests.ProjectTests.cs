@@ -19,6 +19,7 @@ public sealed partial class EditorHostTests
             CreateOptions(previews: PreviewComposition(routing: routing), playMode: PlayModeComposition(gameInput))
         );
         GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        source.name = "Unsaved Edit Scene";
         PreviewCounterSystem authored = source.AddSystem<PreviewCounterSystem>();
         int authoredCount = authored.count;
         const string C_FIXTURE = "Inno.Editor.Hosting.Tests.ProjectTestFixtures.";
@@ -49,6 +50,23 @@ public sealed partial class EditorHostTests
         Assert.Contains(
             host.interactions.eventJournal.Read(0, ["test"], 10).events,
             entry => entry.name == C_FIXTURE + "PlayStepsAPreviewCopy" && entry.status == "Passed"
+        );
+
+        EditorActionResult replaced = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "PlayReplacesOnlyItsOwnScene" })
+        );
+        Assert.True(replaced.succeeded, Assert.Single(Results(host)).message);
+        Assert.Same(source, host.session.scenes.activeScene);
+        Assert.Same(source, Assert.Single(host.session.scenes.loadedScenes));
+        Assert.False(source.isDestroyed);
+        Assert.Equal("Unsaved Edit Scene", source.name);
+        Assert.Equal(authoredCount, authored.count);
+        Assert.Empty(
+            Assert
+                .IsAssignableFrom<IEditorPreviewSessions>(
+                    host.interactions.TryGetModule(out IEditorPreviewSessions? remaining) ? remaining : null
+                )
+                .Capture()
         );
 
         EditorActionResult failed = host.interactions.Execute(

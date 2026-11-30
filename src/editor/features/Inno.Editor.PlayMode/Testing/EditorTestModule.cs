@@ -89,9 +89,9 @@ internal sealed class EditorTestModule(
         long frames = 0;
         try
         {
-            object instance = Activator.CreateInstance(method.DeclaringType!)!;
             if (play is null)
             {
+                object instance = Activator.CreateInstance(method.DeclaringType!)!;
                 ParameterInfo[] parameters = method.GetParameters();
                 object?[] arguments = parameters.Length == 0
                                       ? []
@@ -100,7 +100,7 @@ internal sealed class EditorTestModule(
             }
             else
             {
-                frames = RunPlay(method, instance, play, previews);
+                frames = RunPlay(method, play, previews);
             }
             return new EditorTestResult(snapshot.id, true, string.Empty, string.Empty, frames, watch.Elapsed.TotalMilliseconds);
         }
@@ -119,7 +119,6 @@ internal sealed class EditorTestModule(
 
     private long RunPlay(
         MethodInfo method,
-        object instance,
         PlayTestAttribute play,
         EditorPreviewModule previews
     ) {
@@ -136,20 +135,13 @@ internal sealed class EditorTestModule(
         {
             throw new InvalidOperationException("The test preview could not start: " + started.message);
         }
-        if (!interactions.TryResolveIdentity(started.objects[0].runtimeIdentity, out var resolved) || resolved is not GameScene preview)
+        return previews.RunScopedAndStop(started.objects[0], clientID, scene =>
         {
-            throw new InvalidOperationException("The test preview scene could not be resolved.");
-        }
-        var context = new PlayTestContext(previews, clientID, preview);
-        try
-        {
+            var context = new PlayTestContext(previews, clientID, scene);
+            object instance = Activator.CreateInstance(method.DeclaringType!)!;
             Invoke(method, instance, [context]);
             return context.frames;
-        }
-        finally
-        {
-            _ = previews.Stop(preview, clientID);
-        }
+        });
     }
 
     private static void Invoke(
