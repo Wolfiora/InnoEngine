@@ -8,6 +8,7 @@ The Editor CLI (`entry/InnoEngine.Editor.Cli`) talks to the same action and quer
 ## Connect
 
 - `dotnet run --project entry/InnoEngine.Editor.Cli -- run --project <project> --stdio` opens a windowless Editor. It takes the project write lock, compiles scripts and plugins, and then reads one JSON request per line. A project already open in another Editor is rejected with that Editor's session identity.
+- `InnoEngine.Editor --headless run --project <project> --stdio` (or `--mcp`) runs the same CLI inside the platform Editor product. Every Edit, Preview and Play session then has the complete default engine (input, storage, text, game UI, animation and muted audio) without a window, like the visible Editor. Use it when a game uses Canvas or other platform-backed services; the plain CLI composes only input and storage and reports `No active 'ui' execution scope` for such games.
 - `... -- sessions list` lists running Editors for the same user. `... -- attach --session <id> --stdio` connects to one of them, and requests then run on that Editor's owner thread.
 - `--file <request.json>` sends one request (a `batch` is still one request) and exits. `--mcp` serves the Model Context Protocol over stdio instead of raw requests. Exactly one of `--stdio`, `--file` and `--mcp` is required. `--discovery`, `--dotnet` and `--timeout-seconds` are optional.
 - The windowless Editor composes the complete Editor product, including presentation script APIs, so plugin Editor scripts compile exactly as in the visible Editor. It never opens a window or draws UI.
