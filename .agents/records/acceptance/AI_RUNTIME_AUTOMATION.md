@@ -31,6 +31,8 @@ The approved plan runs on `feat/ai-runtime-automation`, rebased on `master` afte
 | `8b816deb` | 10 | `sessions list` probes records concurrently and reports exited Editors from their process IDs without waiting for IPC timeouts. |
 | `b672c49f` | 10 | The Editor CLI skill describes capture readiness (`outputReady`) and texture streaming. |
 | `5ce3980e` | 6 | `preview/render` without dimensions renders at the reference size of `GamePresentationSettings`, the size Game View and Players use. Hosting 133/133, Scripting 85/85. |
+| `9964242a` | 10 | `preview/capture` is one awaited request: it renders when needed, waits for compiled shader and texture artifacts and three settled frames, reads back and writes the PNG, then returns `path`, `mimeType`, `width`, `height`; a 60 second bound names the unfinished stage. Deferred actions stay admitted in the request ledger (`result` reports Running) and reply on their connection. MCP appends the PNG as image content. Scripting 85/85, Automation 17/17. |
+| `fb3639ab` | 10 | `entry/InnoEngine.Editor.Cli` is removed; `InnoEngine.Editor --headless run`, `attach` and `sessions` serve the shared CLI. Automation integration 7/7 against the platform Editor, Architecture integration 475/475 (DocumentationPublication needs Python 3.12 on PATH). |
 
 ## Practical FlappyBird runs (macOS ARM64, `5142b3f4`)
 
@@ -43,7 +45,7 @@ Headless platform Editor over stdio, Samples `807299b`:
 - `test/run` FlappyBird: 2/2 Play tests passed with seed 7; `editor/logs` and `events` returned the session's records.
 - The same flow over MCP: `initialize`, `tools/list` (11 tools), query, execute, events and tests succeeded; failed statuses set `isError`.
 
-The lightweight `InnoEngine.Editor.Cli` cannot run FlappyBird Play tests because it composes only input and storage for runtime worlds ("No active 'ui' execution scope"); games that use Canvas need the headless platform Editor.
+The removed lightweight `InnoEngine.Editor.Cli` could not run FlappyBird Play tests because it composed only input and storage for runtime worlds ("No active 'ui' execution scope"); `fb3639ab` removed it.
 
 Attached CLI against the visible Editor at `5142b3f4`: `preview/capture` reached `Completed` three times. Those PNGs were 720×1280 because the demonstration script passed portrait dimensions; they are superseded below.
 
@@ -52,6 +54,10 @@ Attached CLI against the visible Editor at `5142b3f4`: `preview/capture` reached
 `InnoEngine.Editor --headless run --project FlappyBird --stdio`, `preview/start {randomSeed:7}`, `preview/render {}`, Space through `runtime/input`, `preview/step`, then `preview/capture` after `play/previews` reported `outputReady`: three captures Completed as 1280×720 RGBA PNGs of the title, flight and game-over frames with real scene and Canvas pixels. Before the hidden window, the same flow wrote fully transparent PNGs.
 
 Visible Editor at `a35f9ca4`: attached `test/run` passed FlappyBird 2/2; before that fix the visible Editor failed `SpaceStartsARun` with "Runtime session … is still draining owned work".
+
+## One-call capture (macOS ARM64 Metal, `fb3639ab`)
+
+Headless stdio, FlappyBird at Samples `2ded2ac`, `preview/start {paused, randomSeed:7}` with no `preview/render` and no polling: the first `preview/capture` Succeeded after 2.08 s with the complete title frame (scene, pipes, bird and Canvas panel) at 1280×720; captures after flaps and after 300 frames returned in 0.18 s and 0.23 s with the flight and GAME OVER frames. A relative path was InvalidArguments; a capture after `preview/stop` reported that the exact target is unavailable. Over MCP the same capture Succeeded in 1.96 s with `isError: false` and one `image/png` content item byte-identical to the file.
 
 ## Outstanding
 
