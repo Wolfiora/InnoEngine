@@ -19,6 +19,16 @@ public interface IEditorPlayMode
     bool isPlaying { get; }
 
     /// <summary>
+    /// Gets whether the playing session holds its frames until it is resumed or stepped.
+    /// </summary>
+    bool isPaused { get; }
+
+    /// <summary>
+    /// Gets the number of frames simulated by the active Play session.
+    /// </summary>
+    long frameCount { get; }
+
+    /// <summary>
     /// Gets the most recent transition or simulation failure, or <see langword="null"/> when no failure is active.
     /// </summary>
     string? lastFailure { get; }
@@ -57,4 +67,31 @@ public interface IEditorPlayMode
     /// <see langword="true"/> when entry was cancelled or a new exit request was accepted.
     /// </returns>
     bool ExitPlayMode();
+
+    /// <summary>
+    /// Holds the frames of the playing session until it is resumed or stepped.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when a running session was paused.
+    /// </returns>
+    bool Pause();
+
+    /// <summary>
+    /// Resumes frame simulation of a paused session.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when a paused session was resumed.
+    /// </returns>
+    bool Resume();
+
+    /// <summary>
+    /// Simulates frames of a paused session with the session's fixed delta time.
+    /// </summary>
+    /// <param name="frames">
+    /// The positive number of frames to simulate.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the session remained playing after every requested frame.
+    /// </returns>
+    bool Step(int frames);
 }

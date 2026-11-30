@@ -1,0 +1,30 @@
+using System.Collections.Generic;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.PlayMode;
+
+/// <summary>
+/// Describes the Play Mode state observed by automation clients.
+/// </summary>
+/// <param name="state">
+/// The current transition state.
+/// </param>
+/// <param name="paused">
+/// Whether the playing session holds its frames.
+/// </param>
+/// <param name="frameCount">
+/// The number of frames simulated by the active session.
+/// </param>
+/// <param name="failure">
+/// The most recent transition or simulation failure, or <see langword="null"/>.
+/// </param>
+/// <param name="scenes">
+/// Exact references of the loaded Play scenes; pass them to scene queries and runtime actions.
+/// </param>
+public sealed record EditorPlayModeSnapshot(
+    EditorPlayModeState state,
+    bool paused,
+    long frameCount,
+    string? failure,
+    IReadOnlyList<EditorObjectReference> scenes
+);

@@ -210,6 +210,16 @@ public sealed class PlayModeLogRetentionTests : IDisposable
 
         public bool ExitPlayMode() => false;
 
+        public bool isPaused => false;
+
+        public long frameCount => 0;
+
+        public bool Pause() => false;
+
+        public bool Resume() => false;
+
+        public bool Step(int frames) => false;
+
         internal LogSessionID Begin()
         {
             activeSessionID = LogSessionID.Create();

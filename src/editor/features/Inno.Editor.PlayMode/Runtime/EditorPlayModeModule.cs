@@ -59,6 +59,12 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </summary>
     public bool isPlaying => m_controller.isPlaying;
 
+    public bool isPaused => m_controller.isPaused;
+
+    public long frameCount => m_controller.frameCount;
+
+    internal RuntimeSession? session => m_controller.session;
+
     /// <summary>
     /// Gets the most recent transition failure, or <see langword="null"/> when no failure is active.
     /// </summary>
@@ -87,6 +93,12 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// <see langword="true"/> when entry was cancelled or a new exit request was accepted; otherwise, <see langword="false"/>.
     /// </returns>
     public bool ExitPlayMode() => m_controller.ExitPlayMode();
+
+    public bool Pause() => m_controller.Pause();
+
+    public bool Resume() => m_controller.Resume();
+
+    public bool Step(int frames) => m_controller.Step(frames);
 
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.

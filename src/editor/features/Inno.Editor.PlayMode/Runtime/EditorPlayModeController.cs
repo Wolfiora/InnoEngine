@@ -54,6 +54,8 @@ public sealed class EditorPlayModeController :
     private RuntimeSession? m_runtimeSession;
     private EditorPlayModeState m_state;
     private float m_playTime;
+    private long m_frameCount;
+    private bool m_paused;
     private string? m_lastFailure;
     private LogSessionID m_activeSessionID;
     private bool m_disposed;
@@ -126,6 +128,22 @@ public sealed class EditorPlayModeController :
     /// Gets whether isolated runtime scenes are actively simulating.
     /// </summary>
     public bool isPlaying => m_state == EditorPlayModeState.Playing;
+
+    /// <summary>
+    /// Gets whether the playing session holds its frames until it is resumed or stepped.
+    /// </summary>
+    public bool isPaused => m_state == EditorPlayModeState.Playing && m_paused;
+
+    /// <summary>
+    /// Gets the number of frames simulated by the active Play session.
+    /// </summary>
+    public long frameCount => m_frameCount;
+
+    /// <summary>
+    /// Gets the active Play session, or <see langword="null"/> while no Play world is simulating.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public RuntimeSession? session => m_state == EditorPlayModeState.Playing ? m_runtimeSession : null;
 
     /// <summary>
     /// Gets the most recent transition or simulation failure.
@@ -257,10 +275,80 @@ public sealed class EditorPlayModeController :
     /// </param>
     [ScriptingApiIgnore]
     public void Tick(float deltaTime)
+    {
+        if (!m_paused)
+        {
+            Simulate(deltaTime);
+        }
+    }
+
+    /// <summary>
+    /// Holds the frames of the playing session until it is resumed or stepped.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when a running session was paused.
+    /// </returns>
+    public bool Pause()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_state != EditorPlayModeState.Playing || m_paused)
+        {
+            return false;
+        }
+        m_paused = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Resumes frame simulation of a paused session.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when a paused session was resumed.
+    /// </returns>
+    public bool Resume()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (!isPaused)
+        {
+            return false;
+        }
+        m_paused = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Simulates frames of a paused session with the session's fixed delta time.
+    /// </summary>
+    /// <param name="frames">
+    /// The positive number of frames to simulate.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the session remained playing after every requested frame.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="frames"/> is not positive.
+    /// </exception>
+    public bool Step(int frames)
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
+        if (!isPaused)
+        {
+            return false;
+        }
+        for (int frame = 0; frame < frames && m_state == EditorPlayModeState.Playing; frame++)
+        {
+            Simulate(m_runtimeOptions.fixedDeltaTime);
+        }
+        return m_state == EditorPlayModeState.Playing;
+    }
+
+    private void Simulate(float deltaTime)
         => RunSimulation(
             session =>
             {
                 m_playTime += Math.Max(0f, deltaTime);
+                m_frameCount++;
                 session.Tick(deltaTime);
             },
             "frame update"
@@ -418,6 +506,8 @@ public sealed class EditorPlayModeController :
             }
             m_activeSessionID = m_runtimeSession.sessionID;
             m_playTime = 0f;
+            m_frameCount = 0;
+            m_paused = false;
             SetState(EditorPlayModeState.Playing);
         }
         catch (Exception exception)
