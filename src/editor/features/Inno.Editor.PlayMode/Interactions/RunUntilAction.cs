@@ -51,24 +51,36 @@ internal sealed class RunUntilAction(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
         }
+        string[] path = request.property.Split('.');
         var clock = Stopwatch.StartNew();
         for (int frames = 0; ; frames++)
         {
-            ScenePropertySnapshot? property = FindProperty(subject, request.property);
+            ScenePropertySnapshot? property = FindProperty(subject, path[0]);
             if (property?.json is null)
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
-                    property?.unavailableReason ?? $"The target has no readable property '{request.property}'."
+                    property?.unavailableReason ?? $"The target has no readable property '{path[0]}'."
                 );
             }
             JsonNode? actual = JsonNode.Parse(property.json);
+            for (int member = 1; member < path.Length; member++)
+            {
+                if (actual is not JsonObject value || !value.TryGetPropertyValue(path[member], out actual))
+                {
+                    return EditorActionResult.Failure(
+                        EditorActionStatus.InvalidArguments,
+                        $"Property '{path[0]}' value {property.json} has no member path '{request.property}'."
+                    );
+                }
+            }
+            string json = actual?.ToJsonString() ?? "null";
             bool? met = Compare(actual, expected, request.comparison);
             if (met is null)
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
-                    $"Property '{request.property}' value {property.json} cannot be compared numerically with {request.value}."
+                    $"Property '{request.property}' value {json} cannot be compared numerically with {request.value}."
                 );
             }
             if (met.Value)
@@ -77,7 +89,7 @@ internal sealed class RunUntilAction(
                     new Dictionary<string, string>
                     {
                         ["frames"] = frames.ToString(CultureInfo.InvariantCulture),
-                        ["value"] = property.json
+                        ["value"] = json
                     },
                     subject
                 );
@@ -86,14 +98,14 @@ internal sealed class RunUntilAction(
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.Failed,
-                    $"Property '{request.property}' was {property.json} after {frames} frames without satisfying {request.comparison} {request.value}."
+                    $"Property '{request.property}' was {json} after {frames} frames without satisfying {request.comparison} {request.value}."
                 );
             }
             if (context.cancellationToken.IsCancellationRequested || clock.Elapsed.TotalSeconds >= request.timeoutSeconds)
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.Canceled,
-                    $"Run-until stopped after {frames} frames; property '{request.property}' was {property.json}."
+                    $"Run-until stopped after {frames} frames; property '{request.property}' was {json}."
                 );
             }
             EditorActionResult step = play

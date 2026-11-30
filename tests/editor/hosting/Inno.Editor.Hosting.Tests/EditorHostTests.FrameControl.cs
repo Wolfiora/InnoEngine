@@ -1,3 +1,5 @@
+using Inno.Scene.Components;
+using Inno.Core.Mathematics;
 using System;
 using Xunit;
 using Inno.Adapter.Input;
@@ -16,6 +18,7 @@ public sealed partial class EditorHostTests
         using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(), playMode: PlayModeComposition(gameInput)));
         GameScene source = host.session.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
+        source.CreateObject("Probe").transform.localPosition = new Vector3(1, 2, 3);
         using EditorActionClient client = host.interactions.CreateClient();
         EditorActionResult started = client.Execute(
             host.interactions.CreateRequest(
@@ -52,6 +55,26 @@ public sealed partial class EditorHostTests
             )
         );
         Assert.Equal(EditorActionStatus.InvalidArguments, unknown.status);
+        EditorObjectReference probe = EditorObjectReference.Capture(Assert.IsType<GameObject>(preview.FindObject("Probe")).transform);
+        EditorActionResult member = client.Execute(
+            host.interactions.CreateRequest(
+                "runtime/run-until",
+                new EditorRunUntil { property = "localPosition.y", value = "2", maxFrames = 1 },
+                [probe]
+            )
+        );
+        Assert.True(member.succeeded, member.message);
+        Assert.Equal("0", member.values["frames"]);
+        Assert.Equal("2", member.values["value"]);
+        EditorActionResult absent = client.Execute(
+            host.interactions.CreateRequest(
+                "runtime/run-until",
+                new EditorRunUntil { property = "localPosition.w", value = "2", maxFrames = 1 },
+                [probe]
+            )
+        );
+        Assert.Equal(EditorActionStatus.InvalidArguments, absent.status);
+        Assert.Contains("member path", absent.message);
         Assert.Equal(
             EditorActionStatus.TargetUnavailable,
             host.interactions.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, 0, 1)).status

@@ -9,7 +9,8 @@ namespace Inno.Editor.PlayMode;
 public sealed class EditorRunUntil : ISerializable
 {
     /// <summary>
-    /// Gets or sets the serialized property of the target, as reported by <c>scene/properties</c>.
+    /// Gets or sets the serialized property of the target, as reported by <c>scene/properties</c>,
+    /// optionally followed by dot-separated members of its JSON value, such as <c>localPosition.y</c>.
     /// </summary>
     [SerializableProperty]
     public string property { get; set; } = string.Empty;
