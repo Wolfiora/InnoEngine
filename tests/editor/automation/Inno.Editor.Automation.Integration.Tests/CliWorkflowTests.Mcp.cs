@@ -14,6 +14,7 @@ public sealed partial class CliWorkflowTests
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
         await using var server = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -67,6 +68,32 @@ public sealed partial class CliWorkflowTests
 
         JsonElement history = Response(await server.SendAsync(Call(6, "query", new { query = "editor/history" })), expectError: false);
         Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
+
+        JsonElement preview = Response(
+            await server.SendAsync(
+                Call(
+                    61,
+                    "execute",
+                    new { action = "preview/start", targets = new[] { Target(reference) }, arguments = new { paused = true } }
+                )
+            ),
+            expectError: false
+        );
+        string image = Path.Combine(m_root, "Captures", "mcp.png");
+        JsonElement captured = await server.SendAsync(
+            Call(
+                62,
+                "execute",
+                new
+                {
+                    action = "preview/capture",
+                    targets = new[] { Target(preview.GetProperty("data").GetProperty("objects")[0]) },
+                    arguments = new { path = image }
+                }
+            )
+        );
+        Assert.Equal("Unavailable", Response(captured, expectError: true).GetProperty("status").GetString());
+        Assert.Single(captured.GetProperty("result").GetProperty("content").EnumerateArray());
 
         JsonElement missing = Response(
             await server.SendAsync(Call(7, "execute", new { action = "tests/missing-action" })),

@@ -6,13 +6,13 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <InnoValidationLayer>integration</InnoValidationLayer>
-    <InnoValidationEnvironment>windows;macos;linux</InnoValidationEnvironment>
+    <InnoValidationEnvironment>windows;macos</InnoValidationEnvironment>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../../../src/editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" />
     <ProjectReference
-      Include="../../../../entry/InnoEngine.Editor.Cli/InnoEngine.Editor.Cli.csproj"
+      Include="../../../../entry/InnoEngine.Editor/InnoEngine.Editor.csproj"
       ReferenceOutputAssembly="false"
       OutputItemType="EditorCliExecutable"
       PrivateAssets="compile" />
@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <Target Name="RecordEditorCliExecutable" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveProjectReferences">
-    <Error Condition="'@(EditorCliExecutable)' == ''" Text="The Editor CLI process input was not resolved." />
+    <Error Condition="'@(EditorCliExecutable)' == ''" Text="The Editor process input was not resolved." />
     <ItemGroup>
       <AssemblyMetadata Include="Inno.Testing.EditorCli" Value="@(EditorCliExecutable->'%(FullPath)')" />
     </ItemGroup>

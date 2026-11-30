@@ -33,6 +33,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             }
             """);
         await using (var process = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -51,6 +52,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
         Assert.Empty(Directory.GetFiles(Path.Combine(project, "Assets"), "*.iscene", SearchOption.AllDirectories));
         await using var reopened = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -74,7 +76,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         string discovery = Path.Combine(m_root, "Sessions");
         string request = Path.Combine(m_root, "invalid.json");
         File.WriteAllText(request, "{\"operation\":\"execute\",\"arbitraryMethod\":\"DestroyAll\"}");
-        await using var process = new CliProcess("run", "--project", project, "--discovery", discovery, "--file", request);
+        await using var process = new CliProcess("--headless", "run", "--project", project, "--discovery", discovery, "--file", request);
         await process.FinishAsync(expectedExit: 2);
         Assert.False(Directory.Exists(project));
         Assert.False(Directory.Exists(discovery));
@@ -86,6 +88,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
         await using var owner = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -139,6 +142,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
         await using var owner = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -208,6 +212,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             }
             """);
         await using var owner = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -223,6 +228,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         string queryFile = Path.Combine(m_root, "query.json");
         File.WriteAllText(queryFile, "{\"operation\":\"query\",\"query\":\"scene/scenes\"}");
         await using (var competing = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -431,6 +437,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         await owner.FinishAsync();
         Assert.Empty(EditorAutomationSessions.Discover(discovery));
         await using var reopened = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,

@@ -47,6 +47,7 @@ public sealed partial class CliWorkflowTests
             }
             """);
         await using var owner = new CliProcess(
+            "--headless",
             "run",
             "--project",
             project,
@@ -115,9 +116,25 @@ public sealed partial class CliWorkflowTests
         }
         Assert.Equal("3:empty", Assert.Single(remaining.GetProperty("data").EnumerateArray()).GetProperty("name").GetString());
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "preview/step", targets = new[] { first } }));
+        string capture = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "preview/capture" }));
+        string image = Path.Combine(m_root, "Captures", "preview.png");
+        JsonElement captured = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "preview/capture",
+            targets = new[] { first },
+            argumentContract = capture,
+            arguments = new { path = image }
+        });
+        // The headless Editor renders through the platform GPU path; a project without a rendering plugin explains why
+        // its preview has no image instead of writing an empty one.
+        Assert.Equal("Unavailable", captured.GetProperty("status").GetString());
+        Assert.Contains("No rendering-model contributor", captured.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(image));
         JsonElement scenes = await owner.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.DoesNotContain(scenes.GetProperty("data").EnumerateArray(), value => value.GetProperty("name").GetString()!.Contains(':'));
-        await owner.FinishAsync();
+        // A stdio session exits with the worst status it reported, so the refused capture yields one.
+        await owner.FinishAsync(expectedExit: 1);
     }
 }

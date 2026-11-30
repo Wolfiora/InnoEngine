@@ -46,11 +46,16 @@ public static class WindowsX64EditorComposition
     /// </summary>
     public const string C_HEADLESS = "--headless";
 
+    private const string C_ATTACH = "attach";
+    private const string C_SESSIONS = "sessions";
+
     /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
-    /// An optional project directory and the shared Editor command-line options.
+    /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
+    /// an Editor CLI command, or the CLI's <c>attach</c> and <c>sessions</c> commands, run the Editor CLI without a
+    /// visible window instead.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -67,9 +72,10 @@ public static class WindowsX64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
+            if (arguments.Length > 0 && arguments[0] is C_HEADLESS or C_ATTACH or C_SESSIONS)
             {
-                return RunHeadless(arguments[1..], cancellationToken);
+                // Attaching and session listing never open a project, so they need no headless marker.
+                return RunHeadless(arguments[0] == C_HEADLESS ? arguments[1..] : arguments, cancellationToken);
             }
             if (arguments.Length == 0)
             {

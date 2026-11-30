@@ -20,8 +20,6 @@ internal sealed class CliProcess : IAsyncDisposable
         string assembly = typeof(CliProcess).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(attribute => attribute.Key == "Inno.Testing.EditorCli").Value!;
         Assert.True(File.Exists(assembly), assembly);
-        string dependencies = File.ReadAllText(Path.ChangeExtension(assembly, ".deps.json"));
-        Assert.DoesNotContain("Inno.Editor.Hosting.Desktop", dependencies, StringComparison.Ordinal);
         var start = new ProcessStartInfo(dotnet)
         {
             RedirectStandardInput = true,

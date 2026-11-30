@@ -98,7 +98,6 @@ internal static partial class ArchitectureRules
         var executables = new HashSet<string>(StringComparer.Ordinal)
         {
             "InnoEngine.Editor",
-            "InnoEngine.Editor.Cli",
             "InnoEngine.Build"
         };
         foreach (string rootName in new[]
@@ -122,7 +121,7 @@ internal static partial class ArchitectureRules
                     && !executables.Contains(Path.GetFileNameWithoutExtension(project))
                 ) {
                     failures.Add(
-                        $"{Relative(repositoryRoot, project)}: only the Editor, Editor CLI and Build entries may be production executables."
+                        $"{Relative(repositoryRoot, project)}: only the Editor and Build entries may be production executables."
                     );
                 }
                 if (Path.GetFileNameWithoutExtension(project).StartsWith("Inno.Native.", StringComparison.Ordinal)
