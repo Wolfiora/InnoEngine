@@ -27,6 +27,7 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly CoroutineScheduler m_coroutines = new();
     private readonly SessionCoroutineRegistry m_coroutineGenerations;
     private readonly RuntimeClock m_clock = new();
+    private readonly RuntimeRandom m_random;
     private readonly RetirementBarrier m_retirement;
     private JobScheduler m_jobs = null!;
     private RuntimeSubsystemPipeline? m_subsystems;
@@ -46,6 +47,9 @@ public sealed partial class RuntimeSession : IDisposable
         m_host = host;
         this.options = Validate(options);
         this.sessionID = LogSessionID.Create();
+        m_random = new RuntimeRandom(
+            this.options.randomSeed ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MinValue, int.MaxValue)
+        );
         m_identities = new IdentityAllocator();
         m_coroutineGenerations = new SessionCoroutineRegistry(host.types, this, m_coroutines);
         this.events = new EventDispatcher();
@@ -56,6 +60,11 @@ public sealed partial class RuntimeSession : IDisposable
     /// Gets the validated immutable options used to create this session.
     /// </summary>
     public RuntimeSessionOptions options { get; }
+
+    /// <summary>
+    /// Gets the seed actually used by this session's <see cref="Random"/> stream.
+    /// </summary>
+    public int randomSeed => m_random.seed;
 
     /// <summary>
     /// Gets the unique logging identity assigned to this session.
@@ -140,6 +149,7 @@ public sealed partial class RuntimeSession : IDisposable
             scopes.Add(LogSessionContext.Enter(sessionID));
             scopes.Add(scenes.EnterScope());
             scopes.Add(m_clock.EnterScope());
+            scopes.Add(m_random.EnterScope());
             scopes.Add(SessionCoroutines.EnterScope(this));
             scopes.Add(SessionSnapshots.EnterScope(this));
             if (m_assets is not null)
@@ -484,6 +494,7 @@ public sealed partial class RuntimeSession : IDisposable
             maxFixedStepsPerFrame = options.maxFixedStepsPerFrame,
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
+            randomSeed = options.randomSeed,
             createSubsystems = options.createSubsystems
                                ?? throw new ArgumentException("Runtime subsystem bindings cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()

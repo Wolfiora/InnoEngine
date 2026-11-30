@@ -82,6 +82,15 @@ public sealed class RuntimeSessionOptions
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
 
     /// <summary>
+    /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating
+    /// system entropy.
+    /// </summary>
+    /// <remarks>
+    /// The selected seed is reported by <see cref="RuntimeSession.randomSeed"/> so any run can be reproduced.
+    /// </remarks>
+    public int? randomSeed { get; init; }
+
+    /// <summary>
     /// Gets or initializes owner-provided resolvers included in this session's immutable reference catalog.
     /// </summary>
     /// <remarks>
