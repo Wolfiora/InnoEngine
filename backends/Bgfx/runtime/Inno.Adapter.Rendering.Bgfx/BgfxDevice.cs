@@ -127,8 +127,9 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             {
                 BgfxSurfaceBinding.Apply(ref init, primarySurface);
             }
-            init.resolution.width = checked((uint)m_backbufferWidth);
-            init.resolution.height = checked((uint)m_backbufferHeight);
+            // BGFX headless mode requires an empty backbuffer; windowless devices render only into offscreen targets.
+            init.resolution.width = m_hasPrimarySurface ? checked((uint)m_backbufferWidth) : 0u;
+            init.resolution.height = m_hasPrimarySurface ? checked((uint)m_backbufferHeight) : 0u;
             init.resolution.reset = m_resetFlags;
             if (bgfx.Raw.init(&init) == 0)
             {
