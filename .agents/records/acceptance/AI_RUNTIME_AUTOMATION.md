@@ -4,7 +4,7 @@
 
 ## Scope and status
 
-The approved plan runs on `feat/ai-runtime-automation`, rebased on `master` after PR #123. Phases 1-9 are committed. Phase 10 (integration acceptance) is **in progress**; the outstanding items are listed at the end. No issue is closed.
+Phases 1–10 are implemented on `feat/ai-runtime-automation` ([PR #124](https://github.com/Wolfiora/InnoEngine/pull/124)). The current-source macOS and Windows product flows below passed; incomplete matrix coverage and known limitations are recorded separately. No issue is closed.
 
 ## Committed input identities
 
@@ -31,8 +31,9 @@ The approved plan runs on `feat/ai-runtime-automation`, rebased on `master` afte
 | `8b816deb` | 10 | `sessions list` probes records concurrently and reports exited Editors from their process IDs without waiting for IPC timeouts. |
 | `b672c49f` | 10 | The Editor CLI skill describes capture readiness (`outputReady`) and texture streaming. |
 | `5ce3980e` | 6 | `preview/render` without dimensions renders at the reference size of `GamePresentationSettings`, the size Game View and Players use. Hosting 133/133, Scripting 85/85. |
-| `9964242a` | 10 | `preview/capture` is one awaited request: it renders when needed, waits for compiled shader and texture artifacts and three settled frames, reads back and writes the PNG, then returns `path`, `mimeType`, `width`, `height`; a 60 second bound names the unfinished stage. Deferred actions stay admitted in the request ledger (`result` reports Running) and reply on their connection. MCP appends the PNG as image content. Scripting 85/85, Automation 17/17. |
-| `fb3639ab` | 10 | `entry/InnoEngine.Editor.Cli` is removed; `InnoEngine.Editor --headless run`, `attach` and `sessions` serve the shared CLI. Automation integration 7/7 against the platform Editor, Architecture integration 475/475 (DocumentationPublication needs Python 3.12 on PATH). |
+| `3ab3018f` | 10 | `preview/capture` is one awaited request: it renders when needed, waits for compiled shader and texture artifacts and three settled frames, reads back and writes the PNG, then returns `path`, `mimeType`, `width`, `height`; a 60 second bound names the unfinished stage. Deferred actions stay admitted in the request ledger (`result` reports Running) and reply on their connection. MCP can append the PNG as image content. Scripting 85/85, Automation 17/17. |
+| `d0e762f2` | 10 | `entry/InnoEngine.Editor.Cli` is removed; `InnoEngine.Editor --headless run`, `attach` and `sessions` serve the shared CLI. Automation integration 7/7 against the platform Editor, Architecture integration 475/475 (DocumentationPublication needs Python 3.12 on PATH). |
+| `1b4a7ebb` | 10 | MCP inline capture is limited to successful `preview/capture` results whose absolute PNG path matches the request, with matching MIME type, a PNG signature, and the 16 MiB limit. |
 
 ## Practical FlappyBird runs (macOS ARM64, `5142b3f4`)
 
@@ -45,7 +46,7 @@ Headless platform Editor over stdio, Samples `807299b`:
 - `test/run` FlappyBird: 2/2 Play tests passed with seed 7; `editor/logs` and `events` returned the session's records.
 - The same flow over MCP: `initialize`, `tools/list` (11 tools), query, execute, events and tests succeeded; failed statuses set `isError`.
 
-The removed lightweight `InnoEngine.Editor.Cli` could not run FlappyBird Play tests because it composed only input and storage for runtime worlds ("No active 'ui' execution scope"); `fb3639ab` removed it.
+The removed lightweight `InnoEngine.Editor.Cli` could not run FlappyBird Play tests because it composed only input and storage for runtime worlds ("No active 'ui' execution scope"); `d0e762f2` removed it.
 
 Attached CLI against the visible Editor at `5142b3f4`: `preview/capture` reached `Completed` three times. Those PNGs were 720×1280 because the demonstration script passed portrait dimensions; they are superseded below.
 
@@ -55,14 +56,40 @@ Attached CLI against the visible Editor at `5142b3f4`: `preview/capture` reached
 
 Visible Editor at `a35f9ca4`: attached `test/run` passed FlappyBird 2/2; before that fix the visible Editor failed `SpaceStartsARun` with "Runtime session … is still draining owned work".
 
-## One-call capture (macOS ARM64 Metal, `fb3639ab`)
+## One-call capture (macOS ARM64 Metal, before inline image hardening)
 
 Headless stdio, FlappyBird at Samples `2ded2ac`, `preview/start {paused, randomSeed:7}` with no `preview/render` and no polling: the first `preview/capture` Succeeded after 2.08 s with the complete title frame (scene, pipes, bird and Canvas panel) at 1280×720; captures after flaps and after 300 frames returned in 0.18 s and 0.23 s with the flight and GAME OVER frames. A relative path was InvalidArguments; a capture after `preview/stop` reported that the exact target is unavailable. Over MCP the same capture Succeeded in 1.96 s with `isError: false` and one `image/png` content item byte-identical to the file.
 
-## Outstanding
+## Current-source product acceptance
 
-- Linux has no supported platform window; headless rendering there is out of scope.
-- Windows x64 acceptance of this branch (the recorded 90-pass result belongs to PR #123 heads).
-- Visible Editor recording of the final head (the recording at `5142b3f4` shows the earlier 1/2 `test/run` failure).
-- Unified validation of the final head, and CI.
-- Physical controllers and Chinese IME are not covered.
+Engine `1b4a7ebbc4f4d78a2252da030a7cae9aebe93fe6`; base `5548e966777827859d02ccd5772b3e9e73709778`; Samples `2ded2acc8d1b07fcbe594aca53bf75955b7efe61`.
+
+| Surface | Observed result |
+| --- | --- |
+| macOS ARM64 / Metal, headless stdio and MCP | Each discovered the catalog, captured the full 1280×720 FlappyBird output on the first call without `preview/render` or polling, and passed both Play tests. MCP returned the PNG bytes written by the Editor. Input, stepping, member-path conditions, logs, events and Play transitions worked; Preview authoring, relative PNG paths and retired Preview targets were refused. |
+| macOS, visible Editor with attached CLI and MCP | Scene mutation changed the live Editor and undo restored it. Play accepted Space without writing Play changes back to Edit. Both tests passed; attached MCP returned the correct 1280×720 image and refused an invalid path. |
+| macOS, two fresh headless Editor processes | The same FlappyBird scene and bird had the same persistent IDs under different Editor session IDs. This verifies rediscovery for saved Edit objects, not portability of runtime addresses or behavior across script reload. |
+| macOS, isolated script visibility fixture | `[SerializableProperty(PropertyVisibility.RuntimeGet)]` exposed a read-only runtime value to `scene/properties`; an unmarked public getter did not become part of the query contract. The fixture did not change the committed Samples project. |
+| macOS, focused `PreviewPluginTests` | The current-source lifecycle test passed, including Editor-side capture cancellation without writing the canceled PNG. This does not cover cancellation at the MCP protocol layer. |
+| Windows x64 / D3D11, headless stdio and MCP | The unified Editor built. After `preview/start`, first-call capture at 1280×720 RGBA took 2.315 s over stdio and 2.531 s over MCP, without `preview/render` or polling. MCP returned exactly the bytes written to the file; both transports refused a relative path and passed both Play tests. |
+| Windows x64 / D3D11, visible Editor | Verified scene inspection, entry into Play and exit restoring Edit. The temporary fixture used the default window layout; all 73 tracked project files matched the fixture inputs. Real keyboard retry/flap and standalone Player startup at these inputs were not verified. |
+
+The [macOS evidence](https://app.devin.ai/sessions/cf3468634fec4706a6b6cfa5bda373db) includes `macos-final-1b4a7ebb-edited.mp4`, the Editor Play and test-result screenshots, the headless screenshots and the attached MCP PNG. The [Windows evidence](https://app.devin.ai/sessions/15b8ef1a256c49d8963c309ef3e5c567) includes `evidence-1b-2ded2acc.zip` (report, logs and headless PNGs), full Editor Edit/Play screenshots, and `windows-editor-1b-2ded2acc-edited.mp4`. The separate standalone macOS Player screenshots are historical; neither platform's Player is certified by the current-source recordings.
+
+## Semantic review and open boundaries
+
+- **Ownership and extension:** GUI and external callers resolve the same declarations; the MCP adapter translates transport messages, while Editor actions and queries own Editor state. New actions and queries belong in the owning Editor feature or plugin and do not require a CLI/MCP tool registration. A new platform needs its Editor product composition, surface and renderer backend; it should not fork the capture action. Preview capture owns the offscreen target and completion.
+- **Mutation and identity:** Undo and transactions stay in the Editor. Preview is read-only; Play cannot persist authoring changes to Edit. Persisted identity is useful for rediscovery; a live target still needs the current runtime address, and retired Preview targets must fail.
+- **Concurrency and cancellation:** Editor dispatch stays on the owner thread. A deferred capture lets the Editor update loop continue; a Preview rejects a second pending capture. The per-session request ledger distinguishes a retained reply, an in-flight replay and an admitted request whose outcome was evicted; callers should query state rather than retry the last case with a new identity. The current Automation suite exercised deferred replies, replay without re-execution, and rollback of only the disconnected client's uncommitted edit. The MCP reader handles requests serially and does not map `notifications/cancelled` to request cancellation. A live cancellation probe still returned success and wrote the PNG. The MCP `cancel` tool cancels an edit transaction, not an in-flight request.
+- **Protocol compatibility:** The demonstrated MCP workflow uses `2025-06-18`. In a separate probe, `initialize` echoed an unknown future version instead of advertising a supported version. Do not infer compatibility with other MCP revisions from the handshake alone.
+- **Cold project discovery:** In a fresh copy without an open scene, `scene/scenes` was empty and `scene/assets` returned a persistent asset-reference string, not the live target object accepted by `scene/load-scene-asset`. Calling with the returned string or a persistent ID alone failed. A previously opened project works; a cold-start open-scene path from the discovered asset alone was not established.
+- **Coverage limits:** Fixed frame stepping and the session seed support repeatable simulation; they do not promise bitwise determinism across platforms or for scripts that use external time, I/O or a different random source. Linux rendering is unsupported. Physical controllers, Chinese IME, exhaustive disconnect/reload behavior and the inline 16 MiB cutoff were not exercised in the current macOS product demo. The final GUI recording does not include the standalone Player.
+
+For unattended use, the next acceptance should cover two end-to-end cases: open a scene from an asset returned by discovery in a fresh workspace, and cancel a capture before its write commits without disrupting an unrelated request. Keep the asset-to-target conversion on the shared Editor boundary and request cancellation in the MCP transport, rather than adding transport-specific authoring or reusing transaction rollback.
+
+## Validation and CI
+
+- **Windows input reconciliation:** The current runs used Samples `origin/main` (`2ded2acc`), not just the earlier fixture revision `290033cdc2f1108cd47a937e137f300e0a18e3ac`. Git reports the same complete Samples tree (`8edcc3d33179b0efe7bf8a513c53df12086d3cf1`) for both commits. The earlier full stdio/MCP run on Engine `3b522ddd` remains historical.
+- **Unified validation (historical):** Run `21c7349897e748578c948c83e5c54e87` was planned at `3b522ddd`, not the current product source. The retained results contain 314 passes, one failure and four not-applicable results; other checks did not finish. Among the passes were the Interactions (55 required cases), Scene (70) and Runtime (73) suites. The first managed failure was the Release Source Link provenance case without CI settings: `ReadSourceLink` found no source-link custom-debug record (`Assert.Single`). All seven provenance cases passed separately under `GitRepositoryConfigurationScope=local`, avoiding the VM's Git URL rewrite. The original run was stopped during native compilation because the workspace no longer matched its frozen inputs; it is not a complete pass.
+- **Current-source local delta:** `validate plan --base 3b522ddd` and `validate run` completed for `1b4a7ebb` (plan identity `9586a93f458fbaa05f67685f3ddde5cac147cb4bbaa159a302aebee06ab2f3b2`): all 10 required checks passed, and 82 were outside the affected scope. The checks covered instructions, architecture, four managed builds, compiled API and the Automation, Scripting and Hosting suites. This is delta evidence, not certification of the full branch or native platform matrix.
+- **CI:** The [initial macOS ARM64 backend job](https://github.com/Wolfiora/InnoEngine/actions/runs/46453431543/job/141975462647) was canceled before any workflow step: GitHub reported that it could not acquire a hosted runner and noted macOS ARM64 capacity constraints. See [PR #124 checks](https://github.com/Wolfiora/InnoEngine/pull/124/checks) for the live matrix. Pending, canceled and skipped checks are not passes.
