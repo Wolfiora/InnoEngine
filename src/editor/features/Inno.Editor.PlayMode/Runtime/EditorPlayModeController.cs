@@ -359,18 +359,6 @@ public sealed class EditorPlayModeController :
         return m_state == EditorPlayModeState.Playing;
     }
 
-    private void Simulate(float deltaTime)
-        => RunSimulation(
-            session =>
-            {
-                m_playTime += Math.Max(0f, deltaTime);
-                m_frameCount++;
-                using IDisposable? ui = RuntimeUIScope.Enter(session);
-                session.Tick(deltaTime);
-            },
-            "frame update"
-        );
-
     /// <summary>
     /// Releases the isolated runtime session and history scope owned by this controller.
     /// </summary>
@@ -479,6 +467,18 @@ public sealed class EditorPlayModeController :
             throw;
         }
     }
+
+    private void Simulate(float deltaTime)
+        => RunSimulation(
+            session =>
+            {
+                m_playTime += Math.Max(0f, deltaTime);
+                m_frameCount++;
+                using IDisposable? ui = RuntimeUIScope.Enter(session);
+                session.Tick(deltaTime);
+            },
+            "frame update"
+        );
 
     private void AdvanceCompilation()
     {

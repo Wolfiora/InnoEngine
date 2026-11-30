@@ -348,15 +348,15 @@ public sealed class EditorSettingsTests : IDisposable
         public string? lastFailure => null;
         public LogSessionID activeSessionID => LogSessionID.none;
 
+        public bool isPaused => false;
+
+        public long frameCount => 0;
+
         public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_stateDispatcher.CreateHub();
 
         public bool EnterPlayMode() => false;
 
         public bool ExitPlayMode() => false;
-
-        public bool isPaused => false;
-
-        public long frameCount => 0;
 
         public bool Pause() => false;
 

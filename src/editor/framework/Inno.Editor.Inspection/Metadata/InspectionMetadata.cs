@@ -95,7 +95,7 @@ public static class InspectionMetadata
         bool visible = true;
         double? minimum = null;
         double? maximum = null;
-        var conditionMembers = new List<string>();
+        List<string> conditionMembers = [];
         foreach (Attribute attribute in GetAttributes(member))
         {
             switch (attribute)

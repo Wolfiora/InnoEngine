@@ -16,11 +16,13 @@ internal sealed class RunTestsAction(
     IEditorPlayMode playMode
 ) : EditorArgumentAction<EditorTestRun>
 {
+    /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorTestRun> context)
         => playMode.isPlaying
            ? EditorActionAvailability.Unavailable("Exit Play Mode before running project tests.")
            : EditorActionAvailability.available;
 
+    /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorTestRun> context)
     {
         IReadOnlyList<EditorTestResult> results = tests.Run(context.argument.filter ?? string.Empty, previews);
@@ -35,7 +37,11 @@ internal sealed class RunTestsAction(
                ? EditorActionResult.SuccessWithValues(values)
                : EditorActionResult.Failure(
                    EditorActionStatus.Failed,
-                   $"{failed} of {results.Count} tests failed: " + string.Join("; ", results.Where(static result => !result.passed).Select(static result => result.id + ": " + result.message))
+                   $"{failed} of {results.Count} tests failed: "
+                   + string.Join(
+                       "; ",
+                       results.Where(static result => !result.passed).Select(static result => result.id + ": " + result.message)
+                   )
                );
     }
 }

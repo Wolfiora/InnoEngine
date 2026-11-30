@@ -15,10 +15,18 @@ public interface IEditorEvents
     /// <summary>
     /// Reads retained events recorded after a cursor.
     /// </summary>
-    /// <param name="after">The last cursor already observed; zero reads from the oldest retained event.</param>
-    /// <param name="kinds">The event families to return; empty returns every family.</param>
-    /// <param name="count">The maximum number of events to return, from one through one thousand.</param>
-    /// <returns>The matching events, the next cursor and whether older events were discarded.</returns>
+    /// <param name="after">
+    /// The last cursor already observed; zero reads from the oldest retained event.
+    /// </param>
+    /// <param name="kinds">
+    /// The event families to return; empty returns every family.
+    /// </param>
+    /// <param name="count">
+    /// The maximum number of events to return, from one through one thousand.
+    /// </param>
+    /// <returns>
+    /// The matching events, the next cursor and whether older events were discarded.
+    /// </returns>
     EditorEventPage Read(
         long after,
         IReadOnlyCollection<string> kinds,
@@ -28,11 +36,21 @@ public interface IEditorEvents
     /// <summary>
     /// Records one event for features and extensions that report asynchronous state.
     /// </summary>
-    /// <param name="kind">The event family.</param>
-    /// <param name="name">The subject of the event.</param>
-    /// <param name="status">The outcome or state of the event.</param>
-    /// <param name="values">Optional additional named values.</param>
-    /// <returns>The cursor of the recorded event.</returns>
+    /// <param name="kind">
+    /// The event family.
+    /// </param>
+    /// <param name="name">
+    /// The subject of the event.
+    /// </param>
+    /// <param name="status">
+    /// The outcome or state of the event.
+    /// </param>
+    /// <param name="values">
+    /// Optional additional named values.
+    /// </param>
+    /// <returns>
+    /// The cursor of the recorded event.
+    /// </returns>
     long Append(
         string kind,
         string name,

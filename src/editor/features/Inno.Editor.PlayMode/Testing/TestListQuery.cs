@@ -10,6 +10,7 @@ namespace Inno.Editor.PlayMode;
 )]
 internal sealed class TestListQuery(EditorTestModule tests) : EditorQuery<IReadOnlyList<EditorTestSnapshot>>
 {
+    /// <inheritdoc/>
     protected override IReadOnlyList<EditorTestSnapshot> Capture(EditorQueryContext context)
         => tests.Discover().Select(static test => test.snapshot).Skip(context.offset).Take(context.count).ToArray();
 }

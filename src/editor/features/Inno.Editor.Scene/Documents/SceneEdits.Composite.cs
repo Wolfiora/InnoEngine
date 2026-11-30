@@ -14,9 +14,15 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Duplicates GameObject subtrees under their source parents with new identities as one History entry.
     /// </summary>
-    /// <param name="sources">The GameObjects to duplicate.</param>
-    /// <param name="historyName">The user-facing History name.</param>
-    /// <returns>The duplicate roots in source order.</returns>
+    /// <param name="sources">
+    /// The GameObjects to duplicate.
+    /// </param>
+    /// <param name="historyName">
+    /// The user-facing History name.
+    /// </param>
+    /// <returns>
+    /// The duplicate roots in source order.
+    /// </returns>
     /// <remarks>
     /// References inside a duplicated subtree point at the duplicate; references outside it are preserved.
     /// </remarks>
@@ -74,10 +80,18 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Copies every writable serialized value of a component onto components of the same type as one History entry.
     /// </summary>
-    /// <param name="source">The component whose values are copied.</param>
-    /// <param name="destinations">The editable components that receive the values.</param>
-    /// <param name="historyName">The user-facing History name.</param>
-    /// <returns>The number of destinations whose values changed.</returns>
+    /// <param name="source">
+    /// The component whose values are copied.
+    /// </param>
+    /// <param name="destinations">
+    /// The editable components that receive the values.
+    /// </param>
+    /// <param name="historyName">
+    /// The user-facing History name.
+    /// </param>
+    /// <returns>
+    /// The number of destinations whose values changed.
+    /// </returns>
     public int CopyComponentValues(
         GameComponent source,
         IReadOnlyList<GameComponent> destinations,

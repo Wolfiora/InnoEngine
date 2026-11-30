@@ -103,6 +103,16 @@ public static class EditorHeadlessApplication
             );
         }
 
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            // The host lifetime already retired the audio and rendering owners inside the CLI run.
+            m_gameView.Dispose();
+            m_gameInput.Dispose();
+            m_editInput.Dispose();
+            m_routing.Dispose();
+        }
+
         internal EditorHostOptions CreateHostOptions(EditorCliHostRequest request)
         {
             m_adapters = m_options.createAdapterCatalog(request.projectDirectory);
@@ -140,15 +150,6 @@ public static class EditorHeadlessApplication
                     ) => Compose(session, m_gameInput, audio)
                 }
             };
-        }
-
-        public void Dispose()
-        {
-            // The host lifetime already retired the audio and rendering owners inside the CLI run.
-            m_gameView.Dispose();
-            m_gameInput.Dispose();
-            m_editInput.Dispose();
-            m_routing.Dispose();
         }
 
         private IReadOnlyList<object> ComposeServices(EditorProjectComposition composition)

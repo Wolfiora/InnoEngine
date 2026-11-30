@@ -23,7 +23,7 @@ public sealed partial class EditorHostTests
         int authoredCount = authored.count;
         const string C_FIXTURE = "Inno.Editor.Hosting.Tests.ProjectTestFixtures.";
 
-        var listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
+        IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
         );
         EditorTestSnapshot play = Assert.Single(listed, test => test.id == C_FIXTURE + "PlayStepsAPreviewCopy");
@@ -39,7 +39,13 @@ public sealed partial class EditorHostTests
         Assert.True(result.passed, result.message);
         Assert.Equal(3, result.frames);
         Assert.Equal(authoredCount, authored.count);
-        Assert.Empty(Assert.IsAssignableFrom<IEditorPreviewSessions>(host.interactions.TryGetModule(out IEditorPreviewSessions? previews) ? previews : null).Capture());
+        Assert.Empty(
+            Assert
+                .IsAssignableFrom<IEditorPreviewSessions>(
+                    host.interactions.TryGetModule(out IEditorPreviewSessions? previews) ? previews : null
+                )
+                .Capture()
+        );
         Assert.Contains(
             host.interactions.eventJournal.Read(0, ["test"], 10).events,
             entry => entry.name == C_FIXTURE + "PlayStepsAPreviewCopy" && entry.status == "Passed"

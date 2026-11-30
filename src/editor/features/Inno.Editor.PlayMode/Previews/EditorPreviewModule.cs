@@ -44,8 +44,6 @@ internal sealed class EditorPreviewModule(
     private IDisposable? m_reloadRegistration;
     private bool m_accepting;
 
-    internal EditorViewportInputs? inputs => options.inputs;
-
     /// <inheritdoc/>
     public bool TryGetOutput(
         Guid previewID,
@@ -94,6 +92,8 @@ internal sealed class EditorPreviewModule(
 
     /// <inheritdoc/>
     public void RefreshDiagnostics() {}
+
+    internal EditorViewportInputs? inputs => options.inputs;
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
@@ -409,21 +409,6 @@ internal sealed class EditorPreviewModule(
         return EditorActionResult.Success(preview.sceneReference);
     }
 
-    private EditorActionResult Step(
-        Preview preview,
-        int frames
-    ) {
-        for (int frame = 0; frame < frames; frame++)
-        {
-            Tick(preview, preview.session!.options.fixedDeltaTime);
-            if (preview.failure is not null)
-            {
-                return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
-            }
-        }
-        return EditorActionResult.Success(preview.sceneReference);
-    }
-
     internal EditorActionResult Stop(
         GameScene target,
         Guid clientID
@@ -452,6 +437,21 @@ internal sealed class EditorPreviewModule(
         EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
         viewportID = refusal is null ? preview!.viewportID : null;
         return refusal;
+    }
+
+    private EditorActionResult Step(
+        Preview preview,
+        int frames
+    ) {
+        for (int frame = 0; frame < frames; frame++)
+        {
+            Tick(preview, preview.session!.options.fixedDeltaTime);
+            if (preview.failure is not null)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
+            }
+        }
+        return EditorActionResult.Success(preview.sceneReference);
     }
 
     private EditorActionResult? FindOwned(
@@ -604,7 +604,7 @@ internal sealed class EditorPreviewModule(
         try
         {
             using IDisposable? ui = RuntimeUIScope.Enter(preview.session!);
-            preview.session.Tick(deltaTime);
+            preview.session!.Tick(deltaTime);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {

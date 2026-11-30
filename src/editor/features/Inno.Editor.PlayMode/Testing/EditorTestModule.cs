@@ -24,7 +24,7 @@ internal sealed class EditorTestModule(
 
     internal IReadOnlyList<(EditorTestSnapshot snapshot, MethodInfo method, PlayTestAttribute? play)> Discover()
     {
-        var tests = new List<(EditorTestSnapshot, MethodInfo, PlayTestAttribute?)>();
+        List<(EditorTestSnapshot, MethodInfo, PlayTestAttribute?)> tests = [];
         foreach (Type type in engine.types.current.types.Select(engine.types.Resolve).Distinct())
         {
             if (!type.IsClass || type.IsAbstract || type.ContainsGenericParameters)
@@ -38,16 +38,18 @@ internal sealed class EditorTestModule(
                 {
                     continue;
                 }
-                tests.Add((
-                    new EditorTestSnapshot(
-                        type.FullName + "." + method.Name,
-                        play is null ? "Editor" : "Play",
-                        play?.scene ?? string.Empty,
-                        type.Assembly.GetName().Name ?? string.Empty
-                    ),
-                    method,
-                    play
-                ));
+                tests.Add(
+                    (
+                        new EditorTestSnapshot(
+                            type.FullName + "." + method.Name,
+                            play is null ? "Editor" : "Play",
+                            play?.scene ?? string.Empty,
+                            type.Assembly.GetName().Name ?? string.Empty
+                        ),
+                        method,
+                        play
+                    )
+                );
             }
         }
         return tests.OrderBy(static test => test.Item1.id, StringComparer.Ordinal).ToArray();
@@ -57,7 +59,7 @@ internal sealed class EditorTestModule(
         string filter,
         EditorPreviewModule previews
     ) {
-        var results = new List<EditorTestResult>();
+        List<EditorTestResult> results = [];
         foreach ((EditorTestSnapshot snapshot, MethodInfo method, PlayTestAttribute? play) in Discover())
         {
             if (filter.Length != 0 && !snapshot.id.Contains(filter, StringComparison.OrdinalIgnoreCase))
@@ -83,7 +85,7 @@ internal sealed class EditorTestModule(
         PlayTestAttribute? play,
         EditorPreviewModule previews
     ) {
-        var watch = Stopwatch.StartNew();
+        Stopwatch watch = Stopwatch.StartNew();
         long frames = 0;
         try
         {
@@ -92,8 +94,8 @@ internal sealed class EditorTestModule(
             {
                 ParameterInfo[] parameters = method.GetParameters();
                 object?[] arguments = parameters.Length == 0
-                    ? []
-                    : [new EditorTestContext(interactions, interactions, editing.scenes.loadedScenes.ToArray())];
+                                      ? []
+                                      : [new EditorTestContext(interactions, interactions, editing.scenes.loadedScenes.ToArray())];
                 Invoke(method, instance, arguments);
             }
             else
@@ -123,7 +125,7 @@ internal sealed class EditorTestModule(
     ) {
         GameScene source = editing.scenes.loadedScenes.FirstOrDefault(scene => play.scene.Length == 0 || scene.name == play.scene)
                            ?? throw new InvalidOperationException($"No open scene is named '{play.scene}'.");
-        var clientID = Guid.NewGuid();
+        Guid clientID = Guid.NewGuid();
         EditorActionResult started = previews.Start(
             source,
             clientID,

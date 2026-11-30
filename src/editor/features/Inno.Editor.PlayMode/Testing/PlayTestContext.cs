@@ -36,7 +36,9 @@ public sealed class PlayTestContext
     /// <summary>
     /// Advances the preview world by fixed frames.
     /// </summary>
-    /// <param name="frames">The number of frames, from one through <see cref="EditorFrameStep.C_MAX_FRAMES"/>.</param>
+    /// <param name="frames">
+    /// The number of frames, from one through <see cref="EditorFrameStep.C_MAX_FRAMES"/>.
+    /// </param>
     public void Step(int frames = 1)
     {
         if (frames is < 1 or > EditorFrameStep.C_MAX_FRAMES)
@@ -50,7 +52,9 @@ public sealed class PlayTestContext
     /// <summary>
     /// Injects one virtual device event that the world reads on its next frame.
     /// </summary>
-    /// <param name="input">The device event.</param>
+    /// <param name="input">
+    /// The device event.
+    /// </param>
     public void Input(EditorRuntimeInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -59,8 +63,9 @@ public sealed class PlayTestContext
         {
             Require(PlayModeInteractionIDs.C_INPUT, refusal);
         }
-        if (m_previews.inputs is not EditorViewportInputs inputs || !inputs.Deliver(viewportID!, InjectRuntimeInputAction.CreateEvent(input)))
-        {
+        if (m_previews.inputs is not EditorViewportInputs inputs
+            || !inputs.Deliver(viewportID!, InjectRuntimeInputAction.CreateEvent(input))
+        ) {
             throw new InvalidOperationException("The test preview has no input endpoint in this host.");
         }
     }
@@ -68,13 +73,17 @@ public sealed class PlayTestContext
     /// <summary>
     /// Presses a key.
     /// </summary>
-    /// <param name="key">The key to press.</param>
+    /// <param name="key">
+    /// The key to press.
+    /// </param>
     public void KeyDown(KeyCode key) => Input(new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyDown, key = key });
 
     /// <summary>
     /// Releases a key.
     /// </summary>
-    /// <param name="key">The key to release.</param>
+    /// <param name="key">
+    /// The key to release.
+    /// </param>
     public void KeyUp(KeyCode key) => Input(new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyUp, key = key });
 
     private static void Require(

@@ -16,7 +16,9 @@ public sealed partial class AutomationTests
         long start = host.interactions.eventJournal.latestCursor;
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("execute") with { action = "scene/create-scene" }).status);
 
-        EditorAutomationResponse actions = dispatcher.Dispatch(Request("events") with { after = start, kinds = [EditorEventKinds.C_ACTION] });
+        EditorAutomationResponse actions = dispatcher.Dispatch(
+            Request("events") with { after = start, kinds = [EditorEventKinds.C_ACTION] }
+        );
         Assert.Equal("Succeeded", actions.status);
         JsonElement page = actions.data!.Value;
         JsonElement created = Assert.Single(page.GetProperty("events").EnumerateArray());
@@ -29,7 +31,9 @@ public sealed partial class AutomationTests
         JsonElement drained = dispatcher.Dispatch(Request("events") with { after = cursor }).data!.Value;
         Assert.Equal(0, drained.GetProperty("events").GetArrayLength());
         Assert.False(drained.GetProperty("gap").GetBoolean());
-        JsonElement filtered = dispatcher.Dispatch(Request("events") with { after = start, kinds = [EditorEventKinds.C_PLAY_MODE] }).data!.Value;
+        JsonElement filtered = dispatcher.Dispatch(
+            Request("events") with { after = start, kinds = [EditorEventKinds.C_PLAY_MODE] }
+        ).data!.Value;
         Assert.Equal(0, filtered.GetProperty("events").GetArrayLength());
         Assert.True(filtered.GetProperty("nextCursor").GetInt64() >= cursor);
 

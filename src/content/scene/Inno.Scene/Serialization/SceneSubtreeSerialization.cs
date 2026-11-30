@@ -135,15 +135,15 @@ public static class SceneSubtreeSerialization
     /// <returns>
     /// The duplicate root, placed directly after the source under the same parent.
     /// </returns>
-    /// <remarks>
-    /// References between objects inside the subtree point at their duplicates; references to other objects in the scene are kept.
-    /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown when an argument is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the root is destroyed or detached.
     /// </exception>
+    /// <remarks>
+    /// References between objects inside the subtree point at their duplicates; references to other objects in the scene are kept.
+    /// </remarks>
     public static GameObject Duplicate(
         GameObject root,
         SerializationRegistry serialization,

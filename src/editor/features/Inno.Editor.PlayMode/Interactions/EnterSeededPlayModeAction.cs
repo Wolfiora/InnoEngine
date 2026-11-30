@@ -19,5 +19,8 @@ internal sealed class EnterSeededPlayModeAction(EditorPlayModeModule playMode) :
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorPlayModeEnter> context)
         => playMode.EnterPlayMode(context.argument.randomSeed)
            ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode request was rejected in state " + playMode.state + ".");
+           : EditorActionResult.Failure(
+               EditorActionStatus.Unavailable,
+               "The Play Mode request was rejected in state " + playMode.state + "."
+           );
 }

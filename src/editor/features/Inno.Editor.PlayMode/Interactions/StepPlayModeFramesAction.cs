@@ -26,6 +26,9 @@ internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : Edito
         }
         return playMode.Step(context.argument.frames)
                ? EditorActionResult.Success()
-               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode request was rejected in state " + playMode.state + ".");
+               : EditorActionResult.Failure(
+                   EditorActionStatus.Unavailable,
+                   "The Play Mode request was rejected in state " + playMode.state + "."
+               );
     }
 }

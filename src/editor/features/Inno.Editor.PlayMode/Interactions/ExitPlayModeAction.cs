@@ -10,7 +10,10 @@ internal sealed class ExitPlayModeAction(IEditorPlayMode playMode) : EditorActio
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => playMode.state is EditorPlayModeState.Compiling or EditorPlayModeState.Preparing or EditorPlayModeState.Playing or EditorPlayModeState.Failed
+        => playMode.state is EditorPlayModeState.Compiling
+           or EditorPlayModeState.Preparing
+           or EditorPlayModeState.Playing
+           or EditorPlayModeState.Failed
            ? EditorActionAvailability.available
            : EditorActionAvailability.Unavailable("Play Mode is not active.");
 
@@ -18,5 +21,8 @@ internal sealed class ExitPlayModeAction(IEditorPlayMode playMode) : EditorActio
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.ExitPlayMode()
            ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode request was rejected in state " + playMode.state + ".");
+           : EditorActionResult.Failure(
+               EditorActionStatus.Unavailable,
+               "The Play Mode request was rejected in state " + playMode.state + "."
+           );
 }

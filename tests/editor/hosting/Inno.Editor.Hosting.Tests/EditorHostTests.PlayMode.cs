@@ -56,7 +56,8 @@ public sealed partial class EditorHostTests
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
     }
 
-    private static EditorPlayModeHostOptions PlayModeComposition(EventInputSource input) => new()
+    private static EditorPlayModeHostOptions PlayModeComposition(EventInputSource input)
+        => new()
     {
         createAudioDevice = static () => new MutedAudioDevice(),
         createSubsystems = (
@@ -77,7 +78,7 @@ public sealed partial class EditorHostTests
         EditorHost host,
         EditorPlayModeState expected
     ) {
-        var clock = Stopwatch.StartNew();
+        Stopwatch clock = Stopwatch.StartNew();
         while (clock.Elapsed < TimeSpan.FromMinutes(2))
         {
             host.Update(1f / 60f);

@@ -172,6 +172,23 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     }
 
     /// <inheritdoc/>
+    [ScriptingApiIgnore]
+    public IDisposable Register(RuntimeSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (Environment.CurrentManagedThreadId != m_ownerThread)
+        {
+            throw new InvalidOperationException("Runtime worlds register on the active Editor owner thread.");
+        }
+        if (m_worlds.Contains(session))
+        {
+            throw new InvalidOperationException("The runtime world is already registered.");
+        }
+        m_worlds.Add(session);
+        return new WorldRegistration(m_worlds, session);
+    }
+
+    /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => m_active = true;
 
     /// <inheritdoc/>
@@ -251,23 +268,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         );
     }
 
-    /// <inheritdoc/>
-    [ScriptingApiIgnore]
-    public IDisposable Register(RuntimeSession session)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        if (Environment.CurrentManagedThreadId != m_ownerThread)
-        {
-            throw new InvalidOperationException("Runtime worlds register on the active Editor owner thread.");
-        }
-        if (m_worlds.Contains(session))
-        {
-            throw new InvalidOperationException("The runtime world is already registered.");
-        }
-        m_worlds.Add(session);
-        return new WorldRegistration(m_worlds, session);
-    }
-
     private bool IsPresented(GameScene scene)
         => m_workspace.scenes.Contains(scene) || m_worlds.Any(world => world.scenes.loadedScenes.Contains(scene));
 
@@ -295,6 +295,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     {
         private bool m_disposed;
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (m_disposed || worlds is null || session is null)

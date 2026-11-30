@@ -30,12 +30,12 @@ public sealed class EditorHost : IDisposable
     private readonly int m_ownerThread;
     private readonly EditorInteractionRuntime m_runtime;
     private readonly EditorPlayModeLoop? m_playMode;
+    private readonly Action<float, Action>? m_runFrame;
+    private readonly Queue<Action> m_frameBoundary;
     private bool m_disposed;
     private bool m_retiring;
     private bool m_stateSaved;
     private float m_totalTime;
-    private readonly Action<float, Action>? m_runFrame;
-    private readonly Queue<Action> m_frameBoundary;
 
     private EditorHost(
         LifetimeScope resources,
@@ -105,16 +105,6 @@ public sealed class EditorHost : IDisposable
                 activation();
             }
         }
-    }
-
-    private void Advance(float deltaTime)
-    {
-        project.Update();
-        session.Tick(deltaTime);
-        m_playMode?.Tick(deltaTime);
-        m_totalTime += deltaTime;
-        m_runtime.Update(new EditorFrame(deltaTime, m_totalTime, true));
-        m_runtime.Flush();
     }
 
     /// <summary>
@@ -269,6 +259,24 @@ public sealed class EditorHost : IDisposable
         }
     }
 
+    private void Advance(float deltaTime)
+    {
+        project.Update();
+        session.Tick(deltaTime);
+        m_playMode?.Tick(deltaTime);
+        m_totalTime += deltaTime;
+        m_runtime.Update(new EditorFrame(deltaTime, m_totalTime, true));
+        m_runtime.Flush();
+    }
+
+    private void EnsureOwner()
+    {
+        if (Environment.CurrentManagedThreadId != m_ownerThread)
+        {
+            throw new InvalidOperationException("Editor host operations must run on their owning thread.");
+        }
+    }
+
     private static EditorPlayModeLoop ComposePlayMode(
         EditorPlayModeHostOptions play,
         EngineHost engine,
@@ -307,13 +315,5 @@ public sealed class EditorHost : IDisposable
             referenceResolvers = [project.assets]
         });
         return loop;
-    }
-
-    private void EnsureOwner()
-    {
-        if (Environment.CurrentManagedThreadId != m_ownerThread)
-        {
-            throw new InvalidOperationException("Editor host operations must run on their owning thread.");
-        }
     }
 }

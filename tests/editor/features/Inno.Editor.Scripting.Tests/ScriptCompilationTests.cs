@@ -728,7 +728,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(File.Exists(Path.Combine(result.outputDirectory!, "Inno.TestScripts.dll")));
         ScriptCompilationResult deployment = m_fixture.CompileRuntimeDeployment();
         Assert.True(deployment.success, FormatDiagnostics(deployment));
-        Assert.DoesNotContain(deployment.runtimeAssemblyPaths, static path => path.EndsWith("Inno.TestScripts.dll", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            deployment.runtimeAssemblyPaths,
+            static path => path.EndsWith("Inno.TestScripts.dll", StringComparison.Ordinal)
+        );
         Assert.All(deployment.moduleDeployments, static request => Assert.Equal(AssemblyScope.Runtime, request.scope));
     }
 

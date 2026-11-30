@@ -203,16 +203,16 @@ public sealed class PlayModeLogRetentionTests : IDisposable
 
         public LogSessionID activeSessionID { get; private set; }
 
+        public bool isPaused => false;
+
+        public long frameCount => 0;
+
         public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener)
             => m_stateEvents.Listen<StateNotification>(notification => listener(notification.state));
 
         public bool EnterPlayMode() => false;
 
         public bool ExitPlayMode() => false;
-
-        public bool isPaused => false;
-
-        public long frameCount => 0;
 
         public bool Pause() => false;
 

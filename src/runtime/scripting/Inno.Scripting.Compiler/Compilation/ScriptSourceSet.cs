@@ -212,8 +212,8 @@ internal sealed record ScriptSourceSet(
                 builder = builders[test
                                    ? C_TEST_ASSEMBLY_NAME
                                    : scope == ScriptAssemblyScope.Editor
-                                   ? C_EDITOR_ASSEMBLY_NAME
-                                   : C_GAME_ASSEMBLY_NAME];
+                                     ? C_EDITOR_ASSEMBLY_NAME
+                                     : C_GAME_ASSEMBLY_NAME];
             }
             else
             {

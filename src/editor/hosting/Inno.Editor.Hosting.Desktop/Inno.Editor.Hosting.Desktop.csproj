@@ -15,7 +15,6 @@
     <ProjectReference Include="../Inno.Editor.Hosting/Inno.Editor.Hosting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../composition/default/Inno.Engine.Default/Inno.Engine.Default.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/audio/Inno.Adapter.Audio/Inno.Adapter.Audio.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Assets/Inno.Animation.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" PrivateAssets="compile" />
@@ -63,6 +62,7 @@
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
+    <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Layout/DefaultEditorLayout.ini" LogicalName="Inno.Editor.Hosting.Desktop.DefaultEditorLayout.ini" />

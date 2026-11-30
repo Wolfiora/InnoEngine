@@ -18,5 +18,8 @@ internal sealed class PausePlayModeAction(IEditorPlayMode playMode) : EditorActi
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.Pause()
            ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode request was rejected in state " + playMode.state + ".");
+           : EditorActionResult.Failure(
+               EditorActionStatus.Unavailable,
+               "The Play Mode request was rejected in state " + playMode.state + "."
+           );
 }

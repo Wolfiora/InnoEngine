@@ -44,7 +44,10 @@ internal sealed class RunUntilAction(
         GameScene? scene = OwnerScene(context.target, context.clientID);
         if (scene is null)
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The target does not belong to a preview or Play world.");
+            return EditorActionResult.Failure(
+                EditorActionStatus.TargetUnavailable,
+                "The target does not belong to a preview or Play world."
+            );
         }
         bool play = playMode.session?.scenes.loadedScenes.Contains(scene) == true;
         if (play && !playMode.isPaused && !playMode.Pause())
@@ -52,7 +55,7 @@ internal sealed class RunUntilAction(
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
         }
         string[] path = request.property.Split('.');
-        var clock = Stopwatch.StartNew();
+        Stopwatch clock = Stopwatch.StartNew();
         for (int frames = 0; ; frames++)
         {
             ScenePropertySnapshot? property = FindProperty(subject, path[0]);

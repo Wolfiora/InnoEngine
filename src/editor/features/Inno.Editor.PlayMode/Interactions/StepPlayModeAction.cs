@@ -2,10 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(
-    PlayModeInteractionIDs.C_STEP,
-    description = "Simulates one fixed-delta frame of a paused Play session."
-)]
+[EditorAction(PlayModeInteractionIDs.C_STEP, description = "Simulates one fixed-delta frame of a paused Play session.")]
 internal sealed class StepPlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
     /// <inheritdoc/>
@@ -18,5 +15,8 @@ internal sealed class StepPlayModeAction(IEditorPlayMode playMode) : EditorActio
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.Step(1)
            ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode request was rejected in state " + playMode.state + ".");
+           : EditorActionResult.Failure(
+               EditorActionStatus.Unavailable,
+               "The Play Mode request was rejected in state " + playMode.state + "."
+           );
 }

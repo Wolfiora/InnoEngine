@@ -178,22 +178,6 @@ internal sealed partial class EditorActionRouter
         }
     }
 
-    private static string DescribeMismatch(
-        EditorActionRequest request,
-        IReadOnlyList<object> targets,
-        IReadOnlyList<EditorExtensionCatalog.ActionRegistration> declared
-    ) {
-        string received = targets.Count == 0 ? "none" : string.Join(", ", targets.Select(static target => target.GetType().Name));
-        IEnumerable<string> expected = declared.Select(static registration =>
-            $"target {registration.targetType?.Name ?? "none"}, area {registration.area ?? "any"}, "
-            + $"argument {(registration.argumentType is null ? "none" : ContractName(registration.argumentType))}"
-        );
-        return $"No action declaration matches '{request.action}'. Received target {received}, area "
-               + $"{(string.IsNullOrEmpty(request.area) ? "none" : request.area)}, argument "
-               + $"{(string.IsNullOrEmpty(request.argumentContract) ? "none" : request.argumentContract)}. Declared: "
-               + string.Join("; ", expected) + ".";
-    }
-
     internal static string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
 
@@ -217,5 +201,23 @@ internal sealed partial class EditorActionRouter
             resolved[index] = target;
         }
         return null;
+    }
+
+    private static string DescribeMismatch(
+        EditorActionRequest request,
+        IReadOnlyList<object> targets,
+        IReadOnlyList<EditorExtensionCatalog.ActionRegistration> declared
+    ) {
+        string received = targets.Count == 0 ? "none" : string.Join(", ", targets.Select(static target => target.GetType().Name));
+        IEnumerable<string> expected = declared.Select(
+            static registration => (
+                $"target {registration.targetType?.Name ?? "none"}, area {registration.area ?? "any"}, "
+                + $"argument {(registration.argumentType is null ? "none" : ContractName(registration.argumentType))}"
+            )
+        );
+        return $"No action declaration matches '{request.action}'. Received target {received}, area "
+               + $"{(string.IsNullOrEmpty(request.area) ? "none" : request.area)}, argument "
+               + $"{(string.IsNullOrEmpty(request.argumentContract) ? "none" : request.argumentContract)}. Declared: "
+               + string.Join("; ", expected) + ".";
     }
 }

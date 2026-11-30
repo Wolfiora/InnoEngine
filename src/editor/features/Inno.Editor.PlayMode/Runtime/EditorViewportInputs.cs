@@ -221,10 +221,6 @@ public sealed class EditorViewportInputs : IDisposable
     /// <summary>
     /// Delivers an automation event to one registered session endpoint in session-local viewport coordinates.
     /// </summary>
-    /// <remarks>
-    /// An endpoint without presentation focus first receives automation focus, which lasts until another endpoint
-    /// claims presentation focus or the endpoint is reset.
-    /// </remarks>
     /// <param name="viewportID">
     /// The rendering identity of the target session.
     /// </param>
@@ -237,6 +233,10 @@ public sealed class EditorViewportInputs : IDisposable
     /// <exception cref="InvalidOperationException">
     /// The calling thread is wrong.
     /// </exception>
+    /// <remarks>
+    /// An endpoint without presentation focus first receives automation focus, which lasts until another endpoint
+    /// claims presentation focus or the endpoint is reset.
+    /// </remarks>
     public bool Deliver(
         string viewportID,
         Event evnt

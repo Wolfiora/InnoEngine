@@ -76,7 +76,8 @@ public sealed class RuntimeRandomTests
             )
             .Build();
 
-    private static RuntimeSessionOptions CreateOptions(int? seed) => new()
+    private static RuntimeSessionOptions CreateOptions(int? seed)
+        => new()
     {
         kind = RuntimeSessionKind.Play,
         applicationID = "random",

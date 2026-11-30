@@ -17,10 +17,10 @@ public sealed partial class EditorHostTests
         GameObject parent = edits!.CreateGameObject(scene);
         GameObject child = edits.CreateGameObject(scene, parent.transform);
         GameObject outside = edits.CreateGameObject(scene);
-        var root = (ActionWorkflowComponent)edits.AddComponent(parent, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent root = (ActionWorkflowComponent)edits.AddComponent(parent, typeof(ActionWorkflowComponent));
         root.linked = child;
         root.amount = 5;
-        var nested = (ActionWorkflowComponent)edits.AddComponent(child, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent nested = (ActionWorkflowComponent)edits.AddComponent(child, typeof(ActionWorkflowComponent));
         nested.linked = outside;
         int before = host.interactions.GetHistory().undoCount;
 
@@ -54,8 +54,8 @@ public sealed partial class EditorHostTests
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
-        var source = (ActionWorkflowComponent)edits.AddComponent(first, typeof(ActionWorkflowComponent));
-        var destination = (ActionWorkflowComponent)edits.AddComponent(second, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent source = (ActionWorkflowComponent)edits.AddComponent(first, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent destination = (ActionWorkflowComponent)edits.AddComponent(second, typeof(ActionWorkflowComponent));
         source.amount = 5;
         source.linked = first;
         int before = host.interactions.GetHistory().undoCount;
@@ -93,7 +93,7 @@ public sealed partial class EditorHostTests
         GameScene scene = host.session.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
         GameObject other = edits.CreateGameObject(scene);
-        var target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
         int before = host.interactions.GetHistory().undoCount;
 
         EditorActionResult applied = host.interactions.Execute(

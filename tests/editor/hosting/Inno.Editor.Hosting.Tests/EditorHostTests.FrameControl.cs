@@ -1,11 +1,11 @@
-using Inno.Scene.Components;
-using Inno.Core.Mathematics;
 using System;
 using Xunit;
 using Inno.Adapter.Input;
+using Inno.Core.Mathematics;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Scene;
+using Inno.Scene.Components;
 
 namespace Inno.Editor.Hosting.Tests;
 
@@ -32,11 +32,17 @@ public sealed partial class EditorHostTests
         Assert.Equal(42, Assert.Single(previews!.Capture()).randomSeed);
         PreviewCounterSystem system = Assert.IsType<PreviewCounterSystem>(Assert.Single(preview.GetSystems()));
         int before = system.count;
-        Assert.True(client.Execute(host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 3 }, started.objects)).succeeded);
+        Assert.True(
+            client.Execute(
+                host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 3 }, started.objects)
+            ).succeeded
+        );
         Assert.Equal(before + 3, system.count);
         Assert.Equal(
             EditorActionStatus.InvalidArguments,
-            client.Execute(host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 0 }, started.objects)).status
+            client.Execute(
+                host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 0 }, started.objects)
+            ).status
         );
         EditorObjectReference counter = EditorObjectReference.Capture(system);
         EditorActionResult reached = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.GreaterOrEqual, before + 10, 100));
@@ -81,12 +87,18 @@ public sealed partial class EditorHostTests
         );
         client.Dispose();
 
-        Assert.True(host.interactions.Execute(host.interactions.CreateRequest("play-mode/enter", new EditorPlayModeEnter { randomSeed = 9 })).succeeded);
+        Assert.True(
+            host.interactions.Execute(
+                host.interactions.CreateRequest("play-mode/enter", new EditorPlayModeEnter { randomSeed = 9 })
+            ).succeeded
+        );
         EditorPlayModeSnapshot playing = PumpPlayMode(host, EditorPlayModeState.Playing);
         Assert.Equal(9, playing.randomSeed);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         long frame = QueryPlayMode(host).frameCount;
-        Assert.True(host.interactions.Execute(host.interactions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 })).succeeded);
+        Assert.True(
+            host.interactions.Execute(host.interactions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 })).succeeded
+        );
         Assert.Equal(frame + 4, QueryPlayMode(host).frameCount);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/resume")).succeeded);
         GameScene playScene = Assert.IsType<GameScene>(

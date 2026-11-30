@@ -62,11 +62,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </summary>
     public bool isPlaying => m_controller.isPlaying;
 
+    /// <inheritdoc/>
     public bool isPaused => m_controller.isPaused;
 
+    /// <inheritdoc/>
     public long frameCount => m_controller.frameCount;
-
-    internal RuntimeSession? session => m_controller.session;
 
     /// <summary>
     /// Gets the most recent transition failure, or <see langword="null"/> when no failure is active.
@@ -89,8 +89,6 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </returns>
     public bool EnterPlayMode() => m_controller.EnterPlayMode();
 
-    internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);
-
     /// <summary>
     /// Requests disposal of the active runtime session or dismisses a failed transition.
     /// </summary>
@@ -99,11 +97,16 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </returns>
     public bool ExitPlayMode() => m_controller.ExitPlayMode();
 
+    /// <inheritdoc/>
     public bool Pause() => m_controller.Pause();
 
+    /// <inheritdoc/>
     public bool Resume() => m_controller.Resume();
 
+    /// <inheritdoc/>
     public bool Step(int frames) => m_controller.Step(frames);
+
+    internal RuntimeSession? session => m_controller.session;
 
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.
@@ -164,6 +167,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }
+
+    internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);
 
     private void Journal(EditorPlayModeState state)
         => m_interactions.eventJournal.Append(

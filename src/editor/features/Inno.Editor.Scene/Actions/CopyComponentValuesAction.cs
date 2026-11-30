@@ -15,6 +15,7 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class CopyComponentValuesAction(SceneEdits edits) : EditorAction<GameComponent>
 {
+    /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameComponent> context)
     {
         if (context.targets.Count < 2 || context.targets.Any(static target => target is not GameComponent))
@@ -34,6 +35,7 @@ internal sealed class CopyComponentValuesAction(SceneEdits edits) : EditorAction
                : EditorActionAvailability.Unavailable("Every destination must belong to an editable scene.");
     }
 
+    /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();

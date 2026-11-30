@@ -13,10 +13,12 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class SetScenePropertiesAction(SceneEdits edits) : EditorAction<EngineObject, ScenePropertyAssignments>
 {
+    /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EngineObject, ScenePropertyAssignments> context)
     {
-        if (context.targets.Count == 0 || context.targets.Any(target => target is not EngineObject engineObject || !edits.CanEdit(engineObject)))
-        {
+        if (context.targets.Count == 0
+            || context.targets.Any(target => target is not EngineObject engineObject || !edits.CanEdit(engineObject))
+        ) {
             return EditorActionAvailability.Unavailable("Every target must be an editable scene object.");
         }
         ScenePropertyAssignment[]? assignments = context.argument.assignments;
@@ -28,6 +30,7 @@ internal sealed class SetScenePropertiesAction(SceneEdits edits) : EditorAction<
                : EditorActionAvailability.available;
     }
 
+    /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EngineObject, ScenePropertyAssignments> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();

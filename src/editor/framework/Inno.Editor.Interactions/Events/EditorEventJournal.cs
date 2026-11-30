@@ -15,6 +15,7 @@ internal sealed class EditorEventJournal : IEditorEvents
     private readonly object m_sync = new();
     private long m_latest;
 
+    /// <inheritdoc/>
     public long latestCursor
     {
         get
@@ -26,6 +27,7 @@ internal sealed class EditorEventJournal : IEditorEvents
         }
     }
 
+    /// <inheritdoc/>
     public EditorEventPage Read(
         long after,
         IReadOnlyCollection<string> kinds,
@@ -38,7 +40,7 @@ internal sealed class EditorEventJournal : IEditorEvents
         lock (m_sync)
         {
             long oldest = m_records.Count == 0 ? m_latest + 1 : m_records.Peek().cursor;
-            var events = new List<EditorEventRecord>();
+            List<EditorEventRecord> events = [];
             long next = Math.Max(after, m_latest);
             foreach (EditorEventRecord record in m_records)
             {
@@ -57,6 +59,7 @@ internal sealed class EditorEventJournal : IEditorEvents
         }
     }
 
+    /// <inheritdoc/>
     public long Append(
         string kind,
         string name,

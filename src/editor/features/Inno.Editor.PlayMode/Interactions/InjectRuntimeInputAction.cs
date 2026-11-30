@@ -39,20 +39,8 @@ internal sealed class InjectRuntimeInputAction(
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target world has no input endpoint in this host.");
     }
 
-    private EditorActionResult? FindViewport(
-        EditorActionContext<GameScene, EditorRuntimeInput> context,
-        out string? viewportID
-    ) {
-        RuntimeSession? play = playMode.session;
-        if (play is not null && play.scenes.loadedScenes.Contains(context.target))
-        {
-            viewportID = EditorViewportInputs.C_GAME_VIEW;
-            return null;
-        }
-        return previews.FindViewport(context.target, context.clientID, out viewportID);
-    }
-
-    internal static Event CreateEvent(EditorRuntimeInput input) => input.kind switch
+    internal static Event CreateEvent(EditorRuntimeInput input)
+        => input.kind switch
     {
         EditorRuntimeInputKind.KeyDown => new KeyPressedEvent(0, input.key),
         EditorRuntimeInputKind.KeyUp => new KeyReleasedEvent(0, input.key),
@@ -67,4 +55,17 @@ internal sealed class InjectRuntimeInputAction(
         EditorRuntimeInputKind.GamepadDisconnect => new GamepadEvent(input.gamepad, GamepadEventKind.Disconnected),
         _ => throw new ArgumentException($"Unknown runtime input kind '{input.kind}'.", nameof(input))
     };
+
+    private EditorActionResult? FindViewport(
+        EditorActionContext<GameScene, EditorRuntimeInput> context,
+        out string? viewportID
+    ) {
+        RuntimeSession? play = playMode.session;
+        if (play is not null && play.scenes.loadedScenes.Contains(context.target))
+        {
+            viewportID = EditorViewportInputs.C_GAME_VIEW;
+            return null;
+        }
+        return previews.FindViewport(context.target, context.clientID, out viewportID);
+    }
 }

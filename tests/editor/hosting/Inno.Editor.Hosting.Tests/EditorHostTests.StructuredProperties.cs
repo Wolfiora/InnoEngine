@@ -81,8 +81,15 @@ public sealed partial class EditorHostTests
         Assert.Contains("'advanced'", hidden.message);
         Assert.Equal(0, component.detail);
         ScenePropertySnapshot advanced = queries.GetProperties(reference).Single(item => item.inspection.name == "advanced");
-        var prerequisite = new ScenePropertyAssignment { property = "advanced", valueContract = advanced.contracts[0].contract, json = "true" };
-        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, prerequisite, [reference])).succeeded);
+        var prerequisite = new ScenePropertyAssignment
+        {
+            property = "advanced",
+            valueContract = advanced.contracts[0].contract,
+            json = "true"
+        };
+        Assert.True(
+            host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, prerequisite, [reference])).succeeded
+        );
         Assert.True(queries.GetProperties(reference).Single(item => item.inspection.name == "detail").inspection.isVisible);
         EditorActionResult shown = host.interactions.Execute(
             host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, assignment, [reference])
