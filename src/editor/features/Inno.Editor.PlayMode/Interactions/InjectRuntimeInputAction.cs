@@ -52,7 +52,7 @@ internal sealed class InjectRuntimeInputAction(
         return previews.FindViewport(context.target, context.clientID, out viewportID);
     }
 
-    private static Event CreateEvent(EditorRuntimeInput input) => input.kind switch
+    internal static Event CreateEvent(EditorRuntimeInput input) => input.kind switch
     {
         EditorRuntimeInputKind.KeyDown => new KeyPressedEvent(0, input.key),
         EditorRuntimeInputKind.KeyUp => new KeyReleasedEvent(0, input.key),

@@ -12,4 +12,7 @@ internal static class PlayModeInteractionIDs
     internal const string C_STATE = "play-mode/state";
     internal const string C_INPUT = "runtime/input";
     internal const string C_RUN_UNTIL = "runtime/run-until";
+    internal const string C_TEST_LIST = "test/list";
+    internal const string C_TEST_RUN = "test/run";
+    internal const string C_TEST_RESULTS = "test/results";
 }

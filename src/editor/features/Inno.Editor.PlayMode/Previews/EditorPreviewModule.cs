@@ -42,6 +42,8 @@ internal sealed class EditorPreviewModule(
     private IDisposable? m_reloadRegistration;
     private bool m_accepting;
 
+    internal EditorViewportInputs? inputs => options.inputs;
+
     /// <inheritdoc/>
     public bool TryGetOutput(
         Guid previewID,
@@ -147,8 +149,15 @@ internal sealed class EditorPreviewModule(
     protected override void OnDispose() => Stop();
 
     internal EditorActionResult Start(EditorActionContext<GameScene, EditorPreviewStart> context)
-    {
-        if (!m_accepting || context.clientID == Guid.Empty || !CanStart(context.target))
+        => Start(context.target, context.clientID, context.argument, context.cancellationToken);
+
+    internal EditorActionResult Start(
+        GameScene target,
+        Guid clientID,
+        EditorPreviewStart argument,
+        CancellationToken cancellationToken
+    ) {
+        if (!m_accepting || clientID == Guid.Empty || !CanStart(target))
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.Unavailable,
@@ -159,15 +168,15 @@ internal sealed class EditorPreviewModule(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The workspace's preview session capacity is full.");
         }
-        if (context.argument.initialState is null || context.argument.initialState.Length > 4 * 1024 * 1024)
+        if (argument.initialState is null || argument.initialState.Length > 4 * 1024 * 1024)
         {
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview initial state must contain at most 4 MiB.");
         }
-        if (context.argument.initializer == Guid.Empty && context.argument.initialState.Length != 0)
+        if (argument.initializer == Guid.Empty && argument.initialState.Length != 0)
         {
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Initial state requires an explicit initializer type.");
         }
-        var preview = new Preview(context.clientID, EditorObjectReference.Capture(context.target), context.argument.paused);
+        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused);
         m_previews.Add(preview.id, preview);
         try
         {
@@ -177,7 +186,7 @@ internal sealed class EditorPreviewModule(
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                    randomSeed = context.argument.randomSeed,
+                    randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     referenceResolvers = [assets]
                 })
@@ -185,9 +194,9 @@ internal sealed class EditorPreviewModule(
             preview.session = session;
             using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
             Type? initializerType = null;
-            if (context.argument.initializer != Guid.Empty)
+            if (argument.initializer != Guid.Empty)
             {
-                var reference = new TypeRef(context.argument.initializer);
+                var reference = new TypeRef(argument.initializer);
                 TypeCacheSnapshot types = engine.types.current;
                 if (!engine.types.TryResolve(reference, out Type? type)
                     || !typeof(EditorPreviewInitializer).IsAssignableFrom(type) || !types.CanCreateInstance(reference)
@@ -198,8 +207,8 @@ internal sealed class EditorPreviewModule(
             }
             using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
             SerializationContext serializationContext = AssetSerializationContext.Create(assets);
-            byte[] sceneBytes = serialization.Serialize(context.target, serializationContext);
-            context.cancellationToken.ThrowIfCancellationRequested();
+            byte[] sceneBytes = serialization.Serialize(target, serializationContext);
+            cancellationToken.ThrowIfCancellationRequested();
             using (IDisposable execution = session.EnterExecutionScope())
             {
                 GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
@@ -210,11 +219,11 @@ internal sealed class EditorPreviewModule(
                         EditorPreviewInitializer initializer = (EditorPreviewInitializer)engine.types.current.CreateInstance(
                             initializerType
                         );
-                        initializer.Apply(candidate, context.argument.initialState);
+                        initializer.Apply(candidate, argument.initialState);
                     }
-                    context.cancellationToken.ThrowIfCancellationRequested();
+                    cancellationToken.ThrowIfCancellationRequested();
                 });
-                context.cancellationToken.ThrowIfCancellationRequested();
+                cancellationToken.ThrowIfCancellationRequested();
                 if (scene.isDestroyed || !session.scenes.loadedScenes.Contains(scene))
                 {
                     throw new InvalidOperationException("The initializer must preserve its preview scene.");
@@ -404,6 +413,19 @@ internal sealed class EditorPreviewModule(
             }
         }
         return EditorActionResult.Success(preview.sceneReference);
+    }
+
+    internal EditorActionResult Stop(
+        GameScene target,
+        Guid clientID
+    ) {
+        EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+        Retire(preview!);
+        return EditorActionResult.Success();
     }
 
     internal IEnumerable<GameScene> OwnedScenes(Guid clientID)
