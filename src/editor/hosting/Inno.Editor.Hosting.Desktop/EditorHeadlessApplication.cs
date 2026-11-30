@@ -264,8 +264,6 @@ public static class EditorHeadlessApplication
             );
         }
 
-        private static EventInputSource CreateInputSource() => new(0, supportsTextInput: true);
-
         private EditorAudioHost Audio()
             => m_audio ?? throw new InvalidOperationException("The audio host opens with the project.");
 
@@ -275,5 +273,7 @@ public static class EditorHeadlessApplication
                && configured is not null
                ? configured
                : new AudioProjectSettings();
+
+        private static EventInputSource CreateInputSource() => new(0, supportsTextInput: true);
     }
 }

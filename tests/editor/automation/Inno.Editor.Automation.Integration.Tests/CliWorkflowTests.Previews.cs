@@ -85,13 +85,14 @@ public sealed partial class CliWorkflowTests
         Succeeded(test);
         Assert.Equal("1", test.GetProperty("data").GetProperty("values").GetProperty("passed").GetString());
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
-        Succeeded(await owner.SendAsync(new
+        JsonElement added = await owner.SendAsync(new
         {
             operation = "execute",
             action = "inspector/add-system",
             targets = new[] { source },
             arguments = "dcb99335-666a-45a4-9642-7818bd49decc"
-        }));
+        });
+        Succeeded(added);
         JsonElement started = await owner.SendAsync(new
         {
             operation = "execute",
@@ -101,18 +102,19 @@ public sealed partial class CliWorkflowTests
         });
         Succeeded(started);
         object[] targets = [Target(started.GetProperty("data").GetProperty("objects")[0])];
-        await StepAndCheckName("Text request opened");
-        Succeeded(await owner.SendAsync(new
+        await StepAndCheckNameAsync("Text request opened");
+        JsonElement injected = await owner.SendAsync(new
         {
             operation = "execute",
             action = "runtime/input",
             targets,
             arguments = new { kind = "Text", text = "你好" }
-        }));
-        await StepAndCheckName("Text received: 你好");
+        });
+        Succeeded(injected);
+        await StepAndCheckNameAsync("Text received: 你好");
         await owner.FinishAsync();
 
-        async Task StepAndCheckName(string expected)
+        async Task StepAndCheckNameAsync(string expected)
         {
             Succeeded(await owner.SendAsync(new { operation = "execute", action = "preview/step", targets }));
             JsonElement snapshots = await owner.SendAsync(new { operation = "query", query = "play/previews" });
