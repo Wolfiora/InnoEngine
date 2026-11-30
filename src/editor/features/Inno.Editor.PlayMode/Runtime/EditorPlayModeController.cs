@@ -365,6 +365,7 @@ public sealed class EditorPlayModeController :
             {
                 m_playTime += Math.Max(0f, deltaTime);
                 m_frameCount++;
+                using IDisposable? ui = RuntimeUIScope.Enter(session);
                 session.Tick(deltaTime);
             },
             "frame update"
@@ -519,6 +520,7 @@ public sealed class EditorPlayModeController :
             );
             m_generationLease = m_engineHost.generations.AcquireRead("active Play Mode session");
             using (m_runtimeSession.EnterExecutionScope())
+            using (IDisposable? ui = RuntimeUIScope.Enter(m_runtimeSession))
             {
                 m_sceneLease = m_scenes.BeginPlayMode(m_runtimeSession);
             }

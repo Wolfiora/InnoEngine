@@ -210,6 +210,7 @@ internal sealed class EditorPreviewModule(
             byte[] sceneBytes = serialization.Serialize(target, serializationContext);
             cancellationToken.ThrowIfCancellationRequested();
             using (IDisposable execution = session.EnterExecutionScope())
+            using (IDisposable? ui = RuntimeUIScope.Enter(session))
             {
                 GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
                 session.scenes.LoadSceneAdditive(scene, initialize: candidate =>
@@ -518,6 +519,7 @@ internal sealed class EditorPreviewModule(
         {
             EditorRenderingModule renderer = preview.renderer!;
             using IDisposable execution = preview.session!.EnterExecutionScope();
+            using IDisposable? ui = RuntimeUIScope.Enter(preview.session);
             renderer.SetContentScope(preview.viewportID, SceneContentSource.CreateScope(preview.session.scenes));
             renderer.SetOutputInput(
                 preview.viewportID,
@@ -581,7 +583,8 @@ internal sealed class EditorPreviewModule(
     ) {
         try
         {
-            preview.session!.Tick(deltaTime);
+            using IDisposable? ui = RuntimeUIScope.Enter(preview.session!);
+            preview.session.Tick(deltaTime);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
