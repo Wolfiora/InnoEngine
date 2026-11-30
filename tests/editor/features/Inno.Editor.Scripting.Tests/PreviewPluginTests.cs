@@ -1,6 +1,8 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -118,6 +120,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(320, output.pixelWidth);
         string viewportID = Assert.Single(rendering.submitted);
         Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
+        VerifyCapture(fixture, runtime, client, previews, scene);
         inputs.BeginFrame();
         inputs.Report(viewportID, 1, Vector2.Zero, new Vector2(320, 200), true, true);
         inputs.CompleteFrame();
@@ -152,6 +155,45 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).status
         );
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
+    }
+
+    private static void VerifyCapture(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        EditorActionClient client,
+        IEditorPreviewSessions previews,
+        EditorObjectReference scene
+    ) {
+        string path = Path.Combine(fixture.projectRoot, "Library", "Captures", "preview.png");
+        Assert.Equal(
+            EditorActionStatus.InvalidArguments,
+            client.Execute(
+                runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = "preview.png" }, [scene])
+            ).status
+        );
+        using (EditorActionClient other = runtime.interactions.CreateClient())
+        {
+            Assert.Equal(
+                EditorActionStatus.Conflict,
+                other.Execute(
+                    runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene])
+                ).status
+            );
+        }
+        EditorActionResult captured = client.Execute(
+            runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene])
+        );
+        Assert.True(captured.succeeded, captured.message);
+        Assert.Equal(EditorPreviewCaptureState.Pending, Assert.Single(previews.Capture()).captureState);
+        runtime.Update(new EditorFrame());
+        EditorPreviewSnapshot snapshot = Assert.Single(previews.Capture());
+        Assert.Equal(EditorPreviewCaptureState.Completed, snapshot.captureState);
+        Assert.Equal(path, snapshot.capturePath);
+        Assert.Null(snapshot.captureFailure);
+        byte[] png = File.ReadAllBytes(path);
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
+        Assert.Equal(320, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+        Assert.Equal(200, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
     }
 
     private static void VerifyOrdinaryPlayRetirement(

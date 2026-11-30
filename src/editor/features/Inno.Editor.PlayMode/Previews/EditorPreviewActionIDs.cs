@@ -11,6 +11,11 @@ public static class EditorPreviewActionIDs
     public const string C_RENDER = "preview/render";
 
     /// <summary>
+    /// Writes the client's latest rendered preview output to a PNG file using EditorPreviewCapture arguments.
+    /// </summary>
+    public const string C_CAPTURE = "preview/capture";
+
+    /// <summary>
     /// Starts an independent copy of a source scene using EditorPreviewStart arguments.
     /// </summary>
     public const string C_START = "preview/start";

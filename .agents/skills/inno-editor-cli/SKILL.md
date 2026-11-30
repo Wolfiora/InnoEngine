@@ -9,7 +9,12 @@ The Editor CLI (`entry/InnoEngine.Editor.Cli`) talks to the same action and quer
 
 - `dotnet run --project entry/InnoEngine.Editor.Cli -- run --project <project> --stdio` opens a windowless Editor. It takes the project write lock, compiles scripts and plugins, and then reads one JSON request per line. A project already open in another Editor is rejected with that Editor's session identity.
 - `... -- sessions list` lists running Editors for the same user. `... -- attach --session <id> --stdio` connects to one of them, and requests then run on that Editor's owner thread.
-- `--file <request.json>` sends one request (a `batch` is still one request) and exits. Exactly one of `--stdio` and `--file` is required. `--discovery`, `--dotnet` and `--timeout-seconds` are optional.
+- `--file <request.json>` sends one request (a `batch` is still one request) and exits. `--mcp` serves the Model Context Protocol over stdio instead of raw requests. Exactly one of `--stdio`, `--file` and `--mcp` is required. `--discovery`, `--dotnet` and `--timeout-seconds` are optional.
+- The windowless Editor composes the complete Editor product, including presentation script APIs, so plugin Editor scripts compile exactly as in the visible Editor. It never opens a window or draws UI.
+
+## MCP
+
+`run --project <project> --mcp` and `attach --session <id> --mcp` expose one MCP tool per protocol operation: `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation` and `batch`. Tool arguments are the request fields of that operation without `operation` or `sessionID`. Each result carries the unchanged protocol response as text, and `isError` is true unless its `status` is `Succeeded` or `Running`. Action and query IDs stay dynamic: list them with the `actions` and `queries` tools, never from a fixed list.
 
 ## Discover before acting
 
@@ -25,6 +30,10 @@ A plugin reload publishes a new `generation`. Rediscover after a reload, and pas
 - Read `status` and `message` on every response. `Succeeded` and `Running` mean the request was accepted. `NotFound`, `InvalidArguments`, `TargetUnavailable`, `Unavailable`, `Conflict`, `Canceled` and `Failed` report the reason it was refused. Fix the cause or report it; do not retry until a request happens to pass.
 - `batch` runs one to one hundred uniquely named `execute` steps of transactional actions in order as one Undo entry. Irreversible steps are rejected before anything runs, and a failed step rolls back the whole batch.
 - For a continuous edit, send `begin` with a `name`, then `execute` requests that carry the returned `operationID`, then `commit` or `cancel`. `operation` reads the edit's state. `editor/operations` shows edits owned by other clients, which you may observe but not cancel. Disconnecting, reloading plugins or closing the host rolls back unfinished edits.
+
+## Inspect preview images
+
+`preview/start`, `preview/render` and `preview/step` drive an isolated Play preview. `preview/capture` targets a preview owned by the same client and takes `{"path":"<absolute path>.png"}`. It reads the last rendered frame back from the GPU and writes an RGBA PNG atomically. Poll the `play/previews` query until `captureState` is `Completed` or `Failed`; `captureFailure` explains a failure. Capture requires a rendering host, so it is available when attached to a visible Editor and reports `Unavailable` in the windowless Editor. Retiring the preview cancels a pending capture.
 
 ## Persist and verify
 

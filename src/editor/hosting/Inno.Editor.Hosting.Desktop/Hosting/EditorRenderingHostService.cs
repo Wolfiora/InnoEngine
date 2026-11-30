@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Presentation;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
@@ -24,11 +26,14 @@ internal sealed class EditorRenderingHostService :
     IEditorReloadParticipant,
     IDisposable
 {
+    private const int C_CAPTURE_COPY_FRAMES = 3;
+
     private readonly RenderRuntime m_runtime;
     private readonly IPresentationContext m_presentation;
     private readonly EditorViewportInputs m_inputs;
     private readonly IDisposable m_reloadRegistration;
     private readonly Dictionary<string, ViewportState> m_viewports = new(StringComparer.Ordinal);
+    private readonly List<EditorViewportCapture> m_submittedCaptures = [];
     private readonly Dictionary<RenderTextureArtifactReference, PreviewState> m_previews = [];
     private readonly Dictionary<ulong, PreviewState> m_previewsByID = [];
     private readonly Dictionary<string, PreviewState> m_renderedPreviews = new(StringComparer.Ordinal);
@@ -176,10 +181,13 @@ internal sealed class EditorRenderingHostService :
             m_previewsByID.Remove(preview.handle.value);
         }
         m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
+        m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX));
         if (!m_viewports.Remove(viewportID, out ViewportState? state))
         {
             return;
         }
+        state.capture?.completion.TrySetCanceled();
+        CancelSubmittedCaptures(viewportID);
         Unregister(state);
         m_runtime.targets.Release(state.target);
     }
@@ -193,6 +201,8 @@ internal sealed class EditorRenderingHostService :
     public void PrepareFrame(ulong frameIndex)
     {
         _ = frameIndex;
+        StartCaptureReadbacks();
+        AcquireCaptureTextures();
         ShaderValidationState[] pending;
         lock (m_shaderValidationLock)
         {
@@ -308,6 +318,156 @@ internal sealed class EditorRenderingHostService :
         m_renderedPreviews[output.viewportID] = preview;
         m_previewsByID.Add(value, preview);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<RenderTextureReadbackResult> ReadAsync(
+        EditorViewportOutput output,
+        CancellationToken cancellationToken
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (!output.isReady
+            || string.IsNullOrEmpty(output.viewportID)
+            || !m_viewports.TryGetValue(output.viewportID, out ViewportState? state)
+            || state.presentationTexture != output.texture
+            || state.residentTexture == default
+        ) {
+            throw new InvalidOperationException($"Editor viewport '{output.viewportID}' has no completed render texture to read.");
+        }
+        if (state.capture is not null)
+        {
+            throw new InvalidOperationException($"Editor viewport '{output.viewportID}' already has a pending capture.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var capture = new EditorViewportCapture(output.viewportID, cancellationToken);
+        // The caller owns the token source; disposing it releases this registration.
+        _ = cancellationToken.Register(
+            static value => ((EditorViewportCapture)value!).completion.TrySetCanceled(),
+            capture
+        );
+        state.capture = capture;
+        return new ValueTask<RenderTextureReadbackResult>(capture.completion.Task);
+    }
+
+    private void StartCaptureReadbacks()
+    {
+        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
+        {
+            EditorViewportCapture capture = m_submittedCaptures[index];
+            if (!capture.copied && ++capture.waitedFrames < C_CAPTURE_COPY_FRAMES)
+            {
+                continue;
+            }
+            m_submittedCaptures.RemoveAt(index);
+            if (!capture.copied)
+            {
+                capture.completion.TrySetException(
+                    new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
+                );
+                continue;
+            }
+            try
+            {
+                Task<RenderTextureReadbackResult> readback = m_runtime.resources
+                    .ReadTextureAsync(capture.texture, 0, capture.cancellationToken)
+                    .AsTask();
+                _ = readback.ContinueWith(capture.Complete, TaskContinuationOptions.ExecuteSynchronously);
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                capture.completion.TrySetException(failure);
+            }
+        }
+    }
+
+    private void CancelSubmittedCaptures(string viewportID)
+    {
+        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
+        {
+            if (m_submittedCaptures[index].viewportID == viewportID)
+            {
+                m_submittedCaptures[index].completion.TrySetCanceled();
+                m_submittedCaptures.RemoveAt(index);
+            }
+        }
+    }
+
+    private void SubmitCapture(
+        EditorViewportComposition composition,
+        ViewportState state,
+        RenderTarget target,
+        RenderViewport viewport
+    ) {
+        EditorViewportCapture? capture = state.capture;
+        if (capture is null || capture.completion.Task.IsCompleted)
+        {
+            state.capture = null;
+            return;
+        }
+        var descriptor = new RenderTextureDescriptor(
+            composition.pixelWidth,
+            composition.pixelHeight,
+            composition.targetFormat,
+            RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
+        );
+        if (!descriptor.Equals(capture.descriptor))
+        {
+            capture.descriptor = descriptor;
+            capture.texture = default;
+        }
+        if (capture.texture == default)
+        {
+            // The readback texture is created at the next frame safety point.
+            return;
+        }
+        state.capture = null;
+        try
+        {
+            var data = new RenderFrameData();
+            data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
+            m_runtime.Submit(
+                new RenderRequest(
+                    $"Editor:{composition.viewportID}:capture",
+                    target,
+                    viewport,
+                    new RenderPipelineAsset { pipelineTypeId = EditorViewportCapturePipeline.C_ID },
+                    data,
+                    int.MaxValue
+                )
+            );
+            m_submittedCaptures.Add(capture);
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            capture.completion.TrySetException(failure);
+        }
+    }
+
+    private void AcquireCaptureTextures()
+    {
+        foreach (ViewportState state in m_viewports.Values)
+        {
+            if (state.capture is not { descriptor: RenderTextureDescriptor descriptor } capture || capture.texture != default)
+            {
+                continue;
+            }
+            try
+            {
+                int bytes = checked(descriptor.width * descriptor.height * 4);
+                capture.texture = m_runtime.resources.AcquireTexture(
+                    new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX),
+                    0,
+                    descriptor,
+                    [new RenderTextureSubresourceData(0, 0, new byte[bytes])],
+                    $"Editor/{capture.viewportID}/Capture"
+                );
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                state.capture = null;
+                capture.completion.TrySetException(failure);
+            }
+        }
     }
 
     /// <summary>
@@ -513,6 +673,8 @@ internal sealed class EditorRenderingHostService :
             );
         }
 
+        SubmitCapture(composition, state, target, viewport);
+
         if (m_runtime.targets.TryGetTexture(state.target, out PersistentTextureHandle resident)
             && resident != state.residentTexture
         ) {
@@ -540,12 +702,15 @@ internal sealed class EditorRenderingHostService :
         }
         foreach (ViewportState state in m_viewports.Values)
         {
+            state.capture?.completion.TrySetCanceled();
             Unregister(state);
             m_runtime.targets.Release(state.target);
         }
         foreach (string viewportID in m_viewports.Keys)
         {
+            CancelSubmittedCaptures(viewportID);
             m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
+            m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX));
         }
         foreach (PreviewState preview in m_renderedPreviews.Values)
         {
@@ -566,6 +731,11 @@ internal sealed class EditorRenderingHostService :
         }
         _ = m_runtime.UnregisterContributor(this);
         m_reloadRegistration.Dispose();
+        foreach (EditorViewportCapture capture in m_submittedCaptures)
+        {
+            capture.completion.TrySetCanceled();
+        }
+        m_submittedCaptures.Clear();
         ReleaseAll();
         ReleaseAllPreviews();
         lock (m_shaderValidationLock)
@@ -617,7 +787,7 @@ internal sealed class EditorRenderingHostService :
             composition.pixelWidth,
             composition.pixelHeight,
             composition.targetFormat,
-            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled | RenderTextureUsage.CopySource
         );
 
     private sealed class ViewportState(RenderTexture target)
@@ -625,6 +795,7 @@ internal sealed class EditorRenderingHostService :
         internal RenderTexture target { get; } = target;
         internal PersistentTextureHandle residentTexture { get; set; }
         internal PresentationTextureHandle presentationTexture { get; set; }
+        internal EditorViewportCapture? capture { get; set; }
     }
 
     private sealed class RenderingReloadTransaction(

@@ -36,6 +36,15 @@ namespace Inno.Editor.PlayMode;
 /// <param name="outputReady">
 /// Whether the latest output has a completed presentation texture.
 /// </param>
+/// <param name="captureState">
+/// The state of the latest PNG capture requested for this preview.
+/// </param>
+/// <param name="capturePath">
+/// The absolute PNG destination of the latest capture, or null before any capture.
+/// </param>
+/// <param name="captureFailure">
+/// The latest capture failure, or null unless the capture failed.
+/// </param>
 public sealed record EditorPreviewSnapshot(
     Guid id,
     Guid clientID,
@@ -46,5 +55,8 @@ public sealed record EditorPreviewSnapshot(
     string name,
     string? failure,
     string? renderFailure,
-    bool outputReady
+    bool outputReady,
+    EditorPreviewCaptureState captureState,
+    string? capturePath,
+    string? captureFailure
 );

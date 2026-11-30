@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Rendering;
 using Inno.Rendering.Runtime;
 
 namespace Inno.Editor.Rendering;
@@ -44,6 +47,29 @@ public interface IEditorRenderingHost
     bool TryGetPreview(
         EditorViewportOutput output,
         out EditorPreviewHandle handle
+    );
+
+    /// <summary>
+    /// Starts copying a ready viewport output back to the CPU; a later GPU frame completes it.
+    /// </summary>
+    /// <param name="output">
+    /// The current ready output returned by Submit.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation for the caller's wait.
+    /// </param>
+    /// <returns>
+    /// The immutable mip-zero pixels of the output texture.
+    /// </returns>
+    /// <exception cref="System.InvalidOperationException">
+    /// The output is stale, released or has no completed texture.
+    /// </exception>
+    /// <exception cref="System.NotSupportedException">
+    /// The active backend cannot read textures back.
+    /// </exception>
+    ValueTask<RenderTextureReadbackResult> ReadAsync(
+        EditorViewportOutput output,
+        CancellationToken cancellationToken
     );
 
     /// <summary>

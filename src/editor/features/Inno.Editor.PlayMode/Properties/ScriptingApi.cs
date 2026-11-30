@@ -8,6 +8,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorPreviewActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewStart), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewRender), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPreviewCapture), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPreviewCaptureState), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewInitializer), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorPreviewSessions), ScriptingApiScope.Editor)]

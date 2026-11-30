@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -132,6 +134,23 @@ public sealed class EditorRenderingModule : EditorModule
         EditorViewportOutput output,
         out EditorPreviewHandle handle
     ) => m_host.TryGetPreview(output, out handle);
+
+    /// <summary>
+    /// Starts copying a ready host output back to the CPU through the host's readback owner.
+    /// </summary>
+    /// <param name="output">
+    /// The current ready output returned by TrySubmit.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation for the caller's wait.
+    /// </param>
+    /// <returns>
+    /// The immutable mip-zero pixels, completed after a later GPU frame.
+    /// </returns>
+    public ValueTask<RenderTextureReadbackResult> ReadAsync(
+        EditorViewportOutput output,
+        CancellationToken cancellationToken
+    ) => m_host.ReadAsync(output, cancellationToken);
 
     /// <summary>
     /// Supplies viewport-local input captured by the output panel for this frame.

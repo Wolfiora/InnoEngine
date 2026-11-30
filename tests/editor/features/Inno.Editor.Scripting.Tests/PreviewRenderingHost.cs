@@ -1,5 +1,9 @@
 using System.Collections.Generic;
+using System;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Rendering;
 using Inno.Editor.Rendering;
 using Inno.Rendering.Runtime;
 
@@ -26,6 +30,25 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     ) {
         handle = new EditorPreviewHandle(1, 1, output.pixelWidth, output.pixelHeight);
         return submitted.Contains(output.viewportID) && !released.Contains(output.viewportID);
+    }
+
+    public ValueTask<RenderTextureReadbackResult> ReadAsync(
+        EditorViewportOutput output,
+        CancellationToken cancellationToken
+    ) {
+        if (!submitted.Contains(output.viewportID) || released.Contains(output.viewportID))
+        {
+            throw new InvalidOperationException($"Editor viewport '{output.viewportID}' has no completed render texture to read.");
+        }
+        var descriptor = new RenderTextureDescriptor(
+            output.pixelWidth,
+            output.pixelHeight,
+            RenderTextureFormat.RGBA8,
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Readback
+        );
+        byte[] pixels = new byte[output.pixelWidth * output.pixelHeight * 4];
+        Array.Fill(pixels, (byte)0x7F);
+        return ValueTask.FromResult(new RenderTextureReadbackResult(descriptor, 0, output.pixelWidth * 4, pixels));
     }
 
     public void Draw(
