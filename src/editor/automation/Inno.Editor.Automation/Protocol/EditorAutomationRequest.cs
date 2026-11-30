@@ -86,6 +86,16 @@ public sealed record EditorAutomationRequest
     public int count { get; set; } = 100;
 
     /// <summary>
+    /// Gets or sets the last journal cursor already observed by an <c>events</c> request.
+    /// </summary>
+    public long after { get; set; }
+
+    /// <summary>
+    /// Gets or sets the event families an <c>events</c> request returns; empty returns every family.
+    /// </summary>
+    public string[] kinds { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets the owned edit handle for update, commit, cancel or operation queries.
     /// </summary>
     public Guid operationID { get; set; }

@@ -23,6 +23,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     private readonly EditorHistory m_history;
     private readonly EditorDocumentService m_documents;
     private readonly Logger m_log;
+    private readonly EditorEventJournal m_journal = new();
     private bool m_identityDomainsRetired;
     private EditorActionRouter? m_actions;
     private EditorExtensionCatalog? m_catalog;
@@ -58,6 +59,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
             log
         );
         m_history.Attach(editor, this);
+        events.dispatched += m_journal.Record;
     }
 
     /// <summary>
@@ -73,6 +75,11 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// Gets the shared read-only editor selection state.
     /// </summary>
     public EditorSelectionState selection { get; }
+
+    /// <summary>
+    /// Gets the bounded, cursor-ordered journal of completed actions and asynchronous feature state changes.
+    /// </summary>
+    public IEditorEvents eventJournal => m_journal;
 
     /// <summary>
     /// Gets the immutable product keyboard policy used by commands and selection controls.

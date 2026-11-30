@@ -42,7 +42,7 @@ public sealed partial class CliWorkflowTests
                 .Select(static tool => tool.GetProperty("name").GetString()!)
         ];
         Assert.Equal(
-            new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch" },
+            new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch", "events" },
             tools
         );
 

@@ -47,6 +47,12 @@ public sealed partial class EditorHostTests
         EditorPlayModeSnapshot editing = PumpPlayMode(host, EditorPlayModeState.Editing);
         Assert.Empty(editing.scenes);
         Assert.Equal(0, original.count);
+        string[] transitions =
+        [
+            .. host.interactions.eventJournal.Read(0, [EditorEventKinds.C_PLAY_MODE], 1000).events.Select(static record => record.status)
+        ];
+        Assert.Contains(nameof(EditorPlayModeState.Playing), transitions);
+        Assert.Equal(nameof(EditorPlayModeState.Editing), transitions[^1]);
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
     }
 

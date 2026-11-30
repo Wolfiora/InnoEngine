@@ -16,7 +16,9 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
+    private readonly EditorInteractions m_interactions;
     private IDisposable? m_reloadRegistration;
+    private IDisposable? m_journalSubscription;
 
     internal EditorPlayModeModule(
         EditorPlayModeLoop loop,
@@ -32,6 +34,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         ArgumentNullException.ThrowIfNull(reloads);
         m_loop = loop;
         m_reloads = reloads;
+        m_interactions = interactions;
         m_controller = new EditorPlayModeController(
             engineHost,
             runtimeOptions,
@@ -114,6 +117,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         try
         {
             m_loop.Attach(m_controller);
+            m_journalSubscription = m_controller.ListenStateChanges(Journal);
         }
         catch
         {
@@ -142,6 +146,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         m_controller.Quiesce();
         m_controller.Dispose();
         m_loop.Detach(m_controller);
+        m_journalSubscription?.Dispose();
+        m_journalSubscription = null;
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }
@@ -151,9 +157,23 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </summary>
     protected override void OnDispose()
     {
+        m_journalSubscription?.Dispose();
+        m_journalSubscription = null;
         m_controller.Quiesce();
         m_controller.Dispose();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }
+
+    private void Journal(EditorPlayModeState state)
+        => m_interactions.eventJournal.Append(
+            EditorEventKinds.C_PLAY_MODE,
+            "play-mode",
+            state.ToString(),
+            new System.Collections.Generic.Dictionary<string, string>
+            {
+                ["frame"] = m_controller.frameCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["failure"] = m_controller.lastFailure ?? string.Empty
+            }
+        );
 }

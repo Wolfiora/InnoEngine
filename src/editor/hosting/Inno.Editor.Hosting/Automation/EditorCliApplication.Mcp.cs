@@ -41,6 +41,11 @@ public static partial class EditorCliApplication
             "batch",
             "Runs uniquely named transactional execute steps in order as one Undo entry.",
             """{"name":{"type":"string"},"steps":{"type":"array","items":{"type":"object"}}}|steps"""
+        ),
+        (
+            "events",
+            "Reads completed actions and Play Mode state changes recorded after a journal cursor; pass nextCursor to the next call.",
+            """{"after":{"type":"integer"},"kinds":{"type":"array","items":{"type":"string"}},"count":{"type":"integer"}}"""
         )
     ];
 

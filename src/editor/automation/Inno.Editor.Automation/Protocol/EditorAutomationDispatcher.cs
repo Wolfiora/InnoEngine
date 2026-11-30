@@ -88,6 +88,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 "cancel" => ActionReply(request, m_client.Cancel(request.operationID)),
                 "operation" => ActionReply(request, m_client.GetOperation(request.operationID)),
                 "batch" => Batch(request, cancellationToken),
+                "events" => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count)),
                 _ => Reply(request, "InvalidRequest", "The automation operation is unknown.")
             };
         }
@@ -315,6 +316,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         if (request.operation is null || request.action is null || request.argumentContract is null || request.area is null
             || request.query is null || request.name is null || request.targets is null || request.targets.Length > 1000
             || request.steps is null || request.steps.Length > 100
+            || request.kinds is null || request.kinds.Length > 16 || request.kinds.Any(string.IsNullOrWhiteSpace)
             || request.targets.Any(static target => target is null || target.result is null)
         ) {
             throw new ArgumentException("The request contains null or oversized protocol fields.");
