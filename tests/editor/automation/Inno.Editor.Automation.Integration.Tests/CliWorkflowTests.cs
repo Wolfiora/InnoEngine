@@ -114,7 +114,23 @@ public sealed partial class CliWorkflowTests : IDisposable
             arguments = false
         });
         Succeeded(deactivated);
-        await owner.FinishAsync();
+        JsonElement inferred = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/set-object-active",
+            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
+            arguments = true
+        });
+        Succeeded(inferred);
+        JsonElement unexpected = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/create-scene",
+            arguments = true
+        });
+        Assert.Equal("InvalidArguments", unexpected.GetProperty("status").GetString());
+        Assert.Contains("takes no argument", unexpected.GetProperty("message").GetString());
+        await owner.FinishAsync(expectedExit: 1);
     }
 
     [Fact]

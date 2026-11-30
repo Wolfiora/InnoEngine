@@ -157,6 +157,28 @@ public sealed class EditorAutomationDispatcher : IDisposable
                : Reply(request, result.status.ToString(), result.message);
     }
 
+    private string ResolveArgumentContract(EditorAutomationRequest request)
+    {
+        if (request.argumentContract.Length != 0)
+        {
+            return request.argumentContract;
+        }
+        string[] contracts = m_interactions.Describe(request.action)
+            .Where(candidate => candidate.area.Length == 0 || candidate.area == request.area)
+            .Select(static candidate => candidate.argumentContract)
+            .Where(static contract => contract.Length != 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        // An omitted contract is only unambiguous when exactly one declaration of the action takes an argument.
+        return contracts.Length == 1
+               ? contracts[0]
+               : throw new ArgumentException(
+                   contracts.Length == 0
+                   ? $"Action '{request.action}' takes no argument."
+                   : $"Action '{request.action}' has several argument contracts; choose one of: {string.Join(", ", contracts)}."
+               );
+    }
+
     private EditorActionResult Execute(
         EditorAutomationRequest request,
         IReadOnlyDictionary<string, EditorActionResult>? results,
@@ -171,7 +193,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorActionRequest action = request.arguments is JsonElement arguments
                                      ? new EditorActionRequest(
                                          request.action,
-                                         request.argumentContract,
+                                         ResolveArgumentContract(request),
                                          arguments.GetRawText(),
                                          targets,
                                          request.area,
@@ -204,8 +226,9 @@ public sealed class EditorAutomationDispatcher : IDisposable
             ) {
                 throw new ArgumentException("Batch steps require unique names, preceding results and transactional execute operations.");
             }
+            string argumentContract = step.arguments is null ? step.argumentContract : ResolveArgumentContract(step);
             EditorActionDescriptor[] candidates = m_interactions.Describe(step.action)
-                .Where(candidate => candidate.argumentContract == step.argumentContract)
+                .Where(candidate => candidate.argumentContract == argumentContract)
                 .ToArray();
             if (candidates.Length == 0 || candidates.Any(static candidate => !candidate.transactional))
             {

@@ -41,7 +41,7 @@ A plugin reload publishes a new `generation`. Rediscover after a reload, and pas
 
 ## Logs, events and tests
 
-- `editor/logs` takes `{"afterSequence":n,"minimumLevel":"Warning"}` and returns Console entries with source location, stack trace and session. Read it after every compile, Play step or test run instead of assuming success.
+- `editor/logs` takes `{"afterSequence":n,"minimumLevel":"Warn"}` and returns Console entries with source location, stack trace and session. Read it after every compile, Play step or test run instead of assuming success.
 - `{"operation":"events","after":cursor,"kinds":["action","play-mode","test"],"count":100}` returns journal records (`cursor`, `kind`, `utcTime`, `name`, `status`, `values`) and `nextCursor`. `gap` is true when older events were discarded; re-query state instead of trusting the missing interval.
 - Project and plugin tests live in `*.test.cs` files, compile with Editor scripts and never ship in a Player. `[EditorTest]` methods take an `EditorTestContext`; `[PlayTest(randomSeed = n)]` methods take a `PlayTestContext` that runs a paused, seeded preview copy with `Step`, `Input`, `KeyDown` and `KeyUp`. `test/list` discovers them, `test/run` with `{"filter":"..."}` runs them outside Play Mode and returns `total`, `passed` and `failed`, and `test/results` returns messages and stack traces.
 
