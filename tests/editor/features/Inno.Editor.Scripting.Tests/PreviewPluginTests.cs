@@ -231,8 +231,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
         Assert.Equal(320, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
         Assert.Equal(200, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
-        Assert.Equal("1", completed.data["outputGeneration"]);
-        Assert.Equal("42", completed.data["frame"]);
+        Assert.Equal("1", completed.values["outputGeneration"]);
+        Assert.Equal("42", completed.values["frame"]);
         Assert.Equal(png, Assert.IsType<EditorActionArtifact>(completed.artifact).bytes.ToArray());
         publishCancellation.Cancel();
         runtime.Update(new EditorFrame());

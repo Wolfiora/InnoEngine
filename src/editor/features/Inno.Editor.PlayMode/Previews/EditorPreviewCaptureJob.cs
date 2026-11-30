@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
@@ -107,8 +106,19 @@ internal sealed class EditorPreviewCaptureJob(
                 new EditorActionArtifact("image/png", png),
                 scene
             );
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            AtomicFile.WriteAllBytes(path, png, overwrite: true, cancellationToken);
+            bool published;
+            using (AtomicFilePublication publication = AtomicFile.StageBytes(
+                path,
+                png,
+                cancellationToken: cancellationToken
+            )) {
+                published = publication.TryCommit(cancellationToken);
+            }
+            if (!published)
+            {
+                Cancel(EditorActionStatus.Canceled, "The capture request was canceled before publication.");
+                return;
+            }
             Complete(success);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

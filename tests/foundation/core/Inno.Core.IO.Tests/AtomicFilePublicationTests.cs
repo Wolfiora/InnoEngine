@@ -67,6 +67,56 @@ public sealed class AtomicFilePublicationTests : IDisposable
     }
 
     [Fact]
+    public void CancellationAfterStagingPreservesTheOriginalAndRetiresTheCandidate()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using var cancellation = new CancellationTokenSource();
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(
+            destination,
+            "replacement"u8,
+            cancellationToken: cancellation.Token
+        )) {
+            Assert.Equal("original", File.ReadAllText(destination));
+            Assert.Single(Directory.GetFiles(m_root, "*.staging-*"));
+            cancellation.Cancel();
+
+            Assert.False(publication.TryCommit(cancellation.Token));
+            Assert.Throws<InvalidOperationException>(() => publication.TryCommit());
+        }
+        Assert.Equal("original", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+    }
+
+    [Fact]
+    public void SuccessfulCommitKeepsTheFullReplacementAfterCancellation()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using var cancellation = new CancellationTokenSource();
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8))
+        {
+            Assert.True(publication.TryCommit(cancellation.Token));
+            cancellation.Cancel();
+        }
+        Assert.Equal("replacement", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+    }
+
+    [Fact]
+    public void CommitFailurePreservesTheExistingDestinationAndRetiresTheCandidate()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8, overwrite: false))
+        {
+            Assert.ThrowsAny<IOException>(() => publication.TryCommit());
+        }
+        Assert.Equal("original", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+    }
+
+    [Fact]
     public async Task ConcurrentCandidatesPublishExactlyOneCompleteFile()
     {
         const int C_COUNT = 16;

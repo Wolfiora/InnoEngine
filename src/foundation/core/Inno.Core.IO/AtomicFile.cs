@@ -81,9 +81,50 @@ public static class AtomicFile
         bool overwrite,
         CancellationToken cancellationToken
     ) {
+        using AtomicFilePublication publication = StageBytes(path, data, overwrite, cancellationToken);
+        if (!publication.TryCommit(cancellationToken))
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Flushes a complete same-directory candidate without changing the destination.
+    /// </summary>
+    /// <param name="path">
+    /// The destination path.
+    /// </param>
+    /// <param name="data">
+    /// The complete file payload.
+    /// </param>
+    /// <param name="overwrite">
+    /// Whether publication may replace an existing destination.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation checked before allocating filesystem resources.
+    /// </param>
+    /// <returns>
+    /// An owned candidate that the caller must dispose, even if it is not committed.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// Cancellation was requested before staging.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The complete candidate could not be staged.
+    /// </exception>
+    /// <remarks>
+    /// The caller must control the candidate's parent directory until disposal.
+    /// </remarks>
+    public static AtomicFilePublication StageBytes(
+        string path,
+        ReadOnlySpan<byte> data,
+        bool overwrite = true,
+        CancellationToken cancellationToken = default
+    ) {
         cancellationToken.ThrowIfCancellationRequested();
         string destination = NormalizeDestination(path);
         string candidate = destination + C_CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
+        bool ownsCandidate = false;
         try
         {
             using (var stream = new FileStream(
@@ -94,18 +135,23 @@ public static class AtomicFile
                 32 * 1024,
                 FileOptions.WriteThrough
             )) {
+                ownsCandidate = true;
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);
             }
-            cancellationToken.ThrowIfCancellationRequested();
-            Install(candidate, destination, overwrite);
+            return new AtomicFilePublication(candidate, destination, overwrite);
         }
-        finally
+        catch (Exception stagingFailure) when (ownsCandidate)
         {
-            if (File.Exists(candidate))
+            try
             {
                 File.Delete(candidate);
             }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException(stagingFailure, cleanupFailure);
+            }
+            throw;
         }
     }
 
