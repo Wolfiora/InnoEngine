@@ -18,6 +18,7 @@ using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
+using Inno.Input;
 using Inno.Text;
 using Inno.UI;
 using Inno.UI.Assets;
@@ -292,14 +293,15 @@ public sealed class UIServiceTests : IDisposable
         backend.Update(
             context,
             new UIInputSnapshot(
-                new Vector2(20f, 20f),
-                default,
-                KeyModifier.None,
-                [],
-                [],
-                [MouseButton.Left],
-                [MouseButton.Left],
-                []
+                new InputSnapshot(
+                    1,
+                    mousePosition: new Vector2(20f, 20f),
+                    changes:
+                    [
+                        new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: new Vector2(20f, 20f)),
+                        new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: new Vector2(20f, 20f))
+                    ]
+                )
             )
         );
         Assert.Contains(backend.DrainEvents(context), value => (
@@ -307,6 +309,62 @@ public sealed class UIServiceTests : IDisposable
         ));
 
         backend.CloseDocument(context, document);
+        backend.DestroyContext(context);
+    }
+
+    [Fact]
+    public void OrderedClicksAndFocusLossKeepTheirOriginalMeaning()
+    {
+        using var backend = new RmlUiBackend();
+        backend.RegisterFont(new UIFontRegistration(File.ReadAllBytes(FontPath()), 0, "Lato", TextFontStyle.Normal, 400));
+        UIContextHandle context = backend.CreateContext(new UIContextOptions("ordered", 640, 360));
+        UIDocumentHandle document = backend.LoadDocument(
+            context,
+            Rml("""
+            <rml><head><style>
+            body { margin: 0; font-family: Lato; font-size: 24px; }
+            button { width: 180px; height: 64px; }
+            </style></head><body><button id="action">Launch</button></body></rml>
+            """)
+        );
+        backend.ShowDocument(context, document);
+        backend.Update(context, EmptyInput());
+        _ = backend.DrainEvents(context);
+        var position = new Vector2(120f, 70f);
+        backend.Update(
+            context,
+            new UIInputSnapshot(
+                new InputSnapshot(
+                    1,
+                    mousePosition: position,
+                    changes:
+                    [
+                        new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: position),
+                        new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: position),
+                        new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: position),
+                        new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: position)
+                    ]
+                ),
+                origin: new Vector2(100f, 50f)
+            )
+        );
+        Assert.Equal(2, backend.DrainEvents(context).Count(value => value.type == UIEventType.Click && value.targetID == "action"));
+        backend.Update(
+            context,
+            new UIInputSnapshot(
+                new InputSnapshot(
+                    2,
+                    mousePosition: new Vector2(20f, 20f),
+                    changes:
+                    [
+                        new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: new Vector2(20f, 20f)),
+                        new InputChange(InputChangeKind.FocusLost),
+                        new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: new Vector2(20f, 20f))
+                    ]
+                )
+            )
+        );
+        Assert.DoesNotContain(backend.DrainEvents(context), value => value.type == UIEventType.Click);
         backend.DestroyContext(context);
     }
 
@@ -386,7 +444,7 @@ public sealed class UIServiceTests : IDisposable
     private AssetLoader CreateLoader()
         => new(m_types, m_serialization, m_identities, m_diagnostics, m_logs, m_assets, m_library);
 
-    private static UIInputSnapshot EmptyInput() => new(default, default, KeyModifier.None, [], [], [], [], []);
+    private static UIInputSnapshot EmptyInput() => new(InputSnapshot.empty);
 
     private static UIDocumentSource Rml(string text) => new(RmlUiIdentifiers.documentLanguage, text);
 

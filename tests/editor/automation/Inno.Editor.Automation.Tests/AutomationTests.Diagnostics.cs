@@ -1,0 +1,54 @@
+using System;
+using System.Text.Json;
+using Xunit;
+using Inno.Core.Diagnostics;
+using Inno.Editor.Hosting;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
+
+namespace Inno.Editor.Automation.Tests;
+
+public sealed partial class AutomationTests
+{
+    [Fact]
+    public void DiagnosticQueryFiltersBeforePagingAndPreservesPublicationIdentity()
+    {
+        using EditorHost host = Open();
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        Guid missing = Guid.NewGuid();
+        Guid unrelated = Guid.NewGuid();
+        var failure = new Diagnostic("ACTIVATION", "Unavailable constructor service.", DiagnosticSeverity.Error, "Plugin.one")
+        {
+            origin = new DiagnosticOrigin("Plugin.one", 3, Guid.NewGuid(), [missing], "one", "candidate-three")
+        };
+        Diagnostics.Set("Activation fixture", [
+            new Diagnostic("OTHER", "Unrelated failure.", DiagnosticSeverity.Error)
+            {
+                origin = new DiagnosticOrigin("Plugin.two", 1, Guid.NewGuid(), [unrelated], "two", "candidate-one")
+            },
+            failure
+        ]);
+        EditorDiagnosticSnapshot direct = Assert.Single(host.interactions.GetDiagnosticsForType(missing, count: 1));
+        Assert.Equal(failure.id, direct.diagnostic.id);
+        var request = new EditorAutomationRequest
+        {
+            requestID = Guid.NewGuid(),
+            sessionID = m_session,
+            operation = "query",
+            query = "editor/type-diagnostics",
+            arguments = JsonSerializer.SerializeToElement(missing),
+            count = 1
+        };
+        EditorAutomationResponse response = dispatcher.Dispatch(request);
+        Assert.Equal("Succeeded", response.status);
+        JsonElement diagnostic = Assert.Single(response.data!.Value.EnumerateArray()).GetProperty("diagnostic");
+        Assert.Equal(failure.id, diagnostic.GetProperty("id").GetGuid());
+        Assert.Equal("one", diagnostic.GetProperty("origin").GetProperty("providerID").GetString());
+        EditorAutomationResponse empty = dispatcher.Dispatch(request with { requestID = Guid.NewGuid(), offset = 1 });
+        Assert.Empty(empty.data!.Value.EnumerateArray());
+        Assert.Empty(host.interactions.GetDiagnosticsForType(Guid.NewGuid()));
+        Diagnostics.Clear("Activation fixture");
+        Assert.Empty(host.interactions.GetDiagnosticsForType(missing));
+        Assert.Equal("candidate-three", direct.diagnostic.origin!.inputID);
+    }
+}

@@ -12,10 +12,11 @@ namespace Inno.Core.Settings;
 /// <summary>
 /// Owns one project's effective settings, contributors, persistence, and generation revision.
 /// </summary>
-public sealed class ProjectSettingsStore : IDisposable, IProjectSettingsLookup
+public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettingsLookup
 {
     private readonly object m_sync = new();
     private readonly SerializationRegistry m_serialization;
+    private readonly SerializationContext m_serializationContext;
     private IReadOnlyList<ProjectSettingsContributor> m_contributors = [];
     private ProjectSettings? m_current;
     private long m_revision;
@@ -53,6 +54,7 @@ public sealed class ProjectSettingsStore : IDisposable, IProjectSettingsLookup
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(serializationContext);
         m_serialization = serialization;
+        m_serializationContext = serializationContext;
         m_current = new ProjectSettings(documentStore, types, serialization, defaultProjectID, serializationContext);
         m_revision = 1;
     }

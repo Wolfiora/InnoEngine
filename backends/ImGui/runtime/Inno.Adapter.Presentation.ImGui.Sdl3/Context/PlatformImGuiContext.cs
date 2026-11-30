@@ -6,8 +6,10 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Inno.Adapter.Platform.Sdl3;
+using Inno.Core.Identity;
 using Inno.Native.ImGui;
 using Inno.Native.Sdl3;
+using Inno.Platform;
 
 using ImGuiNative = Inno.Native.ImGui.ImGui;
 
@@ -28,6 +30,8 @@ public sealed unsafe partial class PlatformImGuiContext
     private const string C_DEFAULT_FONT_FILE_NAME = "JetBrainsMono-Regular.ttf";
     private const double C_LIVE_RESIZE_HOVER_LOCK_TIMEOUT_SECONDS = 0.25;
 
+    private readonly IdentityAllocator m_textInputIdentities = new();
+    private readonly Dictionary<string, ViewportInputItem> m_viewportInputs = new(StringComparer.Ordinal);
     private readonly ImGuiInteractionOptions m_interaction;
     private readonly Sdl3PlatformWindow m_window;
     private readonly ImGuiNativeContext* m_context;
@@ -37,8 +41,11 @@ public sealed unsafe partial class PlatformImGuiContext
     private readonly HashSet<uint> m_pendingLiveResizeWindowIDs = [];
     private readonly Stopwatch m_frameTimer = Stopwatch.StartNew();
     private readonly bool m_enableSmoothResize;
+    private PlatformTextInputRequest? m_textInputRequest;
+    private TextControlIdentity? m_textInputIdentity;
+    private uint m_textInputControl;
+    private string? m_textInputFailure;
     private ImGuiMouseCursor m_currentCursor = ImGuiMouseCursor.None;
-    private SDLWindow* m_textInputWindow = null;
     private TimeSpan m_lastFrameTime;
     private TimeSpan m_lastLiveResizeLockTime;
     private Action<PlatformImGuiContext>? m_releaseRegistration;
@@ -51,7 +58,6 @@ public sealed unsafe partial class PlatformImGuiContext
     private bool m_hasStartedFrame;
     private bool m_isFrameActive;
     private bool m_isFrameOperationActive;
-    private bool m_textInputActive;
     private bool m_disposed;
 
     internal PlatformImGuiContext(
@@ -111,7 +117,7 @@ public sealed unsafe partial class PlatformImGuiContext
                 io->BackendFlags |= (int)ImGuiBackendFlags.RendererHasVtxOffset;
             }
             m_viewports = enableViewports ? new PlatformImGuiViewportBackend(application, window, m_renderer) : null;
-            RegisterClipboardCallbacks();
+            RegisterPlatformCallbacks();
         }
         catch
         {
@@ -368,6 +374,7 @@ public sealed unsafe partial class PlatformImGuiContext
         m_lastFrameTime = now;
 
         m_isFrameOperationActive = true;
+        m_viewportInputs.Clear();
         try
         {
             SynchronizePendingLiveResizeWindows();
@@ -377,6 +384,7 @@ public sealed unsafe partial class PlatformImGuiContext
         }
         catch (Exception failure)
         {
+            m_viewportInputs.Clear();
             try
             {
                 AbortNativeFrame();
@@ -418,14 +426,7 @@ public sealed unsafe partial class PlatformImGuiContext
 
         ImGuiNative.Raw.SetCurrentContext(m_context);
         ImGuiIO* io = ImGuiNative.Raw.GetIO();
-        UnregisterClipboardCallbacks();
-        if (m_textInputActive)
-        {
-            SDLWindow* textInputWindow = m_textInputWindow is null ? m_window.GetSdlWindow() : m_textInputWindow;
-            _ = SDL.Raw.StopTextInput(textInputWindow);
-            m_textInputWindow = null;
-            m_textInputActive = false;
-        }
+        UnregisterPlatformCallbacks();
 
         _ = SDL.CaptureMouse(false);
         m_mouseButtonsDown = 0;
@@ -676,7 +677,6 @@ public sealed unsafe partial class PlatformImGuiContext
         ReleaseCompletedLiveResizeHoverLock();
         FlushPendingMouseLeave(io);
         UpdateMouseData(io, m_window.GetSdlWindow());
-        UpdateTextInputState(io);
 
         m_viewports?.SynchronizeMetrics();
         prepareFrame?.Invoke();
@@ -705,6 +705,14 @@ public sealed unsafe partial class PlatformImGuiContext
             UpdateMouseCursor(io);
             ImGuiNative.SetMouseCursor((int)ImGuiMouseCursor.None);
             ImGuiNative.Render();
+            if (io->WantTextInput == 0)
+            {
+                ResetTextInputRequest();
+            }
+            else if (m_textInputRequest is { } request)
+            {
+                SetTextInputRequest(m_context->ActiveId, request.windowID, request.area);
+            }
 
             io->MouseDrawCursor = 0;
             ImDrawData* drawData = ImGuiNative.Raw.GetDrawData();
@@ -794,49 +802,6 @@ public sealed unsafe partial class PlatformImGuiContext
         {
             io->DisplayFramebufferScale = new ImVec2C { X = 1f, Y = 1f };
         }
-    }
-
-    private void UpdateTextInputState(ImGuiIO* io)
-    {
-        SDLWindow* targetWindow = ResolveTextInputWindow();
-        if (io->WantTextInput != 0)
-        {
-            if (!m_textInputActive || m_textInputWindow != targetWindow)
-            {
-                if (m_textInputActive && m_textInputWindow is not null)
-                {
-                    _ = SDL.Raw.StopTextInput(m_textInputWindow);
-                }
-
-                _ = SDL.Raw.StartTextInputWithProperties(targetWindow, 0);
-                m_textInputWindow = targetWindow;
-                m_textInputActive = true;
-            }
-        }
-        else if (m_textInputActive)
-        {
-            SDLWindow* textInputWindow = m_textInputWindow is null ? targetWindow : m_textInputWindow;
-            _ = SDL.Raw.StopTextInput(textInputWindow);
-            m_textInputWindow = null;
-            m_textInputActive = false;
-        }
-    }
-
-    private SDLWindow* ResolveTextInputWindow()
-    {
-        SDLWindow* keyboardFocus = SDL.Raw.GetKeyboardFocus();
-        if (keyboardFocus is null)
-        {
-            return m_window.GetSdlWindow();
-        }
-
-        uint focusedWindowID = SDL.Raw.GetWindowId(keyboardFocus);
-        if (focusedWindowID == m_window.windowID || (m_viewports is not null && m_viewports.OwnsWindow(focusedWindowID)))
-        {
-            return keyboardFocus;
-        }
-
-        return m_window.GetSdlWindow();
     }
 
     private void SynchronizePendingLiveResizeWindows()

@@ -13,7 +13,7 @@ internal static class MSBuildProjectGraphValidator
 {
     private static readonly HashSet<string> EXECUTABLE_PRODUCTS = new(StringComparer.Ordinal)
     {
-        "InnoEngine.Editor", "InnoEngine.Build"
+        "InnoEngine.Editor", "InnoEngine.Editor.Cli", "InnoEngine.Build"
     };
 
     // Suites that prove one behavior across several production projects, so no single project names them.
@@ -29,9 +29,9 @@ internal static class MSBuildProjectGraphValidator
         // Support pack production and consumption across the Build pipeline and the Editor exporter.
         ["Inno.Build.SupportPacks"] = "tests/build/pipeline",
         // Editor feature projects that each carry fewer than five tests.
-        ["Inno.Editor.Features"] = "tests/composition/editor/features",
+        ["Inno.Editor.Features"] = "tests/editor/features",
         // Native layout, keyboard and lifecycle behavior of the Editor panels composed together.
-        ["Inno.Editor.Panels"] = "tests/composition/editor/panels"
+        ["Inno.Editor.Panels"] = "tests/editor/panels"
     };
 
     internal static async Task<IReadOnlyDictionary<string, string>> ValidateAsync(

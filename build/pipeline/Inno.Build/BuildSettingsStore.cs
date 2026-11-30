@@ -136,6 +136,28 @@ public sealed class BuildSettingsStore
     }
 
     /// <summary>
+    /// Validates and captures detached build defaults without writing the project document.
+    /// </summary>
+    /// <param name="settings">
+    /// Caller-owned candidate copied during this synchronous call.
+    /// </param>
+    /// <returns>
+    /// Independently owned current-format bytes suitable for history or later restoration.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The candidate violates the build-default contract; the stored document remains unchanged.
+    /// </exception>
+    public byte[] CaptureDocument(BuildSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.ValidateDocument();
+        lock (m_sync)
+        {
+            return m_documents.Capture(settings.Copy());
+        }
+    }
+
+    /// <summary>
     /// Validates and atomically restores a native build settings document.
     /// </summary>
     /// <param name="document">

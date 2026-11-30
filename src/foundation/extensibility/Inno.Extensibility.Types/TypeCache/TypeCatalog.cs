@@ -314,7 +314,7 @@ public sealed class TypeCatalog : IDisposable
                 previous = owner.m_current;
             }
             TypeCacheSnapshot candidate = TypeCacheSnapshot.Build(
-                catalog.assemblies,
+                catalog,
                 owner.m_source,
                 previous,
                 Interlocked.Increment(ref owner.m_nextVersion)

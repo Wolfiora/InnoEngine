@@ -15,7 +15,7 @@ internal static class EditorPresentationSourceValidator
         SyntaxTree tree,
         ICollection<string> failures
     ) {
-        if (!relativePath.StartsWith("src/composition/editor/", StringComparison.Ordinal))
+        if (!relativePath.StartsWith("src/editor/", StringComparison.Ordinal))
         {
             return;
         }

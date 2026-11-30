@@ -6,7 +6,7 @@ namespace Inno.Runtime.Contracts;
 public enum RuntimeSubsystemRequirement
 {
     /// <summary>
-    /// Missing capabilities, dependencies or failed startup reject the entire owner.
+    /// Missing dependencies or failed startup reject the entire owner.
     /// </summary>
     Required,
     /// <summary>

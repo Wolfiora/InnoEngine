@@ -58,6 +58,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" />
     <ProjectReference Include="../../shell/Inno.Shell/Inno.Shell.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Graphs/Inno.Core.Graphs.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />

@@ -5,11 +5,11 @@
   <Folder Name="/backends/MiniAudio/runtime/">
     <Project Path="backends/MiniAudio/runtime/Inno.Benchmark.MiniAudio/Inno.Benchmark.MiniAudio.csproj" />
   </Folder>
-  <Folder Name="/composition/editor/features/">
-    <Project Path="composition/editor/features/Inno.Benchmark.Editor.Search/Inno.Benchmark.Editor.Search.csproj" />
+  <Folder Name="/editor/features/">
+    <Project Path="editor/features/Inno.Benchmark.Editor.Search/Inno.Benchmark.Editor.Search.csproj" />
   </Folder>
-  <Folder Name="/composition/editor/framework/">
-    <Project Path="composition/editor/framework/Inno.Benchmark.Editor/Inno.Benchmark.Editor.csproj" />
+  <Folder Name="/editor/framework/">
+    <Project Path="editor/framework/Inno.Benchmark.Editor/Inno.Benchmark.Editor.csproj" />
   </Folder>
   <Folder Name="/content/assets/">
     <Project Path="content/assets/Inno.Benchmark.Assets/Inno.Benchmark.Assets.csproj" />

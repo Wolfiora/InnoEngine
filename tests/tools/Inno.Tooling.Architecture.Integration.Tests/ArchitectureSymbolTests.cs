@@ -97,7 +97,7 @@ public sealed class ArchitectureSymbolTests
     {
         using var fixture = new SymbolFixture();
         const string C_CONTRACT_PROJECT = "src/foundation/core/Inno.Core.Contract";
-        const string C_CONSUMER_PROJECT = "src/composition/editor/framework/Inno.Editor.Probe";
+        const string C_CONSUMER_PROJECT = "src/editor/framework/Inno.Editor.Probe";
         string contract = fixture.Compile(C_CONTRACT_PROJECT, "Inno.Core.Contract", """
             namespace Inno.Core.Contract;
             public interface IContract
@@ -201,7 +201,7 @@ public sealed class ArchitectureSymbolTests
                      + (scenario == "wrong-cref" ? "/// <inheritdoc cref=\"string.ToString()\" />\n" : "/// <inheritdoc />\n")
                      + "public int Combine(int left, int right) => left + right; }";
         }
-        string relative = "src/composition/editor/framework/Inno.Editor.Probe";
+        string relative = "src/editor/framework/Inno.Editor.Probe";
         fixture.Compile(relative, "Inno.Editor.Probe", source);
         fixture.WriteSource(relative, source);
 
@@ -349,13 +349,13 @@ public sealed class ArchitectureSymbolTests
             "namespace Values; public class Value { }"
         );
         fixture.Compile(
-            "src/composition/editor/framework/Inno.Editor.Probe",
+            "src/editor/framework/Inno.Editor.Probe",
             "Inno.Editor.Probe",
             "using Values; namespace Inno.Editor.Probe; " + declaration,
             dependency
         );
         fixture.AddReference(
-            "src/composition/editor/framework/Inno.Editor.Probe/Inno.Editor.Probe.csproj",
+            "src/editor/framework/Inno.Editor.Probe/Inno.Editor.Probe.csproj",
             "src/foundation/core/Inno.Core.Values/Inno.Core.Values.csproj",
             privateReference
         );
@@ -398,7 +398,7 @@ public sealed class ArchitectureSymbolTests
             "Inno.Core.Values",
             "namespace Values; public class Value { }"
         );
-        string relative = "src/composition/editor/framework/Inno.Editor.Probe";
+        string relative = "src/editor/framework/Inno.Editor.Probe";
         fixture.Compile(
             relative,
             "Inno.Editor.Probe",
@@ -433,7 +433,7 @@ public sealed class ArchitectureSymbolTests
             "Inno.Core.Visible",
             "namespace Visible; public class Value { }"
         );
-        string relative = "src/composition/editor/framework/Inno.Editor.Probe";
+        string relative = "src/editor/framework/Inno.Editor.Probe";
         fixture.Compile(
             relative,
             "Inno.Editor.Probe",

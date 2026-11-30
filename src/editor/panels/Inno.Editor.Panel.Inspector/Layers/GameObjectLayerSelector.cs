@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Editor.ImGui;
+using Inno.Editor.ImGui.ImGuiWidget;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
+using Inno.Scene;
+using Inno.Scene.Layers;
+
+using EditorUI = Inno.Editor.ImGui.EditorUISession;
+using Gui = Inno.Editor.ImGui.ImGui;
+
+namespace Inno.Editor.Panel.Inspector;
+
+/// <summary>
+/// Draws the project layer picker used by GameObject target headers.
+/// </summary>
+internal sealed class GameObjectLayerSelector
+{
+    private readonly SceneProjectSettingsModule m_settings;
+
+    /// <summary>
+    /// Creates a layer selector backed by the project Settings layer catalog.
+    /// </summary>
+    /// <param name="settings">
+    /// The project Scene-classification settings module.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name = "settings"/> is <see langword="null"/>.
+    /// </exception>
+    internal GameObjectLayerSelector(SceneProjectSettingsModule settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        m_settings = settings;
+    }
+
+    /// <summary>
+    /// Draws a compact layer selector with an explicit width.
+    /// </summary>
+    /// <param name="targets">
+    /// The GameObject whose layer should be displayed and edited.
+    /// </param>
+    /// <param name="interactions">
+    /// The authoritative shared History owner.
+    /// </param>
+    /// <param name="width">
+    /// The width reserved for the combo control.
+    /// </param>
+    internal void Draw(
+        IReadOnlyList<GameObject> targets,
+        EditorInteractions interactions,
+        float width
+    ) {
+        ArgumentNullException.ThrowIfNull(targets);
+        if (targets.Count == 0)
+        {
+            return;
+        }
+        GameObject target = targets[0];
+        bool mixed = targets.Any(value => value.layer != target.layer);
+        GameLayerCatalog stack = m_settings.layerStack;
+        string preview = FormatLayerPreview(stack.GetName(target.layer));
+        if (mixed)
+        {
+            preview = "Mixed values";
+        }
+        EditorUI.current.widgets.LabelChip("Layer", InspectorTargetStyle.layerLabel);
+        Gui.SameLine(0f, 0f);
+        float selectorWidth = MathF.Max(1f, width);
+        if (!EditorUI.current.widgets.BeginMenuSelector(
+            $"game_object_layer_{target.identity.persistentID:N}",
+            preview,
+            selectorWidth,
+            selectorWidth
+        )) {
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<GameLayerDefinition> definitions = stack.GetDefinitions();
+            for (int i = 0; i < definitions.Count; i++)
+            {
+                GameLayerDefinition definition = definitions[i];
+                string label = FormatLayerLabel(definition.layer, definition.name);
+                if (Gui.Selectable(label, definition.layer == target.layer))
+                {
+                    EditorActionRequest request = interactions.CreateRequest(
+                        SceneActionIDs.C_SET_OBJECT_LAYER,
+                        definition.layer.index,
+                        targets.Select(EditorObjectReference.Capture).ToArray()
+                    );
+                    _ = interactions.Execute(request);
+                }
+            }
+        }
+        finally
+        {
+            EditorUI.current.widgets.EndMenuSelector();
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the current project catalog defines a layer slot.
+    /// </summary>
+    /// <param name="layer">
+    /// The layer slot to resolve.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the layer can be selected.
+    /// </returns>
+    internal bool IsLayerDefined(GameLayer layer) => m_settings.layerStack.IsDefined(layer);
+
+    private static string FormatLayerLabel(
+        GameLayer layer,
+        string name
+    ) => $"({layer.index}) {name}";
+
+    private static string FormatLayerPreview(string? name) => name ?? "Undefined";
+}

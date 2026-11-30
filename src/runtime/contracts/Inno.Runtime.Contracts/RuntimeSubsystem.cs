@@ -13,6 +13,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     private readonly List<IDisposable> m_frameScopes = [];
     private readonly LifetimeScope m_lifetime = new();
     private readonly List<Exception> m_retirementFailures = [];
+    private RuntimeSubsystemContext? m_context;
     private bool m_started;
     private bool m_frameOpen;
     private bool m_disposed;
@@ -28,6 +29,9 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// <summary>
     /// Acquires session resources after every dependency has attached.
     /// </summary>
+    /// <param name="context">
+    /// The pipeline owner, or null for a directly driven standalone domain runtime.
+    /// </param>
     /// <exception cref="InvalidOperationException">
     /// The subsystem is already started.
     /// </exception>
@@ -35,7 +39,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// The caller must own this instance before attachment. Failed attachment stops admission but leaves partial
     /// resources with that owner, which must drive Dispose through any pending retirement.
     /// </remarks>
-    public void Attach()
+    public void Attach(RuntimeSubsystemContext? context = null)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_started)
@@ -43,10 +47,11 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
             throw new InvalidOperationException("A subsystem cannot be attached to multiple owners.");
         }
         m_ownerThread = Environment.CurrentManagedThreadId;
+        m_context = context;
         m_started = true;
         try
         {
-            OnStart();
+            OnActivate();
         }
         catch
         {
@@ -220,6 +225,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
             m_stopCompleted = true;
         }
         TryRetire(m_lifetime.Dispose);
+        m_context = null;
         m_disposed = true;
         Exception[] failures = m_retirementFailures.ToArray();
         m_retirementFailures.Clear();
@@ -234,6 +240,14 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// </summary>
     [ScriptingApiIgnore]
     protected LifetimeScope lifetime => m_lifetime;
+
+    /// <summary>
+    /// Gets the owning pipeline context during activation, frame callbacks and retirement.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// This instance has no pipeline owner.
+    /// </exception>
+    protected RuntimeSubsystemContext context => m_context ?? throw new InvalidOperationException("This subsystem has no pipeline owner.");
 
     /// <summary>
     /// Registers a binding that must close even when a frame hook fails.
@@ -252,9 +266,13 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     }
 
     /// <summary>
-    /// Acquires resources after dependencies have started.
+    /// Acquires this instance's resources on the owner thread after its dependencies have started.
     /// </summary>
-    protected virtual void OnStart() {}
+    /// <remarks>
+    /// The owner calls this hook once before the first frame. Frame-scoped services become available during
+    /// their frame callbacks. A failing activation retains its partial resources for the usual retirement path.
+    /// </remarks>
+    protected virtual void OnActivate() {}
 
     /// <summary>
     /// Captures snapshots and binds service façades.

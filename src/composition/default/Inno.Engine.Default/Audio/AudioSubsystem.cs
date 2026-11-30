@@ -9,9 +9,8 @@ namespace Inno.Engine.Default;
 
 internal static class AudioSubsystem
 {
-    [RuntimeSubsystemRegistration("inno.runtime.audio")]
-    internal static IRuntimeSubsystemFactory Create(EngineSessionComposition context)
-        => context.audioOverride ?? new AudioRuntimeFactory(owner => CreateRuntime(context, owner));
+    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+        => context.audioOverride ?? RuntimeSubsystemBinding.For(owner => CreateRuntime(context, owner));
 
     private static AudioRuntime CreateRuntime(
         EngineSessionComposition composition,

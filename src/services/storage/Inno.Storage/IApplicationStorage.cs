@@ -6,8 +6,12 @@ using System.Threading.Tasks;
 namespace Inno.Storage;
 
 /// <summary>
-/// Provides asynchronous atomic access to one application-specific persistent sandbox.
+/// Provides asynchronous atomic access to one application-specific sandbox.
 /// </summary>
+/// <remarks>
+/// The product selects the sandbox's retention policy. Normal game sessions use persistent storage;
+/// isolated temporary sessions may use an independent sandbox discarded at session retirement.
+/// </remarks>
 public interface IApplicationStorage
 {
     /// <summary>
@@ -57,7 +61,7 @@ public interface IApplicationStorage
     /// Cancellation requested by the caller.
     /// </param>
     /// <returns>
-    /// A task that completes after the value is durably replaced.
+    /// A task that completes after atomic replacement under the selected sandbox's retention policy.
     /// </returns>
     ValueTask WriteAsync(
         StorageKey key,

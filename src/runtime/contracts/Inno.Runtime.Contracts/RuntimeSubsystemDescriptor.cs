@@ -27,9 +27,6 @@ public sealed class RuntimeSubsystemDescriptor
     /// <param name="requirement">
     /// Whether startup must succeed or may remain explicitly unavailable after complete compensation.
     /// </param>
-    /// <param name="requiredCapabilities">
-    /// Backend-neutral capabilities that composition must supply before factory creation.
-    /// </param>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> is invalid or a dependency is invalid, duplicated, or self-referential.
     /// </exception>
@@ -38,8 +35,7 @@ public sealed class RuntimeSubsystemDescriptor
         int order = 0,
         IReadOnlyList<RuntimeSubsystemID>? dependencies = null,
         RuntimeSubsystemLifetime lifetime = RuntimeSubsystemLifetime.Session,
-        RuntimeSubsystemRequirement requirement = RuntimeSubsystemRequirement.Required,
-        IReadOnlyList<RuntimeCapabilityID>? requiredCapabilities = null
+        RuntimeSubsystemRequirement requirement = RuntimeSubsystemRequirement.Required
     ) {
         if (!id.isValid)
         {
@@ -52,11 +48,6 @@ public sealed class RuntimeSubsystemDescriptor
         if (!Enum.IsDefined(requirement))
         {
             throw new ArgumentOutOfRangeException(nameof(requirement));
-        }
-        RuntimeCapabilityID[] capabilities = requiredCapabilities?.ToArray() ?? [];
-        if (capabilities.Any(static capability => !capability.isValid) || capabilities.Distinct().Count() != capabilities.Length)
-        {
-            throw new ArgumentException("Required capabilities must be valid and unique.", nameof(requiredCapabilities));
         }
         RuntimeSubsystemID[] dependencySnapshot = dependencies?.ToArray() ?? [];
         if (dependencySnapshot.Any(static dependency => !dependency.isValid))
@@ -76,7 +67,6 @@ public sealed class RuntimeSubsystemDescriptor
         this.dependencies = Array.AsReadOnly(dependencySnapshot);
         this.lifetime = lifetime;
         this.requirement = requirement;
-        this.requiredCapabilities = Array.AsReadOnly(capabilities);
     }
 
     /// <summary>
@@ -103,9 +93,4 @@ public sealed class RuntimeSubsystemDescriptor
     /// Gets whether this subsystem must start for its owner to become available.
     /// </summary>
     public RuntimeSubsystemRequirement requirement { get; }
-
-    /// <summary>
-    /// Gets the immutable capability prerequisites checked before allocating subsystem resources.
-    /// </summary>
-    public IReadOnlyList<RuntimeCapabilityID> requiredCapabilities { get; }
 }

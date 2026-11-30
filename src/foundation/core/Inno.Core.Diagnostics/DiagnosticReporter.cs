@@ -46,6 +46,7 @@ public sealed class DiagnosticReporter : IDiagnosticReporter, IDisposable
                 && current.severity == diagnostic.severity
                 && string.Equals(current.message, diagnostic.message, StringComparison.Ordinal)
                 && Nullable.Equals(current.location, diagnostic.location)
+                && (current.origin is null ? diagnostic.origin is null : current.origin.Matches(diagnostic.origin))
             ) {
                 return;
             }

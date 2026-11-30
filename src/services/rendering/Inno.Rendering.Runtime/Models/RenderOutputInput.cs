@@ -3,146 +3,107 @@ using System.Collections.Generic;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Extensibility.Types;
-using Inno.Rendering;
+using Inno.Input;
 
 namespace Inno.Rendering.Runtime;
 
 /// <summary>
-/// Frame-local input located in the output viewport's physical pixels.
+/// Couples an immutable session input frame with output-local pointer coordinates and focus admission.
+/// Ordered pointer changes retain the source snapshot's coordinates; pointerPosition is already mapped to output pixels.
 /// </summary>
 [StableTypeID("0fe2e29e-4826-5e41-9ebd-a3110e673b5e")]
 public sealed class RenderOutputInput
 {
     /// <summary>
-    /// Creates an input snapshot for one output viewport.
+    /// Creates a viewport input snapshot without retaining writable collections.
     /// </summary>
     /// <param name="pointerPosition">
-    /// Pointer coordinates relative to the viewport's top-left corner.
+    /// Pointer position in physical output pixels.
     /// </param>
     /// <param name="pointerInside">
-    /// Whether the pointer is within this output.
+    /// Whether the pointer is inside the interactive output.
     /// </param>
-    /// <param name="scrollDelta">
-    /// Pointer wheel movement.
-    /// </param>
-    /// <param name="modifiers">
-    /// Current keyboard modifiers.
-    /// </param>
-    /// <param name="keysPressed">
-    /// Keys pressed this frame.
-    /// </param>
-    /// <param name="keysReleased">
-    /// Keys released this frame.
-    /// </param>
-    /// <param name="buttonsPressed">
-    /// Pointer buttons pressed this frame.
-    /// </param>
-    /// <param name="buttonsReleased">
-    /// Pointer buttons released this frame.
-    /// </param>
-    /// <param name="textInput">
-    /// Ordered Unicode text commits.
+    /// <param name="snapshot">
+    /// The owning session's immutable input frame.
     /// </param>
     /// <param name="interactionEnabled">
-    /// Whether the output may dispatch game interaction.
+    /// Whether this output owns interaction. Disabled outputs expose empty input.
     /// </param>
     public RenderOutputInput(
         Vector2 pointerPosition,
         bool pointerInside,
-        Vector2 scrollDelta,
-        KeyModifier modifiers,
-        IReadOnlyCollection<KeyCode> keysPressed,
-        IReadOnlyCollection<KeyCode> keysReleased,
-        IReadOnlyCollection<MouseButton> buttonsPressed,
-        IReadOnlyCollection<MouseButton> buttonsReleased,
-        IReadOnlyList<string> textInput,
+        InputSnapshot snapshot,
         bool interactionEnabled = true
     ) {
-        ArgumentNullException.ThrowIfNull(keysPressed);
-        ArgumentNullException.ThrowIfNull(keysReleased);
-        ArgumentNullException.ThrowIfNull(buttonsPressed);
-        ArgumentNullException.ThrowIfNull(buttonsReleased);
-        ArgumentNullException.ThrowIfNull(textInput);
+        ArgumentNullException.ThrowIfNull(snapshot);
         this.pointerPosition = pointerPosition;
-        this.pointerInside = pointerInside;
-        this.scrollDelta = scrollDelta;
-        this.modifiers = modifiers;
-        this.keysPressed = keysPressed;
-        this.keysReleased = keysReleased;
-        this.buttonsPressed = buttonsPressed;
-        this.buttonsReleased = buttonsReleased;
-        this.textInput = textInput;
+        this.pointerInside = pointerInside && interactionEnabled;
+        this.snapshot = interactionEnabled ? snapshot : InputSnapshot.empty;
         this.interactionEnabled = interactionEnabled;
     }
 
     /// <summary>
-    /// Gets a snapshot with no active input.
+    /// Gets an empty input frame.
     /// </summary>
-    public static RenderOutputInput empty { get; } = new(default, false, default, KeyModifier.None, [], [], [], [], []);
+    public static RenderOutputInput empty { get; } = new(default, false, InputSnapshot.empty);
 
     /// <summary>
-    /// Gets a snapshot that clears gameplay interaction while retaining the rendered output.
+    /// Gets an output that cannot dispatch gameplay interaction.
     /// </summary>
-    public static RenderOutputInput suspended { get; } = new(
-        default,
-        false,
-        default,
-        KeyModifier.None,
-        [],
-        [],
-        [],
-        [],
-        [],
-        interactionEnabled: false
-    );
+    public static RenderOutputInput suspended { get; } = new(default, false, InputSnapshot.empty, false);
 
     /// <summary>
-    /// Gets viewport-local pointer coordinates.
+    /// Gets the immutable keyboard, composition, pointer and device frame admitted for this output.
+    /// </summary>
+    public InputSnapshot snapshot { get; }
+
+    /// <summary>
+    /// Gets the output-local physical pointer position.
     /// </summary>
     public Vector2 pointerPosition { get; }
 
     /// <summary>
-    /// Gets whether the pointer is inside this output.
+    /// Gets whether the pointer is within the interactive output.
     /// </summary>
     public bool pointerInside { get; }
 
     /// <summary>
     /// Gets wheel movement.
     /// </summary>
-    public Vector2 scrollDelta { get; }
+    public Vector2 scrollDelta => snapshot.scrollDelta;
 
     /// <summary>
-    /// Gets active keyboard modifiers.
+    /// Gets physical keyboard modifiers.
     /// </summary>
-    public KeyModifier modifiers { get; }
+    public KeyModifier modifiers => snapshot.modifiers;
 
     /// <summary>
-    /// Gets keys pressed this frame.
+    /// Gets keys newly pressed this frame.
     /// </summary>
-    public IReadOnlyCollection<KeyCode> keysPressed { get; }
+    public IReadOnlyCollection<KeyCode> keysPressed => snapshot.keysPressed;
 
     /// <summary>
     /// Gets keys released this frame.
     /// </summary>
-    public IReadOnlyCollection<KeyCode> keysReleased { get; }
+    public IReadOnlyCollection<KeyCode> keysReleased => snapshot.keysReleased;
 
     /// <summary>
-    /// Gets buttons pressed this frame.
+    /// Gets pointer buttons newly pressed this frame.
     /// </summary>
-    public IReadOnlyCollection<MouseButton> buttonsPressed { get; }
+    public IReadOnlyCollection<MouseButton> buttonsPressed => snapshot.mouseButtonsPressed;
 
     /// <summary>
-    /// Gets buttons released this frame.
+    /// Gets pointer buttons released this frame.
     /// </summary>
-    public IReadOnlyCollection<MouseButton> buttonsReleased { get; }
+    public IReadOnlyCollection<MouseButton> buttonsReleased => snapshot.mouseButtonsReleased;
 
     /// <summary>
-    /// Gets ordered text commits.
+    /// Gets ordered Unicode text commits.
     /// </summary>
-    public IReadOnlyList<string> textInput { get; }
+    public IReadOnlyList<string> textInput => snapshot.textInput;
 
     /// <summary>
-    /// Gets whether game pointer and keyboard interaction is enabled.
+    /// Gets whether this output may dispatch gameplay interaction.
     /// </summary>
     public bool interactionEnabled { get; }
 }

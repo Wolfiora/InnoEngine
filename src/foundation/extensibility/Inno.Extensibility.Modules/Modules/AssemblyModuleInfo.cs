@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Inno.Extensibility.Modules;
 
 /// <summary>
-/// Provides non-owning diagnostic information about an active assembly module.
+/// Provides neutral diagnostic information about a module in an active or candidate catalog.
 /// </summary>
 /// <param name="handle">
 /// The opaque handle validated by this operation.

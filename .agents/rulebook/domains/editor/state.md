@@ -1,5 +1,5 @@
 ---
-paths: ["src/composition/editor/**", "tests/composition/editor/**"]
+paths: ["src/editor/**", "tests/editor/**"]
 tags: [editor-state]
 ---
 # Editor state
@@ -7,7 +7,7 @@ tags: [editor-state]
 ## 14. Editor History and Workspace state
 - Reversible Editor data changes use EditorInteractions.history. Do not keep another Undo stack in a Panel or treat a simple inverse Action as the general model.
 - Feature Modules apply the domain change first, then record it with RecordApplied(name, EditorHistoryChange). History payloads contain only stable protocol kinds, persistent IDs, Stable Type IDs, paths, indexes, scalars and neutral serialized bytes. They must not capture runtime objects, Plugin Types, extension instances or collectible-ALC delegates.
-- Every reload-safe protocol declares [EditorHistoryHandler(kind)]. Handler Query only checks current-generation availability; Apply rolls back partial modifications on failure. Its Registry participates in candidate construction and atomic switching with the other Editor Registries.
+- Every reload-safe protocol declares [EditorHistoryHandler(kind)]. Handler Validate checks the neutral payload and current protocol without requiring target objects to exist. A composite transition validates every child's protocol before mutating state, then calls Query immediately before each child because preceding steps may create its target. Apply rolls back partial modifications on failure. Undo runs in reverse, Redo runs forward, and compensation touches only completed steps. Its Registry participates in candidate construction and atomic switching with the other Editor Registries; handlers cannot switch during a transition.
 - RecordValue, delegate-based Execute and derived EditorHistoryOperation are permitted only for Host-only compatibility workflows. These runtime-bound entries are truncated when extension generations change and must not serve EditorScripts or long-lived Scene/Asset records.
 - Stable mergeKeys apply only to continuous input for the same logical value. Do not merge boolean toggles, creation, deletion or ordering. Use BeginTransaction for multiple steps, with each child independently atomic.
 - Failed Undo/Redo leaves the operation on its original stack without moving pointers or overwriting new state. New operations release the Redo branch. Evicted/cleared operations release their files, objects and Plugin-generation references.

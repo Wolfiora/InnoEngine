@@ -233,7 +233,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
                             new SerializableMember(
                                 property.Name,
                                 property.ToDisplayString(),
-                                property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                                GetMemberTypeName(property.Type),
                                 serialize,
                                 deserialize,
                                 IsAccessible(property.GetMethod),
@@ -247,7 +247,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
                             new SerializableMember(
                                 field.Name,
                                 field.ToDisplayString(),
-                                field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                                GetMemberTypeName(field.Type),
                                 serialize,
                                 deserialize,
                                 IsAccessible(field),
@@ -261,6 +261,14 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         }
         return members.ToImmutable();
     }
+
+    private static string GetMemberTypeName(ITypeSymbol type)
+        => type.ToDisplayString(
+            SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
+                SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
+                | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+            )
+        );
 
     private static string BuildSource(
         INamedTypeSymbol type,

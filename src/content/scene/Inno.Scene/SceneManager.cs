@@ -69,10 +69,15 @@ public static class SceneManager
     /// <param name="makeActive">
     /// Whether the loaded scene becomes active.
     /// </param>
+    /// <param name="initialize">
+    /// Optional owner-thread initialization of the unloaded candidate before activation callbacks.
+    /// Mutate only the candidate; failure destroys it without replacing previously loaded scenes.
+    /// </param>
     public static void LoadSceneAdditive(
         GameScene scene,
-        bool makeActive = true
-    ) => SceneWorld.current.LoadSceneAdditive(scene, makeActive);
+        bool makeActive = true,
+        Action<GameScene>? initialize = null
+    ) => SceneWorld.current.LoadSceneAdditive(scene, makeActive, initialize);
 
     /// <summary>
     /// Creates and loads a new active scene in the current runtime session.

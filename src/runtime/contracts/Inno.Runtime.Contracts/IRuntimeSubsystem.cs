@@ -10,7 +10,10 @@ public interface IRuntimeSubsystem : IDisposable
     /// <summary>
     /// Acquires session resources after every dependency has attached.
     /// </summary>
-    void Attach();
+    /// <param name="context">
+    /// The owner of this activation, or null for a standalone runtime.
+    /// </param>
+    void Attach(RuntimeSubsystemContext? context = null);
 
     /// <summary>
     /// Begins one frame before event dispatch and simulation.

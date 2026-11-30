@@ -20,6 +20,6 @@ public sealed class EventInputBackendProvider : InputBackendProvider
         bool acceptAllWindows
     ) {
         ArgumentNullException.ThrowIfNull(window);
-        return new EventInputSource(acceptAllWindows ? 0 : window.windowID);
+        return new EventInputSource(acceptAllWindows ? 0 : window.windowID, window.supportsTextInput);
     }
 }

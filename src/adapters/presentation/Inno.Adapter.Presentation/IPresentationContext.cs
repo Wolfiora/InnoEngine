@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using Inno.Platform;
 using Inno.Rendering;
 
 namespace Inno.Adapter.Presentation;
@@ -9,6 +11,13 @@ namespace Inno.Adapter.Presentation;
 /// </summary>
 public interface IPresentationContext : IRenderFrameGraphContributor, IDisposable
 {
+    /// <summary>
+    /// Gets the text-entry request from the focused presentation control after rendering, or null.
+    /// The host arbitrates with game surfaces and applies the request through the platform application.
+    /// Presentation code must not independently start or stop platform text entry.
+    /// </summary>
+    PlatformTextInputRequest? textInputRequest { get; }
+
     /// <summary>
     /// Resolves the platform window that owns a presentation viewport.
     /// </summary>
@@ -115,4 +124,36 @@ public interface IPresentationContext : IRenderFrameGraphContributor, IDisposabl
         PresentationTextureHandle texture,
         Vector2 size
     );
+
+    /// <summary>
+    /// Draws an interactive runtime image with an independently focusable control.
+    /// </summary>
+    /// <param name="id">
+    /// Unique host-owned rendering identity; draw it at most once in a frame.
+    /// </param>
+    /// <param name="texture">
+    /// Borrowed registered presentation texture.
+    /// </param>
+    /// <param name="size">
+    /// Positive finite image size in logical pixels.
+    /// </param>
+    /// <remarks>
+    /// Owner-thread drawing only. The backend owns transient focus state; no runtime session is retained.
+    /// </remarks>
+    void DrawViewport(
+        string id,
+        PresentationTextureHandle texture,
+        Vector2 size
+    );
+
+    /// <summary>
+    /// Captures the final focus and bounds of images drawn in the most recently completed frame.
+    /// </summary>
+    /// <returns>
+    /// An immutable copied snapshot; omitted images cannot retain input focus.
+    /// </returns>
+    /// <remarks>
+    /// Call on the presentation owner thread after RenderFrame. Later controls and popups affect this result.
+    /// </remarks>
+    IReadOnlyList<PresentationViewportInput> CaptureViewportInput();
 }

@@ -14,8 +14,8 @@ namespace Inno.Adapter.Presentation.ImGui;
 /// </summary>
 public sealed unsafe partial class PlatformImGuiContext
 {
-    private static readonly object CLIPBOARD_CONTEXT_SYNC = new();
-    private static readonly Dictionary<nuint, PlatformImGuiContext> CLIPBOARD_CONTEXTS = [];
+    private static readonly object CALLBACK_CONTEXT_SYNC = new();
+    private static readonly Dictionary<nuint, PlatformImGuiContext> CALLBACK_CONTEXTS = [];
 
     private nint m_clipboardText;
 
@@ -31,28 +31,31 @@ public sealed unsafe partial class PlatformImGuiContext
         return (sbyte*)m_clipboardText;
     }
 
-    private void RegisterClipboardCallbacks()
+    private void RegisterPlatformCallbacks()
     {
-        lock (CLIPBOARD_CONTEXT_SYNC)
+        lock (CALLBACK_CONTEXT_SYNC)
         {
-            CLIPBOARD_CONTEXTS.Add((nuint)m_context, this);
+            CALLBACK_CONTEXTS.Add((nuint)m_context, this);
         }
         ImGuiPlatformIO* platformIO = ImGuiNative.Raw.GetPlatformIO();
+        platformIO->PlatformSetImeDataFn = &PlatformSetImeDataCallback;
         platformIO->PlatformGetClipboardTextFn = &PlatformGetClipboardTextCallback;
         platformIO->PlatformSetClipboardTextFn = &PlatformSetClipboardTextCallback;
     }
 
-    private void UnregisterClipboardCallbacks()
+    private void UnregisterPlatformCallbacks()
     {
         ImGuiPlatformIO* platformIO = ImGuiNative.Raw.GetPlatformIO();
+        platformIO->PlatformSetImeDataFn = null;
+        ResetTextInputRequest();
         platformIO->PlatformGetClipboardTextFn = null;
         platformIO->PlatformSetClipboardTextFn = null;
-        lock (CLIPBOARD_CONTEXT_SYNC)
+        lock (CALLBACK_CONTEXT_SYNC)
         {
             nuint contextKey = (nuint)m_context;
-            if (CLIPBOARD_CONTEXTS.GetValueOrDefault(contextKey) == this)
+            if (CALLBACK_CONTEXTS.GetValueOrDefault(contextKey) == this)
             {
-                CLIPBOARD_CONTEXTS.Remove(contextKey);
+                CALLBACK_CONTEXTS.Remove(contextKey);
             }
         }
         ReleaseClipboardText();
@@ -73,7 +76,7 @@ public sealed unsafe partial class PlatformImGuiContext
     {
         try
         {
-            PlatformImGuiContext? owner = FindClipboardContext(context);
+            PlatformImGuiContext? owner = FindCallbackContext(context);
             return owner is null ? null : owner.GetClipboardText();
         }
         catch (Exception)
@@ -90,7 +93,7 @@ public sealed unsafe partial class PlatformImGuiContext
     ) {
         try
         {
-            if (text is not null && FindClipboardContext(context) is not null)
+            if (text is not null && FindCallbackContext(context) is not null)
             {
                 _ = SDL.Raw.SetClipboardText(text);
             }
@@ -101,15 +104,15 @@ public sealed unsafe partial class PlatformImGuiContext
         }
     }
 
-    private static PlatformImGuiContext? FindClipboardContext(ImGuiNativeContext* context)
+    private static PlatformImGuiContext? FindCallbackContext(ImGuiNativeContext* context)
     {
         if (context is null)
         {
             return null;
         }
-        lock (CLIPBOARD_CONTEXT_SYNC)
+        lock (CALLBACK_CONTEXT_SYNC)
         {
-            return CLIPBOARD_CONTEXTS.GetValueOrDefault((nuint)context);
+            return CALLBACK_CONTEXTS.GetValueOrDefault((nuint)context);
         }
     }
 }

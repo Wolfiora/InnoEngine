@@ -11,6 +11,7 @@ namespace Inno.Storage.Runtime;
 /// <summary>
 /// Binds one application storage sandbox throughout every runtime frame.
 /// </summary>
+[RuntimeSubsystem("inno.runtime.storage", order = -900)]
 public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
 {
     private readonly IApplicationStorage m_storage;

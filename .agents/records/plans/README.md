@@ -1,5 +1,8 @@
 # Implementation plans
 
+- [Editor actions and plugin capabilities](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md): approved source migration, shared authoring actions and six plugin capability issues; implementation in progress.
+- [Editor continuation handoff](EDITOR_ACTIONS_CONTINUATION.md): current implementation, remaining twelve-stage acceptance and next-agent execution order; Docs paused by the user.
+
 - [CI/CD, platform and test ownership refactor](cicd-optimization.md): implementation scope and verified delivery.
 
 [Records](../README.md) · [Current acceptance](../acceptance/current.md)

@@ -27,7 +27,7 @@
     <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
 
     <ProjectReference Include="../../build/Inno.Build.MacOSArm64/Inno.Build.MacOSArm64.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/composition/editor/hosting/Inno.Editor.Hosting/Inno.Editor.Hosting.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/hosting/Inno.Editor.Hosting.Desktop/Inno.Editor.Hosting.Desktop.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/adapters/Inno.Adapter.Authoring.Default/Inno.Adapter.Authoring.Default.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
@@ -43,6 +43,6 @@
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>
 
-  <Import Project="../../../../src/composition/editor/EditorProduct.props" />
+  <Import Project="../../../../src/editor/EditorProduct.props" />
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>

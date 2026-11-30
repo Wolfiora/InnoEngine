@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Inno.Extensibility.Catalogs;
+using Inno.Extensibility.Modules;
 
 namespace Inno.Extensibility.Types;
 
@@ -23,6 +24,7 @@ public sealed class TypeCacheSnapshot
     private readonly Dictionary<Assembly, Type[]> m_typesByAssembly;
     private readonly TypeIdentityRegistry m_identityRegistry;
     private readonly TypeQueryRegistry m_queryRegistry;
+    private readonly IReadOnlyDictionary<Assembly, AssemblyModuleInfo> m_modules;
 
     private TypeCacheSnapshot(
         long version,
@@ -31,7 +33,8 @@ public sealed class TypeCacheSnapshot
         Type[] types,
         Dictionary<Assembly, Type[]> typesByAssembly,
         TypeIdentityRegistry identityRegistry,
-        TypeQueryRegistry queryRegistry
+        TypeQueryRegistry queryRegistry,
+        IReadOnlyDictionary<Assembly, AssemblyModuleInfo> modules
     ) {
         this.version = version;
         m_source = source;
@@ -41,6 +44,7 @@ public sealed class TypeCacheSnapshot
         m_typesByAssembly = typesByAssembly;
         m_identityRegistry = identityRegistry;
         m_queryRegistry = queryRegistry;
+        m_modules = modules;
     }
 
     /// <summary>
@@ -63,6 +67,61 @@ public sealed class TypeCacheSnapshot
     /// Whether the assembly belongs to this snapshot.
     /// </returns>
     public bool ContainsAssembly(Assembly assembly) => m_typesByAssembly.ContainsKey(assembly);
+
+    /// <summary>
+    /// Captures exact candidate ownership while a registry still holds the failing type snapshot.
+    /// </summary>
+    /// <param name="type">
+    /// The failing extension type in this snapshot.
+    /// </param>
+    /// <param name="operation">
+    /// A short description of the failed operation.
+    /// </param>
+    /// <param name="cause">
+    /// The original transient exception; never store the returned exception beyond retirement.
+    /// </param>
+    /// <returns>
+    /// An exception carrying neutral identities of the owning candidate module and its types.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The type does not belong to this snapshot.
+    /// </exception>
+    /// <remarks>
+    /// Use during registry preparation or activation. Copy failure metadata and exception text for lasting diagnostics.
+    /// </remarks>
+    public TypeActivationException CaptureActivationFailure(
+        Type type,
+        string operation,
+        Exception cause
+    ) {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentNullException.ThrowIfNull(cause);
+        Guid typeID = GetTypeRef(type).stableID;
+        m_modules.TryGetValue(type.Assembly, out AssemblyModuleInfo? module);
+        Guid[] affected = module is null
+                          ? [typeID]
+                          : m_types
+                              .Where(candidate => (
+                                  m_modules.TryGetValue(candidate.Assembly, out AssemblyModuleInfo? owner)
+                                  && owner.moduleName == module.moduleName && owner.generation == module.generation
+                              ))
+                              .Select(candidate => GetTypeRef(candidate).stableID)
+                              .ToArray();
+        return new TypeActivationException(
+            new TypeActivationFailure(
+                version,
+                module?.moduleName,
+                module?.generation ?? 0,
+                type.Assembly.GetName().Name ?? string.Empty,
+                typeID,
+                type.FullName ?? type.Name,
+                operation,
+                affected
+            ),
+            cause
+        );
+    }
 
     /// <summary>
     /// Gets all concrete discovered types assignable to <typeparamref name="T"/>.
@@ -247,17 +306,17 @@ public sealed class TypeCacheSnapshot
     ) => m_identityRegistry.TryResolveType(typeRef, out type);
 
     internal static TypeCacheSnapshot Build(
-        IEnumerable<Assembly> assemblies,
+        AssemblyCatalogSnapshot catalog,
         ITypeCatalogSource source,
         TypeCacheSnapshot? previous,
         long version
     ) {
-        ArgumentNullException.ThrowIfNull(assemblies);
+        ArgumentNullException.ThrowIfNull(catalog);
 
         List<Type> discoveredTypes = [];
         var typesByAssembly = new Dictionary<Assembly, Type[]>(ReferenceEqualityComparer.Instance);
         List<Exception> loaderExceptions = [];
-        foreach (Assembly assembly in assemblies.Where(static value => !value.IsDynamic))
+        foreach (Assembly assembly in catalog.assemblies.Where(static value => !value.IsDynamic))
         {
             if (typesByAssembly.ContainsKey(assembly))
             {
@@ -314,7 +373,12 @@ public sealed class TypeCacheSnapshot
         identities.Rebuild(metadata.Values, previous?.m_identityRegistry);
         var queries = new TypeQueryRegistry();
         queries.Rebuild(metadata.Values, identities);
-        return new TypeCacheSnapshot(version, source, metadata, types, typesByAssembly, identities, queries);
+        var modules = new Dictionary<Assembly, AssemblyModuleInfo>();
+        foreach (Assembly assembly in typesByAssembly.Keys)
+        {
+            if (catalog.TryGetModule(assembly, out AssemblyModuleInfo? module)) modules.Add(assembly, module!);
+        }
+        return new TypeCacheSnapshot(version, source, metadata, types, typesByAssembly, identities, queries, modules);
     }
 
     private static TypeCacheSnapshot CreateEmpty()
@@ -323,6 +387,6 @@ public sealed class TypeCacheSnapshot
         identities.Rebuild([], previous: null);
         var queries = new TypeQueryRegistry();
         queries.Rebuild([], identities);
-        return new TypeCacheSnapshot(0, null, [], [], [], identities, queries);
+        return new TypeCacheSnapshot(0, null, [], [], [], identities, queries, new Dictionary<Assembly, AssemblyModuleInfo>());
     }
 }

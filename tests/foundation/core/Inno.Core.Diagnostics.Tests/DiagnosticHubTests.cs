@@ -22,6 +22,54 @@ public sealed class DiagnosticHubTests : IDisposable
     }
 
     [Fact]
+    public void CandidateOriginIsCopiedAndReplacesOnlyItsOwnPublication()
+    {
+        Guid contribution = Guid.NewGuid();
+        Guid related = Guid.NewGuid();
+        Guid[] types = [related, contribution, related];
+        using DiagnosticReporter reporter = m_hub.CreateReporter(new DiagnosticSource("tests.activation", "Activation"));
+        var origin = new DiagnosticOrigin("Plugin.one", 2, contribution, types, "one", "candidate-a");
+        types[0] = Guid.NewGuid();
+        Assert.Equal(2, origin.relatedTypeIDs.Count);
+        Assert.Contains(related, origin.relatedTypeIDs);
+        var first = new Diagnostic("ACTIVATE", "Constructor failed.", DiagnosticSeverity.Error, "Plugin.one") { origin = origin };
+        reporter.Publish(first);
+        reporter.Publish(new Diagnostic("ACTIVATE", "Other plugin failed.", DiagnosticSeverity.Error, "Plugin.two"));
+        reporter.Publish(new Diagnostic("ACTIVATE", "Constructor failed.", DiagnosticSeverity.Error, "Plugin.one")
+        {
+            origin = new DiagnosticOrigin("Plugin.one", 2, contribution, [contribution, related], "one", "candidate-a")
+        });
+        Assert.Same(first, Assert.Single(m_hub.Capture()).diagnostics.Single(value => value.semanticID == "Plugin.one"));
+        reporter.Publish(new Diagnostic("ACTIVATE", "Constructor failed.", DiagnosticSeverity.Error, "Plugin.one")
+        {
+            origin = new DiagnosticOrigin("Plugin.one", 3, contribution, [contribution, related], "one", "candidate-b")
+        });
+        Diagnostic replacement = Assert.Single(m_hub.Capture()).diagnostics.Single(value => value.semanticID == "Plugin.one");
+        Assert.NotEqual(first.id, replacement.id);
+        Assert.Equal(3, replacement.origin!.generation);
+        Assert.Equal("candidate-a", first.origin!.inputID);
+        reporter.Resolve("ACTIVATE", "Plugin.one");
+        Assert.Equal("Plugin.two", Assert.Single(Assert.Single(m_hub.Capture()).diagnostics).semanticID);
+    }
+
+    [Fact]
+    public void CaptureRetainsPublishedValuesWithoutObservingLaterReplacements()
+    {
+        var sink = new CountingSink();
+        m_hub.RegisterSink(sink);
+        var source = new DiagnosticSource("tests.snapshot", "Snapshot");
+        m_hub.Set(source, [Diagnostic.Error("FIRST", "Original")]);
+        int publications = sink.replaceCount;
+        IReadOnlyList<DiagnosticReport> snapshot = m_hub.Capture();
+        Assert.Equal(publications, sink.replaceCount);
+        m_hub.Set(source, [Diagnostic.Warning("SECOND", "Replacement")]);
+        m_hub.Clear(source);
+        Assert.Empty(m_hub.Capture());
+        Assert.Equal("FIRST", Assert.Single(Assert.Single(snapshot).diagnostics).code);
+        m_hub.UnregisterSink(sink);
+    }
+
+    [Fact]
     public void DiagnosticFactoriesCreateTheRequestedSeverityAndLocation()
     {
         var location = new DiagnosticLocation("Assets/Test.cs", 4, 2);

@@ -165,6 +165,7 @@ public abstract class Shell : IDisposable
         }
         List<Exception>? failures = null;
         Release(NotifyStopping, ref failures);
+        if (m_platformApplication is not null) Release(() => m_platformApplication.SetTextInput(null), ref failures);
         Release(RetireProductResources, ref failures);
         if (m_renderDevice is not null)
         {
@@ -393,6 +394,18 @@ public abstract class Shell : IDisposable
     protected virtual void OnFrameCompleted() {}
 
     /// <summary>
+    /// Selects the single focused text-entry owner after the product completes its frame.
+    /// Graphical editors override this arbitration to include their presentation and embedded surfaces.
+    /// </summary>
+    /// <returns>
+    /// A window-local caret request, or null when no focused control requests text entry.
+    /// </returns>
+    protected virtual PlatformTextInputRequest? GetTextInputRequest()
+        => primaryWindow.isFocused && inputSource.textInputRequest is { } request
+           ? new PlatformTextInputRequest(primaryWindow.windowID, request.owner, request.area)
+           : null;
+
+    /// <summary>
     /// Receives the final frame count only when a bounded smoke run reaches its requested frame limit.
     /// Closing a window or requesting an earlier exit does not report smoke completion.
     /// </summary>
@@ -513,6 +526,7 @@ public abstract class Shell : IDisposable
                 m_subsystems?.EndFrame(runtimeFrame);
             }
             OnFrameCompleted();
+            platformApplication.SetTextInput(GetTextInputRequest());
             m_previousTime = totalTime;
             m_frameCount++;
             hasCompletedFrame = true;
@@ -616,6 +630,7 @@ public abstract class Shell : IDisposable
             m_timer!.Start();
             state = ShellState.Running;
         }
+        if (suspended) platformApplication.SetTextInput(null);
         inputSource.ProcessEvent(new ApplicationSuspensionChangedEvent(suspended));
         OnSuspensionChanged(suspended);
     }
@@ -642,7 +657,14 @@ public abstract class Shell : IDisposable
         state = ShellState.Stopping;
         try
         {
-            OnStopping();
+            List<Exception>? failures = null;
+            if (m_platformApplication is not null)
+            {
+                Release(() => m_platformApplication.SetTextInput(null), ref failures);
+            }
+            Release(OnStopping, ref failures);
+            if (failures?.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures is not null) throw new AggregateException("Shell stopping failed.", failures);
             state = faulted ? ShellState.Faulted : ShellState.Stopped;
         }
         catch

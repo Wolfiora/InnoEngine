@@ -14,8 +14,12 @@ namespace Inno.Core.Events;
 /// <param name="modifiers">
 /// The modifiers used to initialize this instance.
 /// </param>
+/// <param name="isTextInput">
+/// Whether this key belongs to input-method composition and must not activate gameplay or shortcuts.
+/// </param>
 public sealed class KeyReleasedEvent(
     uint windowID,
     KeyCode key,
-    KeyModifier modifiers = KeyModifier.None
-) : KeyEvent(windowID, key, modifiers);
+    KeyModifier modifiers = KeyModifier.None,
+    bool isTextInput = false
+) : KeyEvent(windowID, key, modifiers, isTextInput);

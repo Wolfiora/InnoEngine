@@ -1,0 +1,32 @@
+<Project>
+  <!-- Generator behavior is configuration-independent; Debug still controls optimization and debugging information. -->
+  <Target Name="CaptureScriptingGeneratorContract"
+          BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="AddImplicitDefineConstants">
+    <ItemGroup>
+      <_InnoGeneratorDefine Include="$(DefineConstants)" Exclude="DEBUG;TRACE;RELEASE" />
+      <_InnoGeneratorSource Include="@(Compile)"
+                            Exclude="$(BaseIntermediateOutputPath)**;$(IntermediateOutputPath)**;$(GeneratedAssemblyInfoFile);$(TargetFrameworkMonikerAssemblyAttributesPath);$(GeneratedGlobalUsingsFile)">
+        <RelativeContractPath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(Compile.FullPath)'))</RelativeContractPath>
+      </_InnoGeneratorSource>
+    </ItemGroup>
+    <ItemGroup>
+      <_InnoGeneratorSource Update="@(_InnoGeneratorSource)">
+        <ContractPath>$([System.String]::Copy('%(_InnoGeneratorSource.RelativeContractPath)').Replace('\', '/'))</ContractPath>
+      </_InnoGeneratorSource>
+    </ItemGroup>
+    <PropertyGroup>
+      <DefineConstants>@(_InnoGeneratorDefine)</DefineConstants>
+    </PropertyGroup>
+    <GetFileHash Files="@(_InnoGeneratorSource)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_InnoGeneratorHashedSource" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_InnoGeneratorContractInputs>@(_InnoGeneratorHashedSource->'%(ContractPath)=%(FileHash)', '|')|$(TargetFramework)|$(LangVersion)|$(DefineConstants)|$(NETCoreSdkVersion)|@(PackageReference->'%(Identity)=%(Version)', '|')</_InnoGeneratorContractInputs>
+      <_InnoGeneratorContract>$([MSBuild]::StableStringHash('$(_InnoGeneratorContractInputs)', 'Sha256'))</_InnoGeneratorContract>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="Inno.ScriptingGeneratorContract" Value="$(_InnoGeneratorContract)" />
+    </ItemGroup>
+  </Target>
+</Project>

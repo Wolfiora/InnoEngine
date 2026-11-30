@@ -5,7 +5,6 @@ namespace Inno.Engine.Default;
 
 internal static class StorageSubsystem
 {
-    [RuntimeSubsystemRegistration("inno.runtime.storage")]
-    internal static IRuntimeSubsystemFactory Create(EngineSessionComposition context)
-        => new StorageRuntimeFactory(_ => context.createStorage());
+    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+        => RuntimeSubsystemBinding.For(_ => new StorageRuntime(context.createStorage()));
 }

@@ -21,8 +21,9 @@ using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 using Inno.Extensibility.Modules;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx.Runtime;
@@ -94,6 +95,7 @@ public static class MacOSArm64EditorComposition
             {
                 defaultBuildTarget = MacOSArm64BuildModule.target.id,
                 projectDirectory = project,
+                automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
                 keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
                 adapterCatalog = adapters,
                 shell = new ShellOptions

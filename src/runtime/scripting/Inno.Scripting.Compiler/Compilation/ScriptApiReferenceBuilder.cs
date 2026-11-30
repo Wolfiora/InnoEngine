@@ -40,8 +40,11 @@ internal static class ScriptApiReferenceBuilder
         ScriptCompilationEnvironment environment
     ) {
         IReadOnlySet<string> frameworkAssemblyNames = environment.frameworkAssemblyNames;
+        string hostFrameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)
+                                        ?? throw new InvalidOperationException("Script compilation requires a file-backed host framework.");
         return profile.implementationAssemblies
             .Where(assembly => !frameworkAssemblyNames.Contains(assembly.GetName().Name ?? string.Empty))
+            .Where(assembly => !string.Equals(Path.GetDirectoryName(assembly.Location), hostFrameworkDirectory, StringComparison.Ordinal))
             .Select(static assembly => assembly.Location)
             .Where(static path => !string.IsNullOrWhiteSpace(path))
             .Distinct(StringComparer.OrdinalIgnoreCase)

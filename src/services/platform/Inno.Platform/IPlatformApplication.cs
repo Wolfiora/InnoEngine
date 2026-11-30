@@ -16,6 +16,16 @@ public interface IPlatformApplication : IDisposable
     event Action<uint>? redrawRequested;
 
     /// <summary>
+    /// Applies the product's single admitted text-entry request on the platform owner thread.
+    /// Null stops text entry. Replacing a target stops the former target before starting the new one.
+    /// Unfocused or hidden targets are suspended; unsupported text entry and native failures are explicit.
+    /// </summary>
+    /// <param name="request">
+    /// The focused owner and mapped caret, or null when no control owns text input.
+    /// </param>
+    void SetTextInput(PlatformTextInputRequest? request);
+
+    /// <summary>
     /// Creates a window owned by this platform session.
     /// </summary>
     /// <param name="options">

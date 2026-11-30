@@ -1,0 +1,501 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Inno.Editor.Automation.Integration.Tests;
+
+public sealed partial class CliWorkflowTests : IDisposable
+{
+    private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoEditorCliIntegration", Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public async Task FileBatchBindsEarlierResultsWithoutImplicitlySaving()
+    {
+        Directory.CreateDirectory(m_root);
+        string project = Path.Combine(m_root, "Project");
+        string discovery = Path.Combine(m_root, "Sessions");
+        string request = Path.Combine(m_root, "edit.json");
+        File.WriteAllText(request, """
+            {
+              "operation": "batch",
+              "name": "Create scene and object",
+              "steps": [
+                { "operation": "execute", "name": "scene", "action": "scene/create-scene" },
+                {
+                  "operation": "execute", "name": "object", "action": "scene/create-game-object",
+                  "targets": [{ "result": "scene", "index": 0 }]
+                }
+              ]
+            }
+            """);
+        await using (var process = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--file",
+            request
+        )) {
+            JsonElement response = await process.ReadAsync();
+            Succeeded(response);
+            Assert.Single(response.GetProperty("data").GetProperty("scene").GetProperty("objects").EnumerateArray());
+            Assert.Single(response.GetProperty("data").GetProperty("object").GetProperty("objects").EnumerateArray());
+            await process.FinishAsync();
+        }
+        Assert.Empty(Directory.GetFiles(Path.Combine(project, "Assets"), "*.iscene", SearchOption.AllDirectories));
+        await using var reopened = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
+        Succeeded(scenes);
+        Assert.Empty(scenes.GetProperty("data").EnumerateArray());
+        await reopened.FinishAsync();
+    }
+
+    [Fact]
+    public async Task InvalidRequestFileIsRejectedBeforeOpeningTheProject()
+    {
+        Directory.CreateDirectory(m_root);
+        string project = Path.Combine(m_root, "Unopened");
+        string discovery = Path.Combine(m_root, "Sessions");
+        string request = Path.Combine(m_root, "invalid.json");
+        File.WriteAllText(request, "{\"operation\":\"execute\",\"arbitraryMethod\":\"DestroyAll\"}");
+        await using var process = new CliProcess("run", "--project", project, "--discovery", discovery, "--file", request);
+        await process.FinishAsync(expectedExit: 2);
+        Assert.False(Directory.Exists(project));
+        Assert.False(Directory.Exists(discovery));
+    }
+
+    [Fact]
+    public async Task ActionsWithoutMenuPlacementExecuteThroughIndependentCli()
+    {
+        string project = Path.Combine(m_root, "Project");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        await using var owner = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            Path.Combine(m_root, "Sessions"),
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
+        Succeeded(scene);
+        JsonElement created = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/create-game-object",
+            targets = new[] { Target(scene.GetProperty("data").GetProperty("objects")[0]) }
+        });
+        Succeeded(created);
+        string contract = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "scene/set-object-active" }));
+        JsonElement deactivated = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/set-object-active",
+            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
+            argumentContract = contract,
+            arguments = false
+        });
+        Succeeded(deactivated);
+        await owner.FinishAsync();
+    }
+
+    [Fact]
+    public async Task IndependentAndAttachedProcessesShareCompoundHistoryIdentityAndExplicitSave()
+    {
+        string project = Path.Combine(m_root, "Project");
+        string discovery = Path.Combine(m_root, "Sessions");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        File.WriteAllText(Path.Combine(project, "Assets", "Note.txt"), "CLI note");
+        File.WriteAllText(Path.Combine(project, "Assets", "Counter.cs"), """
+            using InnoEngine.Assets;
+            using InnoEngine.Reflection;
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            [StableTypeID("f5c983a8-84d5-4e56-b39d-9cefa9d2bce9")]
+            public sealed class CliCounter : GameComponent
+            {
+                [SerializableProperty]
+                public int value { get; set; }
+
+                [SerializableProperty]
+                public GameObject? linked { get; set; }
+
+                [SerializableProperty]
+                public TextAsset? note { get; set; }
+            }
+            """);
+        await using var owner = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement initial = await owner.SendAsync(new { operation = "query", query = "scene/scenes" });
+        Succeeded(initial);
+        Guid session = initial.GetProperty("sessionID").GetGuid();
+        string queryFile = Path.Combine(m_root, "query.json");
+        File.WriteAllText(queryFile, "{\"operation\":\"query\",\"query\":\"scene/scenes\"}");
+        await using (var competing = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--file",
+            queryFile
+        )) {
+            string occupied = await competing.FinishAsync(expectedExit: 1);
+            Assert.Contains(session.ToString("D"), occupied, StringComparison.Ordinal);
+        }
+        await using (var listing = new CliProcess("sessions", "list", "--discovery", discovery))
+        {
+            JsonElement listed = await listing.ReadAsync();
+            Succeeded(listed);
+            Assert.Equal(session, listed.GetProperty("sessionID").GetGuid());
+            await listing.FinishAsync();
+        }
+        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
+        Succeeded(scene);
+        object sceneTarget = Target(scene.GetProperty("data").GetProperty("objects")[0]);
+        JsonElement types = await owner.SendAsync(
+            new { operation = "query", query = "scene/types", arguments = "Component", count = 1000 }
+        );
+        Succeeded(types);
+        Guid counter = types.GetProperty("data")
+            .EnumerateArray()
+            .Single(type => type.GetProperty("name").GetString() == "CliCounter")
+            .GetProperty("typeID")
+            .GetGuid();
+        JsonElement addDescription = await owner.SendAsync(new { operation = "describe", action = "inspector/add-component" });
+        string addContract = ArgumentContract(addDescription);
+        JsonElement propertyDescription = await owner.SendAsync(new { operation = "describe", action = "scene/set-property" });
+        string propertyContract = ArgumentContract(propertyDescription);
+        JsonElement begun = await owner.SendAsync(new { operation = "begin", name = "Create counter" });
+        Assert.Equal("Running", begun.GetProperty("status").GetString());
+        Guid operation = begun.GetProperty("data").GetProperty("operationID").GetGuid();
+        JsonElement created = await owner.SendAsync(new
+        {
+            operation = "execute",
+            operationID = operation,
+            action = "scene/create-game-object",
+            targets = new[] { sceneTarget }
+        });
+        Succeeded(created);
+        JsonElement objectReference = created.GetProperty("data").GetProperty("objects")[0];
+        object objectTarget = Target(objectReference);
+        JsonElement added = await owner.SendAsync(new
+        {
+            operation = "execute",
+            operationID = operation,
+            action = "inspector/add-component",
+            targets = new[] { objectTarget },
+            argumentContract = addContract,
+            arguments = counter.ToString("D")
+        });
+        Succeeded(added);
+        JsonElement componentReference = added.GetProperty("data").GetProperty("objects")[0];
+        object componentTarget = Target(componentReference);
+        JsonElement properties = await owner.SendAsync(
+            new { operation = "query", query = "scene/properties", targets = new[] { componentTarget } }
+        );
+        Succeeded(properties);
+        JsonElement value = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "value"
+        ));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                operationID = operation,
+                action = "scene/set-property",
+                targets = new[] { componentTarget },
+                argumentContract = propertyContract,
+                arguments = new
+                {
+                    property = "value",
+                    valueContract = value.GetProperty("contracts")[0].GetProperty("contract").GetString(),
+                    json = "42"
+                }
+            })
+        );
+        JsonElement linked = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "linked"
+        ));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                operationID = operation,
+                action = "scene/set-property",
+                targets = new[] { componentTarget },
+                argumentContract = propertyContract,
+                arguments = new
+                {
+                    property = "linked",
+                    valueContract = linked.GetProperty("contracts")[0].GetProperty("contract").GetString(),
+                    json = JsonSerializer.Serialize(SceneToken(objectReference))
+                }
+            })
+        );
+        string noteToken = await FindAssetAsync(owner, "Note.txt");
+        JsonElement note = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "note"
+        ));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                operationID = operation,
+                action = "scene/set-property",
+                targets = new[] { componentTarget },
+                argumentContract = propertyContract,
+                arguments = new
+                {
+                    property = "note",
+                    valueContract = note.GetProperty("contracts")[0].GetProperty("contract").GetString(),
+                    json = JsonSerializer.Serialize(noteToken)
+                }
+            })
+        );
+        Succeeded(await owner.SendAsync(new { operation = "commit", operationID = operation }));
+        await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
+        {
+            JsonElement history = await attached.SendAsync(new { operation = "query", query = "editor/history" });
+            Succeeded(history);
+            Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
+            Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/undo" }));
+            JsonElement undone = await owner.SendAsync(
+                new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } }
+            );
+            Assert.Equal(0, undone.GetProperty("data").GetArrayLength());
+            Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/redo" }));
+            JsonElement stale = await attached.SendAsync(
+                new { operation = "query", query = "scene/properties", targets = new[] { componentTarget } }
+            );
+            Assert.Equal("InvalidArguments", stale.GetProperty("status").GetString());
+            JsonElement restoredObjects = await attached.SendAsync(
+                new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } }
+            );
+            Succeeded(restoredObjects);
+            JsonElement restoredObject = Assert.Single(restoredObjects.GetProperty("data").EnumerateArray()).GetProperty("reference");
+            Assert.Equal(objectReference.GetProperty("persistentID").GetGuid(), restoredObject.GetProperty("persistentID").GetGuid());
+            JsonElement restoredComponents = await attached.SendAsync(new
+            {
+                operation = "query",
+                query = "scene/components",
+                targets = new[] { Target(restoredObject) }
+            });
+            Succeeded(restoredComponents);
+            JsonElement restoredComponent = restoredComponents.GetProperty("data").EnumerateArray().Single(component => (
+                component.GetProperty("typeID").GetGuid() == counter
+            )).GetProperty("reference");
+            Assert.Equal(componentReference.GetProperty("persistentID").GetGuid(), restoredComponent.GetProperty("persistentID").GetGuid());
+            JsonElement restored = await attached.SendAsync(new
+            {
+                operation = "query",
+                query = "scene/properties",
+                targets = new[] { Target(restoredComponent) }
+            });
+            Succeeded(restored);
+            Assert.Contains(restored.GetProperty("data").EnumerateArray(), property => (
+                property.GetProperty("inspection").GetProperty("name").GetString() == "value"
+                && property.GetProperty("json").GetString() == "42"
+            ));
+            AssertLinked(restored, objectReference);
+            AssertProperty(restored, "note", noteToken);
+            Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/save" }));
+            await attached.FinishAsync(expectedExit: 1);
+        }
+        await using (var interrupted = new CliProcess(
+            "attach",
+            "--session",
+            session.ToString("D"),
+            "--discovery",
+            discovery,
+            "--stdio"
+        )) {
+            JsonElement pending = await interrupted.SendAsync(new { operation = "begin", name = "Disconnect" });
+            Guid pendingID = pending.GetProperty("data").GetProperty("operationID").GetGuid();
+            Succeeded(
+                await interrupted.SendAsync(new
+                {
+                    operation = "execute",
+                    operationID = pendingID,
+                    action = "scene/create-game-object",
+                    targets = new[] { sceneTarget }
+                })
+            );
+            await interrupted.FinishAsync();
+        }
+        JsonElement afterDisconnect = default;
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            afterDisconnect = await owner.SendAsync(new { operation = "query", query = "scene/objects", targets = new[] { sceneTarget } });
+            Succeeded(afterDisconnect);
+            if (afterDisconnect.GetProperty("data").GetArrayLength() == 1)
+            {
+                break;
+            }
+            await Task.Delay(10);
+        }
+        Assert.Equal(1, afterDisconnect.GetProperty("data").GetArrayLength());
+        await owner.FinishAsync();
+        Assert.Empty(EditorAutomationSessions.Discover(discovery));
+        await using var reopened = new CliProcess(
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+        JsonElement reopenedScenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
+        Succeeded(reopenedScenes);
+        JsonElement reloadedScene = Assert.Single(reopenedScenes.GetProperty("data").EnumerateArray());
+        JsonElement reloadedObjects = await reopened.SendAsync(new
+        {
+            operation = "query",
+            query = "scene/objects",
+            targets = new[] { Target(reloadedScene.GetProperty("reference")) }
+        });
+        Succeeded(reloadedObjects);
+        JsonElement reloadedObject = Assert.Single(reloadedObjects.GetProperty("data").EnumerateArray()).GetProperty("reference");
+        Assert.Equal(objectReference.GetProperty("persistentID").GetGuid(), reloadedObject.GetProperty("persistentID").GetGuid());
+        JsonElement reloadedComponents = await reopened.SendAsync(new
+        {
+            operation = "query",
+            query = "scene/components",
+            targets = new[] { Target(reloadedObject) }
+        });
+        Succeeded(reloadedComponents);
+        JsonElement reloadedComponent = reloadedComponents.GetProperty("data").EnumerateArray().Single(component => (
+            component.GetProperty("typeID").GetGuid() == counter
+        )).GetProperty("reference");
+        Assert.Equal(componentReference.GetProperty("persistentID").GetGuid(), reloadedComponent.GetProperty("persistentID").GetGuid());
+        JsonElement reloadedValues = await reopened.SendAsync(new
+        {
+            operation = "query",
+            query = "scene/properties",
+            targets = new[] { Target(reloadedComponent) }
+        });
+        Succeeded(reloadedValues);
+        Assert.Contains(reloadedValues.GetProperty("data").EnumerateArray(), property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "value"
+            && property.GetProperty("json").GetString() == "42"
+        ));
+        AssertLinked(reloadedValues, objectReference);
+        AssertProperty(reloadedValues, "note", noteToken);
+        await reopened.FinishAsync();
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(m_root))
+        {
+            Directory.Delete(m_root, recursive: true);
+        }
+    }
+
+    private static object Target(JsonElement reference)
+        => new
+        {
+            domain = reference.GetProperty("runtimeIdentity").GetProperty("domainID").GetProperty("value").GetInt32(),
+            runtimeID = reference.GetProperty("runtimeIdentity").GetProperty("runtimeID").GetInt32(),
+            persistentID = reference.GetProperty("persistentID").GetGuid()
+        };
+
+    private static string SceneToken(JsonElement reference)
+    {
+        JsonElement identity = reference.GetProperty("runtimeIdentity");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"scene/{identity.GetProperty("domainID").GetProperty("value").GetInt32()}/{identity.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
+        );
+    }
+
+    private static void AssertLinked(
+        JsonElement properties,
+        JsonElement target
+    ) {
+        string json = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == "linked"
+        )).GetProperty("json").GetString()!;
+        string token = JsonSerializer.Deserialize<string>(json)!;
+        Assert.EndsWith("/" + target.GetProperty("persistentID").GetGuid().ToString("D"), token, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> FindAssetAsync(
+        CliProcess client,
+        string path
+    ) {
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            JsonElement assets = await client.SendAsync(new { operation = "query", query = "scene/assets", count = 1000 });
+            Succeeded(assets);
+            foreach (JsonElement asset in assets.GetProperty("data").EnumerateArray())
+            {
+                if (asset.GetProperty("path").GetString() == path)
+                {
+                    string token = asset.GetProperty("reference").GetString()!;
+                    Assert.Equal(
+                        "asset/"
+                        + asset.GetProperty("persistentID").GetGuid().ToString("D")
+                        + "/"
+                        + asset.GetProperty("typeID").GetGuid().ToString("D"),
+                        token
+                    );
+                    return token;
+                }
+            }
+            await Task.Delay(50);
+        }
+        throw new InvalidOperationException("The asset query did not report " + path + ".");
+    }
+
+    private static void AssertProperty(
+        JsonElement properties,
+        string name,
+        string token
+    ) {
+        string json = properties.GetProperty("data").EnumerateArray().Single(property => (
+            property.GetProperty("inspection").GetProperty("name").GetString() == name
+        )).GetProperty("json").GetString()!;
+        Assert.Equal(token, JsonSerializer.Deserialize<string>(json));
+    }
+
+    private static string ArgumentContract(JsonElement description)
+    {
+        Succeeded(description);
+        return Assert.Single(description.GetProperty("data").EnumerateArray()).GetProperty("argumentContract").GetString()!;
+    }
+
+    private static void Succeeded(JsonElement response)
+        => Assert.True(response.GetProperty("status").GetString() == "Succeeded", response.GetRawText());
+}

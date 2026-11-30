@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Execution;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Runtime.Contracts;
 
@@ -11,18 +12,25 @@ public sealed partial class RuntimeSubsystemPipeline
 {
     private sealed class ExtensionRegistry(
         RuntimeSubsystemPipeline pipeline,
-        IReadOnlyList<IRuntimeSubsystemFactory> configured
+        IReadOnlyList<RuntimeSubsystemBinding> configured
     ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
-        internal IRuntimeSubsystemFactory[] ordered => current.ordered;
+        internal RuntimeSubsystemBinding[] ordered => current.ordered;
 
         /// <inheritdoc/>
         protected override Generation Build(TypeCacheSnapshot types)
         {
-            List<IRuntimeSubsystemFactory> factories = [.. configured];
-            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeSubsystemExtensionAttribute>())
+            List<RuntimeSubsystemBinding> bindings = [.. configured];
+            HashSet<Type?> composedTypes = configured.Select(static binding => binding.implementation).ToHashSet();
+            var implementations = new Dictionary<RuntimeSubsystemBinding, Type>();
+            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeSubsystemAttribute>())
             {
-                RuntimeSubsystemExtensionAttribute declaration = types.GetAttribute<RuntimeSubsystemExtensionAttribute>(
+                Type type = reference.Resolve(types);
+                if (composedTypes.Contains(type) || !type.Assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _))
+                {
+                    continue;
+                }
+                RuntimeSubsystemAttribute declaration = types.GetAttribute<RuntimeSubsystemAttribute>(
                     reference,
                     inherit: false
                 )!;
@@ -32,14 +40,21 @@ public sealed partial class RuntimeSubsystemPipeline
                 }
                 if (declaration.lifetime != pipeline.m_context.lifetime) continue;
 
-                Type type = reference.Resolve(types);
-                if (!typeof(IRuntimeSubsystemActivator).IsAssignableFrom(type) || !types.CanCreateInstance(reference))
+                bool canConstruct = types.CanCreateInstance(reference);
+                if (!canConstruct && domain == AssemblyDomain.InnoInternal && typeof(RuntimeSubsystem).IsAssignableFrom(type))
                 {
-                    throw new InvalidOperationException($"Subsystem '{declaration.id}' requires a constructible activator.");
+                    // Products bind engine services that require backend or session construction inputs.
+                    continue;
                 }
-                factories.Add(new DiscoveredFactory(types, type, declaration));
+                if (!typeof(RuntimeSubsystem).IsAssignableFrom(type) || !canConstruct)
+                {
+                    throw new InvalidOperationException($"Subsystem '{declaration.id}' requires a constructible RuntimeSubsystem.");
+                }
+                var binding = new RuntimeSubsystemBinding(declaration, _ => (RuntimeSubsystem)types.CreateInstance(type));
+                implementations.Add(binding, type);
+                bindings.Add(binding);
             }
-            return new Generation(Order(factories));
+            return new Generation(Order(bindings), implementations);
         }
 
         /// <inheritdoc/>
@@ -54,26 +69,27 @@ public sealed partial class RuntimeSubsystemPipeline
             }
 
             Dictionary<RuntimeSubsystemID, Entry> active = pipeline.m_entries.ToDictionary(static entry => entry.descriptor.id);
-            Dictionary<RuntimeSubsystemID, IRuntimeSubsystemFactory> oldFactories = previous.ordered
-                .ToDictionary(static factory => factory.descriptor.id);
+            Dictionary<RuntimeSubsystemID, RuntimeSubsystemBinding> oldBindings = previous.ordered
+                .ToDictionary(static binding => binding.descriptor.id);
             var changed = new HashSet<RuntimeSubsystemID>();
-            foreach (IRuntimeSubsystemFactory factory in candidate.ordered)
+            foreach (RuntimeSubsystemBinding binding in candidate.ordered)
             {
-                RuntimeSubsystemID id = factory.descriptor.id;
-                oldFactories.TryGetValue(id, out IRuntimeSubsystemFactory? prior);
-                if (factory is DiscoveredFactory discovered && (prior as DiscoveredFactory)?.type != discovered.type
-                    || factory.descriptor.dependencies.Any(changed.Contains)
+                RuntimeSubsystemID id = binding.descriptor.id;
+                oldBindings.TryGetValue(id, out RuntimeSubsystemBinding? prior);
+                if (candidate.discovered.TryGetValue(binding, out Type? type)
+                    && (prior is null || previous.discovered.GetValueOrDefault(prior) != type)
+                    || binding.descriptor.dependencies.Any(changed.Contains)
                 ) {
                     changed.Add(id);
-                    if (active.ContainsKey(id) && (prior is not DiscoveredFactory { requiresRestart: false }
-                                                   || factory is not DiscoveredFactory { requiresRestart: false })
+                    if (active.ContainsKey(id) && (prior is null || !previous.discovered.ContainsKey(prior) || prior.requiresRestart
+                                                   || !candidate.discovered.ContainsKey(binding) || binding.requiresRestart)
                     ) {
                         throw new InvalidOperationException($"Replacing subsystem '{id}' requires a host restart.");
                     }
                 }
             }
-            HashSet<RuntimeSubsystemID> retainedIDs = candidate.ordered.Select(static factory => factory.descriptor.id).ToHashSet();
-            foreach (DiscoveredFactory removed in previous.ordered.OfType<DiscoveredFactory>())
+            HashSet<RuntimeSubsystemID> retainedIDs = candidate.ordered.Select(static binding => binding.descriptor.id).ToHashSet();
+            foreach (RuntimeSubsystemBinding removed in previous.discovered.Keys)
             {
                 if (!retainedIDs.Contains(removed.descriptor.id) && active.ContainsKey(removed.descriptor.id) && removed.requiresRestart)
                 {
@@ -82,9 +98,9 @@ public sealed partial class RuntimeSubsystemPipeline
             }
             var entries = new List<Entry>(candidate.ordered.Length);
             var available = new HashSet<RuntimeSubsystemID>();
-            foreach (IRuntimeSubsystemFactory factory in candidate.ordered)
+            foreach (RuntimeSubsystemBinding binding in candidate.ordered)
             {
-                RuntimeSubsystemDescriptor descriptor = factory.descriptor;
+                RuntimeSubsystemDescriptor descriptor = binding.descriptor;
                 if (!changed.Contains(descriptor.id))
                 {
                     if (active.TryGetValue(descriptor.id, out Entry? retained))
@@ -94,16 +110,15 @@ public sealed partial class RuntimeSubsystemPipeline
                     }
                     continue;
                 }
-                if (!descriptor.dependencies.All(available.Contains)
-                    || !descriptor.requiredCapabilities.All(pipeline.m_context.capabilities.Contains)
-                ) {
-                    throw new InvalidOperationException($"Subsystem '{descriptor.id}' has unavailable dependencies or capabilities.");
+                if (!descriptor.dependencies.All(available.Contains))
+                {
+                    throw new InvalidOperationException($"Subsystem '{descriptor.id}' has unavailable dependencies.");
                 }
                 var entry = new Entry(descriptor);
                 candidate.release.Add(entry);
                 try
                 {
-                    pipeline.Attach(entry, factory);
+                    pipeline.Attach(entry, binding);
                 }
                 catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
                 {
@@ -161,37 +176,14 @@ public sealed partial class RuntimeSubsystemPipeline
         }
     }
 
-    private sealed class Generation(IRuntimeSubsystemFactory[] ordered)
-    {
-        internal IRuntimeSubsystemFactory[] ordered { get; } = ordered;
+    private sealed class Generation(
+        RuntimeSubsystemBinding[] ordered,
+        Dictionary<RuntimeSubsystemBinding, Type> discovered
+    ) {
+        internal RuntimeSubsystemBinding[] ordered { get; } = ordered;
+        internal Dictionary<RuntimeSubsystemBinding, Type> discovered { get; } = discovered;
         internal List<Entry>? before { get; set; }
         internal List<Entry> release { get; } = [];
         internal List<Exception> failures { get; } = [];
-    }
-
-    private sealed class DiscoveredFactory(
-        TypeCacheSnapshot types,
-        Type activatorType,
-        RuntimeSubsystemExtensionAttribute declaration
-    ) : IRuntimeSubsystemFactory
-    {
-        /// <inheritdoc/>
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID(declaration.id),
-            dependencies: declaration.dependencies.Select(static id => new RuntimeSubsystemID(id)).ToArray(),
-            lifetime: declaration.lifetime,
-            requiredCapabilities: declaration.requiredCapabilities.Select(static id => new RuntimeCapabilityID(id)).ToArray()
-        );
-
-        /// <inheritdoc/>
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-        {
-            IRuntimeSubsystemActivator activator = (IRuntimeSubsystemActivator)types.CreateInstance(type);
-            if (activator is IDisposable disposable) context.resources.Own(disposable);
-            return activator.Create(context);
-        }
-
-        internal Type type { get; } = activatorType;
-        internal bool requiresRestart { get; } = declaration.requiresRestart;
     }
 }

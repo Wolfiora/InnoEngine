@@ -21,8 +21,9 @@ using Inno.Build.WindowsX64;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting;
+using Inno.Editor.Hosting.Desktop;
 using Inno.Extensibility.Modules;
 using Inno.Integration.WindowsX64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;
@@ -94,6 +95,7 @@ public static class WindowsX64EditorComposition
             {
                 defaultBuildTarget = WindowsX64BuildModule.target.id,
                 projectDirectory = project,
+                automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
                 keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
                 adapterCatalog = adapters,
                 shell = new ShellOptions

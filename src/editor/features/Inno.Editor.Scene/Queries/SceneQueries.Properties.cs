@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Core.Execution;
+using Inno.Core.Serialization;
+using Inno.Editor.Inspection;
+using Inno.Editor.Interactions;
+using Inno.Scene;
+
+namespace Inno.Editor.Scene;
+
+public sealed partial class SceneQueries
+{
+    /// <summary>
+    /// Captures visible property contracts and values without changing the target or its History.
+    /// </summary>
+    /// <param name="reference">
+    /// Exact current scene, object, component or system identity.
+    /// </param>
+    /// <param name="offset">
+    /// Non-negative number of visible properties to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum page size, from one through one thousand.
+    /// </param>
+    /// <returns>
+    /// Owned property descriptions. Use the first contract's name and json in a ScenePropertyAssignment.
+    /// Capture failures are reported per property, while stale targets and retirement barriers reject the query.
+    /// </returns>
+    /// <remarks>
+    /// Core serialization metadata and Inspection annotations determine visibility and editability.
+    /// A scene reference token contains its exact runtime address and persistent identity; asset tokens contain
+    /// persistent asset and stable type identities. Assignment resolves them in the current property owner.
+    /// </remarks>
+    public IReadOnlyList<ScenePropertySnapshot> GetProperties(
+        EditorObjectReference reference,
+        int offset = 0,
+        int count = 100
+    ) {
+        using IDisposable operation = EnterQuery(offset, count);
+        using IDisposable execution = m_workspace.EnterSceneExecutionScope();
+        EngineObject target = Resolve<EngineObject>(reference);
+        if (target is not ISerializable serializable)
+        {
+            return [];
+        }
+        GameScene scene = OwnerScene(target);
+        var references = new ScenePropertyReferences(scene, m_workspace, m_interactions);
+        return Array.AsReadOnly(
+            m_workspace.serialization.GetProperties(serializable)
+                .Where(static property => property.canRead)
+                .Select(property => (property, inspection: DescribeInspection(target, scene, property)))
+                .Where(static item => item.inspection.isVisible)
+                .Skip(offset)
+                .Take(count)
+                .Select(item => CaptureProperty(item.property, item.inspection, references))
+                .ToArray()
+        );
+    }
+
+    private InspectionPropertyState DescribeInspection(
+        EngineObject target,
+        GameScene scene,
+        SerializedProperty property
+    ) {
+        PropertyVisibility required = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        return InspectionMetadata.Describe(
+            target,
+            property.name,
+            !m_workspace.CanEdit(scene) || !property.canWrite || (property.visibility & required) != required
+        );
+    }
+
+    private ScenePropertySnapshot CaptureProperty(
+        SerializedProperty property,
+        InspectionPropertyState inspection,
+        ScenePropertyReferences references
+    ) {
+        IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_workspace.serialization);
+        try
+        {
+            string json = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_workspace.serialization, references);
+            return new ScenePropertySnapshot(inspection, contracts, json, string.Empty);
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            return new ScenePropertySnapshot(inspection, contracts, null, exception.Message);
+        }
+    }
+}

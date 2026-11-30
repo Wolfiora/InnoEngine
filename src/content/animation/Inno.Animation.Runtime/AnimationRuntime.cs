@@ -10,6 +10,7 @@ namespace Inno.Animation.Runtime;
 /// <summary>
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
+[RuntimeSubsystem("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
 public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 {
     private readonly AnimationPlaybackAllocator m_handles = new();

@@ -1,0 +1,463 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Inno.Core.Execution;
+using Inno.Core.Logging;
+using Inno.Editor.Core;
+using Inno.Extensibility.Types;
+
+namespace Inno.Editor.Interactions;
+
+internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>
+{
+    private readonly EditorContext m_context;
+    private readonly Action m_extensionsChanged;
+    private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
+    private readonly EditorInteractions m_interactions;
+    private readonly Logger m_log;
+    private readonly object[] m_hostServices;
+    private readonly EditorExtensionStateStore m_state;
+    private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_pendingPanelFocus = new(StringComparer.Ordinal);
+    private Snapshot? m_active;
+    private ActivationState? m_activation;
+    private Snapshot? m_staging;
+
+    internal EditorExtensionCatalog(
+        TypeCatalog types,
+        EditorContext context,
+        EditorInteractions interactions,
+        Logger log,
+        IEnumerable<object> hostServices,
+        Action extensionsChanged
+    ) : base(types)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(extensionsChanged);
+        m_context = context;
+        m_interactions = interactions;
+        m_log = log;
+        ArgumentNullException.ThrowIfNull(hostServices);
+        m_hostServices = hostServices
+            .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
+            .ToArray();
+        m_extensionsChanged = extensionsChanged;
+        m_state = new EditorExtensionStateStore(context, log);
+    }
+
+    internal Snapshot extensions
+    {
+        get
+        {
+            Snapshot snapshot = current;
+            if (!ReferenceEquals(snapshot, m_active) && !ReferenceEquals(snapshot, m_staging))
+            {
+                throw new InvalidOperationException("The extension registry returned an unpublished snapshot.");
+            }
+            return snapshot;
+        }
+    }
+
+    /// <summary>
+    /// Builds a validated result from the current immutable input snapshot.
+    /// </summary>
+    /// <param name="types">
+    /// The active type catalog generation used for extension resolution.
+    /// </param>
+    /// <returns>
+    /// The validated snapshot that represents the completed operation.
+    /// </returns>
+    protected override Snapshot Build(TypeCacheSnapshot types)
+    {
+        CapturePanelStates();
+        Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>().Select(typeRef => typeRef.Resolve(types)).OrderBy(
+            static type => type.FullName,
+            StringComparer.Ordinal
+        ).ToArray();
+        var activator = new EditorExtensionActivator(
+            m_context,
+            m_interactions,
+            types,
+            moduleTypes,
+            types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
+            m_hostServices,
+            m_active?.instances
+        );
+        ModuleRegistration[] modules = moduleTypes
+            .Where(activator.CanCreate)
+            .Select(
+                type => new ModuleRegistration(type.GetCustomAttribute<EditorModuleAttribute>(false)!, type, activator.CreateModule(type))
+            )
+            .OrderBy(static value => value.attribute.order)
+            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        EditorMenuAttribute[] menus = ReadPlacements<EditorMenuAttribute>(types);
+        EditorToolbarItemAttribute[] toolbars = ReadPlacements<EditorToolbarItemAttribute>(types);
+        EditorShortcutAttribute[] shortcuts = ReadPlacements<EditorShortcutAttribute>(types);
+        Type[] actionTypes = types
+            .GetTypesWithAttribute<EditorActionAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        var declaredActions = new HashSet<string>(
+            actionTypes.Select(static type => type.GetCustomAttribute<EditorActionAttribute>(false)!.action),
+            StringComparer.Ordinal
+        );
+        foreach (string action in menus.Select(static placement => placement.action)
+            .Concat(toolbars.Select(static placement => placement.action))
+            .Concat(shortcuts.Select(static placement => placement.action))
+        ) {
+            if (!declaredActions.Contains(action))
+            {
+                throw new InvalidOperationException($"Editor presentation references undeclared action '{action}'.");
+            }
+        }
+        ActionRegistration[] actions = actionTypes
+            .Where(activator.CanCreate)
+            .Select(type => CreateActionRegistration(type, activator, menus, toolbars, shortcuts))
+            .ToArray();
+        ValidateActions(actions);
+        ValidateShortcuts(actions);
+        ValidateToolbars(actions);
+        Dictionary<Type, EditorShortcutArguments> shortcutArguments = actions
+            .SelectMany(static action => action.shortcuts)
+            .Select(static shortcut => shortcut.arguments)
+            .OfType<Type>()
+            .Distinct()
+            .ToDictionary(static type => type, activator.CreateExtension<EditorShortcutArguments>);
+        MenuSourceRegistration[] menuSources = types
+            .GetTypesWithAttribute<EditorMenuSourceAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .Where(activator.CanCreate)
+            .SelectMany(type => CreateMenuSourceRegistrations(type, activator))
+            .OrderByDescending(static value => value.priority)
+            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        DropRegistration[] drops = types.GetTypesWithAttribute<EditorDropAttribute>().Select(typeRef => typeRef.Resolve(types)).OrderBy(
+            static type => type.FullName,
+            StringComparer.Ordinal
+        ).Where(activator.CanCreate).SelectMany(type => CreateDropRegistrations(type, activator)).ToArray();
+        ValidateDrops(drops);
+        PanelRegistration[] panels = types.GetTypesWithAttribute<EditorPanelAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .Where(activator.CanCreate)
+            .Select(type => CreatePanelRegistration(type, activator))
+            .OrderBy(static value => value.attribute.order)
+            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        ValidatePanels(panels);
+        ValidateExtensionIDs(modules, panels);
+        ModalRegistration[] modals = types.GetTypesWithAttribute<EditorModalAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .Where(activator.CanCreate)
+            .Select(type => CreateModalRegistration(type, activator))
+            .OrderBy(static value => value.attribute.order)
+            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        ValidateModals(modals);
+        HistoryHandlerRegistration[] historyHandlers = types
+            .GetTypesWithAttribute<EditorHistoryHandlerAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .Where(activator.CanCreate)
+            .Select(type => CreateHistoryHandlerRegistration(type, activator))
+            .OrderBy(static value => value.attribute.kind, StringComparer.Ordinal)
+            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        ValidateHistoryHandlers(historyHandlers);
+        QueryRegistration[] queries = CreateQueryRegistrations(types, activator);
+        StateRegistration[] state = CreateStateRegistrations(modules, panels);
+        return new Snapshot(
+            modules,
+            actions,
+            menuSources,
+            drops,
+            panels,
+            modals,
+            historyHandlers,
+            queries,
+            state,
+            activator.instances.ToArray(),
+            shortcutArguments
+        );
+    }
+
+    internal bool TryGetModule<TModule>(out TModule? module)
+        where TModule : class
+    {
+        Snapshot? snapshot = m_active;
+        if (snapshot is not null)
+        {
+            foreach (ModuleRegistration registration in snapshot.modules)
+            {
+                if (registration.module is TModule candidate
+                    && snapshot.startedModules.Contains(registration.module)
+                    && !snapshot.quarantinedModules.Contains(registration.module)
+                ) {
+                    module = candidate;
+                    return true;
+                }
+            }
+        }
+
+        module = null;
+        return false;
+    }
+
+    internal void UpdatePanelVisibility()
+    {
+        Snapshot snapshot = extensions;
+        foreach (PanelRegistration registration in snapshot.panels)
+        {
+            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
+            bool closing = registration.panel.isClosing;
+            try
+            {
+                registration.panel.UpdateVisibility(m_context);
+            }
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            {
+                // The generation retains the panel and retries before the next module update.
+            }
+            catch (Exception exception)
+            {
+                QuarantinePanel(snapshot, registration, exception);
+                if (closing) ReportRetirementFailure(exception);
+            }
+        }
+    }
+
+    internal void UpdateModules()
+    {
+        Snapshot snapshot = extensions;
+        for (int i = 0; i < snapshot.modules.Length; i++)
+        {
+            ModuleRegistration registration = snapshot.modules[i];
+            if (snapshot.quarantinedModules.Contains(registration.module))
+            {
+                continue;
+            }
+            try
+            {
+                registration.module.Update(m_context);
+                if (registration.module.blocksFollowingUpdates)
+                {
+                    break;
+                }
+            }
+            catch (Exception exception)
+            {
+                snapshot.quarantinedModules.Add(registration.module);
+                LogError("Editor module '{0}' failed to update and was quarantined: {1}", registration.attribute.id, exception);
+                continue;
+            }
+        }
+
+        m_state.Update(m_context.frame.totalTime, GetAvailableState(snapshot), GetAvailablePanels(snapshot));
+    }
+
+    internal void SaveState()
+    {
+        if (m_active is not null)
+        {
+            m_state.Save(GetAvailableState(m_active), GetAvailablePanels(m_active));
+        }
+    }
+
+    internal void PrepareShutdown()
+    {
+        if (m_active is not null)
+        {
+            m_state.PrepareShutdown(GetAvailableState(m_active), GetAvailablePanels(m_active));
+        }
+    }
+
+    internal void QuarantinePanel(
+        Snapshot snapshot,
+        PanelRegistration registration,
+        Exception exception
+    ) {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(registration);
+        ArgumentNullException.ThrowIfNull(exception);
+        if (!ReferenceEquals(snapshot, m_active) || !snapshot.quarantinedPanels.Add(registration.panel))
+        {
+            return;
+        }
+        registration.panel.SetOpen(false);
+        m_diagnostics.ReportPanelFailure(registration.attribute.id, exception);
+        m_diagnostics.Commit();
+        LogError("Editor panel '{0}' failed to draw and was quarantined: {1}", registration.attribute.id, exception);
+    }
+
+    internal void QuarantineModal(
+        Snapshot snapshot,
+        ModalRegistration registration,
+        Exception exception
+    ) {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(registration);
+        ArgumentNullException.ThrowIfNull(exception);
+        if (!ReferenceEquals(snapshot, m_active) || !snapshot.quarantinedModals.Add(registration.modal))
+        {
+            return;
+        }
+        LogError("Editor modal '{0}' failed and was quarantined: {1}", registration.attribute.id, exception);
+    }
+
+    internal void Shutdown(bool saveState = true)
+    {
+        List<Exception> failures = [];
+        if (m_active is not null)
+        {
+            Snapshot active = m_active;
+            if (saveState)
+            {
+                AttemptCleanup(() => m_state.PrepareShutdown(GetAvailableState(active), GetAvailablePanels(active)), failures);
+            }
+            AttemptCleanup(() => Deactivate(active), failures);
+        }
+
+        m_active = null;
+        NotifyExtensionsChanged();
+        m_diagnostics.Dispose();
+        m_state.ClearDiagnostics();
+        ThrowCleanupFailures(failures);
+    }
+
+    private ActionRegistration CreateActionRegistration(
+        Type type,
+        EditorExtensionActivator activator,
+        EditorMenuAttribute[] menus,
+        EditorToolbarItemAttribute[] toolbars,
+        EditorShortcutAttribute[] shortcuts
+    ) {
+        EditorAction action = activator.CreateExtension<EditorAction>(type);
+        EditorActionAttribute attribute = type.GetCustomAttribute<EditorActionAttribute>(false)!;
+        return new ActionRegistration(
+            attribute,
+            type,
+            action,
+            action.targetType,
+            action.argumentType,
+            menus.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
+            toolbars.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
+            shortcuts.Where(
+                placement => (
+                    string.Equals(placement.action, attribute.action, StringComparison.Ordinal)
+                    && (placement.arguments is null || activator.CanCreate(placement.arguments))
+                )
+            ).ToArray()
+        );
+    }
+
+    private void LogError(
+        string message,
+        params object? [] arguments
+    ) => m_log.Write(LogLevel.Error, message, arguments);
+
+    private PanelRegistration CreatePanelRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        EditorPanel panel = activator.CreateExtension<EditorPanel>(type);
+        EditorPanelAttribute attribute = type.GetCustomAttribute<EditorPanelAttribute>(false)!;
+        if (m_panelStates.TryGetValue(attribute.id, out PanelState state))
+        {
+            panel.SetOpen(state.isOpen);
+            if (panel is IEditorPanelReloadState reloadable && !state.payload.IsEmpty)
+            {
+                reloadable.RestoreReloadState(state.payload);
+            }
+        }
+        else
+        {
+            panel.SetOpen(m_state.TryGetPanelOpen(attribute.id, out bool isOpen) ? isOpen : attribute.defaultOpen);
+        }
+
+        return new PanelRegistration(attribute, type, panel);
+    }
+
+    private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
+        where TPlacement : Attribute
+            => types.GetTypesWithAttribute<TPlacement>()
+                .Select(typeRef => typeRef.Resolve(types))
+                .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+                .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
+                .ToArray();
+
+    private static StateRegistration[] GetAvailableState(Snapshot snapshot)
+        => snapshot.state
+            .Where(
+                registration => (
+                    registration.kind != StateOwnerKind.Panel
+                    || !snapshot.quarantinedPanels.Contains((EditorPanel)registration.owner)
+                )
+            )
+            .Where(
+                registration => (
+                    registration.kind != StateOwnerKind.Module
+                    || !snapshot.quarantinedModules.Contains((EditorModule)registration.owner)
+                )
+            )
+            .ToArray();
+
+    private static PanelRegistration[] GetAvailablePanels(Snapshot snapshot)
+        => snapshot.panels.Where(registration => !snapshot.quarantinedPanels.Contains(registration.panel)).ToArray();
+
+    private static void AttemptCleanup(
+        Action action,
+        List<Exception> failures
+    ) {
+        try
+        {
+            action();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+    }
+
+    private static IEnumerable<MenuSourceRegistration> CreateMenuSourceRegistrations(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        EditorMenuSource source = activator.CreateExtension<EditorMenuSource>(type);
+        return type
+            .GetCustomAttributes<EditorMenuSourceAttribute>(false)
+            .Select(attribute => new MenuSourceRegistration(attribute.area, attribute.priority, type, source));
+    }
+
+    private static IEnumerable<DropRegistration> CreateDropRegistrations(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        EditorDrop drop = activator.CreateExtension<EditorDrop>(type);
+        Type sourceType = drop.sourceType;
+        Type targetType = drop.targetType;
+        return type
+            .GetCustomAttributes<EditorDropAttribute>(false)
+            .Select(attribute => new DropRegistration(sourceType, targetType, attribute.area, attribute.priority, type, drop));
+    }
+
+    private static ModalRegistration CreateModalRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) => new(type.GetCustomAttribute<EditorModalAttribute>(false)!, type, activator.CreateExtension<EditorModal>(type));
+
+    private static HistoryHandlerRegistration CreateHistoryHandlerRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) => new(type.GetCustomAttribute<EditorHistoryHandlerAttribute>(false)!, type, activator.CreateExtension<EditorHistoryHandler>(type));
+}

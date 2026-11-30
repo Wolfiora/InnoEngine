@@ -3,6 +3,7 @@ using Inno.Scene;
 
 namespace Inno.Runtime;
 
+[RuntimeSubsystem("inno.runtime.scene")]
 internal sealed class SceneRuntimeSubsystem(
     SceneWorld scenes,
     RuntimeSessionKind sessionKind

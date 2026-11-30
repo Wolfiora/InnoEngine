@@ -60,6 +60,38 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void SceneAssetRestorePreservesAuthoredIdentitiesAndRejectsLiveConflicts()
+    {
+        var source = new GameScene("Authored");
+        GameObject root = source.CreateObject("Root");
+        GameObject target = source.CreateObject("Target");
+        EngineObjectReferenceComponent component = root.AddComponent<EngineObjectReferenceComponent>();
+        component.targetObject = target;
+        Guid sceneID = source.identity.persistentID;
+        Guid rootID = root.identity.persistentID;
+        Guid componentID = component.identity.persistentID;
+        Guid targetID = target.identity.persistentID;
+        SceneAsset asset = SceneAsset.Capture(source, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(AssetPath.Project("Scenes/authored.iscene"), asset));
+        Assert.Throws<InvalidOperationException>(() => asset.Restore(m_fixture.serialization, m_assets));
+        Assert.True(root.isRuntimeValid);
+        Assert.Same(target, component.targetObject);
+        DestroyScene(source);
+        GameScene restored = asset.Restore(m_fixture.serialization, m_assets);
+        GameObject restoredRoot = restored.GetObjects().Single(value => value.identity.persistentID == rootID);
+        EngineObjectReferenceComponent restoredComponent = restoredRoot.GetComponent<EngineObjectReferenceComponent>()!;
+        Assert.Equal(sceneID, restored.identity.persistentID);
+        Assert.Equal(componentID, restoredComponent.identity.persistentID);
+        Assert.Equal(targetID, restoredComponent.targetObject!.identity.persistentID);
+        Assert.Contains(restoredComponent.targetObject, restored.GetObjects());
+        GameScene independent = asset.Instantiate(m_fixture.serialization, m_assets);
+        Assert.NotEqual(sceneID, independent.identity.persistentID);
+        Assert.DoesNotContain(independent.GetObjects(), value => value.identity.persistentID == rootID);
+        DestroyScene(restored);
+        DestroyScene(independent);
+    }
+
+    [Fact]
     public void SceneAssetCaptureSaveLoadInstantiatePreservesCanonicalIdentity()
     {
         var source = new GameScene("Captured");

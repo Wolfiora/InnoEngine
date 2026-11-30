@@ -68,7 +68,7 @@ public sealed class PanelLifecycle(
             for (int index = 0; index < m_panels.Length; index++)
             {
                 string panel = m_panels[index];
-                if (!interactions.TryGetPanelState(panel, out m_originalOpenStates[index]) || !interactions.OpenPanel(panel))
+                if (!interactions.TryGetPanelState(panel, out m_originalOpenStates[index]) || !SetPanelOpen(panel, true))
                 {
                     throw new InvalidOperationException("The product could not open panel '" + panel + "' for preparation.");
                 }
@@ -81,7 +81,7 @@ public sealed class PanelLifecycle(
             m_panelsOpened = false;
             foreach (string panel in m_panels)
             {
-                if (!interactions.ClosePanel(panel))
+                if (!SetPanelOpen(panel, false))
                 {
                     throw new InvalidOperationException("The product could not close panel '" + panel + "' after preparation.");
                 }
@@ -109,8 +109,8 @@ public sealed class PanelLifecycle(
             for (int index = 0; index < m_panels.Length; index++)
             {
                 bool restored = m_originalOpenStates[index]
-                                ? interactions.OpenPanel(m_panels[index])
-                                : interactions.ClosePanel(m_panels[index]);
+                                ? SetPanelOpen(m_panels[index], true)
+                                : SetPanelOpen(m_panels[index], false);
                 if (!restored)
                 {
                     throw new InvalidOperationException("The product could not restore panel '" + m_panels[index] + "'.");
@@ -131,13 +131,18 @@ public sealed class PanelLifecycle(
         }
         foreach (string panel in m_panels)
         {
-            bool changed = expectedOpen ? interactions.ClosePanel(panel) : interactions.OpenPanel(panel);
+            bool changed = expectedOpen ? SetPanelOpen(panel, false) : SetPanelOpen(panel, true);
             if (!changed)
             {
                 throw new InvalidOperationException("The panel protocol rejected '" + panel + "'.");
             }
         }
     }
+
+    private bool SetPanelOpen(
+        string panel,
+        bool open
+    ) => interactions.For("editor/global").Execute(open ? "editor/open-panel" : "editor/close-panel", panel).succeeded;
 
     private void VerifyDocumentState()
     {

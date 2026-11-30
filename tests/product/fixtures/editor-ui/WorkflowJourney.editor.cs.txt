@@ -61,7 +61,7 @@ public sealed class WorkflowJourney(
         if (m_step == 0)
         {
             foreach (string id in new[] { "scene.inspector", "scene.hierarchy", "asset.file-browser" })
-                Require(interactions.OpenPanel(id), "The product could not open " + id);
+                Require(interactions.For("editor/global").Execute("editor/open-panel", id).succeeded, "The product could not open " + id);
             // A saved scene stays loaded beside the acceptance scene for the whole journey.
             GameScene baseline = edits.CreateScene();
             edits.RenameScene(baseline, "UI Workflow Baseline");
@@ -118,7 +118,7 @@ public sealed class WorkflowJourney(
                 interactions.SetSelection(firstObject);
                 break;
             case 2:
-                using (var gesture = new EditorEditGesture(interactions.history, "First drag"))
+                using (var gesture = new EditorEditGesture(interactions, "First drag"))
                 {
                     for (int sample = 1; sample <= 3; sample++)
                     {
@@ -134,7 +134,7 @@ public sealed class WorkflowJourney(
                 break;
             case 4:
                 Require(interactions.history.Redo().succeeded && component!.number == 3, "Drag Redo failed.");
-                using (var gesture = new EditorEditGesture(interactions.history, "Second drag"))
+                using (var gesture = new EditorEditGesture(interactions, "Second drag"))
                 {
                     edits.ChangeProperty(component!, nameof(WorkflowState.number), () => component!.number = 7,
                         "Second drag", gesture.mergeKey);
@@ -150,7 +150,7 @@ public sealed class WorkflowJourney(
                     "The two independent drags could not be redone.");
                 break;
             case 7:
-                using (var gesture = new EditorEditGesture(interactions.history, "Cancelled drag"))
+                using (var gesture = new EditorEditGesture(interactions, "Cancelled drag"))
                 {
                     edits.ChangeProperty(component!, nameof(WorkflowState.number), () => component!.number = 99,
                         "Cancelled drag", gesture.mergeKey);

@@ -74,6 +74,40 @@ public sealed class SceneAsset : AssetObject
     }
 
     /// <summary>
+    /// Restores the authored scene with its serialized persistent identities in the current scene world.
+    /// </summary>
+    /// <param name="serialization">
+    /// The owning serialization registry whose active generation resolves scene declarations.
+    /// </param>
+    /// <param name="assets">
+    /// The owning asset resolver preserving canonical references and dependencies.
+    /// </param>
+    /// <returns>
+    /// An unloaded scene owned by the caller, with fresh runtime addresses and the original persistent identities.
+    /// Load or unload it through its scene owner before releasing the world.
+    /// </returns>
+    /// <remarks>
+    /// Call on the current world's owner thread. Existing identity conflicts reject restoration; they never replace live content.
+    /// Use Instantiate when creating another independent instance of the same asset, such as a game or isolated preview copy.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public GameScene Restore(
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        SerializationContext context = AssetSerializationContext.Create(assets);
+        GameScene scene = serialization.Deserialize<GameScene>(GetPayload(), context);
+        scene.SetSourceAsset(this);
+        if (!string.IsNullOrWhiteSpace(assetPath.localPath))
+        {
+            scene.name = Path.GetFileNameWithoutExtension(assetPath.localPath);
+        }
+        return scene;
+    }
+
+    /// <summary>
     /// Captures the immutable runtime payload and dependency descriptors required by the scene asset pipeline.
     /// </summary>
     /// <returns>

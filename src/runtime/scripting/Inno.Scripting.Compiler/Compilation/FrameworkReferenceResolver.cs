@@ -19,7 +19,7 @@ internal static class FrameworkReferenceResolver
     ) {
         ScriptCompilationInputs inputs = provider.Capture(cancellationToken);
         List<MetadataReference> references = [];
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "System.Private.CoreLib" };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (string identity in new[]
                  {

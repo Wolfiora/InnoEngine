@@ -29,7 +29,7 @@ public sealed class ArchitectureOutputOwnerTests
         try
         {
             string contract = Path.Combine(root, "src/foundation/core/Inno.Core.Contract");
-            string editor = Path.Combine(root, "src/composition/editor/framework/Inno.Editor.Probe");
+            string editor = Path.Combine(root, "src/editor/framework/Inno.Editor.Probe");
             Directory.CreateDirectory(contract);
             Directory.CreateDirectory(editor);
             File.WriteAllText(Path.Combine(root, "AGENTS.md"), "# Fixture");
@@ -44,7 +44,7 @@ public sealed class ArchitectureOutputOwnerTests
             File.WriteAllText(project, """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-                  <ItemGroup><ProjectReference Include="../../../../foundation/core/Inno.Core.Contract/Inno.Core.Contract.csproj" /></ItemGroup>
+                  <ItemGroup><ProjectReference Include="../../../foundation/core/Inno.Core.Contract/Inno.Core.Contract.csproj" /></ItemGroup>
                 </Project>
                 """);
             string source = Path.Combine(editor, "Probe.cs");

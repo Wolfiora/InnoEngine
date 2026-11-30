@@ -5,3 +5,4 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiExport(typeof(Time), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(SessionCoroutines), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(SessionSnapshots), ScriptingApiScope.Runtime)]

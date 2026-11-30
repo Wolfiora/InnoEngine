@@ -36,14 +36,14 @@ public sealed class RuntimeRetirementTests
         try
         {
             Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([factory]))
+                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([factory.Bind()]))
                               : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
                               {
                                   applicationID = "startup.test",
                                   kind = RuntimeSessionKind.Play,
                                   createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
                                   jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                                  createSubsystems = _ => [factory]
+                                  createSubsystems = _ => [factory.Bind()]
                               }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(factory.observedRetainedResource);
@@ -82,7 +82,11 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => [new SimpleFactory(pending, resource)]
+            createSubsystems = _ => [new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("tests.stop"), context =>
+                {
+                    context.resources.Own(resource);
+                    return pending;
+                })]
         });
         Assert.Throws<RetirementPendingException>(session.Dispose);
         Assert.False(resource.disposed);
@@ -115,7 +119,11 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createSubsystems = _ => [new Factory(pending, resource)]
+                createSubsystems = _ => [new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("tests.pending"), context =>
+                {
+                    context.resources.Own(resource);
+                    return pending;
+                })]
             });
 
             Assert.Throws<RetirementPendingException>(session.Dispose);
@@ -140,26 +148,12 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    private sealed class Factory(
-        PendingSubsystem subsystem,
-        Resource resource
-    ) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(new RuntimeSubsystemID("tests.pending"));
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-        {
-            context.resources.Own(resource);
-            return subsystem;
-        }
-    }
-
     private sealed class PendingSubsystem : RuntimeSubsystem
     {
         internal TaskCompletionSource work { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool stopped { get; private set; }
 
-        protected override void OnStart() => lifetime.Track(work.Task);
+        protected override void OnActivate() => lifetime.Track(work.Task);
 
         protected override void OnStop() => stopped = true;
     }
@@ -180,25 +174,17 @@ public sealed class RuntimeRetirementTests
         Resource resource,
         bool hostLifetime,
         bool failAttach
-    ) : IRuntimeSubsystemFactory
-    {
+    ) {
         internal bool observedRetainedResource;
 
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(
-            new RuntimeSubsystemID("tests.failure"),
-            lifetime: hostLifetime ? RuntimeSubsystemLifetime.Host : RuntimeSubsystemLifetime.Session
-        );
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-        {
-            context.resources.Own(resource);
-            if (failAttach)
-            {
-                return new FailingSubsystem(this, resource);
-            }
-            context.resources.Track(DrainAsync(context.resources.cancellationToken));
-            throw new InvalidOperationException("startup failure");
-        }
+        internal RuntimeSubsystemBinding Bind()
+            => new(
+                new RuntimeSubsystemAttribute("tests.failure")
+                {
+                    lifetime = hostLifetime ? RuntimeSubsystemLifetime.Host : RuntimeSubsystemLifetime.Session
+                },
+                Create
+            );
 
         internal async Task DrainAsync(CancellationToken cancellationToken)
         {
@@ -210,32 +196,29 @@ public sealed class RuntimeRetirementTests
             observedRetainedResource = !resource.disposed;
         }
 
+        private RuntimeSubsystem Create(RuntimeSubsystemContext context)
+        {
+            context.resources.Own(resource);
+            if (failAttach)
+            {
+                return new FailingSubsystem(this, resource);
+            }
+            context.resources.Track(DrainAsync(context.resources.cancellationToken));
+            throw new InvalidOperationException("startup failure");
+        }
+
         private sealed class FailingSubsystem(
             FailingFactory factory,
             Resource resource
         ) : RuntimeSubsystem
         {
-            protected override void OnStart()
+            protected override void OnActivate()
             {
                 lifetime.Track(factory.DrainAsync(lifetime.cancellationToken));
                 throw new InvalidOperationException("startup failure");
             }
 
             protected override void OnStop() => Assert.False(resource.disposed);
-        }
-    }
-
-    private sealed class SimpleFactory(
-        IRuntimeSubsystem subsystem,
-        Resource resource
-    ) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(new RuntimeSubsystemID("tests.stop"));
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context)
-        {
-            context.resources.Own(resource);
-            return subsystem;
         }
     }
 

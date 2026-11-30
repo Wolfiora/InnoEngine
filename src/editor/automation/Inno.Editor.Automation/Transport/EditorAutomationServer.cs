@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Inno.Core.Execution;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Automation;
+
+/// <summary>
+/// Owns a current-user local endpoint and dispatches queued requests only when the Editor owner pumps it.
+/// </summary>
+/// <remarks>
+/// Transport workers handle only neutral messages. Construct, Pump and Dispose on the Editor owner thread.
+/// Stop admission and retire this server before scene/query/action services. A pending retirement retains
+/// ownership for a later Dispose retry; it does not permit unloading services underneath active work.
+/// </remarks>
+public sealed partial class EditorAutomationServer : IDisposable
+{
+    private readonly EditorAutomationServerOptions m_options;
+    private readonly EditorInteractions m_interactions;
+    private readonly EditorAutomationRequestLedger m_requests;
+    private readonly CancellationTokenSource m_stopping = new();
+    private readonly ConcurrentDictionary<Guid, Connection> m_connections = [];
+    private readonly Channel<PendingRequest> m_pending;
+    private readonly Task m_listener;
+    private readonly string m_manifest;
+    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
+    private bool m_retiring;
+    private bool m_disposed;
+
+    /// <summary>
+    /// Starts accepting same-user connections and publishes an owned discovery record.
+    /// </summary>
+    /// <param name="options">
+    /// Explicit project, discovery directory and bounded resource budgets.
+    /// </param>
+    /// <param name="interactions">
+    /// Borrowed active action owner; it must outlive this endpoint.
+    /// </param>
+    public EditorAutomationServer(
+        EditorAutomationServerOptions options,
+        EditorInteractions interactions
+    ) {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.discoveryDirectory);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.maximumConnections, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.maximumConnections, 64);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.queueCapacity, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.queueCapacity, 1000);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.maximumRememberedRequests, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.responseCacheBytes, 1024);
+        m_options = options;
+        m_interactions = interactions;
+        Guid identity = Guid.NewGuid();
+        this.session = new EditorAutomationSession
+        {
+            sessionID = identity,
+            projectDirectory = Path.GetFullPath(options.projectDirectory),
+            processID = Environment.ProcessId,
+            startedAt = DateTimeOffset.UtcNow,
+            pipeName = EditorAutomationSessions.PipeName(identity)
+        };
+        m_requests = new EditorAutomationRequestLedger(identity, options.maximumRememberedRequests, options.responseCacheBytes);
+        m_pending = Channel.CreateBounded<PendingRequest>(new BoundedChannelOptions(options.queueCapacity)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+        m_manifest = EditorAutomationSessions.Publish(options.discoveryDirectory, session);
+        using (ExecutionContext.SuppressFlow())
+        {
+            m_listener = ListenAsync();
+        }
+    }
+
+    /// <summary>
+    /// Gets this endpoint's immutable discovery values; connection must still verify the live handshake.
+    /// </summary>
+    public EditorAutomationSession session { get; }
+
+    /// <summary>
+    /// Dispatches a bounded number of queued requests and cancels disconnected clients' unfinished edits.
+    /// </summary>
+    /// <param name="maximumRequests">
+    /// Positive owner-thread work budget for this pump.
+    /// </param>
+    /// <returns>
+    /// Number of messages handled. Repeated requests return their retained result without executing again.
+    /// </returns>
+    public int Pump(int maximumRequests = 32)
+    {
+        EnsureOwner();
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_retiring)
+        {
+            throw new InvalidOperationException("The automation endpoint is retiring.");
+        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumRequests);
+        if (m_listener.IsFaulted)
+        {
+            throw new InvalidOperationException("The automation listener failed.", m_listener.Exception);
+        }
+        RetireDisconnected();
+        int handled = 0;
+        while (handled < maximumRequests && m_pending.Reader.TryRead(out PendingRequest? pending))
+        {
+            Dispatch(pending);
+            handled++;
+        }
+        RetireDisconnected();
+        return handled;
+    }
+
+    /// <summary>
+    /// Stops accepting work, cancels unfinished client edits and removes this endpoint's discovery record after workers drain.
+    /// </summary>
+    /// <exception cref="RetirementPendingException">
+    /// Transport workers or action retirement still need their owners; retain this instance and retry on the same thread.
+    /// </exception>
+    public void Dispose()
+    {
+        EnsureOwner();
+        if (m_disposed)
+        {
+            return;
+        }
+        m_retiring = true;
+        m_stopping.Cancel();
+        foreach (Connection connection in m_connections.Values)
+        {
+            connection.Close();
+            connection.dispatcher?.Dispose();
+            connection.dispatcher = null;
+        }
+        if (!m_listener.IsCompleted || m_connections.Values.Any(static connection => !connection.work.IsCompleted))
+        {
+            throw new RetirementPendingException("Automation transport workers are draining.");
+        }
+        foreach (Connection connection in m_connections.Values)
+        {
+            connection.Release();
+        }
+        m_connections.Clear();
+        m_pending.Writer.TryComplete();
+        while (m_pending.Reader.TryRead(out _)) {}
+        File.Delete(m_manifest);
+        m_stopping.Dispose();
+        m_disposed = true;
+    }
+
+    private async Task ListenAsync()
+    {
+        try
+        {
+            while (!m_stopping.IsCancellationRequested)
+            {
+                if (m_connections.Count >= m_options.maximumConnections)
+                {
+                    await Task.Delay(10, m_stopping.Token).ConfigureAwait(false);
+                    continue;
+                }
+                var pipe = new NamedPipeServerStream(
+                    session.pipeName,
+                    PipeDirection.InOut,
+                    m_options.maximumConnections,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+                );
+                try
+                {
+                    await pipe.WaitForConnectionAsync(m_stopping.Token).ConfigureAwait(false);
+                    var connection = new Connection(pipe, m_pending.Writer, m_stopping.Token);
+                    connection.Start();
+                    if (!m_connections.TryAdd(connection.id, connection))
+                    {
+                        connection.Close();
+                        throw new InvalidOperationException("An automation connection identity collided.");
+                    }
+                }
+                catch
+                {
+                    pipe.Dispose();
+                    throw;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (m_stopping.IsCancellationRequested) {}
+    }
+
+    private void Dispatch(PendingRequest pending)
+    {
+        EditorAutomationRequest request = pending.request;
+        Connection connection = pending.connection;
+        if (request.protocolVersion != 1 || request.sessionID != session.sessionID || request.requestID == Guid.Empty)
+        {
+            connection.Reply(Reply(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));
+            return;
+        }
+        if (request.operation == "hello")
+        {
+            connection.Reply(new EditorAutomationResponse
+            {
+                requestID = request.requestID,
+                sessionID = session.sessionID,
+                status = "Succeeded",
+                data = EditorAutomationProtocol.Capture(session)
+            });
+            return;
+        }
+        if (request.operation == "result")
+        {
+            connection.Reply(m_requests.Lookup(request.resultRequestID, request.requestID));
+            return;
+        }
+        EditorAutomationResponse? previous = m_requests.Admit(request);
+        if (previous is not null)
+        {
+            connection.Reply(previous);
+            return;
+        }
+        EditorAutomationResponse response;
+        try
+        {
+            if (connection.isClosed)
+            {
+                response = Reply(request, "Canceled", "The client disconnected before dispatch.");
+            }
+            else
+            {
+                connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
+                response = connection.dispatcher.Dispatch(request, connection.cancellationToken);
+            }
+            m_requests.Complete(response);
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        {
+            connection.Close();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            response = Reply(request, "Indeterminate", $"The admitted operation did not produce a retained outcome: {exception.Message}");
+            m_requests.Complete(response);
+        }
+        connection.Reply(response);
+    }
+
+    private void RetireDisconnected()
+    {
+        foreach (Connection connection in m_connections.Values)
+        {
+            if (!connection.isClosed)
+            {
+                continue;
+            }
+            connection.dispatcher?.Dispose();
+            connection.dispatcher = null;
+            if (connection.work.IsCompleted && m_connections.TryRemove(connection.id, out _))
+            {
+                connection.Release();
+                if (connection.work.IsFaulted)
+                {
+                    throw new InvalidOperationException("An automation transport worker failed.", connection.work.Exception);
+                }
+            }
+        }
+    }
+
+    private EditorAutomationResponse Reply(
+        EditorAutomationRequest request,
+        string status,
+        string message
+    ) => new()
+    {
+        requestID = request.requestID,
+        sessionID = session.sessionID,
+        status = status,
+        message = message
+    };
+
+    private void EnsureOwner()
+    {
+        if (Environment.CurrentManagedThreadId != m_ownerThread)
+        {
+            throw new InvalidOperationException("Automation server ownership belongs to the Editor thread.");
+        }
+    }
+}

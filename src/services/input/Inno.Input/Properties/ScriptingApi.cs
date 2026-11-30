@@ -10,3 +10,12 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(InputDeviceChangeKind), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(InputDeviceConnection), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(InputDeviceEvent), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(InputChange), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(InputChangeKind), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(Gamepad), ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(TextInputSession), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(ITextInputService), ScriptingApiScope.Runtime)]

@@ -41,18 +41,18 @@ internal static class ScriptCompilerEngine
         AssetPipeline assets,
         PluginEnvironment plugins,
         bool includeEditor,
-        string? targetRuntimeDirectory,
+        ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
         IAssetSourceSnapshot? sourceSnapshot = null,
         CancellationToken cancellationToken = default
     ) {
-        if (includeEditor == (targetRuntimeDirectory is not null))
+        if (includeEditor == (deploymentInputs is not null))
         {
             throw new ArgumentException(
                 includeEditor
                 ? "Authoring compilation cannot bind to a Player runtime."
                 : "Runtime deployment compilation requires a target Player runtime directory.",
-                nameof(targetRuntimeDirectory)
+                nameof(deploymentInputs)
             );
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -63,7 +63,7 @@ internal static class ScriptCompilerEngine
                 options,
                 sources,
                 includeEditor,
-                targetRuntimeDirectory,
+                deploymentInputs,
                 reportProgress,
                 cancellationToken
             ).AsTask(),
@@ -75,7 +75,7 @@ internal static class ScriptCompilerEngine
         ScriptCompilerOptions options,
         ScriptSourceSet sources,
         bool includeEditor,
-        string? targetRuntimeDirectory,
+        ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
         CancellationToken cancellationToken
     ) {
@@ -118,7 +118,39 @@ internal static class ScriptCompilerEngine
         if (!includeEditor)
         {
             progress.Begin("Resolving target Player runtime references...");
-            deploymentReferences = ScriptDeploymentReferenceResolver.Resolve(targetRuntimeDirectory!);
+            try
+            {
+                deploymentReferences = ScriptDeploymentReferenceResolver.Resolve(deploymentInputs!, cancellationToken);
+                IReadOnlyList<ScriptDiagnostic> contractDiagnostics = ScriptDeploymentContractValidator.Validate(
+                    runtimeApi,
+                    runtimeApiReferences,
+                    deploymentReferences,
+                    cancellationToken
+                );
+                if (contractDiagnostics.Count > 0)
+                {
+                    return new ScriptCompilationResult(
+                        false,
+                        contractDiagnostics,
+                        outputDirectory: null,
+                        moduleDeployments: null,
+                        stageTimings: progress.Snapshot()
+                    );
+                }
+            }
+            catch (Exception exception) when (exception is InvalidDataException
+                                              or DirectoryNotFoundException
+                                              or FileNotFoundException
+                                              or BadImageFormatException)
+            {
+                return new ScriptCompilationResult(
+                    false,
+                    [new ScriptDiagnostic("INNO2012", EngineSeverity.Error, exception.Message, null, 0, 0)],
+                    outputDirectory: null,
+                    moduleDeployments: null,
+                    stageTimings: progress.Snapshot()
+                );
+            }
             progress.Complete("Target Player runtime references resolved.");
         }
         var assemblyKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -455,9 +487,9 @@ internal static class ScriptCompilerEngine
                     targetReferences[reference.Display!] = reference;
                 }
             }
-            foreach (string referencePath in deploymentReferences.paths)
+            foreach (MetadataReference reference in deploymentReferences.references)
             {
-                targetReferences[referencePath] = MetadataReference.CreateFromFile(referencePath);
+                targetReferences[reference.Display!] = reference;
             }
             runtimeReferences = targetReferences.Values;
         }

@@ -1,0 +1,42 @@
+namespace Inno.Editor.Assets;
+
+/// <summary>
+/// Defines stable asset authoring actions independent of browser presentation.
+/// </summary>
+public static class AssetActionIDs
+{
+    /// <summary>
+    /// Applies AssetImportSettingsRequest to an explicit source; imported reports compilation success separately from persistence.
+    /// </summary>
+    public const string C_IMPORT_SETTINGS = "assets/apply-import-settings";
+
+    /// <summary>
+    /// Renames an explicit asset entry using a string containing its editable name.
+    /// </summary>
+    public const string C_RENAME = "file-browser/rename";
+
+    /// <summary>
+    /// Creates an asset from a declared template and destination carried by AssetCreationRequest.
+    /// </summary>
+    public const string C_CREATE_ASSET = "file-browser/create-asset";
+
+    /// <summary>
+    /// Creates a uniquely named folder in the source-relative directory supplied as a string argument.
+    /// </summary>
+    public const string C_CREATE_FOLDER = "file-browser/create-folder";
+
+    /// <summary>
+    /// Deletes explicitly supplied source identities in one reversible transaction.
+    /// </summary>
+    public const string C_DELETE = "file-browser/delete";
+
+    /// <summary>
+    /// Moves explicitly supplied source identities into the directory supplied as a string argument.
+    /// </summary>
+    public const string C_MOVE = "file-browser/move";
+
+    /// <summary>
+    /// Opens an explicit source or imported asset through its owning document feature.
+    /// </summary>
+    public const string C_OPEN = "editor/open";
+}

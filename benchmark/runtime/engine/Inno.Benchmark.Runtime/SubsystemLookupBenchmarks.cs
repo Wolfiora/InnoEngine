@@ -17,7 +17,7 @@ public class SubsystemLookupBenchmarks
     private RuntimeSession m_session = null!;
 
     [Params(1, 16, 64)]
-    public int factoryCount;
+    public int subsystemCount;
 
     [GlobalSetup]
     public void Setup()
@@ -32,7 +32,10 @@ public class SubsystemLookupBenchmarks
             applicationID = "bench.lookup",
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => Enumerable.Range(0, factoryCount).Select(i => new Factory(i)).ToArray()
+            createSubsystems = _ => Enumerable.Range(0, subsystemCount).Select(i => new RuntimeSubsystemBinding(
+                new RuntimeSubsystemAttribute($"bench.lookup.{i}"),
+                _ => i == 0 ? new Marker() : new Filler()
+            )).ToArray()
         });
     }
 
@@ -51,11 +54,4 @@ public class SubsystemLookupBenchmarks
     private sealed class Marker : RuntimeSubsystem, IMarker;
 
     private sealed class Filler : RuntimeSubsystem;
-
-    private sealed class Factory(int index) : IRuntimeSubsystemFactory
-    {
-        public RuntimeSubsystemDescriptor descriptor { get; } = new(new RuntimeSubsystemID($"bench.lookup.{index}"));
-
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => index == 0 ? new Marker() : new Filler();
-    }
 }

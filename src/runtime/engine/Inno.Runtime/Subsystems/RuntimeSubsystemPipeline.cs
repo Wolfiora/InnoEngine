@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Extensibility.Reload;
@@ -30,7 +31,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     private bool m_started;
 
     /// <summary>
-    /// Acquires construction ownership before any factory or attachment callback runs.
+    /// Acquires construction ownership before any binding or attachment callback runs.
     /// </summary>
     /// <param name="context">
     /// Foundation services and resources whose lifetime transfers to this pipeline.
@@ -289,17 +290,14 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    internal void Start(IReadOnlyList<IRuntimeSubsystemFactory> configuredFactories)
+    internal void Start(IReadOnlyList<RuntimeSubsystemBinding> configuredBindings)
     {
-        ArgumentNullException.ThrowIfNull(configuredFactories);
+        ArgumentNullException.ThrowIfNull(configuredBindings);
         try
         {
-            IRuntimeSubsystemFactory[] configured = configuredFactories
-                .Select(static factory => (IRuntimeSubsystemFactory)new FactorySnapshot(factory))
-                .ToArray();
-            m_extensions = new ExtensionRegistry(this, configured);
-            IRuntimeSubsystemFactory[] ordered = m_extensions.ordered;
-            if (ordered.Any(factory => factory.descriptor.lifetime != m_context.lifetime))
+            m_extensions = new ExtensionRegistry(this, configuredBindings.ToArray());
+            RuntimeSubsystemBinding[] ordered = m_extensions.ordered;
+            if (ordered.Any(binding => binding.descriptor.lifetime != m_context.lifetime))
             {
                 throw new InvalidOperationException($"Subsystem lifetime does not match its {m_context.lifetime} owner.");
             }
@@ -311,9 +309,9 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
                     )
                 )
             );
-            foreach (IRuntimeSubsystemFactory factory in ordered)
+            foreach (RuntimeSubsystemBinding binding in ordered)
             {
-                RuntimeSubsystemDescriptor descriptor = factory.descriptor;
+                RuntimeSubsystemDescriptor descriptor = binding.descriptor;
                 string? unavailable = UnavailableReason(descriptor);
                 if (unavailable is not null)
                 {
@@ -324,7 +322,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
                 m_entries.Add(entry);
                 try
                 {
-                    Attach(entry, factory);
+                    Attach(entry, binding);
                 }
                 catch (Exception failure) when (descriptor.requirement == RuntimeSubsystemRequirement.Optional
                                                 && failure is not RetirementPendingException
@@ -362,7 +360,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
 
     private void Attach(
         Entry entry,
-        IRuntimeSubsystemFactory factory
+        RuntimeSubsystemBinding binding
     ) {
         var context = new RuntimeSubsystemContext(
             m_context.events,
@@ -371,12 +369,11 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             m_context.types,
             entry.resources,
             m_context.lifetime,
-            m_context.isEditMode,
-            m_context.capabilities
+            m_context.isEditMode
         );
-        entry.subsystem = factory.Create(context)
-                          ?? throw new InvalidOperationException($"Runtime subsystem factory '{entry.descriptor.id}' returned null.");
-        entry.subsystem.Attach();
+        entry.subsystem = binding.Create(context)
+                          ?? throw new InvalidOperationException($"Runtime subsystem binding '{entry.descriptor.id}' returned null.");
+        entry.subsystem.Attach(context);
         entry.isAttached = true;
     }
 
@@ -403,11 +400,6 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
 
     private string? UnavailableReason(RuntimeSubsystemDescriptor descriptor)
     {
-        RuntimeCapabilityID[] missing = descriptor.requiredCapabilities.Where(id => !m_context.capabilities.Contains(id)).ToArray();
-        if (missing.Length > 0)
-        {
-            return $"Missing capabilities: {string.Join(", ", missing)}.";
-        }
         RuntimeSubsystemID[] dependencies = descriptor.dependencies
             .Where(id => !m_entries.Any(entry => entry.descriptor.id == id && entry.isAttached))
             .ToArray();
@@ -488,85 +480,49 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    private static IRuntimeSubsystemFactory[] Order(IReadOnlyList<IRuntimeSubsystemFactory> factories)
+    private static RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
     {
-        var byID = new Dictionary<RuntimeSubsystemID, IRuntimeSubsystemFactory>();
-        foreach (IRuntimeSubsystemFactory factory in factories)
+        var byID = new Dictionary<RuntimeSubsystemID, RuntimeSubsystemBinding>();
+        foreach (RuntimeSubsystemBinding binding in bindings)
         {
-            ArgumentNullException.ThrowIfNull(factory);
-            RuntimeSubsystemDescriptor descriptor = factory.descriptor
-                ?? throw new InvalidOperationException("A runtime subsystem factory returned a null descriptor.");
-            if (!byID.TryAdd(descriptor.id, factory))
+            ArgumentNullException.ThrowIfNull(binding);
+            RuntimeSubsystemDescriptor descriptor = binding.descriptor;
+            if (!byID.TryAdd(descriptor.id, binding))
             {
                 throw new InvalidOperationException($"Runtime subsystem ID '{descriptor.id}' is duplicated.");
             }
         }
-        foreach (IRuntimeSubsystemFactory factory in factories)
+        Comparer<RuntimeSubsystemID> priority = Comparer<RuntimeSubsystemID>.Create((
+            left,
+            right
+        ) => CompareBindings(byID[left], byID[right]));
+        var graph = new DependencyGraph<RuntimeSubsystemID>(orderingComparer: priority);
+        foreach (RuntimeSubsystemID id in byID.Keys)
         {
-            foreach (RuntimeSubsystemID dependency in factory.descriptor.dependencies)
+            graph.AddNode(id);
+        }
+        foreach (RuntimeSubsystemBinding binding in bindings)
+        {
+            foreach (RuntimeSubsystemID dependency in binding.descriptor.dependencies)
             {
-                if (!byID.ContainsKey(dependency) && factory.descriptor.requirement == RuntimeSubsystemRequirement.Required)
+                if (byID.ContainsKey(dependency))
+                {
+                    graph.AddDependency(binding.descriptor.id, dependency);
+                }
+                else if (binding.descriptor.requirement == RuntimeSubsystemRequirement.Required)
                 {
                     throw new InvalidOperationException(
-                        $"Runtime subsystem '{factory.descriptor.id}' requires missing subsystem '{dependency}'."
+                        $"Runtime subsystem '{binding.descriptor.id}' requires missing subsystem '{dependency}'."
                     );
                 }
             }
         }
-
-        Dictionary<RuntimeSubsystemID, int> incoming = factories.ToDictionary(
-            static factory => factory.descriptor.id,
-            factory => factory.descriptor.dependencies.Count(byID.ContainsKey)
-        );
-        Dictionary<RuntimeSubsystemID, List<IRuntimeSubsystemFactory>> dependants = factories.ToDictionary(
-            static factory => factory.descriptor.id,
-            static _ => new List<IRuntimeSubsystemFactory>()
-        );
-        foreach (IRuntimeSubsystemFactory factory in factories)
-        {
-            foreach (RuntimeSubsystemID dependency in factory.descriptor.dependencies)
-            {
-                if (dependants.TryGetValue(dependency, out List<IRuntimeSubsystemFactory>? consumers))
-                {
-                    consumers.Add(factory);
-                }
-            }
-        }
-        var ready = new List<IRuntimeSubsystemFactory>(
-            factories.Where(factory => incoming[factory.descriptor.id] == 0)
-        );
-        var result = new List<IRuntimeSubsystemFactory>(factories.Count);
-        while (ready.Count > 0)
-        {
-            ready.Sort(CompareFactories);
-            IRuntimeSubsystemFactory next = ready[0];
-            ready.RemoveAt(0);
-            result.Add(next);
-            foreach (IRuntimeSubsystemFactory dependant in dependants[next.descriptor.id])
-            {
-                int remaining = --incoming[dependant.descriptor.id];
-                if (remaining == 0)
-                {
-                    ready.Add(dependant);
-                }
-            }
-        }
-        if (result.Count != factories.Count)
-        {
-            string unresolved = string.Join(
-                ", ",
-                incoming.Where(static pair => pair.Value > 0)
-                    .Select(static pair => pair.Key.value)
-                    .Order(StringComparer.Ordinal)
-            );
-            throw new InvalidOperationException($"Runtime subsystem dependencies contain a cycle: {unresolved}.");
-        }
-        return result.ToArray();
+        return graph.TopologicalSort().Select(id => byID[id]).ToArray();
     }
 
-    private static int CompareFactories(
-        IRuntimeSubsystemFactory left,
-        IRuntimeSubsystemFactory right
+    private static int CompareBindings(
+        RuntimeSubsystemBinding left,
+        RuntimeSubsystemBinding right
     ) {
         int order = left.descriptor.order.CompareTo(right.descriptor.order);
         return order != 0
@@ -639,33 +595,5 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         internal List<Exception> failures { get; } = [];
 
         internal bool isAttached { get; set; }
-    }
-
-    private sealed class FactorySnapshot : IRuntimeSubsystemFactory
-    {
-        private readonly IRuntimeSubsystemFactory m_factory;
-
-        internal FactorySnapshot(IRuntimeSubsystemFactory factory)
-        {
-            ArgumentNullException.ThrowIfNull(factory);
-            m_factory = factory;
-            this.descriptor = factory.descriptor ?? throw new InvalidOperationException("A subsystem descriptor cannot be null.");
-        }
-
-        /// <summary>
-        /// Gets the descriptor captured before any factory executes.
-        /// </summary>
-        public RuntimeSubsystemDescriptor descriptor { get; }
-
-        /// <summary>
-        /// Invokes the configured factory inside its separately owned construction lifetime.
-        /// </summary>
-        /// <param name="context">
-        /// The pipeline-provided foundation services and private lifetime.
-        /// </param>
-        /// <returns>
-        /// The new unattached subsystem; a null result is rejected by the pipeline.
-        /// </returns>
-        public IRuntimeSubsystem Create(RuntimeSubsystemContext context) => m_factory.Create(context);
     }
 }

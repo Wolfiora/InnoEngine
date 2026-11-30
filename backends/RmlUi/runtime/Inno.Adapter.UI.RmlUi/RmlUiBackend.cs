@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Native.UI;
 using Inno.Text;
@@ -16,7 +15,7 @@ namespace Inno.Adapter.UI.RmlUi;
 /// <summary>
 /// Implements retained-mode UI document processing through the pinned RmlUi native bridge.
 /// </summary>
-public sealed unsafe class RmlUiBackend : IUIBackend
+public sealed unsafe partial class RmlUiBackend : IUIBackend
 {
     private static readonly UIBackendCapabilities CAPABILITIES = new(
         [RmlUiIdentifiers.documentLanguage],
@@ -78,6 +77,7 @@ public sealed unsafe class RmlUiBackend : IUIBackend
             ),
             "create UI context"
         );
+        m_inputStates.Add(value, new InputState());
         return new UIContextHandle(value);
     }
 
@@ -90,7 +90,9 @@ public sealed unsafe class RmlUiBackend : IUIBackend
     public void DestroyContext(UIContextHandle context)
     {
         EnsureActive();
-        ThrowIfFailed(RmlUiNativeRuntime.DestroyContext(m_runtime, Require(context)), "destroy UI context");
+        ulong handle = Require(context);
+        ThrowIfFailed(RmlUiNativeRuntime.DestroyContext(m_runtime, handle), "destroy UI context");
+        m_inputStates.Remove(handle);
     }
 
     /// <summary>
@@ -512,54 +514,7 @@ public sealed unsafe class RmlUiBackend : IUIBackend
         EnsureActive();
         ArgumentNullException.ThrowIfNull(input);
         ulong handle = Require(context);
-        int modifiers = (int)input.modifiers;
-        ThrowIfFailed(
-            RmlUiNativeRuntime.ProcessMouseMove(
-                m_runtime,
-                handle,
-                (int)input.mousePosition.x,
-                (int)input.mousePosition.y,
-                modifiers
-            ),
-            "process UI pointer position"
-        );
-        if (input.scrollDelta.x != 0f || input.scrollDelta.y != 0f)
-        {
-            ThrowIfFailed(
-                RmlUiNativeRuntime.ProcessMouseWheel(
-                    m_runtime,
-                    handle,
-                    input.scrollDelta.x,
-                    input.scrollDelta.y,
-                    modifiers
-                ),
-                "process UI pointer wheel"
-            );
-        }
-        foreach (MouseButton button in input.buttonsPressed)
-        {
-            ThrowIfFailed(RmlUiNativeRuntime.ProcessMouseButton(m_runtime, handle, (int)button, 1, modifiers), "process UI pointer press");
-        }
-        foreach (MouseButton button in input.buttonsReleased)
-        {
-            ThrowIfFailed(
-                RmlUiNativeRuntime.ProcessMouseButton(m_runtime, handle, (int)button, 0, modifiers),
-                "process UI pointer release"
-            );
-        }
-        foreach (KeyCode key in input.keysPressed)
-        {
-            ThrowIfFailed(RmlUiNativeRuntime.ProcessKey(m_runtime, handle, (int)key, 1, modifiers), "process UI key press");
-        }
-        foreach (KeyCode key in input.keysReleased)
-        {
-            ThrowIfFailed(RmlUiNativeRuntime.ProcessKey(m_runtime, handle, (int)key, 0, modifiers), "process UI key release");
-        }
-        foreach (string text in input.textInput)
-        {
-            using var nativeText = new RmlUiUtf8String(text);
-            ThrowIfFailed(RmlUiNativeRuntime.ProcessText(m_runtime, handle, nativeText.pointer), "process UI text input");
-        }
+        ProcessInput(handle, input);
         ThrowIfFailed(RmlUiNativeRuntime.Update(m_runtime, handle), "update UI context");
     }
 
@@ -700,6 +655,7 @@ public sealed unsafe class RmlUiBackend : IUIBackend
         m_disposed = true;
         RmlUiNativeErrors.DestroySession(m_runtime);
         m_runtime = null;
+        m_inputStates.Clear();
     }
 
     private void CopyMeshVertices(

@@ -1,104 +1,74 @@
 using System;
-using System.Collections.Generic;
-using Inno.Core.Input;
 using Inno.Core.Mathematics;
+using Inno.Input;
 
 namespace Inno.UI;
 
 /// <summary>
-/// Carries one immutable input snapshot across the UI backend boundary.
+/// Carries an immutable session frame and an explicit pointer mapping into a UI surface.
+/// The backend consumes snapshot.changes in delivery order; composition and devices remain readable
+/// without retaining platform buffers or plugin instances.
 /// </summary>
 public sealed class UIInputSnapshot
 {
+    private readonly Vector2 m_origin;
+    private readonly Vector2 m_scale;
+
     /// <summary>
-    /// Creates one backend-neutral UI input snapshot.
+    /// Borrows one immutable frame and maps its source pointer coordinates into the destination surface.
+    /// This value may be retained after the frame ends. Construct a new value when the surface mapping changes.
     /// </summary>
-    /// <param name="mousePosition">
-    /// Pointer position in surface coordinates.
+    /// <param name="snapshot">
+    /// The immutable frame admitted by the owning viewport, including ordered transitions.
     /// </param>
-    /// <param name="scrollDelta">
-    /// Pointer wheel movement.
+    /// <param name="origin">
+    /// The surface origin in source coordinates, subtracted before scaling.
     /// </param>
-    /// <param name="modifiers">
-    /// Active keyboard modifiers.
+    /// <param name="scale">
+    /// Positive finite scale per axis; null selects one surface unit per source unit.
     /// </param>
-    /// <param name="keysPressed">
-    /// Physical keys pressed this frame.
-    /// </param>
-    /// <param name="keysReleased">
-    /// Physical keys released this frame.
-    /// </param>
-    /// <param name="buttonsPressed">
-    /// Pointer buttons pressed this frame.
-    /// </param>
-    /// <param name="buttonsReleased">
-    /// Pointer buttons released this frame.
-    /// </param>
-    /// <param name="textInput">
-    /// Ordered Unicode text commits.
-    /// </param>
+    /// <exception cref="ArgumentException">
+    /// A mapping value is not finite or a scale is not positive.
+    /// </exception>
     public UIInputSnapshot(
-        Vector2 mousePosition,
-        Vector2 scrollDelta,
-        KeyModifier modifiers,
-        IReadOnlyCollection<KeyCode> keysPressed,
-        IReadOnlyCollection<KeyCode> keysReleased,
-        IReadOnlyCollection<MouseButton> buttonsPressed,
-        IReadOnlyCollection<MouseButton> buttonsReleased,
-        IReadOnlyList<string> textInput
+        InputSnapshot snapshot,
+        Vector2 origin = default,
+        Vector2? scale = null
     ) {
-        ArgumentNullException.ThrowIfNull(keysPressed);
-        ArgumentNullException.ThrowIfNull(keysReleased);
-        ArgumentNullException.ThrowIfNull(buttonsPressed);
-        ArgumentNullException.ThrowIfNull(buttonsReleased);
-        ArgumentNullException.ThrowIfNull(textInput);
-        this.mousePosition = mousePosition;
-        this.scrollDelta = scrollDelta;
-        this.modifiers = modifiers;
-        this.keysPressed = keysPressed;
-        this.keysReleased = keysReleased;
-        this.buttonsPressed = buttonsPressed;
-        this.buttonsReleased = buttonsReleased;
-        this.textInput = textInput;
+        ArgumentNullException.ThrowIfNull(snapshot);
+        Vector2 actualScale = scale ?? new Vector2(1f, 1f);
+        if (!float.IsFinite(origin.x) || !float.IsFinite(origin.y)
+            || !float.IsFinite(actualScale.x) || !float.IsFinite(actualScale.y)
+            || actualScale.x <= 0f || actualScale.y <= 0f
+        ) {
+            throw new ArgumentException("UI pointer mapping must be finite with positive scale.");
+        }
+        this.snapshot = snapshot;
+        m_origin = origin;
+        m_scale = actualScale;
     }
 
     /// <summary>
-    /// Gets the pointer position.
+    /// Gets the immutable session input, including composition, devices and delivery order.
+    /// Pointer coordinates in this frame are source coordinates; use MapPointer for surface coordinates.
     /// </summary>
-    public Vector2 mousePosition { get; }
+    public InputSnapshot snapshot { get; }
 
     /// <summary>
-    /// Gets pointer wheel movement.
+    /// Gets the final pointer position in surface coordinates.
     /// </summary>
-    public Vector2 scrollDelta { get; }
+    public Vector2 mousePosition => MapPointer(snapshot.mousePosition);
 
     /// <summary>
-    /// Gets active keyboard modifiers.
+    /// Applies the same mapping to an ordered pointer transition as to the final frame position.
+    /// Wheel deltas are not pointer positions and must not be mapped with this method.
     /// </summary>
-    public KeyModifier modifiers { get; }
-
-    /// <summary>
-    /// Gets physical keys pressed this frame.
-    /// </summary>
-    public IReadOnlyCollection<KeyCode> keysPressed { get; }
-
-    /// <summary>
-    /// Gets physical keys released this frame.
-    /// </summary>
-    public IReadOnlyCollection<KeyCode> keysReleased { get; }
-
-    /// <summary>
-    /// Gets pointer buttons pressed this frame.
-    /// </summary>
-    public IReadOnlyCollection<MouseButton> buttonsPressed { get; }
-
-    /// <summary>
-    /// Gets pointer buttons released this frame.
-    /// </summary>
-    public IReadOnlyCollection<MouseButton> buttonsReleased { get; }
-
-    /// <summary>
-    /// Gets ordered Unicode text commits.
-    /// </summary>
-    public IReadOnlyList<string> textInput { get; }
+    /// <param name="position">
+    /// Pointer coordinates from the source frame.
+    /// </param>
+    /// <returns>
+    /// Pointer coordinates in the destination surface.
+    /// </returns>
+    public Vector2 MapPointer(Vector2 position)
+        => new((position.x - m_origin.x) * m_scale.x, (position.y - m_origin.y) * m_scale.y);
 }
