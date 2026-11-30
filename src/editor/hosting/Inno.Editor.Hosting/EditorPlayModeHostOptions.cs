@@ -21,7 +21,8 @@ public sealed class EditorPlayModeHostOptions
     public required Func<IAudioDevice> createAudioDevice { get; init; }
 
     /// <summary>
-    /// Gets the product subsystems of one Play session; the host appends the audio subsystem itself.
+    /// Gets the product subsystems of one Play session from the session and the host-owned audio binding,
+    /// which the result must contain exactly once.
     /// </summary>
-    public required Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }
+    public required Func<RuntimeSession, RuntimeSubsystemBinding, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }
 }

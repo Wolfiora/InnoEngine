@@ -66,4 +66,10 @@ public sealed class EditorHostOptions
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+
+    /// <summary>
+    /// Gets an optional callback that receives the opened project before any session is created,
+    /// so product subsystem factories can bind project-owned artifacts and settings.
+    /// </summary>
+    public Action<EditorProject>? projectOpened { get; init; }
 }

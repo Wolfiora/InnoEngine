@@ -59,10 +59,14 @@ public sealed partial class EditorHostTests
     private static EditorPlayModeHostOptions PlayModeComposition(EventInputSource input) => new()
     {
         createAudioDevice = static () => new MutedAudioDevice(),
-        createSubsystems = session =>
+        createSubsystems = (
+            session,
+            audio
+        ) =>
         [
             RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-            RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+            RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
+            audio
         ]
     };
 

@@ -88,12 +88,16 @@ internal static class Program
         playMode = new EditorPlayModeHostOptions
         {
             createAudioDevice = static () => new MutedAudioDevice(),
-            createSubsystems = session =>
+            createSubsystems = (
+                session,
+                audio
+            ) =>
             [
                 RuntimeSubsystemBinding.For<InputRuntime>(
                     _ => new InputRuntime(gameInput.CreateBackend(), session.identities, session.events)
                 ),
-                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
+                audio
             ]
         },
         keyboard = OperatingSystem.IsMacOS()

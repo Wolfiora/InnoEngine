@@ -42,6 +42,11 @@ namespace Inno.Editor.WindowsX64;
 public static class WindowsX64EditorComposition
 {
     /// <summary>
+    /// The first argument that runs the shared Editor CLI over the complete platform engine without a window.
+    /// </summary>
+    public const string C_HEADLESS = "--headless";
+
+    /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
@@ -62,6 +67,10 @@ public static class WindowsX64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
+            if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
+            {
+                return RunHeadless(arguments[1..], cancellationToken);
+            }
             if (arguments.Length == 0)
             {
                 using var picker = new Sdl3PlatformApplication(new WindowsX64Sdl3HostIntegration());
@@ -76,16 +85,7 @@ public static class WindowsX64EditorComposition
             _ = WindowsX64ApplicationLocations.userDataRoot;
             string project = Path.GetFullPath(command.projectDirectory);
             string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-            var adapters = new DefaultAuthoringAdapterCatalog(
-                new DefaultAdapterCatalogOptions
-                {
-                    platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new WindowsX64Sdl3HostIntegration())]),
-                    rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
-                    storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
-                },
-                [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
-                [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
-            );
+            IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
             BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
                 Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
                 WindowsX64BuildModule.target.id,
@@ -153,6 +153,43 @@ public static class WindowsX64EditorComposition
             Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
             return 1;
         }
+    }
+
+    private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
+        => new DefaultAuthoringAdapterCatalog(
+            new DefaultAdapterCatalogOptions
+            {
+                platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new WindowsX64Sdl3HostIntegration())]),
+                rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
+                storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
+            },
+            [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
+            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
+        );
+
+    private static int RunHeadless(
+        string[] arguments,
+        CancellationToken cancellationToken
+    ) {
+        _ = WindowsX64ApplicationLocations.userDataRoot;
+        using var input = new StreamReader(Console.OpenStandardInput());
+        return EditorHeadlessApplication.Run(
+            arguments,
+            new EditorHeadlessOptions
+            {
+                createAdapterCatalog = project => CreateAdapterCatalog(
+                    Path.Combine(Path.GetFullPath(project), "Library", "PersistentData")
+                ),
+                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
+                keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
+                createEngineHost = CreateEngineHost,
+                createScriptModuleSource = CreateScriptModuleSource
+            },
+            input,
+            Console.Out,
+            Console.Error,
+            cancellationToken
+        );
     }
 
     private static EngineHost CreateEngineHost()

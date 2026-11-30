@@ -164,6 +164,7 @@ public sealed class EditorHost : IDisposable
             EditorProject project = resources.Own(
                 EditorProject.Open(options.projectDirectory, engine, options.dotnetHost, cancellationToken)
             );
+            options.projectOpened?.Invoke(project);
             _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
             _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
             RuntimeSession session = resources.Own(
@@ -273,7 +274,7 @@ public sealed class EditorHost : IDisposable
             maxFrameDeltaTime = 0.25f,
             maxFixedStepsPerFrame = 8,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = owner => [.. play.createSubsystems(owner), audio.BindRuntimeSubsystem(owner)],
+            createSubsystems = owner => play.createSubsystems(owner, audio.BindRuntimeSubsystem(owner)),
             referenceResolvers = [project.assets]
         });
         return loop;
