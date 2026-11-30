@@ -119,6 +119,50 @@ public sealed partial class AutomationTests
         Assert.Equal(foreign.artifact, receipt.artifact);
     }
 
+    /// <summary>
+    /// Verifies that saturating one connection's byte budget preserves metadata and leaves another connection's budget available.
+    /// </summary>
+    [Fact]
+    public async Task FullArtifactBudgetRetainsReceiptsWithoutTakingAnotherConnectionsBudget()
+    {
+        string discovery = Path.Combine(m_project, "ArtifactBudgetEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient other = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var request = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            operation = "execute",
+            action = "tests/automation-retainable-artifact"
+        };
+
+        const int C_CONNECTION_BYTES = 16 * 1024 * 1024;
+        for (int index = 0; index < C_CONNECTION_BYTES / AutomationRetainableArtifactAction.C_BYTE_COUNT; index++)
+        {
+            EditorAutomationResponse response = await owner.SendAsync(request with { requestID = Guid.NewGuid() }, budget.Token);
+            Assert.Equal("Succeeded", response.status);
+            EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(response.artifact);
+            Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, artifact.byteCount);
+            Assert.NotNull(artifact.base64);
+        }
+
+        Guid overflowID = Guid.NewGuid();
+        EditorAutomationResponse overflow = await owner.SendAsync(request with { requestID = overflowID }, budget.Token);
+        Assert.Equal("Succeeded", overflow.status);
+        EditorAutomationArtifact metadata = Assert.IsType<EditorAutomationArtifact>(overflow.artifact);
+        Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, metadata.byteCount);
+        Assert.Null(metadata.base64);
+        EditorAutomationResponse replay = await owner.SendAsync(ResultRequest(session, overflowID), budget.Token);
+        Assert.Equal("Succeeded", replay.status);
+        Assert.Equal(metadata, replay.artifact);
+
+        EditorAutomationResponse independent = await other.SendAsync(request with { requestID = Guid.NewGuid() }, budget.Token);
+        Assert.Equal("Succeeded", independent.status);
+        Assert.NotNull(Assert.IsType<EditorAutomationArtifact>(independent.artifact).base64);
+    }
+
     [Fact]
     public async Task LocalTransportReplaysCommittedResultsAndNeverReexecutesEvictedRequests()
     {
