@@ -297,13 +297,13 @@ public sealed class IntegrationBoundaryTests
     [InlineData(
         "entry/InnoEngine.Editor.Cli",
         "src/editor/hosting/Inno.Editor.Hosting.Desktop",
-        "Editor CLI startup must not compose a desktop product or presentation backend",
+        "Editor CLI startup must not compose a desktop window host or platform product",
         true
     )]
     [InlineData(
         "entry/InnoEngine.Editor.Cli",
         "platforms/WindowsX64/editor/Inno.Editor.WindowsX64",
-        "Editor CLI startup must not compose a desktop product or presentation backend",
+        "Editor CLI startup must not compose a desktop window host or platform product",
         true
     )]
     public void CliChecksActualPlatformIntegrationProjectReferences(

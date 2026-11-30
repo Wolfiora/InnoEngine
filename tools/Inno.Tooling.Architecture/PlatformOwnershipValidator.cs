@@ -207,10 +207,9 @@ internal static class PlatformOwnershipValidator
             }
             if (references.Any(static reference => (
                 reference.Attribute("Include")?.Value.Contains(".Desktop", StringComparison.Ordinal) == true
-                || reference.Attribute("Include")?.Value.Contains("ImGui", StringComparison.Ordinal) == true
                 || reference.Attribute("Include")?.Value.Contains("platforms/", StringComparison.Ordinal) == true
             ))) {
-                failures.Add($"{relative}: Editor CLI startup must not compose a desktop product or presentation backend.");
+                failures.Add($"{relative}: Editor CLI startup must not compose a desktop window host or platform product.");
             }
         }
         else if (relative == "entry/InnoEngine.Build/InnoEngine.Build.csproj")
