@@ -111,6 +111,11 @@ public static partial class EditorCliApplication
                 string? line = await PumpUntilAsync(next, host, lifetime);
                 if (line is null)
                 {
+                    if (active is not null)
+                    {
+                        await active;
+                        continue;
+                    }
                     return 0;
                 }
                 next = reader.ReadAsync(lifetime.Token);

@@ -126,6 +126,46 @@ public sealed partial class AutomationTests
         }
     }
 
+    /// <summary>
+    /// Verifies that closing stdin does not discard an admitted tool call's final reply.
+    /// </summary>
+    [Fact]
+    public async Task McpDeliversDeferredToolReplyAfterInputCloses()
+    {
+        string discovery = Path.Combine(m_project, "McpEofEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        string messages = string.Join(
+            '\n',
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""",
+            """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+            """{"jsonrpc":"2.0","id":"deferred","method":"tools/call","params":{"name":"execute","arguments":"""
+            + """{"action":"tests/automation-deferred"}}}"""
+        );
+        using var input = new StringReader(messages);
+        using var output = new StringWriter();
+        int exitCode = await Task.Run(
+            () => EditorCliApplication.Run(
+                ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
+                null,
+                input,
+                output,
+                TextWriter.Null,
+                budget.Token
+            )
+        );
+        Assert.Equal(0, exitCode);
+        string[] replies = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, replies.Length);
+        using JsonDocument reply = JsonDocument.Parse(replies[1]);
+        Assert.Equal("deferred", reply.RootElement.GetProperty("id").GetString());
+        JsonElement result = reply.RootElement.GetProperty("result");
+        Assert.False(result.GetProperty("isError").GetBoolean());
+        using JsonDocument receipt = JsonDocument.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!);
+        Assert.Equal("Succeeded", receipt.RootElement.GetProperty("status").GetString());
+    }
+
     private sealed class McpInput : TextReader
     {
         private readonly Channel<string> m_lines = Channel.CreateUnbounded<string>();
