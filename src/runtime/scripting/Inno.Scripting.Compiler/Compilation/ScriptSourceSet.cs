@@ -21,6 +21,8 @@ internal sealed record ScriptSourceSet(
 ) {
     private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
     private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
+    private const string C_TEST_ASSEMBLY_NAME = "Inno.TestScripts";
+    private const string C_TEST_SUFFIX = ".test.cs";
 
     internal static ScriptSourceSet Discover(
         AssetPipeline assets,
@@ -58,10 +60,11 @@ internal sealed record ScriptSourceSet(
         {
             AddBuilder(builders, definition);
         }
-        if (builders.ContainsKey(C_GAME_ASSEMBLY_NAME) || builders.ContainsKey(C_EDITOR_ASSEMBLY_NAME))
-        {
+        if (builders.ContainsKey(C_GAME_ASSEMBLY_NAME) || builders.ContainsKey(C_EDITOR_ASSEMBLY_NAME)
+            || builders.ContainsKey(C_TEST_ASSEMBLY_NAME)
+        ) {
             throw new InvalidDataException(
-                $"Assembly definitions cannot use the reserved {C_GAME_ASSEMBLY_NAME} or {C_EDITOR_ASSEMBLY_NAME} names."
+                $"Assembly definitions cannot use the reserved {C_GAME_ASSEMBLY_NAME}, {C_EDITOR_ASSEMBLY_NAME} or {C_TEST_ASSEMBLY_NAME} names."
             );
         }
 
@@ -79,9 +82,10 @@ internal sealed record ScriptSourceSet(
             string runtimeName = CreatePluginAssemblyName(plugin.manifest.pluginId);
             string editorName = runtimeName + ".Editor";
             string samplesName = runtimeName + ".Samples";
+            string testsName = runtimeName + ".Tests";
             pluginDefaultNames.Add(
                 plugin.manifest.pluginId,
-                new PluginDefaultNames(runtimeName, editorName, samplesName)
+                new PluginDefaultNames(runtimeName, editorName, samplesName, testsName)
             );
             AddBuilder(
                 builders,
@@ -118,6 +122,17 @@ internal sealed record ScriptSourceSet(
                         "plugin-authoring-samples"
                     )
                 );
+                AddBuilder(
+                    builders,
+                    CreateDefaultDefinition(
+                        testsName,
+                        plugin.sourceMount.id,
+                        ScriptAssemblyScope.Editor,
+                        AssemblyDomain.InnoPlugin,
+                        plugin.manifest.pluginId,
+                        "plugin-default-tests"
+                    )
+                );
             }
         }
 
@@ -141,6 +156,17 @@ internal sealed record ScriptSourceSet(
                 AssemblyDomain.InnoScripting,
                 string.Empty,
                 "project-default-editor"
+            )
+        );
+        AddBuilder(
+            builders,
+            CreateDefaultDefinition(
+                C_TEST_ASSEMBLY_NAME,
+                AssetSourceID.project,
+                ScriptAssemblyScope.Editor,
+                AssemblyDomain.InnoScripting,
+                string.Empty,
+                "project-default-tests"
             )
         );
 
@@ -167,8 +193,13 @@ internal sealed record ScriptSourceSet(
                 continue;
             }
             ScriptAssemblyDefinition? definition = FindNearestDefinition(entry.assetPath, explicitDefinitions);
+            bool test = entry.assetPath.localPath.EndsWith(C_TEST_SUFFIX, StringComparison.OrdinalIgnoreCase);
+            if (test && definition is null && !includeEditor)
+            {
+                continue;
+            }
             ScriptAssemblyScope scope = definition?.scope
-                                        ?? (entry.assetPath.localPath.EndsWith(".editor.cs", StringComparison.OrdinalIgnoreCase)
+                                        ?? (test || entry.assetPath.localPath.EndsWith(".editor.cs", StringComparison.OrdinalIgnoreCase)
                                             ? ScriptAssemblyScope.Editor
                                             : ScriptAssemblyScope.Runtime);
             AssemblyBuilder builder;
@@ -178,7 +209,9 @@ internal sealed record ScriptSourceSet(
             }
             else if (entry.assetPath.source == AssetSourceID.project)
             {
-                builder = builders[scope == ScriptAssemblyScope.Editor
+                builder = builders[test
+                                   ? C_TEST_ASSEMBLY_NAME
+                                   : scope == ScriptAssemblyScope.Editor
                                    ? C_EDITOR_ASSEMBLY_NAME
                                    : C_GAME_ASSEMBLY_NAME];
             }
@@ -192,7 +225,7 @@ internal sealed record ScriptSourceSet(
                         $"Script '{entry.assetPath}' does not belong to an active Plugin source."
                     );
                 }
-                builder = builders[scope == ScriptAssemblyScope.Editor ? names.editor : names.runtime];
+                builder = builders[test ? names.tests : scope == ScriptAssemblyScope.Editor ? names.editor : names.runtime];
             }
             builder.sources.Add(CreateSourceInput(entry, candidateAssets, assets));
         }
@@ -341,18 +374,22 @@ internal sealed record ScriptSourceSet(
     ) {
         AssemblyBuilder game = builders[C_GAME_ASSEMBLY_NAME];
         AssemblyBuilder editor = builders[C_EDITOR_ASSEMBLY_NAME];
+        AssemblyBuilder tests = builders[C_TEST_ASSEMBLY_NAME];
         foreach (PluginCandidate plugin in plugins)
         {
             PluginDefaultNames names = defaultNames[plugin.manifest.pluginId];
             AssemblyBuilder runtime = builders[names.runtime];
             AssemblyBuilder pluginEditor = builders[names.editor];
             AssemblyBuilder? samples = builders.GetValueOrDefault(names.samples);
+            AssemblyBuilder? pluginTests = builders.GetValueOrDefault(names.tests);
             pluginEditor.references.Add(names.runtime);
             if (samples is not null)
             {
                 samples.references.Add(names.runtime);
                 samples.references.Add(names.editor);
             }
+            pluginTests?.references.Add(names.runtime);
+            pluginTests?.references.Add(names.editor);
             foreach (string dependencyID in plugin.manifest.dependencies)
             {
                 foreach (ScriptAssemblyDefinition dependency in explicitDefinitions.Where(definition => (
@@ -365,6 +402,7 @@ internal sealed record ScriptSourceSet(
                     }
                     pluginEditor.references.Add(dependency.name);
                     samples?.references.Add(dependency.name);
+                    pluginTests?.references.Add(dependency.name);
                 }
                 if (defaultNames.TryGetValue(dependencyID, out PluginDefaultNames dependencyDefaults))
                 {
@@ -373,11 +411,15 @@ internal sealed record ScriptSourceSet(
                     pluginEditor.references.Add(dependencyDefaults.editor);
                     samples?.references.Add(dependencyDefaults.runtime);
                     samples?.references.Add(dependencyDefaults.editor);
+                    pluginTests?.references.Add(dependencyDefaults.runtime);
+                    pluginTests?.references.Add(dependencyDefaults.editor);
                 }
             }
             game.references.Add(names.runtime);
             editor.references.Add(names.runtime);
             editor.references.Add(names.editor);
+            tests.references.Add(names.runtime);
+            tests.references.Add(names.editor);
             foreach (ScriptAssemblyDefinition definition in explicitDefinitions.Where(candidate => (
                 candidate.ownerPluginID == plugin.manifest.pluginId
             ))
@@ -387,9 +429,12 @@ internal sealed record ScriptSourceSet(
                     game.references.Add(definition.name);
                 }
                 editor.references.Add(definition.name);
+                tests.references.Add(definition.name);
             }
         }
         editor.references.Add(C_GAME_ASSEMBLY_NAME);
+        tests.references.Add(C_GAME_ASSEMBLY_NAME);
+        tests.references.Add(C_EDITOR_ASSEMBLY_NAME);
     }
 
     private static ScriptAssemblyDefinition? FindNearestDefinition(
@@ -577,7 +622,8 @@ internal sealed record ScriptSourceSet(
     private readonly record struct PluginDefaultNames(
         string runtime,
         string editor,
-        string samples
+        string samples,
+        string tests
     );
 }
 

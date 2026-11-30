@@ -66,10 +66,8 @@ internal sealed class CSharpScriptImporter : AssetImporter<ScriptSourceAsset>
             .Where(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Hidden)
             .Select(static diagnostic => diagnostic.ToString())
             .ToArray();
-        ScriptAssemblyScope scope = context.assetPath.localPath.EndsWith(
-            ".editor.cs",
-            StringComparison.OrdinalIgnoreCase
-        )
+        ScriptAssemblyScope scope = context.assetPath.localPath.EndsWith(".editor.cs", StringComparison.OrdinalIgnoreCase)
+                                    || context.assetPath.localPath.EndsWith(".test.cs", StringComparison.OrdinalIgnoreCase)
                                     ? ScriptAssemblyScope.Editor
                                     : ScriptAssemblyScope.Runtime;
         output.SetAsset(new ScriptSourceAsset(scope, declaredTypes, diagnostics));
