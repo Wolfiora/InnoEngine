@@ -68,8 +68,13 @@ public sealed class EditorHostOptions
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
 
     /// <summary>
-    /// Gets an optional callback that receives the opened project before any session is created,
-    /// so product subsystem factories can bind project-owned artifacts and settings.
+    /// Gets an optional factory that receives the opened project before any session is created and returns product
+    /// services, such as a windowless rendering host, added to the Editor module services.
     /// </summary>
-    public Action<EditorProject>? projectOpened { get; init; }
+    public Func<EditorProjectComposition, IReadOnlyList<object>>? composeServices { get; init; }
+
+    /// <summary>
+    /// Gets an optional product frame owner that runs each host update inside its frame, such as a rendering frame.
+    /// </summary>
+    public Action<float, Action>? runFrame { get; init; }
 }

@@ -34,15 +34,21 @@ public sealed class EditorHost : IDisposable
     private bool m_retiring;
     private bool m_stateSaved;
     private float m_totalTime;
+    private readonly Action<float, Action>? m_runFrame;
+    private readonly Queue<Action> m_frameBoundary;
 
     private EditorHost(
         LifetimeScope resources,
         EditorProject project,
         RuntimeSession session,
         EditorInteractionRuntime runtime,
-        EditorPlayModeLoop? playMode
+        EditorPlayModeLoop? playMode,
+        Action<float, Action>? runFrame,
+        Queue<Action> frameBoundary
     ) {
         m_resources = resources;
+        m_runFrame = runFrame;
+        m_frameBoundary = frameBoundary;
         m_ownerThread = Environment.CurrentManagedThreadId;
         m_runtime = runtime;
         m_playMode = playMode;
@@ -86,6 +92,23 @@ public sealed class EditorHost : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
+        if (m_runFrame is null)
+        {
+            Advance(deltaTime);
+        }
+        else
+        {
+            m_runFrame(deltaTime, () => Advance(deltaTime));
+            // Reload activation changes subsystem generations, which a product frame admits only after it ends.
+            while (m_frameBoundary.TryDequeue(out Action? activation))
+            {
+                activation();
+            }
+        }
+    }
+
+    private void Advance(float deltaTime)
+    {
         project.Update();
         session.Tick(deltaTime);
         m_playMode?.Tick(deltaTime);
@@ -164,9 +187,15 @@ public sealed class EditorHost : IDisposable
             EditorProject project = resources.Own(
                 EditorProject.Open(options.projectDirectory, engine, options.dotnetHost, cancellationToken)
             );
-            options.projectOpened?.Invoke(project);
             _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
             _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
+            var frameBoundary = new Queue<Action>();
+            EditorReloadCoordinator reloads = options.runFrame is null
+                                              ? new EditorReloadCoordinator()
+                                              : new EditorReloadCoordinator(frameBoundary.Enqueue);
+            IReadOnlyList<object> productServices = options.composeServices?.Invoke(
+                new EditorProjectComposition { engine = engine, project = project, reloads = reloads, resources = resources }
+            ) ?? [];
             RuntimeSession session = resources.Own(
                 engine.CreateSession(new RuntimeSessionOptions
                 {
@@ -178,7 +207,6 @@ public sealed class EditorHost : IDisposable
                 })
             );
             _ = resources.Own(session.EnterExecutionScope());
-            var reloads = new EditorReloadCoordinator();
             var context = new EditorContext(project.projectDirectory, options.keyboard);
             List<object> services =
             [
@@ -195,7 +223,8 @@ public sealed class EditorHost : IDisposable
                 project.compiler,
                 project.settings,
                 reloads,
-                options.createScriptModuleSource
+                options.createScriptModuleSource,
+                .. productServices
             ];
             if (options.defaultBuildSettings is BuildSettings defaults)
             {
@@ -231,7 +260,7 @@ public sealed class EditorHost : IDisposable
             );
             cancellationToken.ThrowIfCancellationRequested();
             runtime.Start();
-            return new EditorHost(resources, project, session, runtime, playMode);
+            return new EditorHost(resources, project, session, runtime, playMode, options.runFrame, frameBoundary);
         }
         catch
         {

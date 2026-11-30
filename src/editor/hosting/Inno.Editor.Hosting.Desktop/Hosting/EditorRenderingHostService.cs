@@ -29,7 +29,7 @@ internal sealed class EditorRenderingHostService :
     private const int C_CAPTURE_COPY_FRAMES = 3;
 
     private readonly RenderRuntime m_runtime;
-    private readonly IPresentationContext m_presentation;
+    private readonly IPresentationContext? m_presentation;
     private readonly EditorViewportInputs m_inputs;
     private readonly IDisposable m_reloadRegistration;
     private readonly Dictionary<string, ViewportState> m_viewports = new(StringComparer.Ordinal);
@@ -40,16 +40,16 @@ internal sealed class EditorRenderingHostService :
     private readonly object m_shaderValidationLock = new();
     private readonly Dictionary<Guid, ShaderValidationState> m_shaderValidations = [];
     private ulong m_nextPreviewID;
+    private ulong m_nextLocalTexture;
     private bool m_disposed;
 
     internal EditorRenderingHostService(
         RenderRuntime runtime,
-        IPresentationContext presentation,
+        IPresentationContext? presentation,
         EditorReloadCoordinator reloads,
         EditorViewportInputs inputs
     ) {
         ArgumentNullException.ThrowIfNull(runtime);
-        ArgumentNullException.ThrowIfNull(presentation);
         ArgumentNullException.ThrowIfNull(inputs);
         m_inputs = inputs;
         m_runtime = runtime;
@@ -161,7 +161,7 @@ internal sealed class EditorRenderingHostService :
         else
         {
             m_previews.Remove(preview.reference);
-            _ = m_presentation.UnregisterTexture(preview.presentationTexture);
+            _ = m_presentation?.UnregisterTexture(preview.presentationTexture);
         }
         return true;
     }
@@ -429,7 +429,7 @@ internal sealed class EditorRenderingHostService :
             texture,
             new EditorPreviewHandle(value, deviceGeneration, pixelWidth, pixelHeight),
             resident,
-            m_presentation.RegisterTexture(resident)
+            RegisterTexture(resident)
         );
         m_previews.Add(texture, preview);
         m_previewsByID.Add(value, preview);
@@ -463,11 +463,11 @@ internal sealed class EditorRenderingHostService :
         }
         if (preview.viewportID is { } viewportID && m_inputs.Contains(viewportID))
         {
-            m_presentation.DrawViewport(viewportID, preview.presentationTexture, logicalSize);
+            Presentation().DrawViewport(viewportID, preview.presentationTexture, logicalSize);
         }
         else
         {
-            m_presentation.DrawImage(preview.presentationTexture, logicalSize);
+            Presentation().DrawImage(preview.presentationTexture, logicalSize);
         }
     }
 
@@ -493,11 +493,11 @@ internal sealed class EditorRenderingHostService :
         }
         if (m_inputs.Contains(output.viewportID))
         {
-            m_presentation.DrawViewport(output.viewportID, output.texture, logicalSize);
+            Presentation().DrawViewport(output.viewportID, output.texture, logicalSize);
         }
         else
         {
-            m_presentation.DrawImage(output.texture, logicalSize);
+            Presentation().DrawImage(output.texture, logicalSize);
         }
     }
 
@@ -558,7 +558,7 @@ internal sealed class EditorRenderingHostService :
             && resident != state.residentTexture
         ) {
             Unregister(state);
-            state.presentationTexture = m_presentation.RegisterTexture(resident);
+            state.presentationTexture = RegisterTexture(resident);
             state.residentTexture = resident;
         }
 
@@ -766,7 +766,7 @@ internal sealed class EditorRenderingHostService :
         }
         foreach (PreviewState preview in m_previews.Values)
         {
-            _ = m_presentation.UnregisterTexture(preview.presentationTexture);
+            _ = m_presentation?.UnregisterTexture(preview.presentationTexture);
         }
         m_previews.Clear();
         m_previewsByID.Clear();
@@ -776,11 +776,18 @@ internal sealed class EditorRenderingHostService :
     {
         if (state.presentationTexture.isValid)
         {
-            _ = m_presentation.UnregisterTexture(state.presentationTexture);
+            _ = m_presentation?.UnregisterTexture(state.presentationTexture);
         }
         state.presentationTexture = default;
         state.residentTexture = default;
     }
+
+    // Without presentation the handle only identifies the resident texture, so outputs become ready and readable.
+    private PresentationTextureHandle RegisterTexture(PersistentTextureHandle resident)
+        => m_presentation?.RegisterTexture(resident) ?? new PresentationTextureHandle(++m_nextLocalTexture);
+
+    private IPresentationContext Presentation()
+        => m_presentation ?? throw new InvalidOperationException("This host does not present Editor UI.");
 
     private static RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
         => new(
