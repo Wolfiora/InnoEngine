@@ -280,7 +280,7 @@ internal sealed class EditorPreviewModule(
         context.cancellationToken.ThrowIfCancellationRequested();
         if (action == EditorPreviewActionIDs.C_STOP)
         {
-            Retire(preview);
+            BeginRetire(preview);
             return EditorActionResult.Success();
         }
         if (preview.retiring || preview.failure is not null)
@@ -383,7 +383,10 @@ internal sealed class EditorPreviewModule(
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.Unavailable,
-                preview.renderFailure ?? "Render the preview before capturing its output."
+                preview.renderFailure
+                ?? (preview.renderer is null
+                    ? "Render the preview before capturing its output."
+                    : "The rendered output is not ready yet; poll play/previews until outputReady is true.")
             );
         }
         context.cancellationToken.ThrowIfCancellationRequested();
@@ -425,7 +428,7 @@ internal sealed class EditorPreviewModule(
         {
             return refusal;
         }
-        Retire(preview!);
+        BeginRetire(preview!);
         return EditorActionResult.Success();
     }
 
@@ -474,6 +477,18 @@ internal sealed class EditorPreviewModule(
 
     private bool IsPlaying()
         => interactions.TryGetModule(out IEditorPlayMode? play) && play!.state != EditorPlayModeState.Editing;
+
+    private void BeginRetire(Preview preview)
+    {
+        try
+        {
+            Retire(preview);
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            // The preview stays retiring and unreachable; OnUpdate completes retirement once owned work drains.
+        }
+    }
 
     private void Retire(Preview preview)
     {
