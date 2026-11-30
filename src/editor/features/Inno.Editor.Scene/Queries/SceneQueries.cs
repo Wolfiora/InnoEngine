@@ -7,6 +7,7 @@ using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Scene;
 
@@ -251,6 +252,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     }
 
     /// <inheritdoc/>
+    [ScriptingApiIgnore]
     public IDisposable Register(RuntimeSession session)
     {
         ArgumentNullException.ThrowIfNull(session);

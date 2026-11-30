@@ -1,5 +1,6 @@
 using System;
 using Inno.Runtime;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Scene;
 
@@ -22,5 +23,6 @@ public interface IEditorRuntimeWorlds
     /// <returns>
     /// A registration that removes the world from scene queries when disposed.
     /// </returns>
+    [ScriptingApiIgnore]
     IDisposable Register(RuntimeSession session);
 }
