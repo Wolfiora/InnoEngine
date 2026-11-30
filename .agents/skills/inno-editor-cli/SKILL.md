@@ -14,7 +14,7 @@ The Editor CLI (`entry/InnoEngine.Editor.Cli`) talks to the same action and quer
 
 ## MCP
 
-`run --project <project> --mcp` and `attach --session <id> --mcp` expose one MCP tool per protocol operation: `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation` and `batch`. Tool arguments are the request fields of that operation without `operation` or `sessionID`. Each result carries the unchanged protocol response as text, and `isError` is true unless its `status` is `Succeeded` or `Running`. Action and query IDs stay dynamic: list them with the `actions` and `queries` tools, never from a fixed list.
+`run --project <project> --mcp` and `attach --session <id> --mcp` expose one MCP tool per protocol operation: `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation`, `batch` and `events`. Tool arguments are the request fields of that operation without `operation` or `sessionID`. Each result carries the unchanged protocol response as text, and `isError` is true unless its `status` is `Succeeded` or `Running`. Action and query IDs stay dynamic: list them with the `actions` and `queries` tools, never from a fixed list.
 
 ## Discover before acting
 
@@ -30,6 +30,24 @@ A plugin reload publishes a new `generation`. Rediscover after a reload, and pas
 - Read `status` and `message` on every response. `Succeeded` and `Running` mean the request was accepted. `NotFound`, `InvalidArguments`, `TargetUnavailable`, `Unavailable`, `Conflict`, `Canceled` and `Failed` report the reason it was refused. Fix the cause or report it; do not retry until a request happens to pass.
 - `batch` runs one to one hundred uniquely named `execute` steps of transactional actions in order as one Undo entry. Irreversible steps are rejected before anything runs, and a failed step rolls back the whole batch.
 - For a continuous edit, send `begin` with a `name`, then `execute` requests that carry the returned `operationID`, then `commit` or `cancel`. `operation` reads the edit's state. `editor/operations` shows edits owned by other clients, which you may observe but not cancel. Disconnecting, reloading plugins or closing the host rolls back unfinished edits.
+
+## Run worlds
+
+- Three worlds exist: the Edit world, isolated previews (`preview/start`, any number, owned by the starting client) and Play Mode (`play-mode/enter`, one per Editor). Each has its own identity `domain`, and `scene/*` queries read all of them through the same references; `persistentID` matches across worlds, `domain` and `runtimeID` do not.
+- Preview worlds are read-only for authoring actions. Play Mode edits are allowed and undoable inside Play, never mark the Scene dirty and cannot be saved; `play-mode/exit` discards them and restores the Edit world unchanged.
+- `play-mode/enter` and `preview/start` take an optional `randomSeed`; game scripts that use `InnoEngine.Core.Random` then repeat exactly. `play-mode/state` reports the state, pause, frame count, last failure, actual seed and Play scene references.
+- Drive time explicitly: pause, then `preview/step` or `play-mode/step` with `{"frames":n}` simulates n fixed-delta frames. `runtime/run-until` steps a target's world until one of its `scene/properties` values satisfies `comparison` (`Equal`, `NotEqual`, `Greater`, `GreaterOrEqual`, `Less`, `LessOrEqual`) against JSON `value`, bounded by `maxFrames` and `timeoutSeconds`, and leaves the world paused.
+- `runtime/input` injects one virtual device event into the target world: `kind` is `KeyDown`, `KeyUp`, `PointerMove`, `PointerDown`, `PointerUp`, `Scroll`, `Text`, `GamepadConnect`, `GamepadValue` or `GamepadDisconnect`, with `key`, `button`, `x`, `y`, `text`, `gamepad`, `control` and `value` as that kind needs. Input is read by game code on the next stepped frame and never needs window focus.
+
+## Logs, events and tests
+
+- `editor/logs` takes `{"afterSequence":n,"minimumLevel":"Warning"}` and returns Console entries with source location, stack trace and session. Read it after every compile, Play step or test run instead of assuming success.
+- `{"operation":"events","after":cursor,"kinds":["action","play-mode","test"],"count":100}` returns journal records (`cursor`, `kind`, `utcTime`, `name`, `status`, `values`) and `nextCursor`. `gap` is true when older events were discarded; re-query state instead of trusting the missing interval.
+- Project and plugin tests live in `*.test.cs` files, compile with Editor scripts and never ship in a Player. `[EditorTest]` methods take an `EditorTestContext`; `[PlayTest(randomSeed = n)]` methods take a `PlayTestContext` that runs a paused, seeded preview copy with `Step`, `Input`, `KeyDown` and `KeyUp`. `test/list` discovers them, `test/run` with `{"filter":"..."}` runs them outside Play Mode and returns `total`, `passed` and `failed`, and `test/results` returns messages and stack traces.
+
+## Compose edits
+
+`scene/duplicate-game-object` copies subtrees with new identities, remapping references inside the subtree and keeping outside references. `scene/copy-component-values` copies the first target component's serialized values onto the remaining targets of the same type. `scene/set-properties` applies `{"assignments":[...]}` in order, so an earlier assignment can reveal a conditional property. Each is one Undo entry and changes nothing when any part fails.
 
 ## Inspect preview images
 
