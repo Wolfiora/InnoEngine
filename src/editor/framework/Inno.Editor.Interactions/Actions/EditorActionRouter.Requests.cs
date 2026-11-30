@@ -84,10 +84,12 @@ internal sealed partial class EditorActionRouter
         ResolvedAction? resolved = ResolveWithSpecificity(request.action, candidate, request.argumentContract);
         if (resolved is null)
         {
-            return EditorActionResult.Failure(
-                index.ContainsKey(request.action) ? EditorActionStatus.InvalidArguments : EditorActionStatus.NotFound,
-                $"No action declaration matches '{request.action}', its targets, area and argument contract."
-            );
+            return index.TryGetValue(request.action, out EditorExtensionCatalog.ActionRegistration[]? declared)
+                   ? EditorActionResult.Failure(
+                       EditorActionStatus.InvalidArguments,
+                       DescribeMismatch(request, targets, declared)
+                   )
+                   : EditorActionResult.Failure(EditorActionStatus.NotFound, $"No action is declared as '{request.action}'.");
         }
         if (resolved.Value.conflict is string conflict)
         {
@@ -174,6 +176,22 @@ internal sealed partial class EditorActionRouter
             ReportQueryFailure(action, exception);
             return new EditorActionAvailability(EditorActionStatus.Failed, $"The action query failed: {exception.Message}");
         }
+    }
+
+    private static string DescribeMismatch(
+        EditorActionRequest request,
+        IReadOnlyList<object> targets,
+        IReadOnlyList<EditorExtensionCatalog.ActionRegistration> declared
+    ) {
+        string received = targets.Count == 0 ? "none" : string.Join(", ", targets.Select(static target => target.GetType().Name));
+        IEnumerable<string> expected = declared.Select(static registration =>
+            $"target {registration.targetType?.Name ?? "none"}, area {registration.area ?? "any"}, "
+            + $"argument {(registration.argumentType is null ? "none" : ContractName(registration.argumentType))}"
+        );
+        return $"No action declaration matches '{request.action}'. Received target {received}, area "
+               + $"{(string.IsNullOrEmpty(request.area) ? "none" : request.area)}, argument "
+               + $"{(string.IsNullOrEmpty(request.argumentContract) ? "none" : request.argumentContract)}. Declared: "
+               + string.Join("; ", expected) + ".";
     }
 
     internal static string ContractName(Type? type)
