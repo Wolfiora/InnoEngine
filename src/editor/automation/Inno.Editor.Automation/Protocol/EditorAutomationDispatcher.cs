@@ -83,7 +83,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
     /// </param>
     /// <returns>
     /// A task completed during this call for immediate outcomes, or on the Editor thread during a later frame for
-    /// actions that wait for Editor work such as rendering.
+    /// actions that wait for Editor work such as rendering. An opened or queried active edit is a successful
+    /// request; the edit state remains in the response data.
     /// </returns>
     public Task<EditorAutomationResponse> DispatchAsync(
         EditorAutomationRequest request,
@@ -371,9 +372,12 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationRequest request,
         EditorActionResult result
     ) {
+        string status = result.status == EditorActionStatus.Running && result.operationID != Guid.Empty
+                        ? "Succeeded"
+                        : result.status.ToString();
         EditorAutomationResponse response = Reply(
             request,
-            result.status.ToString(),
+            status,
             result.message,
             EditorAutomationProtocol.Capture(result)
         );

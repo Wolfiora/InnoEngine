@@ -71,10 +71,18 @@ internal sealed class EditorAutomationRequestLedger(
     ) {
         lock (m_gate)
         {
+            if (response.status == "Running")
+            {
+                response = Failure(
+                    response.requestID,
+                    "Indeterminate",
+                    "The admitted request returned without a final outcome. Query current state before taking further action."
+                );
+            }
             EditorAutomationResponse result = Retain(response, connectionID);
             m_seen[response.requestID].state = response.status switch
             {
-                "Succeeded" or "Running" => RequestState.Succeeded,
+                "Succeeded" => RequestState.Succeeded,
                 "Canceled" => RequestState.Canceled,
                 "Indeterminate" => RequestState.Indeterminate,
                 _ => RequestState.Failed

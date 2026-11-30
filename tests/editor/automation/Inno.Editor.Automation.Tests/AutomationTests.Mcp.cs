@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;
 
@@ -73,15 +74,26 @@ public sealed partial class AutomationTests
             }
             while (observed.status == "NotFound");
             Assert.Equal("Running", observed.status);
-            EditorAutomationResponse begun = await observer.SendAsync(new EditorAutomationRequest
+            var begin = new EditorAutomationRequest
             {
                 sessionID = session.sessionID,
                 requestID = Guid.NewGuid(),
                 operation = "begin",
                 name = "Independent edit"
-            }, budget.Token);
-            Assert.Equal("Running", begun.status);
+            };
+            EditorAutomationResponse begun = await observer.SendAsync(begin, budget.Token);
+            Assert.Equal("Succeeded", begun.status);
+            Assert.Equal((int)EditorActionStatus.Running, begun.data!.Value.GetProperty("status").GetInt32());
             Guid edit = begun.data!.Value.GetProperty("operationID").GetGuid();
+            EditorAutomationResponse activeEdit = await observer.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "operation",
+                operationID = edit
+            }, budget.Token);
+            Assert.Equal("Succeeded", activeEdit.status);
+            Assert.Equal((int)EditorActionStatus.Running, activeEdit.data!.Value.GetProperty("status").GetInt32());
             input.Send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"4"}}""");
             input.Send("""{"jsonrpc":"2.0","id":"barrier","method":"ping"}""");
             Assert.Equal("barrier", (await output.ReadAsync(budget.Token)).GetProperty("id").GetString());
@@ -102,6 +114,12 @@ public sealed partial class AutomationTests
                 operationID = edit
             }, budget.Token);
             Assert.Equal("Succeeded", committed.status);
+            EditorAutomationResponse retained = await observer.SendAsync(ResultRequest(session, begin.requestID), budget.Token);
+            Assert.Equal("Succeeded", retained.status);
+            Assert.Equal(edit, retained.data!.Value.GetProperty("operationID").GetGuid());
+            EditorAutomationResponse replayed = await observer.SendAsync(begin, budget.Token);
+            Assert.Equal("Succeeded", replayed.status);
+            Assert.Equal(edit, replayed.data!.Value.GetProperty("operationID").GetGuid());
             input.Send("""{"jsonrpc":"2.0","id":"alive","method":"ping"}""");
             Assert.Equal("alive", (await output.ReadAsync(budget.Token)).GetProperty("id").GetString());
             JsonElement receipt;

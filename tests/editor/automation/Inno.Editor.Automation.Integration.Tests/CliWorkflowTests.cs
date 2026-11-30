@@ -266,7 +266,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement propertyDescription = await owner.SendAsync(new { operation = "describe", action = "scene/set-property" });
         string propertyContract = ArgumentContract(propertyDescription);
         JsonElement begun = await owner.SendAsync(new { operation = "begin", name = "Create counter" });
-        Assert.Equal("Running", begun.GetProperty("status").GetString());
+        Succeeded(begun);
         Guid operation = begun.GetProperty("data").GetProperty("operationID").GetGuid();
         JsonElement created = await owner.SendAsync(new
         {

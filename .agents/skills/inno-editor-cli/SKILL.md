@@ -27,9 +27,9 @@ A plugin reload publishes a new `generation`. Rediscover after a reload, and pas
 ## Execute
 
 - `{"operation":"execute","action":"<id>","arguments":...,"targets":[...]}` runs one action. Targets are the stable references returned by queries (`domain`, `runtimeID`, `persistentID`). Inside a `batch`, `{"result":"<step name>","index":0}` refers to an object created by an earlier step.
-- Read `status` and `message` on every response. `Succeeded` and `Running` mean the request was accepted. `NotFound`, `InvalidArguments`, `TargetUnavailable`, `Unavailable`, `Conflict`, `Canceled` and `Failed` report the reason it was refused. Fix the cause or report it; do not retry until a request happens to pass.
+- Read `status` and `message` on every response. `Succeeded` is a completed request. `Running` means the admitted request still has no outcome; use `result` with its request ID rather than submitting a new request. `NotFound`, `InvalidArguments`, `TargetUnavailable`, `Unavailable`, `Conflict`, `Canceled`, `Indeterminate` and `Failed` are not successful outcomes. Fix the cause or report it; do not retry until a request happens to pass.
 - `batch` runs one to one hundred uniquely named `execute` steps of transactional actions in order as one Undo entry. Irreversible steps are rejected before anything runs, and a failed step rolls back the whole batch.
-- For a continuous edit, send `begin` with a `name`, then `execute` requests that carry the returned `operationID`, then `commit` or `cancel`. `operation` reads the edit's state. `editor/operations` shows edits owned by other clients, which you may observe but not cancel. Disconnecting, reloading plugins or closing the host rolls back unfinished edits.
+- For a continuous edit, send `begin` with a `name`, then `execute` requests that carry the returned `data.operationID`, then `commit` or `cancel`. `begin` and `operation` can return `Succeeded` while the edit is still active; `data.status` describes the edit snapshot. `editor/operations` shows edits owned by other clients, which you may observe but not cancel. Disconnecting, reloading plugins or closing the host rolls back unfinished edits.
 
 ## Run worlds
 
