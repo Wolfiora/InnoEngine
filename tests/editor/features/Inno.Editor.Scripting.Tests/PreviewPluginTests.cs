@@ -7,6 +7,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
@@ -120,7 +121,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(320, output.pixelWidth);
         string viewportID = Assert.Single(rendering.submitted);
         Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
-        VerifyCapture(fixture, runtime, client, previews, scene);
+        VerifyCapture(fixture, runtime, client, previews, rendering, scene);
         inputs.BeginFrame();
         inputs.Report(viewportID, 1, Vector2.Zero, new Vector2(320, 200), true, true);
         inputs.CompleteFrame();
@@ -162,6 +163,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorInteractionRuntime runtime,
         EditorActionClient client,
         IEditorPreviewSessions previews,
+        PreviewRenderingHost rendering,
         EditorObjectReference scene
     ) {
         string path = Path.Combine(fixture.projectRoot, "Library", "Captures", "preview.png");
@@ -187,9 +189,27 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorActionResult captured = client.Execute(
             runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene])
         );
-        Assert.True(captured.succeeded, captured.message);
+        Assert.Equal(EditorActionStatus.Running, captured.status);
+        Task<EditorActionResult> completion = Assert.IsAssignableFrom<Task<EditorActionResult>>(captured.completion);
+        rendering.pendingTargetArtifacts = 1;
+        for (int frame = 0; frame < 5; frame++)
+        {
+            runtime.Update(new EditorFrame());
+        }
+        Assert.False(completion.IsCompleted);
         Assert.Equal(EditorPreviewCaptureState.Pending, Assert.Single(previews.Capture()).captureState);
-        runtime.Update(new EditorFrame());
+        rendering.pendingTargetArtifacts = 0;
+        for (int frame = 0; frame < 5 && !completion.IsCompleted; frame++)
+        {
+            runtime.Update(new EditorFrame());
+        }
+        Assert.True(completion.IsCompletedSuccessfully);
+        EditorActionResult completed = completion.Result;
+        Assert.True(completed.succeeded, completed.message);
+        Assert.Equal(path, completed.values["path"]);
+        Assert.Equal("image/png", completed.values["mimeType"]);
+        Assert.Equal("320", completed.values["width"]);
+        Assert.Equal("200", completed.values["height"]);
         EditorPreviewSnapshot snapshot = Assert.Single(previews.Capture());
         Assert.Equal(EditorPreviewCaptureState.Completed, snapshot.captureState);
         Assert.Equal(path, snapshot.capturePath);

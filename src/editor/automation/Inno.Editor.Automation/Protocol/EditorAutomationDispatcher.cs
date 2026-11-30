@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.Execution;
 using Inno.Editor.Interactions;
 
@@ -57,11 +58,60 @@ public sealed class EditorAutomationDispatcher : IDisposable
     /// Cancels execution; cancellation of an update rolls back the client's whole pending edit.
     /// </param>
     /// <returns>
-    /// The shared action result, a query snapshot or a structured rejection.
+    /// The shared action result, a query snapshot or a structured rejection. An action that finishes on a later
+    /// Editor frame reports <c>Running</c>; use <see cref="DispatchAsync"/> to receive its final outcome.
     /// </returns>
     public EditorAutomationResponse Dispatch(
         EditorAutomationRequest request,
         CancellationToken cancellationToken = default
+    ) {
+        Task<EditorAutomationResponse> response = DispatchAsync(request, cancellationToken);
+        return response.IsCompleted
+               ? response.GetAwaiter().GetResult()
+               : Reply(request, "Running", "The action finishes on a later Editor frame; DispatchAsync reports its outcome.");
+    }
+
+    /// <summary>
+    /// Dispatches an already admitted request on the Editor thread and completes when its outcome is final.
+    /// </summary>
+    /// <param name="request">
+    /// Owned decoded input whose version, session and request identity are revalidated.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels execution; cancellation of an update rolls back the client's whole pending edit, and cancellation of
+    /// an action finishing on a later frame ends its wait.
+    /// </param>
+    /// <returns>
+    /// A task completed during this call for immediate outcomes, or on the Editor thread during a later frame for
+    /// actions that wait for Editor work such as rendering.
+    /// </returns>
+    public Task<EditorAutomationResponse> DispatchAsync(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken = default
+    ) {
+        Task<EditorActionResult>? completion = null;
+        EditorAutomationResponse response = DispatchNow(request, ref completion, cancellationToken);
+        return completion is null ? Task.FromResult(response) : CompleteAsync(request, completion);
+    }
+
+    /// <summary>
+    /// Cancels unfinished client edits before releasing ownership. Successful repeated disposal is harmless.
+    /// </summary>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        EnsureOwner();
+        m_client.Dispose();
+        m_disposed = true;
+    }
+
+    private EditorAutomationResponse DispatchNow(
+        EditorAutomationRequest request,
+        ref Task<EditorActionResult>? completion,
+        CancellationToken cancellationToken
     ) {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(request);
@@ -82,7 +132,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 "describe" => Success(request, m_interactions.Describe(request.action)),
                 "queries" => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query)),
                 "query" => Query(request),
-                "execute" => ActionReply(request, Execute(request, null, request.operationID, cancellationToken)),
+                "execute" => ExecuteReply(request, ref completion, cancellationToken),
                 "begin" => ActionReply(request, m_client.BeginEdit(request.name)),
                 "commit" => ActionReply(request, m_client.Commit(request.operationID)),
                 "cancel" => ActionReply(request, m_client.Cancel(request.operationID)),
@@ -117,20 +167,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             return Reply(request, "Unavailable", exception.Message);
         }
-    }
-
-    /// <summary>
-    /// Cancels unfinished client edits before releasing ownership. Successful repeated disposal is harmless.
-    /// </summary>
-    public void Dispose()
-    {
-        if (m_disposed)
-        {
-            return;
-        }
-        EnsureOwner();
-        m_client.Dispose();
-        m_disposed = true;
     }
 
     private EditorAutomationResponse Query(EditorAutomationRequest request)
@@ -299,6 +335,36 @@ public sealed class EditorAutomationDispatcher : IDisposable
             }
         }
         return references;
+    }
+
+    private EditorAutomationResponse ExecuteReply(
+        EditorAutomationRequest request,
+        ref Task<EditorActionResult>? completion,
+        CancellationToken cancellationToken
+    ) {
+        EditorActionResult result = Execute(request, null, request.operationID, cancellationToken);
+        if (result.completion is not null && request.operationID == Guid.Empty)
+        {
+            completion = result.completion;
+        }
+        return ActionReply(request, result);
+    }
+
+    private async Task<EditorAutomationResponse> CompleteAsync(
+        EditorAutomationRequest request,
+        Task<EditorActionResult> completion
+    ) {
+        try
+        {
+            EditorActionResult result = await completion.ConfigureAwait(false);
+            return result.status == EditorActionStatus.Running
+                   ? Reply(request, "Failed", "The action's completion reported another running result.")
+                   : ActionReply(request, result);
+        }
+        catch (OperationCanceledException)
+        {
+            return Reply(request, "Canceled", "The operation was canceled.");
+        }
     }
 
     private EditorAutomationResponse ActionReply(

@@ -71,6 +71,14 @@ public sealed class EditorRenderingModule : EditorModule
     }
 
     /// <summary>
+    /// Gets the number of shader and texture target artifacts still compiling for their first use.
+    /// </summary>
+    /// <remarks>
+    /// Rendered output omits content that depends on these artifacts until the count reaches zero.
+    /// </remarks>
+    public int pendingTargetArtifacts => m_host.pendingTargetArtifacts;
+
+    /// <summary>
     /// Collects Editor-only icons and bounds for the current Scene viewport.
     /// </summary>
     /// <param name="viewportID">

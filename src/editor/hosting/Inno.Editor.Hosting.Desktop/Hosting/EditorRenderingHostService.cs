@@ -29,6 +29,7 @@ internal sealed class EditorRenderingHostService :
     private const int C_CAPTURE_COPY_FRAMES = 3;
 
     private readonly RenderRuntime m_runtime;
+    private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
     private readonly IPresentationContext? m_presentation;
     private readonly EditorViewportInputs m_inputs;
     private readonly IDisposable m_reloadRegistration;
@@ -46,11 +47,14 @@ internal sealed class EditorRenderingHostService :
     internal EditorRenderingHostService(
         RenderRuntime runtime,
         IPresentationContext? presentation,
+        EditorRenderTargetArtifactProvider targetArtifacts,
         EditorReloadCoordinator reloads,
         EditorViewportInputs inputs
     ) {
         ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(targetArtifacts);
         ArgumentNullException.ThrowIfNull(inputs);
+        m_targetArtifacts = targetArtifacts;
         m_inputs = inputs;
         m_runtime = runtime;
         m_presentation = presentation;
@@ -79,6 +83,9 @@ internal sealed class EditorRenderingHostService :
     /// Gets the current frame index scalar measured or assigned by the current instance.
     /// </summary>
     public ulong currentFrameIndex => m_runtime.currentFrameIndex;
+
+    /// <inheritdoc/>
+    public int pendingTargetArtifacts => m_targetArtifacts.pendingArtifacts;
 
     /// <summary>
     /// Requests validation of a compiled shader artifact for this device generation.

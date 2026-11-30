@@ -16,6 +16,8 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public IViewContentCollector viewContent => this;
     public ulong currentFrameIndex => 0;
 
+    public int pendingTargetArtifacts { get; set; }
+
     public IReadOnlyList<ViewContentItem> Collect(ViewContentContext context) => [];
 
     public EditorViewportOutput Submit(EditorViewportComposition composition)

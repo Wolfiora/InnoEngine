@@ -12,6 +12,7 @@ internal sealed class EditorAutomationRequestLedger(
     private readonly Dictionary<Guid, byte[]> m_seen = [];
     private readonly Dictionary<Guid, byte[]> m_responses = [];
     private readonly Queue<Guid> m_responseOrder = [];
+    private readonly HashSet<Guid> m_running = [];
     private long m_responseBytes;
 
     internal EditorAutomationResponse? Admit(EditorAutomationRequest request)
@@ -35,8 +36,11 @@ internal sealed class EditorAutomationRequestLedger(
         return null;
     }
 
+    internal void Defer(Guid requestID) => m_running.Add(requestID);
+
     internal void Complete(EditorAutomationResponse response)
     {
+        m_running.Remove(response.requestID);
         byte[] bytes = EditorAutomationProtocol.WriteResponse(response);
         while (m_responseOrder.Count > 0 && m_responseBytes + bytes.Length > maximumResponseBytes)
         {
@@ -61,6 +65,14 @@ internal sealed class EditorAutomationRequestLedger(
         if (!m_seen.ContainsKey(requested))
         {
             return Failure(replyID, "NotFound", "This session has not admitted that request.");
+        }
+        if (m_running.Contains(requested))
+        {
+            return Failure(
+                replyID,
+                "Running",
+                "The request is still running; its response is delivered to the connection that sent it."
+            );
         }
         if (!m_responses.TryGetValue(requested, out byte[]? bytes))
         {

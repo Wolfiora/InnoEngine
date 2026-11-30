@@ -160,10 +160,39 @@ public static partial class EditorCliApplication
             return McpToolResult(exception.Message, true);
         }
         EditorAutomationResponse response = await ExchangeAsync(request, client, host, timeout, cancellationToken);
-        return McpToolResult(
+        JsonObject result = McpToolResult(
             Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(response)),
             response.status is not "Succeeded" and not "Running"
         );
+        if (ReadImageContent(response) is JsonObject image)
+        {
+            ((JsonArray)result["content"]!).Add(image);
+        }
+        return result;
+    }
+
+    // Actions that write an image report its path and MIME type; MCP clients receive the image itself as content.
+    private static JsonObject? ReadImageContent(EditorAutomationResponse response)
+    {
+        if (response.status != "Succeeded"
+            || response.data is not { ValueKind: JsonValueKind.Object } data
+            || !data.TryGetProperty("values", out JsonElement values)
+            || values.ValueKind != JsonValueKind.Object
+            || !values.TryGetProperty("mimeType", out JsonElement mimeType)
+            || mimeType.GetString() is not string type
+            || !type.StartsWith("image/", StringComparison.Ordinal)
+            || !values.TryGetProperty("path", out JsonElement path)
+            || path.GetString() is not string file
+            || !File.Exists(file)
+        ) {
+            return null;
+        }
+        return new JsonObject
+        {
+            ["type"] = "image",
+            ["data"] = Convert.ToBase64String(File.ReadAllBytes(file)),
+            ["mimeType"] = type
+        };
     }
 
     private static JsonObject McpToolResult(

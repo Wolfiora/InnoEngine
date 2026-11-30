@@ -22,6 +22,14 @@ public interface IEditorRenderingHost
     ulong currentFrameIndex { get; }
 
     /// <summary>
+    /// Gets the number of shader and texture target artifacts still compiling for their first use.
+    /// </summary>
+    /// <remarks>
+    /// Content that depends on these artifacts is absent from submitted output until the count reaches zero.
+    /// </remarks>
+    int pendingTargetArtifacts { get; }
+
+    /// <summary>
     /// Submits or updates one composed offscreen editor viewport.
     /// </summary>
     /// <param name="composition">

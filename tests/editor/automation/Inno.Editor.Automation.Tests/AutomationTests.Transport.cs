@@ -30,6 +30,35 @@ public sealed partial class AutomationTests
     }
 
     [Fact]
+    public async Task DeferredActionReportsRunningUntilALaterFrameDeliversItsRetainedOutcome()
+    {
+        string discovery = Path.Combine(m_project, "DeferredEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var deferred = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-deferred"
+        };
+        Task<EditorAutomationResponse> outcome = owner.SendAsync(deferred, budget.Token);
+        EditorAutomationResponse running;
+        do
+        {
+            running = await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token);
+        }
+        while (running.status == "NotFound" && !outcome.IsCompleted);
+        Assert.Equal("Running", running.status);
+        Assert.False(outcome.IsCompleted);
+        Assert.Equal("Succeeded", (await outcome).status);
+        Assert.Equal("Succeeded", (await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token)).status);
+    }
+
+    [Fact]
     public async Task LocalTransportReplaysCommittedResultsAndNeverReexecutesEvictedRequests()
     {
         string discovery = Path.Combine(m_project, "EndpointRecords");
@@ -148,6 +177,17 @@ public sealed partial class AutomationTests
         using var reconnectBudget = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         await Assert.ThrowsAsync<TimeoutException>(() => EditorAutomationClient.ConnectAsync(session, reconnectBudget.Token));
     }
+
+    private static EditorAutomationRequest ResultRequest(
+        EditorAutomationSession session,
+        Guid requestID
+    ) => new()
+    {
+        sessionID = session.sessionID,
+        requestID = Guid.NewGuid(),
+        operation = "result",
+        resultRequestID = requestID
+    };
 
     private static EditorAutomationRequest SessionRequest(
         EditorAutomationSession session,

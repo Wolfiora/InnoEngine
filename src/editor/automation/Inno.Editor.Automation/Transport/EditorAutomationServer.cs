@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -27,6 +28,7 @@ public sealed partial class EditorAutomationServer : IDisposable
     private readonly CancellationTokenSource m_stopping = new();
     private readonly ConcurrentDictionary<Guid, Connection> m_connections = [];
     private readonly Channel<PendingRequest> m_pending;
+    private readonly List<DeferredReply> m_deferred = [];
     private readonly Task m_listener;
     private readonly string m_manifest;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -115,6 +117,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             Dispatch(pending);
             handled++;
         }
+        CompleteDeferred();
         RetireDisconnected();
         return handled;
     }
@@ -149,6 +152,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             connection.Release();
         }
         m_connections.Clear();
+        m_deferred.Clear();
         m_pending.Writer.TryComplete();
         while (m_pending.Reader.TryRead(out _)) {}
         File.Delete(m_manifest);
@@ -236,7 +240,14 @@ public sealed partial class EditorAutomationServer : IDisposable
             else
             {
                 connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
-                response = connection.dispatcher.Dispatch(request, connection.cancellationToken);
+                Task<EditorAutomationResponse> work = connection.dispatcher.DispatchAsync(request, connection.cancellationToken);
+                if (!work.IsCompleted)
+                {
+                    m_requests.Defer(request.requestID);
+                    m_deferred.Add(new DeferredReply(connection, request, work));
+                    return;
+                }
+                response = work.GetAwaiter().GetResult();
             }
             m_requests.Complete(response);
         }
@@ -251,6 +262,30 @@ public sealed partial class EditorAutomationServer : IDisposable
             m_requests.Complete(response);
         }
         connection.Reply(response);
+    }
+
+    private void CompleteDeferred()
+    {
+        for (int index = 0; index < m_deferred.Count;)
+        {
+            DeferredReply deferred = m_deferred[index];
+            if (!deferred.response.IsCompleted)
+            {
+                index++;
+                continue;
+            }
+            m_deferred.RemoveAt(index);
+            EditorAutomationResponse response = deferred.response.IsCompletedSuccessfully
+                                                ? deferred.response.Result
+                                                : Reply(
+                                                    deferred.request,
+                                                    "Indeterminate",
+                                                    "The admitted operation did not produce a retained outcome: "
+                                                    + (deferred.response.Exception?.GetBaseException().Message ?? "it was canceled.")
+                                                );
+            m_requests.Complete(response);
+            deferred.connection.Reply(response);
+        }
     }
 
     private void RetireDisconnected()

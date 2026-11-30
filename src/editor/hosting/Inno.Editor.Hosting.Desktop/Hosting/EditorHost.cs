@@ -517,7 +517,7 @@ internal sealed class EditorHost : ShellHost
         UseHostPipeline(hostPipeline);
         var reloadCoordinator = new EditorReloadCoordinator(action => m_frameCompletion += action);
         EditorRenderingHostService renderingHost = m_resources.Acquire(
-            () => new EditorRenderingHostService(renderingLayer, presentation, reloadCoordinator, viewportInputs),
+            () => new EditorRenderingHostService(renderingLayer, presentation, renderArtifacts, reloadCoordinator, viewportInputs),
             static service => service.Dispose()
         );
         var editorContext = new EditorContext(projectDirectory, m_launch.keyboard, EditorDefaultLayout.document);

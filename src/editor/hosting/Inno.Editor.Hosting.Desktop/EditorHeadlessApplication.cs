@@ -211,7 +211,7 @@ public static class EditorHeadlessApplication
             m_renderFrames = composition.resources.Own(engine.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(rendering)));
             m_rendering = rendering;
             EditorRenderingHostService host = composition.resources.Own(
-                new EditorRenderingHostService(rendering, null, composition.reloads, m_routing)
+                new EditorRenderingHostService(rendering, null, artifacts, composition.reloads, m_routing)
             );
             return [host, artifacts, new EditorShaderCompilation(artifacts, host)];
         }

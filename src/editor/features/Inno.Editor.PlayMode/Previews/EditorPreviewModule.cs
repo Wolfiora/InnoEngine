@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -38,6 +39,10 @@ internal sealed class EditorPreviewModule(
     ProjectSettingsStore settings
 ) : EditorModule, IEditorPreviewSessions, IEditorReloadParticipant
 {
+    private const int C_CAPTURE_SETTLED_FRAMES = 3;
+
+    private static readonly TimeSpan CAPTURE_TIMEOUT = TimeSpan.FromSeconds(60);
+
     private readonly Dictionary<Guid, Preview> m_previews = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private EventHub? m_events;
@@ -133,13 +138,10 @@ internal sealed class EditorPreviewModule(
             {
                 Tick(preview, context.frame.deltaTime);
             }
-            if (!preview.retiring && preview.published)
-            {
-                CompleteCapture(preview.capture);
-            }
             if (!preview.retiring && preview.published && preview.renderer is not null)
             {
                 _ = UpdateOutput(preview);
+                AdvanceCapture(preview);
             }
         }
     }
@@ -339,27 +341,19 @@ internal sealed class EditorPreviewModule(
         {
             return refusal;
         }
-        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
-        int pixelWidth = context.argument.pixelWidth == 0 ? presentation.referenceWidth : context.argument.pixelWidth;
-        int pixelHeight = context.argument.pixelHeight == 0 ? presentation.referenceHeight : context.argument.pixelHeight;
-        if (pixelWidth is < 1 or > 4096 || pixelHeight is < 1 or > 4096)
+        EditorActionResult? unavailable = AttachRenderer(
+            preview!,
+            context.argument.pixelWidth,
+            context.argument.pixelHeight,
+            context.cancellationToken
+        );
+        if (unavailable is not null)
         {
-            return EditorActionResult.Failure(
-                EditorActionStatus.InvalidArguments,
-                "Preview dimensions must be zero for the project's Game presentation size or between one and 4096 pixels."
-            );
+            return unavailable;
         }
-        if (!interactions.TryGetModule(out EditorRenderingModule? renderer))
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current host does not provide preview rendering.");
-        }
-        context.cancellationToken.ThrowIfCancellationRequested();
-        preview!.renderer = renderer;
-        preview.pixelWidth = pixelWidth;
-        preview.pixelHeight = pixelHeight;
-        string? failure = UpdateOutput(preview);
+        string? failure = UpdateOutput(preview!);
         return failure is null
-               ? EditorActionResult.Success(preview.sceneReference)
+               ? EditorActionResult.Success(preview!.sceneReference)
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, failure);
     }
 
@@ -384,29 +378,13 @@ internal sealed class EditorPreviewModule(
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "A capture is already pending for this preview.");
         }
-        if (preview.renderer is null || preview.viewportOutput is not EditorViewportOutput output)
+        if (preview.renderer is null && AttachRenderer(preview, 0, 0, context.cancellationToken) is EditorActionResult unavailable)
         {
-            return EditorActionResult.Failure(
-                EditorActionStatus.Unavailable,
-                preview.renderFailure
-                ?? (preview.renderer is null
-                    ? "Render the preview before capturing its output."
-                    : "The rendered output is not ready yet; poll play/previews until outputReady is true.")
-            );
+            return unavailable;
         }
         context.cancellationToken.ThrowIfCancellationRequested();
-        var cancellation = new CancellationTokenSource();
-        try
-        {
-            Task<RenderTextureReadbackResult> readback = preview.renderer.ReadAsync(output, cancellation.Token).AsTask();
-            preview.capture = new PreviewCapture(Path.GetFullPath(path), readback, cancellation);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
-        {
-            cancellation.Dispose();
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, exception.Message);
-        }
-        return EditorActionResult.Success(preview.sceneReference);
+        preview.capture = new PreviewCapture(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
+        return EditorActionResult.Pending(preview.capture.completion);
     }
 
     internal EditorActionResult Stop(
@@ -500,7 +478,7 @@ internal sealed class EditorPreviewModule(
         preview.retiring = true;
         preview.output = null;
         preview.viewportOutput = null;
-        preview.capture?.Cancel();
+        preview.capture?.Cancel(EditorActionStatus.TargetUnavailable, "The preview retired before its capture completed.");
         preview.renderer?.Release(preview.viewportID);
         preview.renderer = null;
         preview.resources.Dispose();
@@ -531,6 +509,33 @@ internal sealed class EditorPreviewModule(
         {
             throw new InvalidOperationException("Preview queries require the active workspace owner thread.");
         }
+    }
+
+    private EditorActionResult? AttachRenderer(
+        Preview preview,
+        int requestedWidth,
+        int requestedHeight,
+        CancellationToken cancellationToken
+    ) {
+        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+        int pixelWidth = requestedWidth == 0 ? presentation.referenceWidth : requestedWidth;
+        int pixelHeight = requestedHeight == 0 ? presentation.referenceHeight : requestedHeight;
+        if (pixelWidth is < 1 or > 4096 || pixelHeight is < 1 or > 4096)
+        {
+            return EditorActionResult.Failure(
+                EditorActionStatus.InvalidArguments,
+                "Preview dimensions must be zero for the project's Game presentation size or between one and 4096 pixels."
+            );
+        }
+        if (!interactions.TryGetModule(out EditorRenderingModule? renderer))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current host does not provide preview rendering.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        preview.renderer = renderer;
+        preview.pixelWidth = pixelWidth;
+        preview.pixelHeight = pixelHeight;
+        return null;
     }
 
     private string? UpdateOutput(Preview preview)
@@ -578,22 +583,72 @@ internal sealed class EditorPreviewModule(
         return preview.renderFailure;
     }
 
-    private static void CompleteCapture(PreviewCapture? capture)
+    private static void AdvanceCapture(Preview preview)
     {
-        if (capture is null || capture.state != EditorPreviewCaptureState.Pending || !capture.readback.IsCompleted)
+        PreviewCapture? capture = preview.capture;
+        if (capture is null || capture.state != EditorPreviewCaptureState.Pending)
         {
+            return;
+        }
+        if (capture.requestCancellation.IsCancellationRequested)
+        {
+            capture.Cancel(EditorActionStatus.Canceled, "The capture request was canceled.");
+            return;
+        }
+        if (preview.renderFailure is string failure)
+        {
+            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Unavailable, failure));
             return;
         }
         try
         {
+            if (capture.readback is null)
+            {
+                // Content whose shaders or textures are still compiling is omitted from the output, so a capture waits
+                // until several consecutive frames rendered with every artifact present.
+                string? waiting = preview.viewportOutput is null
+                                  ? "the first rendered frame"
+                                  : preview.renderer!.pendingTargetArtifacts is > 0 and int pending
+                                    ? $"{pending} shader or texture artifacts to compile"
+                                    : null;
+                capture.settledFrames = waiting is null ? capture.settledFrames + 1 : 0;
+                if (capture.settledFrames < C_CAPTURE_SETTLED_FRAMES)
+                {
+                    capture.TimeOutAfter(CAPTURE_TIMEOUT, waiting ?? "the rendered output to settle");
+                    return;
+                }
+                capture.readback = preview.renderer!.ReadAsync(preview.viewportOutput!.Value, capture.cancellation.Token).AsTask();
+            }
+            if (!capture.readback.IsCompleted)
+            {
+                capture.TimeOutAfter(CAPTURE_TIMEOUT, "the GPU readback");
+                return;
+            }
             RenderTextureReadbackResult result = capture.readback.GetAwaiter().GetResult();
             Directory.CreateDirectory(Path.GetDirectoryName(capture.path)!);
             AtomicFile.WriteAllBytes(capture.path, EditorPreviewPng.Encode(result));
-            capture.Complete(null);
+            capture.Complete(
+                EditorActionResult.SuccessWithValues(
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["path"] = capture.path,
+                        ["mimeType"] = "image/png",
+                        ["width"] = result.descriptor.width.ToString(CultureInfo.InvariantCulture),
+                        ["height"] = result.descriptor.height.ToString(CultureInfo.InvariantCulture)
+                    },
+                    capture.scene
+                )
+            );
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
+                                          && RetirementPendingException.Find(exception) is null
+        )
+        {
+            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Unavailable, exception.Message));
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
-            capture.Complete(exception.Message);
+            capture.Complete(EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message));
         }
     }
 
@@ -640,29 +695,56 @@ internal sealed class EditorPreviewModule(
 
     private sealed class PreviewCapture(
         string path,
-        Task<RenderTextureReadbackResult> readback,
-        CancellationTokenSource cancellation
+        EditorObjectReference scene,
+        CancellationToken cancellationToken
     ) {
+        private readonly TaskCompletionSource<EditorActionResult> m_completion = new();
+        private readonly Stopwatch m_clock = Stopwatch.StartNew();
+
         internal string path { get; } = path;
-        internal Task<RenderTextureReadbackResult> readback { get; } = readback;
+        internal EditorObjectReference scene { get; } = scene;
+        internal CancellationToken requestCancellation { get; } = cancellationToken;
+        internal CancellationTokenSource cancellation { get; } = new();
+        internal Task<EditorActionResult> completion => m_completion.Task;
+        internal Task<RenderTextureReadbackResult>? readback { get; set; }
+        internal int settledFrames { get; set; }
         internal EditorPreviewCaptureState state { get; private set; } = EditorPreviewCaptureState.Pending;
         internal string? failure { get; private set; }
 
-        internal void Complete(string? reason)
-        {
-            state = reason is null ? EditorPreviewCaptureState.Completed : EditorPreviewCaptureState.Failed;
-            failure = reason;
-            cancellation.Dispose();
+        internal void TimeOutAfter(
+            TimeSpan timeout,
+            string waiting
+        ) {
+            if (m_clock.Elapsed >= timeout)
+            {
+                cancellation.Cancel();
+                Complete(
+                    EditorActionResult.Failure(
+                        EditorActionStatus.Unavailable,
+                        $"The capture timed out after {timeout.TotalSeconds:0} seconds waiting for {waiting}."
+                    )
+                );
+            }
         }
 
-        internal void Cancel()
+        internal void Complete(EditorActionResult result)
         {
+            state = result.succeeded ? EditorPreviewCaptureState.Completed : EditorPreviewCaptureState.Failed;
+            failure = result.succeeded ? null : result.message;
+            cancellation.Dispose();
+            m_completion.SetResult(result);
+        }
+
+        internal void Cancel(
+            EditorActionStatus status,
+            string reason
+        ) {
             if (state != EditorPreviewCaptureState.Pending)
             {
                 return;
             }
             cancellation.Cancel();
-            Complete("The preview retired before its capture completed.");
+            Complete(EditorActionResult.Failure(status, reason));
         }
     }
 

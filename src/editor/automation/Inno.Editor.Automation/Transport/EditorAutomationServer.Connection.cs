@@ -15,6 +15,12 @@ public sealed partial class EditorAutomationServer
         EditorAutomationRequest request
     );
 
+    private sealed record DeferredReply(
+        Connection connection,
+        EditorAutomationRequest request,
+        Task<EditorAutomationResponse> response
+    );
+
     private sealed class Connection
     {
         private readonly NamedPipeServerStream m_pipe;
