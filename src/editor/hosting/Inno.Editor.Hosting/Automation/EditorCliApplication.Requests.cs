@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,29 +52,66 @@ public static partial class EditorCliApplication
         TextWriter error,
         CancellationToken cancellationToken
     ) {
-        foreach (EditorAutomationSession session in EditorAutomationSessions.Discover(options.discovery))
+        IReadOnlyList<EditorAutomationSession> sessions = EditorAutomationSessions.Discover(options.discovery);
+        // Probes run concurrently so stale endpoint records cost one probe timeout in total.
+        Task<(EditorAutomationResponse? response, string? failure)>[] probes = sessions
+            .Select(session => ProbeSessionAsync(session, cancellationToken))
+            .ToArray();
+        await Task.WhenAll(probes);
+        for (int index = 0; index < sessions.Count; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            probe.CancelAfter(TimeSpan.FromSeconds(3));
-            try
+            (EditorAutomationResponse? response, string? failure) = probes[index].Result;
+            if (response is not null)
             {
-                using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, probe.Token);
-                EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
-                {
-                    requestID = Guid.NewGuid(),
-                    sessionID = session.sessionID,
-                    operation = "hello"
-                }, probe.Token);
                 await WriteAsync(output, response);
             }
-            catch (Exception exception) when (exception is IOException or TimeoutException
-                                              || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            else
             {
-                await error.WriteLineAsync($"Session {session.sessionID:D} is unavailable: {exception.Message}");
+                await error.WriteLineAsync($"Session {sessions[index].sessionID:D} is unavailable: {failure}");
             }
         }
         return 0;
+    }
+
+    private static async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        if (!IsProcessRunning(session.processID))
+        {
+            return (null, $"Editor process {session.processID} is not running.");
+        }
+        using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        probe.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, probe.Token);
+            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            {
+                requestID = Guid.NewGuid(),
+                sessionID = session.sessionID,
+                operation = "hello"
+            }, probe.Token);
+            return (response, null);
+        }
+        catch (Exception exception) when (exception is IOException or TimeoutException
+                                          || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return (null, exception.Message);
+        }
+    }
+
+    private static bool IsProcessRunning(int processID)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processID);
+            return !process.HasExited;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static async Task<TResult> PumpUntilAsync<TResult>(
