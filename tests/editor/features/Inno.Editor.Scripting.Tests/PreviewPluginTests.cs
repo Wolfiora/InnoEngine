@@ -145,8 +145,19 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(fixture.RefreshPlugins());
         ScriptCompilationResult updated = fixture.CompilePendingPluginReload(reload);
         Assert.True(updated.success, FormatDiagnostics(updated));
+        string retiredPath = Path.Combine(fixture.projectRoot, "Library", "retired.png");
+        EditorActionResult retiringCapture = client.Execute(
+            runtime.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new EditorPreviewCapture { path = retiredPath },
+                [scene]
+            )
+        );
+        Task<EditorActionResult> retired = Assert.IsAssignableFrom<Task<EditorActionResult>>(retiringCapture.completion);
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
+        VerifyCaptureOutcome(retired, EditorActionStatus.TargetUnavailable);
+        Assert.False(File.Exists(retiredPath));
         Assert.False(previous.IsAlive);
         Assert.Empty(previews.Capture());
         Assert.Contains(viewportID, rendering.released);
@@ -218,6 +229,30 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
         Assert.Equal(320, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
         Assert.Equal(200, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+
+        string canceledPath = Path.Combine(fixture.projectRoot, "Library", "Captures", "canceled.png");
+        using var cancellation = new CancellationTokenSource();
+        EditorActionResult canceledCapture = client.Execute(
+            runtime.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new EditorPreviewCapture { path = canceledPath },
+                [scene]
+            ),
+            cancellation.Token
+        );
+        Task<EditorActionResult> canceled = Assert.IsAssignableFrom<Task<EditorActionResult>>(canceledCapture.completion);
+        cancellation.Cancel();
+        runtime.Update(new EditorFrame());
+        VerifyCaptureOutcome(canceled, EditorActionStatus.Canceled);
+        Assert.False(File.Exists(canceledPath));
+    }
+
+    private static void VerifyCaptureOutcome(
+        Task<EditorActionResult> completion,
+        EditorActionStatus status
+    ) {
+        Assert.True(completion.IsCompletedSuccessfully);
+        Assert.Equal(status, completion.Result.status);
     }
 
     private static void VerifyOrdinaryPlayRetirement(

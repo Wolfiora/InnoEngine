@@ -6,12 +6,14 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Automation;
+using Inno.Editor.PlayMode;
 
 namespace Inno.Editor.Hosting;
 
 public static partial class EditorCliApplication
 {
     private const string C_MCP_PROTOCOL_VERSION = "2025-06-18";
+    private const int C_MAX_MCP_IMAGE_BYTES = 16 * 1024 * 1024;
 
     private const string C_MCP_INSTRUCTIONS = "Each tool is one Editor automation operation. "
                                               + "Call actions and queries first, choose actions by their description and contracts, "
@@ -164,36 +166,74 @@ public static partial class EditorCliApplication
             Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(response)),
             response.status is not "Succeeded" and not "Running"
         );
-        if (ReadImageContent(response) is JsonObject image)
+        if (request.operation == "execute" && request.action == EditorPreviewActionIDs.C_CAPTURE && response.status == "Succeeded")
         {
-            ((JsonArray)result["content"]!).Add(image);
+            ((JsonArray)result["content"]!).Add(await ReadCaptureContentAsync(request, response, cancellationToken));
         }
         return result;
     }
 
-    // Actions that write an image report its path and MIME type; MCP clients receive the image itself as content.
-    private static JsonObject? ReadImageContent(EditorAutomationResponse response)
-    {
-        if (response.status != "Succeeded"
+    private static async Task<JsonObject> ReadCaptureContentAsync(
+        EditorAutomationRequest request,
+        EditorAutomationResponse response,
+        CancellationToken cancellationToken
+    ) {
+        if (!TryReadString(request.arguments, "path", out string requested)
+            || !Path.IsPathFullyQualified(requested)
+            || !string.Equals(Path.GetExtension(requested), ".png", StringComparison.OrdinalIgnoreCase)
             || response.data is not { ValueKind: JsonValueKind.Object } data
             || !data.TryGetProperty("values", out JsonElement values)
-            || values.ValueKind != JsonValueKind.Object
-            || !values.TryGetProperty("mimeType", out JsonElement mimeType)
-            || mimeType.GetString() is not string type
-            || !type.StartsWith("image/", StringComparison.Ordinal)
-            || !values.TryGetProperty("path", out JsonElement path)
-            || path.GetString() is not string file
-            || !File.Exists(file)
+            || !TryReadString(values, "mimeType", out string mimeType)
+            || mimeType != "image/png"
+            || !TryReadString(values, "path", out string path)
+            || path != Path.GetFullPath(requested)
         ) {
-            return null;
+            return CaptureNotice("The capture result did not identify the requested PNG.");
         }
-        return new JsonObject
+        try
         {
-            ["type"] = "image",
-            ["data"] = Convert.ToBase64String(File.ReadAllBytes(file)),
-            ["mimeType"] = type
-        };
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+            long length = file.Length;
+            if (length > C_MAX_MCP_IMAGE_BYTES)
+            {
+                return CaptureNotice("The PNG exceeds the 16 MiB inline image limit. Use the returned path.");
+            }
+            var png = new byte[(int)length];
+            await file.ReadExactlyAsync(png, cancellationToken);
+            if (!png.AsSpan().StartsWith<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+            {
+                return CaptureNotice("The file at the returned path is no longer a PNG.");
+            }
+            return new JsonObject
+            {
+                ["type"] = "image",
+                ["data"] = Convert.ToBase64String(png),
+                ["mimeType"] = mimeType
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return CaptureNotice($"The PNG was saved, but could not be attached: {exception.Message}");
+        }
     }
+
+    private static bool TryReadString(
+        JsonElement? value,
+        string name,
+        out string text
+    ) {
+        text = string.Empty;
+        if (value is not { ValueKind: JsonValueKind.Object } obj
+            || !obj.TryGetProperty(name, out JsonElement property)
+            || property.ValueKind != JsonValueKind.String
+        ) {
+            return false;
+        }
+        text = property.GetString()!;
+        return true;
+    }
+
+    private static JsonObject CaptureNotice(string text) => new() { ["type"] = "text", ["text"] = text };
 
     private static JsonObject McpToolResult(
         string text,
