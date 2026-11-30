@@ -190,6 +190,15 @@ public sealed class EditorViewportInputs : IDisposable
             }
             throw new InvalidOperationException("Multiple session viewports claimed keyboard focus in the same presentation frame.");
         }
+        if (focused == 1)
+        {
+            foreach (Endpoint endpoint in m_endpoints.Values)
+            {
+                if (!endpoint.automationFocused) continue;
+                endpoint.automationFocused = false;
+                if (endpoint.capture.focusedWindowID == 0) endpoint.deliver(new WindowFocusChangedEvent(0, false));
+            }
+        }
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
             if (endpoint.windowID != 0 && endpoint.windowID != endpoint.capture.focusedWindowID)
@@ -207,6 +216,46 @@ public sealed class EditorViewportInputs : IDisposable
                 endpoint.windowID = windowID;
             }
         }
+    }
+
+    /// <summary>
+    /// Delivers an automation event to one registered session endpoint in session-local viewport coordinates.
+    /// </summary>
+    /// <remarks>
+    /// An endpoint without presentation focus first receives automation focus, which lasts until another endpoint
+    /// claims presentation focus or the endpoint is reset.
+    /// </remarks>
+    /// <param name="viewportID">
+    /// The rendering identity of the target session.
+    /// </param>
+    /// <param name="evnt">
+    /// The neutral input event; the session consumes it at its next frame boundary.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the identity is registered and received the event.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is wrong.
+    /// </exception>
+    public bool Deliver(
+        string viewportID,
+        Event evnt
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        ArgumentNullException.ThrowIfNull(evnt);
+        EnsureOwner();
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint))
+        {
+            return false;
+        }
+        if (endpoint.windowID == 0 && !endpoint.automationFocused)
+        {
+            endpoint.deliver(new WindowFocusChangedEvent(0, true));
+            endpoint.automationFocused = true;
+        }
+        endpoint.deliver(evnt);
+        return true;
     }
 
     /// <summary>
@@ -340,8 +389,12 @@ public sealed class EditorViewportInputs : IDisposable
     {
         endpoint.capture.BeginFrame();
         _ = endpoint.capture.CompleteFrame();
-        if (endpoint.windowID != 0) endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
+        if (endpoint.windowID != 0 || endpoint.automationFocused)
+        {
+            endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
+        }
         endpoint.windowID = 0;
+        endpoint.automationFocused = false;
     }
 
     private sealed class Endpoint(
@@ -360,6 +413,7 @@ public sealed class EditorViewportInputs : IDisposable
         internal Action<Event> deliver { get; } = deliver;
         internal Func<TextInputRequest?> readTextInput { get; } = readTextInput;
         internal uint windowID { get; set; }
+        internal bool automationFocused { get; set; }
         internal Vector2 size { get; set; }
         internal bool reported { get; set; }
         internal bool hovered { get; set; }

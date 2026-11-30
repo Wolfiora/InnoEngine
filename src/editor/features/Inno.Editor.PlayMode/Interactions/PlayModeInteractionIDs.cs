@@ -10,4 +10,5 @@ internal static class PlayModeInteractionIDs
     internal const string C_RESUME = "play-mode/resume";
     internal const string C_STEP = "play-mode/step";
     internal const string C_STATE = "play-mode/state";
+    internal const string C_INPUT = "runtime/input";
 }

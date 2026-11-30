@@ -56,6 +56,23 @@ public sealed class EditorViewportInputsTests
     }
 
     [Fact]
+    public void AutomationInputFocusesOnlyItsSessionUntilPresentationFocusMoves()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
+        Assert.False(inputs.Deliver("missing", new KeyPressedEvent(0, KeyCode.A)));
+        Assert.True(inputs.Deliver("first", new KeyPressedEvent(0, KeyCode.A)));
+        Assert.True(first.Capture().IsKeyDown(KeyCode.A));
+        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
+        Focus(inputs, "second");
+        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
+        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
+        Assert.True(second.Capture().IsKeyDown(KeyCode.B));
+        Assert.False(first.Capture().IsKeyDown(KeyCode.B));
+    }
+
+    [Fact]
     public void ClosingTheFocusedImageCancelsTextAndDoesNotAffectAnotherPreview()
     {
         using var inputs = new EditorViewportInputs(_ => 7);

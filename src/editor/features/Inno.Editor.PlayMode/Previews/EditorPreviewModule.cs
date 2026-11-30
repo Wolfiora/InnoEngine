@@ -371,6 +371,16 @@ internal sealed class EditorPreviewModule(
         return EditorActionResult.Success(preview.sceneReference);
     }
 
+    internal EditorActionResult? FindViewport(
+        GameScene target,
+        Guid clientID,
+        out string? viewportID
+    ) {
+        EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
+        viewportID = refusal is null ? preview!.viewportID : null;
+        return refusal;
+    }
+
     private EditorActionResult? FindOwned(
         GameScene target,
         Guid clientID,
