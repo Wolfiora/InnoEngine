@@ -13,10 +13,10 @@ public sealed partial class EditorHostTests
     [Fact]
     public void HierarchyMovesUseDecodedPlacementsAndUndoAsOneEdit()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
-        GameScene other = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
+        GameScene other = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
         GameObject first = edits.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
@@ -73,11 +73,11 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneOrderingAndHierarchySavesRunWithoutPresentationDropTargets()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene first = host.session.scenes.LoadNewSceneAdditive();
-        GameScene second = host.session.scenes.LoadNewSceneAdditive();
-        int before = host.session.scenes.GetSceneIndex(second);
+        GameScene first = host.scenes.LoadNewSceneAdditive();
+        GameScene second = host.scenes.LoadNewSceneAdditive();
+        int before = host.scenes.GetSceneIndex(second);
         Assert.True(before > 0);
 
         EditorActionRequest reorder = host.interactions.CreateRequest(
@@ -87,12 +87,12 @@ public sealed partial class EditorHostTests
         );
         EditorActionResult reordered = host.interactions.Execute(reorder);
         Assert.True(reordered.succeeded, reordered.message);
-        Assert.Equal(0, host.session.scenes.GetSceneIndex(second));
+        Assert.Equal(0, host.scenes.GetSceneIndex(second));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
-        Assert.Equal(before, host.session.scenes.GetSceneIndex(second));
+        Assert.Equal(before, host.scenes.GetSceneIndex(second));
         EditorActionRequest outside = host.interactions.CreateRequest(
             SceneActionIDs.C_SET_SCENE_INDEX,
-            host.session.scenes.loadedScenes.Count,
+            host.scenes.loadedScenes.Count,
             [EditorObjectReference.Capture(second)]
         );
         Assert.False(host.interactions.Query(outside).canExecute);

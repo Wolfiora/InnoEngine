@@ -76,6 +76,24 @@ public sealed class EditorAudioHostTests : IDisposable
     }
 
     [Fact]
+    public void RequiredAudioDeviceFailureRejectsSessionStartup()
+    {
+        using var host = new EditorAudioHost(
+            m_engine.types,
+            m_artifacts,
+            m_engine.diagnostics,
+            deviceFactory: static () => throw new InvalidOperationException("offline audio backend unavailable."),
+            allowMutedDeviceFallback: false
+        );
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "offline-failure"))
+        );
+
+        Assert.Equal("offline audio backend unavailable.", exception.Message);
+    }
+
+    [Fact]
     public void PreviewUsesTheRealAudioServiceAndRejectsPlaySessionPreview()
     {
         using var host = new EditorAudioHost(

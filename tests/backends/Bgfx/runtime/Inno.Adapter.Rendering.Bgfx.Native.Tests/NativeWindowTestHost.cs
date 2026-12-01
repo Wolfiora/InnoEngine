@@ -8,6 +8,12 @@ internal static class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
+        ["BgfxProcessLifetimeTests.MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice"] = () => new BgfxProcessLifetimeTests()
+            .MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice(),
+        ["BgfxProcessLifetimeTests.PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup"] = () => new BgfxProcessLifetimeTests()
+            .PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup(),
+        ["BgfxProcessLifetimeTests.PreInitializationFailureRetainsFactoryDeviceUntilLeaseRetry"] = () => new BgfxProcessLifetimeTests()
+            .PreInitializationFailureRetainsFactoryDeviceUntilLeaseRetry(),
         ["BgfxShutdownTests.ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner"] = () => new BgfxShutdownTests()
             .ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner(),
         ["BgfxSurfaceRetirementTests.MultiThreadedSurfaceAcknowledgesDestructionAfterTheFollowingSubmission"] = () => new BgfxSurfaceRetirementTests()

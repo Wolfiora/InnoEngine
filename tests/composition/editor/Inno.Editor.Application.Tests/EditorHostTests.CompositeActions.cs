@@ -12,9 +12,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DuplicateRemapsInternalReferencesAndUndoesAsOneEntry()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
         GameObject child = edits.CreateGameObject(scene, parent.transform);
         GameObject outside = edits.CreateGameObject(scene);
@@ -50,9 +50,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CopyComponentValuesRequiresTheSameTypeAndUndoesAsOneEntry()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         ActionWorkflowComponent source = (ActionWorkflowComponent)edits.AddComponent(first, typeof(ActionWorkflowComponent));
@@ -89,9 +89,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SetPropertiesAppliesInOrderAsOneEntryAndRollsBackEveryAssignmentOnFailure()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
         GameObject other = edits.CreateGameObject(scene);
         ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));

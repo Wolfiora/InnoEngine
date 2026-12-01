@@ -14,9 +14,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ExplicitRequestsOwnTheirArgumentsAndIgnoreCurrentSelection()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         GameObject unrelated = edits.CreateGameObject(scene);
@@ -47,9 +47,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CorruptArgumentsAndWrongContractsCannotReachTheDomain()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject target = edits!.CreateGameObject(host.session.scenes.LoadNewSceneAdditive());
+        GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         IEditorActions actions = host.interactions;
         EditorActionRequest valid = actions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
         byte[] bytes = valid.ReadArguments();
@@ -70,10 +70,10 @@ public sealed partial class EditorHostTests
     public void RequestsRejectForeignIdentityDomainsAndPrecancellation()
     {
         using var otherFixture = new EditorHostTests();
-        using EditorHost first = EditorHost.Open(CreateOptions());
-        using EditorHost other = EditorHost.Open(otherFixture.CreateOptions());
+        using EditorHost first = OpenTestHost(CreateOptions());
+        using EditorHost other = OpenTestHost(otherFixture.CreateOptions());
         Assert.True(first.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject target = edits!.CreateGameObject(first.session.scenes.LoadNewSceneAdditive());
+        GameObject target = edits!.CreateGameObject(first.scenes.LoadNewSceneAdditive());
         EditorActionRequest request = first.interactions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
         var foreign = new EditorActionRequest(request.action, request.argumentContract, request.ReadArguments(), request.targets);
         Assert.Equal(EditorActionStatus.TargetUnavailable, other.interactions.Execute(foreign).status);

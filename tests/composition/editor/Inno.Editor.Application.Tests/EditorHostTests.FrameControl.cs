@@ -16,8 +16,8 @@ public sealed partial class EditorHostTests
     public void SeededWorldsStepFramesAndRunUntilAPropertyCondition()
     {
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(), playMode: PlayModeComposition(gameInput)));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(), playMode: PlayModeComposition(gameInput)));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         source.CreateObject("Probe").transform.localPosition = new Vector3(1, 2, 3);
         using EditorActionClient client = host.interactions.CreateClient();

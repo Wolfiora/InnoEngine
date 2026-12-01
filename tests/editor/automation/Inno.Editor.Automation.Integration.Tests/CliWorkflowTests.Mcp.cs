@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -46,10 +47,22 @@ public sealed partial class CliWorkflowTests
                 .EnumerateArray()
                 .Select(static tool => tool.GetProperty("name").GetString()!)
         ];
-        Assert.Equal(
-            new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch", "events" },
-            tools
-        );
+        string[] expectedTools =
+        [
+            "actions",
+            "describe",
+            "queries",
+            "query",
+            "execute",
+            "begin",
+            "commit",
+            "cancel",
+            "operation",
+            "batch",
+            "events",
+            "result"
+        ];
+        Assert.Equal(expectedTools, tools);
 
         JsonElement actions = Response(await server.SendAsync(Call(3, "actions", new { })), expectError: false);
         JsonElement create = actions.GetProperty("data")
@@ -57,7 +70,16 @@ public sealed partial class CliWorkflowTests
             .Single(static value => value.GetProperty("action").GetString() == "scene/create-scene");
         Assert.False(string.IsNullOrWhiteSpace(create.GetProperty("description").GetString()));
 
-        JsonElement scene = Response(await server.SendAsync(Call(4, "execute", new { action = "scene/create-scene" })), expectError: false);
+        Guid sceneRequestID = Guid.NewGuid();
+        JsonElement scene = Response(
+            await server.SendAsync(Call(4, "execute", new { action = "scene/create-scene", requestID = sceneRequestID })),
+            expectError: false
+        );
+        JsonElement retained = Response(
+            await server.SendAsync(Call(40, "result", new { resultRequestID = sceneRequestID })),
+            expectError: false
+        );
+        Assert.Equal(scene.GetProperty("data").GetRawText(), retained.GetProperty("data").GetRawText());
         JsonElement reference = scene.GetProperty("data").GetProperty("objects")[0];
         JsonElement created = Response(
             await server.SendAsync(Call(5, "execute", new { action = "scene/create-game-object", targets = new[] { Target(reference) } })),

@@ -89,6 +89,24 @@ public sealed class AtomicFilePublicationTests : IDisposable
     }
 
     [Fact]
+    public void CandidateDeletionFailureCanBeRetriedWithoutLosingThePublicationOwner()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8);
+        string candidate = Directory.GetFiles(m_root, "*.staging-*").Single();
+        File.Delete(candidate);
+        Directory.CreateDirectory(candidate);
+
+        Exception? failure = Record.Exception(publication.Dispose);
+
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
+        Directory.Delete(candidate);
+        File.WriteAllText(candidate, "retry candidate");
+        publication.Dispose();
+        Assert.False(File.Exists(candidate));
+    }
+
+    [Fact]
     public void SuccessfulCommitKeepsTheFullReplacementAfterCancellation()
     {
         string destination = Path.Combine(m_root, "document.ini");

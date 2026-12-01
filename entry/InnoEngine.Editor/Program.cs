@@ -3,7 +3,6 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using Inno.Core.IO;
-using Inno.Editor.Automation;
 #if INNO_HOST_WINDOWS_X64
 using Inno.Editor.WindowsX64;
 #elif INNO_HOST_MACOS_ARM64
@@ -36,30 +35,36 @@ internal static class Program
                 Console.Out.WriteLine("InnoEngine.Editor sessions list");
                 return 0;
             }
-            if (arguments.Length > 0 && arguments[0] is "attach" or "sessions")
+            bool clientCommand = arguments is ["attach", ..]
+                                 or ["sessions", ..]
+                                 or ["--headless", "attach", ..]
+                                 or ["--headless", "sessions", ..];
+            FileLease? reading = null;
+            if (!clientCommand)
             {
-                using var input = new StreamReader(Console.OpenStandardInput());
-                return EditorCliApplication.Run(arguments, null, input, Console.Out, Console.Error, cancellation.Token);
-            }
-            string ownership = ReadProductLock();
-            // Product clean must wait until the running Editor has released its deployment.
-            if (!File.Exists(ownership))
-            {
-                FileLease.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
+                string ownership = ReadProductLock();
+                // Product clean must wait until the running Editor has released its deployment.
+                if (!File.Exists(ownership))
+                {
+                    FileLease.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
+                        .GetAwaiter()
+                        .GetResult()
+                        .Dispose();
+                }
+                reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
                     .GetAwaiter()
-                    .GetResult()
-                    .Dispose();
+                    .GetResult();
             }
-            using FileLease reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
-                .GetAwaiter()
-                .GetResult();
+            using (reading)
+            {
 #if INNO_HOST_WINDOWS_X64
-            return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
+                return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
 #elif INNO_HOST_MACOS_ARM64
-            return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
+                return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
 #else
-            throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
+                throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
+            }
         }
         catch (OperationCanceledException)
         {

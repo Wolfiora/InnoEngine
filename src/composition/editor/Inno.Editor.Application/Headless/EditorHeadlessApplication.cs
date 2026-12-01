@@ -39,13 +39,31 @@ namespace Inno.Editor.Application;
 public static class EditorHeadlessApplication
 {
     /// <summary>
+    /// Gets whether the arguments select a CLI client command that never opens a project in this process.
+    /// </summary>
+    /// <param name="arguments">
+    /// The product command-line arguments.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> for <c>attach</c> and <c>sessions</c>; otherwise <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    /// Products route these commands to <see cref="Run"/> before any window, device or project composition.
+    /// </remarks>
+    public static bool IsClientCommand(string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        return arguments is ["attach", ..] or ["sessions", ..];
+    }
+
+    /// <summary>
     /// Runs one CLI command on the caller's thread and retires every created resource before returning.
     /// </summary>
     /// <param name="arguments">
     /// The shared Editor CLI arguments, such as <c>run --project &lt;directory&gt; --stdio</c>.
     /// </param>
     /// <param name="options">
-    /// The borrowed platform composition.
+    /// The borrowed platform composition for a project run. Client commands do not require it.
     /// </param>
     /// <param name="input">
     /// Borrowed line input for stdio requests.
@@ -64,13 +82,17 @@ public static class EditorHeadlessApplication
     /// </returns>
     public static int Run(
         string[] arguments,
-        EditorHeadlessOptions options,
+        EditorHeadlessOptions? options,
         TextReader input,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(arguments);
+        if (IsClientCommand(arguments))
+        {
+            return EditorCliApplication.Run(arguments, null, input, output, error, cancellationToken);
+        }
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.createAdapterCatalog);
         ArgumentNullException.ThrowIfNull(options.createOffscreenDevice);
@@ -78,7 +100,7 @@ public static class EditorHeadlessApplication
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
         ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
         using var composition = new Composition(options);
-        return EditorCliApplication.Run(arguments, composition.OpenAsync, input, output, error, cancellationToken);
+        return EditorCliApplication.Run(arguments, composition.Open, input, output, error, cancellationToken);
     }
 
     private static async Task PrepareScriptsAsync(
@@ -99,11 +121,12 @@ public static class EditorHeadlessApplication
 
     private static EditorHost OpenHost(
         EditorHostOptions composition,
+        LifetimeScope resources,
         CancellationToken cancellationToken
     ) {
         try
         {
-            return EditorHost.Open(composition, cancellationToken);
+            return EditorHost.Open(composition, resources, cancellationToken);
         }
         catch (TimeoutException exception)
         {
@@ -144,18 +167,45 @@ public static class EditorHeadlessApplication
     }
 
     private sealed class LocalSession(
-        EditorHost host,
-        EditorAutomationSession endpoint
+        EditorHostOptions options,
+        string discoveryDirectory
     ) : IEditorCliSession
     {
-        /// <inheritdoc/>
-        public EditorAutomationSession session => endpoint;
+        private readonly LifetimeScope m_resources = new();
+        private EditorHost? m_host;
+        private EditorAutomationSession? m_session;
 
         /// <inheritdoc/>
-        public void Update(float deltaTime) => host.Update(deltaTime);
+        public EditorAutomationSession session
+            => m_session ?? throw new InvalidOperationException("The local endpoint has not completed preparation.");
 
         /// <inheritdoc/>
-        public void Dispose() => host.Dispose();
+        public async Task PrepareAsync(CancellationToken cancellationToken)
+        {
+            EditorHost host = OpenHost(options, m_resources, cancellationToken);
+            m_host = host;
+            await PrepareScriptsAsync(host, cancellationToken);
+            m_session = EditorAutomationSessions.Discover(discoveryDirectory).Single(
+                candidate => candidate.processID == Environment.ProcessId && candidate.projectDirectory == host.project.projectDirectory
+            );
+        }
+
+        /// <inheritdoc/>
+        public void Update(float deltaTime)
+            => (m_host ?? throw new InvalidOperationException("The local host has not been opened.")).Update(deltaTime);
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (m_host is not null)
+            {
+                m_host.Dispose();
+            }
+            else
+            {
+                m_resources.Dispose();
+            }
+        }
     }
 
     private sealed class Composition : IDisposable
@@ -193,29 +243,10 @@ public static class EditorHeadlessApplication
             m_routing.Dispose();
         }
 
-        internal async Task<IEditorCliSession> OpenAsync(
+        internal IEditorCliSession Open(
             EditorCliHostRequest request,
             CancellationToken cancellationToken
-        ) {
-            EditorHost host = OpenHost(CreateHostOptions(request), cancellationToken);
-            try
-            {
-                await PrepareScriptsAsync(host, cancellationToken);
-                EditorAutomationSession endpoint = EditorAutomationSessions.Discover(request.discoveryDirectory).Single(
-                    candidate => candidate.processID == Environment.ProcessId && candidate.projectDirectory == host.project.projectDirectory
-                );
-                return new LocalSession(host, endpoint);
-            }
-            catch
-            {
-                var retirement = new RetirementBarrier("Editor startup rollback");
-                while (!retirement.TryComplete(host.Dispose))
-                {
-                    await Task.Delay(1);
-                }
-                throw;
-            }
-        }
+        ) => new LocalSession(CreateHostOptions(request), request.discoveryDirectory);
 
         private EditorHostOptions CreateHostOptions(EditorCliHostRequest request)
         {
@@ -276,7 +307,8 @@ public static class EditorHeadlessApplication
                     project.assets,
                     engine.diagnostics,
                     CreateOfflineAudioDevice,
-                    AudioSettings
+                    AudioSettings,
+                    allowMutedDeviceFallback: false
                 )
             );
             DiagnosticReporter diagnostics = composition.resources.Own(

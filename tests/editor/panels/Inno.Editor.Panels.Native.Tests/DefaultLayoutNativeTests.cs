@@ -11,6 +11,7 @@ using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Catalogs;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
@@ -41,7 +42,9 @@ public sealed unsafe class DefaultLayoutNativeTests
             host.runtime.context.projectDirectory,
             new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")
         );
-        using var runtime = new ImGuiEditorRuntime(context, types, logs, []);
+        var ui = new EditorUISession();
+        var interactionRuntime = new EditorInteractionRuntime(context, types, logs, [ui]);
+        using var runtime = new ImGuiEditorRuntime(interactionRuntime, ui);
         ImGuiIO* io = NativeGui.Raw.GetIO();
         io->ConfigFlags |= (int)ImGuiConfigFlags.DockingEnable;
         io->DisplaySize = Unsafe.BitCast<Vector2, ImVec2C>(new Vector2(1600f, 900f));

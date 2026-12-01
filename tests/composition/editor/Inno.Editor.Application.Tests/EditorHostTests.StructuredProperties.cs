@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyQueriesPreserveAssetOwnershipAndReportUnsupportedValuesIndividually()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
         AssetPath path = AssetPath.Project("Referenced.txt");
@@ -24,7 +24,7 @@ public sealed partial class EditorHostTests
         host.project.assets.Rescan();
         _ = host.project.assets.Import(path);
         TextAsset text = host.project.assets.Load<TextAsset>(path);
-        PropertyQueryComponent component = host.session.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
+        PropertyQueryComponent component = host.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
         component.text = text;
         component.recursive = new JsonArgument();
         component.recursive.child = component.recursive;
@@ -66,9 +66,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyQueriesListConditionallyHiddenPropertiesWithTheirPrerequisites()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        PropertyQueryComponent component = host.session.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
+        PropertyQueryComponent component = host.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
         EditorObjectReference reference = EditorObjectReference.Capture(component);
         ScenePropertySnapshot detail = queries!.GetProperties(reference).Single(item => item.inspection.name == "detail");
         Assert.False(detail.inspection.isVisible);
@@ -102,9 +102,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void MismatchedTargetsReportTheReceivedAndDeclaredContracts()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        _ = host.session.scenes.LoadNewSceneAdditive();
+        _ = host.scenes.LoadNewSceneAdditive();
         EditorObjectReference scene = Assert.Single(queries!.GetScenes()).reference;
         EditorActionResult result = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SET_PROPERTY, [scene]));
         Assert.Equal(EditorActionStatus.InvalidArguments, result.status);
@@ -117,9 +117,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void StructuredSceneWorkflowCreatesEditsAndRestoresOneHistoryEntryWithOriginalIdentities()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Create configured component").operationID;
         EditorActionResult created = client.Update(
@@ -165,9 +165,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyJsonRetainsCanonicalNestedReferencesAndRejectsForeignAndStaleReferences()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject();
         GameObject linked = scene.CreateObject("Linked");
         ActionWorkflowComponent component = owner.AddComponent<ActionWorkflowComponent>();
@@ -193,7 +193,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(["before"], component.details!.labels);
         Assert.Same(linked, component.details.linked);
-        GameScene other = host.session.scenes.LoadNewSceneAdditive();
+        GameScene other = host.scenes.LoadNewSceneAdditive();
         ActionWorkflowComponent foreignOwner = other.CreateObject().AddComponent<ActionWorkflowComponent>();
         EditorActionResult foreign = host.interactions.Execute(
             host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, assignment, [EditorObjectReference.Capture(foreignOwner)])
@@ -217,9 +217,9 @@ public sealed partial class EditorHostTests
     [InlineData("{")]
     public void InvalidStructuredPropertyCancelsEarlierClientEdits(string value)
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject();
         ActionWorkflowComponent component = owner.AddComponent<ActionWorkflowComponent>();
         EditorObjectReference reference = EditorObjectReference.Capture(component);

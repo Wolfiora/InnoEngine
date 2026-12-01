@@ -26,8 +26,8 @@ public sealed partial class EditorHostTests
     public void PreviewActionsOwnIndependentRoutedInputAndRetireTheirEndpoints()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(routing: inputs)));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(routing: inputs)));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient first = host.interactions.CreateClient();
         using EditorActionClient second = host.interactions.CreateClient();
@@ -70,7 +70,7 @@ public sealed partial class EditorHostTests
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         List<EventInputSource> inputs = [];
         EditorPreviewOptions composition = PreviewComposition(inputs.Add);
-        using EditorHost host = EditorHost.Open(
+        using EditorHost host = OpenTestHost(
             CreateOptions(previews: new EditorPreviewOptions
             {
                 createSubsystems = (
@@ -84,7 +84,7 @@ public sealed partial class EditorHostTests
                 }
             })
         );
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient client = host.interactions.CreateClient();
         GameScene preview = ResolvePreview(host, StartPreview(host, client, source, 1));
@@ -111,8 +111,8 @@ public sealed partial class EditorHostTests
     public void PreviewsUseIndependentScenesAndStorageThroughNormalGameSystems()
     {
         List<EventInputSource> inputs = [];
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(inputs.Add)));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(inputs.Add)));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "Editing";
         PreviewCounterSystem original = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient first = host.interactions.CreateClient();
@@ -173,8 +173,8 @@ public sealed partial class EditorHostTests
     [Fact]
     public void RejectedCandidatePreservesRunningPreviewAndSourceUnloadRetiresIt()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition()));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition()));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient client = host.interactions.CreateClient();
         EditorActionResult started = StartPreview(host, client, source, 10);
@@ -197,7 +197,7 @@ public sealed partial class EditorHostTests
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_RESUME, started.objects)).succeeded);
         host.Update(0.02f);
         Assert.Equal(11, Assert.IsType<PreviewCounterSystem>(Assert.Single(preview.GetSystems())).count);
-        host.session.scenes.UnloadScene(source);
+        host.scenes.UnloadScene(source);
         host.Update(0);
         Assert.True(preview.isDestroyed);
         Assert.Empty(previews.Capture());
@@ -206,8 +206,8 @@ public sealed partial class EditorHostTests
     [Fact]
     public void UnownedAndTransactionalStartsAreRejectedAndHostRetiresLivePreviews()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition()));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition()));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         EditorActionRequest request = host.interactions.CreateRequest(
             EditorPreviewActionIDs.C_START,

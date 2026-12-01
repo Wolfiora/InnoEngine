@@ -52,7 +52,8 @@ public static class WindowsX64EditorComposition
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
-    /// a <c>run</c> command starts the windowless product instead. Client-only commands are routed by the entry.
+    /// a <c>run</c> command starts the windowless product instead. <c>attach</c> and <c>sessions</c> run the shared CLI
+    /// client without opening a window, device or project.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -72,6 +73,10 @@ public static class WindowsX64EditorComposition
             if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
             {
                 return RunHeadless(arguments[1..], cancellationToken);
+            }
+            if (EditorHeadlessApplication.IsClientCommand(arguments))
+            {
+                return RunHeadless(arguments, cancellationToken);
             }
             if (arguments.Length == 0)
             {
@@ -183,10 +188,7 @@ public static class WindowsX64EditorComposition
                     Path.Combine(Path.GetFullPath(project), "Library", "PersistentData")
                 ),
                 adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                createOffscreenDevice = static () => throw new PlatformNotSupportedException(
-                    "Windowless D3D11 requires a hardware device integration that rejects WARP and avoids DXGI window association. "
-                    + "The current backend cannot verify this contract."
-                ),
+                createOffscreenDevice = CreateOffscreenDevice,
                 keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
                 createEngineHost = CreateEngineHost,
                 createScriptModuleSource = CreateScriptModuleSource
@@ -204,6 +206,18 @@ public static class WindowsX64EditorComposition
             new ReflectionTypeCatalogSource(),
             new ReflectionSerializationMetadataSource()
         ).Build();
+
+    private static Inno.Rendering.IRenderDevice CreateOffscreenDevice()
+    {
+        // The platform selects the hardware adapter; BGFX renders only into explicit offscreen targets.
+        return new BgfxDevice(new BgfxDeviceOptions
+        {
+            preferredBackend = Inno.Rendering.GraphicsApi.direct3D11,
+            createWindowlessDevice = static () => WindowsX64D3D11WindowlessDevice.Create(),
+            verticalSync = false,
+            sRgbBackbuffer = false
+        });
+    }
 
     private static IModuleSource CreateScriptModuleSource(
         string project,

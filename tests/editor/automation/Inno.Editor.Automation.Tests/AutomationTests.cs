@@ -6,6 +6,7 @@ using System.Text.Json;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
@@ -41,7 +42,7 @@ public sealed partial class AutomationTests : IDisposable
         using EditorHost host = Open();
         using var first = new EditorAutomationDispatcher(m_session, host.interactions);
         using var other = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene));
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
         var update = new EditorAutomationRequest
@@ -105,7 +106,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         using EditorHost host = Open();
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor rename = Assert.Single(host.interactions.Describe(SceneActionIDs.C_RENAME));
         var batch = new EditorAutomationRequest
         {
@@ -155,7 +156,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         using EditorHost host = Open();
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor save = Assert.Single(host.interactions.Describe(EditorDocumentActionIDs.C_SAVE));
         var request = new EditorAutomationRequest
         {
@@ -192,7 +193,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         using EditorHost host = Open();
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         EditorAutomationResponse begun = dispatcher.Dispatch(Request("begin", name: "Canceled edit"));
         Guid operation = begun.data!.Value.GetProperty("operationID").GetGuid();
         var create = new EditorAutomationRequest
@@ -226,7 +227,7 @@ public sealed partial class AutomationTests : IDisposable
             action = SceneActionIDs.C_CREATE_SCENE
         };
         Assert.Equal("InvalidRequest", dispatcher.Dispatch(foreign).status);
-        Assert.Single(host.session.scenes.loadedScenes);
+        Assert.Single(host.scenes.loadedScenes);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("actions")).status);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("query", query: "scene/scenes")).status);
     }
@@ -256,27 +257,27 @@ public sealed partial class AutomationTests : IDisposable
 
     private EditorHost Open(string? discovery)
         => EditorHost.Open(new EditorHostOptions
-    {
-        projectDirectory = m_project,
-        automationDiscoveryDirectory = discovery,
-        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-        keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-        createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build(),
-        createScriptModuleSource = deployment => new DotNetModuleSource
         {
-            artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
-        }
-    });
+            projectDirectory = m_project,
+            automationDiscoveryDirectory = discovery,
+            dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+            keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
+            createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(
+                new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
+                new ReflectionTypeCatalogSource(),
+                new ReflectionSerializationMetadataSource()
+            ).Build(),
+            createScriptModuleSource = deployment => new DotNetModuleSource
+            {
+                artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
+                moduleName = deployment.moduleName,
+                mainAssemblyPath = deployment.mainAssemblyPath,
+                domain = deployment.domain,
+                scope = deployment.scope,
+                preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+                upstreamModuleNames = deployment.upstreamModuleNames,
+                assemblyScopes = deployment.assemblyScopes,
+                collectible = true
+            }
+        }, new LifetimeScope());
 }

@@ -15,7 +15,7 @@ public sealed partial class EditorHostTests
     {
         IReadOnlyList<ShaderNodePort> ports;
         ShaderGraphDefinitions definitions;
-        using (EditorHost host = EditorHost.Open(CreateOptions()))
+        using (EditorHost host = OpenTestHost(CreateOptions()))
         {
             Assert.True(host.interactions.TryGetModule(out ShaderGraphDefinitions? current));
             definitions = Assert.IsType<ShaderGraphDefinitions>(current);

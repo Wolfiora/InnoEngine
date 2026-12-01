@@ -29,10 +29,10 @@ public sealed partial class EditorHostTests
     {
         EngineHost engine = null!;
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = EditorHost.Open(
+        using EditorHost host = OpenTestHost(
             CreateOptions(observeEngine: value => engine = value, playMode: PlayModeComposition(gameInput))
         );
-        host.session.scenes.LoadNewSceneAdditive();
+        host.scenes.LoadNewSceneAdditive();
         const string C_ORDINARY = "Ordinary log before Play.";
         const string C_DIAGNOSTIC = "An active diagnostic before Play.";
         engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, C_ORDINARY);
@@ -64,9 +64,9 @@ public sealed partial class EditorHostTests
     public void WindowlessPlayModeEntersPausesStepsAndDiscardsItsWorld()
     {
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = EditorHost.Open(CreateOptions(playMode: PlayModeComposition(gameInput)));
+        using EditorHost host = OpenTestHost(CreateOptions(playMode: PlayModeComposition(gameInput)));
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         PreviewCounterSystem original = source.AddSystem<PreviewCounterSystem>();
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(new EditorActionRequest("play-mode/pause")).status);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);

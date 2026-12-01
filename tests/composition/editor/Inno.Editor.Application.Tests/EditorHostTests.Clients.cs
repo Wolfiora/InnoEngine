@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ClientRetirementRetainsOwnershipUntilFeatureCleanupFinishes()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();
         using EventHub events = host.interactions.events.CreateHub();
@@ -45,7 +45,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PresentationCommandsFinishTheirOwnGestureBeforeCallbacksButExplicitRequestsDoNot()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using var gesture = new EditorEditGesture(host.interactions, "Owned presentation edit");
         var create = new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE);
         EditorActionResult scene = gesture.Execute(create);
@@ -74,13 +74,13 @@ public sealed partial class EditorHostTests
         Assert.Equal(2, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Null(host.session.identities.Get<GameScene>(scene.objects[0].persistentID));
+        Assert.Null(host.identities.Get<GameScene>(scene.objects[0].persistentID));
     }
 
     [Fact]
     public void PendingEditRejectsForeignWritersAndCommittersButAllowsSnapshotQueries()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using EditorActionClient owner = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();
         Guid operation = owner.BeginEdit("Owned scene").operationID;
@@ -96,10 +96,10 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorActionStatus.Conflict, owner.Execute(create).status);
         Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(create).status);
         Assert.Equal(EditorActionStatus.Conflict, host.interactions.Query(create).status);
-        Assert.NotNull(host.session.identities.Get<GameScene>(scene));
+        Assert.NotNull(host.identities.Get<GameScene>(scene));
         Assert.Equal(EditorActionStatus.Running, owner.GetOperation(operation).status);
         Assert.True(owner.Cancel(operation).succeeded);
-        Assert.Null(host.session.identities.Get<GameScene>(scene));
+        Assert.Null(host.identities.Get<GameScene>(scene));
         Assert.Equal(0, host.interactions.GetHistory().transactionDepth);
         Assert.Equal(EditorActionStatus.TargetUnavailable, owner.Commit(operation).status);
         Assert.True(other.Execute(create).succeeded);
@@ -110,7 +110,7 @@ public sealed partial class EditorHostTests
     [InlineData(true)]
     public void RejectedOrCanceledUpdateRollsBackEarlierUpdates(bool cancel)
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Incomplete scene").operationID;
         EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -119,7 +119,7 @@ public sealed partial class EditorHostTests
         var request = new EditorActionRequest(cancel ? SceneActionIDs.C_CREATE_GAME_OBJECT : "tests/unknown", created.objects);
         EditorActionResult rejected = client.Update(operation, request, new CancellationToken(cancel));
         Assert.Equal(cancel ? EditorActionStatus.Canceled : EditorActionStatus.NotFound, rejected.status);
-        Assert.Null(host.session.identities.Get<GameScene>(scene));
+        Assert.Null(host.identities.Get<GameScene>(scene));
         Assert.Equal(0, host.interactions.GetHistory().undoCount);
         Assert.Equal(0, host.interactions.GetHistory().transactionDepth);
         Assert.Equal(EditorActionStatus.TargetUnavailable, client.GetOperation(operation).status);
@@ -128,7 +128,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SavingCannotPublishAnUncommittedEditingOperation()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         Assert.False(Assert.Single(host.interactions.Describe(SceneActionIDs.C_SAVE)).transactional);
         Assert.True(Assert.Single(host.interactions.Describe(SceneActionIDs.C_CREATE_SCENE)).transactional);
@@ -137,21 +137,21 @@ public sealed partial class EditorHostTests
         Assert.True(created.succeeded, created.message);
         EditorActionResult rejected = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_SAVE));
         Assert.Equal(EditorActionStatus.Unavailable, rejected.status);
-        Assert.Null(host.session.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
+        Assert.Null(host.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
         Assert.Empty(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
     }
 
     [Fact]
     public void DisconnectAndHostRetirementCancelUncommittedEditing()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Disconnected scene").operationID;
         EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         client.Dispose();
         client.Dispose();
-        Assert.Null(host.session.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
+        Assert.Null(host.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
         Assert.Equal(0, host.interactions.GetHistory().undoCount);
         Assert.Throws<ObjectDisposedException>(() => client.BeginEdit("Already closed"));
         EditorActionClient last = host.interactions.CreateClient();
@@ -159,7 +159,7 @@ public sealed partial class EditorHostTests
         Assert.True(last.Update(pending, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
         host.Dispose();
         last.Dispose();
-        using EditorHost reopened = EditorHost.Open(CreateOptions());
-        Assert.Empty(reopened.session.scenes.loadedScenes);
+        using EditorHost reopened = OpenTestHost(CreateOptions());
+        Assert.Empty(reopened.scenes.loadedScenes);
     }
 }

@@ -32,6 +32,11 @@ public sealed class EditorHostOptions
     public required EditorKeyboardPolicy keyboard { get; init; }
 
     /// <summary>
+    /// Gets the product-selected initial ImGui layout document, or null to use the Core default.
+    /// </summary>
+    public string? initialLayoutDocument { get; init; }
+
+    /// <summary>
     /// Gets the factory transferring a newly configured engine and its module catalog to this host.
     /// </summary>
     public required Func<EngineHost> createEngineHost { get; init; }
@@ -66,6 +71,12 @@ public sealed class EditorHostOptions
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+
+    /// <summary>
+    /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.
+    /// The default leaves the supplied options unchanged.
+    /// </summary>
+    public Func<RuntimeSessionOptions, RuntimeSessionOptions> configureEditSession { get; init; } = static options => options;
 
     /// <summary>
     /// Gets an optional factory that receives the opened project before any session is created and returns product

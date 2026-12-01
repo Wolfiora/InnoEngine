@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void MaterialAndPipelineDraftsRunWithoutPreviewServicesOrNativeUI()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out MaterialDocuments? materials));
         Assert.True(host.interactions.TryGetModule(out PipelineDocuments? pipelines));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();

@@ -25,52 +25,37 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
 {
     private readonly Stopwatch m_timer = Stopwatch.StartNew();
     private readonly EditorInteractionRuntime m_runtime;
-    private readonly EditorUISession m_ui = new();
+    private readonly EditorUISession m_ui;
     private readonly EditorModalHost m_modals = new();
     private readonly HashSet<string> m_openOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_currentOwners = new(StringComparer.Ordinal);
     private readonly List<string> m_retiredOwners = [];
     private uint m_dockspaceID;
     private Vector2 m_dockspaceSize;
+    private bool m_uiConnected;
+    private bool m_styleConfigured;
     private bool m_disposed;
 
     /// <summary>
-    /// Creates an ImGui editor runtime with stable host-owned extension services.
+    /// Creates an ImGui presentation over a product-created interaction runtime.
     /// </summary>
-    /// <param name="context">
-    /// The shared editor context that owns project settings and frame state.
+    /// <param name="runtime">
+    /// The interaction runtime created by the owning product session.
     /// </param>
-    /// <param name="types">
-    /// The host-owned type catalog that coordinates extension generations.
+    /// <param name="ui">
+    /// The UI session supplied to the interaction runtime before extension discovery.
     /// </param>
-    /// <param name="logs">
-    /// The host-owned logging router used by editor infrastructure.
-    /// </param>
-    /// <param name="hostServices">
-    /// Services available to discovered extension constructors.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name = "context"/>, <paramref name="types"/>, or
-    /// <paramref name="hostServices"/> is <see langword="null"/>.
-    /// </exception>
+    /// <remarks>
+    /// Disposal ownership of the interaction runtime and UI session transfers to this presentation runtime.
+    /// </remarks>
     public ImGuiEditorRuntime(
-        EditorContext context,
-        TypeCatalog types,
-        LogRouter logs,
-        IEnumerable<object> hostServices
-    ) : base(context ?? throw new ArgumentNullException(nameof(context)))
+        EditorInteractionRuntime runtime,
+        EditorUISession ui
+    ) : base((runtime ?? throw new ArgumentNullException(nameof(runtime))).context)
     {
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(logs);
-        ArgumentNullException.ThrowIfNull(hostServices);
-        var services = new List<object>(hostServices)
-        {
-            m_ui
-        };
-        m_runtime = new EditorInteractionRuntime(context, types, logs, services);
-        m_ui.Connect(m_runtime.interactions);
-        using IDisposable scope = m_ui.Enter();
-        m_ui.widgets.SetupStyle();
+        ArgumentNullException.ThrowIfNull(ui);
+        m_runtime = runtime;
+        m_ui = ui;
     }
 
     /// <summary>
@@ -88,7 +73,17 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     /// </summary>
     public override void Start()
     {
+        if (!m_uiConnected)
+        {
+            m_ui.Connect(m_runtime.interactions);
+            m_uiConnected = true;
+        }
         using IDisposable scope = m_ui.Enter();
+        if (!m_styleConfigured)
+        {
+            m_ui.widgets.SetupStyle();
+            m_styleConfigured = true;
+        }
         m_runtime.Start();
     }
 

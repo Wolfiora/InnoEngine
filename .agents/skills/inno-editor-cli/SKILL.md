@@ -14,7 +14,9 @@ The Editor CLI is part of the Editor product (`entry/InnoEngine.Editor`, run wit
 
 ## MCP
 
-`--headless run --project <project> --mcp` and `attach --session <id> --mcp` require `initialize` followed by `notifications/initialized` before tool calls. The tools are `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation`, `batch`, `events` and `result`. Each result carries the protocol outcome as text; an eligible PNG artifact may be included as an `image` item. `notifications/cancelled` targets the matching JSON-RPC request ID, not a continuous edit. Action and query IDs stay dynamic: list them with `actions` and `queries`, never from a fixed list.
+The MCP `notifications/cancelled` notification is request-scoped; it cancels only the matching request, not a continuous edit. Use the `cancel` tool with the edit's operation ID to cancel that. Disconnecting rolls back unfinished edits owned by that client, while committed edits remain in shared History. After a lost response, use result with the original request ID; it reads retained receipt metadata without re-executing the mutation. Receipt metadata is shared across connections in the live Editor session, but PNG bytes are connection-owned and retire on disconnect or expiry. If a receipt is Indeterminate, query current state instead of retrying with a new request ID.
+
+`--headless run --project <project> --mcp` and `attach --session <id> --mcp` require `initialize` followed by `notifications/initialized` before tool calls. The tools are `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation`, `batch`, `events` and `result`. Each result carries the protocol outcome as text; an eligible PNG artifact may be included as an `image` item. Action and query IDs stay dynamic: list them with `actions` and `queries`, never from a fixed list.
 
 ## Discover before acting
 
@@ -50,6 +52,8 @@ A plugin reload publishes a new `generation`. Rediscover after a reload, and pas
 `scene/duplicate-game-object` copies subtrees with new identities, remapping references inside the subtree and keeping outside references. `scene/copy-component-values` copies the first target component's serialized values onto the remaining targets of the same type. `scene/set-properties` applies `{"assignments":[...]}` in order, so an earlier assignment can reveal a conditional property. Each is one Undo entry and changes nothing when any part fails.
 
 ## Inspect preview images
+
+Receipt metadata can be queried from another connection, but image bytes remain limited to the producing connection and expire.
 
 `preview/start`, `preview/render` and `preview/step` drive an isolated Play preview. `preview/render` without `pixelWidth` and `pixelHeight` uses the reference size in the project's Game presentation settings. `preview/capture` targets a preview owned by the same connection and takes `{"path":"<absolute path>.png"}`. It waits for the rendered output to settle, reads the frame back from the GPU and writes an RGBA PNG atomically. The result's `values` carry `path`, `mimeType`, `width` and `height`. Do not poll or advance frames for a capture. The image may be saved without being returned inline under the artifact budgets. `result` retrieves a retained outcome without repeating the operation; replayed bytes are available only to the producing connection and expire. After a lost or indeterminate response, use `result` or query current state rather than repeating a mutation with a new request identity.
 

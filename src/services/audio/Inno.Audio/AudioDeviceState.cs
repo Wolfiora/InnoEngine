@@ -24,5 +24,9 @@ public enum AudioDeviceState
     /// <summary>
     /// The device has been released and cannot accept work.
     /// </summary>
-    Disposed
+    Disposed,
+    /// <summary>
+    /// The device renders samples without an operating-system output endpoint.
+    /// </summary>
+    Offline
 }

@@ -14,7 +14,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void NeutralSceneQueriesDiscoverTargetsAndTypesForTheSharedActionPath()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         EditorActionResult createdScene = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(createdScene.succeeded, createdScene.message);
@@ -64,15 +64,15 @@ public sealed partial class EditorHostTests
     public void SceneQueriesRejectForeignRetiredWrongKindAndWrongThreadTargets()
     {
         using var otherFixture = new EditorHostTests();
-        using EditorHost first = EditorHost.Open(CreateOptions());
+        using EditorHost first = OpenTestHost(CreateOptions());
         Assert.True(first.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene scene = first.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = first.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject("Captured");
         EditorObjectReference sceneReference = EditorObjectReference.Capture(scene);
         EditorObjectReference ownerReference = EditorObjectReference.Capture(owner);
-        using EditorHost other = EditorHost.Open(otherFixture.CreateOptions());
+        using EditorHost other = OpenTestHost(otherFixture.CreateOptions());
         SceneObjectSnapshot captured = Assert.Single(queries!.GetObjects(sceneReference));
-        EditorObjectReference foreign = EditorObjectReference.Capture(other.session.scenes.LoadNewSceneAdditive());
+        EditorObjectReference foreign = EditorObjectReference.Capture(other.scenes.LoadNewSceneAdditive());
         Assert.Throws<ArgumentException>(() => queries.GetObjects(foreign));
         Assert.Throws<ArgumentException>(() => queries.GetObjects(ownerReference));
         Assert.Throws<ArgumentException>(() => queries.GetComponents(sceneReference));

@@ -47,7 +47,7 @@ public sealed class MiniAudioDeviceTests
         Assert.True(device.AddBlockProcessor(master, configuration, half));
         var samples = new float[512];
 
-        device.RenderOffline(samples);
+        ((IAudioOfflineRenderer)device).RenderOffline(samples);
 
         Assert.All(samples, sample => Assert.Equal(0.25f, sample, precision: 5));
         Assert.True(backend.DestroyBus(master));
@@ -251,7 +251,7 @@ public sealed class MiniAudioDeviceTests
             );
 
             WaitForVoice(backend, voice);
-            Assert.Equal(AudioDeviceState.Muted, backend.state);
+            Assert.Equal(AudioDeviceState.Offline, backend.state);
             Assert.Equal(2, backend.capabilities.maxListeners);
             Assert.True(voice.isValid);
             Assert.True(

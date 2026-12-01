@@ -7,6 +7,7 @@ using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Build;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Core.Settings;
 using Inno.Editor.Audio;
 using Inno.Editor.Automation;
@@ -16,6 +17,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Runtime;
+using Inno.Scene;
 
 namespace Inno.Editor.Application;
 
@@ -30,10 +32,10 @@ public sealed class EditorHost : IDisposable
 {
     private readonly LifetimeScope m_resources;
     private readonly int m_ownerThread;
+    private readonly EditorProductSession m_product;
     private readonly EditorInteractionRuntime m_runtime;
     private readonly EditorPlayModeLoop? m_playMode;
     private readonly Action<float, Action>? m_runFrame;
-    private readonly Queue<Action> m_frameBoundary;
     private bool m_disposed;
     private bool m_retiring;
     private bool m_stateSaved;
@@ -41,32 +43,33 @@ public sealed class EditorHost : IDisposable
 
     private EditorHost(
         LifetimeScope resources,
-        EditorProject project,
-        RuntimeSession session,
+        EditorProductSession product,
         EditorInteractionRuntime runtime,
         EditorPlayModeLoop? playMode,
-        Action<float, Action>? runFrame,
-        Queue<Action> frameBoundary
+        Action<float, Action>? runFrame
     ) {
         m_resources = resources;
+        m_product = product;
         m_runFrame = runFrame;
-        m_frameBoundary = frameBoundary;
         m_ownerThread = Environment.CurrentManagedThreadId;
         m_runtime = runtime;
         m_playMode = playMode;
-        this.project = project;
-        this.session = session;
     }
 
     /// <summary>
     /// Gets the borrowed project services, valid until host retirement.
     /// </summary>
-    public EditorProject project { get; }
+    public EditorProject project => m_product.project;
 
     /// <summary>
-    /// Gets the edit session owning scene identity and execution.
+    /// Gets the product-owned scene world for editor scene operations.
     /// </summary>
-    public RuntimeSession session { get; }
+    public SceneWorld scenes => m_product.scenes;
+
+    /// <summary>
+    /// Gets the product-owned identity resolver for scene objects.
+    /// </summary>
+    public IdentityAllocator identities => m_product.identities;
 
     /// <summary>
     /// Gets the shared action, query and history entry point used by this host's extensions.
@@ -102,10 +105,7 @@ public sealed class EditorHost : IDisposable
         {
             m_runFrame(deltaTime, () => Advance(deltaTime));
             // Reload activation changes subsystem generations, which a product frame admits only after it ends.
-            while (m_frameBoundary.TryDequeue(out Action? activation))
-            {
-                activation();
-            }
+            m_product.DrainFrameBoundary();
         }
     }
 
@@ -148,6 +148,10 @@ public sealed class EditorHost : IDisposable
     /// <param name="options">
     /// Product-selected metadata, compiler and subsystem providers.
     /// </param>
+    /// <param name="resources">
+    /// Empty dedicated scope that remains caller-owned until this method returns successfully. Ownership then transfers to
+    /// the returned host; when startup fails, the caller retains the scope and must retire it.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels startup before ownership is transferred to the returned host.
     /// </param>
@@ -162,9 +166,11 @@ public sealed class EditorHost : IDisposable
     /// </exception>
     public static EditorHost Open(
         EditorHostOptions options,
+        LifetimeScope resources,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(options.keyboard);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
         ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
@@ -172,102 +178,63 @@ public sealed class EditorHost : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
         cancellationToken.ThrowIfCancellationRequested();
-        var resources = new LifetimeScope();
+        var productResources = new LifetimeScope();
+        EditorProductSession product;
         try
         {
-            EngineHost engine = resources.Own(options.createEngineHost());
-            EditorProject project = resources.Own(
-                EditorProject.Open(options.projectDirectory, engine, options.dotnetHost, cancellationToken)
-            );
-            _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
-            _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
-            var frameBoundary = new Queue<Action>();
-            EditorReloadCoordinator reloads = options.runFrame is null
-                                              ? new EditorReloadCoordinator()
-                                              : new EditorReloadCoordinator(frameBoundary.Enqueue);
-            IReadOnlyList<object> productServices = options.composeServices?.Invoke(
-                new EditorProjectComposition { engine = engine, project = project, reloads = reloads, resources = resources }
-            ) ?? [];
-            RuntimeSession session = resources.Own(
-                engine.CreateSession(new RuntimeSessionOptions
-                {
-                    kind = RuntimeSessionKind.Edit,
-                    applicationID = "inno.editor",
-                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                    createSubsystems = options.createSubsystems,
-                    referenceResolvers = [project.assets]
-                })
-            );
-            _ = resources.Own(session.EnterExecutionScope());
-            var context = new EditorContext(project.projectDirectory, options.keyboard);
-            EditorConsole console = resources.Own(new EditorConsole(engine.logs, engine.diagnostics));
-            console.Start();
-            List<object> services =
-            [
-                engine,
-                engine.modules,
-                engine.diagnostics,
-                console,
-                engine.types,
-                engine.serialization,
-                session,
-                session.identities,
-                project.assets,
-                project.identities,
-                project.plugins,
-                project.compiler,
-                project.settings,
-                reloads,
-                options.createScriptModuleSource,
-                .. productServices
-            ];
-            if (options.defaultBuildSettings is BuildSettings defaults)
-            {
-                services.Add(
-                    new BuildSettingsStore(
-                        Path.Combine(project.projectDirectory, SettingsFileNames.C_BUILD),
-                        engine.serialization,
-                        defaults
-                    )
-                );
-            }
-            if (options.previews is not null)
-            {
-                services.Add(options.previews);
-            }
-            if (options.previews?.inputs is EditorViewportInputs inputs)
-            {
-                services.Add(inputs);
-            }
-            EditorPlayModeLoop? playMode = options.playMode is EditorPlayModeHostOptions play
-                                           ? ComposePlayMode(play, engine, project, services, resources)
-                                           : null;
-            if (options.automationDiscoveryDirectory is string discovery)
-            {
-                services.Add(new EditorAutomationServerOptions
-                {
-                    projectDirectory = project.projectDirectory,
-                    discoveryDirectory = discovery
-                });
-            }
-            EditorInteractionRuntime runtime = resources.Own(
-                new EditorInteractionRuntime(context, engine.types, engine.logs, services.ToArray())
-            );
-            cancellationToken.ThrowIfCancellationRequested();
-            runtime.Start();
-            return new EditorHost(resources, project, session, runtime, playMode, options.runFrame, frameBoundary);
+            product = EditorProductSession.Open(options, productResources, cancellationToken);
         }
         catch
         {
-            resources.Dispose();
+            _ = resources.Own(productResources);
             throw;
         }
+        _ = resources.Own(product);
+        EngineHost engine = product.engine;
+        EditorProject project = product.project;
+        EditorContext context = product.context;
+        EditorConsole console = resources.Own(new EditorConsole(engine.logs, engine.diagnostics));
+        console.Start();
+        List<object> services = [console];
+        EditorReloadCoordinator reloads = product.reloads;
+        if (options.defaultBuildSettings is BuildSettings defaults)
+        {
+            services.Add(
+                new BuildSettingsStore(
+                    Path.Combine(project.projectDirectory, SettingsFileNames.C_BUILD),
+                    engine.serialization,
+                    defaults
+                )
+            );
+        }
+        if (options.previews is not null)
+        {
+            services.Add(options.previews);
+        }
+        if (options.previews?.inputs is EditorViewportInputs inputs)
+        {
+            services.Add(inputs);
+        }
+        EditorPlayModeLoop? playMode = options.playMode is EditorPlayModeHostOptions play
+                                       ? ComposePlayMode(play, engine, project, services, resources)
+                                       : null;
+        if (options.automationDiscoveryDirectory is string discovery)
+        {
+            services.Add(new EditorAutomationServerOptions
+            {
+                projectDirectory = project.projectDirectory,
+                discoveryDirectory = discovery
+            });
+        }
+        EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services));
+        cancellationToken.ThrowIfCancellationRequested();
+        runtime.Start();
+        return new EditorHost(resources, product, runtime, playMode, options.runFrame);
     }
 
     private void Advance(float deltaTime)
     {
-        project.Update();
-        session.Tick(deltaTime);
+        m_product.Update(deltaTime);
         m_playMode?.Tick(deltaTime);
         m_totalTime += deltaTime;
         m_runtime.Update(new EditorFrame(deltaTime, m_totalTime, true));

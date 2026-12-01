@@ -5,11 +5,12 @@ using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Layers;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
 using Inno.Editor.ImGui.ImGuiWidget;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
-using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactive;
 
@@ -32,20 +33,40 @@ internal sealed class EditorLayer : Layer
     private double m_nextPersistenceRetryTime;
 
     internal EditorLayer(
+        EditorProductSession productSession,
         IPresentationContext presentation,
         EditorContext context,
-        TypeCatalog types,
         LogRouter logs,
         IEnumerable<object>? hostServices = null
     ) {
+        ArgumentNullException.ThrowIfNull(productSession);
         ArgumentNullException.ThrowIfNull(presentation);
         m_presentation = presentation;
         m_context = context;
         m_log = logs.CreateLogger<EditorLayer>();
         m_resources.Own(m_diagnostics);
-        m_runtime = m_resources.Own(new ImGuiEditorRuntime(context, types, logs, CreateHostServices(hostServices, m_playModeLoop)));
-        m_drawFrame = m_runtime.Draw;
-        m_prepareFrame = m_runtime.PrepareFrame;
+        try
+        {
+            var ui = new EditorUISession();
+            EditorInteractionRuntime runtime = productSession.CreateInteractionRuntime(
+                CreateHostServices(hostServices, m_playModeLoop, ui)
+            );
+            m_runtime = m_resources.Own(new ImGuiEditorRuntime(runtime, ui));
+            m_drawFrame = m_runtime.Draw;
+            m_prepareFrame = m_runtime.PrepareFrame;
+        }
+        catch (Exception startupFailure)
+        {
+            try
+            {
+                m_resources.Dispose();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Editor layer startup and rollback failed.", startupFailure, cleanupFailure);
+            }
+            throw;
+        }
     }
 
     /// <summary>
@@ -165,10 +186,12 @@ internal sealed class EditorLayer : Layer
 
     private static IEnumerable<object> CreateHostServices(
         IEnumerable<object>? hostServices,
-        EditorPlayModeLoop playModeLoop
+        EditorPlayModeLoop playModeLoop,
+        EditorUISession ui
     ) {
         List<object> services = hostServices is null ? [] : [.. hostServices];
         services.Add(playModeLoop);
+        services.Add(ui);
         return services;
     }
 }

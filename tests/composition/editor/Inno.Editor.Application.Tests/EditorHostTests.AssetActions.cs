@@ -13,7 +13,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void AssetCreationMenusCaptureExplicitTemplateArgumentsWithoutABrowser()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         var request = new AssetCreationRequest { template = "tests.action-text", directory = string.Empty };
         host.interactions.For("panel/asset.file-browser", string.Empty).Enqueue(AssetActionIDs.C_CREATE_ASSET, request);
         request.template = "tests.missing";
@@ -29,7 +29,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void FolderMoveAndExplicitDeletionShareTransactionalHistory()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         EditorActionRequest folder = host.interactions.CreateRequest(AssetActionIDs.C_CREATE_FOLDER, string.Empty);
         EditorActionResult first = host.interactions.Execute(folder);
         EditorActionResult second = host.interactions.Execute(folder);
@@ -60,7 +60,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void AssetRenameUsesTheSharedActionAndHistoryWithoutBrowserPresentation()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out AssetEditingModule? edits));
         AssetFileEntry folder = edits!.CreateDirectory(AssetPath.Project(string.Empty));
         EditorObjectReference reference = EditorObjectReference.Capture(folder);

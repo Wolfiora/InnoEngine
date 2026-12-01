@@ -15,9 +15,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void TransformGestureUsesExplicitWorldValuesAndOneReversibleHistoryEntry()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
         parent.transform.localPosition = new Vector3(10, 0, 0);
         Transform target = edits.CreateGameObject(scene, parent.transform).transform;
@@ -50,9 +50,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void RejectedTransformChannelCancelsTheEntireGesture()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        Transform target = edits!.CreateGameObject(host.session.scenes.LoadNewSceneAdditive()).transform;
+        Transform target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive()).transform;
         EditorObjectReference reference = EditorObjectReference.Capture(target);
         int before = host.interactions.GetHistory().undoCount;
         using var gesture = new EditorEditGesture(host.interactions, "Rejected drag");
@@ -69,9 +69,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void WorldTransformRejectsASingularParentWithoutChangingTheChild()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
         Transform target = edits.CreateGameObject(scene, parent.transform).transform;
         parent.transform.localScale = Vector3.ZERO;
@@ -90,9 +90,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SystemEnabledStateUsesTheDeclaredLifecycleAction()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameSystem system = edits!.AddSystem(host.session.scenes.LoadNewSceneAdditive(), typeof(ActionWorkflowSystem));
+        GameSystem system = edits!.AddSystem(host.scenes.LoadNewSceneAdditive(), typeof(ActionWorkflowSystem));
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.C_SET_ENABLED,
             false,

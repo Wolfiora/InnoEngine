@@ -53,7 +53,8 @@ public static class MacOSArm64EditorComposition
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
-    /// a <c>run</c> command starts the windowless product instead. Client-only commands are routed by the entry.
+    /// a <c>run</c> command starts the windowless product instead. <c>attach</c> and <c>sessions</c> run the shared CLI
+    /// client without opening a window, device or project.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -73,6 +74,10 @@ public static class MacOSArm64EditorComposition
             if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
             {
                 return RunHeadless(arguments[1..], cancellationToken);
+            }
+            if (EditorHeadlessApplication.IsClientCommand(arguments))
+            {
+                return RunHeadless(arguments, cancellationToken);
             }
             if (arguments.Length == 0)
             {
@@ -187,6 +192,7 @@ public static class MacOSArm64EditorComposition
                 createOffscreenDevice = static () => new BgfxDevice(new BgfxDeviceOptions
                 {
                     preferredBackend = GraphicsApi.metal,
+                    createWindowlessDevice = static () => MacOSArm64WindowlessMetalDevice.Create(),
                     requiredAdapterVendor = 0x106B,
                     verticalSync = false,
                     sRgbBackbuffer = false

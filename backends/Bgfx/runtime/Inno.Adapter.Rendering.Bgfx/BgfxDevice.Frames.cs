@@ -19,7 +19,7 @@ public sealed unsafe partial class BgfxDevice
     public void BeginFrame()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (m_frameOpen)
         {
             throw new InvalidOperationException("A BGFX frame is already open.");
@@ -87,7 +87,7 @@ public sealed unsafe partial class BgfxDevice
     public uint EndFrame()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (!m_frameOpen)
         {
             throw new InvalidOperationException("No BGFX frame is open.");
@@ -123,7 +123,7 @@ public sealed unsafe partial class BgfxDevice
     public void SetPrimaryPresentationSize(RenderPresentationSize? size)
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (size is RenderPresentationSize assigned && !assigned.isValid)
         {
             throw new ArgumentException("A primary presentation extent must have positive pixel dimensions.", nameof(size));
@@ -146,7 +146,7 @@ public sealed unsafe partial class BgfxDevice
     public void SetVerticalSync(bool enabled)
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         uint next = enabled
                     ? m_resetFlags | (uint)bgfx.ResetFlags.Vsync
                     : m_resetFlags & ~(uint)bgfx.ResetFlags.Vsync;

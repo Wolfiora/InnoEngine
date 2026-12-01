@@ -259,7 +259,7 @@ public abstract class AudioRuntimeFixture : IDisposable
         }
     }
 
-    protected sealed class ReadyAudioDevice : IAudioDevice
+    protected sealed class ReadyAudioDevice : IAudioDevice, IAudioOfflineRenderer
     {
         private readonly Dictionary<AudioBusHandle, AudioBusID> m_busIDs = [];
         private readonly Dictionary<AudioBusID, bool> m_busPaused = [];
@@ -268,8 +268,10 @@ public abstract class AudioRuntimeFixture : IDisposable
         private readonly Dictionary<AudioBusHandle, bool> m_pausedHandles = [];
         internal int busPauseCalls;
         internal int? failBusPauseAt;
+        internal AudioDeviceState deviceState = AudioDeviceState.Ready;
         internal bool failClipRetirement;
         internal bool failDisposal;
+        internal float offlineSample;
         internal int clipRetirements;
         internal int disposals;
         internal int pendingClipRetirements;
@@ -284,7 +286,7 @@ public abstract class AudioRuntimeFixture : IDisposable
 
         public uint generation => m_inner.generation;
 
-        public AudioDeviceState state => AudioDeviceState.Ready;
+        public AudioDeviceState state => deviceState;
 
         public double dspTime => m_inner.dspTime;
 
@@ -431,6 +433,8 @@ public abstract class AudioRuntimeFixture : IDisposable
         public bool DestroyListener(AudioListenerHandle listener) => m_inner.DestroyListener(listener);
 
         public void Update(float deltaTime) => m_inner.Update(deltaTime);
+
+        public void RenderOffline(Span<float> samples) => samples.Fill(offlineSample);
 
         public bool TryDequeueCompletion(out AudioDeviceCompletion completion)
             => m_inner.TryDequeueCompletion(out completion);

@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Automation;
 
@@ -11,6 +13,17 @@ public interface IEditorCliSession : IDisposable
     /// Gets the endpoint identity of the product opened for the command.
     /// </summary>
     EditorAutomationSession session { get; }
+
+    /// <summary>
+    /// Completes asynchronous host preparation before the CLI connects to the endpoint.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels startup preparation before requests are admitted.
+    /// </param>
+    /// <returns>
+    /// A task that completes after the endpoint is ready for connection.
+    /// </returns>
+    Task PrepareAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Advances the local endpoint while the adapter is awaiting I/O.

@@ -21,10 +21,10 @@ public sealed partial class EditorHostTests
             gameInput.ProcessEvent,
             () => gameInput.textInputRequest
         );
-        using EditorHost host = EditorHost.Open(
+        using EditorHost host = OpenTestHost(
             CreateOptions(previews: PreviewComposition(routing: routing), playMode: PlayModeComposition(gameInput))
         );
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient owner = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();

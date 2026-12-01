@@ -21,7 +21,7 @@ public sealed partial class EditorHostTests
         Guid assetID;
         Guid typeID;
         EditorObjectReference retiredTarget;
-        using (EditorHost first = EditorHost.Open(CreateOptions()))
+        using (EditorHost first = OpenTestHost(CreateOptions()))
         {
             Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
             Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
@@ -32,7 +32,7 @@ public sealed partial class EditorHostTests
             retiredTarget = asset.target!.Value;
         }
 
-        using EditorHost reopened = EditorHost.Open(CreateOptions());
+        using EditorHost reopened = OpenTestHost(CreateOptions());
         Assert.True(reopened.interactions.TryGetModule(out SceneQueries? discovered));
         Assert.Empty(discovered!.GetScenes());
         SceneAssetSnapshot sameAsset = Assert.Single(
@@ -55,7 +55,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         IEditorActions actions = host.interactions;
         EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
@@ -71,27 +71,27 @@ public sealed partial class EditorHostTests
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project(Path.GetFileName(path)), out AssetFileEntry entry));
         EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene]));
         Assert.True(closed.succeeded, closed.message);
-        Assert.Null(host.session.identities.Get<GameObject>(objectID));
+        Assert.Null(host.identities.Get<GameObject>(objectID));
         var load = new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
         EditorActionResult opened = actions.Execute(load);
         Assert.True(opened.succeeded, opened.message);
         EditorObjectReference reopened = Assert.Single(opened.objects);
         Assert.Equal(scene.persistentID, reopened.persistentID);
         Assert.NotEqual(scene.runtimeIdentity, reopened.runtimeIdentity);
-        GameScene restored = Assert.IsType<GameScene>(host.session.identities.Get<GameScene>(reopened.persistentID));
+        GameScene restored = Assert.IsType<GameScene>(host.identities.Get<GameScene>(reopened.persistentID));
         GameObject restoredObject = Assert.Single(restored.GetObjects());
         Assert.Equal("Persisted Object", restoredObject.name);
         Assert.Equal(objectID, restoredObject.identity.persistentID);
-        Assert.Same(restoredObject, host.session.identities.Get<GameObject>(objectID));
+        Assert.Same(restoredObject, host.identities.Get<GameObject>(objectID));
         Assert.Null(host.interactions.selection.selectedTarget);
     }
 
     [Fact]
     public void DeferredArgumentsAreCopiedBeforeTheCallerChangesThem()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
         ActionWorkflowComponent component = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(component, nameof(component.amount), 37);
@@ -107,7 +107,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CompletedActionObserversCannotTurnSuccessfulEditsIntoFailures()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         using EventHub events = host.interactions.events.CreateHub();
         EditorActionCompletedEvent? observed = null;
         events.Listen<EditorActionCompletedEvent>(completed =>
@@ -119,7 +119,7 @@ public sealed partial class EditorHostTests
         Assert.True(result.succeeded, result.message);
         Assert.NotNull(observed);
         Assert.False(observed.isPresentation);
-        Assert.NotNull(host.session.identities.Get<GameScene>(Assert.Single(result.objects).persistentID));
+        Assert.NotNull(host.identities.Get<GameScene>(Assert.Single(result.objects).persistentID));
         EditorActionResult presented = host.interactions.For("tests/presentation", null).Execute(SceneActionIDs.C_CREATE_SCENE);
         Assert.True(presented.succeeded, presented.message);
         Assert.True(observed.isPresentation);
@@ -128,9 +128,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DeferredSelectionRejectsTheWholeRequestWhenOneTargetDisappears()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         host.interactions.SetSelection([first, second], first);
@@ -146,7 +146,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void HeadlessSceneActionsCreateComponentsAndPropertiesInOneReversibleTransaction()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         IEditorActions actions = host.interactions;
         EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -173,21 +173,21 @@ public sealed partial class EditorHostTests
             );
             Assert.True(componentResult.succeeded, componentResult.message);
             component = Assert.Single(componentResult.objects);
-            ActionWorkflowComponent live = host.session.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
+            ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
             ScenePropertyAssignment amount = edits!.CreatePropertyAssignment(live, nameof(live.amount), 42);
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, amount, [component])).succeeded);
-            GameObject owner = host.session.identities.Get<GameObject>(created.persistentID)!;
+            GameObject owner = host.identities.Get<GameObject>(created.persistentID)!;
             ScenePropertyAssignment link = edits.CreatePropertyAssignment(live, nameof(live.linked), owner);
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, link, [component])).succeeded);
             Assert.True(client.Commit(operation).succeeded);
         }
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
         Assert.True(actions.Execute(new EditorActionRequest("editor/undo")).succeeded);
-        Assert.Null(host.session.identities.Get<GameObject>(created.persistentID));
-        Assert.Null(host.session.identities.Get<ActionWorkflowComponent>(component.persistentID));
+        Assert.Null(host.identities.Get<GameObject>(created.persistentID));
+        Assert.Null(host.identities.Get<ActionWorkflowComponent>(component.persistentID));
         Assert.True(actions.Execute(new EditorActionRequest("editor/redo")).succeeded);
-        GameObject restored = host.session.identities.Get<GameObject>(created.persistentID)!;
-        ActionWorkflowComponent restoredComponent = host.session.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
+        GameObject restored = host.identities.Get<GameObject>(created.persistentID)!;
+        ActionWorkflowComponent restoredComponent = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
         Assert.NotNull(restored);
         Assert.Equal(42, restoredComponent.amount);
         Assert.Same(restored, restoredComponent.linked);
@@ -202,9 +202,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void InvalidPropertyAssignmentCannotCommitAPartialCreationBatch()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         int historyCount = host.interactions.GetHistory().undoCount;
         Guid createdID;
         using (EditorHistoryTransaction transaction = host.interactions.history.BeginTransaction("Rejected creation"))
@@ -222,7 +222,7 @@ public sealed partial class EditorHostTests
             EditorActionResult componentResult = host.interactions.Execute(addition);
             Assert.True(componentResult.succeeded, componentResult.message);
             EditorObjectReference component = Assert.Single(componentResult.objects);
-            ActionWorkflowComponent live = host.session.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
+            ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
             Assert.Throws<InvalidOperationException>(() => edits!.CreatePropertyAssignment(live, nameof(live.locked), 3));
             Assert.Throws<ArgumentOutOfRangeException>(() => edits!.CreatePropertyAssignment(live, nameof(live.amount), 101));
             ScenePropertyAssignment invalid = edits!.CreatePropertyAssignment(live, nameof(live.amount), 4);
@@ -233,16 +233,16 @@ public sealed partial class EditorHostTests
             Assert.Equal(0, live.amount);
             Assert.True(transaction.Rollback().succeeded);
         }
-        Assert.Null(host.session.identities.Get<GameObject>(createdID));
+        Assert.Null(host.identities.Get<GameObject>(createdID));
         Assert.Equal(historyCount, host.interactions.GetHistory().undoCount);
     }
 
     [Fact]
     public void DeferredSelectionRequestsKeepTheirOriginalTargets()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         GameObject unrelated = edits.CreateGameObject(scene);
@@ -255,7 +255,7 @@ public sealed partial class EditorHostTests
         Assert.False(unrelated.isDestroyed);
         Assert.Equal(unrelated.identity.persistentID, Assert.Single(host.interactions.GetSelection().references).persistentID);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
-        Assert.NotNull(host.session.identities.Get<GameObject>(first.identity.persistentID));
-        Assert.NotNull(host.session.identities.Get<GameObject>(second.identity.persistentID));
+        Assert.NotNull(host.identities.Get<GameObject>(first.identity.persistentID));
+        Assert.NotNull(host.identities.Get<GameObject>(second.identity.persistentID));
     }
 }

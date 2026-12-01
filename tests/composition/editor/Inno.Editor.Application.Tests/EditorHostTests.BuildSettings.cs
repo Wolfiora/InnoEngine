@@ -18,7 +18,7 @@ public sealed partial class EditorHostTests
     {
         BuildSettings defaults = BuildSettings.CreateDefault("Test", string.Empty, new BuildTargetID("tests-build-settings"));
         EngineHost? engine = null;
-        using EditorHost host = EditorHost.Open(CreateOptions(value => engine = value, defaults));
+        using EditorHost host = OpenTestHost(CreateOptions(value => engine = value, defaults));
         Assert.True(host.interactions.TryGetModule(out BuildSettingsEdits? edits));
         BuildSettingsEdit edit = edits!.Capture();
         edit.value.gameProductName = "Changed";
@@ -71,7 +71,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void MissingProductBuildDefaultsDoNotInventATarget()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.False(host.interactions.TryGetModule(out BuildSettingsEdits? _));
     }
 }

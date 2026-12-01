@@ -6,6 +6,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Build;
 using Inno.Build.Toolchains;
+using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
@@ -23,15 +24,15 @@ public sealed partial class EditorHostTests : IDisposable
     [Fact]
     public void DiscoveredSceneEditsRunWithoutLoadingPresentation()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject created = edits!.CreateGameObject(scene);
         Guid identity = created.identity.persistentID;
         Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Null(host.session.identities.Get<GameObject>(identity));
+        Assert.Null(host.identities.Get<GameObject>(identity));
         Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.NotNull(host.session.identities.Get<GameObject>(identity));
+        Assert.NotNull(host.identities.Get<GameObject>(identity));
         host.Update(0);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
@@ -45,19 +46,19 @@ public sealed partial class EditorHostTests : IDisposable
     [Fact]
     public void ProjectWriteOwnershipRejectsASecondHostAndReleasesOnShutdown()
     {
-        using (EditorHost first = EditorHost.Open(CreateOptions()))
+        using (EditorHost first = OpenTestHost(CreateOptions()))
         {
-            Assert.Throws<TimeoutException>(() => EditorHost.Open(CreateOptions()));
+            Assert.Throws<TimeoutException>(() => OpenTestHost(CreateOptions()));
             Assert.True(first.interactions.TryGetModule(out SceneEdits? _));
         }
-        using EditorHost reopened = EditorHost.Open(CreateOptions());
+        using EditorHost reopened = OpenTestHost(CreateOptions());
         Assert.True(reopened.interactions.TryGetModule(out SceneEdits? _));
     }
 
     [Fact]
     public void PrecanceledStartupDoesNotCreateAProjectOrAcquireOwnership()
     {
-        Assert.Throws<OperationCanceledException>(() => EditorHost.Open(CreateOptions(), new CancellationToken(true)));
+        Assert.Throws<OperationCanceledException>(() => OpenTestHost(CreateOptions(), new CancellationToken(true)));
         Assert.False(Directory.Exists(m_project));
     }
 
@@ -73,10 +74,12 @@ public sealed partial class EditorHostTests : IDisposable
         Action<EngineHost>? observeEngine = null,
         BuildSettings? defaultBuildSettings = null,
         EditorPreviewOptions? previews = null,
-        EditorPlayModeHostOptions? playMode = null
+        EditorPlayModeHostOptions? playMode = null,
+        string? automationDiscoveryDirectory = null
     ) => new()
     {
         projectDirectory = m_project,
+        automationDiscoveryDirectory = automationDiscoveryDirectory,
         defaultBuildSettings = defaultBuildSettings,
         previews = previews,
         playMode = playMode,
@@ -105,4 +108,9 @@ public sealed partial class EditorHostTests : IDisposable
             collectible = true
         }
     };
+
+    private static EditorHost OpenTestHost(
+        EditorHostOptions options,
+        CancellationToken cancellationToken = default
+    ) => EditorHost.Open(options, new LifetimeScope(), cancellationToken);
 }

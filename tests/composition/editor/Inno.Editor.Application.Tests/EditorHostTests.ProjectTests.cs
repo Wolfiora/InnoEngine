@@ -17,10 +17,10 @@ public sealed partial class EditorHostTests
     {
         using var routing = new EditorViewportInputs(static _ => null);
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = EditorHost.Open(
+        using EditorHost host = OpenTestHost(
             CreateOptions(previews: PreviewComposition(routing: routing), playMode: PlayModeComposition(gameInput))
         );
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "Unsaved Edit Scene";
         PreviewCounterSystem authored = source.AddSystem<PreviewCounterSystem>();
         int authoredCount = authored.count;
@@ -58,8 +58,8 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "PlayReplacesOnlyItsOwnScene" })
         );
         Assert.True(replaced.succeeded, Assert.Single(Results(host)).message);
-        Assert.Same(source, host.session.scenes.activeScene);
-        Assert.Same(source, Assert.Single(host.session.scenes.loadedScenes));
+        Assert.Same(source, host.scenes.activeScene);
+        Assert.Same(source, Assert.Single(host.scenes.loadedScenes));
         Assert.False(source.isDestroyed);
         Assert.Equal("Unsaved Edit Scene", source.name);
         Assert.Equal(authoredCount, authored.count);

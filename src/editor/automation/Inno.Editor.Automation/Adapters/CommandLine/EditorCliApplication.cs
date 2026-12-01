@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -21,7 +23,7 @@ public static partial class EditorCliApplication
     /// sessions list, run --project, or attach --session; run and attach require exactly one of --file and --stdio.
     /// </param>
     /// <param name="openProject">
-    /// Optional product startup factory. Called only by run on its owner thread.
+    /// Optional synchronous product factory. Called only by run on its owner thread before asynchronous preparation.
     /// </param>
     /// <param name="input">
     /// Borrowed cancellation-aware line input for stdio requests. Each line is one bounded JSON request.
@@ -44,7 +46,7 @@ public static partial class EditorCliApplication
     /// </remarks>
     public static int Run(
         string[] arguments,
-        Func<EditorCliHostRequest, CancellationToken, Task<IEditorCliSession>>? openProject,
+        Func<EditorCliHostRequest, CancellationToken, IEditorCliSession>? openProject,
         TextReader input,
         TextWriter output,
         TextWriter error,
@@ -81,7 +83,7 @@ public static partial class EditorCliApplication
 
     private static async Task<int> RunAsync(
         EditorCliOptions options,
-        Func<EditorCliHostRequest, CancellationToken, Task<IEditorCliSession>>? openProject,
+        Func<EditorCliHostRequest, CancellationToken, IEditorCliSession>? openProject,
         TextReader input,
         TextWriter output,
         TextWriter error,
@@ -95,6 +97,7 @@ public static partial class EditorCliApplication
         IEditorCliSession? host = null;
         EditorAutomationClient? client = null;
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Exception? operationFailure = null;
         try
         {
             EditorAutomationSession session;
@@ -107,7 +110,8 @@ public static partial class EditorCliApplication
                     {
                         throw new ArgumentException("Run requires the --headless product mode.");
                     }
-                    host = await openProject(new EditorCliHostRequest(options.project, options.dotnet, options.discovery), startup.Token);
+                    host = openProject(new EditorCliHostRequest(options.project, options.dotnet, options.discovery), startup.Token);
+                    await host.PrepareAsync(startup.Token);
                     session = host.session;
                 }
                 else
@@ -144,17 +148,64 @@ public static partial class EditorCliApplication
                 result = Math.Max(result, await SendAsync(request, client, host, options.timeout, output, lifetime.Token));
             }
         }
+        catch (Exception exception)
+        {
+            operationFailure = exception;
+            throw;
+        }
         finally
         {
-            lifetime.Cancel();
-            client?.Dispose();
+            List<Exception>? cleanupFailures = null;
+            try
+            {
+                lifetime.Cancel();
+            }
+            catch (Exception exception)
+            {
+                (cleanupFailures ??= []).Add(exception);
+            }
+            try
+            {
+                client?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                (cleanupFailures ??= []).Add(exception);
+            }
             if (host is not null)
             {
-                var retirement = new RetirementBarrier("Editor CLI host");
-                while (!retirement.TryComplete(host.Dispose))
+                try
                 {
-                    await Task.Delay(1);
+                    var retirement = new RetirementBarrier("Editor CLI host", TimeSpan.FromSeconds(30));
+                    while (!retirement.TryComplete(host.Dispose))
+                    {
+                        await Task.Delay(1);
+                    }
                 }
+                catch (Exception exception)
+                {
+                    (cleanupFailures ??= []).Add(exception);
+                }
+            }
+            if (cleanupFailures is { Count: 1 })
+            {
+                if (operationFailure is not null)
+                {
+                    throw new AggregateException(
+                        "Editor CLI operation and shutdown failed.",
+                        operationFailure,
+                        cleanupFailures[0]
+                    );
+                }
+                ExceptionDispatchInfo.Capture(cleanupFailures[0]).Throw();
+            }
+            if (cleanupFailures is { Count: > 1 })
+            {
+                if (operationFailure is not null)
+                {
+                    cleanupFailures.Insert(0, operationFailure);
+                }
+                throw new AggregateException("Editor CLI shutdown failed while retiring all owners.", cleanupFailures);
             }
         }
     }

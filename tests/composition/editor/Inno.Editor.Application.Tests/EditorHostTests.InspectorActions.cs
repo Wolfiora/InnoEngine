@@ -12,9 +12,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ObjectHeaderActionsApplyToExplicitTargetsAndUndoAsOneEdit()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         GameObject unrelated = edits.CreateGameObject(scene);
@@ -60,9 +60,9 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ComponentBatchResetRemovalAndAttachmentReorderingUseSharedHistory()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
         GameObject other = edits.CreateGameObject(scene);
         ActionWorkflowComponent first = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
@@ -87,19 +87,19 @@ public sealed partial class EditorHostTests
         Assert.Equal(1, other.GetComponentIndex(second));
         EditorActionResult removed = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_REMOVE_COMPONENT, targets));
         Assert.True(removed.succeeded, removed.message);
-        Assert.Null(host.session.identities.Get<GameComponent>(targets[0].persistentID));
-        Assert.Null(host.session.identities.Get<GameComponent>(targets[1].persistentID));
+        Assert.Null(host.identities.Get<GameComponent>(targets[0].persistentID));
+        Assert.Null(host.identities.Get<GameComponent>(targets[1].persistentID));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
-        Assert.Equal(12, host.session.identities.Get<ActionWorkflowComponent>(targets[0].persistentID)!.amount);
-        Assert.Equal(34, host.session.identities.Get<ActionWorkflowComponent>(targets[1].persistentID)!.amount);
+        Assert.Equal(12, host.identities.Get<ActionWorkflowComponent>(targets[0].persistentID)!.amount);
+        Assert.Equal(34, host.identities.Get<ActionWorkflowComponent>(targets[1].persistentID)!.amount);
     }
 
     [Fact]
     public void SystemReorderingResolvesItsSceneWithoutAmbientSelection()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
+        using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameSystem first = edits!.AddSystem(scene, typeof(ActionWorkflowSystem));
         GameSystem second = edits.AddSystem(scene, typeof(OtherActionWorkflowSystem));
         EditorActionRequest reorder = host.interactions.CreateRequest(

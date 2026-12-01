@@ -16,6 +16,7 @@ using Inno.Build;
 using Inno.Build.Composition;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Layers;
 using Inno.Core.Logging;
@@ -44,7 +45,6 @@ using Inno.Scripting.Compiler;
 using Inno.Shell;
 using Inno.Storage;
 using Inno.Storage.Runtime;
-using Inno.UI.Runtime;
 
 using ShellHost = Inno.Shell.Shell;
 
@@ -65,9 +65,8 @@ internal sealed class EditorHost : ShellHost
     private readonly EditorHostResourceStack m_resources;
     private readonly string m_bootLogPath;
     private IPresentationContext? m_presentation;
-    private RuntimeSession? m_editSession;
+    private EditorProductSession? m_productSession;
     private IEditorAudioHost? m_audio;
-    private EditorProject? m_authoring;
     private RenderRuntime? m_rendering;
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
@@ -140,7 +139,7 @@ internal sealed class EditorHost : ShellHost
     /// <param name="evnt">
     /// Event produced by the common shell.
     /// </param>
-    protected override void OnEvent(Event evnt) => editSession.events.Enqueue(evnt);
+    protected override void OnEvent(Event evnt) => productSession.EnqueueEvent(evnt);
 
     /// <summary>
     /// Advances authoring services, the edit runtime session, and editor presentation for one frame.
@@ -156,14 +155,13 @@ internal sealed class EditorHost : ShellHost
         }
 
         using (rendering.EnterExecutionScope())
-        using (audio.EnterExecutionScope(editSession))
+        using (productSession.EnterAudioExecutionScope())
         {
             editorLayer.isFocused = HasEditorFocus();
             editorLayer.totalTime = (float)frame.totalTime;
-            authoring.Update();
-            editSession.Tick(frame.deltaTime);
-            using (editSession.EnterExecutionScope())
-            using (editSession.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope())
+            productSession.Update(frame.deltaTime);
+            using (productSession.EnterExecutionScope())
+            using (productSession.EnterUIExecutionScope())
             {
                 layers.OnUpdate(frame.deltaTime);
                 m_viewportInputs?.BeginFrame();
@@ -206,12 +204,15 @@ internal sealed class EditorHost : ShellHost
     protected override void OnFrameCompleted()
     {
         Action? completion = m_frameCompletion;
-        if (completion is null) return;
-        m_frameCompletion = null;
-        using (rendering.EnterExecutionScope())
-        using (audio.EnterExecutionScope(editSession))
+        if (completion is not null)
         {
-            completion();
+            m_frameCompletion = null;
+        }
+        using (rendering.EnterExecutionScope())
+        using (productSession.EnterAudioExecutionScope())
+        {
+            completion?.Invoke();
+            productSession.DrainFrameBoundary();
         }
     }
 
@@ -249,8 +250,8 @@ internal sealed class EditorHost : ShellHost
     /// </param>
     protected override void OnPresentation(ShellFrame frame)
     {
-        using IDisposable scope = editSession.EnterExecutionScope();
-        using IDisposable uiScope = editSession.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope();
+        using IDisposable scope = productSession.EnterExecutionScope();
+        using IDisposable uiScope = productSession.EnterUIExecutionScope();
         layers.RenderFrame(frame.deltaTime);
     }
 
@@ -269,15 +270,58 @@ internal sealed class EditorHost : ShellHost
     protected override void DisposeProductResources()
     {
         BootLog("Dispose start.");
-        m_editorLayer?.QuiescePlayMode();
-        m_resources.Dispose();
+        List<Exception> cleanupFailures = [];
+        try
+        {
+            m_editorLayer?.QuiescePlayMode();
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            cleanupFailures.Add(exception);
+        }
+        catch (Exception exception)
+        {
+            if (cleanupFailures.Count == 0) throw;
+            cleanupFailures.Add(exception);
+            throw new AggregateException(cleanupFailures);
+        }
+
+        try
+        {
+            m_resources.Dispose();
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            cleanupFailures.Add(exception);
+        }
+        catch (Exception exception)
+        {
+            if (cleanupFailures.Count == 0) throw;
+            cleanupFailures.Add(exception);
+            throw new AggregateException(cleanupFailures);
+        }
+
         m_editorLayer = null;
         m_layers = null;
         m_rendering = null;
         m_audio = null;
-        m_editSession = null;
-        m_authoring = null;
         m_viewportInputs = null;
+
+        try
+        {
+            m_productSession?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            cleanupFailures.Add(exception);
+            throw new AggregateException(cleanupFailures);
+        }
+
+        m_productSession = null;
+        if (cleanupFailures.Count > 0)
+        {
+            throw new AggregateException(cleanupFailures);
+        }
         BootLog("Editor product resources released.");
     }
 
@@ -315,13 +359,10 @@ internal sealed class EditorHost : ShellHost
         }
     }
 
-    private RuntimeSession editSession
-        => m_editSession ?? throw new InvalidOperationException("The Editor runtime session is not initialized.");
+    private EditorProductSession productSession
+        => m_productSession ?? throw new InvalidOperationException("The Editor product session is not initialized.");
 
     private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
-
-    private EditorProject authoring
-        => m_authoring ?? throw new InvalidOperationException("The Editor authoring services are not initialized.");
 
     private RenderRuntime rendering
         => m_rendering ?? throw new InvalidOperationException("The Editor rendering runtime is not initialized.");
@@ -342,66 +383,89 @@ internal sealed class EditorHost : ShellHost
             m_focusedWindowIDs.Add(primaryWindow.windowID);
         }
 
-        EngineHost engineHost = m_resources.Acquire(m_launch.createEngineHost, static host => host.Dispose());
-        ILogSink? hostLog = m_launch.createHostLogSink?.Invoke();
-        m_diagnostics = engineHost.diagnostics;
-        if (hostLog is not null)
+        EngineHost? productEngine = null;
+        EditorProject? productProject = null;
+        EditorAudioHost? productAudio = null;
+        var productOptions = new EditorHostOptions
         {
-            if (hostLog is IDisposable disposableLog)
-            {
-                m_resources.Register(disposableLog.Dispose);
-            }
-            engineHost.logs.RegisterSink(hostLog);
-            m_resources.Register(() => engineHost.logs.UnregisterSink(hostLog));
-        }
-        EditorProject activeAuthoring = m_resources.Acquire(
-            () => EditorProject.Open(projectDirectory, engineHost, m_launch.buildContext.dotnetHost),
-            static services => services.Dispose()
-        );
-        m_authoring = activeAuthoring;
-        _ = m_resources.Acquire(
-            () => AssetExecutionContext.EnterScope(activeAuthoring.assets),
-            static scope => scope.Dispose()
-        );
-        _ = m_resources.Acquire(
-            () => ProjectSettingsExecutionContext.EnterScope(activeAuthoring.settings),
-            static scope => scope.Dispose()
-        );
-        EditorAudioHost activeAudio = m_resources.Acquire(
-            () => new EditorAudioHost(
-                engineHost.types,
-                activeAuthoring.assets,
-                engineHost.diagnostics,
-                () => adapters.audio.CreateDevice(adapterSelection.audio, new AudioBackendOptions()),
-                () => (
-                    activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? configured)
-                    && configured is not null
-                    ? configured
-                    : new AudioProjectSettings()
-                )
+            projectDirectory = projectDirectory,
+            dotnetHost = m_launch.buildContext.dotnetHost,
+            keyboard = m_launch.keyboard,
+            initialLayoutDocument = EditorDefaultLayout.document,
+            createEngineHost = () => m_launch.createEngineHost(),
+            createScriptModuleSource = CreateScriptModuleSource,
+            createSubsystems = owner => CreateStandardRuntimeSubsystems(
+                productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
+                inputSource,
+                owner,
+                productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
-            static host => host.Dispose()
-        );
-        m_audio = activeAudio;
-        RuntimeSession activeEditSession = m_resources.Acquire(
-            () => engineHost.CreateSession(new RuntimeSessionOptions
+            configureEditSession = options => options with
             {
-                kind = RuntimeSessionKind.Edit,
-                applicationID = "inno.editor",
                 createLogSink = m_launch.createSessionLogSink is null
                                 ? null
                                 : session => m_launch.createSessionLogSink(RuntimeSessionKind.Edit, session),
                 fixedDeltaTime = 1f / 60f,
                 maxFrameDeltaTime = 0.25f,
                 maxFixedStepsPerFrame = 8,
-                jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
-                createSubsystems = owner => CreateStandardRuntimeSubsystems(activeAudio, inputSource, owner),
-                referenceResolvers = [activeAuthoring.assets]
-            }),
-            static session => session.Dispose()
-        );
-        m_editSession = activeEditSession;
-        _ = m_resources.Acquire(activeEditSession.EnterExecutionScope, static scope => scope.Dispose());
+                jobExecutionMode = RuntimeJobExecutionMode.WorkerPool
+            },
+            composeServices = composition =>
+            {
+                productEngine = composition.engine;
+                productProject = composition.project;
+                m_diagnostics = composition.engine.diagnostics;
+                ILogSink? hostLog = m_launch.createHostLogSink?.Invoke();
+                if (hostLog is not null)
+                {
+                    if (hostLog is IDisposable disposableLog)
+                    {
+                        m_resources.Acquire(() => disposableLog, static log => log.Dispose());
+                    }
+                    m_resources.Register(() => composition.engine.logs.UnregisterSink(hostLog));
+                    composition.engine.logs.RegisterSink(hostLog);
+                }
+                productAudio = composition.resources.Own(
+                    new EditorAudioHost(
+                        composition.engine.types,
+                        composition.project.assets,
+                        composition.engine.diagnostics,
+                        () => adapters.audio.CreateDevice(adapterSelection.audio, new AudioBackendOptions()),
+                        () => (
+                            composition.project.settings.TryGet(
+                                AudioProjectSettings.settingID,
+                                out AudioProjectSettings? configured
+                            )
+                            && configured is not null
+                            ? configured
+                            : new AudioProjectSettings()
+                        )
+                    )
+                );
+                m_audio = productAudio;
+                return [productAudio];
+            },
+            runFrame = static (
+                _,
+                update
+            ) => update()
+        };
+        var productResources = new LifetimeScope();
+        EditorProductSession activeProduct;
+        try
+        {
+            activeProduct = EditorProductSession.Open(productOptions, productResources);
+        }
+        catch
+        {
+            _ = m_resources.Acquire(() => productResources, static resources => resources.Dispose());
+            throw;
+        }
+        m_productSession = activeProduct;
+        EngineHost engineHost = productEngine ?? activeProduct.engine;
+        EditorProject activeAuthoring = productProject ?? activeProduct.project;
+        EditorAudioHost activeAudio = productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
+        m_audio = activeAudio;
 
         BuildPipeline buildPipeline = BuildPipelineFactory.Create(
             m_launch.buildContext,
@@ -424,7 +488,7 @@ internal sealed class EditorHost : ShellHost
             defaultBuildSettings
         );
         LayerStack activeLayers = m_resources.Acquire(
-            () => new LayerStack(() => activeEditSession.events.CreateHub()),
+            () => new LayerStack(() => activeProduct.CreateEventHub()),
             static stack => stack.Dispose()
         );
         m_layers = activeLayers;
@@ -503,8 +567,7 @@ internal sealed class EditorHost : ShellHost
             () => gameInputSource.textInputRequest
         );
         m_resources.Register(gameInputRegistration.Dispose);
-        activeEditSession.events.dispatched += viewportInputs.ProcessEvent;
-        m_resources.Register(() => activeEditSession.events.dispatched -= viewportInputs.ProcessEvent);
+        m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
         var renderingLayer = new RenderRuntime(
             engineHost.types,
             renderDevice,
@@ -517,12 +580,12 @@ internal sealed class EditorHost : ShellHost
         RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(renderingLayer));
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
-        var reloadCoordinator = new EditorReloadCoordinator(action => m_frameCompletion += action);
+        EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
         EditorRenderingHostService renderingHost = m_resources.Acquire(
             () => new EditorRenderingHostService(renderingLayer, presentation, renderArtifacts, reloadCoordinator, viewportInputs),
             static service => service.Dispose()
         );
-        var editorContext = new EditorContext(projectDirectory, m_launch.keyboard, EditorDefaultLayout.document);
+        EditorContext editorContext = activeProduct.context;
         presentation.SetLayoutFile(null);
         presentation.LoadLayout(editorContext.imguiLayout);
         var playOptions = new RuntimeSessionOptions
@@ -539,7 +602,7 @@ internal sealed class EditorHost : ShellHost
             createSubsystems = owner =>
             {
                 viewportInputs.ReleaseFocus(EditorViewportInputs.C_GAME_VIEW);
-                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner);
+                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
             referenceResolvers = [activeAuthoring.assets]
         };
@@ -548,11 +611,8 @@ internal sealed class EditorHost : ShellHost
             static service => service.Dispose()
         );
         console.Start();
-        var layer = new EditorLayer(
-            presentation,
-            editorContext,
-            engineHost.types,
-            engineHost.logs,
+        List<object> hostServices = [];
+        hostServices.AddRange(
             [
                 new EditorPreviewOptions
                 {
@@ -571,7 +631,7 @@ internal sealed class EditorHost : ShellHost
                             source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
                         }
                         resources.Own(viewportInputs.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner);
+                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring);
                     }
                 },
                 new EditorAutomationServerOptions
@@ -583,27 +643,13 @@ internal sealed class EditorHost : ShellHost
                 viewportInputs,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,
-                reloadCoordinator,
-                engineHost,
-                engineHost.modules,
-                engineHost.diagnostics,
                 console,
-                activeEditSession,
                 playOptions,
-                activeAuthoring.assets,
-                activeAuthoring.plugins,
-                activeAuthoring.settings,
-                activeAuthoring.compiler,
-                new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
                 buildPipeline,
-                buildSettings,
-                engineHost.types,
-                engineHost.serialization,
-                activeAuthoring.identities,
-                activeEditSession.identities,
-                activeAudio
+                buildSettings
             ]
-        )
+        );
+        var layer = new EditorLayer(activeProduct, presentation, editorContext, engineHost.logs, hostServices.ToArray())
         {
             isFocused = primaryWindow.isFocused
         };
@@ -644,7 +690,8 @@ internal sealed class EditorHost : ShellHost
     private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
-        RuntimeSession owner
+        RuntimeSession owner,
+        EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
         ArgumentNullException.ThrowIfNull(activeInputSource);
@@ -654,9 +701,10 @@ internal sealed class EditorHost : ShellHost
                 adapters,
                 adapterSelection,
                 activeInputSource,
-                authoring.assets,
+                activeAuthoring.assets,
                 () => (
-                    authoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings) && settings is not null
+                    activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
+                    && settings is not null
                     ? settings
                     : new AudioProjectSettings()
                 ),

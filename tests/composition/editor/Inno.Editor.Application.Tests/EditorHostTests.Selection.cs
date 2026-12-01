@@ -11,8 +11,8 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ExplicitSelectionRangesRejectChangedMembershipAndRetiredTargets()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        using EditorHost host = OpenTestHost(CreateOptions());
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = scene.CreateObject();
         GameObject second = scene.CreateObject();
         GameObject third = scene.CreateObject();
@@ -49,8 +49,8 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SelectionActionsRespectTheCurrentEditingClient()
     {
-        using EditorHost host = EditorHost.Open(CreateOptions());
-        GameObject target = host.session.scenes.LoadNewSceneAdditive().CreateObject();
+        using EditorHost host = OpenTestHost(CreateOptions());
+        GameObject target = host.scenes.LoadNewSceneAdditive().CreateObject();
         EditorObjectReference reference = EditorObjectReference.Capture(target);
         using EditorActionClient client = host.interactions.CreateClient();
         Guid edit = client.BeginEdit("Pending edit").operationID;

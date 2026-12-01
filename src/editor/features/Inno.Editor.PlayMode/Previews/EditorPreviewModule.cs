@@ -438,6 +438,14 @@ internal sealed class EditorPreviewModule(
         {
             return unavailable;
         }
+        try
+        {
+            preview.capture?.Dispose();
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The previous capture candidate is still retiring.");
+        }
         context.cancellationToken.ThrowIfCancellationRequested();
         preview.capture = new EditorPreviewCaptureJob(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
         return EditorActionResult.Pending(preview.capture.completion);
@@ -525,6 +533,8 @@ internal sealed class EditorPreviewModule(
         preview.output = null;
         preview.viewportOutput = null;
         preview.capture?.Cancel(EditorActionStatus.TargetUnavailable, "The preview retired before its capture completed.");
+        preview.capture?.Dispose();
+        preview.capture = null;
         preview.renderer?.Release(preview.viewportID);
         preview.renderer = null;
         preview.resources.Dispose();
@@ -683,6 +693,7 @@ internal sealed class EditorPreviewModule(
             }
         }
 
+        /// <inheritdoc/>
         /// <inheritdoc/>
         public void Input(EditorRuntimeInput input)
         {

@@ -16,9 +16,9 @@ public sealed partial class EditorHostTests
     public void SceneQueriesReadPreviewWorldsWithoutAdmittingAuthoringEdits()
     {
         List<EventInputSource> inputs = [];
-        using EditorHost host = EditorHost.Open(CreateOptions(previews: PreviewComposition(inputs.Add)));
+        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(inputs.Add)));
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        GameScene source = host.session.scenes.LoadNewSceneAdditive();
+        GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient client = host.interactions.CreateClient();
         EditorActionResult started = StartPreview(host, client, source, 5);

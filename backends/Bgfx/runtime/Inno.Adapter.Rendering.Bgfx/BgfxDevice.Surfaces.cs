@@ -190,6 +190,22 @@ public sealed unsafe partial class BgfxDevice
     public void DrainWindowSurfaceRetirements()
     {
         EnsureSurfaceSafetyPoint();
+        DrainWindowSurfaceRetirementsCore();
+    }
+
+    private void DrainWindowSurfaceRetirementsForShutdown()
+    {
+        EnsureApiThread();
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_activeGraph is not null || m_activeEncoder is not null)
+        {
+            throw new InvalidOperationException("Window surface draining cannot occur while a render graph or encoder is active.");
+        }
+        DrainWindowSurfaceRetirementsCore();
+    }
+
+    private void DrainWindowSurfaceRetirementsCore()
+    {
         if (m_frameOpen)
         {
             throw new InvalidOperationException("Window retirement draining requires a closed render frame.");
@@ -308,7 +324,7 @@ public sealed unsafe partial class BgfxDevice
     private void EnsureSurfaceSafetyPoint()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (m_activeGraph is not null || m_activeEncoder is not null)
         {
             throw new InvalidOperationException(

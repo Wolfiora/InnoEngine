@@ -230,7 +230,7 @@ public sealed class EditorRenderingHostService :
         {
             return;
         }
-        state.capture?.completion.TrySetCanceled();
+        state.capture?.TrySetCanceled();
         CancelSubmittedCaptures(viewportID);
         Unregister(state);
         m_runtime.targets.Release(state.target);
@@ -383,11 +383,7 @@ public sealed class EditorRenderingHostService :
         }
         cancellationToken.ThrowIfCancellationRequested();
         var capture = new EditorViewportCapture(output, cancellationToken);
-        // The caller owns the token source; disposing it releases this registration.
-        _ = cancellationToken.Register(
-            static value => ((EditorViewportCapture)value!).completion.TrySetCanceled(),
-            capture
-        );
+        capture.RegisterCancellation();
         state.capture = capture;
         return new ValueTask<EditorViewportReadback>(capture.completion.Task);
     }
@@ -568,7 +564,7 @@ public sealed class EditorRenderingHostService :
         }
         else if (!state.target.descriptor.Equals(descriptor))
         {
-            state.capture?.completion.TrySetException(
+            state.capture?.TrySetException(
                 new InvalidOperationException($"Editor viewport '{composition.viewportID}' resized before the capture copy was recorded.")
             );
             state.capture = null;
@@ -632,7 +628,7 @@ public sealed class EditorRenderingHostService :
         }
         foreach (ViewportState state in m_viewports.Values)
         {
-            state.capture?.completion.TrySetCanceled();
+            state.capture?.TrySetCanceled();
             Unregister(state);
             m_runtime.targets.Release(state.target);
         }
@@ -663,7 +659,7 @@ public sealed class EditorRenderingHostService :
         m_reloadRegistration.Dispose();
         foreach (EditorViewportCapture capture in m_submittedCaptures)
         {
-            capture.completion.TrySetCanceled();
+            capture.TrySetCanceled();
         }
         m_submittedCaptures.Clear();
         ReleaseAll();
@@ -705,7 +701,7 @@ public sealed class EditorRenderingHostService :
             m_submittedCaptures.RemoveAt(index);
             if (capture.copiedFrame is null)
             {
-                capture.completion.TrySetException(
+                capture.TrySetException(
                     new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
                 );
                 continue;
@@ -714,7 +710,7 @@ public sealed class EditorRenderingHostService :
                 || state.generation != capture.output.generation
                 || m_runtime.targets.GetOutputStatus(state.target, capture.copiedFrame.Value) != RenderTargetArtifactStatus.Ready
             ) {
-                capture.completion.TrySetException(
+                capture.TrySetException(
                     new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not produce a ready capture frame.")
                 );
                 continue;
@@ -728,7 +724,7 @@ public sealed class EditorRenderingHostService :
             }
             catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
-                capture.completion.TrySetException(failure);
+                capture.TrySetException(failure);
             }
         }
     }
@@ -739,7 +735,7 @@ public sealed class EditorRenderingHostService :
         {
             if (m_submittedCaptures[index].viewportID == viewportID)
             {
-                m_submittedCaptures[index].completion.TrySetCanceled();
+                m_submittedCaptures[index].TrySetCanceled();
                 m_submittedCaptures.RemoveAt(index);
             }
         }
@@ -760,7 +756,7 @@ public sealed class EditorRenderingHostService :
         if (capture.output.generation != state.generation)
         {
             state.capture = null;
-            capture.completion.TrySetException(new InvalidOperationException("The viewport generation changed before capture."));
+            capture.TrySetException(new InvalidOperationException("The viewport generation changed before capture."));
             return;
         }
         var descriptor = new RenderTextureDescriptor(
@@ -798,7 +794,7 @@ public sealed class EditorRenderingHostService :
         }
         catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
-            capture.completion.TrySetException(failure);
+            capture.TrySetException(failure);
         }
     }
 
@@ -824,7 +820,7 @@ public sealed class EditorRenderingHostService :
             catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
                 state.capture = null;
-                capture.completion.TrySetException(failure);
+                capture.TrySetException(failure);
             }
         }
     }

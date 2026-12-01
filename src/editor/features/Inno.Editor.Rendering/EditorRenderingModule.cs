@@ -70,7 +70,18 @@ public sealed class EditorRenderingModule : EditorModule
         m_gizmos = new EditorGizmoProviderRegistry(types);
     }
 
-    /// <inheritdoc cref="IEditorRenderingHost.GetCaptureReadiness"/>
+    /// <summary>
+    /// Gets the recorded readiness outcome for an output snapshot.
+    /// </summary>
+    /// <param name="output">
+    /// Current output snapshot returned by <see cref="IEditorRenderingHost.Submit"/>, including a warming viewport.
+    /// </param>
+    /// <param name="frameIndex">
+    /// Receives the recorded frame identity when an outcome is available.
+    /// </param>
+    /// <returns>
+    /// The recorded outcome, or <see langword="null"/> before the first frame or for a stale output.
+    /// </returns>
     public RenderTargetArtifactStatus? GetCaptureReadiness(
         EditorViewportOutput output,
         out ulong frameIndex

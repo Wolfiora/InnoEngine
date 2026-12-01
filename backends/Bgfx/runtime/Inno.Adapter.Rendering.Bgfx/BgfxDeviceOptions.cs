@@ -36,6 +36,16 @@ public sealed class BgfxDeviceOptions
     public IBgfxSurfaceIntegration? surfaceIntegration { get; set; }
 
     /// <summary>
+    /// Gets or sets the factory for a platform-owned hardware device for a windowless BGFX device.
+    /// </summary>
+    /// <remarks>
+    /// The BGFX process lease is acquired before this factory runs. The returned device is owned by the constructor;
+    /// pending rollback cleanup remains on that lease and is retried before another device acquires it. A windowless
+    /// device cannot be combined with <see cref="window"/>, and BGFX must adopt exactly the returned device.
+    /// </remarks>
+    public Func<IBgfxWindowlessDevice>? createWindowlessDevice { get; set; }
+
+    /// <summary>
     /// Gets or sets the initial backbuffer width in physical pixels when no window supplies one.
     /// </summary>
     public int backbufferWidth

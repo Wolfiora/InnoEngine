@@ -123,6 +123,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         string viewportID = Assert.Single(rendering.submitted);
         Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
         VerifyCapture(fixture, runtime, client, previews, rendering, scene);
+        (scene, viewportID) = VerifyCaptureRetirement(fixture, runtime, client, previews, rendering, scene);
         inputs.BeginFrame();
         inputs.Report(viewportID, 1, Vector2.Zero, new Vector2(320, 200), true, true);
         inputs.CompleteFrame();
@@ -286,6 +287,22 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     [scene]
                 )
             );
+            for (int frame = 0;
+                 rejected.completion is null
+                 && rejected.message == "The previous capture candidate is still retiring."
+                 && frame < 20;
+                frame++
+            ) {
+                runtime.Update(new EditorFrame());
+                Thread.Sleep(1);
+                rejected = client.Execute(
+                    runtime.interactions.CreateRequest(
+                        EditorPreviewActionIDs.C_CAPTURE,
+                        new EditorPreviewCapture { path = canceledPath },
+                        [scene]
+                    )
+                );
+            }
             Task<EditorActionResult> rejectedCompletion = Assert.IsAssignableFrom<Task<EditorActionResult>>(rejected.completion);
             for (int frame = 0; frame < 5 && !rejectedCompletion.IsCompleted; frame++)
             {
@@ -302,6 +319,58 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     ) {
         Assert.True(completion.IsCompletedSuccessfully);
         Assert.Equal(status, completion.Result.status);
+    }
+
+    private static (EditorObjectReference scene, string viewportID) VerifyCaptureRetirement(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        EditorActionClient client,
+        IEditorPreviewSessions previews,
+        PreviewRenderingHost rendering,
+        EditorObjectReference scene
+    ) {
+        string path = Path.Combine(fixture.projectRoot, "Library", "Captures", "retiring-readback.png");
+        var barrier = new TaskCompletionSource();
+        rendering.holdReadback = barrier;
+        EditorActionResult capture = client.Execute(
+            runtime.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new EditorPreviewCapture { path = path },
+                [scene]
+            )
+        );
+        Task<EditorActionResult> completion = Assert.IsAssignableFrom<Task<EditorActionResult>>(capture.completion);
+        for (int frame = 0; frame < 5; frame++)
+        {
+            runtime.Update(new EditorFrame());
+        }
+        Assert.False(completion.IsCompleted);
+        Assert.True(rendering.readbackCancellation.CanBeCanceled);
+        string retiringViewportID = "inno.editor.preview." + Assert.Single(previews.Capture()).id.ToString("N");
+
+        EditorActionResult stopped = client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STOP, [scene]));
+        Assert.True(stopped.succeeded, stopped.message);
+        Assert.True(Assert.Single(previews.Capture()).retiring);
+        Assert.DoesNotContain(retiringViewportID, rendering.released);
+
+        runtime.Update(new EditorFrame());
+        Assert.DoesNotContain(retiringViewportID, rendering.released);
+        barrier.SetResult();
+        Thread.Sleep(1);
+        for (int frame = 0; previews.Capture().Count != 0 && frame < 20; frame++)
+        {
+            runtime.Update(new EditorFrame());
+            Thread.Sleep(1);
+        }
+
+        VerifyCaptureOutcome(completion, EditorActionStatus.TargetUnavailable);
+        Assert.Empty(previews.Capture());
+        Assert.Contains(retiringViewportID, rendering.released);
+        rendering.holdReadback = null;
+        (EditorObjectReference nextScene, _) = Start(fixture, runtime.interactions, client);
+        runtime.Update(new EditorFrame());
+        string nextViewportID = "inno.editor.preview." + Assert.Single(previews.Capture()).id.ToString("N");
+        return (nextScene, nextViewportID);
     }
 
     private static void VerifyOrdinaryPlayRetirement(

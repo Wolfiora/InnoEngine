@@ -18,6 +18,49 @@ namespace Inno.Audio.Runtime.Tests;
 [Collection(nameof(AudioRuntimeFixture))]
 public sealed class AudioDeviceRecoveryTests : AudioRuntimeFixture
 {
+    [Fact]
+    public void OfflineSamplesAreAvailableThroughAudioRuntime()
+    {
+        var device = new ReadyAudioDevice
+        {
+            deviceState = AudioDeviceState.Offline,
+            offlineSample = 0.25f
+        };
+        using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.offline", "Offline"));
+        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        var samples = new float[4];
+        float[] expected = [0.25f, 0.25f, 0.25f, 0.25f];
+
+        runtime.RenderOffline(samples);
+
+        Assert.Equal(expected, samples);
+    }
+
+    [Fact]
+    public void OfflineGenerationDoesNotAttemptHardwareRecovery()
+    {
+        var device = new ReadyAudioDevice { deviceState = AudioDeviceState.Offline };
+        int recoveryAttempts = 0;
+        using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.offline", "Offline"));
+        using var runtime = new AudioRuntime(
+            m_types,
+            device,
+            m_artifacts,
+            m_events,
+            reporter,
+            deviceRecoveryFactory: () =>
+            {
+                recoveryAttempts++;
+                return new ReadyAudioDevice();
+            }
+        );
+
+        runtime.Update(10f);
+
+        Assert.Equal(AudioDeviceState.Offline, runtime.deviceState);
+        Assert.Equal(0, recoveryAttempts);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

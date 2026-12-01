@@ -17,16 +17,56 @@ internal sealed class EditorPreviewCaptureJob(
     string path,
     EditorObjectReference scene,
     CancellationToken cancellationToken
-) {
+) : IDisposable
+{
     private const int C_SETTLED_FRAMES = 3;
     private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(60);
     private readonly TaskCompletionSource<EditorActionResult> m_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource m_readbackCancellation = new();
     private readonly Stopwatch m_clock = Stopwatch.StartNew();
     private Task<EditorViewportReadback>? m_readback;
+    private AtomicFilePublication? m_publication;
     private ulong m_outputGeneration;
     private int m_settledFrames;
     private ulong? m_lastObservedFrame;
+    private bool m_disposed;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (m_disposed) return;
+
+        if (state == EditorPreviewCaptureState.Pending)
+        {
+            Cancel(EditorActionStatus.Canceled, "The preview capture was disposed before completion.");
+        }
+        else
+        {
+            m_readbackCancellation.Cancel();
+        }
+
+        if (m_readback is { IsCompleted: false })
+        {
+            throw new RetirementPendingException("The preview capture still owns an active GPU readback.");
+        }
+
+        if (m_readback is { IsFaulted: true } readback)
+        {
+            failure = readback.Exception?.GetBaseException().Message;
+        }
+
+        Exception? cleanupFailure = RetirePublication();
+        if (cleanupFailure is not null)
+        {
+            throw new RetirementPendingException(
+                "The preview capture still owns a staged candidate that could not be deleted.",
+                cleanupFailure
+            );
+        }
+
+        m_readbackCancellation.Dispose();
+        m_disposed = true;
+    }
 
     internal string path { get; } = path;
     internal Task<EditorActionResult> completion => m_completion.Task;
@@ -38,6 +78,10 @@ internal sealed class EditorPreviewCaptureJob(
         EditorViewportOutput? output,
         string? renderFailure
     ) {
+        if (m_publication is not null && !TryRetirePublication())
+        {
+            return;
+        }
         if (state != EditorPreviewCaptureState.Pending)
         {
             return;
@@ -130,19 +174,33 @@ internal sealed class EditorPreviewCaptureJob(
                 new EditorActionArtifact("image/png", png),
                 scene
             );
+            m_publication = AtomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
             bool published;
-            using (AtomicFilePublication publication = AtomicFile.StageBytes(
-                path,
-                png,
-                cancellationToken: cancellationToken
-            )) {
-                published = publication.TryCommit(cancellationToken);
+            try
+            {
+                published = m_publication.TryCommit(cancellationToken);
+            }
+            catch (Exception publicationFailure)
+            {
+                Exception? cleanupFailure = RetirePublication();
+                if (cleanupFailure is not null)
+                {
+                    throw new AggregateException(publicationFailure, cleanupFailure);
+                }
+                throw;
             }
             if (!published)
             {
-                Cancel(EditorActionStatus.Canceled, "The capture request was canceled before publication.");
+                Exception? cleanupFailure = RetirePublication();
+                string message = "The capture request was canceled before publication.";
+                if (cleanupFailure is not null)
+                {
+                    message += " The staged candidate remains owned for retirement retry.";
+                }
+                Cancel(EditorActionStatus.Canceled, message);
                 return;
             }
+            m_publication = null;
             Complete(success);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -184,11 +242,42 @@ internal sealed class EditorPreviewCaptureJob(
         }
     }
 
+    private bool TryRetirePublication()
+    {
+        Exception? failure = RetirePublication();
+        if (failure is null)
+        {
+            return true;
+        }
+        if (state == EditorPreviewCaptureState.Pending)
+        {
+            Cancel(EditorActionStatus.Failed, failure.Message);
+        }
+        return false;
+    }
+
+    private Exception? RetirePublication()
+    {
+        if (m_publication is null)
+        {
+            return null;
+        }
+        try
+        {
+            m_publication.Dispose();
+            m_publication = null;
+            return null;
+        }
+        catch (Exception failure)
+        {
+            return failure;
+        }
+    }
+
     private void Complete(EditorActionResult result)
     {
         state = result.succeeded ? EditorPreviewCaptureState.Completed : EditorPreviewCaptureState.Failed;
         failure = result.succeeded ? null : result.message;
-        m_readbackCancellation.Dispose();
         m_completion.SetResult(result);
     }
 }
