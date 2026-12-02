@@ -26,7 +26,7 @@ public sealed partial class EditorHostTests
         Guid assetID;
         Guid typeID;
         EditorObjectReference retiredTarget;
-        using (EditorHost first = OpenTestHost(CreateOptions()))
+        using (InteractionFixture first = OpenInteractions(CreateOptions()))
         {
             projectID = first.project.settings.projectID;
             Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
@@ -39,7 +39,7 @@ public sealed partial class EditorHostTests
             retiredTarget = asset.openTarget!.Value;
         }
 
-        using EditorHost reopened = OpenTestHost(CreateOptions());
+        using InteractionFixture reopened = OpenInteractions(CreateOptions());
         Assert.True(reopened.interactions.TryGetModule(out SceneQueries? discovered));
         Assert.Empty(discovered!.GetScenes());
         SceneAssetSnapshot sameAsset = Assert.Single(
@@ -63,7 +63,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneAssetDiscoveryUsesTheAppliedProjectIdentityWithoutReopening()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
         Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
@@ -102,7 +102,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneAssetOpenRejectsAnEntryRemovedFromTheCurrentCatalog()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         EditorObjectReference scene = Assert.Single(created.objects);
@@ -131,9 +131,9 @@ public sealed partial class EditorHostTests
         string replacementMountRoot = m_project + "-replacement-mount";
         try
         {
-            using EditorHost host = OpenTestHost(CreateOptions());
-            using EditorHost replacement = OpenTestHost(CreateOptions(projectDirectory: replacementProject));
-            using EditorHost mountSource = OpenTestHost(CreateOptions(projectDirectory: mountSourceProject));
+            using InteractionFixture host = OpenInteractions(CreateOptions());
+            using InteractionFixture replacement = OpenInteractions(CreateOptions(projectDirectory: replacementProject));
+            using InteractionFixture mountSource = OpenInteractions(CreateOptions(projectDirectory: mountSourceProject));
             Assert.NotEqual(host.project.settings.projectID, replacement.project.settings.projectID);
 
             EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -251,7 +251,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneAssetOpenDistinguishesUnindexedFilesFromDeletedTargetsAndOtherTypes()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         string assetRoot = Path.Combine(m_project, "Assets");
         Directory.CreateDirectory(assetRoot);
         string pendingPath = Path.Combine(assetRoot, "pending");
@@ -288,7 +288,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         IEditorActions actions = host.interactions;
         EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
@@ -322,7 +322,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DeferredArgumentsAreCopiedBeforeTheCallerChangesThem()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
@@ -340,7 +340,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CompletedActionObserversCannotTurnSuccessfulEditsIntoFailures()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using EventHub events = host.interactions.events.CreateHub();
         EditorActionCompletedEvent? observed = null;
         events.Listen<EditorActionCompletedEvent>(completed =>
@@ -361,7 +361,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DeferredSelectionRejectsTheWholeRequestWhenOneTargetDisappears()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
@@ -379,7 +379,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneActionsCreateComponentsAndPropertiesInOneReversibleTransaction()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         IEditorActions actions = host.interactions;
         EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -435,7 +435,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void InvalidPropertyAssignmentCannotCommitAPartialCreationBatch()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         int historyCount = host.interactions.GetHistory().undoCount;
@@ -473,7 +473,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DeferredSelectionRequestsKeepTheirOriginalTargets()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);

@@ -31,11 +31,11 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
-    public void EditorHostDisposeDrainsReadbackRetirementWithoutBusinessUpdate()
+    public void InteractionRetirementDrainsReadbackRetirementWithoutBusinessUpdate()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false);
 
     [Fact]
-    public void EditorHostDisposeClosesFailedBusinessFrameBeforeReadbackRetirement()
+    public void InteractionRetirementClosesFailedBusinessFrameBeforeReadbackRetirement()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, failOrdinaryEndFrame: true);
 
     [Fact]
@@ -63,14 +63,16 @@ public sealed partial class EditorHostTests
     ) {
         var device = new ControlledReadbackRenderDevice { completeReadback = completePipeCapture };
         var viewportInputs = new EditorViewportInputs(_ => 7);
-        EditorHost? host = null;
+        InteractionFixture? host = null;
         EditorActionClient? client = null;
+        EditorAutomationServer? server = null;
         Exception? scenarioFailure = Record.Exception(
             () => RunCaptureRetirementScenario(
                 device,
                 viewportInputs,
                 value => host = value,
                 value => client = value,
+                value => server = value,
                 failFirstPresentationRegistration,
                 failOrdinaryEndFrame,
                 disconnectOwnerClient,
@@ -81,6 +83,10 @@ public sealed partial class EditorHostTests
         if (scenarioFailure is not null)
         {
             failures.Add(scenarioFailure);
+        }
+        if (server is not null)
+        {
+            CaptureCleanup(() => RetireCaptureTransport(server, failures), failures);
         }
         if (host is not null)
         {
@@ -104,8 +110,9 @@ public sealed partial class EditorHostTests
     private void RunCaptureRetirementScenario(
         ControlledReadbackRenderDevice device,
         EditorViewportInputs viewportInputs,
-        Action<EditorHost> registerHost,
+        Action<InteractionFixture> registerHost,
         Action<EditorActionClient> registerClient,
+        Action<EditorAutomationServer> registerServer,
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame,
         bool disconnectOwnerClient,
@@ -114,18 +121,16 @@ public sealed partial class EditorHostTests
         RenderRuntime? runtime = null;
         EditorRenderingHostService? renderingHost = null;
         FailOncePresentationContext? presentation = null;
+        EditorAutomationServer? server = null;
         long frameIndex = 0;
-        float elapsedTime = 0f;
         int businessFrameCount = 0;
         bool activeBusinessFrameDrainRejected = false;
-        EditorHostOptions defaults = CreateOptions(previews: PreviewComposition(routing: viewportInputs));
+        EditorHostOptions defaults = CreateOptions();
         var options = new EditorHostOptions
         {
             projectDirectory = defaults.projectDirectory,
-            automationDiscoveryDirectory = disconnectOwnerPipe ? Path.Combine(defaults.projectDirectory, "CaptureEndpoints") : null,
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
-            previews = defaults.previews,
             createEngineHost = defaults.createEngineHost,
             createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
@@ -160,37 +165,43 @@ public sealed partial class EditorHostTests
                 renderingHost = service;
                 return [service];
             },
-            runFrame = (
-                deltaTime,
-                update
-            ) =>
-            {
-                RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
-                if (!rendering.isStarted)
-                {
-                    rendering.Attach();
-                }
-                elapsedTime += deltaTime;
-                var frame = new RuntimeFrame(frameIndex++, elapsedTime, elapsedTime, deltaTime, deltaTime, 1f, false);
-                rendering.BeginFrame(frame);
-                rendering.BeforeRender(frame);
-                if (failOrdinaryEndFrame && !activeBusinessFrameDrainRejected)
-                {
-                    Assert.Throws<InvalidOperationException>(rendering.DrainPendingReadbacksForShutdown);
-                    activeBusinessFrameDrainRejected = true;
-                }
-                update();
-                rendering.AfterRender(default);
-                rendering.EndFrame(default);
-                businessFrameCount++;
-            }
+            deferReloadsToFrameBoundary = true
         };
-        EditorHost host = OpenTestHost(options);
+        InteractionFixture host = OpenInteractions(
+            options,
+            (
+                _,
+                _
+            ) => [viewportInputs, PreviewComposition(routing: viewportInputs)]
+        );
         registerHost(host);
+
+        void AdvanceFrame()
+        {
+            RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
+            if (!rendering.isStarted)
+            {
+                rendering.Attach();
+            }
+            var frame = new RuntimeFrame(frameIndex++, 0f, 0f, 0f, 0f, 1f, false);
+            rendering.BeginFrame(frame);
+            rendering.BeforeRender(frame);
+            if (failOrdinaryEndFrame && !activeBusinessFrameDrainRejected)
+            {
+                Assert.Throws<InvalidOperationException>(rendering.DrainPendingReadbacksForShutdown);
+                activeBusinessFrameDrainRejected = true;
+            }
+            host.Update(0f);
+            _ = server?.Pump();
+            rendering.AfterRender(default);
+            rendering.EndFrame(default);
+            businessFrameCount++;
+            host.DrainFrameBoundary();
+        }
         if (failFirstPresentationRegistration)
         {
             RunPresentationRegistrationRetry(
-                host,
+                AdvanceFrame,
                 renderingHost ?? throw new InvalidOperationException("Rendering host was not composed."),
                 presentation ?? throw new InvalidOperationException("Presentation context was not composed.")
             );
@@ -199,9 +210,16 @@ public sealed partial class EditorHostTests
         GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "CaptureRetirement";
         string path = Path.Combine(defaults.projectDirectory, "capture.png");
-        if (options.automationDiscoveryDirectory is string discovery)
+        if (disconnectOwnerPipe)
         {
-            RunPipeCaptureRetirement(host, discovery, source, device, path);
+            var transport = new EditorAutomationServer(new EditorAutomationServerOptions
+            {
+                projectDirectory = host.project.projectDirectory,
+                discoveryDirectory = Path.Combine(host.project.projectDirectory, "CaptureEndpoints")
+            }, host.interactions);
+            server = transport;
+            registerServer(transport);
+            RunPipeCaptureRetirement(host, transport.session, AdvanceFrame, source, device, path);
             return;
         }
         EditorActionClient client = host.interactions.CreateClient();
@@ -232,7 +250,7 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorActionStatus.Running, capture.status);
         for (int frame = 0; frame < 12 && !device.readbackStarted; frame++)
         {
-            host.Update(0f);
+            AdvanceFrame();
         }
         Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
         EditorPreviewSnapshot preview = Assert.Single(previews!.Capture());
@@ -243,14 +261,14 @@ public sealed partial class EditorHostTests
         Assert.Equal(failOrdinaryEndFrame, activeBusinessFrameDrainRejected);
         if (disconnectOwnerClient)
         {
-            AssertDisconnectedClientPreviewRetires(host, client, previews, device, path);
+            AssertDisconnectedClientPreviewRetires(host, AdvanceFrame, client, previews, device, path);
             return;
         }
         int businessFramesBeforeDispose = businessFrameCount;
         if (failOrdinaryEndFrame)
         {
             device.failNextEndFrame = true;
-            Exception? firstFailure = Record.Exception(() => host.Update(0f));
+            Exception? firstFailure = Record.Exception(AdvanceFrame);
             Assert.NotNull(firstFailure);
             Assert.Same(device.endFrameFailure, firstFailure);
             Assert.Equal(businessFramesBeforeDispose, businessFrameCount);
@@ -263,11 +281,17 @@ public sealed partial class EditorHostTests
         int beginFramesAtEndFrameFailure = failOrdinaryEndFrame ? device.beginFrameCount : 0;
         int endFramesAtEndFrameFailure = failOrdinaryEndFrame ? device.endFrameCount : 0;
         bool observedEndFrameFailure = failOrdinaryEndFrame;
+        bool shutdownPrepared = false;
         bool disposed = SpinWait.SpinUntil(
             () =>
             {
                 try
                 {
+                    if (!shutdownPrepared)
+                    {
+                        host.PrepareShutdown();
+                        shutdownPrepared = true;
+                    }
                     host.Dispose();
                     return true;
                 }
@@ -278,6 +302,9 @@ public sealed partial class EditorHostTests
                     Assert.False(device.isDisposed);
                     if (!observedEndFrameFailure && device.endFrameFailure is not null)
                     {
+                        List<Exception> reported = [];
+                        RetirementPendingException.CollectCompletedFailures(failure, reported);
+                        Assert.Contains(device.endFrameFailure, reported);
                         Assert.True(device.frameOpen);
                         observedEndFrameFailure = true;
                         beginFramesAtEndFrameFailure = device.beginFrameCount;
@@ -311,7 +338,8 @@ public sealed partial class EditorHostTests
     }
 
     private static void AssertDisconnectedClientPreviewRetires(
-        EditorHost host,
+        InteractionFixture host,
+        Action advanceFrame,
         EditorActionClient owner,
         IEditorPreviewSessions previews,
         ControlledReadbackRenderDevice device,
@@ -337,7 +365,7 @@ public sealed partial class EditorHostTests
         bool retired = SpinWait.SpinUntil(
             () =>
             {
-                host.Update(0f);
+                advanceFrame();
                 try
                 {
                     owner.Dispose();
@@ -364,13 +392,13 @@ public sealed partial class EditorHostTests
     }
 
     private static void RunPipeCaptureRetirement(
-        EditorHost host,
-        string discovery,
+        InteractionFixture host,
+        EditorAutomationSession session,
+        Action advanceFrame,
         GameScene source,
         ControlledReadbackRenderDevice device,
         string capturePath
     ) {
-        EditorAutomationSession session = Assert.Single(EditorAutomationSessions.Discover(discovery));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
         using EditorAutomationClient other = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
@@ -490,7 +518,7 @@ public sealed partial class EditorHostTests
             bool completed = SpinWait.SpinUntil(
                 () =>
                 {
-                    host.Update(0f);
+                    advanceFrame();
                     return condition();
                 },
                 TimeSpan.FromSeconds(10)
@@ -500,11 +528,11 @@ public sealed partial class EditorHostTests
     }
 
     private static void RunPresentationRegistrationRetry(
-        EditorHost host,
+        Action advanceFrame,
         EditorRenderingHostService renderingHost,
         FailOncePresentationContext presentation
     ) {
-        host.Update(0f);
+        advanceFrame();
         var composition = new EditorViewportComposition(
             "tests.editor.presentation-registration-retry",
             64,
@@ -524,7 +552,7 @@ public sealed partial class EditorHostTests
         InvalidOperationException? registrationFailure = null;
         for (int frame = 0; frame < 12 && registrationFailure is null; frame++)
         {
-            host.Update(0f);
+            advanceFrame();
             try
             {
                 _ = renderingHost.Submit(composition);
@@ -540,11 +568,39 @@ public sealed partial class EditorHostTests
         EditorViewportOutput recoveredOutput = renderingHost.Submit(composition);
         Assert.True(recoveredOutput.isReady);
         Assert.Equal(firstOutput.generation, recoveredOutput.generation);
-        host.Update(0f);
+        advanceFrame();
         EditorViewportOutput settledOutput = renderingHost.Submit(composition);
         Assert.True(settledOutput.isReady);
         Assert.Equal(firstOutput.generation, settledOutput.generation);
-        host.Update(0f);
+        advanceFrame();
+    }
+
+    private static void RetireCaptureTransport(
+        EditorAutomationServer server,
+        List<Exception> failures
+    ) {
+        Exception? pending = null;
+        bool retired = SpinWait.SpinUntil(
+            () =>
+            {
+                try
+                {
+                    server.Dispose();
+                    return true;
+                }
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+                {
+                    RetirementPendingException.CollectCompletedFailures(failure, failures);
+                    pending = failure;
+                    return false;
+                }
+            },
+            TimeSpan.FromSeconds(15)
+        );
+        if (!retired)
+        {
+            ExceptionDispatchInfo.Capture(pending!).Throw();
+        }
     }
 
     private static void CaptureCleanup(

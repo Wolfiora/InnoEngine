@@ -18,7 +18,17 @@ public sealed partial class EditorHostTests
     {
         BuildSettings defaults = BuildSettings.CreateDefault("Test", string.Empty, new BuildTargetID("tests-build-settings"));
         EngineHost? engine = null;
-        using EditorHost host = OpenTestHost(CreateOptions(value => engine = value, defaults));
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(value => engine = value),
+            (
+                product,
+                _
+            ) => [new BuildSettingsStore(
+                Path.Combine(product.project.projectDirectory, SettingsFileNames.C_BUILD),
+                product.engine.serialization,
+                defaults
+            )]
+        );
         Assert.True(host.interactions.TryGetModule(out BuildSettingsEdits? edits));
         BuildSettingsEdit edit = edits!.Capture();
         edit.value.gameProductName = "Changed";
@@ -71,7 +81,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void MissingProductBuildDefaultsDoNotInventATarget()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.False(host.interactions.TryGetModule(out BuildSettingsEdits? _));
     }
 }

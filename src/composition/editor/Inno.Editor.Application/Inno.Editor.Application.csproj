@@ -17,7 +17,6 @@
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Settings/Inno.Core.Settings.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Reload/Inno.Extensibility.Reload.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" PrivateAssets="compile" />
@@ -41,8 +40,6 @@
     <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
-    <ProjectReference Include="../../../services/audio/Inno.Audio/Inno.Audio.csproj" />
-    <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" />

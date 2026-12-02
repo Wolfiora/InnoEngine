@@ -4,7 +4,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Core.Events;
-using Inno.Editor.Application;
+using Inno.Core.Execution;
+using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;
@@ -14,7 +15,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void EventsReturnCompletedActionsAfterACursorWithKindFiltersAndGaps()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         long start = host.interactions.eventJournal.latestCursor;
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("execute") with { action = "scene/create-scene" }).status);
@@ -56,7 +58,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void DeferredActionCompletionIsJournaledOnceOnlyWhenSuccessful()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         int ownerThread = Environment.CurrentManagedThreadId;
         int observed = 0;
         using EventHub hub = host.interactions.events.CreateHub();
@@ -73,9 +76,11 @@ public sealed partial class AutomationTests
         Task.Run(() => AutomationDeferredCompletionAction.Complete(EditorActionResult.Success())).GetAwaiter().GetResult();
         Assert.True(pending.completion!.GetAwaiter().GetResult().succeeded);
         Assert.Equal(0, observed);
-        host.Update(0f);
+        host.Update(default);
+        host.Flush();
         Assert.Equal(1, observed);
-        host.Update(0f);
+        host.Update(default);
+        host.Flush();
         Assert.Equal(1, observed);
         EditorEventRecord completed = Assert.Single(
             host.interactions.eventJournal.Read(successCursor, [EditorEventKinds.C_ACTION], 10).events
@@ -89,7 +94,8 @@ public sealed partial class AutomationTests
             EditorActionResult.Failure(EditorActionStatus.Failed, "Deferred failure.")
         );
         Assert.Equal(EditorActionStatus.Failed, failed.completion!.GetAwaiter().GetResult().status);
-        host.Update(0f);
+        host.Update(default);
+        host.Flush();
         Assert.Empty(host.interactions.eventJournal.Read(failedCursor, [EditorEventKinds.C_ACTION], 10).events);
 
         long canceledCursor = host.interactions.eventJournal.latestCursor;
@@ -98,20 +104,22 @@ public sealed partial class AutomationTests
             EditorActionResult.Failure(EditorActionStatus.Canceled, "Deferred cancellation.")
         );
         Assert.Equal(EditorActionStatus.Canceled, canceled.completion!.GetAwaiter().GetResult().status);
-        host.Update(0f);
+        host.Update(default);
+        host.Flush();
         Assert.Empty(host.interactions.eventJournal.Read(canceledCursor, [EditorEventKinds.C_ACTION], 10).events);
         Assert.Equal(1, observed);
 
         long faultedCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult faulted = BeginDeferredAction(host);
         AutomationDeferredCompletionAction.Fail(new InvalidOperationException("Deferred task failure."));
-        host.Update(0f);
+        host.Update(default);
+        host.Flush();
         Assert.True(faulted.completion!.IsFaulted);
         Assert.Empty(host.interactions.eventJournal.Read(faultedCursor, [EditorEventKinds.C_ACTION], 10).events);
         Assert.Equal(1, observed);
     }
 
-    private static EditorActionResult BeginDeferredAction(EditorHost host)
+    private static EditorActionResult BeginDeferredAction(EditorInteractionRuntime host)
     {
         AutomationDeferredCompletionAction.Begin();
         EditorActionResult result = host.interactions.Execute(

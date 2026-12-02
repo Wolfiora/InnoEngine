@@ -22,7 +22,7 @@ public sealed partial class AutomationTests
     public async Task McpReportsArtifactAvailabilityAndOmissionReason(bool maximumSize)
     {
         string discovery = Path.Combine(m_project, "McpArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var input = new McpInput();
@@ -133,7 +133,7 @@ public sealed partial class AutomationTests
     public async Task McpCancelsOnlyTheMatchingRequestAndKeepsTheEditOpen()
     {
         string discovery = Path.Combine(m_project, "McpEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -298,7 +298,7 @@ public sealed partial class AutomationTests
     public async Task McpDeliversDeferredToolReplyAfterInputCloses()
     {
         string discovery = Path.Combine(m_project, "McpEofEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         string messages = string.Join(

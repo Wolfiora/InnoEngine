@@ -8,37 +8,18 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
-using Inno.Editor.Application;
+using Inno.Core.Execution;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests
 {
     [Fact]
-    public async Task SelectedHostModuleOwnsEndpointAdmissionAndRetirement()
-    {
-        string discovery = Path.Combine(m_project, "HostedEndpoints");
-        await using (var fixture = new AutomationServerFixture(() => Open(discovery), discovery, hosted: true))
-        {
-            EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
-            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, budget.Token);
-            EditorAutomationResponse actions = await client.SendAsync(SessionRequest(session, "actions"), budget.Token);
-            Assert.Equal("Succeeded", actions.status);
-            Assert.NotEqual(0, actions.data!.Value.GetArrayLength());
-        }
-        Assert.Empty(EditorAutomationSessions.Discover(discovery));
-        using EditorHost reopened = Open();
-        Assert.Empty(EditorAutomationSessions.Discover(discovery));
-    }
-
-    [Fact]
     public async Task DeferredActionReportsRunningUntilALaterFrameDeliversItsRetainedOutcome()
     {
         string discovery = Path.Combine(m_project, "DeferredEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -70,7 +51,7 @@ public sealed partial class AutomationTests
     public async Task OversizedDeferredReceiptReleasesTheArtifactAndRetainsATerminalOutcome()
     {
         string discovery = Path.Combine(m_project, "OversizedDeferredEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -120,7 +101,7 @@ public sealed partial class AutomationTests
     public async Task ArtifactBytesBelongToTheOriginatingConnectionButReceiptsSurviveDisconnect()
     {
         string discovery = Path.Combine(m_project, "ArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -197,7 +178,7 @@ public sealed partial class AutomationTests
     public async Task UnbufferedArtifactIsExplicitQuotaOmissionWithoutChangingSuccessfulReceipt()
     {
         string discovery = Path.Combine(m_project, "MissingArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -224,7 +205,7 @@ public sealed partial class AutomationTests
     public async Task UnsupportedArtifactRemainsInlineOverTransport()
     {
         string discovery = Path.Combine(m_project, "UnsupportedArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -259,7 +240,7 @@ public sealed partial class AutomationTests
     public async Task ExpiredArtifactBytesAreOmittedWithoutChangingSuccessfulReceipt()
     {
         string discovery = Path.Combine(m_project, "ExpiredArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -298,7 +279,7 @@ public sealed partial class AutomationTests
     public async Task FullArtifactBudgetRetainsReceiptsWithoutTakingAnotherConnectionsBudget()
     {
         string discovery = Path.Combine(m_project, "ArtifactBudgetEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -367,7 +348,7 @@ public sealed partial class AutomationTests
     public async Task AttachedCliPreservesBoundedInlineArtifactBytes()
     {
         string discovery = Path.Combine(m_project, "CliArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         EditorAutomationRequest request = SessionRequest(session, "execute") with { action = "tests/automation-large-artifact" };
@@ -400,7 +381,7 @@ public sealed partial class AutomationTests
     public async Task SlowArtifactReaderExhaustsStagingWithoutLosingReceiptsOrBlockingOtherConnections()
     {
         string discovery = Path.Combine(m_project, "ArtifactStagingEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var pipe = new NamedPipeClientStream(".", session.pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
@@ -449,7 +430,7 @@ public sealed partial class AutomationTests
         bool fillRetainedBudget
     ) {
         string discovery = Path.Combine(m_project, "HostArtifactStagingEndpoints");
-        await using var fixture = new AutomationServerFixture(Open, discovery);
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient contender = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -514,7 +495,7 @@ public sealed partial class AutomationTests
     public async Task LocalTransportReplaysCommittedResultsAndNeverReexecutesEvictedRequests()
     {
         string discovery = Path.Combine(m_project, "EndpointRecords");
-        await using var fixture = new AutomationServerFixture(Open, discovery, cacheBytes: 1024);
+        await using var fixture = new AutomationServerFixture(m_project, discovery, cacheBytes: 1024);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(session.sessionID, Assert.Single(EditorAutomationSessions.Discover(discovery)).sessionID);
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -524,7 +505,7 @@ public sealed partial class AutomationTests
             sessionID = session.sessionID,
             requestID = Guid.NewGuid(),
             operation = "execute",
-            action = SceneActionIDs.C_CREATE_SCENE
+            action = AutomationTransportProbe.C_CREATE
         };
         EditorAutomationResponse first = await client.SendAsync(create, budget.Token);
         Assert.Equal("Succeeded", first.status);
@@ -548,22 +529,23 @@ public sealed partial class AutomationTests
         Assert.Equal("Conflict", (await client.SendAsync(changed, budget.Token)).status);
         Assert.Equal("Succeeded", (await client.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
         Assert.Equal("Indeterminate", (await client.SendAsync(create, budget.Token)).status);
-        EditorAutomationResponse scenes = await client.SendAsync(SessionRequest(session, "query", "scene/scenes"), budget.Token);
-        Assert.Equal(1, scenes.data!.Value.GetArrayLength());
+        EditorAutomationRequest count = SessionRequest(session, "query", AutomationTransportProbe.C_COUNT);
+        EditorAutomationResponse counted = await client.SendAsync(count, budget.Token);
+        Assert.Equal(1, counted.data!.Value.GetInt32());
         client.Dispose();
         using EditorAutomationClient reconnected = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         Assert.Equal("Indeterminate", (await reconnected.SendAsync(create, budget.Token)).status);
         EditorAutomationResponse afterReconnect = await reconnected.SendAsync(
-            SessionRequest(session, "query", "scene/scenes"),
+            SessionRequest(session, "query", AutomationTransportProbe.C_COUNT),
             budget.Token
         );
-        Assert.Equal(1, afterReconnect.data!.Value.GetArrayLength());
+        Assert.Equal(1, afterReconnect.data!.Value.GetInt32());
     }
 
     [Fact]
     public async Task PendingDisconnectedClientRetirementKeepsServingOtherConnections()
     {
-        await using var fixture = new AutomationServerFixture(Open, Path.Combine(m_project, "EndpointRecords"));
+        await using var fixture = new AutomationServerFixture(m_project, Path.Combine(m_project, "EndpointRecords"));
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient first = await EditorAutomationClient.ConnectAsync(session, budget.Token);
@@ -599,10 +581,10 @@ public sealed partial class AutomationTests
     }
 
     [Fact]
-    public async Task HostShutdownDrainsAPendingDisconnectedClientBeforeEndpointRetirement()
+    public async Task ServerShutdownDrainsAPendingDisconnectedClientBeforeEndpointRetirement()
     {
         string discovery = Path.Combine(m_project, "PendingShutdownEndpoints");
-        var fixture = new AutomationServerFixture(() => Open(discovery), discovery, hosted: true);
+        var fixture = new AutomationServerFixture(m_project, discovery);
         Task? shutdown = null;
         Guid client;
         try
@@ -645,7 +627,7 @@ public sealed partial class AutomationTests
     {
         string discovery = Path.Combine(m_project, "EndpointRecords");
         EditorAutomationSession session;
-        await using (var fixture = new AutomationServerFixture(Open, discovery))
+        await using (var fixture = new AutomationServerFixture(m_project, discovery))
         {
             session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
             using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -656,7 +638,7 @@ public sealed partial class AutomationTests
                 sessionID = session.sessionID,
                 requestID = Guid.NewGuid(),
                 operation = "execute",
-                action = SceneActionIDs.C_CREATE_SCENE
+                action = AutomationTransportProbe.C_CREATE
             }, budget.Token);
             Assert.Equal("Succeeded", created.status);
             JsonElement reference = created.data!.Value.GetProperty("objects")[0];
@@ -673,7 +655,7 @@ public sealed partial class AutomationTests
                 sessionID = session.sessionID,
                 requestID = Guid.NewGuid(),
                 operation = "begin",
-                name = "Interrupted creation"
+                name = "Interrupted probe edit"
             }, budget.Token);
             Guid operation = begun.data!.Value.GetProperty("operationID").GetGuid();
             EditorAutomationResponse pending = await first.SendAsync(new EditorAutomationRequest
@@ -682,28 +664,27 @@ public sealed partial class AutomationTests
                 requestID = Guid.NewGuid(),
                 operation = "execute",
                 operationID = operation,
-                action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                action = AutomationTransportProbe.C_INCREMENT,
                 targets = [target]
             }, budget.Token);
             Assert.Equal("Succeeded", pending.status);
+            EditorAutomationRequest readValue = SessionRequest(session, "query", AutomationTransportProbe.C_COUNT) with
+            {
+                targets = [target]
+            };
+            EditorAutomationResponse beforeDisconnect = await first.SendAsync(readValue, budget.Token);
+            Assert.Equal(1, beforeDisconnect.data!.Value.GetInt32());
             first.Dispose();
-            EditorAutomationResponse objects;
+            EditorAutomationResponse value;
             do
             {
-                objects = await other.SendAsync(new EditorAutomationRequest
-                {
-                    sessionID = session.sessionID,
-                    requestID = Guid.NewGuid(),
-                    operation = "query",
-                    query = "scene/objects",
-                    targets = [target]
-                }, budget.Token);
-                if (objects.data!.Value.GetArrayLength() != 0)
+                value = await other.SendAsync(readValue with { requestID = Guid.NewGuid() }, budget.Token);
+                if (value.data!.Value.GetInt32() != 0)
                 {
                     await Task.Delay(5, budget.Token);
                 }
             }
-            while (objects.data!.Value.GetArrayLength() != 0);
+            while (value.data!.Value.GetInt32() != 0);
             EditorAutomationResponse history = await other.SendAsync(SessionRequest(session, "query", "editor/history"), budget.Token);
             Assert.Equal(1, history.data!.Value.GetProperty("undoCount").GetInt32());
         }
@@ -715,13 +696,14 @@ public sealed partial class AutomationTests
     private void ExerciseSaturatedQueue()
     {
         string discovery = Path.Combine(m_project, "SaturatedEndpoints");
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime runtime = AutomationServerFixture.CreateRuntime(resources, m_project);
         var server = new EditorAutomationServer(new EditorAutomationServerOptions
         {
-            projectDirectory = host.project.projectDirectory,
+            projectDirectory = m_project,
             discoveryDirectory = discovery,
             queueCapacity = 1
-        }, host.interactions);
+        }, runtime.interactions);
         try
         {
             using var pipe = new NamedPipeClientStream(".", server.session.pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);

@@ -1,11 +1,16 @@
 using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
-using Inno.Editor.Application;
-using Inno.Editor.Scene;
+using Inno.Core.Identity;
+using Inno.Core.Input;
+using Inno.Core.Logging;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+using Inno.Extensibility.Modules;
+using Inno.Extensibility.Types;
+using Inno.Runtime;
 
 namespace Inno.Editor.Automation.Tests;
 
@@ -16,12 +21,15 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     private readonly TaskCompletionSource m_finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal AutomationServerFixture(
-        Func<EditorHost> open,
+        string projectDirectory,
         string discovery,
-        int cacheBytes = 16 * 1024 * 1024,
-        bool hosted = false
+        int cacheBytes = 16 * 1024 * 1024
     ) {
-        var owner = new Thread(() => Run(open, discovery, cacheBytes, hosted)) { IsBackground = true, Name = "Editor automation fixture" };
+        var owner = new Thread(() => Run(projectDirectory, discovery, cacheBytes))
+        {
+            IsBackground = true,
+            Name = "Editor automation fixture"
+        };
         owner.Start();
     }
 
@@ -33,6 +41,36 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     }
 
     internal Task<EditorAutomationSession> ready => m_ready.Task;
+
+    internal static EditorInteractionRuntime CreateRuntime(
+        LifetimeScope resources,
+        string projectDirectory
+    ) {
+        LogRouter logs = resources.Own(new LogRouter());
+        ModuleHost modules = resources.Own(
+            new ModuleHost(new ModuleHostOptions
+            {
+                catalogSource = new StaticAssemblyCatalogSource(
+                    [typeof(AutomationServerFixture).Assembly, typeof(EditorInteractionRuntime).Assembly],
+                    []
+                )
+            })
+        );
+        TypeCatalog types = resources.Own(new TypeCatalog(modules, new AutomationTransportCatalogSource()));
+        var identities = new IdentityAllocator();
+        var probe = new AutomationTransportProbe();
+        _ = identities.Register(probe);
+        EditorInteractionRuntime runtime = resources.Own(
+            new EditorInteractionRuntime(
+                new EditorContext(projectDirectory, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+                types,
+                logs,
+                [identities, probe]
+            )
+        );
+        runtime.Start();
+        return runtime;
+    }
 
     internal static void Retire(Action release)
     {
@@ -52,14 +90,13 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     }
 
     private void Run(
-        Func<EditorHost> open,
+        string projectDirectory,
         string discovery,
-        int cacheBytes,
-        bool hosted
+        int cacheBytes
     ) {
         try
         {
-            RunHost(open, discovery, cacheBytes, hosted);
+            RunTransport(projectDirectory, discovery, cacheBytes);
             m_finished.SetResult();
         }
         catch (Exception exception)
@@ -69,40 +106,38 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
         }
     }
 
-    private void RunHost(
-        Func<EditorHost> open,
+    private void RunTransport(
+        string projectDirectory,
         string discovery,
-        int cacheBytes,
-        bool hosted
+        int cacheBytes
     ) {
-        EditorHost host = open();
-        EditorAutomationServer? server = null;
+        var resources = new LifetimeScope();
         try
         {
-            if (!hosted)
-            {
-                server = new EditorAutomationServer(new EditorAutomationServerOptions
-                {
-                    projectDirectory = host.project.projectDirectory,
-                    discoveryDirectory = discovery,
-                    responseCacheBytes = cacheBytes
-                }, host.interactions);
-            }
-            m_ready.SetResult(server?.session ?? EditorAutomationSessions.Discover(discovery).Single());
+            EditorInteractionRuntime runtime = CreateRuntime(resources, projectDirectory);
+            EditorAutomationServer server = resources.Own(
+                new EditorAutomationServer(
+                    new EditorAutomationServerOptions
+                    {
+                        projectDirectory = projectDirectory,
+                        discoveryDirectory = discovery,
+                        responseCacheBytes = cacheBytes
+                    },
+                    runtime.interactions
+                )
+            );
+            m_ready.SetResult(server.session);
             while (!m_stopping.IsCancellationRequested)
             {
-                server?.Pump();
-                host.Update(0);
+                _ = server.Pump();
+                runtime.Update(default);
+                runtime.Flush();
                 Thread.Sleep(1);
             }
         }
         finally
         {
-            if (server is not null)
-            {
-                Retire(server.Dispose);
-            }
-            Retire(host.Dispose);
+            Retire(resources.Dispose);
         }
     }
 }

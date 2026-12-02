@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Xunit;
-using Inno.Adapter.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -17,13 +17,8 @@ public sealed partial class EditorHostTests
     public void ProjectTestsAreListedRunAgainstPreviewsAndReported()
     {
         using var routing = new EditorViewportInputs(static _ => null);
-        using var gameInput = new EventInputSource(0);
-        using EditorHost host = OpenTestHost(
-            CreateOptions(
-                previews: PreviewComposition(routing: routing),
-                playMode: PlayModeComposition(gameInput, routing)
-            )
-        );
+        int previewStarts = 0;
+        using InteractionFixture host = OpenPreviews(PreviewComposition(_ => previewStarts++, routing));
         GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "Unsaved Edit Scene";
         PreviewCounterSystem authored = source.AddSystem<PreviewCounterSystem>();
@@ -75,9 +70,11 @@ public sealed partial class EditorHostTests
                 .Capture()
         );
 
+        int playPreviews = previewStarts;
         EditorActionResult failed = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "Editor" })
         );
+        Assert.Equal(playPreviews, previewStarts);
         Assert.Equal(EditorActionStatus.Failed, failed.status);
         Assert.Contains("1 of 2 tests failed", failed.message);
         EditorTestResult failure = Assert.Single(Results(host), test => !test.passed);
@@ -86,10 +83,59 @@ public sealed partial class EditorHostTests
         Assert.EndsWith("EditorSeesOpenScenes", Results(host).Single(test => test.passed).id);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BorrowedPlayTestPreviewRetiresAfterFailureOrCancellation(bool cancel)
+    {
+        using InteractionFixture host = OpenPreviews(PreviewComposition());
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        source.name = "Edit Scene";
+        Assert.True(host.interactions.TryGetModule(out IEditorPlayTestScope? scope));
+        Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        using var cancellation = new CancellationTokenSource();
+        var expectedFailure = new InvalidOperationException("Play test failed.");
+        IEditorPlayTestWorld? borrowed = null;
+        Action run = () => scope!.Run(
+            source,
+            7,
+            world =>
+            {
+                borrowed = world;
+                Assert.NotSame(source, world.scene);
+                Assert.Same(world.scene, SceneManager.activeScene);
+                world.scene.name = "Isolated Scene";
+                if (cancel)
+                {
+                    cancellation.Cancel();
+                    world.Step(1);
+                    return;
+                }
+                throw expectedFailure;
+            },
+            cancellation.Token
+        );
+
+        if (cancel)
+        {
+            Assert.Equal(cancellation.Token, Assert.Throws<OperationCanceledException>(run).CancellationToken);
+        }
+        else
+        {
+            Assert.Same(expectedFailure, Assert.Throws<InvalidOperationException>(run));
+        }
+
+        Assert.NotNull(borrowed);
+        Assert.Throws<InvalidOperationException>(() => borrowed.scene);
+        Assert.Empty(previews!.Capture());
+        Assert.Same(source, SceneManager.activeScene);
+        Assert.Equal("Edit Scene", source.name);
+    }
+
     [Fact]
     public void ProjectTestRunRejectsFiltersWithoutMatches()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
 
         EditorActionResult result = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "NoMatchingProjectTest" })
@@ -104,8 +150,8 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ProjectTestRunRejectsWhenNoTestsAreDiscovered()
     {
-        using EditorHost host = OpenTestHost(
-            CreateOptions(catalogRoots: [typeof(EditorHost).Assembly, typeof(EditorTestAttribute).Assembly])
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(catalogRoots: [typeof(EditorProductSession).Assembly, typeof(EditorTestAttribute).Assembly])
         );
         IReadOnlyList<EditorTestSnapshot> discovered = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
@@ -127,13 +173,7 @@ public sealed partial class EditorHostTests
     public void StaticProjectTestMethodsRunAndInvalidDeclarationsFail()
     {
         using var routing = new EditorViewportInputs(static _ => null);
-        using var gameInput = new EventInputSource(0);
-        using EditorHost host = OpenTestHost(
-            CreateOptions(
-                previews: PreviewComposition(routing: routing),
-                playMode: PlayModeComposition(gameInput, routing)
-            )
-        );
+        using InteractionFixture host = OpenPreviews(PreviewComposition(routing: routing));
         host.scenes.LoadNewSceneAdditive();
         const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
 
@@ -172,7 +212,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void AsyncStateMachineProjectTestMethodsAreRejectedWithoutInvocation()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
         ProjectTestFixtures.staticAsyncVoidInvocationCount = 0;
 
@@ -191,7 +231,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void OverloadedProjectTestsKeepDistinctListedResultAndEventIdentities()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
         const string C_OVERLOAD = C_FIXTURE + nameof(ProjectTestFixtures.OverloadedCheck);
         IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
@@ -235,7 +275,7 @@ public sealed partial class EditorHostTests
         Assert.Equal(overloads.Select(static test => test.id), Results(host).Select(static result => result.id));
     }
 
-    private static IReadOnlyList<EditorTestResult> Results(EditorHost host)
+    private static IReadOnlyList<EditorTestResult> Results(InteractionFixture host)
         => Assert.IsAssignableFrom<IReadOnlyList<EditorTestResult>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/results")).value
         );

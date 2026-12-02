@@ -445,10 +445,7 @@ internal sealed class EditorHost : ShellHost
                 m_audio = productAudio;
                 return [productAudio];
             },
-            runFrame = static (
-                _,
-                update
-            ) => update()
+            deferReloadsToFrameBoundary = true
         };
         var productResources = new LifetimeScope();
         EditorProductSession activeProduct;

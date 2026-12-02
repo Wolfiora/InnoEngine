@@ -14,7 +14,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ExplicitRequestsOwnTheirArgumentsAndIgnoreCurrentSelection()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
@@ -47,7 +47,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CorruptArgumentsAndWrongContractsCannotReachTheDomain()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         IEditorActions actions = host.interactions;
@@ -70,8 +70,8 @@ public sealed partial class EditorHostTests
     public void RequestsRejectForeignIdentityDomainsAndPrecancellation()
     {
         using var otherFixture = new EditorHostTests();
-        using EditorHost first = OpenTestHost(CreateOptions());
-        using EditorHost other = OpenTestHost(otherFixture.CreateOptions());
+        using InteractionFixture first = OpenInteractions(CreateOptions());
+        using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
         Assert.True(first.interactions.TryGetModule(out SceneEdits? edits));
         GameObject target = edits!.CreateGameObject(first.scenes.LoadNewSceneAdditive());
         EditorActionRequest request = first.interactions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);

@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Inno.Build;
-using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -12,7 +9,7 @@ using Inno.Scripting.Compiler;
 namespace Inno.Editor.Application;
 
 /// <summary>
-/// Selects the metadata and session services of an editor that does not create a presentation surface.
+/// Selects the metadata and Edit session services used by the Editor.
 /// </summary>
 public sealed class EditorHostOptions
 {
@@ -47,27 +44,6 @@ public sealed class EditorHostOptions
     public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
 
     /// <summary>
-    /// Gets the dedicated current-user endpoint discovery directory, or null to omit local automation transport.
-    /// Products may select <see cref="EditorAutomationSessions.defaultDirectory"/>. No endpoint is inferred by shared hosting.
-    /// </summary>
-    public string? automationDiscoveryDirectory { get; init; }
-
-    /// <summary>
-    /// Gets product-selected build defaults; omission leaves build-default editing unavailable.
-    /// </summary>
-    public BuildSettings? defaultBuildSettings { get; init; }
-
-    /// <summary>
-    /// Gets explicit isolated preview composition, or null when this product does not provide preview sessions.
-    /// </summary>
-    public EditorPreviewOptions? previews { get; init; }
-
-    /// <summary>
-    /// Gets optional Play Mode composition; without it the host does not offer Play Mode.
-    /// </summary>
-    public EditorPlayModeHostOptions? playMode { get; init; }
-
-    /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
@@ -85,7 +61,7 @@ public sealed class EditorHostOptions
     public Func<EditorProjectComposition, IReadOnlyList<object>>? composeServices { get; init; }
 
     /// <summary>
-    /// Gets an optional product frame owner that runs each host update inside its frame, such as a rendering frame.
+    /// Gets whether to defer reload activation until the frame owner drains the session's frame boundary.
     /// </summary>
-    public Action<float, Action>? runFrame { get; init; }
+    public bool deferReloadsToFrameBoundary { get; init; }
 }

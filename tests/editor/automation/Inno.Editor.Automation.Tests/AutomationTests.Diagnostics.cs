@@ -2,7 +2,9 @@ using System;
 using System.Text.Json;
 using Xunit;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Editor.Application;
+using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -15,7 +17,11 @@ public sealed partial class AutomationTests
     [Fact]
     public void LogQueryWorksWithoutAConsolePanel()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorProductSession product = OpenProduct(resources);
+        EditorConsole console = resources.Own(new EditorConsole(product.engine.logs, product.engine.diagnostics));
+        console.Start();
+        EditorInteractionRuntime host = StartInteractions(resources, product, console);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         CoreDiagnostics.Set("Panel-free fixture", [Diagnostic.Error("LOG_FIXTURE", "Panel-free diagnostic.")]);
         EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("editor/logs"));
@@ -37,7 +43,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void DiagnosticQueryFiltersBeforePagingAndPreservesPublicationIdentity()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         Guid missing = Guid.NewGuid();
         Guid unrelated = Guid.NewGuid();

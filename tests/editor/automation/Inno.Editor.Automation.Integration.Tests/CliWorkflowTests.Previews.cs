@@ -76,13 +76,25 @@ public sealed partial class CliWorkflowTests
             using InnoEditor.PlayMode;
             using InnoEngine.Audio;
             using InnoEngine.Input;
+            using InnoEngine.Scene;
+            using InnoEngine.UI;
 
             public sealed class PreviewAudio
             {
+                private readonly GameScene? m_constructedScene = SceneManager.activeScene;
+                private readonly UIContextHandle m_ui = UI.CreateContext(new UIContextOptions("Play test", 64, 64));
+
+                public PreviewAudio()
+                {
+                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable during construction.");
+                }
+
                 [PlayTest]
                 public void UsesPreviewAudio(PlayTestContext context)
                 {
-                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable.");
+                    TestAssert.Equal(context.scene, m_constructedScene);
+                    TestAssert.Equal(context.scene, SceneManager.activeScene);
+                    UI.SetViewport(m_ui, 96, 64);
                     ulong generation = context.outputGeneration;
                     TestAssert.True(generation != 0, "The preview output generation is unavailable.");
                     var zeroGenerationInput = new EditorRuntimeInput
@@ -160,6 +172,8 @@ public sealed partial class CliWorkflowTests
                     context.Step();
                     TestAssert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
                     TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
+                    TestAssert.Equal(context.scene, SceneManager.activeScene);
+                    UI.DestroyContext(m_ui);
                 }
             }
             """);

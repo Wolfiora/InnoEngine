@@ -326,9 +326,9 @@ public sealed class EditorProductSession : IDisposable
         _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
         _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
         var frameBoundary = new Queue<Action>();
-        EditorReloadCoordinator reloads = options.runFrame is null
-                                          ? new EditorReloadCoordinator()
-                                          : new EditorReloadCoordinator(frameBoundary.Enqueue);
+        EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary
+                                          ? new EditorReloadCoordinator(frameBoundary.Enqueue)
+                                          : new EditorReloadCoordinator();
         IReadOnlyList<object> productServices = options.composeServices?.Invoke(
             new EditorProjectComposition { engine = engine, project = project, reloads = reloads, resources = resources }
         ) ?? [];
@@ -352,6 +352,7 @@ public sealed class EditorProductSession : IDisposable
         RuntimeSession session = resources.Own(engine.CreateSession(sessionOptions));
         _ = resources.Own(session.EnterExecutionScope());
         var context = new EditorContext(project.projectDirectory, options.keyboard, options.initialLayoutDocument);
+        cancellationToken.ThrowIfCancellationRequested();
         return new EditorProductSession(
             resources,
             engine,

@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ClientRetirementRetainsOwnershipUntilFeatureCleanupFinishes()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();
         using EventHub events = host.interactions.events.CreateHub();
@@ -45,7 +45,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PresentationCommandsFinishTheirOwnGestureBeforeCallbacksButExplicitRequestsDoNot()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using var gesture = new EditorEditGesture(host.interactions, "Owned presentation edit");
         var create = new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE);
         EditorActionResult scene = gesture.Execute(create);
@@ -80,7 +80,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PendingEditRejectsForeignWritersAndCommittersButAllowsSnapshotQueries()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient owner = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();
         Guid operation = owner.BeginEdit("Owned scene").operationID;
@@ -110,7 +110,7 @@ public sealed partial class EditorHostTests
     [InlineData(true)]
     public void RejectedOrCanceledUpdateRollsBackEarlierUpdates(bool cancel)
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Incomplete scene").operationID;
         EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -128,7 +128,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SavingCannotPublishAnUncommittedEditingOperation()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         Assert.False(Assert.Single(host.interactions.Describe(SceneActionIDs.C_SAVE)).transactional);
         Assert.True(Assert.Single(host.interactions.Describe(SceneActionIDs.C_CREATE_SCENE)).transactional);
@@ -144,7 +144,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DisconnectAndHostRetirementCancelUncommittedEditing()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Disconnected scene").operationID;
         EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
@@ -159,7 +159,7 @@ public sealed partial class EditorHostTests
         Assert.True(last.Update(pending, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
         host.Dispose();
         last.Dispose();
-        using EditorHost reopened = OpenTestHost(CreateOptions());
+        using InteractionFixture reopened = OpenInteractions(CreateOptions());
         Assert.Empty(reopened.scenes.loadedScenes);
     }
 }

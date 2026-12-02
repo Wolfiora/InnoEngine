@@ -13,7 +13,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void HierarchyMovesUseDecodedPlacementsAndUndoAsOneEdit()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameScene other = host.scenes.LoadNewSceneAdditive();
@@ -73,7 +73,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneOrderingAndHierarchySavesRunWithoutPresentationDropTargets()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene first = host.scenes.LoadNewSceneAdditive();
         GameScene second = host.scenes.LoadNewSceneAdditive();

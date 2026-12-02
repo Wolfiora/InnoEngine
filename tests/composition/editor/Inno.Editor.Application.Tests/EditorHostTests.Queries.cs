@@ -13,7 +13,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SelectionAndHistoryQueriesRetainTheirCapturedState()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         host.interactions.SetSelection(target);
@@ -41,7 +41,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DocumentQueriesOwnValuesAndPageWithoutOpeningOrSaving()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using IDisposable registration = host.interactions.documents.RegisterProvider(new QueryDocumentProvider());
         EditorDocumentContext document = host.interactions.documents.Open("Assets/First.query", Guid.NewGuid());
         document.SetViewParameter("zoom", "1");
@@ -67,8 +67,8 @@ public sealed partial class EditorHostTests
     public void ActionDiagnosticsStayWithTheirHostDespiteAnotherAmbientHost()
     {
         using var otherFixture = new EditorHostTests();
-        using EditorHost first = OpenTestHost(CreateOptions());
-        using EditorHost other = OpenTestHost(otherFixture.CreateOptions());
+        using InteractionFixture first = OpenInteractions(CreateOptions());
+        using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
         var request = new EditorActionRequest("tests/query-failure");
         EditorActionResult result = first.interactions.Execute(request);
         Assert.Equal(EditorActionStatus.Failed, result.status);
@@ -83,7 +83,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DocumentActionsRejectMissingOrUnsupportedRestorationWithoutOpeningDocuments()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         using IDisposable registration = host.interactions.documents.RegisterProvider(new QueryDocumentProvider());
         EditorDocumentContext document = host.interactions.documents.Open("Assets/First.query", Guid.NewGuid());
         Guid[] ids = [document.documentID];

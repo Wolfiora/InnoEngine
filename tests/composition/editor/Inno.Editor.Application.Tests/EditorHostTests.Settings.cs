@@ -14,7 +14,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ProjectSettingActionsUseRuntimeDefinitionsWithoutDrawersAndRejectPartialCandidates()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ProjectSettingsEditor? settings));
         var id = new ProjectSettingID("tests.host.settings");
         Assert.DoesNotContain(settings!.definitions, definition => definition.settingID == id);

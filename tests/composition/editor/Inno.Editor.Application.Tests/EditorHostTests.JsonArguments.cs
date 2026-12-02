@@ -13,7 +13,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void JsonArgumentsUseDeclaredMetadataAndTheSharedActionHistory()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         GameObject target = host.scenes.LoadNewSceneAdditive().CreateObject();
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests/request"));
         var request = new EditorActionRequest(
@@ -37,7 +37,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void JsonArgumentsPreserveMapsBinaryEnumsTypesAndNestedValues()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests/json-argument"));
         Assert.Contains(descriptor.parameterContracts, value => value.kind == EditorActionValueKind.Binary);
         var request = new EditorActionRequest(descriptor.action, descriptor.argumentContract, """
@@ -79,7 +79,7 @@ public sealed partial class EditorHostTests
     [InlineData("{")]
     public void InvalidJsonArgumentsDoNotRunActionsOrCreateHistory(string json)
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests/json-argument"));
         var request = new EditorActionRequest(descriptor.action, descriptor.argumentContract, json);
         Assert.Equal(EditorActionStatus.InvalidArguments, host.interactions.Query(request).status);
@@ -91,7 +91,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void JsonRequestsRejectOutputOnlyMembersOversizedValuesAndStaleGenerations()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests.schema"));
         foreach (string member in new[] { "outputOnly", "transient" })
         {

@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyQueriesPreserveAssetOwnershipAndReportUnsupportedValuesIndividually()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
         AssetPath path = AssetPath.Project("Referenced.txt");
@@ -66,7 +66,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyQueriesListConditionallyHiddenPropertiesWithTheirPrerequisites()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         PropertyQueryComponent component = host.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
         EditorObjectReference reference = EditorObjectReference.Capture(component);
@@ -102,7 +102,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void MismatchedTargetsReportTheReceivedAndDeclaredContracts()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         _ = host.scenes.LoadNewSceneAdditive();
         EditorObjectReference scene = Assert.Single(queries!.GetScenes()).reference;
@@ -117,7 +117,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void StructuredSceneWorkflowCreatesEditsAndRestoresOneHistoryEntryWithOriginalIdentities()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         using EditorActionClient client = host.interactions.CreateClient();
@@ -165,7 +165,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyJsonRetainsCanonicalNestedReferencesAndRejectsForeignAndStaleReferences()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject();
@@ -217,7 +217,7 @@ public sealed partial class EditorHostTests
     [InlineData("{")]
     public void InvalidStructuredPropertyCancelsEarlierClientEdits(string value)
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject();

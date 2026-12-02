@@ -17,11 +17,17 @@ public sealed partial class EditorHostTests
     {
         using var routing = new EditorViewportInputs(static _ => null);
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = OpenTestHost(
-            CreateOptions(
-                previews: PreviewComposition(routing: routing),
-                playMode: PlayModeComposition(gameInput, routing)
-            )
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(),
+            (
+                product,
+                resources
+            ) => [
+                routing,
+                PreviewComposition(routing: routing),
+                .. PlayServices(product, resources, gameInput, play)
+            ]
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
@@ -99,7 +105,7 @@ public sealed partial class EditorHostTests
                 host.interactions.CreateRequest("play-mode/enter", new EditorPlayModeEnter { randomSeed = 9 })
             ).succeeded
         );
-        EditorPlayModeSnapshot playing = PumpPlayMode(host, EditorPlayModeState.Playing);
+        EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         Assert.Equal(9, playing.randomSeed);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         long frame = QueryPlayMode(host).frameCount;
@@ -121,11 +127,11 @@ public sealed partial class EditorHostTests
         Assert.True(paused.paused);
         Assert.Equal(frame + 9, paused.frameCount);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
-        _ = PumpPlayMode(host, EditorPlayModeState.Editing);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
     }
 
     private static EditorActionRequest RunUntil(
-        EditorHost host,
+        InteractionFixture host,
         EditorObjectReference target,
         EditorRunUntilComparison comparison,
         int value,

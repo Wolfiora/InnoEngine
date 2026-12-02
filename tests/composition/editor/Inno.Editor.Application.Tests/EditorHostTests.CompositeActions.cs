@@ -12,7 +12,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void DuplicateRemapsInternalReferencesAndUndoesAsOneEntry()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
@@ -50,7 +50,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void CopyComponentValuesRequiresTheSameTypeAndUndoesAsOneEntry()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
@@ -89,7 +89,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SetPropertiesAppliesInOrderAsOneEntryAndRollsBackEveryAssignmentOnFailure()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);

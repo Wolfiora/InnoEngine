@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     public void SceneQueriesReadPreviewWorldsWithoutAdmittingAuthoringEdits()
     {
         List<EventInputSource> inputs = [];
-        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(inputs.Add)));
+        using InteractionFixture host = OpenPreviews(PreviewComposition(inputs.Add));
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();

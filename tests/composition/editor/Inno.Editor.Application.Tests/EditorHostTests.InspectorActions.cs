@@ -12,7 +12,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ObjectHeaderActionsApplyToExplicitTargetsAndUndoAsOneEdit()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject first = edits!.CreateGameObject(scene);
@@ -60,7 +60,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ComponentBatchResetRemovalAndAttachmentReorderingUseSharedHistory()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
@@ -97,7 +97,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SystemReorderingResolvesItsSceneWithoutAmbientSelection()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameSystem first = edits!.AddSystem(scene, typeof(ActionWorkflowSystem));

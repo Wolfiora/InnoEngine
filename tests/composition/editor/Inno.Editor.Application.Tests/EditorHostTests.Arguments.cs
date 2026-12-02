@@ -11,7 +11,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ParameterDescriptionsUseFiniteCoreMetadataWithoutConstructingArguments()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         int before = ActionSchemaArgument.constructionCount;
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests.schema"));
         Assert.Equal(before, ActionSchemaArgument.constructionCount);
@@ -44,7 +44,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void BuiltInAssetArgumentsDescribeTheirExplicitFields()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionDescriptor create = Assert.Single(host.interactions.Describe(AssetActionIDs.C_CREATE_ASSET));
         EditorActionValueContract argument = Assert.Single(
             create.parameterContracts.Where(value => value.contract == create.argumentContract)

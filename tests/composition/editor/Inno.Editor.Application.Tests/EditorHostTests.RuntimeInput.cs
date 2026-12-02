@@ -27,11 +27,17 @@ public sealed partial class EditorHostTests
             () => gameInput.textInputRequest,
             () => gameInput.connectedGamepads
         );
-        using EditorHost host = OpenTestHost(
-            CreateOptions(
-                previews: PreviewComposition(routing: routing),
-                playMode: PlayModeComposition(gameInput, routing)
-            )
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(),
+            (
+                product,
+                resources
+            ) => [
+                routing,
+                PreviewComposition(routing: routing),
+                .. PlayServices(product, resources, gameInput, play)
+            ]
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
@@ -66,7 +72,7 @@ public sealed partial class EditorHostTests
         owner.Dispose();
         other.Dispose();
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
-        _ = PumpPlayMode(host, EditorPlayModeState.Playing);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         const ulong C_INITIAL_PLAY_GENERATION = 19;
         const ulong C_RESIZED_PLAY_GENERATION = 20;
         routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, C_INITIAL_PLAY_GENERATION, 640, 360);
@@ -249,7 +255,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         Assert.True(playSystem.keyDown);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
-        _ = PumpPlayMode(host, EditorPlayModeState.Editing);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(gameInput.connectedGamepads);
         using var freshInput = new InputRuntime(
             gameInput.CreateBackend(),
@@ -270,7 +276,7 @@ public sealed partial class EditorHostTests
     }
 
     private static EditorActionRequest InputRequest(
-        EditorHost host,
+        InteractionFixture host,
         EditorRuntimeInputKind kind,
         EditorActionResult preview,
         ulong outputGeneration

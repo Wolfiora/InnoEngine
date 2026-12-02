@@ -21,7 +21,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ImportSettingActionsPersistFailureStatesAndCancelWithoutPresentation()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out AssetImportSettingsEdits? edits));
         AssetPath path = AssetPath.Project("Function.ishadersource");
         File.WriteAllText(Path.Combine(m_project, "Assets", path.localPath), "float Evaluate(float input) { return input; }");
@@ -73,7 +73,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ShaderSubgraphRerouteAndSourceCopyShareReversibleFeatureOwnership()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         EditorActionResult created = host.interactions.Execute(
             host.interactions.CreateRequest(
@@ -192,7 +192,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ShaderSelectionCommandsCopyGroupAndReplayWithoutCanvasOwnership()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         EditorActionResult created = host.interactions.Execute(
             host.interactions.CreateRequest(
@@ -294,7 +294,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ExplicitShaderOutputCreationPreservesRevisionAndRejectsDuplicateStages()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         EditorActionResult created = host.interactions.Execute(
             host.interactions.CreateRequest(
@@ -335,7 +335,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ShaderNodeRequestsAreExplicitCopiedAndReversibleWithoutCanvasState()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         EditorActionResult created = host.interactions.Execute(
             host.interactions.CreateRequest(
@@ -395,7 +395,7 @@ public sealed partial class EditorHostTests
     public void ShaderLifecycleActionsRunWithoutCanvasAndKeepCreationReversible()
     {
         EngineHost? engine = null;
-        using EditorHost host = OpenTestHost(CreateOptions(value => engine = value));
+        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         var creation = new AssetCreationRequest
         {
@@ -447,7 +447,7 @@ public sealed partial class EditorHostTests
     public void ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation()
     {
         EngineHost? engine = null;
-        using EditorHost host = OpenTestHost(CreateOptions(value => engine = value));
+        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         AssetPath path = AssetPath.Project("Fixture.ishader");
         var graph = new GraphDocument();
@@ -498,7 +498,7 @@ public sealed partial class EditorHostTests
         ShaderDocuments oldOwner;
         byte[] disk;
         EngineHost? engine = null;
-        using (EditorHost host = OpenTestHost(CreateOptions(value => engine = value)))
+        using (InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value)))
         {
             Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
             oldOwner = documents!;
@@ -517,7 +517,7 @@ public sealed partial class EditorHostTests
         }
         Assert.Throws<InvalidOperationException>(() => oldOwner.Read(retired));
         Assert.Equal(disk, File.ReadAllBytes(Path.Combine(m_project, "Assets", path.localPath)));
-        using EditorHost restored = OpenTestHost(CreateOptions());
+        using InteractionFixture restored = OpenInteractions(CreateOptions());
         Assert.True(restored.interactions.TryGetModule(out ShaderDocuments? owner));
         Assert.True(restored.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry restoredEntry));
         ShaderDocument recovered = owner!.Open(restoredEntry);
@@ -530,7 +530,7 @@ public sealed partial class EditorHostTests
     public void ShaderAssignmentsCopyDataRejectStaleRevisionsAndCancelAsOneClientEdit()
     {
         EngineHost? engine = null;
-        using EditorHost host = OpenTestHost(CreateOptions(value => engine = value));
+        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         AssetPath path = AssetPath.Project("Versioned.ishader");
         var graph = new GraphDocument();
@@ -585,7 +585,7 @@ public sealed partial class EditorHostTests
     }
 
     private static void ApplyShaderEdit(
-        EditorHost host,
+        InteractionFixture host,
         ShaderDocuments documents,
         ShaderDocument source,
         ShaderGraphSnapshot snapshot,

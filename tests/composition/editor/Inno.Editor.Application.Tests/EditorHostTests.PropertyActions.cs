@@ -15,7 +15,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyCandidatesDetachMutableChildrenAndKeepCanonicalReferencesUntilAnActionPublishesThem()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameObject owner = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
@@ -47,7 +47,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void PropertyCandidatesUseTheSceneOwnerScopeWhenAnotherIdentityDomainIsCurrent()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameObject owner = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
@@ -64,7 +64,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ExplicitBatchPropertyActionPreservesEveryUneditedAxisAndOneHistoryEntry()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         Transform first = edits!.CreateGameObject(scene).transform;
@@ -96,7 +96,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void BatchPropertyActionRejectsAnIncompatibleSecondaryTargetBeforeMutation()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = edits!.CreateGameObject(scene);
@@ -117,7 +117,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void BatchPropertyActionRollsBackEarlierTargetsWhenALaterSetterRejectsTheValue()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         ActionWorkflowComponent first = (ActionWorkflowComponent)edits!.AddComponent(
@@ -149,7 +149,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void BatchPropertyActionValidatesEveryOwnersReferencesBeforeApplyingValues()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene firstScene = host.scenes.LoadNewSceneAdditive();
         GameScene secondScene = host.scenes.LoadNewSceneAdditive();

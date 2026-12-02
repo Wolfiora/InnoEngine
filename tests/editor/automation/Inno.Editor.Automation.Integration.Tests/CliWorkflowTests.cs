@@ -32,9 +32,11 @@ public sealed partial class CliWorkflowTests : IDisposable
               ]
             }
             """);
+        Guid closedSessionID;
         await using (EditorProcess editor = await EditorProcess.OpenAsync(project))
-        await using (CliProcess process = editor.Attach("--file", request))
         {
+            closedSessionID = editor.sessionID;
+            await using CliProcess process = editor.Attach("--file", request);
             JsonElement response = await process.ReadAsync();
             Succeeded(response);
             Assert.Single(response.GetProperty("data").GetProperty("scene").GetProperty("objects").EnumerateArray());
@@ -43,7 +45,11 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
         Assert.Empty(Directory.GetFiles(Path.Combine(project, "Assets"), "*.iscene", SearchOption.AllDirectories));
         await using EditorProcess reopenedEditor = await EditorProcess.OpenAsync(project);
+        Assert.NotEqual(closedSessionID, reopenedEditor.sessionID);
         await using CliProcess reopened = reopenedEditor.Attach("--stdio");
+        JsonElement actions = await reopened.SendAsync(new { operation = "actions" });
+        Succeeded(actions);
+        Assert.NotEmpty(actions.GetProperty("data").EnumerateArray());
         JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.Empty(scenes.GetProperty("data").EnumerateArray());

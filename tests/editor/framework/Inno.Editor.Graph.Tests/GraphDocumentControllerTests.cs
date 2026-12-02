@@ -60,6 +60,7 @@ public sealed class GraphDocumentControllerTests : IDisposable
         m_types.Dispose();
         m_modules.Dispose();
         m_logs.Dispose();
+        m_modules.generations.Wait();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();

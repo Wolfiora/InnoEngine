@@ -26,7 +26,7 @@ public sealed partial class EditorHostTests
     public void PreviewActionsOwnIndependentRoutedInputAndRetireTheirEndpoints()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(routing: inputs)));
+        using InteractionFixture host = OpenPreviews(PreviewComposition(routing: inputs));
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient first = host.interactions.CreateClient();
@@ -70,8 +70,8 @@ public sealed partial class EditorHostTests
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         List<EventInputSource> inputs = [];
         EditorPreviewOptions composition = PreviewComposition(inputs.Add);
-        using EditorHost host = OpenTestHost(
-            CreateOptions(previews: new EditorPreviewOptions
+        using InteractionFixture host = OpenPreviews(
+            new EditorPreviewOptions
             {
                 createSubsystems = (
                     session,
@@ -82,7 +82,7 @@ public sealed partial class EditorHostTests
                     resources.Track(pending.Task);
                     return composition.createSubsystems(session, resources, viewportID);
                 }
-            })
+            }
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
@@ -111,7 +111,7 @@ public sealed partial class EditorHostTests
     public void PreviewsUseIndependentScenesAndStorageThroughNormalGameSystems()
     {
         List<EventInputSource> inputs = [];
-        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition(inputs.Add)));
+        using InteractionFixture host = OpenPreviews(PreviewComposition(inputs.Add));
         GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "Editing";
         PreviewCounterSystem original = source.AddSystem<PreviewCounterSystem>();
@@ -173,7 +173,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void RejectedCandidatePreservesRunningPreviewAndSourceUnloadRetiresIt()
     {
-        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition()));
+        using InteractionFixture host = OpenPreviews(PreviewComposition());
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient client = host.interactions.CreateClient();
@@ -206,7 +206,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void UnownedAndTransactionalStartsAreRejectedAndHostRetiresLivePreviews()
     {
-        using EditorHost host = OpenTestHost(CreateOptions(previews: PreviewComposition()));
+        using InteractionFixture host = OpenPreviews(PreviewComposition());
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         EditorActionRequest request = host.interactions.CreateRequest(
@@ -224,8 +224,17 @@ public sealed partial class EditorHostTests
         client.Dispose();
     }
 
+    private InteractionFixture OpenPreviews(EditorPreviewOptions preview)
+        => OpenInteractions(
+            CreateOptions(),
+            (
+                _,
+                _
+            ) => preview.inputs is { } inputs ? [preview, inputs] : [preview]
+        );
+
     private static EditorActionResult StartPreview(
-        EditorHost host,
+        InteractionFixture host,
         EditorActionClient client,
         GameScene source,
         byte initial
@@ -239,7 +248,7 @@ public sealed partial class EditorHostTests
     );
 
     private static GameScene ResolvePreview(
-        EditorHost host,
+        InteractionFixture host,
         EditorActionResult result
     ) {
         Assert.True(result.succeeded, result.message);

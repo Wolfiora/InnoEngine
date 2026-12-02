@@ -8,6 +8,23 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReloadActivationFollowsTheProductFrameBoundaryPolicy(bool deferReloads)
+    {
+        using var resources = new LifetimeScope();
+        using EditorProductSession product = EditorProductSession.Open(
+            CreateOptions(deferReloadsToFrameBoundary: deferReloads),
+            resources
+        );
+        bool activated = false;
+        product.reloads.AtFrameBoundary(() => activated = true);
+        Assert.Equal(!deferReloads, activated);
+        product.DrainFrameBoundary();
+        Assert.True(activated);
+    }
+
     [Fact]
     public void ProductWithoutAudioRejectsAudioScopeEntry()
     {
@@ -22,7 +39,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void HostStartupFailureKeepsItsRetryableOwner()
+    public void ProductStartupCancellationKeepsItsRetryableOwner()
     {
         using var cancellation = new CancellationTokenSource();
         EditorHostOptions defaults = CreateOptions();
@@ -43,7 +60,7 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => EditorHost.Open(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
         Assert.Equal(2, resource.disposeAttempts);
@@ -72,7 +89,7 @@ public sealed partial class EditorHostTests
 
         Assert.Same(
             startupFailure,
-            Assert.Throws<InvalidOperationException>(() => EditorHost.Open(options, resources))
+            Assert.Throws<InvalidOperationException>(() => EditorProductSession.Open(options, resources))
         );
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
@@ -98,9 +115,10 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => EditorHost.Open(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
         resources.Dispose();
-        using EditorHost reopened = OpenTestHost(CreateOptions());
+        using var reopenedResources = new LifetimeScope();
+        using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
     }
 
     private sealed class FailingResource : IDisposable

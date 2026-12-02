@@ -5,13 +5,14 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
-using Inno.Build;
 using Inno.Build.Toolchains;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
-using Inno.Editor.PlayMode;
+using Inno.Editor.Interactions;
+using Inno.Editor.Project;
 using Inno.Editor.Scene;
 using Inno.Runtime;
 using Inno.Scene;
@@ -25,7 +26,7 @@ public sealed partial class EditorHostTests : IDisposable
     [Fact]
     public void DiscoveredSceneEditsRunWithoutLoadingPresentation()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject created = edits!.CreateGameObject(scene);
@@ -47,19 +48,25 @@ public sealed partial class EditorHostTests : IDisposable
     [Fact]
     public void ProjectWriteOwnershipRejectsASecondHostAndReleasesOnShutdown()
     {
-        using (EditorHost first = OpenTestHost(CreateOptions()))
+        using var firstResources = new LifetimeScope();
+        using var rejectedResources = new LifetimeScope();
+        using (EditorProductSession first = EditorProductSession.Open(CreateOptions(), firstResources))
         {
-            Assert.Throws<TimeoutException>(() => OpenTestHost(CreateOptions()));
-            Assert.True(first.interactions.TryGetModule(out SceneEdits? _));
+            Assert.Throws<TimeoutException>(() => EditorProductSession.Open(CreateOptions(), rejectedResources));
+            Assert.Equal(m_project, first.project.projectDirectory);
         }
-        using EditorHost reopened = OpenTestHost(CreateOptions());
-        Assert.True(reopened.interactions.TryGetModule(out SceneEdits? _));
+        using var reopenedResources = new LifetimeScope();
+        using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
+        Assert.Equal(m_project, reopened.project.projectDirectory);
     }
 
     [Fact]
     public void PrecanceledStartupDoesNotCreateAProjectOrAcquireOwnership()
     {
-        Assert.Throws<OperationCanceledException>(() => OpenTestHost(CreateOptions(), new CancellationToken(true)));
+        using var resources = new LifetimeScope();
+        Assert.Throws<OperationCanceledException>(
+            () => EditorProductSession.Open(CreateOptions(), resources, new CancellationToken(true))
+        );
         Assert.False(Directory.Exists(m_project));
     }
 
@@ -73,21 +80,15 @@ public sealed partial class EditorHostTests : IDisposable
 
     private EditorHostOptions CreateOptions(
         Action<EngineHost>? observeEngine = null,
-        BuildSettings? defaultBuildSettings = null,
-        EditorPreviewOptions? previews = null,
-        EditorPlayModeHostOptions? playMode = null,
-        string? automationDiscoveryDirectory = null,
         string? projectDirectory = null,
-        Assembly[]? catalogRoots = null
+        Assembly[]? catalogRoots = null,
+        bool deferReloadsToFrameBoundary = false
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
-        automationDiscoveryDirectory = automationDiscoveryDirectory,
-        defaultBuildSettings = defaultBuildSettings,
-        previews = previews,
-        playMode = playMode,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
+        deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
         createEngineHost = () =>
         {
             EngineHost engine = new EngineHostBuilder().UseMetadataSources(
@@ -112,8 +113,63 @@ public sealed partial class EditorHostTests : IDisposable
         }
     };
 
-    private static EditorHost OpenTestHost(
+    private static InteractionFixture OpenInteractions(
         EditorHostOptions options,
-        CancellationToken cancellationToken = default
-    ) => EditorHost.Open(options, new LifetimeScope(), cancellationToken);
+        Func<EditorProductSession, LifetimeScope, object[]>? compose = null
+    ) {
+        var resources = new LifetimeScope();
+        var productResources = new LifetimeScope();
+        EditorProductSession product;
+        try
+        {
+            product = resources.Own(EditorProductSession.Open(options, productResources));
+        }
+        catch
+        {
+            productResources.Dispose();
+            throw;
+        }
+        try
+        {
+            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(compose?.Invoke(product, resources) ?? []));
+            runtime.Start();
+            return new InteractionFixture(resources, product, runtime);
+        }
+        catch
+        {
+            resources.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class InteractionFixture(
+        LifetimeScope resources,
+        EditorProductSession product,
+        EditorInteractionRuntime runtime
+    ) : IDisposable
+    {
+        private float m_totalTime;
+
+        public void Dispose() => resources.Dispose();
+
+        internal EditorProject project => product.project;
+
+        internal SceneWorld scenes => product.scenes;
+
+        internal IdentityAllocator identities => product.identities;
+
+        internal EditorInteractions interactions => runtime.interactions;
+
+        internal void PrepareShutdown() => runtime.PrepareShutdown();
+
+        internal void Update(float deltaTime)
+        {
+            product.Update(deltaTime);
+            m_totalTime += deltaTime;
+            runtime.Update(new EditorFrame(deltaTime, m_totalTime, true));
+            runtime.Flush();
+        }
+
+        internal void DrainFrameBoundary() => product.DrainFrameBoundary();
+    }
 }

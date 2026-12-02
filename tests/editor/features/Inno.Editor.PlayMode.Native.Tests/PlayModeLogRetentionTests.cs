@@ -38,7 +38,7 @@ public sealed class PlayModeLogRetentionTests : IDisposable
         m_console.Start();
         Directory.CreateDirectory(m_project);
         m_modules = new ModuleHost(
-            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorHost).Assembly) }
+            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorProductSession).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_runtime = new EditorInteractionRuntime(

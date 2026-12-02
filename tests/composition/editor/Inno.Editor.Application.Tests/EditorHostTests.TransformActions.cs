@@ -15,7 +15,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void TransformGestureUsesExplicitWorldValuesAndOneReversibleHistoryEntry()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
@@ -50,7 +50,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void RejectedTransformChannelCancelsTheEntireGesture()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         Transform target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive()).transform;
         EditorObjectReference reference = EditorObjectReference.Capture(target);
@@ -69,7 +69,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void WorldTransformRejectsASingularParentWithoutChangingTheChild()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
@@ -90,7 +90,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SystemEnabledStateUsesTheDeclaredLifecycleAction()
     {
-        using EditorHost host = OpenTestHost(CreateOptions());
+        using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameSystem system = edits!.AddSystem(host.scenes.LoadNewSceneAdditive(), typeof(ActionWorkflowSystem));
         EditorActionRequest request = host.interactions.CreateRequest(
