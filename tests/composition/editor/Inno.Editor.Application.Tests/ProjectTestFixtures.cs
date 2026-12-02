@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Core.Input;
 using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
@@ -9,6 +10,14 @@ namespace Inno.Editor.Application.Tests;
 public sealed class ProjectTestFixtures
 {
     private readonly GameScene? m_constructedScene = SceneManager.activeScene;
+
+    public static int staticEditorInvocationCount { get; set; }
+
+    public static int staticPlayInvocationCount { get; set; }
+
+    public static int staticInvalidInvocationCount { get; set; }
+
+    public static int staticAsyncVoidInvocationCount { get; set; }
 
     [EditorTest]
     public void EditorSeesOpenScenes(EditorTestContext context) => TestAssert.True(context.scenes.Count > 0, "No open scene.");
@@ -37,5 +46,30 @@ public sealed class ProjectTestFixtures
         GameScene replacement = SceneManager.LoadNewScene("Play Test Replacement");
         TestAssert.Equal(replacement, SceneManager.activeScene);
         TestAssert.True(context.scene.isDestroyed, "The original preview scene was not replaced.");
+    }
+
+    [EditorTest]
+    public static void StaticPasses() => staticEditorInvocationCount++;
+
+    [EditorTest]
+    public static int StaticInvalidReturn()
+    {
+        staticInvalidInvocationCount++;
+        return 1;
+    }
+
+    [EditorTest]
+    public static async void StaticAsyncVoid()
+    {
+        staticAsyncVoidInvocationCount++;
+        await Task.CompletedTask;
+    }
+
+    [PlayTest(randomSeed = 7)]
+    public static void StaticPlayRuns(PlayTestContext context)
+    {
+        staticPlayInvocationCount++;
+        context.Step();
+        TestAssert.Equal(1L, context.frames);
     }
 }

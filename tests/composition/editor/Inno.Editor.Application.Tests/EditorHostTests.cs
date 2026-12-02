@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -76,7 +77,8 @@ public sealed partial class EditorHostTests : IDisposable
         EditorPreviewOptions? previews = null,
         EditorPlayModeHostOptions? playMode = null,
         string? automationDiscoveryDirectory = null,
-        string? projectDirectory = null
+        string? projectDirectory = null,
+        Assembly[]? catalogRoots = null
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
@@ -89,7 +91,7 @@ public sealed partial class EditorHostTests : IDisposable
         createEngineHost = () =>
         {
             EngineHost engine = new EngineHostBuilder().UseMetadataSources(
-                new DotNetAssemblyCatalogSource(typeof(EditorHostTests).Assembly),
+                new DotNetAssemblyCatalogSource(catalogRoots ?? [typeof(EditorHostTests).Assembly]),
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             ).Build();

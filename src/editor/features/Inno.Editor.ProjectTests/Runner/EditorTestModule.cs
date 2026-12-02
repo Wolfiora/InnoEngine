@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -24,22 +25,37 @@ internal sealed class EditorTestModule(
 
     internal IReadOnlyList<EditorTestResult> results => m_results;
 
-    internal IReadOnlyList<(EditorTestSnapshot snapshot, MethodInfo method, PlayTestAttribute? play)> Discover()
+    internal IReadOnlyList<(
+        EditorTestSnapshot snapshot,
+        MethodInfo method,
+        PlayTestAttribute? play,
+        string? declarationFailure
+    )> Discover()
     {
-        List<(EditorTestSnapshot, MethodInfo, PlayTestAttribute?)> tests = [];
+        List<(
+            EditorTestSnapshot snapshot,
+            MethodInfo method,
+            PlayTestAttribute? play,
+            string? declarationFailure
+        )> tests = [];
         foreach (Type type in types.current.types.Select(types.Resolve).Distinct())
         {
-            if (!type.IsClass || type.IsAbstract || type.ContainsGenericParameters)
-            {
-                continue;
-            }
-            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-            {
+            foreach (
+                MethodInfo method in type.GetMethods(
+                    BindingFlags.Public
+                    | BindingFlags.NonPublic
+                    | BindingFlags.Instance
+                    | BindingFlags.Static
+                    | BindingFlags.DeclaredOnly
+                )
+            ) {
+                EditorTestAttribute? editor = method.GetCustomAttribute<EditorTestAttribute>(false);
                 PlayTestAttribute? play = method.GetCustomAttribute<PlayTestAttribute>(false);
-                if (play is null && method.GetCustomAttribute<EditorTestAttribute>(false) is null)
+                if (editor is null && play is null)
                 {
                     continue;
                 }
+                string? declarationFailure = ValidateDeclaration(type, method, editor, play);
                 tests.Add(
                     (
                         new EditorTestSnapshot(
@@ -49,27 +65,42 @@ internal sealed class EditorTestModule(
                             type.Assembly.GetName().Name ?? string.Empty
                         ),
                         method,
-                        play
+                        play,
+                        declarationFailure
                     )
                 );
             }
         }
-        return tests.OrderBy(static test => test.Item1.id, StringComparer.Ordinal).ToArray();
+        return tests
+            .OrderBy(static test => test.snapshot.id, StringComparer.Ordinal)
+            .ThenBy(static test => test.snapshot.source, StringComparer.Ordinal)
+            .ThenBy(static test => test.method.ToString() ?? string.Empty, StringComparer.Ordinal)
+            .ToArray();
     }
 
-    internal IReadOnlyList<EditorTestResult> Run(
+    internal (int discovered, int matched, IReadOnlyList<EditorTestResult> results) Run(
         string filter,
         CancellationToken cancellationToken
     ) {
-        List<EditorTestResult> results = [];
-        foreach ((EditorTestSnapshot snapshot, MethodInfo method, PlayTestAttribute? play) in Discover())
+        IReadOnlyList<(
+            EditorTestSnapshot snapshot,
+            MethodInfo method,
+            PlayTestAttribute? play,
+            string? declarationFailure
+        )> discovered = Discover();
+        (
+            EditorTestSnapshot snapshot,
+            MethodInfo method,
+            PlayTestAttribute? play,
+            string? declarationFailure
+        )[] matched = discovered.Where(
+            test => filter.Length == 0 || test.snapshot.id.Contains(filter, StringComparison.OrdinalIgnoreCase)
+        ).ToArray();
+        var results = new List<EditorTestResult>(matched.Length);
+        foreach ((EditorTestSnapshot snapshot, MethodInfo method, PlayTestAttribute? play, string? declarationFailure) in matched)
         {
-            if (filter.Length != 0 && !snapshot.id.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
             cancellationToken.ThrowIfCancellationRequested();
-            EditorTestResult result = Run(snapshot, method, play, cancellationToken);
+            EditorTestResult result = Run(snapshot, method, play, declarationFailure, cancellationToken);
             results.Add(result);
             interactions.eventJournal.Append(
                 "test",
@@ -79,22 +110,34 @@ internal sealed class EditorTestModule(
             );
         }
         m_results = [.. results];
-        return m_results;
+        return (discovered.Count, matched.Length, m_results);
     }
 
     private EditorTestResult Run(
         EditorTestSnapshot snapshot,
         MethodInfo method,
         PlayTestAttribute? play,
+        string? declarationFailure,
         CancellationToken cancellationToken
     ) {
         Stopwatch watch = Stopwatch.StartNew();
         long frames = 0;
+        if (declarationFailure is not null)
+        {
+            return new EditorTestResult(
+                snapshot.id,
+                false,
+                declarationFailure,
+                string.Empty,
+                frames,
+                watch.Elapsed.TotalMilliseconds
+            );
+        }
         try
         {
             if (play is null)
             {
-                object instance = Activator.CreateInstance(method.DeclaringType!)!;
+                object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 ParameterInfo[] parameters = method.GetParameters();
                 object?[] arguments = parameters.Length == 0
                                       ? []
@@ -138,7 +181,7 @@ internal sealed class EditorTestModule(
             world =>
             {
                 var context = new PlayTestContext(world);
-                object instance = Activator.CreateInstance(method.DeclaringType!)!;
+                object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 Invoke(method, instance, [context]);
                 frames = context.frames;
             },
@@ -147,9 +190,61 @@ internal sealed class EditorTestModule(
         return frames;
     }
 
+    private static string? ValidateDeclaration(
+        Type type,
+        MethodInfo method,
+        EditorTestAttribute? editor,
+        PlayTestAttribute? play
+    ) {
+        if (editor is not null && play is not null)
+        {
+            return "A project test method cannot have both [EditorTest] and [PlayTest].";
+        }
+        if (!method.IsPublic)
+        {
+            return "A project test method must be public.";
+        }
+        if (!type.IsClass)
+        {
+            return "A project test method must be declared on a class.";
+        }
+        if (type.ContainsGenericParameters || method.ContainsGenericParameters)
+        {
+            return "A project test method and its declaring class must not contain unbound generic parameters.";
+        }
+        if (method.IsAbstract)
+        {
+            return "A project test method cannot be abstract.";
+        }
+        if (method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
+        {
+            return "A project test method must be synchronous; async methods are not supported.";
+        }
+        if (!method.IsStatic && (type.IsAbstract || type.GetConstructor(Type.EmptyTypes) is null))
+        {
+            return "An instance project test requires a concrete class with a public parameterless constructor.";
+        }
+        if (method.ReturnType != typeof(void))
+        {
+            return "A project test method must return void.";
+        }
+
+        ParameterInfo[] parameters = method.GetParameters();
+        if (play is not null)
+        {
+            return parameters.Length == 1 && parameters[0].ParameterType == typeof(PlayTestContext)
+                   ? null
+                   : "A [PlayTest] method must take exactly one PlayTestContext parameter.";
+        }
+        return parameters.Length == 0
+               || (parameters.Length == 1 && parameters[0].ParameterType == typeof(EditorTestContext))
+               ? null
+               : "An [EditorTest] method must take no parameters or one EditorTestContext parameter.";
+    }
+
     private static void Invoke(
         MethodInfo method,
-        object instance,
+        object? instance,
         object?[] arguments
     ) {
         try

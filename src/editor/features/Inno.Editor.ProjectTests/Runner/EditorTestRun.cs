@@ -8,7 +8,8 @@ namespace Inno.Editor.ProjectTests;
 public sealed class EditorTestRun : ISerializable
 {
     /// <summary>
-    /// Gets or sets a case-insensitive substring of the test identities to run; empty runs every test.
+    /// Gets or sets a case-insensitive substring of the test identities to run. An empty filter runs every discovered test,
+    /// but <c>test/run</c> fails when none match.
     /// </summary>
     [SerializableProperty]
     public string filter { get; set; } = string.Empty;

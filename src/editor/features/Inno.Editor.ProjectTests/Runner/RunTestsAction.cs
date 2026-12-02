@@ -9,7 +9,7 @@ namespace Inno.Editor.ProjectTests;
 [EditorAction(
     "test/run",
     description = "Runs the project tests whose identity contains the filter; Play tests use paused, seeded previews. "
-                  + "Fails when any test fails; read test/results for details."
+                  + "Fails when no tests match or any test fails; read test/results for details."
 )]
 internal sealed class RunTestsAction(
     EditorTestModule tests,
@@ -25,7 +25,28 @@ internal sealed class RunTestsAction(
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorTestRun> context)
     {
-        IReadOnlyList<EditorTestResult> results = tests.Run(context.argument.filter ?? string.Empty, context.cancellationToken);
+        string filter = context.argument.filter ?? string.Empty;
+        (int discovered, int matched, IReadOnlyList<EditorTestResult> results) = tests.Run(
+            filter,
+            context.cancellationToken
+        );
+        if (matched == 0)
+        {
+            string outcome = discovered == 0
+                             ? "No project tests were discovered."
+                             : $"No project tests matched filter '{filter}'.";
+            string repair = discovered == 0
+                            ? "Add a public [EditorTest] or [PlayTest] method."
+                            : $"Adjust the filter '{filter}'.";
+            string totals = $"Discovered {discovered.ToString(CultureInfo.InvariantCulture)}; "
+                            + $"matched {matched.ToString(CultureInfo.InvariantCulture)}; "
+                            + $"total {results.Count.ToString(CultureInfo.InvariantCulture)}; passed 0; failed 0.";
+            return EditorActionResult.Failure(
+                EditorActionStatus.Failed,
+                $"{outcome} {repair} Inspect test/list. {totals}"
+            );
+        }
+
         int failed = results.Count(static result => !result.passed);
         var values = new Dictionary<string, string>
         {

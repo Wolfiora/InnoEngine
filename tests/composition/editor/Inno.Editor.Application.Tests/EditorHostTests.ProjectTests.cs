@@ -85,6 +85,108 @@ public sealed partial class EditorHostTests
         Assert.EndsWith("EditorSeesOpenScenes", Results(host).Single(test => test.passed).id);
     }
 
+    [Fact]
+    public void ProjectTestRunRejectsFiltersWithoutMatches()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+
+        EditorActionResult result = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "NoMatchingProjectTest" })
+        );
+
+        Assert.Equal(EditorActionStatus.Failed, result.status);
+        Assert.Contains("No project tests matched filter", result.message);
+        Assert.Contains("matched 0; total 0; passed 0; failed 0", result.message);
+        Assert.Empty(Results(host));
+    }
+
+    [Fact]
+    public void ProjectTestRunRejectsWhenNoTestsAreDiscovered()
+    {
+        using EditorHost host = OpenTestHost(
+            CreateOptions(catalogRoots: [typeof(EditorHost).Assembly, typeof(EditorTestAttribute).Assembly])
+        );
+        IReadOnlyList<EditorTestSnapshot> discovered = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
+            host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
+        );
+        Assert.Empty(discovered);
+
+        EditorActionResult result = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun())
+        );
+
+        Assert.Equal(EditorActionStatus.Failed, result.status);
+        Assert.Contains("No project tests were discovered.", result.message);
+        Assert.Contains("Add a public [EditorTest] or [PlayTest] method.", result.message);
+        Assert.Contains("Discovered 0; matched 0; total 0; passed 0; failed 0.", result.message);
+        Assert.Empty(Results(host));
+    }
+
+    [Fact]
+    public void StaticProjectTestMethodsRunAndInvalidDeclarationsFail()
+    {
+        using var routing = new EditorViewportInputs(static _ => null);
+        using var gameInput = new EventInputSource(0);
+        using EditorHost host = OpenTestHost(
+            CreateOptions(
+                previews: PreviewComposition(routing: routing),
+                playMode: PlayModeComposition(gameInput, routing)
+            )
+        );
+        host.scenes.LoadNewSceneAdditive();
+        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+
+        ProjectTestFixtures.staticEditorInvocationCount = 0;
+        EditorActionResult editor = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticPasses" })
+        );
+        Assert.True(editor.succeeded, editor.message);
+        Assert.Equal("1", editor.values["total"]);
+        Assert.Equal("1", editor.values["passed"]);
+        Assert.Equal("0", editor.values["failed"]);
+        Assert.Equal(1, ProjectTestFixtures.staticEditorInvocationCount);
+        Assert.True(Assert.Single(Results(host)).passed);
+
+        ProjectTestFixtures.staticPlayInvocationCount = 0;
+        EditorActionResult play = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticPlayRuns" })
+        );
+        Assert.True(play.succeeded, play.message);
+        Assert.Equal(1, ProjectTestFixtures.staticPlayInvocationCount);
+        Assert.Equal(1L, Assert.Single(Results(host)).frames);
+
+        ProjectTestFixtures.staticInvalidInvocationCount = 0;
+        EditorActionResult invalid = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticInvalidReturn" })
+        );
+        Assert.Equal(EditorActionStatus.Failed, invalid.status);
+        Assert.Contains("1 of 1 tests failed", invalid.message);
+        Assert.Contains("must return void", invalid.message);
+        Assert.Equal(0, ProjectTestFixtures.staticInvalidInvocationCount);
+        EditorTestResult failed = Assert.Single(Results(host));
+        Assert.False(failed.passed);
+        Assert.Contains("must return void", failed.message);
+    }
+
+    [Fact]
+    public void AsyncStateMachineProjectTestMethodsAreRejectedWithoutInvocation()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        ProjectTestFixtures.staticAsyncVoidInvocationCount = 0;
+
+        EditorActionResult result = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticAsyncVoid" })
+        );
+
+        Assert.Equal(EditorActionStatus.Failed, result.status);
+        Assert.Contains("must be synchronous", result.message);
+        Assert.Equal(0, ProjectTestFixtures.staticAsyncVoidInvocationCount);
+        EditorTestResult failure = Assert.Single(Results(host));
+        Assert.False(failure.passed);
+        Assert.Contains("must be synchronous", failure.message);
+    }
+
     private static IReadOnlyList<EditorTestResult> Results(EditorHost host)
         => Assert.IsAssignableFrom<IReadOnlyList<EditorTestResult>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/results")).value
