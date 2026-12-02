@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -38,7 +41,8 @@ internal sealed class EditorTestModule(
             PlayTestAttribute? play,
             string? declarationFailure
         )> tests = [];
-        foreach (Type type in types.current.types.Select(types.Resolve).Distinct())
+        TypeCacheSnapshot catalog = types.current;
+        foreach (Type type in catalog.types.Select(reference => reference.Resolve(catalog)).Distinct())
         {
             foreach (
                 MethodInfo method in type.GetMethods(
@@ -71,10 +75,23 @@ internal sealed class EditorTestModule(
                 );
             }
         }
+        HashSet<string> collisions = tests.GroupBy(static test => test.snapshot.id, StringComparer.OrdinalIgnoreCase)
+            .Where(static group => group.Skip(1).Any())
+            .Select(static group => group.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         return tests
+            .Select(test => (
+                collisions.Contains(test.snapshot.id)
+                ? (
+                    snapshot: QualifyIdentity(test.snapshot, test.method, catalog),
+                    test.method,
+                    test.play,
+                    test.declarationFailure
+                )
+                : test
+            ))
             .OrderBy(static test => test.snapshot.id, StringComparer.Ordinal)
-            .ThenBy(static test => test.snapshot.source, StringComparer.Ordinal)
-            .ThenBy(static test => test.method.ToString() ?? string.Empty, StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -188,6 +205,46 @@ internal sealed class EditorTestModule(
             cancellationToken
         );
         return frames;
+    }
+
+    private static EditorTestSnapshot QualifyIdentity(
+        EditorTestSnapshot snapshot,
+        MethodInfo method,
+        TypeCacheSnapshot catalog
+    ) {
+        ParameterInfo[] parameters = method.GetParameters();
+        Guid declaringTypeID = catalog.GetTypeRef(method.DeclaringType!).stableID;
+        string arity = method.GetGenericArguments().Length.ToString(CultureInfo.InvariantCulture);
+        string signature = string.Join("|", parameters.Select(static parameter => SignatureType(parameter.ParameterType)));
+        string declaration = $"{declaringTypeID:D}|{method.Name}|{arity}|{signature}|{SignatureType(method.ReturnType)}";
+        // Case-insensitive filtering must also distinguish declarations that differ only in case.
+        string discriminator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(declaration)));
+        string display = string.Join(", ", parameters.Select(static parameter => parameter.ParameterType.Name));
+        return snapshot with { id = $"{snapshot.id}({display}) [{snapshot.source}:{discriminator}]" };
+    }
+
+    private static string SignatureType(Type type)
+    {
+        if (type.AssemblyQualifiedName is string qualifiedName)
+        {
+            return qualifiedName;
+        }
+        if (type.IsGenericParameter)
+        {
+            string position = type.GenericParameterPosition.ToString(CultureInfo.InvariantCulture);
+            return type.DeclaringMethod is null ? $"!{position}" : $"!!{position}";
+        }
+        if (type.IsConstructedGenericType)
+        {
+            string arguments = string.Join(",", type.GetGenericArguments().Select(SignatureType));
+            return $"{SignatureType(type.GetGenericTypeDefinition())}<{arguments}>";
+        }
+        if (type.GetElementType() is Type element)
+        {
+            string suffix = type.IsByRef ? "&" : type.IsPointer ? "*" : $"[{new string(',', type.GetArrayRank() - 1)}]";
+            return SignatureType(element) + suffix;
+        }
+        return type.ToString();
     }
 
     private static string? ValidateDeclaration(

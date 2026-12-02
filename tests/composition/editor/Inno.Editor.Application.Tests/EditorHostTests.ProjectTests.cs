@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
@@ -185,6 +186,53 @@ public sealed partial class EditorHostTests
         EditorTestResult failure = Assert.Single(Results(host));
         Assert.False(failure.passed);
         Assert.Contains("must be synchronous", failure.message);
+    }
+
+    [Fact]
+    public void OverloadedProjectTestsKeepDistinctListedResultAndEventIdentities()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        const string C_OVERLOAD = C_FIXTURE + nameof(ProjectTestFixtures.OverloadedCheck);
+        IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
+            host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
+        );
+        EditorTestSnapshot[] overloads = listed.Where(test => test.id.StartsWith(C_OVERLOAD, StringComparison.Ordinal)).ToArray();
+        Assert.Equal(3, overloads.Length);
+        Assert.Contains(listed, test => test.id == C_FIXTURE + nameof(ProjectTestFixtures.StaticPasses));
+
+        foreach ((string parameters, string invocation) in new[]
+                 {
+                     ("()", "instance"),
+                     ("(EditorTestContext)", "static"),
+                     ("(Int32)", string.Empty)
+                 }
+        ) {
+            string id = Assert.Single(overloads, test => test.id.StartsWith(C_OVERLOAD + parameters, StringComparison.Ordinal)).id;
+            ProjectTestFixtures.overloadedInvocation = string.Empty;
+            EditorActionResult reply = host.interactions.Execute(
+                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id.ToUpperInvariant() })
+            );
+            Assert.Equal(invocation.Length != 0, reply.succeeded);
+            Assert.Equal(invocation, ProjectTestFixtures.overloadedInvocation);
+            EditorTestResult result = Assert.Single(Results(host));
+            Assert.Equal(id, result.id);
+            if (!reply.succeeded)
+            {
+                Assert.Contains("must take no parameters or one EditorTestContext parameter", result.message);
+            }
+
+            Assert.Contains(
+                host.interactions.eventJournal.Read(0, ["test"], 10).events,
+                entry => entry.name == id && entry.status == (reply.succeeded ? "Passed" : "Failed")
+            );
+        }
+
+        EditorActionResult grouped = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "OverloadedCheck" })
+        );
+        Assert.Equal(EditorActionStatus.Failed, grouped.status);
+        Assert.Equal(overloads.Select(static test => test.id), Results(host).Select(static result => result.id));
     }
 
     private static IReadOnlyList<EditorTestResult> Results(EditorHost host)

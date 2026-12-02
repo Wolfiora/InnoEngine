@@ -4,7 +4,7 @@ namespace Inno.Editor.ProjectTests;
 /// Describes one discovered project test.
 /// </summary>
 /// <param name="id">
-/// The full type name and method name.
+/// The full type name and method name, qualified by the declaring assembly and method signature when identities collide.
 /// </param>
 /// <param name="kind">
 /// Either <c>Editor</c> or <c>Play</c>.

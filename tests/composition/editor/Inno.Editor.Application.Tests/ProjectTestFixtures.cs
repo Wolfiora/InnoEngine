@@ -19,6 +19,8 @@ public sealed class ProjectTestFixtures
 
     public static int staticAsyncVoidInvocationCount { get; set; }
 
+    public static string overloadedInvocation { get; set; } = string.Empty;
+
     [EditorTest]
     public void EditorSeesOpenScenes(EditorTestContext context) => TestAssert.True(context.scenes.Count > 0, "No open scene.");
 
@@ -49,7 +51,20 @@ public sealed class ProjectTestFixtures
     }
 
     [EditorTest]
+    public void OverloadedCheck() => overloadedInvocation = "instance";
+
+    [EditorTest]
     public static void StaticPasses() => staticEditorInvocationCount++;
+
+    [EditorTest]
+    public static void OverloadedCheck(EditorTestContext context)
+    {
+        TestAssert.True(context is not null, "Missing context.");
+        overloadedInvocation = "static";
+    }
+
+    [EditorTest]
+    public static void OverloadedCheck(int unsupported) => overloadedInvocation = "invalid";
 
     [EditorTest]
     public static int StaticInvalidReturn()
