@@ -11,6 +11,7 @@ namespace Inno.Editor.PlayMode;
 /// </summary>
 internal static class EditorPreviewPng
 {
+    private const int C_CHUNK_OVERHEAD_BYTES = 12;
     private static readonly uint[] CRC_TABLE = CreateCrcTable();
 
     internal static byte[] Encode(RenderTextureReadbackResult readback)
@@ -40,16 +41,19 @@ internal static class EditorPreviewPng
         }
 
         Span<byte> header = stackalloc byte[13];
+        header.Clear();
         BinaryPrimitives.WriteInt32BigEndian(header, width);
         BinaryPrimitives.WriteInt32BigEndian(header[4..], height);
         header[8] = 8;
         header[9] = 6;
-        using var png = new MemoryStream();
-        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        var bytes = new byte[checked(signature.Length + header.Length + (3 * C_CHUNK_OVERHEAD_BYTES) + (int)compressed.Length)];
+        using var png = new MemoryStream(bytes);
+        png.Write(signature);
         WriteChunk(png, "IHDR"u8, header);
         WriteChunk(png, "IDAT"u8, compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
         WriteChunk(png, "IEND"u8, []);
-        return png.ToArray();
+        return bytes;
     }
 
     private static void WriteChunk(

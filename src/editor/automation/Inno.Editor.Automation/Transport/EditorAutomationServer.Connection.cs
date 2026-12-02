@@ -20,12 +20,14 @@ public sealed partial class EditorAutomationServer
     private sealed record DeferredReply(
         Connection connection,
         EditorAutomationRequest request,
-        Task<EditorAutomationResponse> response
+        Task<EditorAutomationReply> response
     );
 
     private sealed class Connection
     {
         private const int C_MAX_ACTIVE_REQUESTS = 32;
+        private const int C_MAX_REPLIES = 16;
+        private static readonly TimeSpan REPLY_LIFETIME = TimeSpan.FromSeconds(5);
         private readonly NamedPipeServerStream m_pipe;
         private readonly Guid m_sessionID;
         private readonly ChannelWriter<PendingRequest> m_pending;
@@ -33,7 +35,7 @@ public sealed partial class EditorAutomationServer
         private readonly CancellationTokenSource m_stopping;
         private readonly Dictionary<Guid, CancellationTokenSource> m_active = [];
 
-        private readonly Channel<byte[]> m_responses = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(16)
+        private readonly Channel<QueuedReply> m_responses = Channel.CreateBounded<QueuedReply>(new BoundedChannelOptions(C_MAX_REPLIES)
         {
             SingleReader = true,
             SingleWriter = false,
@@ -41,6 +43,7 @@ public sealed partial class EditorAutomationServer
         });
 
         private int m_closed;
+        private int m_stagedReplies;
 
         internal Connection(
             NamedPipeServerStream pipe,
@@ -63,11 +66,39 @@ public sealed partial class EditorAutomationServer
 
         internal void Start() => work = RunAsync();
 
-        internal void Reply(EditorAutomationResponse response)
-        {
-            if (!isClosed && !m_responses.Writer.TryWrite(EditorAutomationProtocol.WriteResponse(response)))
+        internal void Reply(
+            EditorAutomationResponse response,
+            Guid? artifactRequestID = null
+        ) {
+            if (isClosed)
             {
+                return;
+            }
+            if (Interlocked.Increment(ref m_stagedReplies) > C_MAX_REPLIES)
+            {
+                _ = Interlocked.Decrement(ref m_stagedReplies);
                 Close();
+                return;
+            }
+
+            EditorAutomationRequestLedger.ArtifactTransfer? transfer = null;
+            bool queued = false;
+            try
+            {
+                long admittedAt = TimeProvider.System.GetTimestamp();
+                byte[] frame = m_requests.WriteReply(response, artifactRequestID ?? response.requestID, id, out transfer);
+                queued = m_responses.Writer.TryWrite(new QueuedReply(frame, transfer, admittedAt));
+                if (!queued)
+                {
+                    Close();
+                }
+            }
+            finally
+            {
+                if (!queued)
+                {
+                    ReleaseReply(transfer);
+                }
             }
         }
 
@@ -75,8 +106,8 @@ public sealed partial class EditorAutomationServer
         {
             if (Interlocked.Exchange(ref m_closed, 1) == 0)
             {
-                m_stopping.Cancel();
                 m_responses.Writer.TryComplete();
+                m_stopping.Cancel();
                 m_pipe.Dispose();
             }
         }
@@ -170,7 +201,7 @@ public sealed partial class EditorAutomationServer
             }
             if (request.operation == "result")
             {
-                Reply(m_requests.Lookup(request.resultRequestID, request.requestID, id));
+                Reply(m_requests.Lookup(request.resultRequestID, request.requestID), request.resultRequestID);
                 return;
             }
 
@@ -198,7 +229,7 @@ public sealed partial class EditorAutomationServer
                                                         ? m_pending.TryWrite(pending)
                                                           ? null
                                                           : Refuse(request, "Unavailable", "The Editor request queue is full.")
-                                                        : m_requests.Admit(request, id, () => m_pending.TryWrite(pending));
+                                                        : m_requests.Admit(request, () => m_pending.TryWrite(pending));
                     if (refused is null)
                     {
                         return;
@@ -225,10 +256,78 @@ public sealed partial class EditorAutomationServer
 
         private async Task WriteAsync()
         {
-            await foreach (byte[] bytes in m_responses.Reader.ReadAllAsync(m_stopping.Token).ConfigureAwait(false))
+            try
             {
-                await EditorAutomationFrames.WriteAsync(m_pipe, bytes, m_stopping.Token).ConfigureAwait(false);
+                await foreach (QueuedReply reply in m_responses.Reader.ReadAllAsync(m_stopping.Token).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        TimeSpan remaining = REPLY_LIFETIME - TimeProvider.System.GetElapsedTime(reply.queuedAt);
+                        if (remaining <= TimeSpan.Zero)
+                        {
+                            return;
+                        }
+                        using CancellationTokenSource flush = CancellationTokenSource.CreateLinkedTokenSource(m_stopping.Token);
+                        if (reply.transfer is { } transfer)
+                        {
+                            TimeSpan lifetime = transfer.remainingLifetime;
+                            if (lifetime <= TimeSpan.Zero)
+                            {
+                                EditorAutomationResponse receipt = EditorAutomationProtocol.ReadResponse(reply.bytes);
+                                byte[] expired = EditorAutomationProtocol.WriteResponse(
+                                    receipt with
+                                    {
+                                        artifact = EditorAutomationProtocol.Omit(
+                                            receipt.artifact!,
+                                            EditorAutomationArtifactOmissionReason.Expired
+                                        )
+                                    }
+                                );
+                                flush.CancelAfter(remaining);
+                                await EditorAutomationFrames.WriteAsync(m_pipe, expired, flush.Token).ConfigureAwait(false);
+                                continue;
+                            }
+                            flush.CancelAfter(lifetime < remaining ? lifetime : remaining);
+                            await EditorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
+                            await EditorAutomationFrames.WriteArtifactAsync(m_pipe, transfer.payload, flush.Token).ConfigureAwait(false);
+                            continue;
+                        }
+                        flush.CancelAfter(remaining);
+                        await EditorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        ReleaseReply(reply.transfer);
+                    }
+                }
+            }
+            finally
+            {
+                m_responses.Writer.TryComplete();
+                while (m_responses.Reader.TryRead(out QueuedReply abandoned))
+                {
+                    ReleaseReply(abandoned.transfer);
+                }
+                Close();
             }
         }
+
+        private void ReleaseReply(EditorAutomationRequestLedger.ArtifactTransfer? transfer)
+        {
+            try
+            {
+                transfer?.Dispose();
+            }
+            finally
+            {
+                _ = Interlocked.Decrement(ref m_stagedReplies);
+            }
+        }
+
+        private readonly record struct QueuedReply(
+            byte[] bytes,
+            EditorAutomationRequestLedger.ArtifactTransfer? transfer,
+            long queuedAt
+        );
     }
 }

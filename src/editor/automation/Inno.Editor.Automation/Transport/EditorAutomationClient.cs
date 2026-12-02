@@ -189,6 +189,16 @@ public sealed class EditorAutomationClient : IDisposable
             ) {
                 throw new InvalidDataException("The Editor response does not match the requested session and operation.");
             }
+            if (response.artifact is { disposition: EditorAutomationArtifactDisposition.InlineAvailable } artifact)
+            {
+                if (artifact.base64 is not null || !EditorAutomationProtocol.FitsInlineResponse(responseBytes.Length, artifact.byteCount))
+                {
+                    throw new InvalidDataException("The Editor advertised an invalid artifact continuation.");
+                }
+                string encoded = await EditorAutomationFrames.ReadArtifactAsync(m_pipe, artifact.byteCount, cancellationToken)
+                    .ConfigureAwait(false);
+                return response with { artifact = artifact with { base64 = encoded } };
+            }
             return response;
         }
         catch

@@ -1,73 +1,71 @@
 using System;
 using System.Collections.Generic;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation;
 
 internal sealed class EditorAutomationArtifactStore
 {
-    private const int C_CONNECTION_BYTES = 16 * 1024 * 1024;
-    private const int C_HOST_BYTES = 64 * 1024 * 1024;
+    private const int C_CONNECTION_RETAINED_BYTES = EditorAutomationProtocol.C_MAX_ARTIFACT_BYTES;
+    private const int C_HOST_RETAINED_BYTES = 4 * C_CONNECTION_RETAINED_BYTES;
+    private const int C_HOST_TRANSFERS = C_HOST_RETAINED_BYTES / C_CONNECTION_RETAINED_BYTES;
     private static readonly TimeSpan LIFETIME = TimeSpan.FromSeconds(60);
     private readonly Dictionary<Guid, Artifact> m_artifacts = [];
     private readonly Dictionary<Guid, ArtifactOmission> m_omissions = [];
     private readonly Dictionary<Guid, int> m_connectionBytes = [];
+    private readonly HashSet<Guid> m_transferring = [];
     private readonly List<Guid> m_retired = [];
     private int m_hostBytes;
 
     internal EditorAutomationArtifactDisposition Retain(
         Guid requestID,
         Guid? connectionID,
-        string? base64,
-        int byteCount,
-        bool replyFits,
-        out string? retainedBase64
+        EditorActionArtifact payload
     ) {
-        retainedBase64 = null;
-        if (byteCount <= 0)
-        {
-            return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
-        }
         if (connectionID is not Guid owner)
         {
             return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
         }
-        if (base64 is null)
-        {
-            return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
-        }
-        if (!replyFits)
-        {
-            return new EditorAutomationArtifactDisposition.Omitted(
-                EditorAutomationArtifactOmissionReason.QuotaExhausted
-            );
-        }
 
         int connectionBytes = m_connectionBytes.GetValueOrDefault(owner);
-        if (byteCount > C_CONNECTION_BYTES - connectionBytes || byteCount > C_HOST_BYTES - m_hostBytes)
-        {
+        int byteCount = payload.byteCount;
+        if (byteCount > C_CONNECTION_RETAINED_BYTES - connectionBytes
+            || byteCount > C_HOST_RETAINED_BYTES - m_hostBytes
+        ) {
             return new EditorAutomationArtifactDisposition.Omitted(
                 EditorAutomationArtifactOmissionReason.QuotaExhausted
             );
         }
-        var bytes = new byte[byteCount];
-        if (!Convert.TryFromBase64String(base64, bytes, out int written) || written != byteCount)
-        {
-            return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
-        }
-        m_artifacts.Add(requestID, new Artifact(owner, bytes, TimeProvider.System.GetTimestamp()));
         m_connectionBytes[owner] = connectionBytes + byteCount;
         m_hostBytes += byteCount;
-        retainedBase64 = base64;
-        return new EditorAutomationArtifactDisposition.InlineAvailable();
+        bool committed = false;
+        try
+        {
+            EditorActionArtifact? retained = payload.TakeBufferedBytes();
+            if (retained is null)
+            {
+                return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
+            }
+            m_artifacts.Add(requestID, new Artifact(owner, retained, TimeProvider.System.GetTimestamp()));
+            committed = true;
+            return new EditorAutomationArtifactDisposition.InlineAvailable();
+        }
+        finally
+        {
+            if (!committed)
+            {
+                ReleaseBytes(owner, byteCount);
+            }
+        }
     }
 
-    internal EditorAutomationArtifactDisposition Read(
+    internal EditorAutomationArtifactDisposition ReserveTransfer(
         Guid requestID,
         Guid connectionID,
-        out string? base64
+        out Artifact? transfer
     ) {
-        base64 = null;
-        if (!m_artifacts.TryGetValue(requestID, out Artifact artifact))
+        transfer = null;
+        if (!m_artifacts.TryGetValue(requestID, out Artifact? artifact))
         {
             return OmissionFor(requestID, connectionID);
         }
@@ -75,13 +73,28 @@ internal sealed class EditorAutomationArtifactStore
         {
             return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
         }
-        if (TimeProvider.System.GetElapsedTime(artifact.retainedAt) >= LIFETIME)
+        if (artifact.remainingLifetime <= TimeSpan.Zero)
         {
             Retire(requestID, EditorAutomationArtifactOmissionReason.Expired);
             return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.Expired);
         }
-        base64 = Convert.ToBase64String(artifact.bytes);
+        if (m_transferring.Count >= C_HOST_TRANSFERS || !m_transferring.Add(connectionID))
+        {
+            return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted);
+        }
+        artifact.isTransferring = true;
+        transfer = artifact;
         return new EditorAutomationArtifactDisposition.InlineAvailable();
+    }
+
+    internal void ReleaseTransfer(Artifact artifact)
+    {
+        m_transferring.Remove(artifact.connectionID);
+        artifact.isTransferring = false;
+        if (!artifact.isRetained)
+        {
+            ReleaseBytes(artifact.connectionID, artifact.payload.byteCount);
+        }
     }
 
     internal void Remove(Guid requestID)
@@ -92,10 +105,9 @@ internal sealed class EditorAutomationArtifactStore
 
     internal void Expire()
     {
-        long now = TimeProvider.System.GetTimestamp();
         foreach ((Guid id, Artifact artifact) in m_artifacts)
         {
-            if (TimeProvider.System.GetElapsedTime(artifact.retainedAt, now) >= LIFETIME)
+            if (artifact.remainingLifetime <= TimeSpan.Zero)
             {
                 m_retired.Add(id);
             }
@@ -105,6 +117,7 @@ internal sealed class EditorAutomationArtifactStore
 
     internal void Disconnect(Guid connectionID)
     {
+        // A pipe writer can still own the retired bytes until its pending flush unwinds.
         if (!m_connectionBytes.ContainsKey(connectionID))
         {
             return;
@@ -121,19 +134,31 @@ internal sealed class EditorAutomationArtifactStore
 
     private void RemoveBytes(Guid requestID)
     {
-        if (!m_artifacts.Remove(requestID, out Artifact artifact))
+        if (!m_artifacts.Remove(requestID, out Artifact? artifact))
         {
             return;
         }
-        m_hostBytes -= artifact.bytes.Length;
-        int remaining = m_connectionBytes[artifact.connectionID] - artifact.bytes.Length;
+        artifact.isRetained = false;
+        if (!artifact.isTransferring)
+        {
+            ReleaseBytes(artifact.connectionID, artifact.payload.byteCount);
+        }
+    }
+
+    private void ReleaseBytes(
+        Guid connectionID,
+        int byteCount
+    ) {
+        m_hostBytes -= byteCount;
+        // Disconnect removes retained entries, not the balance of bytes still owned by a writer.
+        int remaining = m_connectionBytes[connectionID] - byteCount;
         if (remaining == 0)
         {
-            m_connectionBytes.Remove(artifact.connectionID);
+            m_connectionBytes.Remove(connectionID);
         }
         else
         {
-            m_connectionBytes[artifact.connectionID] = remaining;
+            m_connectionBytes[connectionID] = remaining;
         }
     }
 
@@ -150,7 +175,7 @@ internal sealed class EditorAutomationArtifactStore
         Guid requestID,
         EditorAutomationArtifactOmissionReason reason
     ) {
-        if (!m_artifacts.TryGetValue(requestID, out Artifact artifact))
+        if (!m_artifacts.TryGetValue(requestID, out Artifact? artifact))
         {
             return;
         }
@@ -165,11 +190,17 @@ internal sealed class EditorAutomationArtifactStore
          ? new EditorAutomationArtifactDisposition.Omitted(omission.reason)
          : new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
 
-    private readonly record struct Artifact(
+    internal sealed class Artifact(
         Guid connectionID,
-        byte[] bytes,
+        EditorActionArtifact payload,
         long retainedAt
-    );
+    ) {
+        internal Guid connectionID { get; } = connectionID;
+        internal EditorActionArtifact payload { get; } = payload;
+        internal TimeSpan remainingLifetime => LIFETIME - TimeProvider.System.GetElapsedTime(retainedAt);
+        internal bool isRetained { get; set; } = true;
+        internal bool isTransferring { get; set; }
+    }
 
     private readonly record struct ArtifactOmission(
         Guid connectionID,

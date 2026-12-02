@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -20,6 +21,11 @@ public static partial class EditorCliApplication
                                               + "Call actions and queries first, choose actions by their description and contracts, "
                                               + "execute them, save explicitly and verify by querying again. "
                                               + "Never edit engine asset files directly.";
+
+    private static readonly JsonSerializerOptions MCP_OUTPUT = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     private static async Task<int> ServeMcpAsync(
         EditorCliMessageReader reader,
@@ -108,7 +114,7 @@ public static partial class EditorCliApplication
                 {
                     activeID = id;
                     request = new CancellationTokenSource();
-                    active = CallMcpToolAsync(parameters, client, host, timeout, request, lifetime.Token);
+                    active = CallMcpToolAsync(parameters, id, client, host, timeout, request, lifetime.Token);
                     continue;
                 }
                 bool validInitialize = method == "initialize" && !initializing
@@ -223,6 +229,7 @@ public static partial class EditorCliApplication
 
     private static async Task<JsonObject> CallMcpToolAsync(
         JsonObject parameters,
+        JsonNode id,
         EditorAutomationClient client,
         IEditorCliSession? host,
         TimeSpan timeout,
@@ -299,15 +306,39 @@ public static partial class EditorCliApplication
         );
         if (artifact is not null)
         {
+            JsonArray contents = (JsonArray)result["content"]!;
             JsonObject content = artifact.disposition switch
             {
-                EditorAutomationArtifactDisposition.InlineAvailable when artifact.base64 is string bytes
-                    => new JsonObject { ["type"] = "image", ["data"] = bytes, ["mimeType"] = artifact.mediaType },
+                EditorAutomationArtifactDisposition.InlineAvailable when artifact.base64 is not null
+                    => new JsonObject { ["type"] = "image", ["data"] = string.Empty, ["mimeType"] = artifact.mediaType },
                 EditorAutomationArtifactDisposition.Omitted omitted
                     => new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(omitted.reason) },
                 _ => new JsonObject { ["type"] = "text", ["text"] = "The artifact is not available inline." }
             };
-            ((JsonArray)result["content"]!).Add(content);
+            contents.Add(content);
+            if (content.ContainsKey("data") && artifact.base64 is string bytes)
+            {
+                JsonObject envelope = McpResult(id.DeepClone(), result);
+                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
+                envelope.Remove("result");
+                if (bytes.Length <= EditorAutomationProtocol.C_MAX_INLINE_RESPONSE_BYTES - overhead)
+                {
+                    content["data"] = bytes;
+                }
+                else
+                {
+                    const EditorAutomationArtifactOmissionReason C_REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
+                    contents[0]!["text"] = Encoding.UTF8.GetString(
+                        EditorAutomationProtocol.WriteResponse(
+                            textResponse with
+                            {
+                                artifact = EditorAutomationProtocol.Omit(artifact, C_REASON)
+                            }
+                        )
+                    );
+                    contents[1] = new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(C_REASON) };
+                }
+            }
         }
         return result;
     }
@@ -357,7 +388,7 @@ public static partial class EditorCliApplication
         TextWriter output,
         JsonObject message
     ) {
-        await output.WriteLineAsync(message.ToJsonString());
+        await output.WriteLineAsync(message.ToJsonString(MCP_OUTPUT));
         await output.FlushAsync();
     }
 }

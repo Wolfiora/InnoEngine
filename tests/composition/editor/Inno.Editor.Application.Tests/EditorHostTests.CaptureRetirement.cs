@@ -47,6 +47,10 @@ public sealed partial class EditorHostTests
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerPipe: true);
 
     [Fact]
+    public void PreviewCapturePipeReturnsAndReplaysThePublishedPng()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, completePipeCapture: true);
+
+    [Fact]
     public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
 
@@ -54,9 +58,10 @@ public sealed partial class EditorHostTests
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame = false,
         bool disconnectOwnerClient = false,
-        bool disconnectOwnerPipe = false
+        bool disconnectOwnerPipe = false,
+        bool completePipeCapture = false
     ) {
-        var device = new ControlledReadbackRenderDevice();
+        var device = new ControlledReadbackRenderDevice { completeReadback = completePipeCapture };
         var viewportInputs = new EditorViewportInputs(_ => 7);
         EditorHost? host = null;
         EditorActionClient? client = null;
@@ -69,7 +74,7 @@ public sealed partial class EditorHostTests
                 failFirstPresentationRegistration,
                 failOrdinaryEndFrame,
                 disconnectOwnerClient,
-                disconnectOwnerPipe
+                disconnectOwnerPipe || completePipeCapture
             )
         );
         List<Exception> failures = [];
@@ -378,11 +383,39 @@ public sealed partial class EditorHostTests
         );
         Assert.True(started.status == "Succeeded", started.message);
         EditorAutomationTarget previewTarget = started.data!.Value.GetProperty("objects")[0].Deserialize<EditorAutomationTarget>()!;
+        int size = device.completeReadback ? 512 : 64;
         EditorAutomationResponse rendered = PumpReply(
-            ExecuteAsync(EditorPreviewActionIDs.C_RENDER, new { pixelWidth = 64, pixelHeight = 64 }, previewTarget)
+            ExecuteAsync(EditorPreviewActionIDs.C_RENDER, new { pixelWidth = size, pixelHeight = size }, previewTarget)
         );
         Assert.True(rendered.status == "Succeeded", rendered.message);
         Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        if (device.completeReadback)
+        {
+            Guid captureID = Guid.NewGuid();
+            EditorAutomationResponse capture = PumpReply(
+                ExecuteAsync(EditorPreviewActionIDs.C_CAPTURE, new { path = capturePath }, previewTarget, captureID)
+            );
+            Assert.Equal("Succeeded", capture.status);
+            EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(capture.artifact);
+            Assert.IsType<EditorAutomationArtifactDisposition.InlineAvailable>(artifact.disposition);
+            byte[] png = File.ReadAllBytes(capturePath);
+            Assert.True(png.Length > 256 * 1024);
+            Assert.Equal(png.Length, artifact.byteCount);
+            Assert.Equal(png, Convert.FromBase64String(Assert.IsType<string>(artifact.base64)));
+            Assert.Equal(EditorPreviewCaptureState.Completed, Assert.Single(previews!.Capture()).captureState);
+            EditorAutomationResponse replay = PumpReply(
+                owner.SendAsync(new EditorAutomationRequest
+                {
+                    requestID = Guid.NewGuid(),
+                    sessionID = session.sessionID,
+                    operation = "result",
+                    resultRequestID = captureID
+                }, budget.Token)
+            );
+            Assert.Equal("Succeeded", replay.status);
+            Assert.Equal(artifact.base64, replay.artifact?.base64);
+            return;
+        }
         device.holdReadbackRetirement = true;
         try
         {
@@ -432,11 +465,12 @@ public sealed partial class EditorHostTests
         Task<EditorAutomationResponse> ExecuteAsync(
             string action,
             object arguments,
-            EditorAutomationTarget target
+            EditorAutomationTarget target,
+            Guid? requestID = null
         ) => owner.SendAsync(new EditorAutomationRequest
         {
             sessionID = session.sessionID,
-            requestID = Guid.NewGuid(),
+            requestID = requestID ?? Guid.NewGuid(),
             operation = "execute",
             action = action,
             arguments = JsonSerializer.SerializeToElement(arguments),
@@ -557,15 +591,9 @@ public sealed partial class EditorHostTests
     {
         private readonly Dictionary<PersistentTextureHandle, string> m_textures = [];
         private readonly EmptyRenderCommandEncoder m_encoder = new();
-
-        private readonly RenderTextureDescriptor m_readbackDescriptor = new(
-            4,
-            4,
-            RenderTextureFormat.RGBA8,
-            RenderTextureUsage.Readback
-        );
-
+        private readonly Dictionary<PersistentTextureHandle, RenderTextureDescriptor> m_readbackTextures = [];
         private readonly RenderTextureReadbackHandle m_readback = CreateRenderTextureReadbackHandle(1, 1);
+        private RenderTextureDescriptor? m_readbackDescriptor;
         private ulong m_nextTexture;
         private uint m_frame;
         private bool m_cancelRequested;
@@ -647,10 +675,13 @@ public sealed partial class EditorHostTests
             RenderTextureDescriptor descriptor,
             string name
         ) {
-            _ = descriptor;
             createdTextureCount++;
             PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture, generation);
             m_textures.Add(handle, name);
+            if (completeReadback)
+            {
+                m_readbackTextures.Add(handle, descriptor);
+            }
             return handle;
         }
 
@@ -672,6 +703,10 @@ public sealed partial class EditorHostTests
             int mipLevel = 0
         ) {
             readbackStarted = true;
+            if (completeReadback)
+            {
+                m_readbackDescriptor = m_readbackTextures[texture];
+            }
             return m_readback;
         }
 
@@ -679,6 +714,15 @@ public sealed partial class EditorHostTests
             RenderTextureReadbackHandle readback,
             out RenderTextureReadbackResult? result
         ) {
+            if (m_readbackDescriptor is { } descriptor)
+            {
+                int rowPitch = descriptor.width * 4;
+                var pixels = new byte[rowPitch * descriptor.height];
+                new System.Random(42).NextBytes(pixels);
+                result = new RenderTextureReadbackResult(descriptor, 0, rowPitch, pixels);
+                m_readbackDescriptor = null;
+                return true;
+            }
             result = null;
             return false;
         }
@@ -697,6 +741,7 @@ public sealed partial class EditorHostTests
 
         public void DestroyTexture(PersistentTextureHandle texture)
         {
+            m_readbackTextures.Remove(texture);
             if (m_textures.TryGetValue(texture, out string? name)
                 && name.Contains("capture", StringComparison.OrdinalIgnoreCase)
             ) {
@@ -735,6 +780,7 @@ public sealed partial class EditorHostTests
         public void Dispose() => isDisposed = true;
 
         internal bool readbackStarted { get; private set; }
+        internal bool completeReadback { get; init; }
         internal int destroyedCaptureTextures { get; private set; }
         internal int createdTextureCount { get; private set; }
         internal int executedGraphCount { get; private set; }

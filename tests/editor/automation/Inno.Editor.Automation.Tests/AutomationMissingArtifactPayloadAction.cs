@@ -6,7 +6,7 @@ namespace Inno.Editor.Automation.Tests;
 [EditorAction("tests/automation-missing-artifact", description = "Produces artifact metadata without buffered bytes.")]
 internal sealed class AutomationMissingArtifactPayloadAction : EditorAction
 {
-    internal const int C_BYTE_COUNT = 512 * 1024 + 1;
+    internal const int C_BYTE_COUNT = 16 * 1024 * 1024 + 1;
 
     protected override EditorActionResult Execute(EditorActionContext context)
         => EditorActionResult.SuccessWithArtifact(

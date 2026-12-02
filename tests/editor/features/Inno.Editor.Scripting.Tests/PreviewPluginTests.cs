@@ -171,7 +171,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
     }
 
-    private static void VerifyCapture(
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference VerifyPublishedCapture(
         ScriptingFixture fixture,
         EditorInteractionRuntime runtime,
         EditorActionClient client,
@@ -233,13 +234,106 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
         Assert.Equal(320, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
         Assert.Equal(200, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+        Assert.Equal(new byte[] { 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 }, png[^12..]);
         Assert.Equal("1", completed.values["outputGeneration"]);
         Assert.Equal("42", completed.values["frame"]);
-        Assert.Equal(png, Assert.IsType<EditorActionArtifact>(completed.artifact).bytes.ToArray());
+        EditorActionArtifact artifact = Assert.IsType<EditorActionArtifact>(completed.artifact);
+        Assert.Equal(png, artifact.bytes.ToArray());
         publishCancellation.Cancel();
         runtime.Update(new EditorFrame());
         VerifyCaptureOutcome(completion, EditorActionStatus.Succeeded);
         Assert.Equal(png, File.ReadAllBytes(path));
+        VerifyCaptureHandoff(fixture, runtime, client, scene, path, artifact);
+        return new WeakReference(artifact);
+    }
+
+    private static void VerifyCaptureHandoff(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        EditorActionClient client,
+        EditorObjectReference scene,
+        string path,
+        EditorActionArtifact artifact
+    ) {
+        EditorInteractions actions = runtime.interactions;
+        Assert.True(Render(client, scene, 4096, 4096).succeeded);
+        EditorActionRequest capture = Capture(scene);
+        Assert.Equal(EditorActionStatus.Unavailable, client.Execute(capture).status);
+        EditorActionArtifact owned = Assert.IsType<EditorActionArtifact>(artifact.TakeBufferedBytes());
+        Assert.Equal(File.ReadAllBytes(path), owned.bytes.ToArray());
+        Assert.True(artifact.bytes.IsEmpty);
+        Assert.Null(artifact.TakeBufferedBytes());
+
+        using var cancellation = new CancellationTokenSource();
+        EditorActionResult pending = client.Execute(capture, cancellation.Token);
+        Assert.Equal(EditorActionStatus.Running, pending.status);
+        EditorObjectReference source;
+        using (fixture.editorSession.EnterExecutionScope())
+        {
+            source = EditorObjectReference.Capture(Assert.IsType<GameScene>(SceneManager.activeScene));
+        }
+        EditorObjectReference sameClient = Start(client, source);
+        Assert.Equal(EditorActionStatus.Unavailable, client.Execute(Capture(sameClient)).status);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STOP, [sameClient])).succeeded);
+        using (EditorActionClient other = actions.CreateClient())
+        {
+            EditorObjectReference competing = Start(other, source);
+            Assert.True(Render(other, competing, 320, 200).succeeded);
+            Assert.Equal(EditorActionStatus.Running, other.Execute(Capture(competing)).status);
+        }
+        cancellation.Cancel();
+        runtime.Update(new EditorFrame());
+        VerifyCaptureOutcome(Assert.IsAssignableFrom<Task<EditorActionResult>>(pending.completion), EditorActionStatus.Canceled);
+        Assert.True(Render(client, scene, 320, 200).succeeded);
+
+        EditorObjectReference Start(
+            EditorActionClient owner,
+            EditorObjectReference target
+        ) {
+            EditorActionResult started = owner.Execute(
+                actions.CreateRequest(EditorPreviewActionIDs.C_START, new EditorPreviewStart { paused = true }, [target])
+            );
+            Assert.True(started.succeeded, started.message);
+            return Assert.Single(started.objects);
+        }
+
+        EditorActionResult Render(
+            EditorActionClient owner,
+            EditorObjectReference target,
+            int width,
+            int height
+        ) => owner.Execute(
+            actions.CreateRequest(
+                EditorPreviewActionIDs.C_RENDER,
+                new EditorPreviewRender { pixelWidth = width, pixelHeight = height },
+                [target]
+            )
+        );
+
+        EditorActionRequest Capture(EditorObjectReference target)
+            => actions.CreateRequest(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new EditorPreviewCapture { path = path },
+                [target]
+            );
+    }
+
+    private static void VerifyCapture(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime,
+        EditorActionClient client,
+        IEditorPreviewSessions previews,
+        PreviewRenderingHost rendering,
+        EditorObjectReference scene
+    ) {
+        WeakReference artifact = VerifyPublishedCapture(fixture, runtime, client, previews, rendering, scene);
+        WeakReference pixels = Assert.IsType<WeakReference>(rendering.lastReadback);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(artifact.IsAlive);
+        Assert.False(pixels.IsAlive);
+        Assert.Equal(EditorPreviewCaptureState.Failed, Assert.Single(previews.Capture()).captureState);
 
         string canceledPath = Path.Combine(fixture.projectRoot, "Library", "Captures", "canceled.png");
         byte[] previous = [0x2A];

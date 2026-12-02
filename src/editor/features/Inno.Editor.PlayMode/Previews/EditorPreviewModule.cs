@@ -37,11 +37,22 @@ internal sealed class EditorPreviewModule(
     ProjectSettingsStore settings
 ) : EditorModule, IEditorPreviewSessions, IEditorPlayTestScope, IEditorReloadParticipant
 {
+    private const int C_CAPTURE_MAX_DIMENSION = 4096;
+    private const int C_CAPTURE_PIXEL_STAGING_BYTES = 4 * 7;
+    private const int C_CAPTURE_FIXED_STAGING_BYTES = 256 * 1024;
+
+    private const long C_CLIENT_CAPTURE_BYTES = (long)C_CAPTURE_MAX_DIMENSION * C_CAPTURE_MAX_DIMENSION * C_CAPTURE_PIXEL_STAGING_BYTES
+                                                + C_CAPTURE_FIXED_STAGING_BYTES;
+
+    // A maximum-size capture needs just over 448 MiB; smaller captures can share the remaining headroom.
+    private const long C_CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
     private readonly Dictionary<Guid, Preview> m_previews = [];
+    private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private EventHub? m_events;
     private IDisposable? m_reloadRegistration;
     private bool m_accepting;
+    private long m_captureStagingBytes;
 
     /// <inheritdoc/>
     public bool TryGetOutput(
@@ -78,9 +89,9 @@ internal sealed class EditorPreviewModule(
                 preview.failure,
                 preview.renderFailure,
                 preview.output?.isValid == true,
-                preview.capture?.state ?? EditorPreviewCaptureState.None,
-                preview.capture?.path,
-                preview.capture?.failure,
+                preview.capture?.state ?? preview.captureReceipt.state,
+                preview.capture?.path ?? preview.captureReceipt.path,
+                preview.capture is { } capture ? capture.failure : preview.captureReceipt.failure,
                 preview.session.randomSeed,
                 options.inputs?.GetOutputGeneration(preview.viewportID) ?? 0
             ))
@@ -195,7 +206,21 @@ internal sealed class EditorPreviewModule(
             if (!preview.retiring && preview.published && preview.renderer is EditorRenderingModule renderer)
             {
                 _ = UpdateOutput(preview);
-                preview.capture?.Advance(renderer, preview.viewportOutput, preview.renderFailure);
+                if (preview.capture is { } capture)
+                {
+                    capture.Advance(renderer, preview.viewportOutput, preview.renderFailure);
+                    if (capture.canRetire)
+                    {
+                        try
+                        {
+                            RetireCapture(preview);
+                        }
+                        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+                        {
+                            // A staged file still belongs to this capture; retry without interrupting other previews.
+                        }
+                    }
+                }
             }
         }
     }
@@ -445,14 +470,34 @@ internal sealed class EditorPreviewModule(
         }
         try
         {
-            preview.capture?.Dispose();
+            RetireCapture(preview);
         }
         catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The previous capture candidate is still retiring.");
         }
         context.cancellationToken.ThrowIfCancellationRequested();
+        if (m_previews.Values.Any(candidate => candidate.clientID == context.clientID && candidate.capture is not null))
+        {
+            return EditorActionResult.Failure(
+                EditorActionStatus.Unavailable,
+                "This action client already has a capture in progress or retiring."
+            );
+        }
+        // Budget the readback copies, PNG compression buffers and final encoded array at worst-case RGBA8 size.
+        long stagingBytes = (long)preview.pixelWidth * preview.pixelHeight * C_CAPTURE_PIXEL_STAGING_BYTES + C_CAPTURE_FIXED_STAGING_BYTES;
+        (long hostBytes, long clientBytes) = CaptureHandoffUsage(context.clientID);
+        if (stagingBytes > C_CAPTURE_STAGING_BYTES - m_captureStagingBytes - hostBytes
+            || stagingBytes > C_CLIENT_CAPTURE_BYTES - clientBytes
+        ) {
+            return EditorActionResult.Failure(
+                EditorActionStatus.Unavailable,
+                "The Preview capture staging budget is in use. Wait for another capture to retire."
+            );
+        }
         preview.capture = new EditorPreviewCaptureJob(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
+        preview.captureStagingBytes = stagingBytes;
+        m_captureStagingBytes += stagingBytes;
         return EditorActionResult.Pending(preview.capture.completion);
     }
 
@@ -539,12 +584,50 @@ internal sealed class EditorPreviewModule(
         preview.output = null;
         preview.viewportOutput = null;
         preview.capture?.Cancel(EditorActionStatus.TargetUnavailable, "The preview retired before its capture completed.");
-        preview.capture?.Dispose();
-        preview.capture = null;
+        RetireCapture(preview);
         preview.renderer?.Release(preview.viewportID);
         preview.renderer = null;
         preview.resources.Dispose();
         m_previews.Remove(preview.id);
+    }
+
+    private void RetireCapture(Preview preview)
+    {
+        if (preview.capture is not { } capture)
+        {
+            return;
+        }
+        capture.Dispose();
+        // The result, not the retired job, keeps the PNG alive until the consumer takes or discards it.
+        if (capture.completion.IsCompletedSuccessfully && capture.completion.Result.artifact is { } artifact && !artifact.bytes.IsEmpty)
+        {
+            m_captureHandoffs.Add((preview.clientID, new WeakReference<EditorActionArtifact>(artifact)));
+        }
+        preview.captureReceipt = (capture.state, capture.path, capture.failure);
+        preview.capture = null;
+        m_captureStagingBytes -= preview.captureStagingBytes;
+        preview.captureStagingBytes = 0;
+    }
+
+    private (long hostBytes, long clientBytes) CaptureHandoffUsage(Guid clientID)
+    {
+        long hostBytes = 0;
+        long clientBytes = 0;
+        for (int index = m_captureHandoffs.Count - 1; index >= 0; index--)
+        {
+            (Guid owner, WeakReference<EditorActionArtifact> reference) = m_captureHandoffs[index];
+            if (!reference.TryGetTarget(out EditorActionArtifact? artifact) || artifact.bytes.IsEmpty)
+            {
+                m_captureHandoffs.RemoveAt(index);
+                continue;
+            }
+            hostBytes += artifact.byteCount;
+            if (owner == clientID)
+            {
+                clientBytes += artifact.byteCount;
+            }
+        }
+        return (hostBytes, clientBytes);
     }
 
     private void RetireAll()
@@ -582,7 +665,7 @@ internal sealed class EditorPreviewModule(
         GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
         int pixelWidth = requestedWidth == 0 ? presentation.referenceWidth : requestedWidth;
         int pixelHeight = requestedHeight == 0 ? presentation.referenceHeight : requestedHeight;
-        if (pixelWidth is < 1 or > 4096 || pixelHeight is < 1 or > 4096)
+        if (pixelWidth is < 1 or > C_CAPTURE_MAX_DIMENSION || pixelHeight is < 1 or > C_CAPTURE_MAX_DIMENSION)
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
@@ -802,6 +885,8 @@ internal sealed class EditorPreviewModule(
         internal EditorPreviewHandle? output { get; set; }
         internal EditorViewportOutput? viewportOutput { get; set; }
         internal EditorPreviewCaptureJob? capture { get; set; }
+        internal (EditorPreviewCaptureState state, string? path, string? failure) captureReceipt { get; set; }
+        internal long captureStagingBytes { get; set; }
         internal int pixelWidth { get; set; }
         internal int pixelHeight { get; set; }
         internal Guid clientID { get; } = clientID;

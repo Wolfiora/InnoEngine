@@ -20,6 +20,7 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public ulong readbackFrame { get; set; } = 42;
     public TaskCompletionSource? holdReadback { get; set; }
     public CancellationToken readbackCancellation { get; private set; }
+    public WeakReference? lastReadback { get; private set; }
 
     public IReadOnlyList<ViewContentItem> Collect(ViewContentContext context) => [];
 
@@ -67,6 +68,7 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
         var pixels = new byte[output.pixelWidth * output.pixelHeight * 4];
         Array.Fill(pixels, (byte)0x7F);
         var result = new RenderTextureReadbackResult(descriptor, 0, output.pixelWidth * 4, pixels);
+        lastReadback = new WeakReference(result);
         return new EditorViewportReadback(output, readbackFrame, result);
     }
 

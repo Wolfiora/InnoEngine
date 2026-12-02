@@ -223,5 +223,6 @@ internal sealed record EditorAutomationOperationDescriptor(
 
 internal readonly record struct EditorAutomationOperationDispatchResult(
     EditorAutomationResponse response,
-    Task<EditorActionResult>? completion
+    Task<EditorActionResult>? completion,
+    EditorActionArtifact? payload = null
 );

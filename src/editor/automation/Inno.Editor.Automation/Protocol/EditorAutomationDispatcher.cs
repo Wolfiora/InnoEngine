@@ -89,11 +89,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     public Task<EditorAutomationResponse> DispatchAsync(
         EditorAutomationRequest request,
         CancellationToken cancellationToken = default
-    ) {
-        Task<EditorActionResult>? completion = null;
-        EditorAutomationResponse response = DispatchNow(request, ref completion, cancellationToken);
-        return completion is null ? Task.FromResult(response) : CompleteAsync(request, completion);
-    }
+    ) => ToResponseAsync(DispatchReplyAsync(request, cancellationToken));
 
     /// <summary>
     /// Cancels unfinished client edits before releasing ownership. Successful repeated disposal is harmless.
@@ -107,6 +103,16 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EnsureOwner();
         m_client.Dispose();
         m_disposed = true;
+    }
+
+    internal Task<EditorAutomationReply> DispatchReplyAsync(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) {
+        Task<EditorActionResult>? completion = null;
+        EditorActionArtifact? payload = null;
+        EditorAutomationResponse response = DispatchNow(request, ref completion, ref payload, cancellationToken);
+        return completion is null ? Task.FromResult(new EditorAutomationReply(response, payload)) : CompleteAsync(request, completion);
     }
 
     internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
@@ -124,9 +130,13 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationRequest request,
         CancellationToken cancellationToken
     ) {
-        Task<EditorActionResult>? completion = null;
-        EditorAutomationResponse response = ExecuteReply(request, ref completion, cancellationToken);
-        return new EditorAutomationOperationDispatchResult(response, completion);
+        EditorActionResult result = Execute(request, null, request.operationID, cancellationToken);
+        EditorAutomationReply reply = ExecutionReply(request, result);
+        return new EditorAutomationOperationDispatchResult(
+            reply.receipt,
+            request.operationID == Guid.Empty ? result.completion : null,
+            reply.payload
+        );
     }
 
     internal EditorAutomationResponse DispatchBegin(EditorAutomationRequest request)
@@ -152,6 +162,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     private EditorAutomationResponse DispatchNow(
         EditorAutomationRequest request,
         ref Task<EditorActionResult>? completion,
+        ref EditorActionArtifact? payload,
         CancellationToken cancellationToken
     ) {
         EnsureOwner();
@@ -175,6 +186,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             }
             EditorAutomationOperationDispatchResult result = dispatch(this, request, cancellationToken);
             completion = result.completion;
+            payload = result.payload;
             return result.response;
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
@@ -378,20 +390,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         return references;
     }
 
-    private EditorAutomationResponse ExecuteReply(
-        EditorAutomationRequest request,
-        ref Task<EditorActionResult>? completion,
-        CancellationToken cancellationToken
-    ) {
-        EditorActionResult result = Execute(request, null, request.operationID, cancellationToken);
-        if (result.completion is not null && request.operationID == Guid.Empty)
-        {
-            completion = result.completion;
-        }
-        return ActionReply(request, result);
-    }
-
-    private async Task<EditorAutomationResponse> CompleteAsync(
+    private async Task<EditorAutomationReply> CompleteAsync(
         EditorAutomationRequest request,
         Task<EditorActionResult> completion
     ) {
@@ -399,12 +398,12 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             EditorActionResult result = await completion.ConfigureAwait(false);
             return result.status == EditorActionStatus.Running
-                   ? Reply(request, "Failed", "The action's completion reported another running result.")
-                   : ActionReply(request, result);
+                   ? new EditorAutomationReply(Reply(request, "Failed", "The action's completion reported another running result."))
+                   : ExecutionReply(request, result);
         }
         catch (OperationCanceledException)
         {
-            return Reply(request, "Canceled", "The operation was canceled.");
+            return new EditorAutomationReply(Reply(request, "Canceled", "The operation was canceled."));
         }
     }
 
@@ -415,31 +414,43 @@ public sealed class EditorAutomationDispatcher : IDisposable
         string status = result.status == EditorActionStatus.Running && result.operationID != Guid.Empty
                         ? "Succeeded"
                         : result.status.ToString();
-        EditorAutomationResponse response = Reply(
-            request,
-            status,
-            result.message,
-            EditorAutomationProtocol.Capture(result, m_sessionID)
-        );
+        return Reply(request, status, result.message, EditorAutomationProtocol.Capture(result, m_sessionID));
+    }
+
+    private EditorAutomationReply ExecutionReply(
+        EditorAutomationRequest request,
+        EditorActionResult result
+    ) {
+        EditorAutomationResponse response;
+        try
+        {
+            response = ActionReply(request, result);
+        }
+        catch
+        {
+            result.artifact?.DiscardBufferedBytes();
+            throw;
+        }
         if (result.artifact is not EditorActionArtifact artifact)
         {
-            return response;
+            return new EditorAutomationReply(response);
         }
-        const int C_MAX_INLINE_BYTES = EditorAutomationProtocol.C_MAX_MESSAGE_BYTES / 4 * 3;
-        string? payload = artifact.byteCount is > 0 and <= C_MAX_INLINE_BYTES && !artifact.bytes.IsEmpty
-                          ? Convert.ToBase64String(artifact.bytes)
-                          : null;
-        var resultArtifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, payload);
-        if (payload is null && artifact.byteCount > 0)
+        var resultArtifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, null);
+        if (artifact.bytes.IsEmpty)
         {
-            resultArtifact = resultArtifact with
-            {
-                disposition = new EditorAutomationArtifactDisposition.Omitted(
-                    EditorAutomationArtifactOmissionReason.QuotaExhausted
-                )
-            };
+            return new EditorAutomationReply(
+                response with
+                {
+                    artifact = EditorAutomationProtocol.Omit(
+                        resultArtifact,
+                        artifact.byteCount == 0
+                        ? EditorAutomationArtifactOmissionReason.ReadFailure
+                        : EditorAutomationArtifactOmissionReason.QuotaExhausted
+                    )
+                }
+            );
         }
-        return response with { artifact = resultArtifact };
+        return new EditorAutomationReply(response with { artifact = resultArtifact }, artifact);
     }
 
     private EditorAutomationResponse Success<T>(
@@ -468,6 +479,12 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             throw new InvalidOperationException("Automation dispatch requires the Editor owner thread.");
         }
+    }
+
+    private static async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
+    {
+        EditorAutomationReply reply = await completion.ConfigureAwait(false);
+        return EditorAutomationProtocol.ToInlineResponse(reply);
     }
 
     private static void ValidateShape(EditorAutomationRequest request)

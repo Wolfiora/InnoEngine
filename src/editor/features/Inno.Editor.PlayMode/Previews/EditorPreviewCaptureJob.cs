@@ -40,11 +40,6 @@ internal sealed class EditorPreviewCaptureJob(
         {
             Cancel(EditorActionStatus.Canceled, "The preview capture was disposed before completion.");
         }
-        else
-        {
-            m_readbackCancellation.Cancel();
-        }
-
         if (m_readback is { IsCompleted: false })
         {
             throw new RetirementPendingException("The preview capture still owns an active GPU readback.");
@@ -54,6 +49,7 @@ internal sealed class EditorPreviewCaptureJob(
         {
             failure = readback.Exception?.GetBaseException().Message;
         }
+        m_readback = null;
 
         Exception? cleanupFailure = RetirePublication();
         if (cleanupFailure is not null)
@@ -72,6 +68,8 @@ internal sealed class EditorPreviewCaptureJob(
     internal Task<EditorActionResult> completion => m_completion.Task;
     internal EditorPreviewCaptureState state { get; private set; } = EditorPreviewCaptureState.Pending;
     internal string? failure { get; private set; }
+
+    internal bool canRetire => state != EditorPreviewCaptureState.Pending && m_readback is not { IsCompleted: false };
 
     internal void Advance(
         EditorRenderingModule renderer,
@@ -96,6 +94,7 @@ internal sealed class EditorPreviewCaptureJob(
             Cancel(EditorActionStatus.Unavailable, renderFailure);
             return;
         }
+        EditorActionArtifact? unpublishedArtifact = null;
         try
         {
             ulong generation = output?.generation ?? 0;
@@ -152,6 +151,7 @@ internal sealed class EditorPreviewCaptureJob(
                 return;
             }
             EditorViewportReadback readback = m_readback.GetAwaiter().GetResult();
+            m_readback = null;
             if (readback.output != output || readback.frameIndex <= m_lastObservedFrame)
             {
                 Cancel(EditorActionStatus.Unavailable, "The captured frame is stale or belongs to a different preview output.");
@@ -160,6 +160,7 @@ internal sealed class EditorPreviewCaptureJob(
             RenderTextureReadbackResult result = readback.pixels;
             cancellationToken.ThrowIfCancellationRequested();
             byte[] png = EditorPreviewPng.Encode(result);
+            unpublishedArtifact = EditorActionArtifact.FromOwnedBytes("image/png", png);
             EditorActionResult success = EditorActionResult.SuccessWithArtifact(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -171,7 +172,7 @@ internal sealed class EditorPreviewCaptureJob(
                     ["outputGeneration"] = readback.output.generation.ToString(CultureInfo.InvariantCulture),
                     ["frame"] = readback.frameIndex.ToString(CultureInfo.InvariantCulture)
                 },
-                new EditorActionArtifact("image/png", png),
+                unpublishedArtifact,
                 scene
             );
             m_publication = AtomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
@@ -202,6 +203,7 @@ internal sealed class EditorPreviewCaptureJob(
             }
             m_publication = null;
             Complete(success);
+            unpublishedArtifact = null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -216,6 +218,10 @@ internal sealed class EditorPreviewCaptureJob(
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             Cancel(EditorActionStatus.Failed, exception.Message);
+        }
+        finally
+        {
+            unpublishedArtifact?.DiscardBufferedBytes();
         }
     }
 

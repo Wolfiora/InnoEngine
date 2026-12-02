@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
@@ -12,8 +13,13 @@ namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests
 {
-    [Fact]
-    public async Task McpReportsArtifactAvailabilityAndOmissionReason()
+    /// <summary>
+    /// Verifies small and maximum-size images use the same MCP codec, with explicit omissions for unsupported formats.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task McpReportsArtifactAvailabilityAndOmissionReason(bool maximumSize)
     {
         string discovery = Path.Combine(m_project, "McpArtifactEndpoints");
         await using var fixture = new AutomationServerFixture(Open, discovery);
@@ -39,10 +45,12 @@ public sealed partial class AutomationTests
             input.Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
 
             Guid inlineRequest = Guid.NewGuid();
+            string action = maximumSize ? "tests/automation-large-artifact" : "tests/automation-png-artifact";
             input.Send(
-                $$$$"""{"jsonrpc":"2.0","id":"inline","method":"tools/call","params":{"name":"execute","arguments":{"action":"tests/automation-png-artifact","requestID":"{{{{inlineRequest:D}}}}"}}}"""
+                $$$$"""{"jsonrpc":"2.0","id":"inline","method":"tools/call","params":{"name":"execute","arguments":{"action":"{{{{action}}}}","requestID":"{{{{inlineRequest:D}}}}"}}}"""
             );
-            JsonElement inlineResult = (await output.ReadAsync(budget.Token)).GetProperty("result");
+            JsonElement inlineReply = await output.ReadAsync(budget.Token);
+            JsonElement inlineResult = inlineReply.GetProperty("result");
             Assert.False(inlineResult.GetProperty("isError").GetBoolean());
             JsonElement inlineContent = inlineResult.GetProperty("content");
             using (JsonDocument inlineReceipt = JsonDocument.Parse(inlineContent[0].GetProperty("text").GetString()!))
@@ -63,6 +71,14 @@ public sealed partial class AutomationTests
             }
             Assert.Equal("image", inlineContent[1].GetProperty("type").GetString());
             Assert.Equal("image/png", inlineContent[1].GetProperty("mimeType").GetString());
+            if (maximumSize)
+            {
+                Assert.InRange(Encoding.UTF8.GetByteCount(inlineReply.GetRawText()), 22_369_624, 22_369_624 + 256 * 1024);
+                byte[] bytes = Convert.FromBase64String(inlineContent[1].GetProperty("data").GetString()!);
+                Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, bytes.Length);
+                Assert.Equal(-1, bytes.AsSpan().IndexOfAnyExcept((byte)0xFB));
+                return;
+            }
             Assert.Equal(AutomationPngArtifactAction.C_BASE64, inlineContent[1].GetProperty("data").GetString());
 
             Guid omittedRequest = Guid.NewGuid();

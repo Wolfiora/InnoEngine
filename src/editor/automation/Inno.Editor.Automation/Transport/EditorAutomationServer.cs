@@ -116,6 +116,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         }
         RetireDisconnected();
         m_requests.ExpireArtifacts();
+        CompleteDeferred();
         int handled = 0;
         while (handled < maximumRequests && m_pending.Reader.TryRead(out PendingRequest? pending))
         {
@@ -158,6 +159,10 @@ public sealed partial class EditorAutomationServer : IDisposable
             connection.Release();
         }
         m_connections.Clear();
+        foreach (DeferredReply deferred in m_deferred)
+        {
+            _ = DiscardDeferredAsync(deferred.response);
+        }
         m_deferred.Clear();
         m_pending.Writer.TryComplete();
         while (m_pending.Reader.TryRead(out _)) {}
@@ -242,14 +247,15 @@ public sealed partial class EditorAutomationServer : IDisposable
         EditorAutomationResponse response;
         try
         {
+            EditorAutomationReply reply;
             if (pending.cancellationToken.IsCancellationRequested || connection.isClosed)
             {
-                response = Reply(request, "Canceled", "The request was canceled before dispatch.");
+                reply = new EditorAutomationReply(Reply(request, "Canceled", "The request was canceled before dispatch."));
             }
             else
             {
                 connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
-                Task<EditorAutomationResponse> work = connection.dispatcher.DispatchAsync(request, pending.cancellationToken);
+                Task<EditorAutomationReply> work = connection.dispatcher.DispatchReplyAsync(request, pending.cancellationToken);
                 if (!work.IsCompleted)
                 {
                     m_requests.Defer(request.requestID);
@@ -257,20 +263,23 @@ public sealed partial class EditorAutomationServer : IDisposable
                     deferred = true;
                     return;
                 }
-                response = work.GetAwaiter().GetResult();
+                reply = work.GetAwaiter().GetResult();
             }
-            response = m_requests.Complete(response, connection.isClosed ? null : connection.id);
+            response = m_requests.Complete(reply, connection.isClosed ? null : connection.id);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
-            _ = m_requests.Complete(Reply(request, "Indeterminate", "The admitted operation could not finish retirement."), null);
+            _ = m_requests.Complete(
+                new EditorAutomationReply(Reply(request, "Indeterminate", "The admitted operation could not finish retirement.")),
+                null
+            );
             connection.Close();
             throw;
         }
         catch (Exception exception)
         {
             response = Reply(request, "Indeterminate", $"The admitted operation did not produce a retained outcome: {exception.Message}");
-            response = m_requests.Complete(response, connection.isClosed ? null : connection.id);
+            response = m_requests.Complete(new EditorAutomationReply(response), connection.isClosed ? null : connection.id);
         }
         connection.Reply(response);
     }
@@ -286,18 +295,20 @@ public sealed partial class EditorAutomationServer : IDisposable
                 continue;
             }
             m_deferred.RemoveAt(index);
-            EditorAutomationResponse response = deferred.response.IsCompletedSuccessfully
-                                                ? deferred.response.Result
-                                                : Reply(
-                                                    deferred.request,
-                                                    "Indeterminate",
-                                                    "The admitted operation did not produce a retained outcome: "
-                                                    + (deferred.response.Exception?.GetBaseException().Message ?? "it was canceled.")
-                                                );
+            EditorAutomationReply reply = deferred.response.IsCompletedSuccessfully
+                                          ? deferred.response.Result
+                                          : new EditorAutomationReply(
+                                              Reply(
+                                                  deferred.request,
+                                                  "Indeterminate",
+                                                  "The admitted operation did not produce a retained outcome: "
+                                                  + (deferred.response.Exception?.GetBaseException().Message ?? "it was canceled.")
+                                              )
+                                          );
             try
             {
                 Connection connection = deferred.connection;
-                connection.Reply(m_requests.Complete(response, connection.isClosed ? null : connection.id));
+                connection.Reply(m_requests.Complete(reply, connection.isClosed ? null : connection.id));
             }
             finally
             {
@@ -347,6 +358,19 @@ public sealed partial class EditorAutomationServer : IDisposable
         if (Environment.CurrentManagedThreadId != m_ownerThread)
         {
             throw new InvalidOperationException("Automation server ownership belongs to the Editor thread.");
+        }
+    }
+
+    private static async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
+    {
+        try
+        {
+            EditorAutomationReply reply = await completion.ConfigureAwait(false);
+            reply.payload?.DiscardBufferedBytes();
+        }
+        catch (Exception)
+        {
+            // A stopped endpoint has no recipient for a failed completion.
         }
     }
 

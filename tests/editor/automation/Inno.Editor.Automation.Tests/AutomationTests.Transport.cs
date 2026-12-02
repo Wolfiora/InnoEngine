@@ -1,12 +1,15 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Editor.Application;
+using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Automation.Tests;
@@ -61,6 +64,49 @@ public sealed partial class AutomationTests
         Assert.False(outcome.IsCompleted);
         Assert.Equal("Succeeded", (await outcome).status);
         Assert.Equal("Succeeded", (await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token)).status);
+    }
+
+    [Fact]
+    public async Task OversizedDeferredReceiptReleasesTheArtifactAndRetainsATerminalOutcome()
+    {
+        string discovery = Path.Combine(m_project, "OversizedDeferredEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        AutomationDeferredCompletionAction.Begin();
+        var deferred = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-deferred-completion"
+        };
+        Task<EditorAutomationResponse> outcome = owner.SendAsync(deferred, budget.Token);
+        EditorAutomationResponse running;
+        do
+        {
+            running = await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token);
+        }
+        while ((running.status == "NotFound" || running.data?.GetProperty("requestState").GetString() != "Deferred")
+               && !outcome.IsCompleted);
+        Assert.Equal("Deferred", running.data?.GetProperty("requestState").GetString());
+        EditorActionArtifact payload = EditorActionArtifact.FromOwnedBytes("image/png", [1, 2, 3]);
+        AutomationDeferredCompletionAction.Complete(
+            EditorActionResult.SuccessWithArtifact(
+                new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.C_MAX_MESSAGE_BYTES) },
+                payload
+            )
+        );
+
+        EditorAutomationResponse terminal = await outcome;
+        Assert.Equal("Indeterminate", terminal.status);
+        Assert.Null(terminal.artifact);
+        Assert.True(payload.bytes.IsEmpty);
+        Assert.Equal("Indeterminate", (await owner.SendAsync(deferred, budget.Token)).status);
+        Assert.Equal("Indeterminate", (await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token)).status);
+        Assert.Equal("Succeeded", (await owner.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
     }
 
     /// <summary>
@@ -264,11 +310,11 @@ public sealed partial class AutomationTests
             action = "tests/automation-retainable-artifact"
         };
 
-        const int C_CONNECTION_BYTES = 16 * 1024 * 1024;
+        const int C_CONNECTION_RETAINED_BYTES = 16 * 1024 * 1024;
         Guid firstRequestID = Guid.Empty;
         EditorAutomationResponse? firstResponse = null;
         EditorAutomationArtifact? firstArtifact = null;
-        for (int index = 0; index < C_CONNECTION_BYTES / AutomationRetainableArtifactAction.C_BYTE_COUNT; index++)
+        for (int index = 0; index < C_CONNECTION_RETAINED_BYTES / AutomationRetainableArtifactAction.C_BYTE_COUNT; index++)
         {
             Guid requestID = Guid.NewGuid();
             EditorAutomationResponse response = await owner.SendAsync(request with { requestID = requestID }, budget.Token);
@@ -315,6 +361,154 @@ public sealed partial class AutomationTests
         EditorAutomationArtifact independentArtifact = Assert.IsType<EditorAutomationArtifact>(independent.artifact);
         Assert.NotNull(independentArtifact.base64);
         Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), independentArtifact.disposition);
+    }
+
+    [Fact]
+    public async Task AttachedCliPreservesBoundedInlineArtifactBytes()
+    {
+        string discovery = Path.Combine(m_project, "CliArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        EditorAutomationRequest request = SessionRequest(session, "execute") with { action = "tests/automation-large-artifact" };
+        using var input = new StringReader(Encoding.UTF8.GetString(EditorAutomationProtocol.WriteRequest(request)) + "\n");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        int exitCode = await Task.Run(() => EditorCliApplication.Run(
+            ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+            null,
+            input,
+            output,
+            error,
+            budget.Token
+        ));
+
+        Assert.True(exitCode == 0, error.ToString());
+        byte[] serialized = Encoding.UTF8.GetBytes(output.ToString().TrimEnd());
+        Assert.InRange(serialized.Length, 22_369_624, 22_369_624 + 256 * 1024);
+        EditorAutomationResponse response = EditorAutomationProtocol.ReadResponse(serialized);
+        Assert.Equal(request.requestID, response.requestID);
+        Assert.Equal("Succeeded", response.status);
+        EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(response.artifact);
+        Assert.IsType<EditorAutomationArtifactDisposition.InlineAvailable>(artifact.disposition);
+        Assert.Contains("+", artifact.base64!);
+        byte[] payload = Convert.FromBase64String(artifact.base64!);
+        Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, payload.Length);
+        Assert.Equal(-1, payload.AsSpan().IndexOfAnyExcept((byte)0xFB));
+    }
+
+    [Fact]
+    public async Task SlowArtifactReaderExhaustsStagingWithoutLosingReceiptsOrBlockingOtherConnections()
+    {
+        string discovery = Path.Combine(m_project, "ArtifactStagingEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var pipe = new NamedPipeClientStream(".", session.pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(budget.Token);
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        EditorAutomationRequest first = SessionRequest(session, "execute") with { action = "tests/automation-staging-artifact" };
+        EditorAutomationRequest second = first with { requestID = Guid.NewGuid() };
+
+        await WriteFrameAsync(pipe, first, budget.Token);
+        await WriteFrameAsync(pipe, second, budget.Token);
+        EditorAutomationResponse receipt;
+        do
+        {
+            receipt = await observer.SendAsync(ResultRequest(session, second.requestID), budget.Token);
+        }
+        while (receipt.status is "NotFound" or "Running");
+        Assert.Equal("Succeeded", receipt.status);
+        Assert.Equal("Succeeded", (await observer.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
+
+        EditorAutomationResponse firstReply = await ReadFrameAsync(pipe, budget.Token);
+        Assert.Equal(first.requestID, firstReply.requestID);
+        byte[] payload = Convert.FromBase64String(firstReply.artifact!.base64!);
+        Assert.Equal(AutomationStagingArtifactAction.C_BYTE_COUNT, payload.Length);
+        Assert.Equal(0xFB, payload[^1]);
+        EditorAutomationResponse secondReply = await ReadFrameAsync(pipe, budget.Token);
+        Assert.Equal(second.requestID, secondReply.requestID);
+        Assert.Equal("Succeeded", secondReply.status);
+        Assert.Equal("saved", secondReply.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Null(secondReply.artifact!.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
+            secondReply.artifact.disposition
+        );
+        await WriteFrameAsync(pipe, ResultRequest(session, second.requestID), budget.Token);
+        EditorAutomationResponse replay = await ReadFrameAsync(pipe, budget.Token);
+        Assert.Equal("Succeeded", replay.status);
+        Assert.Equal(firstReply.artifact, replay.artifact);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SlowArtifactReadersReturnTheirHostBudget(
+        bool disconnect,
+        bool fillRetainedBudget
+    ) {
+        string discovery = Path.Combine(m_project, "HostArtifactStagingEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient contender = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var peers = new NamedPipeClientStream[4];
+        string action = fillRetainedBudget ? "tests/automation-large-artifact" : "tests/automation-staging-artifact";
+        try
+        {
+            for (int index = 0; index < peers.Length; index++)
+            {
+                var peer = new NamedPipeClientStream(".", session.pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                peers[index] = peer;
+                await peer.ConnectAsync(budget.Token);
+                EditorAutomationRequest request = SessionRequest(session, "execute") with { action = action };
+                await WriteFrameAsync(peer, request, budget.Token);
+                EditorAutomationResponse receipt;
+                do
+                {
+                    receipt = await contender.SendAsync(ResultRequest(session, request.requestID), budget.Token);
+                }
+                while (receipt.status is "NotFound" or "Running");
+                Assert.Equal("Succeeded", receipt.status);
+            }
+
+            EditorAutomationRequest blocked = SessionRequest(session, "execute") with { action = "tests/automation-staging-artifact" };
+            EditorAutomationResponse omitted = await contender.SendAsync(blocked, budget.Token);
+            Assert.Equal("Succeeded", omitted.status);
+            Assert.Equal(
+                new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
+                omitted.artifact?.disposition
+            );
+            if (disconnect)
+            {
+                foreach (NamedPipeClientStream peer in peers)
+                {
+                    peer.Dispose();
+                }
+            }
+            EditorAutomationResponse replay;
+            do
+            {
+                await Task.Delay(10, budget.Token);
+                EditorAutomationRequest retry = fillRetainedBudget
+                                                ? blocked with { requestID = Guid.NewGuid() }
+                                                : ResultRequest(session, blocked.requestID);
+                replay = await contender.SendAsync(retry, budget.Token);
+            }
+            while (replay.artifact?.disposition is EditorAutomationArtifactDisposition.Omitted
+                   { reason: EditorAutomationArtifactOmissionReason.QuotaExhausted });
+            Assert.Equal("Succeeded", replay.status);
+            Assert.IsType<EditorAutomationArtifactDisposition.InlineAvailable>(replay.artifact?.disposition);
+        }
+        finally
+        {
+            foreach (NamedPipeClientStream? peer in peers)
+            {
+                peer?.Dispose();
+            }
+        }
     }
 
     [Fact]
@@ -560,27 +754,54 @@ public sealed partial class AutomationTests
             Assert.Equal("Canceled", canceled.status);
 
             void WriteFrame(EditorAutomationRequest request)
-            {
-                byte[] payload = EditorAutomationProtocol.WriteRequest(request);
-                var frame = new byte[4 + payload.Length];
-                BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
-                payload.CopyTo(frame.AsSpan(4));
-                pipe.WriteAsync(frame, budget.Token).AsTask().GetAwaiter().GetResult();
-            }
+                => WriteFrameAsync(pipe, request, budget.Token).GetAwaiter().GetResult();
 
-            EditorAutomationResponse ReadFrame()
-            {
-                var header = new byte[4];
-                pipe.ReadExactlyAsync(header, budget.Token).AsTask().GetAwaiter().GetResult();
-                var payload = new byte[BinaryPrimitives.ReadInt32LittleEndian(header)];
-                pipe.ReadExactlyAsync(payload, budget.Token).AsTask().GetAwaiter().GetResult();
-                return EditorAutomationProtocol.ReadResponse(payload);
-            }
+            EditorAutomationResponse ReadFrame() => ReadFrameAsync(pipe, budget.Token).GetAwaiter().GetResult();
         }
         finally
         {
             AutomationServerFixture.Retire(server.Dispose);
         }
+    }
+
+    private static async Task WriteFrameAsync(
+        Stream stream,
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) {
+        byte[] payload = EditorAutomationProtocol.WriteRequest(request);
+        var frame = new byte[4 + payload.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(frame, payload.Length);
+        payload.CopyTo(frame.AsSpan(4));
+        await stream.WriteAsync(frame, cancellationToken);
+    }
+
+    private static async Task<EditorAutomationResponse> ReadFrameAsync(
+        Stream stream,
+        CancellationToken cancellationToken
+    ) {
+        var header = new byte[4];
+        await stream.ReadExactlyAsync(header, cancellationToken);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        Assert.InRange(length, 1, EditorAutomationProtocol.C_MAX_MESSAGE_BYTES);
+        var payload = new byte[length];
+        await stream.ReadExactlyAsync(payload, cancellationToken);
+        EditorAutomationResponse receipt = EditorAutomationProtocol.ReadResponse(payload);
+        if (receipt.artifact is not { disposition: EditorAutomationArtifactDisposition.InlineAvailable } artifact)
+        {
+            return receipt;
+        }
+        Assert.Null(artifact.base64);
+        var bytes = new byte[artifact.byteCount];
+        for (int offset = 0; offset < bytes.Length;)
+        {
+            await stream.ReadExactlyAsync(header, cancellationToken);
+            int count = BinaryPrimitives.ReadInt32LittleEndian(header);
+            Assert.Equal(Math.Min(256 * 1024, bytes.Length - offset), count);
+            await stream.ReadExactlyAsync(bytes.AsMemory(offset, count), cancellationToken);
+            offset += count;
+        }
+        return receipt with { artifact = artifact with { base64 = Convert.ToBase64String(bytes) } };
     }
 
     private static EditorAutomationRequest ResultRequest(

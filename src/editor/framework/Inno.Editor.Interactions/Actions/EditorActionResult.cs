@@ -79,7 +79,7 @@ public sealed class EditorActionResult
     public IReadOnlyDictionary<string, string> values { get; }
 
     /// <summary>
-    /// Gets an optional immutable artifact produced by this action.
+    /// Gets optional artifact metadata and any buffer still available to the action's consumer.
     /// </summary>
     [JsonIgnore]
     [ScriptingApiIgnore]
