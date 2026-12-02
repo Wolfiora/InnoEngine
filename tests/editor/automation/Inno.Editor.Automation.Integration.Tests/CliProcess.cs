@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Testing.Processes;
@@ -77,5 +78,14 @@ internal sealed class CliProcess : IAsyncDisposable
         string errors = await m_errors;
         Assert.True(m_process.ExitCode == expectedExit, $"Exit {m_process.ExitCode}: {errors}");
         return errors;
+    }
+
+    internal async Task<byte[]> FinishAndReadRawOutputAsync()
+    {
+        using var output = new MemoryStream();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        Task copy = m_process.StandardOutput.BaseStream.CopyToAsync(output, timeout.Token);
+        await Task.WhenAll(copy, FinishAsync());
+        return output.ToArray();
     }
 }

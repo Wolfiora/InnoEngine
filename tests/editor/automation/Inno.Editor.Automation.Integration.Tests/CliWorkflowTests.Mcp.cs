@@ -15,6 +15,17 @@ public sealed partial class CliWorkflowTests
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
         await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using (CliProcess probe = editor.Attach("--mcp"))
+        {
+            const string C_PING_ID = "café";
+            await probe.WriteAsync(new { jsonrpc = "2.0", id = C_PING_ID, method = "ping" });
+            byte[] bytes = await probe.FinishAndReadRawOutputAsync();
+
+            Assert.True(bytes.AsSpan().IndexOf("café"u8) >= 0);
+            using JsonDocument ping = JsonDocument.Parse(bytes);
+            Assert.Equal(C_PING_ID, ping.RootElement.GetProperty("id").GetString());
+        }
+
         await using CliProcess server = editor.Attach("--mcp");
         JsonElement beforeInitialize = await server.SendAsync(new { jsonrpc = "2.0", id = 0, method = "tools/list" });
         Assert.Equal(-32_000, beforeInitialize.GetProperty("error").GetProperty("code").GetInt32());

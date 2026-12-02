@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using Inno.Core.IO;
 using Inno.Editor.Automation;
@@ -38,7 +39,8 @@ internal static class Program
             if (arguments is ["attach", ..] or ["sessions", ..])
             {
                 using var input = new StreamReader(Console.OpenStandardInput());
-                return EditorCliApplication.RunAsync(arguments, input, Console.Out, Console.Error, cancellation.Token)
+                using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                return EditorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
                     .GetAwaiter()
                     .GetResult();
             }
