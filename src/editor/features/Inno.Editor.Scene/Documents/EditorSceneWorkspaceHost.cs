@@ -22,7 +22,7 @@ public sealed class EditorSceneWorkspaceHost : IDisposable
     internal EditorSceneWorkspaceHost(
         RuntimeSession runtimeSession,
         AssetPipeline assets,
-        ProjectID projectID,
+        IProjectSettingsLookup settings,
         TypeCatalog types,
         SerializationRegistry serialization,
         LogRouter logs,
@@ -31,7 +31,7 @@ public sealed class EditorSceneWorkspaceHost : IDisposable
         m_workspace = new EditorSceneWorkspace(
             runtimeSession,
             assets,
-            projectID,
+            settings,
             types,
             serialization,
             new EditorReloadCoordinator(),

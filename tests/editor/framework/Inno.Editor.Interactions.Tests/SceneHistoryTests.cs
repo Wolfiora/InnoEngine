@@ -6,6 +6,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
@@ -30,6 +31,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     private readonly RuntimeSession m_session;
     private readonly IDisposable m_executionScope;
     private readonly AssetPipeline m_assets;
+    private readonly ProjectSettingsStore m_settings;
     private readonly EditorInteractionRuntime m_runtime;
     private readonly SceneEdits m_edits;
     private readonly EditorReloadCoordinator m_reloads = new();
@@ -67,11 +69,18 @@ public sealed partial class SceneHistoryTests : IDisposable
                 Path.Combine(m_projectRoot, "Library")
             )with { enableFileSystemWatcher = false }
         );
+        m_settings = new ProjectSettingsStore(
+            new FileByteDocumentStore(Path.Combine(m_projectRoot, "Settings.Project.inno")),
+            m_host.types,
+            m_host.serialization,
+            new ProjectID("tests.scene-history"),
+            AssetSerializationContext.Create(m_assets)
+        );
         m_runtime = new EditorInteractionRuntime(
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_host.types,
             m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, new ProjectID("tests.scene-history")]
+            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, m_settings]
         );
         m_runtime.Start();
         _ = m_runtime.panelCount;
@@ -81,6 +90,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     public void Dispose()
     {
         m_runtime.Dispose();
+        m_settings.Dispose();
         m_assets.Dispose();
         m_executionScope.Dispose();
         m_session.Dispose();

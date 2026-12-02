@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets.Pipeline;
+using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -29,6 +30,7 @@ public sealed partial class SceneQueries
     ) {
         using IDisposable operation = EnterQuery(offset, count);
         AssetPipeline assets = m_workspace.pipeline;
+        ProjectID projectID = m_workspace.projectID;
         List<SceneAssetSnapshot> captured = [];
         foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
             .OrderBy(static entry => entry.assetPath.ToString(), StringComparer.Ordinal)
@@ -41,7 +43,7 @@ public sealed partial class SceneQueries
             }
             captured.Add(
                 new SceneAssetSnapshot(
-                    m_workspace.projectID,
+                    projectID,
                     entry.assetPath.ToString(),
                     persistentID,
                     typeRef.stableID,

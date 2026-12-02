@@ -368,6 +368,86 @@ public sealed partial class AutomationTests
     }
 
     [Fact]
+    public async Task PendingDisconnectedClientRetirementKeepsServingOtherConnections()
+    {
+        await using var fixture = new AutomationServerFixture(Open, Path.Combine(m_project, "EndpointRecords"));
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient first = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient other = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        EditorAutomationResponse held = await first.SendAsync(new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = AutomationHoldClientRetirementAction.C_ID
+        }, budget.Token);
+        Assert.Equal("Succeeded", held.status);
+        Guid client = AutomationClientRetirementProbe.lastHeld;
+        first.Dispose();
+        await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 2, budget.Token);
+        EditorAutomationResponse servedWhilePending = await other.SendAsync(new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "actions"
+        }, budget.Token);
+        Assert.Equal("Succeeded", servedWhilePending.status);
+        Assert.False(AutomationClientRetirementProbe.IsRetired(client));
+        AutomationClientRetirementProbe.Release(client);
+        await AutomationClientRetirementProbe.WaitForRetiredAsync(client, budget.Token);
+        EditorAutomationResponse servedAfterRetirement = await other.SendAsync(new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "actions"
+        }, budget.Token);
+        Assert.Equal("Succeeded", servedAfterRetirement.status);
+    }
+
+    [Fact]
+    public async Task HostShutdownDrainsAPendingDisconnectedClientBeforeEndpointRetirement()
+    {
+        string discovery = Path.Combine(m_project, "PendingShutdownEndpoints");
+        var fixture = new AutomationServerFixture(() => Open(discovery), discovery, hosted: true);
+        Task? shutdown = null;
+        Guid client;
+        try
+        {
+            EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using EditorAutomationClient first = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+            EditorAutomationResponse held = await first.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "execute",
+                action = AutomationHoldClientRetirementAction.C_ID
+            }, budget.Token);
+            Assert.Equal("Succeeded", held.status);
+            client = AutomationClientRetirementProbe.lastHeld;
+            first.Dispose();
+            await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 2, budget.Token);
+            shutdown = fixture.DisposeAsync().AsTask();
+            await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 4, budget.Token);
+            Assert.False(shutdown.IsCompleted);
+            Assert.Single(EditorAutomationSessions.Discover(discovery));
+            AutomationClientRetirementProbe.Release(client);
+            await shutdown.WaitAsync(budget.Token);
+        }
+        finally
+        {
+            if (shutdown is null)
+            {
+                AutomationClientRetirementProbe.Release(AutomationClientRetirementProbe.lastHeld);
+                await fixture.DisposeAsync();
+            }
+        }
+        Assert.True(AutomationClientRetirementProbe.IsRetired(client));
+        Assert.Empty(EditorAutomationSessions.Discover(discovery));
+    }
+
+    [Fact]
     public async Task DisconnectedPipeRollsBackOnlyItsUncommittedEditAndRetiresItsDiscoveryRecord()
     {
         string discovery = Path.Combine(m_project, "EndpointRecords");

@@ -97,6 +97,10 @@ public sealed partial class EditorAutomationServer : IDisposable
     /// <returns>
     /// Number of messages handled. Repeated requests return their retained result without executing again.
     /// </returns>
+    /// <remarks>
+    /// A disconnected client whose retirement is still pending stays owned by its connection and is released on a later
+    /// pump; other connections continue to be served.
+    /// </remarks>
     public int Pump(int maximumRequests = 32)
     {
         EnsureOwner();
@@ -238,7 +242,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         EditorAutomationResponse response;
         try
         {
-            if (pending.cancellationToken.IsCancellationRequested)
+            if (pending.cancellationToken.IsCancellationRequested || connection.isClosed)
             {
                 response = Reply(request, "Canceled", "The request was canceled before dispatch.");
             }
@@ -311,8 +315,10 @@ public sealed partial class EditorAutomationServer : IDisposable
                 continue;
             }
             m_requests.Disconnect(connection.id);
-            connection.dispatcher?.Dispose();
-            connection.dispatcher = null;
+            if (!TryRetireDispatcher(connection))
+            {
+                continue;
+            }
             if (connection.work.IsCompleted && m_connections.TryRemove(connection.id, out _))
             {
                 connection.Release();
@@ -342,5 +348,20 @@ public sealed partial class EditorAutomationServer : IDisposable
         {
             throw new InvalidOperationException("Automation server ownership belongs to the Editor thread.");
         }
+    }
+
+    private static bool TryRetireDispatcher(Connection connection)
+    {
+        try
+        {
+            connection.dispatcher?.Dispose();
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            // The dispatcher keeps its action client while that client's owners advance retirement; a later pump retries.
+            return false;
+        }
+        connection.dispatcher = null;
+        return true;
     }
 }

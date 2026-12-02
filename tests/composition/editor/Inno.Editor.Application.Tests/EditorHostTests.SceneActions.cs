@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
+using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
+using Inno.Editor.Settings;
 using Inno.Extensibility.Types;
 using Inno.Scene;
 
@@ -55,6 +58,45 @@ public sealed partial class EditorHostTests
         );
         Assert.True(opened.succeeded, opened.message);
         Assert.Single(discovered.GetScenes());
+    }
+
+    [Fact]
+    public void SceneAssetDiscoveryUsesTheAppliedProjectIdentityWithoutReopening()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        Assert.True(host.interactions.TryGetModule(out ProjectSettingsEditor? settings));
+        ProjectID original = host.project.settings.projectID;
+        SceneAssetSnapshot before = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
+        Assert.Equal(original, before.projectID);
+        var renamed = new ProjectID("tests.renamed-identity");
+        Assert.NotEqual(original, renamed);
+        ProjectSettingsEdit edit = settings!.CaptureEdit(
+            new Dictionary<ProjectSettingID, ISerializable>
+            {
+                [ProjectIdentitySettings.settingID] = new ProjectIdentitySettings { projectId = renamed.value }
+            },
+            null,
+            settings.ownerID,
+            settings.revision
+        );
+        EditorActionResult applied = host.interactions.Execute(
+            host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, edit)
+        );
+        Assert.True(applied.succeeded, applied.message);
+        Assert.Equal(renamed, host.project.settings.projectID);
+        SceneAssetSnapshot after = Assert.Single(
+            queries.GetAssets().Where(value => value.persistentID == before.persistentID && value.typeID == before.typeID)
+        );
+        Assert.Equal(renamed, after.projectID);
+        Assert.Equal(before.openTarget, after.openTarget);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal(
+            original,
+            Assert.Single(queries.GetAssets().Where(value => value.persistentID == before.persistentID)).projectID
+        );
     }
 
     [Fact]

@@ -37,12 +37,17 @@ public sealed partial class EditorHostTests
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, failOrdinaryEndFrame: true);
 
     [Fact]
+    public void DisconnectedClientPreviewRetirementRetriesWhileAnotherClientIsServed()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerClient: true);
+
+    [Fact]
     public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
 
     private void RunCaptureRetirementTest(
         bool failFirstPresentationRegistration,
-        bool failOrdinaryEndFrame = false
+        bool failOrdinaryEndFrame = false,
+        bool disconnectOwnerClient = false
     ) {
         var device = new ControlledReadbackRenderDevice();
         var viewportInputs = new EditorViewportInputs(_ => 7);
@@ -55,7 +60,8 @@ public sealed partial class EditorHostTests
                 value => host = value,
                 value => client = value,
                 failFirstPresentationRegistration,
-                failOrdinaryEndFrame
+                failOrdinaryEndFrame,
+                disconnectOwnerClient
             )
         );
         List<Exception> failures = [];
@@ -88,7 +94,8 @@ public sealed partial class EditorHostTests
         Action<EditorHost> registerHost,
         Action<EditorActionClient> registerClient,
         bool failFirstPresentationRegistration,
-        bool failOrdinaryEndFrame
+        bool failOrdinaryEndFrame,
+        bool disconnectOwnerClient
     ) {
         RenderRuntime? runtime = null;
         EditorRenderingHostService? renderingHost = null;
@@ -214,6 +221,11 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorPreviewCaptureState.Pending, preview.captureState);
         Assert.True(device.readbackStarted, previewState);
         Assert.Equal(failOrdinaryEndFrame, activeBusinessFrameDrainRejected);
+        if (disconnectOwnerClient)
+        {
+            AssertDisconnectedClientPreviewRetires(host, client, previews, device, path);
+            return;
+        }
         int businessFramesBeforeDispose = businessFrameCount;
         if (failOrdinaryEndFrame)
         {
@@ -276,6 +288,59 @@ public sealed partial class EditorHostTests
         Assert.True(device.isDisposed);
         Assert.False(device.frameOpen);
         Assert.False(File.Exists(path));
+    }
+
+    private static void AssertDisconnectedClientPreviewRetires(
+        EditorHost host,
+        EditorActionClient owner,
+        IEditorPreviewSessions previews,
+        ControlledReadbackRenderDevice device,
+        string capturePath
+    ) {
+        using EditorActionClient other = host.interactions.CreateClient();
+        GameScene otherSource = host.scenes.LoadNewSceneAdditive();
+        otherSource.name = "IndependentClient";
+        EditorActionResult otherStarted = other.Execute(
+            host.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_START,
+                new EditorPreviewStart { paused = true, randomSeed = 7 },
+                [EditorObjectReference.Capture(otherSource)]
+            )
+        );
+        Assert.True(otherStarted.succeeded, otherStarted.message);
+        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(owner.Dispose)));
+        Assert.Equal(0, device.destroyedCaptureTextures);
+        EditorActionResult servedWhilePending = other.Execute(
+            new EditorActionRequest(EditorPreviewActionIDs.C_STEP, otherStarted.objects)
+        );
+        Assert.True(servedWhilePending.succeeded, servedWhilePending.message);
+        bool retired = SpinWait.SpinUntil(
+            () =>
+            {
+                host.Update(0f);
+                try
+                {
+                    owner.Dispose();
+                }
+                catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+                {
+                    return false;
+                }
+                return device.destroyedCaptureTextures > 0 && previews.Capture().Count() == 1;
+            },
+            TimeSpan.FromSeconds(15)
+        );
+        Assert.True(
+            retired,
+            $"cancel={device.cancelReadbackCount}, destroyed capture textures={device.destroyedCaptureTextures}, previews={previews.Capture().Count()}"
+        );
+        EditorActionResult servedAfterRetirement = other.Execute(
+            new EditorActionRequest(EditorPreviewActionIDs.C_STEP, otherStarted.objects)
+        );
+        Assert.True(servedAfterRetirement.succeeded, servedAfterRetirement.message);
+        Assert.True(device.cancelReadbackCount > 0);
+        Assert.False(File.Exists(capturePath));
+        owner.Dispose();
     }
 
     private static void RunPresentationRegistrationRetry(

@@ -341,7 +341,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs,
@@ -400,7 +400,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -435,7 +435,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -457,7 +457,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -500,7 +500,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -526,7 +526,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
-            m_projectSettings.projectID,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs

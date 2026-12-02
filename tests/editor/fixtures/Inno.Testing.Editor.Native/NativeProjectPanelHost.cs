@@ -133,7 +133,6 @@ public sealed class NativeProjectPanelHost : IDisposable
                 assets,
                 m_plugins,
                 m_settings,
-                m_settings.projectID,
                 reloads,
                 ui,
                 m_console,
