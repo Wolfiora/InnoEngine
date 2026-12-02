@@ -10,6 +10,7 @@ using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
+using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
@@ -70,7 +71,7 @@ public sealed partial class SceneHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_host.types,
             m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads]
+            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, new ProjectID("tests.scene-history")]
         );
         m_runtime.Start();
         _ = m_runtime.panelCount;

@@ -10,6 +10,8 @@ internal static class NativeWindowTestHost
     {
         ["BgfxProcessLifetimeTests.MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice"] = () => new BgfxProcessLifetimeTests()
             .MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice(),
+        ["BgfxProcessLifetimeTests.MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement"] = () => new BgfxProcessLifetimeTests()
+            .MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement(),
         ["BgfxProcessLifetimeTests.PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup"] = () => new BgfxProcessLifetimeTests()
             .PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup(),
         ["BgfxProcessLifetimeTests.PreInitializationFailureRetainsFactoryDeviceUntilLeaseRetry"] = () => new BgfxProcessLifetimeTests()

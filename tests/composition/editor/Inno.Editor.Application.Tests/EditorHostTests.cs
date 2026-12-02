@@ -75,10 +75,11 @@ public sealed partial class EditorHostTests : IDisposable
         BuildSettings? defaultBuildSettings = null,
         EditorPreviewOptions? previews = null,
         EditorPlayModeHostOptions? playMode = null,
-        string? automationDiscoveryDirectory = null
+        string? automationDiscoveryDirectory = null,
+        string? projectDirectory = null
     ) => new()
     {
-        projectDirectory = m_project,
+        projectDirectory = projectDirectory ?? m_project,
         automationDiscoveryDirectory = automationDiscoveryDirectory,
         defaultBuildSettings = defaultBuildSettings,
         previews = previews,

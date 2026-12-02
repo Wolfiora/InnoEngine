@@ -23,6 +23,44 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
 {
     [Fact]
+    public void ReplacingAssetMetadataIdentityAtTheSamePathReplacesTheLiveFileEntry()
+    {
+        using var workspace = new TestWorkspace();
+        const string C_PATH = "Text/identity.txt";
+        workspace.WriteText(C_PATH, "value");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
+        );
+        AssetPath path = AssetPath.Project(C_PATH);
+        Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry original));
+        RuntimeIdentity originalRuntime = original.identity.runtimeIdentity!.Value;
+        Assert.True(pipeline.TryGetPersistentID(path, out Guid originalAssetID));
+        Assert.NotEqual(originalAssetID, original.identity.persistentID);
+
+        string sidecarPath = workspace.SourcePath(C_PATH + ".imeta");
+        MountedSourceMetadata metadata = m_serialization.Deserialize<MountedSourceMetadata>(
+            File.ReadAllBytes(sidecarPath)
+        );
+        Guid replacementAssetID = Guid.NewGuid();
+        metadata.persistentId = replacementAssetID;
+        File.WriteAllBytes(sidecarPath, m_serialization.Serialize(metadata));
+        pipeline.Rescan();
+
+        Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry replacement));
+        Assert.NotEqual(originalRuntime, replacement.identity.runtimeIdentity);
+        Assert.True(pipeline.TryGetPersistentID(path, out Guid currentAssetID));
+        Assert.NotEqual(originalAssetID, currentAssetID);
+        Assert.Equal(replacementAssetID, currentAssetID);
+        Assert.NotEqual(currentAssetID, replacement.identity.persistentID);
+    }
+
+    [Fact]
     public void MissingReferenceNeverBindsAnotherIdentityAtItsLastKnownPath()
     {
         using var workspace = new TestWorkspace();

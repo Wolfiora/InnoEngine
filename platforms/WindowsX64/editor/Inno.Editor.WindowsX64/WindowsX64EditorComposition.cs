@@ -209,6 +209,14 @@ public static class WindowsX64EditorComposition
 
     private static Inno.Rendering.IRenderDevice CreateOffscreenDevice()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException(
+                "Windows Headless rendering is currently blocked in the supported composition pending "
+                + "native-path/configuration validation (WIN-B). Use attach or sessions with an existing owner; "
+                + "no verified windowless Windows integration is available."
+            );
+        }
         // The platform selects the hardware adapter; BGFX renders only into explicit offscreen targets.
         return new BgfxDevice(new BgfxDeviceOptions
         {

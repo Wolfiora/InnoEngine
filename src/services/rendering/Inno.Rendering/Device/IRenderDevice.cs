@@ -207,12 +207,15 @@ public interface IRenderDevice : IDisposable
     );
 
     /// <summary>
-    /// Stops retaining a readback result that is no longer needed by its caller.
+    /// Requests cancellation of a readback that is no longer needed by its caller.
     /// </summary>
     /// <param name="readback">
-    /// Pending readback handle.
+    /// Readback handle returned by <see cref="BeginTextureReadback"/>.
     /// </param>
-    void CancelTextureReadback(RenderTextureReadbackHandle readback);
+    /// <returns>
+    /// True when the device has retired the native operation; false when cancellation was accepted but retirement is pending.
+    /// </returns>
+    bool CancelTextureReadback(RenderTextureReadbackHandle readback);
 
     /// <summary>
     /// Queues a persistent texture for delayed GPU-safe destruction.

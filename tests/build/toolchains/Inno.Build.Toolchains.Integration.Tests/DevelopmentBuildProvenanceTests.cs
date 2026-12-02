@@ -113,6 +113,7 @@ public sealed class DevelopmentBuildProvenanceTests
                     "Fixture.csproj",
                     ..configuration.Length == 0 ? Array.Empty<string>() : ["-c", configuration],
                     "-p:ContinuousIntegrationBuild=" + continuousIntegration,
+                    "-p:GitRepositoryConfigurationScope=local",
                     "-m:1",
                     "-nr:false",
                     "--disable-build-servers"

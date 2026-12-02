@@ -14,7 +14,7 @@ public readonly record struct EditorViewportOutput
     /// Stable viewport identity.
     /// </param>
     /// <param name="generation">
-    /// Renderer-owned texture generation, or zero while warming up.
+    /// Renderer-owned output generation that changes when its target is created, resized or replaced.
     /// </param>
     /// <param name="pixelWidth">
     /// Current target width.
@@ -22,11 +22,15 @@ public readonly record struct EditorViewportOutput
     /// <param name="pixelHeight">
     /// Current target height.
     /// </param>
+    /// <param name="isReady">
+    /// Whether a resident target is available for preview and readback.
+    /// </param>
     public EditorViewportOutput(
         string viewportID,
         ulong generation,
         int pixelWidth,
-        int pixelHeight
+        int pixelHeight,
+        bool isReady
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
@@ -35,6 +39,7 @@ public readonly record struct EditorViewportOutput
         this.generation = generation;
         this.pixelWidth = pixelWidth;
         this.pixelHeight = pixelHeight;
+        this.isReady = isReady;
     }
 
     /// <summary>
@@ -43,7 +48,7 @@ public readonly record struct EditorViewportOutput
     public string viewportID { get; }
 
     /// <summary>
-    /// Gets the generation of the resident viewport texture.
+    /// Gets the current renderer-owned output generation.
     /// </summary>
     public ulong generation { get; }
 
@@ -58,7 +63,7 @@ public readonly record struct EditorViewportOutput
     public int pixelHeight { get; }
 
     /// <summary>
-    /// Gets whether a completed target is resident.
+    /// Gets whether a resident target is available for preview and readback.
     /// </summary>
-    public bool isReady => generation != 0;
+    public bool isReady { get; }
 }

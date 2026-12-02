@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
@@ -29,8 +30,9 @@ public sealed partial class EditorHostTests
     {
         EngineHost engine = null!;
         using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
         using EditorHost host = OpenTestHost(
-            CreateOptions(observeEngine: value => engine = value, playMode: PlayModeComposition(gameInput))
+            CreateOptions(observeEngine: value => engine = value, playMode: PlayModeComposition(gameInput, routing))
         );
         host.scenes.LoadNewSceneAdditive();
         const string C_ORDINARY = "Ordinary log before Play.";
@@ -64,7 +66,8 @@ public sealed partial class EditorHostTests
     public void WindowlessPlayModeEntersPausesStepsAndDiscardsItsWorld()
     {
         using var gameInput = new EventInputSource(0);
-        using EditorHost host = OpenTestHost(CreateOptions(playMode: PlayModeComposition(gameInput)));
+        using var routing = new EditorViewportInputs(static _ => null);
+        using EditorHost host = OpenTestHost(CreateOptions(playMode: PlayModeComposition(gameInput, routing)));
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene source = host.scenes.LoadNewSceneAdditive();
         PreviewCounterSystem original = source.AddSystem<PreviewCounterSystem>();
@@ -99,20 +102,54 @@ public sealed partial class EditorHostTests
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
     }
 
-    private static EditorPlayModeHostOptions PlayModeComposition(EventInputSource input)
-        => new()
+    [Fact]
+    public void PlayModeDoesNotMuteWhenRequiredAudioDeviceCreationFails()
     {
-        createAudioDevice = static () => new MutedAudioDevice(),
-        createSubsystems = (
-            session,
-            audio
-        ) =>
-        [
-            RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-            RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
-            audio
-        ]
-    };
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        EditorPlayModeHostOptions play = PlayModeComposition(gameInput, routing);
+        play = new EditorPlayModeHostOptions
+        {
+            inputs = play.inputs,
+            createAudioDevice = static () => throw new InvalidOperationException("offline audio unavailable"),
+            allowMutedDeviceFallback = false,
+            createSubsystems = play.createSubsystems
+        };
+        using EditorHost host = OpenTestHost(CreateOptions(playMode: play));
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        EditorPlayModeSnapshot snapshot = QueryPlayMode(host);
+        Stopwatch clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromMinutes(2)
+               && snapshot.state != EditorPlayModeState.Failed
+               && snapshot.state != EditorPlayModeState.Playing
+        ) {
+            host.Update(1f / 60f);
+            snapshot = QueryPlayMode(host);
+            Thread.Sleep(1);
+        }
+
+        Assert.Equal(EditorPlayModeState.Failed, snapshot.state);
+        Assert.Contains("offline audio unavailable", snapshot.failure);
+    }
+
+    private static EditorPlayModeHostOptions PlayModeComposition(
+        EventInputSource input,
+        EditorViewportInputs viewportInputs
+    ) => new()
+{
+    inputs = viewportInputs,
+    createAudioDevice = static () => new MutedAudioDevice(),
+    createSubsystems = (
+        session,
+        audio
+    ) =>
+    [
+        RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
+        RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
+        audio
+    ]
+};
 
     private static EditorPlayModeSnapshot QueryPlayMode(EditorHost host)
         => Assert.IsType<EditorPlayModeSnapshot>(host.interactions.CaptureQuery(new EditorQueryRequest("play-mode/state")).value);

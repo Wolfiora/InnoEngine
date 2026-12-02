@@ -4,12 +4,14 @@ using Inno.Core.Events;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Reports successful synchronous action execution on the workspace owner thread.
+/// Reports successful action completion on the workspace owner thread.
 /// </summary>
 /// <remarks>
-/// The immutable result does not retain plugin instances. An enclosing transaction may still roll back;
-/// resolve returned identities again before using them. Subscribers own and retire their Core Event hubs.
-/// Observer failures are diagnosed separately and cannot change the completed action result.
+/// The event is emitted once for an immediate success or when a later owner-thread flush observes a successful
+/// pending completion. It is never emitted by a task-completion callback. Failed, canceled and still-running results
+/// are not reported. The immutable result does not retain plugin instances. An enclosing transaction may still roll
+/// back; resolve returned identities again before using them. Subscribers own and retire their Core Event hubs.
+/// Observer failures are diagnosed separately and cannot change the action result.
 /// </remarks>
 public sealed class EditorActionCompletedEvent : Event
 {

@@ -19,6 +19,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
 {
     private readonly EditorInteractions m_interactions;
     private readonly EditorExtensionCatalog m_catalog;
+    private readonly IEditorShutdownParticipant[] m_shutdownParticipants;
     private readonly List<Exception> m_shutdownFailures = [];
     private EditorExtensionCatalog.Snapshot? m_describedSnapshot;
     private EditorPanelExtension[] m_panels = [];
@@ -84,7 +85,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// The host-owned logging router used by editor infrastructure.
     /// </param>
     /// <param name="hostServices">
-    /// Stable host-owned services that editor extension constructors may request by assignable contract.
+    /// Stable host-owned services that editor extension constructors may request by assignable contract. Services
+    /// implementing <see cref="IEditorShutdownParticipant"/> advance their own retirement after a client barrier.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
@@ -101,6 +103,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         ArgumentNullException.ThrowIfNull(hostServices);
         Logger logger = logs.CreateLogger<EditorInteractionRuntime>();
         object[] services = hostServices.ToArray();
+        m_shutdownParticipants = services.OfType<IEditorShutdownParticipant>().ToArray();
         m_interactions = new EditorInteractions(
             context,
             services.OfType<IdentityAllocator>(),
@@ -230,7 +233,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     public void PrepareShutdown()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_interactions.RetireActionClients();
+        RetireActionClients();
         m_catalog.PrepareShutdown();
     }
 
@@ -273,7 +276,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             switch (m_shutdownStage)
             {
                 case 0:
-                    TryShutdownStage(m_interactions.RetireActionClients, m_shutdownFailures);
+                    TryShutdownStage(RetireActionClients, m_shutdownFailures);
                     break;
                 case 1:
                     TryShutdownStage(m_catalog.PrepareShutdown, m_shutdownFailures);
@@ -362,6 +365,22 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         m_panels = [];
         m_modals = [];
         m_describedSnapshot = null;
+    }
+
+    private void RetireActionClients()
+    {
+        try
+        {
+            m_interactions.RetireActionClients();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            foreach (IEditorShutdownParticipant participant in m_shutdownParticipants)
+            {
+                participant.OnRetirementPending(pendingRetirement);
+            }
+            throw;
+        }
     }
 
     private static void TryShutdownStage(

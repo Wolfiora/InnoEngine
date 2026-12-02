@@ -194,7 +194,7 @@ internal sealed record ScriptSourceSet(
             }
             ScriptAssemblyDefinition? definition = FindNearestDefinition(entry.assetPath, explicitDefinitions);
             bool test = entry.assetPath.localPath.EndsWith(C_TEST_SUFFIX, StringComparison.OrdinalIgnoreCase);
-            if (test && definition is null && !includeEditor)
+            if (test && !includeEditor)
             {
                 continue;
             }

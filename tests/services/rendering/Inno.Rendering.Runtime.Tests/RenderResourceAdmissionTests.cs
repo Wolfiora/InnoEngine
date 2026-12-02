@@ -29,6 +29,20 @@ namespace Inno.Rendering.Runtime.Tests;
 public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
 {
     [Fact]
+    public void ShutdownReadbackDrainRetriesAnUnsubmittedDeviceFrame()
+    {
+        IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
+        using var runtime = new RenderRuntime(m_types, backend, new TestDiagnosticSink());
+        device.failNextEndFrame = true;
+        Assert.Throws<InvalidOperationException>(runtime.DrainPendingReadbacksForShutdown);
+        Assert.True(device.frameOpen);
+        Assert.Equal(1, device.endFrameCount);
+        runtime.DrainPendingReadbacksForShutdown();
+        Assert.False(device.frameOpen);
+        Assert.Equal(2, device.endFrameCount);
+    }
+
+    [Fact]
     public void GeometryCandidatePublishesACompletePairAndPreservesOldPairAfterPartialAllocationFailure()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
@@ -297,22 +311,24 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         runtime.EndFrame(default);
         Task<RenderTextureReadbackResult> readback = Assert.IsType<Task<RenderTextureReadbackResult>>(ReadbackPipeline.readback);
         device.pendingBufferRetirements = pendingReadback ? 0 : 1;
-        device.pendingReadbackRetirements = pendingReadback ? 1 : 0;
+        device.readbackRetirementFramesAfterCancellation = pendingReadback ? 1 : 0;
 
         runtime.Dispose();
 
         Assert.Equal(pendingReadback ? 1 : 2, device.bufferRetirementAttempts);
         Assert.Equal(pendingReadback ? 2 : 1, device.cancelReadbackCount);
-        Assert.Equal(2, device.endFrameCount);
+        Assert.Equal(pendingReadback ? 3 : 2, device.endFrameCount);
+        Assert.Equal(pendingReadback ? 3 : 2, device.beginFrameCount);
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await readback);
         runtime.Dispose();
-        Assert.Equal(2, device.endFrameCount);
+        Assert.Equal(pendingReadback ? 3 : 2, device.endFrameCount);
     }
 
     [Fact]
-    public async Task CancelingReadbackReleasesTheDeviceOperationAtTheNextFrameBoundary()
+    public async Task CancelingReadbackWaitsForNativeRetirementAfterCancellationIsAccepted()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
+        device.readbackRetirementFramesAfterCancellation = 1;
         using var cancellation = new CancellationTokenSource();
         ReadbackPipeline.texture = device.textureHandle;
         ReadbackPipeline.cancellationToken = cancellation.Token;
@@ -329,11 +345,16 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         );
         Assert.False(readback.IsCompleted);
         BeginRenderFrame(runtime, 0f);
+        Assert.False(readback.IsCompleted);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        BeginRenderFrame(runtime, 0f);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await readback);
         runtime.AfterRender(default);
         runtime.EndFrame(default);
 
-        Assert.Equal(1, device.cancelReadbackCount);
+        Assert.Equal(2, device.cancelReadbackCount);
         runtime.Detach();
     }
 }

@@ -177,6 +177,18 @@ public sealed class EditorHost : IDisposable
         ArgumentNullException.ThrowIfNull(options.createSubsystems);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
+        if (options.playMode is { } playModeOptions)
+        {
+            ArgumentNullException.ThrowIfNull(playModeOptions.inputs);
+            if (options.previews is { } previewOptions
+                && !ReferenceEquals(previewOptions.inputs, playModeOptions.inputs)
+            ) {
+                throw new ArgumentException(
+                    "Play Mode and Preview must use the same viewport input owner.",
+                    nameof(options)
+                );
+            }
+        }
         cancellationToken.ThrowIfCancellationRequested();
         var productResources = new LifetimeScope();
         EditorProductSession product;
@@ -211,9 +223,10 @@ public sealed class EditorHost : IDisposable
         {
             services.Add(options.previews);
         }
-        if (options.previews?.inputs is EditorViewportInputs inputs)
+        EditorViewportInputs? viewportInputs = options.playMode?.inputs ?? options.previews?.inputs;
+        if (viewportInputs is not null)
         {
-            services.Add(inputs);
+            services.Add(viewportInputs);
         }
         EditorPlayModeLoop? playMode = options.playMode is EditorPlayModeHostOptions play
                                        ? ComposePlayMode(play, engine, project, services, resources)
@@ -231,6 +244,8 @@ public sealed class EditorHost : IDisposable
         runtime.Start();
         return new EditorHost(resources, product, runtime, playMode, options.runFrame);
     }
+
+    internal EditorPlayModeLoop? playModeLoop => m_playMode;
 
     private void Advance(float deltaTime)
     {
@@ -269,7 +284,8 @@ public sealed class EditorHost : IDisposable
                     && configured is not null
                     ? configured
                     : new AudioProjectSettings()
-                )
+                ),
+                allowMutedDeviceFallback: play.allowMutedDeviceFallback
             )
         );
         var loop = new EditorPlayModeLoop();

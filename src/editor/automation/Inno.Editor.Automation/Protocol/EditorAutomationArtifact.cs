@@ -10,10 +10,15 @@ namespace Inno.Editor.Automation;
 /// Original length whether or not bytes are included.
 /// </param>
 /// <param name="base64">
-/// Encoded bytes within the reply budget, or null when omitted or expired.
+/// Encoded bytes within the reply budget, or null when omitted.
 /// </param>
 public sealed record EditorAutomationArtifact(
     string mediaType,
     int byteCount,
     string? base64
-);
+) {
+    /// <summary>
+    /// Gets or sets the inline availability of the artifact bytes.
+    /// </summary>
+    public EditorAutomationArtifactDisposition disposition { get; init; } = new EditorAutomationArtifactDisposition.InlineAvailable();
+}

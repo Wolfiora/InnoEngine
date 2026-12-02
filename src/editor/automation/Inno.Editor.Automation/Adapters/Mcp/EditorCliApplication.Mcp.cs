@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,59 +20,6 @@ public static partial class EditorCliApplication
                                               + "Call actions and queries first, choose actions by their description and contracts, "
                                               + "execute them, save explicitly and verify by querying again. "
                                               + "Never edit engine asset files directly.";
-
-    private static readonly string[] EXECUTE_PROPERTIES =
-    [
-        nameof(Request.action),
-        nameof(Request.arguments),
-        nameof(Request.argumentContract),
-        nameof(Request.targets),
-        nameof(Request.area),
-        nameof(Request.expectedGeneration)
-    ];
-
-    private static readonly (string name, string description, string[] properties, string? required)[] MCP_TOOLS =
-    [
-        ("actions", "Lists every Editor action with its description, contracts, source and catalog generation.", [], null),
-        ("describe", "Describes one Editor action, including its argument parameter contracts.", [nameof(
-            Request.action
-        )], nameof(Request.action)),
-        ("queries", "Lists Editor queries, or describes one query when query is set.", [nameof(Request.query)], null),
-        (
-            "query",
-            "Captures one Editor query snapshot for optional stable target references.",
-            [nameof(Request.query), nameof(Request.arguments), nameof(Request.targets), nameof(Request.offset), nameof(Request.count)],
-            nameof(Request.query)
-        ),
-        (
-            "execute",
-            "Executes one Editor action with stable target references and serialized arguments.",
-            [.. EXECUTE_PROPERTIES, nameof(Request.operationID)],
-            nameof(Request.action)
-        ),
-        ("begin", "Begins a named continuous edit owned by this client.", [nameof(Request.name)], nameof(Request.name)),
-        ("commit", "Commits a continuous edit as one History entry.", [nameof(Request.operationID)], nameof(Request.operationID)),
-        ("cancel", "Cancels a continuous edit and rolls back its changes.", [nameof(Request.operationID)], nameof(Request.operationID)),
-        ("operation", "Reads the state of a continuous edit.", [nameof(Request.operationID)], nameof(Request.operationID)),
-        (
-            "batch",
-            "Runs uniquely named transactional execute steps in order as one Undo entry.",
-            [nameof(Request.name), nameof(Request.steps)],
-            nameof(Request.steps)
-        ),
-        (
-            "events",
-            "Reads completed actions and Play Mode state changes recorded after a journal cursor; pass nextCursor to the next call.",
-            [nameof(Request.after), nameof(Request.kinds), nameof(Request.count)],
-            null
-        ),
-        (
-            "result",
-            "Reads the retained outcome of a request without executing it again.",
-            [nameof(Request.resultRequestID)],
-            nameof(Request.resultRequestID)
-        )
-    ];
 
     private static async Task<int> ServeMcpAsync(
         EditorCliMessageReader reader,
@@ -217,15 +165,16 @@ public static partial class EditorCliApplication
     private static JsonArray McpToolList()
     {
         var tools = new JsonArray();
-        foreach ((string name, string description, string[] properties, string? required) in MCP_TOOLS)
+        foreach (EditorAutomationOperationDescriptor operation in EditorAutomationOperations.all)
         {
+            string[] requiredProperties = operation.required is { } required ? [required] : [];
             tools.Add(new JsonObject
             {
-                ["name"] = name,
-                ["description"] = description,
+                ["name"] = operation.name,
+                ["description"] = operation.description,
                 ["inputSchema"] = McpObjectSchema(
-                    [.. properties, nameof(Request.requestID)],
-                    required is null ? [] : [required]
+                    [.. operation.properties, nameof(Request.requestID)],
+                    requiredProperties
                 )
             });
         }
@@ -263,11 +212,12 @@ public static partial class EditorCliApplication
 
     private static JsonObject McpBatchStepsSchema()
     {
+        EditorAutomationOperationDescriptor execute = EditorAutomationOperations.execute;
         JsonObject step = McpObjectSchema(
-            [.. EXECUTE_PROPERTIES, nameof(Request.operation), nameof(Request.name)],
-            [nameof(Request.operation), nameof(Request.name), nameof(Request.action)]
+            [.. execute.batchProperties!, nameof(Request.operation), nameof(Request.name)],
+            [nameof(Request.operation), nameof(Request.name), execute.required!]
         );
-        step["properties"]![nameof(Request.operation)]!["const"] = "execute";
+        step["properties"]![nameof(Request.operation)]!["const"] = execute.name;
         return new JsonObject { ["type"] = "array", ["items"] = step };
     }
 
@@ -280,8 +230,8 @@ public static partial class EditorCliApplication
         CancellationToken cancellationToken
     ) {
         string name = parameters["name"] is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
-        int toolIndex = Array.FindIndex(MCP_TOOLS, tool => tool.name == name);
-        if (toolIndex < 0)
+        EditorAutomationOperationDescriptor? tool = EditorAutomationOperations.Find(name);
+        if (tool is null)
         {
             return McpToolResult($"The tool '{name}' is unknown.", true);
         }
@@ -290,19 +240,19 @@ public static partial class EditorCliApplication
             return McpToolResult("Tool arguments must be an object.", true);
         }
         JsonObject arguments = parameters["arguments"]?.DeepClone() as JsonObject ?? [];
-        (_, _, string[] properties, string? required) = MCP_TOOLS[toolIndex];
         foreach ((string argument, _) in arguments)
         {
-            if (argument != nameof(Request.requestID) && !Array.Exists(properties, property => property == argument))
-            {
+            if (argument != nameof(Request.requestID)
+                && !tool.properties.Contains(argument, StringComparer.Ordinal)
+            ) {
                 return McpToolResult($"The tool '{name}' does not accept '{argument}'.", true);
             }
         }
-        if (required is not null && arguments[required] is null)
+        if (tool.required is not null && arguments[tool.required] is null)
         {
-            return McpToolResult($"The tool '{name}' requires '{required}'.", true);
+            return McpToolResult($"The tool '{name}' requires '{tool.required}'.", true);
         }
-        arguments["operation"] = name;
+        arguments["operation"] = tool.name;
         EditorAutomationRequest request;
         try
         {
@@ -322,6 +272,24 @@ public static partial class EditorCliApplication
             return McpToolResult("The tool call was canceled.", true);
         }
         EditorAutomationArtifact? artifact = response.artifact;
+        if (artifact is not null)
+        {
+            if (artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable
+                && !artifact.mediaType.StartsWith("image/", StringComparison.Ordinal)
+            ) {
+                artifact = artifact with
+                {
+                    base64 = null,
+                    disposition = new EditorAutomationArtifactDisposition.Omitted(
+                        EditorAutomationArtifactOmissionReason.UnsupportedFormat
+                    )
+                };
+            }
+            else if (artifact.disposition is EditorAutomationArtifactDisposition.Omitted)
+            {
+                artifact = artifact with { base64 = null };
+            }
+        }
         EditorAutomationResponse textResponse = artifact is null
                                                 ? response
                                                 : response with { artifact = artifact with { base64 = null } };
@@ -331,13 +299,29 @@ public static partial class EditorCliApplication
         );
         if (artifact is not null)
         {
-            JsonObject content = artifact.base64 is string bytes && artifact.mediaType.StartsWith("image/", StringComparison.Ordinal)
-                                 ? new JsonObject { ["type"] = "image", ["data"] = bytes, ["mimeType"] = artifact.mediaType }
-                                 : new JsonObject { ["type"] = "text", ["text"] = "The artifact was produced but is not inline." };
+            JsonObject content = artifact.disposition switch
+            {
+                EditorAutomationArtifactDisposition.InlineAvailable when artifact.base64 is string bytes
+                    => new JsonObject { ["type"] = "image", ["data"] = bytes, ["mimeType"] = artifact.mediaType },
+                EditorAutomationArtifactDisposition.Omitted omitted
+                    => new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(omitted.reason) },
+                _ => new JsonObject { ["type"] = "text", ["text"] = "The artifact is not available inline." }
+            };
             ((JsonArray)result["content"]!).Add(content);
         }
         return result;
     }
+
+    private static string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)
+        => reason switch
+    {
+        EditorAutomationArtifactOmissionReason.QuotaExhausted
+            => "The artifact was omitted because the inline quota was exhausted.",
+        EditorAutomationArtifactOmissionReason.Expired => "The artifact's inline bytes have expired.",
+        EditorAutomationArtifactOmissionReason.UnsupportedFormat => "The artifact format is not supported inline.",
+        EditorAutomationArtifactOmissionReason.ReadFailure => "The artifact bytes could not be read.",
+        _ => "The artifact is not available inline."
+    };
 
     private static JsonObject McpToolResult(
         string text,

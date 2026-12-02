@@ -12,11 +12,13 @@ using Inno.Adapter.Storage;
 using Inno.Audio;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
+using Inno.Core.Settings;
 using Inno.Editor.Audio;
 using Inno.Editor.Automation;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;
+using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Engine.Default;
 using Inno.Rendering;
@@ -33,8 +35,8 @@ namespace Inno.Editor.Application;
 /// <remarks>
 /// Edit, Preview and Play sessions receive the same input, storage, text, UI, animation and audio subsystems as the
 /// visible Editor. Input is virtual, application storage is transient, and audio advances through offline mixing.
-/// The platform supplies an offscreen GPU device with no presentation surface. Previews use the same render graph
-/// and readback as the visible Editor.
+/// The product platform composition supplies an offscreen GPU device with no presentation surface. Previews use the
+/// same render graph and readback as the visible Editor.
 /// </remarks>
 public static class EditorHeadlessApplication
 {
@@ -168,7 +170,8 @@ public static class EditorHeadlessApplication
 
     private sealed class LocalSession(
         EditorHostOptions options,
-        string discoveryDirectory
+        string discoveryDirectory,
+        Action<EditorHost?> hostChanged
     ) : IEditorCliSession
     {
         private readonly LifetimeScope m_resources = new();
@@ -180,14 +183,12 @@ public static class EditorHeadlessApplication
             => m_session ?? throw new InvalidOperationException("The local endpoint has not completed preparation.");
 
         /// <inheritdoc/>
-        public async Task PrepareAsync(CancellationToken cancellationToken)
+        public Task PrepareAsync(CancellationToken cancellationToken)
         {
             EditorHost host = OpenHost(options, m_resources, cancellationToken);
             m_host = host;
-            await PrepareScriptsAsync(host, cancellationToken);
-            m_session = EditorAutomationSessions.Discover(discoveryDirectory).Single(
-                candidate => candidate.processID == Environment.ProcessId && candidate.projectDirectory == host.project.projectDirectory
-            );
+            hostChanged(host);
+            return PrepareAndDiscoverSessionAsync(host, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -200,21 +201,36 @@ public static class EditorHeadlessApplication
             if (m_host is not null)
             {
                 m_host.Dispose();
+                m_host = null;
+                hostChanged(null);
             }
             else
             {
                 m_resources.Dispose();
             }
         }
+
+        private async Task PrepareAndDiscoverSessionAsync(
+            EditorHost host,
+            CancellationToken cancellationToken
+        ) {
+            await PrepareScriptsAsync(host, cancellationToken);
+            m_session = EditorAutomationSessions.Discover(discoveryDirectory).Single(
+                candidate => candidate.processID == Environment.ProcessId && candidate.projectDirectory == host.project.projectDirectory
+            );
+        }
     }
 
     private sealed class Composition : IDisposable
     {
+        private static readonly EditorViewportKindID GAME_VIEW_KIND = new("inno.editor.viewport.game");
+
         private readonly EditorHeadlessOptions m_options;
         private readonly EditorViewportInputs m_routing = new(static _ => null);
         private readonly EventInputSource m_editInput = CreateInputSource();
         private readonly EventInputSource m_gameInput = CreateInputSource();
         private readonly IDisposable m_gameView;
+        private EditorHost? m_host;
         private IAuthoringAdapterCatalog? m_adapters;
         private EditorProject? m_project;
         private EditorAudioHost? m_audio;
@@ -229,7 +245,8 @@ public static class EditorHeadlessApplication
             m_gameView = m_routing.Register(
                 EditorViewportInputs.C_GAME_VIEW,
                 m_gameInput.ProcessEvent,
-                () => m_gameInput.textInputRequest
+                () => m_gameInput.textInputRequest,
+                () => m_gameInput.connectedGamepads
             );
         }
 
@@ -246,7 +263,7 @@ public static class EditorHeadlessApplication
         internal IEditorCliSession Open(
             EditorCliHostRequest request,
             CancellationToken cancellationToken
-        ) => new LocalSession(CreateHostOptions(request), request.discoveryDirectory);
+        ) => new LocalSession(CreateHostOptions(request), request.discoveryDirectory, host => m_host = host);
 
         private EditorHostOptions CreateHostOptions(EditorCliHostRequest request)
         {
@@ -272,13 +289,22 @@ public static class EditorHeadlessApplication
                     ) =>
                     {
                         EventInputSource source = resources.Own(CreateInputSource());
-                        _ = resources.Own(m_routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                        _ = resources.Own(
+                            m_routing.Register(
+                                viewportID,
+                                source.ProcessEvent,
+                                () => source.textInputRequest,
+                                () => source.connectedGamepads
+                            )
+                        );
                         return Compose(session, source, Audio().BindRuntimeSubsystem(session));
                     }
                 },
                 playMode = new EditorPlayModeHostOptions
                 {
+                    inputs = m_routing,
                     createAudioDevice = CreateOfflineAudioDevice,
+                    allowMutedDeviceFallback = false,
                     createSubsystems = (
                         session,
                         audio
@@ -340,6 +366,61 @@ public static class EditorHeadlessApplication
             return [host, artifacts, new EditorShaderCompilation(artifacts, host)];
         }
 
+        private void UpdateGameViewOutput()
+        {
+            EditorHost host = m_host ?? throw new InvalidOperationException("The headless Editor host is not open.");
+            EditorPlayModeLoop playModeLoop = host.playModeLoop
+                                              ?? throw new InvalidOperationException(
+                                                  "The host does not provide Play Mode."
+                                              );
+            if (!host.interactions.TryGetModule(out EditorRenderingModule? rendering)
+                || rendering is null
+                || !host.interactions.TryGetModule(out IEditorGameScenePresentation? scenePresentation)
+                || scenePresentation is null
+                || !host.interactions.TryGetModule(out IEditorPlayMode? playMode)
+                || playMode is null
+            ) {
+                throw new InvalidOperationException(
+                    "The host does not provide Game View rendering, Play Mode, and game-scene presentation services."
+                );
+            }
+
+            GamePresentationSettings presentation = host.project.settings.Get<GamePresentationSettings>(
+                GamePresentationSettings.settingID
+            );
+            int pixelWidth = presentation.referenceWidth;
+            int pixelHeight = presentation.referenceHeight;
+            using IDisposable presentationScope = playModeLoop.EnterPresentationScope();
+            rendering.SetContentScope(EditorViewportInputs.C_GAME_VIEW, scenePresentation.Capture());
+            rendering.SetOutputInput(
+                EditorViewportInputs.C_GAME_VIEW,
+                playMode.isPlaying
+                ? m_routing.GetOutputInput(
+                    EditorViewportInputs.C_GAME_VIEW,
+                    playModeLoop.inputSnapshot,
+                    pixelWidth,
+                    pixelHeight
+                )
+                : RenderOutputInput.suspended
+            );
+            if (!rendering.TrySubmit(
+                GAME_VIEW_KIND,
+                EditorViewportInputs.C_GAME_VIEW,
+                pixelWidth,
+                pixelHeight,
+                out EditorViewportOutput output
+            )) {
+                m_routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, 0, 0, 0);
+                return;
+            }
+            m_routing.ReportOutput(
+                EditorViewportInputs.C_GAME_VIEW,
+                output.generation,
+                output.pixelWidth,
+                output.pixelHeight
+            );
+        }
+
         private void RunFrame(
             float deltaTime,
             Action update
@@ -353,6 +434,7 @@ public static class EditorHeadlessApplication
                 using (m_rendering!.EnterExecutionScope())
                 {
                     update();
+                    UpdateGameViewOutput();
                 }
                 frames.Update(frame);
                 frames.LateUpdate(frame);

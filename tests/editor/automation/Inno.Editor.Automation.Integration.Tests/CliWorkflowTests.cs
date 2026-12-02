@@ -450,6 +450,10 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement reopenedScenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(reopenedScenes);
         JsonElement reloadedScene = Assert.Single(reopenedScenes.GetProperty("data").EnumerateArray());
+        Assert.Equal(
+            reopenedScenes.GetProperty("sessionID").GetGuid(),
+            reloadedScene.GetProperty("reference").GetProperty("sessionID").GetGuid()
+        );
         JsonElement reloadedObjects = await reopened.SendAsync(new
         {
             operation = "query",
@@ -494,22 +498,90 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SceneAssetOpenTargetReturnsAsAnUnchangedSessionBoundTarget()
+    {
+        Directory.CreateDirectory(m_root);
+        string project = Path.Combine(m_root, "SceneOpenTargetProject");
+        string discovery = Path.Combine(m_root, "SceneOpenTargetSessions");
+        await using var client = new CliProcess(
+            "--headless",
+            "run",
+            "--project",
+            project,
+            "--discovery",
+            discovery,
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        );
+
+        JsonElement created = await client.SendAsync(new { operation = "execute", action = "scene/create-scene" });
+        Succeeded(created);
+        JsonElement sceneTarget = created.GetProperty("data").GetProperty("objects")[0].Clone();
+        JsonElement saved = await client.SendAsync(new { operation = "execute", action = "editor/save" });
+        Succeeded(saved);
+        JsonElement closed = await client.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/unload-scene",
+            targets = new[] { sceneTarget }
+        });
+        Succeeded(closed);
+
+        JsonElement assets = await client.SendAsync(new { operation = "query", query = "scene/assets", count = 1000 });
+        Succeeded(assets);
+        JsonElement openTarget = assets.GetProperty("data")
+            .EnumerateArray()
+            .Single(asset => asset.GetProperty("openTarget").ValueKind == JsonValueKind.Object)
+            .GetProperty("openTarget")
+            .Clone();
+        await using (var foreignClient = new CliProcess(
+            "--headless",
+            "run",
+            "--project",
+            Path.Combine(m_root, "SceneOpenTargetForeignProject"),
+            "--discovery",
+            Path.Combine(m_root, "SceneOpenTargetForeignSessions"),
+            "--dotnet",
+            CliProcess.dotnet,
+            "--stdio"
+        )) {
+            JsonElement foreignOpen = await foreignClient.SendAsync(new
+            {
+                operation = "execute",
+                action = "scene/load-scene-asset",
+                targets = new[] { openTarget }
+            });
+            Assert.Equal("InvalidArguments", foreignOpen.GetProperty("status").GetString());
+            JsonElement foreignScenes = await foreignClient.SendAsync(new { operation = "query", query = "scene/scenes" });
+            Succeeded(foreignScenes);
+            Assert.Empty(foreignScenes.GetProperty("data").EnumerateArray());
+            await foreignClient.FinishAsync(expectedExit: 1);
+        }
+        JsonElement opened = await client.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/load-scene-asset",
+            targets = new[] { openTarget }
+        });
+        Succeeded(opened);
+    }
+
     private static object Target(JsonElement reference)
         => new
         {
-            domain = reference.GetProperty("runtimeIdentity").GetProperty("domainID").GetProperty("value").GetInt32(),
-            runtimeID = reference.GetProperty("runtimeIdentity").GetProperty("runtimeID").GetInt32(),
+            sessionID = reference.GetProperty("sessionID").GetGuid(),
+            domain = reference.GetProperty("domain").GetInt32(),
+            runtimeID = reference.GetProperty("runtimeID").GetInt32(),
             persistentID = reference.GetProperty("persistentID").GetGuid()
         };
 
     private static string SceneToken(JsonElement reference)
-    {
-        JsonElement identity = reference.GetProperty("runtimeIdentity");
-        return string.Create(
+        => string.Create(
             CultureInfo.InvariantCulture,
-            $"scene/{identity.GetProperty("domainID").GetProperty("value").GetInt32()}/{identity.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
+            $"scene/{reference.GetProperty("domain").GetInt32()}/{reference.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
         );
-    }
 
     private static void AssertLinked(
         JsonElement properties,

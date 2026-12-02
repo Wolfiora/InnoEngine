@@ -3,6 +3,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
@@ -22,6 +23,9 @@ public static class EditorSceneWorkspaceFactory
     /// </param>
     /// <param name="assets">
     /// The authoring asset pipeline used for scene and prefab documents.
+    /// </param>
+    /// <param name="projectID">
+    /// The immutable project identity used to scope discovered asset identities.
     /// </param>
     /// <param name="types">
     /// The host type catalog used for scene extension generations.
@@ -44,9 +48,10 @@ public static class EditorSceneWorkspaceFactory
     public static EditorSceneWorkspaceHost Create(
         RuntimeSession runtimeSession,
         AssetPipeline assets,
+        ProjectID projectID,
         TypeCatalog types,
         SerializationRegistry serialization,
         LogRouter logs,
         IEditorSelectionCoordinator? selection = null
-    ) => new(runtimeSession, assets, types, serialization, logs, selection);
+    ) => new(runtimeSession, assets, projectID, types, serialization, logs, selection);
 }

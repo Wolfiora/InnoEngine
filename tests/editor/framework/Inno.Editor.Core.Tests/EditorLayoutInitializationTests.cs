@@ -75,7 +75,7 @@ public sealed class EditorLayoutInitializationTests : IDisposable
     public void FailedCreationDoesNotLeaveAPartialFileOrStagingPayload()
     {
         Directory.CreateDirectory(Path.Combine(m_root, "editor.ini"));
-        Assert.ThrowsAny<IOException>(() => CreateContext(ReadTemplate()));
+        Assert.Throws<IOException>(() => CreateContext(ReadTemplate()));
         Assert.Empty(Directory.GetFiles(m_root));
     }
 

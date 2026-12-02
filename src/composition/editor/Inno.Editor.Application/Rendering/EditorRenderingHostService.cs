@@ -8,6 +8,7 @@ using Inno.Adapter.Presentation;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Extensibility.Modules;
@@ -27,6 +28,7 @@ public sealed class EditorRenderingHostService :
     IEditorShaderArtifactValidator,
     IRenderFrameGraphContributor,
     IEditorReloadParticipant,
+    IEditorShutdownParticipant,
     IDisposable
 {
     private const int C_CAPTURE_COPY_FRAMES = 3;
@@ -45,6 +47,7 @@ public sealed class EditorRenderingHostService :
     private readonly Dictionary<Guid, ShaderValidationState> m_shaderValidations = [];
     private ulong m_nextPreviewID;
     private ulong m_nextOutputGeneration;
+    private bool m_retiring;
     private bool m_disposed;
 
     /// <summary>
@@ -220,6 +223,14 @@ public sealed class EditorRenderingHostService :
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (m_viewports.TryGetValue(viewportID, out ViewportState? pendingState))
+        {
+            pendingState.capture?.TrySetCanceled();
+        }
+        if (CancelSubmittedCaptures(viewportID))
+        {
+            throw new RetirementPendingException($"Editor viewport '{viewportID}' still owns a native capture readback.");
+        }
         if (m_renderedPreviews.Remove(viewportID, out PreviewState? preview))
         {
             m_previewsByID.Remove(preview.handle.value);
@@ -230,8 +241,6 @@ public sealed class EditorRenderingHostService :
         {
             return;
         }
-        state.capture?.TrySetCanceled();
-        CancelSubmittedCaptures(viewportID);
         Unregister(state);
         m_runtime.targets.Release(state.target);
     }
@@ -244,6 +253,10 @@ public sealed class EditorRenderingHostService :
     /// </param>
     public void PrepareFrame(ulong frameIndex)
     {
+        if (m_retiring)
+        {
+            return;
+        }
         _ = frameIndex;
         StartCaptureReadbacks();
         AcquireCaptureTextures();
@@ -369,7 +382,7 @@ public sealed class EditorRenderingHostService :
         EditorViewportOutput output,
         CancellationToken cancellationToken
     ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retiring, this);
         if (!output.isReady
             || string.IsNullOrEmpty(output.viewportID)
             || !m_viewports.TryGetValue(output.viewportID, out ViewportState? state)
@@ -554,12 +567,13 @@ public sealed class EditorRenderingHostService :
     /// </returns>
     public EditorViewportOutput Submit(EditorViewportComposition composition)
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retiring, this);
         ArgumentNullException.ThrowIfNull(composition);
         RenderTextureDescriptor descriptor = CreateDescriptor(composition);
         if (!m_viewports.TryGetValue(composition.viewportID, out ViewportState? state))
         {
             state = new ViewportState(new RenderTexture($"Editor/{composition.viewportID}", descriptor));
+            state.generation = checked(++m_nextOutputGeneration);
             m_viewports.Add(composition.viewportID, state);
         }
         else if (!state.target.descriptor.Equals(descriptor))
@@ -570,6 +584,7 @@ public sealed class EditorRenderingHostService :
             state.capture = null;
             state.target.Resize(descriptor);
             Unregister(state);
+            state.generation = checked(++m_nextOutputGeneration);
         }
 
         RenderTarget target = RenderTarget.FromTexture(state.target);
@@ -601,10 +616,14 @@ public sealed class EditorRenderingHostService :
         if (m_runtime.targets.TryGetTexture(state.target, out PersistentTextureHandle resident)
             && resident != state.residentTexture
         ) {
+            bool replacesResident = state.residentTexture != default;
+            ulong generation = replacesResident
+                               ? checked(++m_nextOutputGeneration)
+                               : state.generation;
             Unregister(state);
+            state.generation = generation;
             state.presentationTexture = m_presentation?.RegisterTexture(resident) ?? default;
             state.residentTexture = resident;
-            state.generation = checked(++m_nextOutputGeneration);
         }
 
         SubmitCapture(composition, state, target, viewport);
@@ -613,7 +632,8 @@ public sealed class EditorRenderingHostService :
             composition.viewportID,
             state.generation,
             composition.pixelWidth,
-            composition.pixelHeight
+            composition.pixelHeight,
+            state.residentTexture != default
         );
     }
 
@@ -629,12 +649,32 @@ public sealed class EditorRenderingHostService :
         foreach (ViewportState state in m_viewports.Values)
         {
             state.capture?.TrySetCanceled();
+        }
+        bool readbackPending = false;
+        for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
+        {
+            EditorViewportCapture capture = m_submittedCaptures[index];
+            capture.TrySetCanceled();
+            if (capture.readbackPending)
+            {
+                readbackPending = true;
+                continue;
+            }
+            capture.CompleteReadbackIfReady();
+            m_submittedCaptures.RemoveAt(index);
+        }
+        if (readbackPending)
+        {
+            DrainPendingReadbacksForShutdown();
+            throw new RetirementPendingException("Editor viewports still own native capture readbacks.");
+        }
+        foreach (ViewportState state in m_viewports.Values)
+        {
             Unregister(state);
             m_runtime.targets.Release(state.target);
         }
         foreach (string viewportID in m_viewports.Keys)
         {
-            CancelSubmittedCaptures(viewportID);
             m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
             m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX));
         }
@@ -655,15 +695,19 @@ public sealed class EditorRenderingHostService :
         {
             return;
         }
+        m_retiring = true;
         _ = m_runtime.UnregisterContributor(this);
         m_reloadRegistration.Dispose();
-        foreach (EditorViewportCapture capture in m_submittedCaptures)
+        try
         {
-            capture.TrySetCanceled();
+            ReleaseAll();
+            ReleaseAllPreviews();
         }
-        m_submittedCaptures.Clear();
-        ReleaseAll();
-        ReleaseAllPreviews();
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            DrainPendingReadbacksForShutdown(pendingRetirement);
+            throw;
+        }
         lock (m_shaderValidationLock)
         {
             m_shaderValidations.Clear();
@@ -684,6 +728,30 @@ public sealed class EditorRenderingHostService :
 
     void IEditorReloadParticipant.RefreshDiagnostics() {}
 
+    void IEditorShutdownParticipant.OnRetirementPending(Exception pendingRetirement)
+    {
+        ArgumentNullException.ThrowIfNull(pendingRetirement);
+        DrainPendingReadbacksForShutdown(pendingRetirement);
+    }
+
+    private void DrainPendingReadbacksForShutdown(Exception? pendingRetirement = null)
+    {
+        try
+        {
+            m_runtime.DrainPendingReadbacksForShutdown();
+        }
+        catch (Exception drainFailure)
+        {
+            Exception innerException = pendingRetirement is null
+                                       ? drainFailure
+                                       : new AggregateException(pendingRetirement, drainFailure);
+            throw new RetirementPendingException(
+                "Editor viewport readbacks remain owned while shutdown retirement advances.",
+                innerException
+            );
+        }
+    }
+
     private void StartCaptureReadbacks()
     {
         for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
@@ -694,13 +762,23 @@ public sealed class EditorRenderingHostService :
                 m_submittedCaptures.RemoveAt(index);
                 continue;
             }
+            if (capture.hasReadback)
+            {
+                if (capture.readbackPending)
+                {
+                    continue;
+                }
+                capture.CompleteReadbackIfReady();
+                m_submittedCaptures.RemoveAt(index);
+                continue;
+            }
             if (capture.copiedFrame is null && ++capture.waitedFrames < C_CAPTURE_COPY_FRAMES)
             {
                 continue;
             }
-            m_submittedCaptures.RemoveAt(index);
             if (capture.copiedFrame is null)
             {
+                m_submittedCaptures.RemoveAt(index);
                 capture.TrySetException(
                     new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not record its capture copy.")
                 );
@@ -710,6 +788,7 @@ public sealed class EditorRenderingHostService :
                 || state.generation != capture.output.generation
                 || m_runtime.targets.GetOutputStatus(state.target, capture.copiedFrame.Value) != RenderTargetArtifactStatus.Ready
             ) {
+                m_submittedCaptures.RemoveAt(index);
                 capture.TrySetException(
                     new InvalidOperationException($"Editor viewport '{capture.viewportID}' did not produce a ready capture frame.")
                 );
@@ -717,28 +796,47 @@ public sealed class EditorRenderingHostService :
             }
             try
             {
-                Task<RenderTextureReadbackResult> readback = m_runtime.resources
-                    .ReadTextureAsync(capture.texture, 0, capture.cancellationToken)
-                    .AsTask();
-                _ = readback.ContinueWith(capture.Complete, TaskContinuationOptions.ExecuteSynchronously);
+                if (!capture.StartReadback(
+                    token => m_runtime.resources.ReadTextureAsync(capture.texture, 0, token).AsTask()
+                ) && !capture.readbackPending
+                ) {
+                    m_submittedCaptures.RemoveAt(index);
+                }
             }
             catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
-                capture.TrySetException(failure);
+                m_submittedCaptures.RemoveAt(index);
+                if (capture.cancellationToken.IsCancellationRequested)
+                {
+                    capture.TrySetCanceled();
+                }
+                else
+                {
+                    capture.TrySetException(failure);
+                }
             }
         }
     }
 
-    private void CancelSubmittedCaptures(string viewportID)
+    private bool CancelSubmittedCaptures(string viewportID)
     {
+        bool readbackPending = false;
         for (int index = m_submittedCaptures.Count - 1; index >= 0; index--)
         {
-            if (m_submittedCaptures[index].viewportID == viewportID)
+            EditorViewportCapture capture = m_submittedCaptures[index];
+            if (capture.viewportID == viewportID)
             {
-                m_submittedCaptures[index].TrySetCanceled();
+                capture.TrySetCanceled();
+                if (capture.readbackPending)
+                {
+                    readbackPending = true;
+                    continue;
+                }
+                capture.CompleteReadbackIfReady();
                 m_submittedCaptures.RemoveAt(index);
             }
         }
+        return readbackPending;
     }
 
     private void SubmitCapture(

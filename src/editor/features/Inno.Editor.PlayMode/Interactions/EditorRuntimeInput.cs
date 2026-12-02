@@ -5,15 +5,23 @@ using Inno.Core.Serialization;
 namespace Inno.Editor.PlayMode;
 
 /// <summary>
-/// Describes one virtual device event for <c>runtime/input</c>; only the members used by <see cref="kind"/> are read.
+/// Describes one virtual device event or focus operation for <c>runtime/input</c>; only the members used by
+/// <see cref="kind"/> are read.
 /// </summary>
 public sealed class EditorRuntimeInput : ISerializable
 {
     /// <summary>
-    /// Gets or sets the device event to inject.
+    /// Gets or sets the device event or focus operation to perform.
     /// </summary>
     [SerializableProperty]
     public EditorRuntimeInputKind kind { get; set; }
+
+    /// <summary>
+    /// Gets or sets the renderer-owned generation reported by the target query.
+    /// Focus acquisition and injected events must use the current nonzero generation; focus release is always allowed.
+    /// </summary>
+    [SerializableProperty]
+    public ulong outputGeneration { get; set; }
 
     /// <summary>
     /// Gets or sets the key of a key event.

@@ -12,6 +12,105 @@ namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests
 {
+    [Fact]
+    public async Task McpReportsArtifactAvailabilityAndOmissionReason()
+    {
+        string discovery = Path.Combine(m_project, "McpArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var input = new McpInput();
+        using var output = new McpOutput();
+        Task<int> adapter = Task.Run(() => EditorCliApplication.Run(
+            ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
+            null,
+            input,
+            output,
+            TextWriter.Null,
+            budget.Token
+        ));
+        try
+        {
+            input.Send("""{"jsonrpc":"2.0","id":"initialize","method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
+            Assert.Equal(
+                "2025-06-18",
+                (await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("protocolVersion").GetString()
+            );
+            input.Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+
+            Guid inlineRequest = Guid.NewGuid();
+            input.Send(
+                $$$$"""{"jsonrpc":"2.0","id":"inline","method":"tools/call","params":{"name":"execute","arguments":{"action":"tests/automation-png-artifact","requestID":"{{{{inlineRequest:D}}}}"}}}"""
+            );
+            JsonElement inlineResult = (await output.ReadAsync(budget.Token)).GetProperty("result");
+            Assert.False(inlineResult.GetProperty("isError").GetBoolean());
+            JsonElement inlineContent = inlineResult.GetProperty("content");
+            using (JsonDocument inlineReceipt = JsonDocument.Parse(inlineContent[0].GetProperty("text").GetString()!))
+            {
+                Assert.Equal("Succeeded", inlineReceipt.RootElement.GetProperty("status").GetString());
+                Assert.Equal(
+                    "InlineAvailable",
+                    inlineReceipt.RootElement
+                        .GetProperty("artifact")
+                        .GetProperty("disposition")
+                        .GetProperty("kind")
+                        .GetString()
+                );
+                Assert.Equal(
+                    JsonValueKind.Null,
+                    inlineReceipt.RootElement.GetProperty("artifact").GetProperty("base64").ValueKind
+                );
+            }
+            Assert.Equal("image", inlineContent[1].GetProperty("type").GetString());
+            Assert.Equal("image/png", inlineContent[1].GetProperty("mimeType").GetString());
+            Assert.Equal(AutomationPngArtifactAction.C_BASE64, inlineContent[1].GetProperty("data").GetString());
+
+            Guid omittedRequest = Guid.NewGuid();
+            input.Send(
+                $$$$"""{"jsonrpc":"2.0","id":"omitted","method":"tools/call","params":{"name":"execute","arguments":{"action":"tests/automation-artifact","requestID":"{{{{omittedRequest:D}}}}"}}}"""
+            );
+            JsonElement omittedResult = (await output.ReadAsync(budget.Token)).GetProperty("result");
+            Assert.False(omittedResult.GetProperty("isError").GetBoolean());
+            JsonElement omittedContent = omittedResult.GetProperty("content");
+            using JsonDocument omittedReceipt = JsonDocument.Parse(omittedContent[0].GetProperty("text").GetString()!);
+            Assert.Equal("Succeeded", omittedReceipt.RootElement.GetProperty("status").GetString());
+            Assert.Equal(string.Empty, omittedReceipt.RootElement.GetProperty("message").GetString());
+            Assert.Equal(
+                "saved",
+                omittedReceipt.RootElement
+                    .GetProperty("data")
+                    .GetProperty("values")
+                    .GetProperty("publication")
+                    .GetString()
+            );
+            Assert.Equal(
+                "Omitted",
+                omittedReceipt.RootElement
+                    .GetProperty("artifact")
+                    .GetProperty("disposition")
+                    .GetProperty("kind")
+                    .GetString()
+            );
+            Assert.Equal(
+                "UnsupportedFormat",
+                omittedReceipt.RootElement
+                    .GetProperty("artifact")
+                    .GetProperty("disposition")
+                    .GetProperty("reason")
+                    .GetString()
+            );
+            Assert.Equal(
+                "The artifact format is not supported inline.",
+                omittedContent[1].GetProperty("text").GetString()
+            );
+        }
+        finally
+        {
+            input.Complete();
+            await adapter.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     /// <summary>
     /// Verifies protocol readiness and cancellation without affecting an independent edit.
     /// </summary>
@@ -49,12 +148,41 @@ public sealed partial class AutomationTests
             input.Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             input.Send("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""");
             JsonElement tools = (await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("tools");
+            string[] toolNames = tools.EnumerateArray()
+                .Select(static tool => tool.GetProperty("name").GetString()!)
+                .ToArray();
+            string[] expectedToolNames =
+            [
+                "actions",
+                "describe",
+                "queries",
+                "query",
+                "execute",
+                "begin",
+                "commit",
+                "cancel",
+                "operation",
+                "batch",
+                "events",
+                "result"
+            ];
+            Assert.Equal(expectedToolNames, toolNames);
             JsonElement executeSchema = tools.EnumerateArray()
                 .Single(tool => tool.GetProperty("name").GetString() == "execute")
                 .GetProperty("inputSchema");
             Assert.Equal("uuid", executeSchema.GetProperty("properties").GetProperty("requestID").GetProperty("format").GetString());
+            Assert.True(executeSchema.GetProperty("properties").TryGetProperty("operationID", out _));
             JsonElement targets = executeSchema.GetProperty("properties").GetProperty("targets").GetProperty("items");
             Assert.Equal("integer", targets.GetProperty("properties").GetProperty("runtimeID").GetProperty("type").GetString());
+            JsonElement batchStepSchema = tools.EnumerateArray()
+                .Single(tool => tool.GetProperty("name").GetString() == "batch")
+                .GetProperty("inputSchema")
+                .GetProperty("properties")
+                .GetProperty("steps")
+                .GetProperty("items")
+                .GetProperty("properties");
+            Assert.False(batchStepSchema.TryGetProperty("operationID", out _));
+            Assert.True(batchStepSchema.TryGetProperty("expectedGeneration", out _));
             JsonElement receiptSchema = tools.EnumerateArray()
                 .Single(tool => tool.GetProperty("name").GetString() == "result")
                 .GetProperty("inputSchema");
@@ -63,6 +191,11 @@ public sealed partial class AutomationTests
                 """{"jsonrpc":"2.0","id":"unknown-field","method":"tools/call","params":{"name":"actions","arguments":{"operation":"commit"}}}"""
             );
             Assert.True((await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("isError").GetBoolean());
+            input.Send("""{"jsonrpc":"2.0","id":"actions","method":"tools/call","params":{"name":"actions","arguments":{}}}""");
+            using JsonDocument actionReply = JsonDocument.Parse(
+                (await output.ReadAsync(budget.Token)).GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!
+            );
+            Assert.Equal("Succeeded", actionReply.RootElement.GetProperty("status").GetString());
             Guid request = Guid.NewGuid();
             input.Send($$$$"""
                 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"execute","arguments":{"action":"tests/automation-cancelable","requestID":"{{{{request:D}}}}"}}}

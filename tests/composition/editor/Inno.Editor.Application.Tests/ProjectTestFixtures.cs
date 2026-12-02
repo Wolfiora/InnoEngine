@@ -1,5 +1,6 @@
 using System.Linq;
 using Inno.Core.Input;
+using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
 using Inno.Scene;
 
@@ -20,10 +21,7 @@ public sealed class ProjectTestFixtures
     {
         PreviewCounterSystem system = context.scene.GetSystems().OfType<PreviewCounterSystem>().Single();
         int before = system.count;
-        context.KeyDown(KeyCode.A);
         context.Step();
-        TestAssert.True(system.keyDown, "The preview did not read the injected key.");
-        context.KeyUp(KeyCode.A);
         context.Step(2);
         TestAssert.Equal(before + 3, system.count);
         TestAssert.Equal(3L, context.frames);

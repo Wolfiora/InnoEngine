@@ -249,12 +249,42 @@ public sealed class ExportPresentationTests : BuildPipelineFixture
             io->DeltaTime = 0.2f;
             io->BackendFlags |= (int)ImGuiBackendFlags.RendererHasTextures;
             io->Fonts->RendererHasTextures = 1;
-            using var runtime = new UIRuntime(
-                new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
-                m_engine.types,
-                m_engine.logs,
-                [m_pipeline, settings, m_settings]
-            );
+            var ui = new GuiSession();
+            EditorInteractionRuntime? interactionRuntime = null;
+            UIRuntime runtime;
+            try
+            {
+                interactionRuntime = new EditorInteractionRuntime(
+                    new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
+                    m_engine.types,
+                    m_engine.logs,
+                    [m_pipeline, settings, m_settings, ui]
+                );
+                runtime = new UIRuntime(interactionRuntime, ui);
+            }
+            catch (Exception startupFailure)
+            {
+                var rollback = new LifetimeScope();
+                rollback.Own(ui);
+                if (interactionRuntime is not null)
+                {
+                    rollback.Own(interactionRuntime);
+                }
+                try
+                {
+                    rollback.Dispose();
+                }
+                catch (Exception cleanupFailure)
+                {
+                    throw new AggregateException(
+                        "Export presentation runtime construction and rollback failed.",
+                        startupFailure,
+                        cleanupFailure
+                    );
+                }
+                throw;
+            }
+            using UIRuntime runtimeOwner = runtime;
             runtime.Start();
             Assert.True(runtime.interactions.For("editor/main-menu").Execute("export/plugin").accepted);
             NativeGui.Raw.GetStyle()->FontScaleDpi = dpi;

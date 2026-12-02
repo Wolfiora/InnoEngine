@@ -24,11 +24,15 @@ namespace Inno.Editor.PlayMode;
 /// <param name="scenes">
 /// Exact references of the loaded Play scenes; pass them to scene queries and runtime actions.
 /// </param>
+/// <param name="outputGeneration">
+/// The current renderer-owned Game View output generation, or zero while unavailable.
+/// </param>
 public sealed record EditorPlayModeSnapshot(
     EditorPlayModeState state,
     bool paused,
     long frameCount,
     string? failure,
     int? randomSeed,
-    IReadOnlyList<EditorObjectReference> scenes
+    IReadOnlyList<EditorObjectReference> scenes,
+    ulong outputGeneration
 );

@@ -3,6 +3,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
@@ -21,6 +22,7 @@ public sealed class EditorSceneWorkspaceHost : IDisposable
     internal EditorSceneWorkspaceHost(
         RuntimeSession runtimeSession,
         AssetPipeline assets,
+        ProjectID projectID,
         TypeCatalog types,
         SerializationRegistry serialization,
         LogRouter logs,
@@ -29,6 +31,7 @@ public sealed class EditorSceneWorkspaceHost : IDisposable
         m_workspace = new EditorSceneWorkspace(
             runtimeSession,
             assets,
+            projectID,
             types,
             serialization,
             new EditorReloadCoordinator(),

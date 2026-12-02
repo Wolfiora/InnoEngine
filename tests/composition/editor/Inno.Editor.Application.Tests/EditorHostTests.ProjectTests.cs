@@ -18,7 +18,10 @@ public sealed partial class EditorHostTests
         using var routing = new EditorViewportInputs(static _ => null);
         using var gameInput = new EventInputSource(0);
         using EditorHost host = OpenTestHost(
-            CreateOptions(previews: PreviewComposition(routing: routing), playMode: PlayModeComposition(gameInput))
+            CreateOptions(
+                previews: PreviewComposition(routing: routing),
+                playMode: PlayModeComposition(gameInput, routing)
+            )
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "Unsaved Edit Scene";

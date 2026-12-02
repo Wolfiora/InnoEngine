@@ -680,13 +680,13 @@ public abstract class RenderRuntimeFixture : IDisposable
         public uint EndFrame()
         {
             Assert.True(frameOpen);
-            frameOpen = false;
             endFrameCount++;
             if (failNextEndFrame)
             {
                 failNextEndFrame = false;
                 throw new InvalidOperationException("The device failed to submit the frame.");
             }
+            frameOpen = false;
             return checked((uint)endFrameCount);
         }
 
@@ -747,7 +747,11 @@ public abstract class RenderRuntimeFixture : IDisposable
             return false;
         }
 
-        public void CancelTextureReadback(RenderTextureReadbackHandle readback) => _ = readback;
+        public bool CancelTextureReadback(RenderTextureReadbackHandle readback)
+        {
+            _ = readback;
+            return true;
+        }
 
         public void DestroyTexture(PersistentTextureHandle texture)
         {
@@ -857,6 +861,8 @@ public abstract class RenderRuntimeFixture : IDisposable
         );
 
         private readonly RenderTextureReadbackHandle m_readbackHandle;
+        private bool m_readbackCancellationRequested;
+        private bool m_readbackNativeRetired;
 
         internal RecordingRenderDevice(bool supportsReadback = false)
         {
@@ -883,7 +889,15 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public void SetVerticalSync(bool enabled) => verticalSync = enabled;
 
-        public void BeginFrame() {}
+        public void BeginFrame()
+        {
+            beginFrameCount++;
+            if (m_readbackCancellationRequested && readbackRetirementFramesAfterCancellation > 0)
+            {
+                readbackRetirementFramesAfterCancellation--;
+                m_readbackNativeRetired = readbackRetirementFramesAfterCancellation == 0;
+            }
+        }
 
         public void Execute(
             CompiledRenderGraph graph,
@@ -958,17 +972,21 @@ public abstract class RenderRuntimeFixture : IDisposable
             return result is not null;
         }
 
-        public void CancelTextureReadback(RenderTextureReadbackHandle readback)
+        public bool CancelTextureReadback(RenderTextureReadbackHandle readback)
         {
             Assert.Equal(m_readbackHandle, readback);
             cancelReadbackCount++;
-            if (pendingReadbackRetirements > 0)
+            if (m_readbackNativeRetired)
             {
-                pendingReadbackRetirements--;
-                Assert.False(ReadbackPipeline.readback!.IsCompleted);
-                Assert.Equal(1, endFrameCount);
-                throw new RetirementPendingException("Readback cancellation remains active.");
+                return true;
             }
+            if (readbackRetirementFramesAfterCancellation == 0)
+            {
+                return true;
+            }
+            m_readbackCancellationRequested = true;
+            Assert.False(ReadbackPipeline.readback!.IsCompleted);
+            return false;
         }
 
         public void DestroyTexture(PersistentTextureHandle texture) => _ = texture;
@@ -1064,11 +1082,12 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal byte[] updatedBytes { get; private set; } = [];
         internal bool readbackReady { get; set; }
         internal int cancelReadbackCount { get; private set; }
-        internal int pendingReadbackRetirements { get; set; }
+        internal int readbackRetirementFramesAfterCancellation { get; set; }
         internal int pendingBufferRetirements { get; set; }
         internal int bufferRetirementAttempts { get; private set; }
         internal int createBufferCount { get; private set; }
         internal int endFrameCount { get; private set; }
+        internal int beginFrameCount { get; private set; }
         internal int executeCount { get; private set; }
     }
 

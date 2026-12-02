@@ -7,7 +7,8 @@ namespace Inno.Editor.Automation;
 /// Describes one bounded automation operation without executable code or live Editor objects.
 /// </summary>
 /// <remarks>
-/// Protocol version one supports actions, describe, query, execute, begin, commit, cancel, operation and batch.
+/// Protocol version two supports session-issued object addresses, actions, describe, query, execute, begin, commit,
+/// cancel, operation and batch.
 /// A session validates request identity before dispatch. Batch steps may refer only to earlier named action results.
 /// Arrays and JSON belong to the caller until the protocol copies them; do not mutate a request during dispatch.
 /// </remarks>
@@ -16,7 +17,7 @@ public sealed record EditorAutomationRequest
     /// <summary>
     /// Gets or sets the required protocol version.
     /// </summary>
-    public int protocolVersion { get; set; } = 1;
+    public int protocolVersion { get; set; } = EditorAutomationProtocol.C_PROTOCOL_VERSION;
 
     /// <summary>
     /// Gets or sets a unique request identity used to retrieve a committed response without repeating a mutation.

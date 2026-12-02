@@ -87,7 +87,7 @@ public sealed class EditorAutomationClient : IDisposable
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(session);
-        if (session.sessionID == Guid.Empty || session.protocolVersion != 1
+        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
             || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
         ) {
             throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
@@ -136,8 +136,9 @@ public sealed class EditorAutomationClient : IDisposable
         bool acquired = false;
         try
         {
-            if (request.sessionID != session.sessionID || request.requestID == Guid.Empty || request.protocolVersion != 1)
-            {
+            if (request.sessionID != session.sessionID || request.requestID == Guid.Empty
+                || request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            ) {
                 throw new ArgumentException("The request must identify this exact live session and protocol.", nameof(request));
             }
             byte[] bytes = EditorAutomationProtocol.WriteRequest(request);
@@ -183,8 +184,9 @@ public sealed class EditorAutomationClient : IDisposable
             byte[] responseBytes = await reply.ConfigureAwait(false)
                                    ?? throw new EndOfStreamException("The Editor disconnected before returning an outcome.");
             EditorAutomationResponse response = EditorAutomationProtocol.ReadResponse(responseBytes);
-            if (response.sessionID != session.sessionID || response.requestID != request.requestID || response.protocolVersion != 1)
-            {
+            if (response.sessionID != session.sessionID || response.requestID != request.requestID
+                || response.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            ) {
                 throw new InvalidDataException("The Editor response does not match the requested session and operation.");
             }
             return response;

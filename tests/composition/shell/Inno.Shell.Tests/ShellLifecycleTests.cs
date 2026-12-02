@@ -378,7 +378,7 @@ public sealed class ShellLifecycleTests
             out RenderTextureReadbackResult? result
         ) => throw new NotSupportedException();
 
-        public void CancelTextureReadback(RenderTextureReadbackHandle readback) => throw new NotSupportedException();
+        public bool CancelTextureReadback(RenderTextureReadbackHandle readback) => throw new NotSupportedException();
 
         public void DestroyTexture(PersistentTextureHandle texture) => throw new NotSupportedException();
 

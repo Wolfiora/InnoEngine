@@ -34,7 +34,7 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public EditorViewportOutput Submit(EditorViewportComposition composition)
     {
         submitted.Add(composition.viewportID);
-        return new EditorViewportOutput(composition.viewportID, 1, composition.pixelWidth, composition.pixelHeight);
+        return new EditorViewportOutput(composition.viewportID, 1, composition.pixelWidth, composition.pixelHeight, true);
     }
 
     public bool TryGetPreview(

@@ -5,6 +5,7 @@ using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
+using Inno.Core.Settings;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -18,18 +19,21 @@ public sealed partial class EditorHostTests
     [Fact]
     public void SceneAssetDiscoverySuppliesAFreshOpenTargetAfterProjectRestart()
     {
+        ProjectID projectID;
         Guid assetID;
         Guid typeID;
         EditorObjectReference retiredTarget;
         using (EditorHost first = OpenTestHost(CreateOptions()))
         {
+            projectID = first.project.settings.projectID;
             Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
             Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
             Assert.True(first.interactions.TryGetModule(out SceneQueries? queries));
-            SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets().Where(value => value.target.HasValue));
+            SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
+            Assert.Equal(projectID, asset.projectID);
             assetID = asset.persistentID;
             typeID = asset.typeID;
-            retiredTarget = asset.target!.Value;
+            retiredTarget = asset.openTarget!.Value;
         }
 
         using EditorHost reopened = OpenTestHost(CreateOptions());
@@ -38,7 +42,8 @@ public sealed partial class EditorHostTests
         SceneAssetSnapshot sameAsset = Assert.Single(
             discovered.GetAssets().Where(value => value.persistentID == assetID && value.typeID == typeID)
         );
-        EditorObjectReference target = sameAsset.target!.Value;
+        Assert.Equal(projectID, sameAsset.projectID);
+        EditorObjectReference target = sameAsset.openTarget!.Value;
         Assert.NotEqual(retiredTarget.runtimeIdentity, target.runtimeIdentity);
         Assert.False(
             reopened.interactions.Execute(
@@ -50,6 +55,192 @@ public sealed partial class EditorHostTests
         );
         Assert.True(opened.succeeded, opened.message);
         Assert.Single(discovered.GetScenes());
+    }
+
+    [Fact]
+    public void SceneAssetOpenRejectsAnEntryRemovedFromTheCurrentCatalog()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+        EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        Assert.True(created.succeeded, created.message);
+        EditorObjectReference scene = Assert.Single(created.objects);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
+        EditorObjectReference target = asset.openTarget!.Value;
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene])).succeeded);
+        Assert.Empty(queries.GetScenes());
+
+        File.Delete(Path.Combine(m_project, "Assets", asset.path));
+        host.project.assets.Rescan();
+
+        Assert.DoesNotContain(queries.GetAssets(), value => value.persistentID == asset.persistentID);
+        Assert.False(
+            host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [target])).succeeded
+        );
+        Assert.Empty(queries.GetScenes());
+    }
+
+    [Fact]
+    public void SceneOpenTargetRejectsSamePathMetadataReplacementAndAnotherProject()
+    {
+        string replacementProject = m_project + "-replacement";
+        string mountSourceProject = m_project + "-mount-source";
+        string replacementMountRoot = m_project + "-replacement-mount";
+        try
+        {
+            using EditorHost host = OpenTestHost(CreateOptions());
+            using EditorHost replacement = OpenTestHost(CreateOptions(projectDirectory: replacementProject));
+            using EditorHost mountSource = OpenTestHost(CreateOptions(projectDirectory: mountSourceProject));
+            Assert.NotEqual(host.project.settings.projectID, replacement.project.settings.projectID);
+
+            EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+            Assert.True(created.succeeded, created.message);
+            EditorObjectReference scene = Assert.Single(created.objects);
+            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+            SceneAssetSnapshot originalAsset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
+            EditorObjectReference oldTarget = originalAsset.openTarget!.Value;
+            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene])).succeeded);
+
+            EditorActionResult replacementCreated = replacement.interactions.Execute(
+                new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)
+            );
+            Assert.True(replacementCreated.succeeded, replacementCreated.message);
+            Assert.True(replacement.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(replacement.interactions.TryGetModule(out SceneQueries? replacementQueries));
+            SceneAssetSnapshot replacementAsset = Assert.Single(
+                replacementQueries!.GetAssets().Where(value => value.openTarget.HasValue)
+            );
+            Assert.NotEqual(originalAsset.persistentID, replacementAsset.persistentID);
+            Assert.False(
+                host.interactions.Execute(
+                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [replacementAsset.openTarget!.Value])
+                ).succeeded
+            );
+
+            File.Copy(
+                Path.Combine(replacementProject, "Assets", replacementAsset.path + ".imeta"),
+                Path.Combine(m_project, "Assets", originalAsset.path + ".imeta"),
+                overwrite: true
+            );
+            host.project.assets.Rescan();
+            SceneAssetSnapshot currentAsset = Assert.Single(
+                queries.GetAssets().Where(value => value.path == originalAsset.path && value.openTarget.HasValue)
+            );
+            Assert.Equal(replacementAsset.persistentID, currentAsset.persistentID);
+            Assert.True(
+                host.project.assets.TryGetFileSystemEntry(AssetPath.Project(currentAsset.path), out AssetFileEntry currentEntry)
+            );
+            Assert.NotEqual(currentAsset.persistentID, currentEntry.identity.persistentID);
+            Assert.NotEqual(oldTarget.runtimeIdentity, currentAsset.openTarget!.Value.runtimeIdentity);
+            Assert.False(
+                host.interactions.Execute(
+                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [oldTarget])
+                ).succeeded
+            );
+            Assert.Empty(queries.GetScenes());
+
+            EditorActionResult mountSourceCreated = mountSource.interactions.Execute(
+                new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)
+            );
+            Assert.True(mountSourceCreated.succeeded, mountSourceCreated.message);
+            Assert.True(mountSource.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(mountSource.interactions.TryGetModule(out SceneQueries? mountSourceQueries));
+            SceneAssetSnapshot mountSourceAsset = Assert.Single(
+                mountSourceQueries!.GetAssets().Where(value => value.openTarget.HasValue)
+            );
+            Assert.NotEqual(currentAsset.persistentID, mountSourceAsset.persistentID);
+
+            string mountedAssetPath = Path.Combine(replacementMountRoot, originalAsset.path);
+            Directory.CreateDirectory(Path.GetDirectoryName(mountedAssetPath)!);
+            File.Copy(Path.Combine(mountSourceProject, "Assets", mountSourceAsset.path), mountedAssetPath);
+            File.Copy(
+                Path.Combine(mountSourceProject, "Assets", mountSourceAsset.path + ".imeta"),
+                mountedAssetPath + ".imeta"
+            );
+            AssetSourceMount[] sourceMounts = host.project.assets.sourceMounts
+                .Select(
+                    mount => (
+                        mount.id == AssetSourceID.project
+                        ? new AssetSourceMount(
+                            mount.id,
+                            replacementMountRoot,
+                            isReadOnly: false,
+                            dependencies: mount.dependencySourceIDs
+                        )
+                        : mount
+                    )
+                )
+                .ToArray();
+            host.project.assets.ReplaceSourceMounts(sourceMounts);
+            Assert.Equal(
+                replacementMountRoot,
+                host.project.assets.sourceMounts.Single(mount => mount.id == AssetSourceID.project).rootPath
+            );
+            SceneAssetSnapshot mountedAsset = Assert.Single(
+                queries.GetAssets().Where(value => value.path == originalAsset.path && value.openTarget.HasValue)
+            );
+            Assert.Equal(mountSourceAsset.persistentID, mountedAsset.persistentID);
+            Assert.True(
+                host.project.assets.TryGetFileSystemEntry(AssetPath.Project(mountedAsset.path), out AssetFileEntry mountedEntry)
+            );
+            Assert.NotEqual(mountedAsset.persistentID, mountedEntry.identity.persistentID);
+            Assert.NotEqual(currentAsset.openTarget!.Value.runtimeIdentity, mountedEntry.identity.runtimeIdentity);
+            Assert.False(
+                host.interactions.Execute(
+                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [currentAsset.openTarget!.Value])
+                ).succeeded
+            );
+            Assert.Empty(queries.GetScenes());
+        }
+        finally
+        {
+            foreach (string directory in new[] { replacementProject, mountSourceProject, replacementMountRoot })
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void SceneAssetOpenDistinguishesUnindexedFilesFromDeletedTargetsAndOtherTypes()
+    {
+        using EditorHost host = OpenTestHost(CreateOptions());
+        string assetRoot = Path.Combine(m_project, "Assets");
+        Directory.CreateDirectory(assetRoot);
+        string pendingPath = Path.Combine(assetRoot, "pending");
+        Directory.CreateDirectory(pendingPath);
+        host.project.assets.Rescan();
+        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("pending"), out AssetFileEntry pending));
+        EditorObjectReference pendingTarget = EditorObjectReference.Capture(pending);
+        EditorActionResult notIndexed = host.interactions.Execute(
+            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [pendingTarget])
+        );
+        Assert.False(notIndexed.succeeded);
+        Assert.Contains("not yet been indexed", notIndexed.message, StringComparison.OrdinalIgnoreCase);
+        Directory.Delete(pendingPath);
+        host.project.assets.Rescan();
+        EditorActionResult deleted = host.interactions.Execute(
+            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [pendingTarget])
+        );
+        Assert.False(deleted.succeeded);
+        Assert.NotEqual(notIndexed.message, deleted.message);
+
+        string textPath = Path.Combine(assetRoot, "not-a-scene.txt");
+        File.WriteAllText(textPath, "text");
+        host.project.assets.Rescan();
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(AssetPath.Project("not-a-scene.txt"), out AssetFileEntry otherType)
+        );
+        EditorActionResult typeMismatch = host.interactions.Execute(
+            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [EditorObjectReference.Capture(otherType)])
+        );
+        Assert.False(typeMismatch.succeeded);
+        Assert.Contains("Only current scene assets", typeMismatch.message);
     }
 
     [Fact]

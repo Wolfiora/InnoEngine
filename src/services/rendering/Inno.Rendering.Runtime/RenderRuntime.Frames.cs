@@ -361,11 +361,12 @@ public sealed partial class RenderRuntime
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
+            m_deviceFrameEndFailed = true;
             throw;
         }
         catch
         {
-            CompleteFrameState();
+            CompleteFrameState(deviceFrameEndFailed: true);
             throw;
         }
         try
@@ -380,9 +381,10 @@ public sealed partial class RenderRuntime
             CompleteFrameState();
         }
 
-        void CompleteFrameState()
+        void CompleteFrameState(bool deviceFrameEndFailed = false)
         {
-            m_frameOpen = false;
+            m_frameOpen = deviceFrameEndFailed;
+            m_deviceFrameEndFailed = deviceFrameEndFailed;
             ReconcileFrameIssues();
             m_uploads.EndFrame();
             m_currentRequests.Clear();

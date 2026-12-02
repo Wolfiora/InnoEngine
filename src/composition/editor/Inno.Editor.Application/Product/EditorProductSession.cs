@@ -126,6 +126,7 @@ public sealed class EditorProductSession : IDisposable
             project.plugins,
             project.compiler,
             project.settings,
+            project.settings.projectID,
             reloads,
             m_createScriptModuleSource
         ];

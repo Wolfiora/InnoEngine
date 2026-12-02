@@ -8,7 +8,7 @@ internal sealed class AutomationArtifactAction : EditorAction
 {
     protected override EditorActionResult Execute(EditorActionContext context)
         => EditorActionResult.SuccessWithArtifact(
-            new Dictionary<string, string>(),
+            new Dictionary<string, string> { ["publication"] = "saved" },
             new EditorActionArtifact("application/octet-stream", [1, 2, 3])
         );
 }

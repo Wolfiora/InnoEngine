@@ -109,6 +109,46 @@ public sealed class EditorAutomationDispatcher : IDisposable
         m_disposed = true;
     }
 
+    internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
+        => Success(request, m_interactions.Describe());
+
+    internal EditorAutomationResponse DispatchDescribe(EditorAutomationRequest request)
+        => Success(request, m_interactions.Describe(request.action));
+
+    internal EditorAutomationResponse DispatchQueries(EditorAutomationRequest request)
+        => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query));
+
+    internal EditorAutomationResponse DispatchQuery(EditorAutomationRequest request) => Query(request);
+
+    internal EditorAutomationOperationDispatchResult DispatchExecute(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) {
+        Task<EditorActionResult>? completion = null;
+        EditorAutomationResponse response = ExecuteReply(request, ref completion, cancellationToken);
+        return new EditorAutomationOperationDispatchResult(response, completion);
+    }
+
+    internal EditorAutomationResponse DispatchBegin(EditorAutomationRequest request)
+        => ActionReply(request, m_client.BeginEdit(request.name));
+
+    internal EditorAutomationResponse DispatchCommit(EditorAutomationRequest request)
+        => ActionReply(request, m_client.Commit(request.operationID));
+
+    internal EditorAutomationResponse DispatchCancel(EditorAutomationRequest request)
+        => ActionReply(request, m_client.Cancel(request.operationID));
+
+    internal EditorAutomationResponse DispatchOperation(EditorAutomationRequest request)
+        => ActionReply(request, m_client.GetOperation(request.operationID));
+
+    internal EditorAutomationResponse DispatchBatch(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) => Batch(request, cancellationToken);
+
+    internal EditorAutomationResponse DispatchEvents(EditorAutomationRequest request)
+        => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count));
+
     private EditorAutomationResponse DispatchNow(
         EditorAutomationRequest request,
         ref Task<EditorActionResult>? completion,
@@ -116,32 +156,26 @@ public sealed class EditorAutomationDispatcher : IDisposable
     ) {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(request);
-        if (request.protocolVersion != 1 || request.sessionID != m_sessionID || request.requestID == Guid.Empty)
-        {
+        if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            || request.sessionID != m_sessionID || request.requestID == Guid.Empty
+        ) {
             return Reply(request, "InvalidRequest", "The protocol version, session or request identity is invalid.");
         }
         try
         {
             ValidateShape(request);
-            if (cancellationToken.IsCancellationRequested && request.operation != "execute")
+            EditorAutomationOperationDescriptor? operation = EditorAutomationOperations.Find(request.operation);
+            if (cancellationToken.IsCancellationRequested && operation?.dispatchWhenCanceled != true)
             {
                 return Reply(request, "Canceled", "The request was canceled before dispatch.");
             }
-            return request.operation switch
+            if (operation?.dispatch is not EditorAutomationOperationHandler dispatch)
             {
-                "actions" => Success(request, m_interactions.Describe()),
-                "describe" => Success(request, m_interactions.Describe(request.action)),
-                "queries" => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query)),
-                "query" => Query(request),
-                "execute" => ExecuteReply(request, ref completion, cancellationToken),
-                "begin" => ActionReply(request, m_client.BeginEdit(request.name)),
-                "commit" => ActionReply(request, m_client.Commit(request.operationID)),
-                "cancel" => ActionReply(request, m_client.Cancel(request.operationID)),
-                "operation" => ActionReply(request, m_client.GetOperation(request.operationID)),
-                "batch" => Batch(request, cancellationToken),
-                "events" => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count)),
-                _ => Reply(request, "InvalidRequest", "The automation operation is unknown.")
-            };
+                return Reply(request, "InvalidRequest", "The automation operation is unknown.");
+            }
+            EditorAutomationOperationDispatchResult result = dispatch(this, request, cancellationToken);
+            completion = result.completion;
+            return result.response;
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
@@ -153,7 +187,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
         catch (Exception exception) when (exception is ArgumentException or JsonException)
         {
-            if (request.operation == "execute" && request.operationID != Guid.Empty
+            if (EditorAutomationOperations.Find(request.operation)?.cancelRunningOperationOnArgumentFailure == true
+                && request.operationID != Guid.Empty
                 && m_client.GetOperation(request.operationID).status == EditorActionStatus.Running
             ) {
                 EditorActionResult canceled = m_client.Cancel(request.operationID);
@@ -189,7 +224,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                    request,
                    "Succeeded",
                    string.Empty,
-                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!)
+                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
                )
                : Reply(request, result.status.ToString(), result.message);
     }
@@ -322,13 +357,18 @@ public sealed class EditorAutomationDispatcher : IDisposable
             EditorAutomationTarget target = request.targets[index] ?? throw new ArgumentException("A target cannot be null.");
             if (!string.IsNullOrEmpty(target.result))
             {
-                if (target.domain != 0 || target.runtimeID != 0 || target.persistentID != Guid.Empty || results is null
+                if (target.sessionID != Guid.Empty || target.domain != 0 || target.runtimeID != 0
+                    || target.persistentID != Guid.Empty || results is null
                     || !results.TryGetValue(target.result, out EditorActionResult? prior)
                     || target.index < 0 || target.index >= prior.objects.Count
                 ) {
                     throw new ArgumentException("A result target must name an existing preceding action object.");
                 }
-                target = EditorAutomationTarget.Capture(prior.objects[target.index]);
+                target = EditorAutomationTarget.Capture(prior.objects[target.index], m_sessionID);
+            }
+            else if (target.sessionID != m_sessionID)
+            {
+                throw new ArgumentException("The target address was issued by a different Editor session.");
             }
             if (!m_interactions.TryResolveObjectReference(target.domain, target.runtimeID, target.persistentID, out references[index]))
             {
@@ -379,7 +419,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             request,
             status,
             result.message,
-            EditorAutomationProtocol.Capture(result)
+            EditorAutomationProtocol.Capture(result, m_sessionID)
         );
         if (result.artifact is not EditorActionArtifact artifact)
         {
@@ -389,13 +429,23 @@ public sealed class EditorAutomationDispatcher : IDisposable
         string? payload = artifact.byteCount is > 0 and <= C_MAX_INLINE_BYTES && !artifact.bytes.IsEmpty
                           ? Convert.ToBase64String(artifact.bytes)
                           : null;
-        return response with { artifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, payload) };
+        var resultArtifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, payload);
+        if (payload is null && artifact.byteCount > 0)
+        {
+            resultArtifact = resultArtifact with
+            {
+                disposition = new EditorAutomationArtifactDisposition.Omitted(
+                    EditorAutomationArtifactOmissionReason.QuotaExhausted
+                )
+            };
+        }
+        return response with { artifact = resultArtifact };
     }
 
     private EditorAutomationResponse Success<T>(
         EditorAutomationRequest request,
         T value
-    ) => Reply(request, "Succeeded", string.Empty, EditorAutomationProtocol.Capture(value));
+    ) => Reply(request, "Succeeded", string.Empty, EditorAutomationProtocol.Capture(value, m_sessionID));
 
     private EditorAutomationResponse Reply(
         EditorAutomationRequest request,

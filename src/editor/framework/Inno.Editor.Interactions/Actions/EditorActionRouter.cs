@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Identity;
@@ -17,6 +18,7 @@ internal sealed partial class EditorActionRouter(
     Logger log
 ) {
     private readonly Queue<PendingAction> m_pending = [];
+    private readonly List<PendingCompletion> m_pendingCompletions = [];
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_executionDiagnostics = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, EditorExtensionCatalog.ActionRegistration[]>? m_byID;
@@ -147,7 +149,12 @@ internal sealed partial class EditorActionRouter(
             }
             if (result.succeeded)
             {
-                NotifyCompleted(action, context, result);
+                NotifyCompleted(action, context.area, context.isPresentation, result);
+            }
+            else if (result.status == EditorActionStatus.Running && result.completion is Task<EditorActionResult> completion)
+            {
+                m_pendingCompletions.Add(new PendingCompletion(action, context.area, context.isPresentation, completion));
+                return EditorActionResult.Pending(completion);
             }
             return result;
         }
@@ -165,6 +172,7 @@ internal sealed partial class EditorActionRouter(
     internal void Clear()
     {
         m_pending.Clear();
+        ClearPendingCompletions();
         m_queryFailures.Clear();
         foreach (string group in m_executionDiagnostics)
         {
@@ -177,6 +185,7 @@ internal sealed partial class EditorActionRouter(
     internal void ResetTransientState()
     {
         m_pending.Clear();
+        ClearPendingCompletions();
         m_queryFailures.Clear();
         InvalidateDiscovery();
     }
@@ -411,13 +420,14 @@ internal sealed partial class EditorActionRouter(
 
     private void NotifyCompleted(
         string action,
-        EditorActionContext context,
+        string area,
+        bool isPresentation,
         EditorActionResult result
     ) {
         string group = action + "/observers";
         try
         {
-            interactions.events.Emit(new EditorActionCompletedEvent(action, context.area, result, context.isPresentation));
+            interactions.events.Emit(new EditorActionCompletedEvent(action, area, result, isPresentation));
             if (m_executionDiagnostics.Remove(group))
             {
                 interactions.ClearActionDiagnostic(group);
@@ -435,6 +445,57 @@ internal sealed partial class EditorActionRouter(
             interactions.PublishActionDiagnostic(group, diagnostic);
             m_executionDiagnostics.Add(group);
         }
+    }
+
+    private void FlushPendingCompletions()
+    {
+        int remaining = m_pendingCompletions.Count;
+        int index = 0;
+        while (remaining > 0 && index < m_pendingCompletions.Count)
+        {
+            remaining--;
+            PendingCompletion pending = m_pendingCompletions[index];
+            if (!pending.completion.IsCompleted)
+            {
+                index++;
+                continue;
+            }
+            m_pendingCompletions.RemoveAt(index);
+            if (pending.completion.IsFaulted)
+            {
+                _ = pending.completion.Exception;
+                continue;
+            }
+            if (pending.completion.IsCompletedSuccessfully)
+            {
+                EditorActionResult result = pending.completion.Result;
+                if (result.succeeded)
+                {
+                    NotifyCompleted(pending.action, pending.area, pending.isPresentation, result);
+                }
+            }
+        }
+    }
+
+    private void ClearPendingCompletions()
+    {
+        foreach (PendingCompletion pending in m_pendingCompletions)
+        {
+            if (pending.completion.IsFaulted)
+            {
+                _ = pending.completion.Exception;
+            }
+            else if (!pending.completion.IsCompleted)
+            {
+                _ = pending.completion.ContinueWith(
+                    static completed => _ = completed.Exception,
+                    default,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+            }
+        }
+        m_pendingCompletions.Clear();
     }
 
     private EditorActionResult Failure(
@@ -484,6 +545,13 @@ internal sealed partial class EditorActionRouter(
         int targetDistance,
         bool exactArea,
         string? conflict
+    );
+
+    private sealed record PendingCompletion(
+        string action,
+        string area,
+        bool isPresentation,
+        Task<EditorActionResult> completion
     );
 
     private readonly record struct ShortcutCandidate(

@@ -124,6 +124,7 @@ internal sealed partial class EditorActionRouter
             );
             _ = Execute(request.action, execution);
         }
+        FlushPendingCompletions();
     }
 
     private sealed record PendingAction(

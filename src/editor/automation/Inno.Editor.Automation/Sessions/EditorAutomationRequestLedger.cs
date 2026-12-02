@@ -123,8 +123,54 @@ internal sealed class EditorAutomationRequestLedger(
         Guid? connectionID
     ) {
         EditorAutomationArtifact? artifact = response.artifact;
+        string? retainedBase64 = null;
+        EditorAutomationResponse retainedResponse = response;
+        if (artifact is not null)
+        {
+            EditorAutomationArtifactDisposition disposition;
+            if (artifact.disposition is EditorAutomationArtifactDisposition.Omitted omitted)
+            {
+                disposition = omitted;
+            }
+            else
+            {
+                bool replyFits = false;
+                if (artifact.base64 is string payload)
+                {
+                    byte[] inlineResponse = EditorAutomationProtocol.WriteResponse(
+                        response with
+                        {
+                            artifact = artifact with
+                            {
+                                base64 = null,
+                                disposition = new EditorAutomationArtifactDisposition.InlineAvailable()
+                            }
+                        }
+                    );
+                    replyFits = FitsReply(
+                        payload,
+                        EditorAutomationProtocol.C_MAX_MESSAGE_BYTES - inlineResponse.Length
+                    );
+                }
+                disposition = m_artifacts.Retain(
+                    response.requestID,
+                    connectionID,
+                    artifact.base64,
+                    artifact.byteCount,
+                    replyFits,
+                    out retainedBase64
+                );
+            }
+            retainedResponse = response with
+            {
+                artifact = artifact with { base64 = retainedBase64, disposition = disposition }
+            };
+        }
+        EditorAutomationArtifact? retainedArtifact = retainedResponse.artifact;
         byte[] bytes = EditorAutomationProtocol.WriteResponse(
-            artifact is null ? response : response with { artifact = artifact with { base64 = null } }
+            retainedArtifact is null
+            ? retainedResponse
+            : retainedResponse with { artifact = retainedArtifact with { base64 = null } }
         );
         while (m_responseOrder.Count > 0 && m_responseBytes + bytes.Length > maximumResponseBytes)
         {
@@ -137,24 +183,28 @@ internal sealed class EditorAutomationRequestLedger(
         }
         if (bytes.Length > maximumResponseBytes)
         {
-            return artifact is null ? response : response with { artifact = artifact with { base64 = null } };
+            if (retainedBase64 is not null && retainedArtifact is not null)
+            {
+                m_artifacts.Remove(response.requestID);
+                retainedResponse = retainedResponse with
+                {
+                    artifact = retainedArtifact with
+                    {
+                        base64 = null,
+                        disposition = new EditorAutomationArtifactDisposition.Omitted(
+                            EditorAutomationArtifactOmissionReason.QuotaExhausted
+                        )
+                    }
+                };
+            }
+            return retainedResponse.artifact is EditorAutomationArtifact unretainedArtifact
+                   ? retainedResponse with { artifact = unretainedArtifact with { base64 = null } }
+                   : retainedResponse;
         }
         m_responses.Add(response.requestID, bytes);
         m_responseOrder.Enqueue(response.requestID);
         m_responseBytes += bytes.Length;
-        return artifact is null
-               ? response
-               : response with
-               {
-                   artifact = artifact with
-                   {
-                       base64 = connectionID is Guid owner
-                                && artifact.base64 is string payload
-                                && FitsReply(payload, EditorAutomationProtocol.C_MAX_MESSAGE_BYTES - bytes.Length)
-                                ? m_artifacts.Retain(response.requestID, owner, payload, artifact.byteCount)
-                                : null
-                   }
-               };
+        return retainedResponse;
     }
 
     private EditorAutomationResponse LookupCore(
@@ -185,6 +235,33 @@ internal sealed class EditorAutomationRequestLedger(
             );
         }
         EditorAutomationResponse result = EditorAutomationProtocol.ReadResponse(bytes);
+        EditorAutomationArtifact? artifact = result.artifact;
+        if (artifact is not null)
+        {
+            if (artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable)
+            {
+                EditorAutomationArtifactDisposition disposition = m_artifacts.Read(
+                    requested,
+                    connectionID,
+                    out string? base64
+                );
+                artifact = artifact with { base64 = base64, disposition = disposition };
+            }
+            else if (artifact.disposition is EditorAutomationArtifactDisposition.Omitted)
+            {
+                artifact = artifact with { base64 = null };
+            }
+            else
+            {
+                artifact = artifact with
+                {
+                    base64 = null,
+                    disposition = new EditorAutomationArtifactDisposition.Omitted(
+                        EditorAutomationArtifactOmissionReason.ReadFailure
+                    )
+                };
+            }
+        }
         return new EditorAutomationResponse
         {
             requestID = replyID,
@@ -192,9 +269,7 @@ internal sealed class EditorAutomationRequestLedger(
             status = result.status,
             message = result.message,
             data = result.data,
-            artifact = result.artifact is EditorAutomationArtifact artifact
-                       ? artifact with { base64 = m_artifacts.Read(requested, connectionID) }
-                       : null
+            artifact = artifact
         };
     }
 

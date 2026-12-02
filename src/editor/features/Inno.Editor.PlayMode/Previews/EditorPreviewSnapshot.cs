@@ -48,6 +48,9 @@ namespace Inno.Editor.PlayMode;
 /// <param name="randomSeed">
 /// The seed of the preview session's random stream; pass it to preview/start to reproduce the run.
 /// </param>
+/// <param name="outputGeneration">
+/// The current renderer-owned output generation, or zero while the output is unavailable.
+/// </param>
 public sealed record EditorPreviewSnapshot(
     Guid id,
     Guid clientID,
@@ -62,5 +65,6 @@ public sealed record EditorPreviewSnapshot(
     EditorPreviewCaptureState captureState,
     string? capturePath,
     string? captureFailure,
-    int randomSeed
+    int randomSeed,
+    ulong outputGeneration
 );

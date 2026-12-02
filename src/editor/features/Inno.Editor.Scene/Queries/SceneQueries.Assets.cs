@@ -41,6 +41,7 @@ public sealed partial class SceneQueries
             }
             captured.Add(
                 new SceneAssetSnapshot(
+                    m_workspace.projectID,
                     entry.assetPath.ToString(),
                     persistentID,
                     typeRef.stableID,

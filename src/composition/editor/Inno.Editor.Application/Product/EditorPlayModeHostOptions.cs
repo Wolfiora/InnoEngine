@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Audio;
+using Inno.Editor.PlayMode;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -16,9 +17,19 @@ namespace Inno.Editor.Application;
 public sealed class EditorPlayModeHostOptions
 {
     /// <summary>
+    /// Gets the shared owner for virtual input focus and rendered viewport generations.
+    /// </summary>
+    public required EditorViewportInputs inputs { get; init; }
+
+    /// <summary>
     /// Gets the factory of the audio device shared by Play sessions, such as a muted device for unattended hosts.
     /// </summary>
     public required Func<IAudioDevice> createAudioDevice { get; init; }
+
+    /// <summary>
+    /// Gets whether Play may start with muted audio when its device factory fails.
+    /// </summary>
+    public bool allowMutedDeviceFallback { get; init; } = true;
 
     /// <summary>
     /// Gets the product subsystems of one Play session from the session and the host-owned audio binding,

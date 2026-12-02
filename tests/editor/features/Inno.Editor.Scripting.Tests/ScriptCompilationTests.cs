@@ -38,6 +38,27 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void RuntimeDeploymentExcludesTestsInsideExplicitRuntimeDefinitions()
+    {
+        string definitionPath = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime", "Runtime.iasmdef");
+        Directory.CreateDirectory(Path.GetDirectoryName(definitionPath)!);
+        File.WriteAllBytes(
+            definitionPath,
+            m_fixture.assets.CreateSourceStore().Encode(
+                new ScriptAssemblyDefinitionAsset("RuntimeScripts", ScriptAssemblyScope.Runtime)
+            )
+        );
+        m_fixture.Write("Runtime/ExplicitRuntime.test.cs", """
+            #error Runtime deployment must not compile project tests.
+            public static class ExplicitRuntimeTestSentinel {}
+            """);
+
+        ScriptCompilationResult result = m_fixture.CompileRuntimeDeployment();
+
+        Assert.True(result.success, FormatDiagnostics(result));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

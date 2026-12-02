@@ -6,7 +6,8 @@ namespace Inno.Editor.PlayMode;
 
 [EditorQuery(
     PlayModeInteractionIDs.C_STATE,
-    description = "Reports the Play Mode state, pause, frame count, last failure, random seed and the exact references of the Play scenes."
+    description = "Reports the Play Mode state, pause, frame count, last failure, random seed, "
+                  + "current output generation and exact references of the Play scenes."
 )]
 internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode) : EditorQuery<EditorPlayModeSnapshot>
 {
@@ -22,7 +23,8 @@ internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode) : Editor
             session?.randomSeed,
             session is null
             ? []
-            : session.scenes.loadedScenes.Select(EditorObjectReference.Capture).ToArray()
+            : session.scenes.loadedScenes.Select(EditorObjectReference.Capture).ToArray(),
+            playMode.outputGeneration
         );
     }
 }

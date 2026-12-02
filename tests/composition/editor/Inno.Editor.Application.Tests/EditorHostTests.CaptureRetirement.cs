@@ -1,0 +1,793 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+using Inno.Adapter.Presentation;
+using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
+using Inno.Editor.Application;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
+using Inno.Editor.Rendering;
+using Inno.Platform;
+using Inno.Rendering;
+using Inno.Rendering.Assets;
+using Inno.Rendering.Assets.Authoring;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
+using Inno.Runtime.Contracts;
+using Inno.Scene;
+
+namespace Inno.Editor.Application.Tests;
+
+public sealed partial class EditorHostTests
+{
+    [Fact]
+    public void EditorHostDisposeDrainsReadbackRetirementWithoutBusinessUpdate()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false);
+
+    [Fact]
+    public void EditorHostDisposeClosesFailedBusinessFrameBeforeReadbackRetirement()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, failOrdinaryEndFrame: true);
+
+    [Fact]
+    public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
+
+    private void RunCaptureRetirementTest(
+        bool failFirstPresentationRegistration,
+        bool failOrdinaryEndFrame = false
+    ) {
+        var device = new ControlledReadbackRenderDevice();
+        var viewportInputs = new EditorViewportInputs(_ => 7);
+        EditorHost? host = null;
+        EditorActionClient? client = null;
+        Exception? scenarioFailure = Record.Exception(
+            () => RunCaptureRetirementScenario(
+                device,
+                viewportInputs,
+                value => host = value,
+                value => client = value,
+                failFirstPresentationRegistration,
+                failOrdinaryEndFrame
+            )
+        );
+        List<Exception> failures = [];
+        if (scenarioFailure is not null)
+        {
+            failures.Add(scenarioFailure);
+        }
+        if (host is not null)
+        {
+            CaptureCleanup(host.Dispose, failures);
+        }
+        if (client is not null)
+        {
+            CaptureCleanup(client.Dispose, failures);
+        }
+        CaptureCleanup(viewportInputs.Dispose, failures);
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Preview capture and cleanup both failed.", failures);
+        }
+    }
+
+    private void RunCaptureRetirementScenario(
+        ControlledReadbackRenderDevice device,
+        EditorViewportInputs viewportInputs,
+        Action<EditorHost> registerHost,
+        Action<EditorActionClient> registerClient,
+        bool failFirstPresentationRegistration,
+        bool failOrdinaryEndFrame
+    ) {
+        RenderRuntime? runtime = null;
+        EditorRenderingHostService? renderingHost = null;
+        FailOncePresentationContext? presentation = null;
+        long frameIndex = 0;
+        float elapsedTime = 0f;
+        int businessFrameCount = 0;
+        bool activeBusinessFrameDrainRejected = false;
+        EditorHostOptions defaults = CreateOptions(previews: PreviewComposition(routing: viewportInputs));
+        var options = new EditorHostOptions
+        {
+            projectDirectory = defaults.projectDirectory,
+            dotnetHost = defaults.dotnetHost,
+            keyboard = defaults.keyboard,
+            previews = defaults.previews,
+            createEngineHost = defaults.createEngineHost,
+            createScriptModuleSource = defaults.createScriptModuleSource,
+            composeServices = composition =>
+            {
+                DiagnosticReporter diagnostics = composition.resources.Own(
+                    composition.engine.diagnostics.CreateReporter(
+                        new DiagnosticSource("tests.editor.capture", "Capture")
+                    )
+                );
+                EditorRenderTargetArtifactProvider artifacts = composition.resources.Own(
+                    new EditorRenderTargetArtifactProvider(
+                        composition.project.assets,
+                        composition.engine.serialization,
+                        composition.engine.types,
+                        new ShaderCompiler(new UnusedShaderToolchain()),
+                        new UnusedTextureCompiler(),
+                        diagnostics
+                    )
+                );
+                EditorViewportInputs inputs = viewportInputs;
+                RenderRuntime rendering = composition.resources.Own(
+                    new RenderRuntime(composition.engine.types, composition.resources.Own(device), diagnostics, targetArtifacts: artifacts)
+                );
+                runtime = rendering;
+                if (failFirstPresentationRegistration)
+                {
+                    presentation = composition.resources.Own(new FailOncePresentationContext());
+                }
+                EditorRenderingHostService service = composition.resources.Own(
+                    new EditorRenderingHostService(rendering, presentation, artifacts, composition.reloads, inputs)
+                );
+                renderingHost = service;
+                return [service];
+            },
+            runFrame = (
+                deltaTime,
+                update
+            ) =>
+            {
+                RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
+                if (!rendering.isStarted)
+                {
+                    rendering.Attach();
+                }
+                elapsedTime += deltaTime;
+                var frame = new RuntimeFrame(frameIndex++, elapsedTime, elapsedTime, deltaTime, deltaTime, 1f, false);
+                rendering.BeginFrame(frame);
+                rendering.BeforeRender(frame);
+                if (failOrdinaryEndFrame && !activeBusinessFrameDrainRejected)
+                {
+                    Assert.Throws<InvalidOperationException>(rendering.DrainPendingReadbacksForShutdown);
+                    activeBusinessFrameDrainRejected = true;
+                }
+                update();
+                rendering.AfterRender(default);
+                rendering.EndFrame(default);
+                businessFrameCount++;
+            }
+        };
+        EditorHost host = OpenTestHost(options);
+        registerHost(host);
+        if (failFirstPresentationRegistration)
+        {
+            RunPresentationRegistrationRetry(
+                host,
+                renderingHost ?? throw new InvalidOperationException("Rendering host was not composed."),
+                presentation ?? throw new InvalidOperationException("Presentation context was not composed.")
+            );
+            return;
+        }
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        source.name = "CaptureRetirement";
+        EditorActionClient client = host.interactions.CreateClient();
+        registerClient(client);
+        EditorActionResult started = client.Execute(
+            host.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_START,
+                new EditorPreviewStart { paused = true, randomSeed = 42 },
+                [EditorObjectReference.Capture(source)]
+            )
+        );
+        Assert.True(started.succeeded, started.message);
+        EditorActionResult rendered = client.Execute(
+            host.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_RENDER,
+                new EditorPreviewRender { pixelWidth = 64, pixelHeight = 64 },
+                started.objects
+            )
+        );
+        Assert.True(rendered.succeeded, rendered.message);
+        string path = Path.Combine(defaults.projectDirectory, "capture.png");
+        EditorActionResult capture = client.Execute(
+            host.interactions.CreateRequest(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new EditorPreviewCapture { path = path },
+                started.objects
+            )
+        );
+        Assert.Equal(EditorActionStatus.Running, capture.status);
+        for (int frame = 0; frame < 12 && !device.readbackStarted; frame++)
+        {
+            host.Update(0f);
+        }
+        Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        EditorPreviewSnapshot preview = Assert.Single(previews!.Capture());
+        string previewState = $"readback={device.readbackStarted}, outputReady={preview.outputReady}, capture={preview.captureState}, renderFailure={preview.renderFailure}, captureFailure={preview.captureFailure}, frames={device.executedGraphCount}, textures={device.createdTextureCount}, cancel={device.cancelReadbackCount}, frameOpen={device.frameOpen}";
+        Assert.True(preview.outputReady, previewState);
+        Assert.Equal(EditorPreviewCaptureState.Pending, preview.captureState);
+        Assert.True(device.readbackStarted, previewState);
+        Assert.Equal(failOrdinaryEndFrame, activeBusinessFrameDrainRejected);
+        int businessFramesBeforeDispose = businessFrameCount;
+        if (failOrdinaryEndFrame)
+        {
+            device.failNextEndFrame = true;
+            Exception? firstFailure = Record.Exception(() => host.Update(0f));
+            Assert.NotNull(firstFailure);
+            Assert.Same(device.endFrameFailure, firstFailure);
+            Assert.Equal(businessFramesBeforeDispose, businessFrameCount);
+        }
+        else
+        {
+            device.failNextEndFrame = true;
+        }
+        int pendingDisposeAttempts = 0;
+        int beginFramesAtEndFrameFailure = failOrdinaryEndFrame ? device.beginFrameCount : 0;
+        int endFramesAtEndFrameFailure = failOrdinaryEndFrame ? device.endFrameCount : 0;
+        bool observedEndFrameFailure = failOrdinaryEndFrame;
+        bool disposed = SpinWait.SpinUntil(
+            () =>
+            {
+                try
+                {
+                    host.Dispose();
+                    return true;
+                }
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+                {
+                    pendingDisposeAttempts++;
+                    Assert.Equal(businessFramesBeforeDispose, businessFrameCount);
+                    Assert.False(device.isDisposed);
+                    if (!observedEndFrameFailure && device.endFrameFailure is not null)
+                    {
+                        Assert.True(device.frameOpen);
+                        observedEndFrameFailure = true;
+                        beginFramesAtEndFrameFailure = device.beginFrameCount;
+                        endFramesAtEndFrameFailure = device.endFrameCount;
+                    }
+                    if (observedEndFrameFailure && device.beginFrameCount > beginFramesAtEndFrameFailure)
+                    {
+                        Assert.True(device.endFrameCount > endFramesAtEndFrameFailure);
+                    }
+                    return false;
+                }
+            },
+            TimeSpan.FromSeconds(15)
+        );
+        Assert.True(
+            disposed,
+            $"{previewState}, pending disposals={pendingDisposeAttempts}, observed EndFrame failure={observedEndFrameFailure}, begin frames at failure={beginFramesAtEndFrameFailure}, end frames at failure={endFramesAtEndFrameFailure}, begin frames={device.beginFrameCount}, end frames={device.endFrameCount}, cancel={device.cancelReadbackCount}, frame open={device.frameOpen}, device disposed={device.isDisposed}, end frame failure={device.endFrameFailure}"
+        );
+        Assert.True(observedEndFrameFailure);
+        Assert.True(device.endFrameCount > endFramesAtEndFrameFailure);
+        Assert.True(device.beginFrameCount > beginFramesAtEndFrameFailure);
+        Assert.True(device.cancelReadbackCount > 0);
+        Assert.True(device.endFrameCount >= 2);
+        Assert.NotNull(device.endFrameFailure);
+        Assert.True(device.beginFrameCount > businessFramesBeforeDispose);
+        Assert.Equal(businessFramesBeforeDispose, businessFrameCount);
+        Assert.True(device.destroyedCaptureTextures > 0);
+        Assert.True(device.isDisposed);
+        Assert.False(device.frameOpen);
+        Assert.False(File.Exists(path));
+    }
+
+    private static void RunPresentationRegistrationRetry(
+        EditorHost host,
+        EditorRenderingHostService renderingHost,
+        FailOncePresentationContext presentation
+    ) {
+        host.Update(0f);
+        var composition = new EditorViewportComposition(
+            "tests.editor.presentation-registration-retry",
+            64,
+            64,
+            RenderTextureFormat.RGBA8,
+            [
+                new EditorViewportLayer(
+                    "tests.editor.capture-retirement",
+                    new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.C_ID },
+                    new RenderFrameData(),
+                    0
+                )
+            ]
+        );
+        EditorViewportOutput firstOutput = renderingHost.Submit(composition);
+        Assert.NotEqual(0UL, firstOutput.generation);
+        InvalidOperationException? registrationFailure = null;
+        for (int frame = 0; frame < 12 && registrationFailure is null; frame++)
+        {
+            host.Update(0f);
+            try
+            {
+                _ = renderingHost.Submit(composition);
+            }
+            catch (InvalidOperationException exception)
+            {
+                registrationFailure = exception;
+            }
+        }
+        Assert.NotNull(registrationFailure);
+        Assert.Equal("Transient presentation registration failure.", registrationFailure!.Message);
+        Assert.Equal(1, presentation.registerCalls);
+        EditorViewportOutput recoveredOutput = renderingHost.Submit(composition);
+        Assert.True(recoveredOutput.isReady);
+        Assert.Equal(firstOutput.generation, recoveredOutput.generation);
+        host.Update(0f);
+        EditorViewportOutput settledOutput = renderingHost.Submit(composition);
+        Assert.True(settledOutput.isReady);
+        Assert.Equal(firstOutput.generation, settledOutput.generation);
+        host.Update(0f);
+    }
+
+    private static void CaptureCleanup(
+        Action cleanup,
+        List<Exception> failures
+    ) {
+        try
+        {
+            cleanup();
+        }
+        catch (Exception failure)
+        {
+            failures.Add(failure);
+        }
+    }
+
+    private sealed class UnusedShaderToolchain : IShaderCompilerToolchain
+    {
+        public string implementationID => "tests.unused";
+        public IReadOnlyList<string> supportedSourceLanguages => [];
+
+        public ValueTask<ShaderStageToolResult> CompileAsync(
+            ShaderStageToolRequest request,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public ShaderCompileTarget CreateTarget(
+            GraphicsCapabilities capabilities,
+            bool optimize = true,
+            bool debugInformation = false
+        ) => new("tests.unused", capabilities, optimize, debugInformation);
+    }
+
+    private sealed class UnusedTextureCompiler : ITextureTargetCompiler
+    {
+        public ValueTask<byte[]> CompileKtxAsync(
+            System.IO.Stream source,
+            TextureColorSpace colorSpace,
+            CancellationToken cancellationToken = default
+        ) => throw new NotSupportedException();
+    }
+
+    private sealed class ControlledReadbackRenderDevice : RenderDevice, IRenderDevice, IRenderGraphBackend
+    {
+        private readonly Dictionary<PersistentTextureHandle, string> m_textures = [];
+        private readonly EmptyRenderCommandEncoder m_encoder = new();
+
+        private readonly RenderTextureDescriptor m_readbackDescriptor = new(
+            4,
+            4,
+            RenderTextureFormat.RGBA8,
+            RenderTextureUsage.Readback
+        );
+
+        private readonly RenderTextureReadbackHandle m_readback = CreateRenderTextureReadbackHandle(1, 1);
+        private ulong m_nextTexture;
+        private uint m_frame;
+        private bool m_cancelRequested;
+        private bool m_readbackRetired;
+        private bool m_frameOpen;
+
+        internal ControlledReadbackRenderDevice()
+        {
+            this.capabilities = new GraphicsCapabilities(
+                GraphicsApi.noop,
+                GraphicsCapability.TextureReadback | GraphicsCapability.TextureBlit,
+                new GraphicsLimits(64, 4, 4096, 8),
+                Enum.GetValues<RenderTextureFormat>(),
+                Enum.GetValues<RenderTextureFormat>(),
+                [],
+                [],
+                originBottomLeft: false,
+                homogeneousDepth: false
+            );
+        }
+
+        public GraphicsCapabilities capabilities { get; }
+        public uint generation => 1;
+        public RenderPresentationSize? primaryPresentationSize => null;
+        public bool primaryPresentationEncodesSrgb => false;
+
+        public void BeginFrame()
+        {
+            if (m_frameOpen)
+            {
+                throw new InvalidOperationException("A device frame is already open.");
+            }
+            m_frameOpen = true;
+            beginFrameCount++;
+            if (m_cancelRequested)
+            {
+                m_readbackRetired = true;
+            }
+        }
+
+        public void Execute(
+            CompiledRenderGraph graph,
+            ulong frameIndex
+        ) {
+            executedGraphCount++;
+            graph.Execute(this, frameIndex);
+        }
+
+        public void BeginGraph(CompiledRenderGraph graph) {}
+
+        public RenderCommandEncoder BeginPass(CompiledRenderPass pass) => m_encoder;
+
+        public void EndPass(CompiledRenderPass pass) {}
+
+        public void EndGraph(CompiledRenderGraph graph) {}
+
+        public uint EndFrame()
+        {
+            if (!m_frameOpen)
+            {
+                throw new InvalidOperationException("No device frame is open.");
+            }
+            endFrameCount++;
+            if (failNextEndFrame)
+            {
+                failNextEndFrame = false;
+                endFrameFailure = new InvalidOperationException("Injected shutdown frame-submit failure.");
+                throw endFrameFailure;
+            }
+            m_frameOpen = false;
+            return ++m_frame;
+        }
+
+        public void SetPrimaryPresentationSize(RenderPresentationSize? size) {}
+
+        public void SetVerticalSync(bool enabled) {}
+
+        public PersistentTextureHandle CreateTexture(
+            RenderTextureDescriptor descriptor,
+            string name
+        ) {
+            _ = descriptor;
+            createdTextureCount++;
+            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture, generation);
+            m_textures.Add(handle, name);
+            return handle;
+        }
+
+        public void UpdateTexture(
+            PersistentTextureHandle texture,
+            ReadOnlySpan<byte> data,
+            int mipLevel = 0,
+            int arrayLayer = 0
+        ) {}
+
+        public void UpdateTextureRegion(
+            PersistentTextureHandle texture,
+            RenderTextureRegion region,
+            ReadOnlySpan<byte> data
+        ) {}
+
+        public RenderTextureReadbackHandle BeginTextureReadback(
+            PersistentTextureHandle texture,
+            int mipLevel = 0
+        ) {
+            readbackStarted = true;
+            return m_readback;
+        }
+
+        public bool TryGetTextureReadback(
+            RenderTextureReadbackHandle readback,
+            out RenderTextureReadbackResult? result
+        ) {
+            result = null;
+            return false;
+        }
+
+        public bool CancelTextureReadback(RenderTextureReadbackHandle readback)
+        {
+            _ = readback;
+            cancelReadbackCount++;
+            if (m_readbackRetired)
+            {
+                return true;
+            }
+            m_cancelRequested = true;
+            return false;
+        }
+
+        public void DestroyTexture(PersistentTextureHandle texture)
+        {
+            if (m_textures.TryGetValue(texture, out string? name)
+                && name.Contains("capture", StringComparison.OrdinalIgnoreCase)
+            ) {
+                destroyedCaptureTextures++;
+            }
+        }
+
+        public PersistentBufferHandle CreateBuffer(
+            PersistentBufferDescriptor descriptor,
+            ReadOnlySpan<byte> initialData,
+            string name
+        ) => CreatePersistentBufferHandle(1, generation);
+
+        public void UpdateBuffer(
+            PersistentBufferHandle buffer,
+            ReadOnlySpan<byte> data,
+            int startElement = 0
+        ) {}
+
+        public void DestroyBuffer(PersistentBufferHandle buffer) {}
+
+        public GraphicsPipelineHandle CreateGraphicsPipeline(
+            GraphicsPipelineDescriptor descriptor,
+            string name
+        ) => CreateGraphicsPipelineHandle(1, generation);
+
+        public void DestroyGraphicsPipeline(GraphicsPipelineHandle pipeline) {}
+
+        public ComputePipelineHandle CreateComputePipeline(
+            ComputePipelineDescriptor descriptor,
+            string name
+        ) => CreateComputePipelineHandle(1, generation);
+
+        public void DestroyComputePipeline(ComputePipelineHandle pipeline) {}
+
+        public void Dispose() => isDisposed = true;
+
+        internal bool readbackStarted { get; private set; }
+        internal int destroyedCaptureTextures { get; private set; }
+        internal int createdTextureCount { get; private set; }
+        internal int executedGraphCount { get; private set; }
+        internal int beginFrameCount { get; private set; }
+        internal int endFrameCount { get; private set; }
+        internal int cancelReadbackCount { get; private set; }
+        internal bool isDisposed { get; private set; }
+        internal bool frameOpen => m_frameOpen;
+        internal bool failNextEndFrame { get; set; }
+        internal Exception? endFrameFailure { get; private set; }
+    }
+
+    private sealed class EmptyRenderCommandEncoder : RenderCommandEncoder
+    {
+        public override void BindGraphicsPipeline(GraphicsPipelineHandle pipeline) {}
+
+        public override void BindComputePipeline(ComputePipelineHandle pipeline) {}
+
+        public override void BindTexture(
+            RenderBindingID binding,
+            RenderTextureHandle texture,
+            RenderSamplerState sampler
+        ) {}
+
+        public override void BindTexture(
+            RenderBindingID binding,
+            PersistentTextureHandle texture,
+            RenderSamplerState sampler
+        ) {}
+
+        public override void BindStorageTexture(
+            RenderBindingID binding,
+            RenderTextureHandle texture,
+            int mipLevel = 0
+        ) {}
+
+        public override void BindStorageTexture(
+            RenderBindingID binding,
+            PersistentTextureHandle texture,
+            int mipLevel = 0
+        ) {}
+
+        public override void BindBuffer(
+            RenderBindingID binding,
+            RenderBufferHandle buffer
+        ) {}
+
+        public override void BindBuffer(
+            RenderBindingID binding,
+            PersistentBufferHandle buffer
+        ) {}
+
+        public override void SetUniform(
+            RenderBindingID binding,
+            ReadOnlySpan<byte> value
+        ) {}
+
+        public override void SetTransform(ReadOnlySpan<float> columnMajorMatrix) {}
+
+        public override void SetRasterState(RenderRasterState state) {}
+
+        public override void SetStencil(RenderStencilState state) {}
+
+        public override void SetViewport(
+            int x,
+            int y,
+            int width,
+            int height
+        ) {}
+
+        public override void SetScissor(
+            int x,
+            int y,
+            int width,
+            int height
+        ) {}
+
+        public override void BindVertexBuffer(
+            RenderBufferHandle buffer,
+            int firstVertex = 0
+        ) {}
+
+        public override void BindVertexBuffer(
+            PersistentBufferHandle buffer,
+            int firstVertex = 0
+        ) {}
+
+        public override void BindIndexBuffer(
+            RenderBufferHandle buffer,
+            int firstIndex = 0
+        ) {}
+
+        public override void BindIndexBuffer(
+            PersistentBufferHandle buffer,
+            int firstIndex = 0
+        ) {}
+
+        public override void BindInstanceBuffer(
+            RenderBufferHandle buffer,
+            int firstInstance,
+            int instanceCount
+        ) {}
+
+        public override void BindInstanceBuffer(
+            PersistentBufferHandle buffer,
+            int firstInstance,
+            int instanceCount
+        ) {}
+
+        public override void Draw(
+            int vertexCount,
+            int instanceCount = 1
+        ) {}
+
+        public override void DrawProcedural(
+            int vertexCount,
+            int instanceCount = 1
+        ) {}
+
+        public override void DrawIndexed(
+            int indexCount,
+            int instanceCount = 1
+        ) {}
+
+        public override void DrawIndirect(
+            RenderBufferHandle buffer,
+            int firstCommand = 0,
+            int commandCount = 1
+        ) {}
+
+        public override void DrawIndirect(
+            PersistentBufferHandle buffer,
+            int firstCommand = 0,
+            int commandCount = 1
+        ) {}
+
+        public override void Dispatch(
+            int groupCountX,
+            int groupCountY = 1,
+            int groupCountZ = 1
+        ) {}
+
+        public override void DispatchIndirect(
+            RenderBufferHandle buffer,
+            int firstCommand = 0,
+            int commandCount = 1
+        ) {}
+
+        public override void DispatchIndirect(
+            PersistentBufferHandle buffer,
+            int firstCommand = 0,
+            int commandCount = 1
+        ) {}
+
+        public override void CopyTexture(
+            RenderTextureHandle source,
+            RenderTextureHandle destination
+        ) {}
+
+        public override void BlitTexture(
+            RenderTextureHandle source,
+            RenderTextureRegion sourceRegion,
+            RenderTextureHandle destination,
+            RenderTextureRegion destinationRegion
+        ) {}
+
+        public override void CopyBuffer(
+            RenderBufferHandle source,
+            RenderBufferHandle destination
+        ) {}
+    }
+
+    private sealed class FailOncePresentationContext : IPresentationContext
+    {
+        private int m_registerCalls;
+
+        public PlatformTextInputRequest? textInputRequest => null;
+
+        public int registerCalls => m_registerCalls;
+
+        public bool TryGetWindowID(
+            uint viewportID,
+            out uint windowID
+        ) {
+            windowID = 0;
+            return false;
+        }
+
+        public void SetLayoutFile(string? filePath) {}
+
+        public void LoadLayout(string? settings) {}
+
+        public bool TryCaptureLayout(
+            out string settings,
+            bool force = false
+        ) {
+            settings = string.Empty;
+            return false;
+        }
+
+        public void RenderFrame(
+            Action drawFrame,
+            Action? prepareFrame = null
+        ) {
+            prepareFrame?.Invoke();
+            drawFrame();
+        }
+
+        public PresentationTextureHandle RegisterTexture(PersistentTextureHandle texture)
+        {
+            m_registerCalls++;
+            if (m_registerCalls == 1)
+            {
+                throw new InvalidOperationException("Transient presentation registration failure.");
+            }
+            return new PresentationTextureHandle(1);
+        }
+
+        public bool UnregisterTexture(PresentationTextureHandle texture) => true;
+
+        public void DrawImage(
+            PresentationTextureHandle texture,
+            Vector2 size
+        ) {}
+
+        public void DrawViewport(
+            string id,
+            PresentationTextureHandle texture,
+            Vector2 size
+        ) {}
+
+        public IReadOnlyList<PresentationViewportInput> CaptureViewportInput() => [];
+
+        public void PrepareFrame(ulong frameIndex) {}
+
+        public void AddRenderPasses(
+            RenderGraphBuilder graph,
+            ulong frameIndex
+        ) {}
+
+        public void Dispose() {}
+    }
+}

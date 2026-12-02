@@ -1,3 +1,4 @@
+using System;
 using Inno.Core.Input;
 using Inno.Editor.PlayMode;
 using Inno.Scene;
@@ -22,6 +23,15 @@ public sealed class PlayTestContext
     public GameScene scene => m_world.scene;
 
     /// <summary>
+    /// Gets the current renderer-owned output generation of the scoped Preview, or zero while unavailable.
+    /// Refresh this value after an output resize before acquiring focus or sending input.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The scoped Preview has ended or does not provide an input endpoint.
+    /// </exception>
+    public ulong outputGeneration => m_world.outputGeneration;
+
+    /// <summary>
     /// Gets the number of frames advanced by this test.
     /// </summary>
     public long frames { get; private set; }
@@ -39,12 +49,22 @@ public sealed class PlayTestContext
     }
 
     /// <summary>
-    /// Injects one virtual device event that the world reads on its next frame.
+    /// Applies one virtual event or focus operation to the preview.
     /// </summary>
     /// <param name="input">
-    /// The device event.
+    /// The event or focus operation. Acquire focus with the current output generation before ordinary input.
     /// </param>
-    public void Input(EditorRuntimeInput input) => m_world.Input(input);
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="input"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The preview output is unavailable or stale, the test does not own virtual focus, or the preview scope has ended.
+    /// </exception>
+    public void Input(EditorRuntimeInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        m_world.Input(input);
+    }
 
     /// <summary>
     /// Presses a key.
@@ -52,7 +72,16 @@ public sealed class PlayTestContext
     /// <param name="key">
     /// The key to press.
     /// </param>
-    public void KeyDown(KeyCode key) => Input(new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyDown, key = key });
+    /// <remarks>
+    /// Virtual focus must already be acquired. This method does not acquire focus.
+    /// </remarks>
+    public void KeyDown(KeyCode key)
+        => Input(new EditorRuntimeInput
+        {
+            kind = EditorRuntimeInputKind.KeyDown,
+            key = key,
+            outputGeneration = outputGeneration
+        });
 
     /// <summary>
     /// Releases a key.
@@ -60,5 +89,14 @@ public sealed class PlayTestContext
     /// <param name="key">
     /// The key to release.
     /// </param>
-    public void KeyUp(KeyCode key) => Input(new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyUp, key = key });
+    /// <remarks>
+    /// Virtual focus must already be acquired. This method does not acquire focus.
+    /// </remarks>
+    public void KeyUp(KeyCode key)
+        => Input(new EditorRuntimeInput
+        {
+            kind = EditorRuntimeInputKind.KeyUp,
+            key = key,
+            outputGeneration = outputGeneration
+        });
 }

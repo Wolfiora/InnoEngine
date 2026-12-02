@@ -63,7 +63,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     }
 
     /// <summary>
-    /// Gets synchronous Editor lifecycle notifications implemented by the Core event dispatcher.
+    /// Gets Editor lifecycle notifications dispatched synchronously on the owner thread through Core Events.
     /// </summary>
     /// <remarks>
     /// Own and dispose a hub rather than retaining callbacks beyond their extension generation.

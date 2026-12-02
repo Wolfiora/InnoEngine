@@ -44,5 +44,13 @@ public enum EditorRuntimeInputKind
     /// <summary>
     /// Disconnects the virtual gamepad <see cref="EditorRuntimeInput.gamepad"/>.
     /// </summary>
-    GamepadDisconnect
+    GamepadDisconnect,
+    /// <summary>
+    /// Acquires exclusive virtual focus for the target session.
+    /// </summary>
+    FocusAcquire,
+    /// <summary>
+    /// Releases virtual focus held by the calling client.
+    /// </summary>
+    FocusRelease
 }

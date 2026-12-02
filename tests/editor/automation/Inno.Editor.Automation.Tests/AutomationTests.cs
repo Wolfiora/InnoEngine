@@ -26,14 +26,24 @@ public sealed partial class AutomationTests : IDisposable
     public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
     {
         EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
-        Assert.Equal(1, request.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, request.protocolVersion);
         Assert.Equal(100, request.count);
         Assert.Equal("editor/global", request.area);
         EditorAutomationRequest bound = request with { sessionID = m_session, requestID = Guid.NewGuid() };
-        Assert.Equal(1, bound.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, bound.protocolVersion);
         Assert.Equal("actions", bound.operation);
         Assert.NotEqual(Guid.Empty, bound.requestID);
         Assert.Equal(m_session, bound.sessionID);
+    }
+
+    [Fact]
+    public void DispatcherRejectsProtocolVersionOne()
+    {
+        using EditorHost host = Open();
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        EditorAutomationResponse response = dispatcher.Dispatch(Request("actions") with { protocolVersion = 1 });
+        Assert.Equal("InvalidRequest", response.status);
+        Assert.Contains("protocol version", response.message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -43,7 +53,7 @@ public sealed partial class AutomationTests : IDisposable
         using var first = new EditorAutomationDispatcher(m_session, host.interactions);
         using var other = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene));
+        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session);
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
         var update = new EditorAutomationRequest
         {
@@ -121,7 +131,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -171,7 +181,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -193,6 +203,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         using EditorHost host = Open();
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        Assert.Equal("InvalidArguments", dispatcher.Dispatch(Request("actions") with { operation = null! }).status);
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         EditorAutomationResponse begun = dispatcher.Dispatch(Request("begin", name: "Canceled edit"));
         Guid operation = begun.data!.Value.GetProperty("operationID").GetGuid();
@@ -203,7 +214,7 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
         };
         Assert.Equal("Succeeded", dispatcher.Dispatch(create).status);
         Assert.Single(scene.GetObjects());
@@ -214,7 +225,16 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-            targets = [new EditorAutomationTarget { domain = int.MaxValue, runtimeID = 1, persistentID = Guid.NewGuid() }]
+            targets =
+            [
+                new EditorAutomationTarget
+                {
+                    sessionID = m_session,
+                    domain = int.MaxValue,
+                    runtimeID = 1,
+                    persistentID = Guid.NewGuid()
+                }
+            ]
         };
         Assert.Equal("InvalidArguments", dispatcher.Dispatch(invalid).status);
         Assert.Empty(scene.GetObjects());
@@ -230,6 +250,29 @@ public sealed partial class AutomationTests : IDisposable
         Assert.Single(host.scenes.loadedScenes);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("actions")).status);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("query", query: "scene/scenes")).status);
+    }
+
+    [Fact]
+    public void ExplicitAddressFromAnotherSessionCannotBeReboundToThisSession()
+    {
+        using EditorHost host = Open();
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
+        EditorAutomationTarget foreignAddress = EditorAutomationTarget.Capture(
+            EditorObjectReference.Capture(scene),
+            Guid.NewGuid()
+        );
+
+        EditorAutomationResponse response = dispatcher.Dispatch(
+            Request("execute") with
+            {
+                action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                targets = [foreignAddress]
+            }
+        );
+
+        Assert.Equal("InvalidArguments", response.status);
+        Assert.Empty(scene.GetObjects());
     }
 
     public void Dispose()

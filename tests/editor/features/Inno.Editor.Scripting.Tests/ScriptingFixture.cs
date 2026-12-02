@@ -273,6 +273,7 @@ internal sealed class ScriptingFixture : IDisposable
             assets,
             m_plugins,
             m_settings,
+            m_settings.projectID,
             compiler,
             new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
             editorSession,

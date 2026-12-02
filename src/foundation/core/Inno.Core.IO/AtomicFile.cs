@@ -47,9 +47,13 @@ public static class AtomicFile
     /// <param name="overwrite">
     /// Whether an existing destination may be replaced; false atomically rejects name collisions.
     /// </param>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
+    /// </exception>
     /// <exception cref="IOException">
-    /// Publication or cleanup fails, the destination already exists in create-only mode, or the
-    /// filesystem cannot atomically publish a complete file. No copy fallback exposes partial content.
+    /// Staging, publication, or cleanup fails, the destination is an existing directory or already
+    /// exists in create-only mode, or the filesystem cannot atomically publish a complete file. No
+    /// copy fallback exposes partial content.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">
     /// The host does not provide an atomic create-only filesystem primitive.
@@ -75,6 +79,12 @@ public static class AtomicFile
     /// <param name="cancellationToken">
     /// Cancellation checked before staging and at the publication boundary. Cancellation after publication does not undo it.
     /// </param>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Staging, publication, or cleanup fails, including when the destination is an existing directory.
+    /// </exception>
     public static void WriteAllBytes(
         string path,
         ReadOnlySpan<byte> data,
@@ -110,7 +120,10 @@ public static class AtomicFile
     /// Cancellation was requested before staging.
     /// </exception>
     /// <exception cref="IOException">
-    /// The complete candidate could not be staged.
+    /// The destination is an existing directory or the complete candidate could not be staged.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
     /// </exception>
     /// <remarks>
     /// The caller must control the candidate's parent directory until disposal.
@@ -122,7 +135,7 @@ public static class AtomicFile
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        string destination = NormalizeDestination(path);
+        string destination = NormalizeFileDestination(path);
         string candidate = destination + C_CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
         bool ownsCandidate = false;
         try
@@ -221,5 +234,22 @@ public static class AtomicFile
         }
         Directory.CreateDirectory(directory);
         return destination;
+    }
+
+    private static string NormalizeFileDestination(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string destination = Path.GetFullPath(path);
+        if (Path.EndsInDirectorySeparator(path)
+            || Path.EndsInDirectorySeparator(destination)
+            || string.IsNullOrEmpty(Path.GetFileName(destination))
+        ) {
+            throw new ArgumentException("An atomic file destination must name a file.", nameof(path));
+        }
+        if (Directory.Exists(destination))
+        {
+            throw new IOException($"The atomic file destination '{destination}' is a directory.");
+        }
+        return NormalizeDestination(destination);
     }
 }

@@ -37,6 +37,44 @@ public sealed class BgfxProcessLifetimeTests
     }
 
     [Fact]
+    public void MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement()
+    {
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(BgfxProcessLifetimeTests) + "." + nameof(MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement)
+        )) {
+            return;
+        }
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using var device = new BgfxDevice(new BgfxDeviceOptions
+        {
+            preferredBackend = GraphicsApi.metal,
+            createWindowlessDevice = static () => MacOSArm64WindowlessMetalDevice.Create()
+        });
+        Assert.True(device.capabilities.Supports(GraphicsCapability.TextureReadback));
+
+        var descriptor = new RenderTextureDescriptor(4, 4, RenderTextureFormat.RGBA8, RenderTextureUsage.Readback);
+        device.BeginFrame();
+        PersistentTextureHandle texture = device.CreateTexture(descriptor, "Native Readback Cancellation");
+        RenderTextureReadbackHandle readback = device.BeginTextureReadback(texture);
+        Assert.False(device.CancelTextureReadback(readback));
+        device.EndFrame();
+
+        bool retired = false;
+        for (int frame = 0; frame < 8 && !retired; frame++)
+        {
+            device.BeginFrame();
+            retired = device.CancelTextureReadback(readback);
+            device.EndFrame();
+        }
+
+        Assert.True(retired, "The BGFX readback remained pending after eight submitted frames.");
+    }
+
+    [Fact]
     public void PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup()
     {
         if (NativeWindowTestHost.RunIfRequired(

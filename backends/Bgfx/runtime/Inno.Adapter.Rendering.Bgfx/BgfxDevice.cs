@@ -165,6 +165,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             if (m_windowlessDevice is not null)
             {
                 // BGFX adopts the selected device; no default framebuffer or presentation surface is supplied.
+                init.fallback = 0;
                 init.platformData.context = (void*)m_windowlessDevice.nativeDevice;
             }
             // Windowless products render only into explicit offscreen targets.
@@ -202,13 +203,21 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                 );
             }
             ushort? requiredAdapterVendor = options.requiredAdapterVendor ?? m_windowlessDevice?.vendorID;
-            if (requiredAdapterVendor is ushort vendor
-                && (resolvedBackend != capabilities.backend || caps->vendorId != vendor || caps->deviceId == 0)
-            ) {
-                throw new NotSupportedException(
-                    $"BGFX initialized {capabilities.backend} on adapter {caps->vendorId:x4}:{caps->deviceId:x4}; "
-                    + $"required {resolvedBackend} on vendor {vendor:x4}."
-                );
+            if (requiredAdapterVendor is ushort vendor)
+            {
+                bool adapterMatches = m_windowlessDevice is not null
+                                      ? m_windowlessDevice.vendorID == vendor && vendor != 0
+                                      : caps->vendorId == vendor && caps->deviceId != 0;
+                if (resolvedBackend != capabilities.backend || !adapterMatches)
+                {
+                    string actualAdapter = m_windowlessDevice is not null
+                                           ? $"external device vendor {m_windowlessDevice.vendorID:x4}"
+                                           : $"adapter {caps->vendorId:x4}:{caps->deviceId:x4}";
+                    throw new NotSupportedException(
+                        $"BGFX initialized {capabilities.backend} on {actualAdapter}; "
+                        + $"required {resolvedBackend} on vendor {vendor:x4}."
+                    );
+                }
             }
         }
         catch (Exception exception)

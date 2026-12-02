@@ -67,7 +67,7 @@ internal sealed class EditorPreviewModule(
         EnsureQueryOwner();
         return m_previews.Values.Where(static preview => preview.published)
             .OrderBy(static preview => preview.id)
-            .Select(static preview => new EditorPreviewSnapshot(
+            .Select(preview => new EditorPreviewSnapshot(
                 preview.id,
                 preview.clientID,
                 preview.source,
@@ -81,7 +81,8 @@ internal sealed class EditorPreviewModule(
                 preview.capture?.state ?? EditorPreviewCaptureState.None,
                 preview.capture?.path,
                 preview.capture?.failure,
-                preview.session.randomSeed
+                preview.session.randomSeed,
+                options.inputs?.GetOutputGeneration(preview.viewportID) ?? 0
             ))
             .ToArray();
     }
@@ -122,6 +123,10 @@ internal sealed class EditorPreviewModule(
         Preview owned = preview!;
         try
         {
+            if (AttachRenderer(owned, 0, 0, cancellationToken) is null)
+            {
+                _ = UpdateOutput(owned);
+            }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
             using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
@@ -530,6 +535,7 @@ internal sealed class EditorPreviewModule(
     private void Retire(Preview preview)
     {
         preview.retiring = true;
+        options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
         preview.output = null;
         preview.viewportOutput = null;
         preview.capture?.Cancel(EditorActionStatus.TargetUnavailable, "The preview retired before its capture completed.");
@@ -620,11 +626,18 @@ internal sealed class EditorPreviewModule(
             )) {
                 preview.output = null;
                 preview.viewportOutput = null;
+                options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
                 preview.renderFailure = renderer.GetCompositionError(preview.viewportID)
                                         ?? "No rendering contributor accepts this preview.";
             }
             else
             {
+                options.inputs?.ReportOutput(
+                    preview.viewportID,
+                    output.generation,
+                    output.pixelWidth,
+                    output.pixelHeight
+                );
                 preview.output = renderer.TryGetPreview(output, out EditorPreviewHandle handle) ? handle : null;
                 preview.viewportOutput = output;
                 preview.renderFailure = null;
@@ -635,6 +648,7 @@ internal sealed class EditorPreviewModule(
             preview.renderFailure = exception.Message;
             preview.output = null;
             preview.viewportOutput = null;
+            options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
         }
         return preview.renderFailure;
     }
@@ -675,6 +689,16 @@ internal sealed class EditorPreviewModule(
         }
 
         /// <inheritdoc/>
+        public ulong outputGeneration
+        {
+            get
+            {
+                RequireActive();
+                return preview.viewportOutput?.generation ?? 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public void Step(int frames)
         {
             RequireActive();
@@ -694,19 +718,67 @@ internal sealed class EditorPreviewModule(
         }
 
         /// <inheritdoc/>
-        /// <inheritdoc/>
         public void Input(EditorRuntimeInput input)
         {
             RequireActive();
             ArgumentNullException.ThrowIfNull(input);
-            if (previews.inputs is not EditorViewportInputs inputs
-                || !inputs.Deliver(preview.viewportID, InjectRuntimeInputAction.CreateEvent(input))
-            ) {
-                throw new InvalidOperationException("The test preview has no input endpoint in this host.");
+            EditorViewportInputs inputs = InputOwner();
+            if (input.kind == EditorRuntimeInputKind.FocusRelease)
+            {
+                if (inputs.ReleaseVirtualFocus(preview.viewportID, preview.clientID)) return;
+                throw new InvalidOperationException("The test preview does not own virtual focus.");
+            }
+            EditorViewportInputs.InputValidation validation = input.kind switch
+            {
+                EditorRuntimeInputKind.PointerMove
+                    => inputs.ValidateVirtualPointer(preview.viewportID, input.outputGeneration, input.x, input.y),
+                EditorRuntimeInputKind.Scroll when !float.IsFinite(input.x) || !float.IsFinite(input.y)
+                    => EditorViewportInputs.InputValidation.NonFinitePointer,
+                _ => inputs.ValidateVirtualInput(preview.viewportID, input.outputGeneration)
+            };
+            if (validation != EditorViewportInputs.InputValidation.Valid)
+            {
+                ulong currentGeneration = inputs.GetOutputGeneration(preview.viewportID);
+                throw new InvalidOperationException(
+                    validation switch
+                    {
+                        EditorViewportInputs.InputValidation.OutputUnavailable
+                            => "The test preview output is not ready or no longer exists.",
+                        EditorViewportInputs.InputValidation.StaleOutput
+                            => $"The test preview output is stale; query again with generation {currentGeneration}.",
+                        EditorViewportInputs.InputValidation.NonFinitePointer
+                            => "Pointer coordinates and scroll offsets must be finite.",
+                        EditorViewportInputs.InputValidation.PointerOutOfBounds
+                            => "Pointer coordinates must lie within the current output pixel bounds.",
+                        _ => throw new ArgumentOutOfRangeException(nameof(validation))
+                    }
+                );
+            }
+            bool delivered = input.kind switch
+            {
+                EditorRuntimeInputKind.FocusAcquire
+                    => inputs.TryAcquireVirtualFocus(preview.viewportID, preview.clientID, input.outputGeneration),
+                _ => inputs.OwnsVirtualFocus(preview.viewportID, preview.clientID)
+                     && inputs.Deliver(
+                         preview.viewportID,
+                         preview.clientID,
+                         input.outputGeneration,
+                         InjectRuntimeInputAction.CreateEvent(input)
+                     )
+            };
+            if (!delivered)
+            {
+                throw new InvalidOperationException(
+                    "The test preview could not acquire virtual focus or deliver input."
+                );
             }
         }
 
         internal void Retire() => m_active = false;
+
+        private EditorViewportInputs InputOwner()
+            => previews.inputs
+               ?? throw new InvalidOperationException("The test preview has no input endpoint in this host.");
 
         private void RequireActive()
         {

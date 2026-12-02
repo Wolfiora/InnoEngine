@@ -9,6 +9,11 @@ namespace Inno.Editor.Automation;
 public sealed class EditorAutomationTarget
 {
     /// <summary>
+    /// Gets or sets the Editor session that issued this live address.
+    /// </summary>
+    public Guid sessionID { get; set; }
+
+    /// <summary>
     /// Gets or sets the numeric identity domain; used only for explicit addresses.
     /// </summary>
     public int domain { get; set; }
@@ -39,14 +44,29 @@ public sealed class EditorAutomationTarget
     /// <param name="reference">
     /// The current session's reference; no live object is retained.
     /// </param>
+    /// <param name="sessionID">
+    /// The non-empty session identity that issued the reference.
+    /// </param>
     /// <returns>
-    /// A caller-owned address for this session only.
+    /// A caller-owned address bound to the issuing session.
     /// </returns>
-    public static EditorAutomationTarget Capture(EditorObjectReference reference)
-        => new()
-    {
-        domain = reference.runtimeIdentity.domainID.value,
-        runtimeID = reference.runtimeIdentity.runtimeID,
-        persistentID = reference.persistentID
-    };
+    /// <exception cref="ArgumentException">
+    /// The session identity is empty.
+    /// </exception>
+    public static EditorAutomationTarget Capture(
+        EditorObjectReference reference,
+        Guid sessionID
+    ) {
+        if (sessionID == Guid.Empty)
+        {
+            throw new ArgumentException("A live Editor session identity is required.", nameof(sessionID));
+        }
+        return new EditorAutomationTarget
+        {
+            sessionID = sessionID,
+            domain = reference.runtimeIdentity.domainID.value,
+            runtimeID = reference.runtimeIdentity.runtimeID,
+            persistentID = reference.persistentID
+        };
+    }
 }

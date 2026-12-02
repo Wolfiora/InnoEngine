@@ -14,7 +14,12 @@ namespace Inno.Editor.Automation;
 public static class EditorAutomationProtocol
 {
     /// <summary>
-    /// Maximum UTF-8 message size accepted by protocol version one.
+    /// Gets the protocol version whose live target addresses carry their issuing session identity.
+    /// </summary>
+    public const int C_PROTOCOL_VERSION = 2;
+
+    /// <summary>
+    /// Maximum UTF-8 message size accepted by protocol version two.
     /// </summary>
     public const int C_MAX_MESSAGE_BYTES = 4_194_304;
 
@@ -102,11 +107,25 @@ public static class EditorAutomationProtocol
 
     internal static JsonElement CaptureQueryResult(
         object? value,
-        Type type
-    ) => JsonSerializer.SerializeToElement(value, QUERY_RESULTS.GetTypeInfo(type));
+        Type type,
+        Guid sessionID
+    ) {
+        var options = new JsonSerializerOptions(QUERY_RESULTS);
+        options.Converters.Add(new EditorAutomationObjectReferenceJsonConverter(sessionID));
+        return JsonSerializer.SerializeToElement(value, options.GetTypeInfo(type));
+    }
 
     internal static JsonElement Capture<T>(T value)
         => JsonSerializer.SerializeToElement(value, (JsonTypeInfo<T>)JSON.GetTypeInfo(typeof(T))!);
+
+    internal static JsonElement Capture<T>(
+        T value,
+        Guid sessionID
+    ) {
+        var options = new JsonSerializerOptions(QUERY_RESULTS);
+        options.Converters.Add(new EditorAutomationObjectReferenceJsonConverter(sessionID));
+        return JsonSerializer.SerializeToElement(value, typeof(T), options);
+    }
 
     internal static JsonNode DescribeRequestProperty(string name)
     {

@@ -14,9 +14,68 @@ public sealed partial class CliWorkflowTests
     {
         string project = Path.Combine(m_root, "TextProject");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        Directory.CreateDirectory(Path.Combine(project, "Assets", "Editor"));
+        File.WriteAllText(Path.Combine(project, "Assets", "Editor", "PlayTestViewportContributor.editor.cs"), """
+            using System;
+            using InnoEngine.Rendering;
+            using InnoEditor.Rendering;
+
+            [EditorViewportContributorExtension("tests.cli.playtest-game-output", "inno.editor.viewport.game")]
+            public sealed class PlayTestViewportContributor : EditorViewportContributor
+            {
+                private const string C_PIPELINE_ID = "tests.cli.playtest-game-output";
+
+                public override bool CanContribute(EditorViewportContext context)
+                    => context.kind.value == "inno.editor.viewport.game"
+                       && (context.viewportID.StartsWith("inno.editor.preview.", StringComparison.Ordinal)
+                           || context.viewportID == "game-view");
+
+                public override EditorViewportContribution Build(EditorViewportContext context)
+                {
+                    _ = context;
+                    return new EditorViewportContribution(
+                        new RenderFrameData(),
+                        new RenderPipelineAsset { pipelineTypeId = C_PIPELINE_ID }
+                    );
+                }
+            }
+            """);
+        File.WriteAllText(Path.Combine(project, "Assets", "Editor", "PlayTestViewportPipeline.editor.cs"), """
+            using InnoEngine.Rendering;
+
+            [RenderPipelineExtension("tests.cli.playtest-game-output")]
+            public sealed class PlayTestViewportPipeline : RenderPipeline
+            {
+                public override void Build(RenderPipelineContext context)
+                {
+                    RasterPassBuilder pass = context.graph.AddRasterPass(
+                        "PlayTest viewport output",
+                        new RenderPhaseID("tests.cli.playtest-game-output"),
+                        0,
+                        static (_, _) => {}
+                    );
+                    if (context.outputTexture.isValid)
+                    {
+                        pass.UseColorAttachment(
+                            context.outputTexture,
+                            0,
+                            RenderLoadAction.Clear,
+                            RenderStoreAction.Store,
+                            new RenderClearColor(0f, 0f, 0f, 1f)
+                        );
+                    }
+                    else
+                    {
+                        pass.ClearPresentationTarget(default).HasSideEffect();
+                    }
+                }
+            }
+            """);
         File.WriteAllText(Path.Combine(project, "Assets", "PreviewAudio.test.cs"), """
+            using System;
             using InnoEditor.PlayMode;
             using InnoEngine.Audio;
+            using InnoEngine.Input;
 
             public sealed class PreviewAudio
             {
@@ -24,7 +83,82 @@ public sealed partial class CliWorkflowTests
                 public void UsesPreviewAudio(PlayTestContext context)
                 {
                     TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable.");
+                    ulong generation = context.outputGeneration;
+                    TestAssert.True(generation != 0, "The preview output generation is unavailable.");
+                    var zeroGenerationInput = new EditorRuntimeInput
+                    {
+                        kind = EditorRuntimeInputKind.FocusAcquire,
+                        outputGeneration = 0
+                    };
+                    bool zeroGenerationRejected = false;
+                    try
+                    {
+                        context.Input(zeroGenerationInput);
+                    }
+                    catch (InvalidOperationException exception) when (
+                        exception.Message.Contains("stale", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        zeroGenerationRejected = true;
+                    }
+                    TestAssert.True(
+                        zeroGenerationRejected && zeroGenerationInput.outputGeneration == 0,
+                        "The explicit zero generation was not rejected unchanged."
+                    );
+                    ulong staleGeneration = generation > 1 ? generation - 1 : generation + 1;
+                    var staleGenerationInput = new EditorRuntimeInput
+                    {
+                        kind = EditorRuntimeInputKind.FocusAcquire,
+                        outputGeneration = staleGeneration
+                    };
+                    bool staleGenerationRejected = false;
+                    try
+                    {
+                        context.Input(staleGenerationInput);
+                    }
+                    catch (InvalidOperationException exception) when (
+                        exception.Message.Contains("stale", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        staleGenerationRejected = true;
+                    }
+                    TestAssert.True(
+                        staleGenerationRejected && staleGenerationInput.outputGeneration == staleGeneration,
+                        "The explicit stale generation was not rejected unchanged."
+                    );
+                    var unfocusedKeyDown = new EditorRuntimeInput
+                    {
+                        kind = EditorRuntimeInputKind.KeyDown,
+                        key = KeyCode.A,
+                        outputGeneration = generation
+                    };
+                    bool unfocusedKeyDownRejected = false;
+                    try
+                    {
+                        context.Input(unfocusedKeyDown);
+                    }
+                    catch (InvalidOperationException exception) when (
+                        exception.Message.Contains("focus", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        unfocusedKeyDownRejected = true;
+                    }
+                    TestAssert.True(
+                        unfocusedKeyDownRejected && unfocusedKeyDown.outputGeneration == generation,
+                        "Current-generation key input was accepted before focus acquisition."
+                    );
+                    context.Input(new EditorRuntimeInput
+                    {
+                        kind = EditorRuntimeInputKind.FocusAcquire,
+                        outputGeneration = generation
+                    });
+                    context.scene.name = "PlayTest input awaiting press";
+                    context.KeyDown(KeyCode.A);
                     context.Step();
+                    TestAssert.True(context.scene.name == "PlayTest key down", "The preview did not read the injected key.");
+                    context.KeyUp(KeyCode.A);
+                    context.Step();
+                    TestAssert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
                     TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
                 }
             }
@@ -62,6 +196,34 @@ public sealed partial class CliWorkflowTests
                 protected override void OnDestroy() => m_request?.Dispose();
             }
             """);
+        File.WriteAllText(Path.Combine(project, "Assets", "PlayTestInputProbe.cs"), """
+            using InnoEngine.Input;
+            using InnoEngine.Reflection;
+            using InnoEngine.Scene;
+
+            [StableTypeID("a82b1403-3c9a-44a4-8d02-cc53bf9552d7")]
+            public sealed class PlayTestInputProbe : GameSystem
+            {
+                private GameObject? m_inputMarker;
+
+                protected override void OnUpdate()
+                {
+                    if ((scene.name == "PlayTest input awaiting press" || scene.name == "Text request opened")
+                        && Input.snapshot.IsKeyDown(KeyCode.A))
+                    {
+                        scene.name = "PlayTest key down";
+                        m_inputMarker = scene.CreateObject("PlayTest key down");
+                    }
+                    else if (m_inputMarker is not null
+                             && scene.name == "PlayTest key down"
+                             && !Input.snapshot.IsKeyDown(KeyCode.A))
+                    {
+                        scene.name = "PlayTest key up";
+                        m_inputMarker.name = "PlayTest key up";
+                    }
+                }
+            }
+            """);
         await using var owner = new CliProcess(
             "--headless",
             "run",
@@ -76,6 +238,16 @@ public sealed partial class CliWorkflowTests
 
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
+        object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "inspector/add-system",
+                targets = new[] { source },
+                arguments = "a82b1403-3c9a-44a4-8d02-cc53bf9552d7"
+            })
+        );
         JsonElement test = await owner.SendAsync(new
         {
             operation = "execute",
@@ -84,7 +256,6 @@ public sealed partial class CliWorkflowTests
         });
         Succeeded(test);
         Assert.Equal("1", test.GetProperty("data").GetProperty("values").GetProperty("passed").GetString());
-        object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
         JsonElement added = await owner.SendAsync(new
         {
             operation = "execute",
@@ -102,17 +273,177 @@ public sealed partial class CliWorkflowTests
         });
         Succeeded(started);
         object[] targets = [Target(started.GetProperty("data").GetProperty("objects")[0])];
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "preview/render",
+                targets,
+                arguments = new { pixelWidth = 32, pixelHeight = 32 }
+            })
+        );
+        JsonElement initialOutput = await PreviewSnapshotAsync();
+        ulong initialGeneration = initialOutput.GetProperty("outputGeneration").GetUInt64();
+        Assert.NotEqual(0UL, initialGeneration);
+        _ = await WaitForOutputReadyAsync(initialOutput, initialGeneration);
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets,
+                arguments = new { kind = "FocusAcquire", outputGeneration = initialGeneration }
+            })
+        );
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets,
+                arguments = new { kind = "KeyDown", key = "A", outputGeneration = initialGeneration }
+            })
+        );
+        JsonElement resized = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "preview/render",
+            targets,
+            arguments = new { pixelWidth = 64, pixelHeight = 64 }
+        });
+        Succeeded(resized);
+        JsonElement resizedOutput = await PreviewSnapshotAsync();
+        ulong resizedGeneration = resizedOutput.GetProperty("outputGeneration").GetUInt64();
+        Assert.NotEqual(0UL, resizedGeneration);
+        Assert.NotEqual(initialGeneration, resizedGeneration);
+        _ = await WaitForOutputReadyAsync(resizedOutput, resizedGeneration);
+        JsonElement staleInput = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "runtime/input",
+            targets,
+            arguments = new { kind = "KeyDown", key = "A", outputGeneration = initialGeneration }
+        });
+        Assert.Equal("Conflict", staleInput.GetProperty("status").GetString());
+        Assert.Contains("stale", staleInput.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets,
+                arguments = new { kind = "FocusAcquire", outputGeneration = resizedGeneration }
+            })
+        );
         await StepAndCheckNameAsync("Text request opened");
         JsonElement injected = await owner.SendAsync(new
         {
             operation = "execute",
             action = "runtime/input",
             targets,
-            arguments = new { kind = "Text", text = "你好" }
+            arguments = new { kind = "Text", text = "你好", outputGeneration = resizedGeneration }
         });
         Succeeded(injected);
         await StepAndCheckNameAsync("Text received: 你好");
-        await owner.FinishAsync();
+        Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/enter" }));
+        JsonElement playState = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
+        Succeeded(playState);
+        for (int attempt = 0; attempt < 20
+                              && playState.GetProperty("data").GetProperty("outputGeneration").GetUInt64() == 0;
+             attempt++
+        ) {
+            await Task.Delay(25);
+            playState = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
+            Succeeded(playState);
+        }
+        JsonElement playData = playState.GetProperty("data");
+        ulong playGeneration = playData.GetProperty("outputGeneration").GetUInt64();
+        Assert.NotEqual(0UL, playGeneration);
+        object[] playTargets = [Target(playData.GetProperty("scenes")[0])];
+        Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/pause" }));
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets = playTargets,
+                arguments = new { kind = "FocusAcquire", outputGeneration = playGeneration }
+            })
+        );
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets = playTargets,
+                arguments = new { kind = "KeyDown", key = "A", outputGeneration = playGeneration }
+            })
+        );
+        Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/step" }));
+        await AssertGameInputMarkerAsync("PlayTest key down");
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "runtime/input",
+                targets = playTargets,
+                arguments = new { kind = "KeyUp", key = "A", outputGeneration = playGeneration }
+            })
+        );
+        Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/step" }));
+        await AssertGameInputMarkerAsync("PlayTest key up");
+        string stderr = await owner.FinishAsync(expectedExit: 1);
+        Assert.False(
+            stderr.Contains("Exception", StringComparison.OrdinalIgnoreCase),
+            $"Unexpected CLI exception: {stderr}"
+        );
+        Assert.False(
+            stderr.Contains("dispose", StringComparison.OrdinalIgnoreCase),
+            $"Unexpected CLI disposal diagnostic: {stderr}"
+        );
+        Assert.False(
+            stderr.Contains("retirement", StringComparison.OrdinalIgnoreCase),
+            $"Unexpected CLI retirement diagnostic: {stderr}"
+        );
+        Assert.False(
+            stderr.Contains("cleanup", StringComparison.OrdinalIgnoreCase),
+            $"Unexpected CLI cleanup diagnostic: {stderr}"
+        );
+
+        async Task AssertGameInputMarkerAsync(string expectedName)
+        {
+            JsonElement objects = await owner.SendAsync(
+                new { operation = "query", query = "scene/objects", targets = playTargets }
+            );
+            Succeeded(objects);
+            Assert.True(
+                objects.GetProperty("data").EnumerateArray().Any(item => (
+                    item.GetProperty("name").GetString() == expectedName
+                )),
+                $"The loaded Game did not expose its {expectedName} input marker: {objects.GetRawText()}"
+            );
+        }
+
+        async Task<JsonElement> PreviewSnapshotAsync()
+        {
+            JsonElement snapshots = await owner.SendAsync(new { operation = "query", query = "play/previews" });
+            Succeeded(snapshots);
+            return Assert.Single(snapshots.GetProperty("data").EnumerateArray());
+        }
+
+        async Task<JsonElement> WaitForOutputReadyAsync(
+            JsonElement snapshot,
+            ulong expectedGeneration
+        ) {
+            for (int attempt = 0; attempt < 20 && !snapshot.GetProperty("outputReady").GetBoolean(); attempt++)
+            {
+                await Task.Delay(25);
+                snapshot = await PreviewSnapshotAsync();
+                Assert.Equal(expectedGeneration, snapshot.GetProperty("outputGeneration").GetUInt64());
+            }
+            Assert.True(snapshot.GetProperty("outputReady").GetBoolean());
+            return snapshot;
+        }
 
         async Task StepAndCheckNameAsync(string expected)
         {

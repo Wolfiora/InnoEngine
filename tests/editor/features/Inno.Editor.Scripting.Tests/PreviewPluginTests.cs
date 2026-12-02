@@ -103,7 +103,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
-        }, rendering, new EditorPlayModeLoop(), play, audio, new ReadyScriptCompilation());
+        }, rendering, inputs, new EditorPlayModeLoop(), play, audio, new ReadyScriptCompilation());
         runtime.Start();
         using EditorActionClient client = runtime.interactions.CreateClient();
         (EditorObjectReference scene, WeakReference previous) = Start(fixture, runtime.interactions, client);

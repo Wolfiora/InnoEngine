@@ -10,6 +10,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
@@ -46,6 +47,7 @@ internal sealed partial class EditorSceneWorkspace :
     private readonly RuntimeSession m_runtimeSession;
     private readonly SceneStateDiagnosticTracker m_sceneStateDiagnostics;
     private readonly SerializationRegistry m_serialization;
+    private readonly ProjectID m_projectID;
     private readonly IEditorSelectionCoordinator? m_selection;
     private readonly TypeCatalog m_types;
 
@@ -68,6 +70,9 @@ internal sealed partial class EditorSceneWorkspace :
     /// <param name="assets">
     /// The authoring asset pipeline that owns scene and prefab documents.
     /// </param>
+    /// <param name="projectID">
+    /// The immutable project identity that scopes asset discovery.
+    /// </param>
     /// <param name="types">
     /// The host-owned type catalog that resolves scene element generations.
     /// </param>
@@ -86,6 +91,7 @@ internal sealed partial class EditorSceneWorkspace :
     internal EditorSceneWorkspace(
         RuntimeSession runtimeSession,
         AssetPipeline assets,
+        ProjectID projectID,
         TypeCatalog types,
         SerializationRegistry serialization,
         EditorReloadCoordinator reloads,
@@ -94,6 +100,10 @@ internal sealed partial class EditorSceneWorkspace :
     ) {
         ArgumentNullException.ThrowIfNull(runtimeSession);
         ArgumentNullException.ThrowIfNull(assets);
+        if (!projectID.isValid)
+        {
+            throw new ArgumentException("A valid project identity is required.", nameof(projectID));
+        }
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(reloads);
@@ -101,6 +111,7 @@ internal sealed partial class EditorSceneWorkspace :
         m_assets = assets;
         m_types = types;
         m_serialization = serialization;
+        m_projectID = projectID;
         m_reloads = reloads;
         ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorSceneWorkspace>();
@@ -201,6 +212,8 @@ internal sealed partial class EditorSceneWorkspace :
     internal AssetPipeline pipeline => m_assets;
 
     internal TypeCatalog types => m_types;
+
+    internal ProjectID projectID => m_projectID;
 
     /// <summary>
     /// Attaches the workspace to Asset Database changes and ensures an editable scene exists.

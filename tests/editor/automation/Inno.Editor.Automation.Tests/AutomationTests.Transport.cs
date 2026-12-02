@@ -93,11 +93,31 @@ public sealed partial class AutomationTests
         Assert.Equal("application/octet-stream", produced.artifact.mediaType);
         Assert.Equal(3, produced.artifact.byteCount);
         Assert.Equal("AQID", produced.artifact.base64);
-        EditorAutomationResponse replay = await owner.SendAsync(ResultRequest(session, execute.requestID), budget.Token);
+        Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), produced.artifact.disposition);
+        Assert.Equal(string.Empty, produced.message);
+        Assert.Equal("saved", produced.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        EditorAutomationResponse replay = await owner.SendAsync(
+            ResultRequest(session, execute.requestID),
+            budget.Token
+        );
         Assert.Equal(produced.artifact, replay.artifact);
+        Assert.Equal(produced.status, replay.status);
+        Assert.Equal(produced.message, replay.message);
+        Assert.Equal("saved", replay.data!.Value.GetProperty("values").GetProperty("publication").GetString());
         EditorAutomationResponse foreign = await observer.SendAsync(ResultRequest(session, execute.requestID), budget.Token);
         Assert.Equal("Succeeded", foreign.status);
-        Assert.Equal(produced.artifact with { base64 = null }, foreign.artifact);
+        Assert.Equal(string.Empty, foreign.message);
+        Assert.Equal("saved", foreign.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Null(foreign.artifact!.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure),
+            foreign.artifact.disposition
+        );
+        EditorAutomationResponse ownerAfterForeignRead = await owner.SendAsync(
+            ResultRequest(session, execute.requestID),
+            budget.Token
+        );
+        Assert.Equal(produced.artifact, ownerAfterForeignRead.artifact);
 
         EditorAutomationRequest oversized = execute with
         {
@@ -108,15 +128,121 @@ public sealed partial class AutomationTests
         Assert.Equal("Succeeded", saved.status);
         Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, Assert.IsType<EditorAutomationArtifact>(saved.artifact).byteCount);
         Assert.Null(saved.artifact.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
+            saved.artifact.disposition
+        );
         EditorAutomationResponse savedReceipt = await owner.SendAsync(ResultRequest(session, oversized.requestID), budget.Token);
         Assert.Equal("Succeeded", savedReceipt.status);
+        Assert.Equal(string.Empty, savedReceipt.message);
+        Assert.Equal("saved", savedReceipt.data!.Value.GetProperty("values").GetProperty("publication").GetString());
         Assert.Equal(saved.artifact, savedReceipt.artifact);
 
         owner.Dispose();
         using EditorAutomationClient reconnected = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         EditorAutomationResponse receipt = await reconnected.SendAsync(execute, budget.Token);
         Assert.Equal("Succeeded", receipt.status);
+        Assert.Equal(string.Empty, receipt.message);
+        Assert.Equal("saved", receipt.data!.Value.GetProperty("values").GetProperty("publication").GetString());
         Assert.Equal(foreign.artifact, receipt.artifact);
+    }
+
+    [Fact]
+    public async Task UnbufferedArtifactIsExplicitQuotaOmissionWithoutChangingSuccessfulReceipt()
+    {
+        string discovery = Path.Combine(m_project, "MissingArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        EditorAutomationResponse response = await owner.SendAsync(new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-missing-artifact"
+        }, budget.Token);
+
+        Assert.Equal("Succeeded", response.status);
+        Assert.Equal(string.Empty, response.message);
+        Assert.Equal("saved", response.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Equal(AutomationMissingArtifactPayloadAction.C_BYTE_COUNT, response.artifact!.byteCount);
+        Assert.Null(response.artifact.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
+            response.artifact.disposition
+        );
+    }
+
+    [Fact]
+    public async Task UnsupportedArtifactRemainsInlineOverTransport()
+    {
+        string discovery = Path.Combine(m_project, "UnsupportedArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var execute = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-artifact"
+        };
+
+        EditorAutomationResponse produced = await owner.SendAsync(execute, budget.Token);
+        Assert.Equal("Succeeded", produced.status);
+        Assert.Equal(string.Empty, produced.message);
+        Assert.Equal("saved", produced.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(produced.artifact);
+        Assert.Equal("application/octet-stream", artifact.mediaType);
+        Assert.Equal("AQID", artifact.base64);
+        Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), artifact.disposition);
+
+        EditorAutomationResponse replay = await owner.SendAsync(
+            ResultRequest(session, execute.requestID),
+            budget.Token
+        );
+        Assert.Equal("Succeeded", replay.status);
+        Assert.Equal(produced.message, replay.message);
+        Assert.Equal("saved", replay.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Equal(artifact, replay.artifact);
+    }
+
+    [Fact]
+    public async Task ExpiredArtifactBytesAreOmittedWithoutChangingSuccessfulReceipt()
+    {
+        string discovery = Path.Combine(m_project, "ExpiredArtifactEndpoints");
+        await using var fixture = new AutomationServerFixture(Open, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        var execute = new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = "tests/automation-artifact"
+        };
+
+        EditorAutomationResponse produced = await owner.SendAsync(execute, budget.Token);
+        Assert.Equal("Succeeded", produced.status);
+        Assert.Equal("AQID", produced.artifact!.base64);
+        Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), produced.artifact!.disposition);
+        await Task.Delay(TimeSpan.FromSeconds(61), budget.Token);
+
+        EditorAutomationResponse replay = await owner.SendAsync(
+            ResultRequest(session, execute.requestID),
+            budget.Token
+        );
+        Assert.Equal("Succeeded", replay.status);
+        Assert.Equal(produced.message, replay.message);
+        Assert.Equal("saved", replay.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Null(replay.artifact!.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.Expired),
+            replay.artifact.disposition
+        );
     }
 
     /// <summary>
@@ -139,13 +265,24 @@ public sealed partial class AutomationTests
         };
 
         const int C_CONNECTION_BYTES = 16 * 1024 * 1024;
+        Guid firstRequestID = Guid.Empty;
+        EditorAutomationResponse? firstResponse = null;
+        EditorAutomationArtifact? firstArtifact = null;
         for (int index = 0; index < C_CONNECTION_BYTES / AutomationRetainableArtifactAction.C_BYTE_COUNT; index++)
         {
-            EditorAutomationResponse response = await owner.SendAsync(request with { requestID = Guid.NewGuid() }, budget.Token);
+            Guid requestID = Guid.NewGuid();
+            EditorAutomationResponse response = await owner.SendAsync(request with { requestID = requestID }, budget.Token);
             Assert.Equal("Succeeded", response.status);
             EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(response.artifact);
             Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, artifact.byteCount);
             Assert.NotNull(artifact.base64);
+            Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), artifact.disposition);
+            if (index == 0)
+            {
+                firstRequestID = requestID;
+                firstResponse = response;
+                firstArtifact = artifact;
+            }
         }
 
         Guid overflowID = Guid.NewGuid();
@@ -154,13 +291,30 @@ public sealed partial class AutomationTests
         EditorAutomationArtifact metadata = Assert.IsType<EditorAutomationArtifact>(overflow.artifact);
         Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, metadata.byteCount);
         Assert.Null(metadata.base64);
+        Assert.Equal(
+            new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
+            metadata.disposition
+        );
         EditorAutomationResponse replay = await owner.SendAsync(ResultRequest(session, overflowID), budget.Token);
         Assert.Equal("Succeeded", replay.status);
+        Assert.Equal(string.Empty, replay.message);
+        Assert.Equal("saved", replay.data!.Value.GetProperty("values").GetProperty("publication").GetString());
         Assert.Equal(metadata, replay.artifact);
+
+        EditorAutomationResponse original = Assert.IsType<EditorAutomationResponse>(firstResponse);
+        EditorAutomationArtifact originalArtifact = Assert.IsType<EditorAutomationArtifact>(firstArtifact);
+        EditorAutomationResponse earlier = await owner.SendAsync(ResultRequest(session, firstRequestID), budget.Token);
+        Assert.Equal("Succeeded", earlier.status);
+        Assert.Equal(original.message, earlier.message);
+        Assert.Equal("saved", earlier.data!.Value.GetProperty("values").GetProperty("publication").GetString());
+        Assert.Equal(originalArtifact, earlier.artifact);
+        Assert.Equal(originalArtifact.base64, earlier.artifact!.base64);
 
         EditorAutomationResponse independent = await other.SendAsync(request with { requestID = Guid.NewGuid() }, budget.Token);
         Assert.Equal("Succeeded", independent.status);
-        Assert.NotNull(Assert.IsType<EditorAutomationArtifact>(independent.artifact).base64);
+        EditorAutomationArtifact independentArtifact = Assert.IsType<EditorAutomationArtifact>(independent.artifact);
+        Assert.NotNull(independentArtifact.base64);
+        Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), independentArtifact.disposition);
     }
 
     [Fact]
@@ -235,10 +389,12 @@ public sealed partial class AutomationTests
             JsonElement reference = created.data!.Value.GetProperty("objects")[0];
             var target = new EditorAutomationTarget
             {
-                domain = reference.GetProperty("runtimeIdentity").GetProperty("domainID").GetProperty("value").GetInt32(),
-                runtimeID = reference.GetProperty("runtimeIdentity").GetProperty("runtimeID").GetInt32(),
+                sessionID = reference.GetProperty("sessionID").GetGuid(),
+                domain = reference.GetProperty("domain").GetInt32(),
+                runtimeID = reference.GetProperty("runtimeID").GetInt32(),
                 persistentID = reference.GetProperty("persistentID").GetGuid()
             };
+            Assert.Equal(session.sessionID, target.sessionID);
             EditorAutomationResponse begun = await first.SendAsync(new EditorAutomationRequest
             {
                 sessionID = session.sessionID,

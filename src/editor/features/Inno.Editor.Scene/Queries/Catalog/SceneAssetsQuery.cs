@@ -5,7 +5,7 @@ namespace Inno.Editor.Scene;
 
 [EditorQuery(
     "scene/assets",
-    description = "Lists project assets with the stable references that scene properties accept."
+    description = "Lists project-scoped assets with stable property references and session-bound scene open targets."
 )]
 internal sealed class SceneAssetsQuery(SceneQueries scenes) : EditorQuery<IReadOnlyList<SceneAssetSnapshot>>
 {

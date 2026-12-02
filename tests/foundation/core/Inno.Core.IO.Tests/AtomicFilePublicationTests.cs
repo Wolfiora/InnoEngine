@@ -35,6 +35,29 @@ public sealed class AtomicFilePublicationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StagingRejectsDirectoryDestinationsBeforeCreatingCandidates(bool trailingSeparator)
+    {
+        string destination = trailingSeparator ? m_root + Path.DirectorySeparatorChar : m_root;
+        Exception? failure = Record.Exception(() =>
+        {
+            using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "candidate"u8);
+        });
+
+        if (trailingSeparator)
+        {
+            Assert.IsType<ArgumentException>(failure);
+        }
+        else
+        {
+            Assert.IsType<IOException>(failure);
+        }
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(m_root)!, Path.GetFileName(m_root) + ".staging-*"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("external document")]
     public void CreateOnlyPreservesAnExistingFileAndTheLosingCandidate(string document)

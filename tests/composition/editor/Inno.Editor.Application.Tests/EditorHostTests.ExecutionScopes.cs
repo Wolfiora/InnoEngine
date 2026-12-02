@@ -4,6 +4,15 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Adapter;
+using Inno.Adapter.Audio;
+using Inno.Adapter.Input;
+using Inno.Adapter.Platform;
+using Inno.Adapter.Presentation;
+using Inno.Adapter.Rendering;
+using Inno.Adapter.Storage;
+using Inno.Adapter.Text;
+using Inno.Adapter.UI;
 using Inno.Assets;
 using Inno.Core.Execution;
 using Inno.Core.Settings;
@@ -156,6 +165,43 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void HeadlessLocalSessionCancellationReleasesProjectOwnership()
+    {
+        using var cancellation = new CancellationTokenSource();
+        EditorHostOptions defaults = CreateOptions();
+        var options = new EditorHeadlessOptions
+        {
+            createAdapterCatalog = static _ => new UnusedAuthoringAdapterCatalog(),
+            adapters = new AdapterSelection(),
+            createOffscreenDevice = () =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            },
+            keyboard = defaults.keyboard,
+            createEngineHost = defaults.createEngineHost,
+            createScriptModuleSource = (
+                _,
+                deployment
+            ) => defaults.createScriptModuleSource(deployment)
+        };
+        var error = new StringWriter();
+
+        int result = EditorHeadlessApplication.Run(
+            ["run", "--project", m_project, "--discovery", Path.Combine(m_project, "Automation"), "--stdio"],
+            options,
+            new StringReader(string.Empty),
+            new StringWriter(),
+            error,
+            cancellation.Token
+        );
+
+        Assert.True(result == 2, error.ToString());
+        Assert.Contains("Editor command canceled", error.ToString());
+        using EditorHost reopened = OpenTestHost(CreateOptions());
+    }
+
+    [Fact]
     public void CliPreservesPreparationAndShutdownFailures()
     {
         string discoveryDirectory = Path.Combine(m_project, "Automation");
@@ -196,6 +242,19 @@ public sealed partial class EditorHostTests
             }
             owner.Dispose();
         }
+    }
+
+    private sealed class UnusedAuthoringAdapterCatalog : IAuthoringAdapterCatalog
+    {
+        public IPlatformBackendFactory platform => throw new NotSupportedException();
+        public IInputBackendFactory input => throw new NotSupportedException();
+        public IStorageBackendFactory storage => throw new NotSupportedException();
+        public IRenderingBackendFactory rendering => throw new NotSupportedException();
+        public IAudioBackendFactory audio => throw new NotSupportedException();
+        public ITextBackendFactory text => throw new NotSupportedException();
+        public IUIBackendFactory ui => throw new NotSupportedException();
+        public IRenderingAuthoringBackendFactory renderingAuthoring => throw new NotSupportedException();
+        public IPresentationBackendFactory presentation => throw new NotSupportedException();
     }
 
     private sealed class FailingCliSession : IEditorCliSession

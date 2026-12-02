@@ -564,7 +564,8 @@ internal sealed class EditorHost : ShellHost
         IDisposable gameInputRegistration = viewportInputs.Register(
             EditorViewportInputs.C_GAME_VIEW,
             gameInputSource.ProcessEvent,
-            () => gameInputSource.textInputRequest
+            () => gameInputSource.textInputRequest,
+            () => gameInputSource.connectedGamepads
         );
         m_resources.Register(gameInputRegistration.Dispose);
         m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
@@ -630,7 +631,14 @@ internal sealed class EditorHost : ShellHost
                         {
                             source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
                         }
-                        resources.Own(viewportInputs.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                        resources.Own(
+                            viewportInputs.Register(
+                                viewportID,
+                                source.ProcessEvent,
+                                () => source.textInputRequest,
+                                () => source.connectedGamepads
+                            )
+                        );
                         return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring);
                     }
                 },
