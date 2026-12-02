@@ -27,14 +27,13 @@ public sealed partial class AutomationTests
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var input = new McpInput();
         using var output = new McpOutput();
-        Task<int> adapter = Task.Run(() => EditorCliApplication.Run(
+        Task<int> adapter = EditorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
-            null,
             input,
             output,
             TextWriter.Null,
             budget.Token
-        ));
+        );
         try
         {
             input.Send("""{"jsonrpc":"2.0","id":"initialize","method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
@@ -140,14 +139,13 @@ public sealed partial class AutomationTests
         using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         using var input = new McpInput();
         using var output = new McpOutput();
-        Task<int> adapter = Task.Run(() => EditorCliApplication.Run(
+        Task<int> adapter = EditorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
-            null,
             input,
             output,
             TextWriter.Null,
             budget.Token
-        ));
+        );
         try
         {
             input.Send("""{"jsonrpc":"2.0","id":0,"method":"tools/list"}""");
@@ -312,15 +310,12 @@ public sealed partial class AutomationTests
         );
         using var input = new StringReader(messages);
         using var output = new StringWriter();
-        int exitCode = await Task.Run(
-            () => EditorCliApplication.Run(
-                ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
-                null,
-                input,
-                output,
-                TextWriter.Null,
-                budget.Token
-            )
+        int exitCode = await EditorCliApplication.RunAsync(
+            ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
+            input,
+            output,
+            TextWriter.Null,
+            budget.Token
         );
         Assert.Equal(0, exitCode);
         string[] replies = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);

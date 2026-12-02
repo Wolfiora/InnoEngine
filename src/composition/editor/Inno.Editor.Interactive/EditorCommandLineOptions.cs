@@ -91,7 +91,7 @@ public sealed class EditorCommandLineOptions
         nativeDependencies = null;
         bool hasVisibility = false;
         projectDirectory = args.Length > 0 ? args[0] : null;
-        if (projectDirectory is null)
+        if (string.IsNullOrWhiteSpace(projectDirectory) || projectDirectory.StartsWith('-'))
         {
             return false;
         }

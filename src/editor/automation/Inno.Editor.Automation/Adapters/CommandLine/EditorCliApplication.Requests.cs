@@ -14,12 +14,11 @@ public static partial class EditorCliApplication
     private static async Task<int> SendAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
-        IEditorCliSession? host,
         TimeSpan timeout,
         TextWriter output,
         CancellationToken cancellationToken
     ) {
-        EditorAutomationResponse response = await ExchangeAsync(request, client, host, timeout, null, cancellationToken);
+        EditorAutomationResponse response = await ExchangeAsync(request, client, timeout, null, cancellationToken);
         await WriteAsync(output, response);
         return response.status is "Succeeded" or "Running" ? 0 : 1;
     }
@@ -27,7 +26,6 @@ public static partial class EditorCliApplication
     private static async Task<EditorAutomationResponse> ExchangeAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
-        IEditorCliSession? host,
         TimeSpan timeout,
         CancellationTokenSource? requestCancellation,
         CancellationToken cancellationToken
@@ -43,7 +41,7 @@ public static partial class EditorCliApplication
         };
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         operation.CancelAfter(timeout);
-        return await PumpUntilAsync(client.SendCancelableAsync(request, requestCancellation, operation.Token), host, operation);
+        return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
     }
 
     private static async Task<int> ListSessionsAsync(
@@ -111,36 +109,6 @@ public static partial class EditorCliApplication
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
             return false;
-        }
-    }
-
-    private static async Task<TResult> PumpUntilAsync<TResult>(
-        Task<TResult> operation,
-        IEditorCliSession? host,
-        CancellationTokenSource cancellation
-    ) {
-        try
-        {
-            while (!operation.IsCompleted)
-            {
-                cancellation.Token.ThrowIfCancellationRequested();
-                host?.Update(0.01f);
-                await Task.WhenAny(operation, Task.Delay(10, cancellation.Token));
-            }
-            return await operation;
-        }
-        catch
-        {
-            cancellation.Cancel();
-            try
-            {
-                _ = await operation;
-            }
-            catch
-            {
-                // The original owner failure remains primary after the admitted I/O is observed.
-            }
-            throw;
         }
     }
 

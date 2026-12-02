@@ -30,11 +30,11 @@ public static partial class EditorCliApplication
     private static async Task<int> ServeMcpAsync(
         EditorCliMessageReader reader,
         EditorAutomationClient client,
-        IEditorCliSession? host,
         TimeSpan timeout,
         TextWriter output,
-        CancellationTokenSource lifetime
+        CancellationToken cancellationToken
     ) {
+        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bool initializing = false;
         bool initialized = false;
         Task<string?> next = reader.ReadAsync(lifetime.Token);
@@ -62,7 +62,7 @@ public static partial class EditorCliApplication
                         continue;
                     }
                 }
-                string? line = await PumpUntilAsync(next, host, lifetime);
+                string? line = await next;
                 if (line is null)
                 {
                     if (active is not null)
@@ -114,7 +114,7 @@ public static partial class EditorCliApplication
                 {
                     activeID = id;
                     request = new CancellationTokenSource();
-                    active = CallMcpToolAsync(parameters, id, client, host, timeout, request, lifetime.Token);
+                    active = CallMcpToolAsync(parameters, id, client, timeout, request, lifetime.Token);
                     continue;
                 }
                 bool validInitialize = method == "initialize" && !initializing
@@ -231,7 +231,6 @@ public static partial class EditorCliApplication
         JsonObject parameters,
         JsonNode id,
         EditorAutomationClient client,
-        IEditorCliSession? host,
         TimeSpan timeout,
         CancellationTokenSource requestCancellation,
         CancellationToken cancellationToken
@@ -272,7 +271,7 @@ public static partial class EditorCliApplication
         EditorAutomationResponse response;
         try
         {
-            response = await ExchangeAsync(request, client, host, timeout, requestCancellation, cancellationToken);
+            response = await ExchangeAsync(request, client, timeout, requestCancellation, cancellationToken);
         }
         catch (OperationCanceledException) when (requestCancellation.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

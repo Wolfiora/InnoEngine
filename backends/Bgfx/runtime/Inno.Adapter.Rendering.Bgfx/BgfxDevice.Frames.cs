@@ -109,7 +109,7 @@ public sealed unsafe partial class BgfxDevice
     }
 
     /// <summary>
-    /// Publishes drawable availability at the next BeginFrame without inventing a windowless output.
+    /// Publishes the primary surface's drawable availability at the next BeginFrame.
     /// </summary>
     /// <param name="size">
     /// The real primary pixel extent, or null while the existing surface is unavailable.
@@ -118,7 +118,7 @@ public sealed unsafe partial class BgfxDevice
     /// The assigned extent is invalid.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// A windowless device is asked to advertise a primary output.
+    /// The device has no primary surface and a size is supplied.
     /// </exception>
     public void SetPrimaryPresentationSize(RenderPresentationSize? size)
     {
@@ -130,7 +130,7 @@ public sealed unsafe partial class BgfxDevice
         }
         if (size.HasValue && !m_hasPrimarySurface)
         {
-            throw new NotSupportedException("A windowless BGFX device has no primary presentation surface.");
+            throw new NotSupportedException("The BGFX device has no primary presentation surface.");
         }
         m_pendingPresentationSize = size;
         m_presentationUpdatePending = true;

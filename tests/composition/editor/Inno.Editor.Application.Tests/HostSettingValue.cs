@@ -3,7 +3,7 @@ using Inno.Core.Settings;
 
 namespace Inno.Editor.Application.Tests;
 
-[ProjectSettingDefinition("tests.headless.settings")]
+[ProjectSettingDefinition("tests.host.settings")]
 public sealed class HostSettingValue : ISerializable
 {
     [SerializableProperty]

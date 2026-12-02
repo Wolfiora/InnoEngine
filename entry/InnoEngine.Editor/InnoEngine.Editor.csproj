@@ -25,6 +25,7 @@
       Condition="'$(InnoDevelopmentEditorProject)' != ''"
       PrivateAssets="compile" />
     <ProjectReference Include="../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemDefinitionGroup Condition="'$(DesignTimeBuild)' != 'true'">

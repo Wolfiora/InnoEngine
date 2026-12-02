@@ -31,7 +31,7 @@ public readonly record struct GraphicsApi : IComparable<GraphicsApi>
     }
 
     /// <summary>
-    /// Headless validation backend.
+    /// Non-rendering backend for validation.
     /// </summary>
     public static GraphicsApi noop { get; } = new("Noop");
 

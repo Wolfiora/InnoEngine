@@ -77,11 +77,11 @@
       "disposition": "moved",
       "destinations": [
         {
-          "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+          "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
           "type": "BgfxDeviceTests",
-          "project": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/Inno.Adapter.Rendering.Bgfx.Tests.csproj",
-          "layer": "contract",
-          "environment": "any",
+          "project": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/Inno.Adapter.Rendering.Bgfx.Native.Tests.csproj",
+          "layer": "native",
+          "environment": "windows;macos;linux",
           "nativeProduct": "editor"
         }
       ],
@@ -92,7 +92,7 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_ExecutesOneGraphAndSubmitsOneFrame",
               "cases": 1,
@@ -106,7 +106,7 @@
           "originalAssertions": 2,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_ResetsPublicCommandCountersPerFrame",
               "cases": 1,
@@ -120,7 +120,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "CreateWindowSurface_RejectsUnsupportedPlatformHandlesBeforeNativeCreation",
               "cases": 1,
@@ -134,7 +134,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_CreatesAndDefersPersistentTextureDestruction",
               "cases": 1,
@@ -148,7 +148,7 @@
           "originalAssertions": 0,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_UploadsCompletePersistentTextureSubresource",
               "cases": 1,
@@ -162,7 +162,7 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_CreatesAndUpdatesVolumeAndCubemapSubresources",
               "cases": 1,
@@ -176,7 +176,7 @@
           "originalAssertions": 0,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_UpdatesDynamicVertexBuffer",
               "cases": 1,
@@ -190,7 +190,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_CreatesVertexBufferWithExplicitPadding",
               "cases": 1,
@@ -204,7 +204,7 @@
           "originalAssertions": 2,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_CreatesVertexAndIndexBuffersAtFrameSafetyPoint",
               "cases": 1,
@@ -218,7 +218,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_AllocatesTransientStorageBufferForCompiledGraph",
               "cases": 1,
@@ -232,7 +232,7 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_AllocatesTransientStorageTextureForCompiledGraph",
               "cases": 1,
@@ -246,7 +246,7 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_ReusesSteadyStateTransientTextureAndFramebufferAcrossGraphs",
               "cases": 1,
@@ -260,7 +260,7 @@
           "originalAssertions": 2,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_AcceptsBothSynchronizationPoliciesAndKeepsResizeFrameBoundaries",
               "cases": 1,
@@ -274,7 +274,7 @@
           "originalAssertions": 0,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_RetiresSupersededNamedFramebuffersDuringResizeChurn",
               "cases": 1,
@@ -288,7 +288,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "CreateBuffer_WithPartialInitialData_FailsWithoutClosingFrame",
               "cases": 1,
@@ -302,7 +302,7 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "NoopDevice_BindsRequestedTextureArrayLayer",
               "cases": 1,
@@ -316,7 +316,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "EndFrame_WithoutBeginFrame_Throws",
               "cases": 1,
@@ -330,9 +330,9 @@
           "originalAssertions": 3,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
-              "method": "WindowlessDeviceDoesNotAdvertiseAnInternalBackbufferAsPresentation",
+              "method": "NoopDeviceWithoutASurfaceDoesNotAdvertisePresentation",
               "cases": 1,
               "assertions": 3
             }
@@ -344,7 +344,7 @@
           "originalAssertions": 2,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxDeviceTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxDeviceTests.cs",
               "type": "BgfxDeviceTests",
               "method": "SecondDeviceIsRejectedWhileTheProcessRuntimeIsOwned",
               "cases": 1,
@@ -415,11 +415,11 @@
       "disposition": "moved",
       "destinations": [
         {
-          "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxProcessLifetimeTests.cs",
+          "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxProcessLifetimeTests.cs",
           "type": "BgfxProcessLifetimeTests",
-          "project": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/Inno.Adapter.Rendering.Bgfx.Tests.csproj",
-          "layer": "contract",
-          "environment": "any",
+          "project": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/Inno.Adapter.Rendering.Bgfx.Native.Tests.csproj",
+          "layer": "native",
+          "environment": "windows;macos;linux",
           "nativeProduct": "editor"
         }
       ],
@@ -430,7 +430,7 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxProcessLifetimeTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxProcessLifetimeTests.cs",
               "type": "BgfxProcessLifetimeTests",
               "method": "SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy",
               "cases": 1,
@@ -444,9 +444,9 @@
           "originalAssertions": 1,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxProcessLifetimeTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxProcessLifetimeTests.cs",
               "type": "BgfxProcessLifetimeTests",
-              "method": "UnsupportedRendererIsRejectedBeforeTheNativeThreadingModeChanges",
+              "method": "RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode",
               "cases": 1,
               "assertions": 1
             }
@@ -529,11 +529,11 @@
       "disposition": "moved",
       "destinations": [
         {
-          "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxShutdownTests.cs",
+          "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxShutdownTests.cs",
           "type": "BgfxShutdownTests",
-          "project": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/Inno.Adapter.Rendering.Bgfx.Tests.csproj",
-          "layer": "contract",
-          "environment": "any",
+          "project": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/Inno.Adapter.Rendering.Bgfx.Native.Tests.csproj",
+          "layer": "native",
+          "environment": "windows;macos;linux",
           "nativeProduct": "editor"
         }
       ],
@@ -544,7 +544,7 @@
           "originalAssertions": 5,
           "destinations": [
             {
-              "file": "tests/backends/Bgfx/Inno.Adapter.Rendering.Bgfx.Tests/BgfxShutdownTests.cs",
+              "file": "tests/backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx.Native.Tests/BgfxShutdownTests.cs",
               "type": "BgfxShutdownTests",
               "method": "ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner",
               "cases": 1,

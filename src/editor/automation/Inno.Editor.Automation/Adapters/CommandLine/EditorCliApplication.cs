@@ -1,29 +1,24 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Core.Execution;
 
 namespace Inno.Editor.Automation;
 
 /// <summary>
-/// Runs windowless or attached Editor requests through the same local automation endpoint used by desktop clients.
+/// Runs requests against an existing Editor session's local automation endpoint.
 /// </summary>
 public static partial class EditorCliApplication
 {
     /// <summary>
-    /// Owns command execution and a windowless host when requested, then drains its resources before returning.
+    /// Lists running sessions or executes requests over an attached connection.
     /// </summary>
     /// <param name="arguments">
-    /// sessions list, run --project, or attach --session; run and attach require exactly one of --file and --stdio.
-    /// </param>
-    /// <param name="openProject">
-    /// Optional synchronous product factory. Called only by run on its owner thread before asynchronous preparation.
+    /// <c>sessions list</c> or <c>attach --session</c>; attach requires exactly one of
+    /// <c>--file</c>, <c>--stdio</c> and <c>--mcp</c>.
     /// </param>
     /// <param name="input">
     /// Borrowed cancellation-aware line input for stdio requests. Each line is one bounded JSON request.
@@ -35,18 +30,17 @@ public static partial class EditorCliApplication
     /// Borrowed writer receiving session announcements and command failures.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels admission, compilation or I/O; retirement still drains independently before returning.
+    /// Cancels connection and command I/O.
     /// </param>
     /// <returns>
     /// Zero for successful requests, one for execution failure, or two for invalid input or cancellation.
     /// </returns>
     /// <remarks>
-    /// This is a blocking process boundary using Core owner-thread execution. It never saves document changes implicitly.
+    /// This client never saves document changes implicitly.
     /// Input may omit session/request identities; supplied identities are preserved and never rebound across sessions.
     /// </remarks>
-    public static int Run(
+    public static async Task<int> RunAsync(
         string[] arguments,
-        Func<EditorCliHostRequest, CancellationToken, IEditorCliSession>? openProject,
         TextReader input,
         TextWriter output,
         TextWriter error,
@@ -56,34 +50,30 @@ public static partial class EditorCliApplication
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
-        return OwnerThreadExecution.Run(async () =>
+        try
         {
-            try
-            {
-                EditorCliOptions options = EditorCliOptions.Parse(arguments);
-                return await RunAsync(options, openProject, input, output, error, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                await error.WriteLineAsync("Editor command canceled; admitted requests may already have committed.");
-                return 2;
-            }
-            catch (Exception exception) when (exception is ArgumentException or JsonException)
-            {
-                await error.WriteLineAsync(exception.Message);
-                return 2;
-            }
-            catch (Exception exception)
-            {
-                await error.WriteLineAsync(exception.ToString());
-                return 1;
-            }
-        });
+            EditorCliOptions options = EditorCliOptions.Parse(arguments);
+            return await ExecuteAsync(options, input, output, error, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            await error.WriteLineAsync("Editor command canceled; admitted requests may already have committed.");
+            return 2;
+        }
+        catch (Exception exception) when (exception is ArgumentException or JsonException)
+        {
+            await error.WriteLineAsync(exception.Message);
+            return 2;
+        }
+        catch (Exception exception)
+        {
+            await error.WriteLineAsync(exception.ToString());
+            return 1;
+        }
     }
 
-    private static async Task<int> RunAsync(
+    private static async Task<int> ExecuteAsync(
         EditorCliOptions options,
-        Func<EditorCliHostRequest, CancellationToken, IEditorCliSession>? openProject,
         TextReader input,
         TextWriter output,
         TextWriter error,
@@ -94,119 +84,44 @@ public static partial class EditorCliApplication
             return await ListSessionsAsync(options, output, error, cancellationToken);
         }
         EditorAutomationRequest? fileRequest = options.file is null ? null : ReadFile(options.file);
-        IEditorCliSession? host = null;
-        EditorAutomationClient? client = null;
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Exception? operationFailure = null;
-        try
+        EditorAutomationSession session = EditorAutomationSessions.Discover(options.discovery).SingleOrDefault(candidate => (
+            candidate.sessionID == options.sessionID
+        )) ?? throw new InvalidOperationException("The selected Editor session has no discovery record.");
+        using EditorAutomationClient client = await ConnectAsync(session, options.timeout, cancellationToken);
+        await error.WriteLineAsync($"Editor session: {session.sessionID:D}; project: {session.projectDirectory}");
+        if (fileRequest is not null)
         {
-            EditorAutomationSession session;
-            using (CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
-            {
-                startup.CancelAfter(options.timeout);
-                if (options.command == "run")
-                {
-                    if (openProject is null)
-                    {
-                        throw new ArgumentException("Run requires the --headless product mode.");
-                    }
-                    host = openProject(new EditorCliHostRequest(options.project, options.dotnet, options.discovery), startup.Token);
-                    await host.PrepareAsync(startup.Token);
-                    session = host.session;
-                }
-                else
-                {
-                    session = EditorAutomationSessions.Discover(options.discovery).SingleOrDefault(candidate => (
-                        candidate.sessionID == options.sessionID
-                    )) ?? throw new InvalidOperationException("The selected Editor session has no discovery record.");
-                }
-                client = await PumpUntilAsync(EditorAutomationClient.ConnectAsync(session, startup.Token), host, startup);
-            }
-            await error.WriteLineAsync($"Editor session: {session.sessionID:D}; project: {session.projectDirectory}");
-            if (fileRequest is not null)
-            {
-                return await SendAsync(fileRequest, client, host, options.timeout, output, lifetime.Token);
-            }
-            var reader = new EditorCliMessageReader(input);
-            if (options.mcp)
-            {
-                return await ServeMcpAsync(reader, client, host, options.timeout, output, lifetime);
-            }
-            int result = 0;
-            while (true)
-            {
-                string? line = await PumpUntilAsync(reader.ReadAsync(lifetime.Token), host, lifetime);
-                if (line is null)
-                {
-                    return result;
-                }
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    continue;
-                }
-                EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(line));
-                result = Math.Max(result, await SendAsync(request, client, host, options.timeout, output, lifetime.Token));
-            }
+            return await SendAsync(fileRequest, client, options.timeout, output, cancellationToken);
         }
-        catch (Exception exception)
+        var reader = new EditorCliMessageReader(input);
+        if (options.mcp)
         {
-            operationFailure = exception;
-            throw;
+            return await ServeMcpAsync(reader, client, options.timeout, output, cancellationToken);
         }
-        finally
+        int result = 0;
+        while (true)
         {
-            List<Exception>? cleanupFailures = null;
-            try
+            string? line = await reader.ReadAsync(cancellationToken);
+            if (line is null)
             {
-                lifetime.Cancel();
+                return result;
             }
-            catch (Exception exception)
+            if (string.IsNullOrWhiteSpace(line))
             {
-                (cleanupFailures ??= []).Add(exception);
+                continue;
             }
-            try
-            {
-                client?.Dispose();
-            }
-            catch (Exception exception)
-            {
-                (cleanupFailures ??= []).Add(exception);
-            }
-            if (host is not null)
-            {
-                try
-                {
-                    var retirement = new RetirementBarrier("Editor CLI host", TimeSpan.FromSeconds(30));
-                    while (!retirement.TryComplete(host.Dispose))
-                    {
-                        await Task.Delay(1);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    (cleanupFailures ??= []).Add(exception);
-                }
-            }
-            if (cleanupFailures is { Count: 1 })
-            {
-                if (operationFailure is not null)
-                {
-                    throw new AggregateException(
-                        "Editor CLI operation and shutdown failed.",
-                        operationFailure,
-                        cleanupFailures[0]
-                    );
-                }
-                ExceptionDispatchInfo.Capture(cleanupFailures[0]).Throw();
-            }
-            if (cleanupFailures is { Count: > 1 })
-            {
-                if (operationFailure is not null)
-                {
-                    cleanupFailures.Insert(0, operationFailure);
-                }
-                throw new AggregateException("Editor CLI shutdown failed while retiring all owners.", cleanupFailures);
-            }
+            EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(line));
+            result = Math.Max(result, await SendAsync(request, client, options.timeout, output, cancellationToken));
         }
+    }
+
+    private static async Task<EditorAutomationClient> ConnectAsync(
+        EditorAutomationSession session,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    ) {
+        using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        startup.CancelAfter(timeout);
+        return await EditorAutomationClient.ConnectAsync(session, startup.Token);
     }
 }

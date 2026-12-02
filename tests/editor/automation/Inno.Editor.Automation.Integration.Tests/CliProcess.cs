@@ -1,12 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Testing.Processes;
 
 namespace Inno.Editor.Automation.Integration.Tests;
 
@@ -17,24 +15,7 @@ internal sealed class CliProcess : IAsyncDisposable
 
     internal CliProcess(params string[] arguments)
     {
-        string assembly = typeof(CliProcess).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(attribute => attribute.Key == "Inno.Testing.EditorCli").Value!;
-        Assert.True(File.Exists(assembly), assembly);
-        var start = new ProcessStartInfo(dotnet)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        start.ArgumentList.Add(assembly);
-        foreach (string argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-        m_process = Process.Start(start) ?? throw new InvalidOperationException("The CLI process did not start.");
-        m_errors = m_process.StandardError.ReadToEndAsync();
+        (m_process, m_errors) = EditorExecutable.Start(redirectInput: true, arguments);
     }
 
     public async ValueTask DisposeAsync()
@@ -48,24 +29,12 @@ internal sealed class CliProcess : IAsyncDisposable
             }
             catch (TimeoutException)
             {
-                m_process.Kill(entireProcessTree: true);
-                await m_process.WaitForExitAsync();
+                NativeProcessTestHost.TerminateIfRunning(m_process);
             }
         }
         _ = await m_errors;
         m_process.Dispose();
     }
-
-    internal static string dotnet
-        => Path.GetFullPath(
-            Path.Combine(
-                RuntimeEnvironment.GetRuntimeDirectory(),
-                "..",
-                "..",
-                "..",
-                OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
-            )
-        );
 
     internal async Task WriteAsync(object message)
     {
@@ -82,10 +51,23 @@ internal sealed class CliProcess : IAsyncDisposable
 
     internal async Task<JsonElement> ReadAsync()
     {
-        string? line = await m_process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromMinutes(2));
+        string? line = await ReadLineAsync();
         Assert.True(line is not null, line is null ? await m_errors : string.Empty);
         using JsonDocument document = JsonDocument.Parse(line!);
         return document.RootElement.Clone();
+    }
+
+    internal async Task<string?> ReadLineAsync()
+        => await m_process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromMinutes(2));
+
+    internal async Task<JsonElement[]> ReadRemainingAsync()
+    {
+        string remaining = await m_process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(35));
+        return Array.ConvertAll(remaining.Split('\n', StringSplitOptions.RemoveEmptyEntries), static line =>
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            return document.RootElement.Clone();
+        });
     }
 
     internal async Task<string> FinishAsync(int expectedExit = 0)

@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     {
         using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out ProjectSettingsEditor? settings));
-        var id = new ProjectSettingID("tests.headless.settings");
+        var id = new ProjectSettingID("tests.host.settings");
         Assert.DoesNotContain(settings!.definitions, definition => definition.settingID == id);
         HostSettingValue value = Assert.IsType<HostSettingValue>(settings.Get(id));
         value.number = 42;

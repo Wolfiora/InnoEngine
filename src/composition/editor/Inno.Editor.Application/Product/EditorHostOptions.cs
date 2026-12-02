@@ -80,7 +80,7 @@ public sealed class EditorHostOptions
 
     /// <summary>
     /// Gets an optional factory that receives the opened project before any session is created and returns product
-    /// services, such as a windowless rendering host, added to the Editor module services.
+    /// services added to the Editor module services.
     /// </summary>
     public Func<EditorProjectComposition, IReadOnlyList<object>>? composeServices { get; init; }
 

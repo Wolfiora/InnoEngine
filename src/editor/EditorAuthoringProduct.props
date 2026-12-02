@@ -1,5 +1,5 @@
 <Project>
-  <!-- Shared discoverable authoring features for desktop and windowless editor products. -->
+  <!-- Discoverable Editor authoring features. -->
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />

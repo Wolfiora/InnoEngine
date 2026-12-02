@@ -1,12 +1,18 @@
 # AI runtime automation
 
-[Plan](../plans/AI_RUNTIME_AUTOMATION.md) · [Current acceptance](current.md)
+[Retained plan](../plans/EDITOR_AUTOMATION.md) · [Current acceptance](current.md)
 
 ## Scope and status
 
-See the [Headless B ledger](../plans/EDITOR_HEADLESS_B.md) for current acceptance on `feat/ai-runtime-automation` ([PR #124](https://github.com/Wolfiora/InnoEngine/pull/124)). The earlier product flows below used a hidden surface. They are historical and do not certify the new windowless product.
+The retained product on [PR #124](https://github.com/Wolfiora/InnoEngine/pull/124) is the interactive Editor with attached CLI and MCP clients. The clients do not start an Editor or acquire the project. Preview capture uses ordinary Editor devices and offscreen targets. Retained journeys exercise the compiled Editor, normal window close and reopen, independent client connections, scoped input, and file, stdio, and MCP requests. Post-removal evidence has not yet been reconciled.
 
-## Headless B development evidence
+Current GUI acceptance uses the same visible project fixture on macOS and Windows. Verify Game View and UI, native focus and DPI, window resources, attached CLI and MCP, and renderer retirement before surface teardown. The retained plan defines the production GPU pixel, readback, resize and retirement criteria separately from controlled-device and no-provider tests. Retain attached virtual input and ordinary GUI input; no no-login or physical-controller journey is required. TEST-1 checks scoped Preview execution and exclusion from Player compilation, not independent Player product certification.
+
+## Historical development evidence before the product-mode removal
+
+All results below apply to earlier inputs only. References to product support, remaining platform requirements or “current” source describe those checkpoints, not the retained product. The [previous design](../history/EDITOR_HEADLESS_B.md) records the retired requirements and the historical Windows DXGI investigation.
+
+In the independent Windows Session 1 DXGI probe, a null HWND returned `S_OK` with both zero and nonzero flags. This neither resolves the historical BGFX contract concern nor establishes Session 0 behavior, which was not tested. Neither the retired guard nor the probe is evidence for the current GUI product.
 
 - Managed checks on macOS used SDK `10.0.402`. Application (136 cases) and Scripting (85 cases) covered composition, project lifecycle, project tests, cold scene targets and cancellation during Preview readback. Automation integration covered version negotiation, bounded queue control, typed MCP cancellation independent of edit cancellation, and connection-owned artifact replay. Core Mathematics (25 cases) and Runtime random (2 cases) exercised the deterministic stream and scope behavior.
 - Reproduce from the engine root with `dotnet test` for `tests/composition/editor/Inno.Editor.Application.Tests`, `tests/editor/features/Inno.Editor.Scripting.Tests`, `tests/editor/automation/Inno.Editor.Automation.Tests` and `tests/foundation/core/Inno.Core.Mathematics.Tests`; select `RuntimeRandomTests` in the Runtime suite. Use `validate plan` against the PR merge base for the required checks, not these individual suite totals as a substitute for the matrix.

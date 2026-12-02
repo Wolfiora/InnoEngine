@@ -2,6 +2,8 @@
 
 Latest scope: [continuation handoff](../plans/EDITOR_ACTIONS_CONTINUATION.md). The user paused Docs and requested a completed, committed Player-input preflight checkpoint before handing off the unfinished original plan.
 
+Standalone Editor references describe historical checkpoints only. Current automation requirements are in the [retained plan](../plans/EDITOR_AUTOMATION.md).
+
 ## Scope and status
 
 The approved [implementation plan](../plans/EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md) is in progress on `feat/extend-plugin-contracts`, preserving `e5c783ba`. This record separates implemented foundations from outstanding product acceptance. It does not close issues #63, #65, #66, #72, #73 or #74.
@@ -76,7 +78,7 @@ First failures were retained. The new scene test initially assumed asset instant
 
 Parameter-shape evidence: 20 shared-host cases and 76 Editor runtime cases pass on the schema inputs. Tests cover recursive declarations, sequence elements, nullable values, stable TypeRef shape, persistent visibility, absence of argument construction, and readability after host disposal. Schemas use registered Core metadata and contain no Type, constructor, accessor or plugin object. The combined affected-source review passes for 39 files after correcting formatting; logs use `inno-editor-parameter-schema-` and `inno-editor-asset-schema-runtime`. This describes parameters only; it does not claim that the future automation transport can yet decode a structured request.
 
-Request/catalog/query implementation is underway. Continuous-operation ownership, all presentation-to-action migrations, standalone and attached CLI process workflows, formal product parity and the six issue contracts remain incomplete. Source checks and managed headless contracts do not certify desktop interaction, macOS, static Player execution, actual IME/gamepad devices or formal plugin installation. Final source/API/projection checks and the planner-selected product matrix must use the completed implementation's inputs.
+At this checkpoint, continuous-operation ownership, presentation-to-action migrations, attached CLI process workflows, formal product parity and the six issue contracts remained incomplete. Managed contracts do not certify desktop interaction, macOS, static Player execution, actual IME/gamepad devices or formal plugin installation. Final source/API/projection checks and the planner-selected product matrix must use matching inputs.
 
 Authored product documentation remains owned by the explicit InnoEngine.Docs checkout and has not yet been updated for this change. No site publication or issue closure is claimed.
 
@@ -260,7 +262,7 @@ Seven Automation tests, the focused Core IO permission/publication case and fift
 
 Product lifecycle integration and the actual CLI entry are next. All remaining approved UI, issue, cross-product and Docs delivery work stays open.
 
-## CLI products and authored scene identities
+## Historical CLI composition and authored scene identities
 
 The Editor CLI now runs independent windowless projects or attaches to an existing same-user session through the shared automation protocol. The normal Editor module lifecycle owns endpoints in both shared and desktop compositions. Project compilation completes before independent requests execute; competing writers receive advertised session identities. JSON line input, bounded files, cancellation, explicit saving, owner-thread dispatch and complete endpoint/host retirement share existing owners. Interface module lookup resolves active discovered modules without exposing arbitrary host services.
 

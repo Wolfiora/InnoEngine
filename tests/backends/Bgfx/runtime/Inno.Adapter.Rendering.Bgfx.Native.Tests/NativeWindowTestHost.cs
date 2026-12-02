@@ -8,14 +8,12 @@ internal static class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
-        ["BgfxProcessLifetimeTests.MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice"] = () => new BgfxProcessLifetimeTests()
-            .MacOSWindowlessMetalInfersBackendFromFactoryAndReleasesTheSuppliedDevice(),
-        ["BgfxProcessLifetimeTests.MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement"] = () => new BgfxProcessLifetimeTests()
-            .MacOSWindowlessMetalCancellationWaitsForNativeReadbackRetirement(),
-        ["BgfxProcessLifetimeTests.PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup"] = () => new BgfxProcessLifetimeTests()
-            .PostInitializationFailureRetainsAndRetriesWindowlessDeviceCleanup(),
-        ["BgfxProcessLifetimeTests.PreInitializationFailureRetainsFactoryDeviceUntilLeaseRetry"] = () => new BgfxProcessLifetimeTests()
-            .PreInitializationFailureRetainsFactoryDeviceUntilLeaseRetry(),
+        ["BgfxProcessLifetimeTests.SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy"] = () => new BgfxProcessLifetimeTests()
+            .SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy(),
+        ["BgfxProcessLifetimeTests.RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode"] = () => new BgfxProcessLifetimeTests()
+            .RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode(),
+        ["BgfxShutdownTests.CancellationWaitsForNativeReadbackRetirement"] = () => new BgfxShutdownTests()
+            .CancellationWaitsForNativeReadbackRetirement(),
         ["BgfxShutdownTests.ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner"] = () => new BgfxShutdownTests()
             .ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner(),
         ["BgfxSurfaceRetirementTests.MultiThreadedSurfaceAcknowledgesDestructionAfterTheFollowingSubmission"] = () => new BgfxSurfaceRetirementTests()

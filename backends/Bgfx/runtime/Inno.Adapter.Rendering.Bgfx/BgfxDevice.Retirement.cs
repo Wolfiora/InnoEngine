@@ -139,10 +139,6 @@ public sealed unsafe partial class BgfxDevice
                     failures.Add(exception);
                 }
             }
-            if (m_windowlessDevice is not null)
-            {
-                AttemptCleanup(m_windowlessDevice.Dispose, failures);
-            }
             if (failures.Count == 0)
             {
                 AttemptCleanup(m_processLease.Dispose, failures);

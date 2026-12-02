@@ -26,7 +26,6 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     private readonly bool m_hasPrimarySurface;
     private readonly List<BgfxSurfaceRetirement> m_surfaceRetirements = [];
     private readonly IBgfxSurfaceIntegration? m_surfaceIntegration;
-    private readonly IBgfxWindowlessDevice? m_windowlessDevice;
     private readonly Dictionary<ulong, bgfx.TextureHandle> m_persistentTextures = [];
     private readonly Dictionary<ulong, RenderTextureDescriptor> m_persistentTextureDescriptors = [];
     private readonly List<DeferredResource> m_deferredResources = [];
@@ -72,23 +71,14 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     /// Thrown when another BGFX device is active or initialization fails.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The selected window does not expose the native surface SPI required by BGFX, or BGFX did not adopt the
-    /// supplied windowless device.
+    /// The requested renderer requires a window, or the window lacks the native surface SPI required by BGFX.
     /// </exception>
     public BgfxDevice(BgfxDeviceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.createWindowlessDevice is not null && options.window is not null)
+        if (options.window is null && options.preferredBackend != GraphicsApi.noop)
         {
-            throw new ArgumentException("A windowless BGFX device cannot be combined with a window.", nameof(options));
-        }
-        if (options.window is null
-            && options.preferredBackend == GraphicsApi.direct3D11
-            && options.createWindowlessDevice is null
-        ) {
-            throw new NotSupportedException(
-                "Windowless Direct3D 11 requires an explicitly selected hardware device; BGFX device fallback is disabled."
-            );
+            throw new NotSupportedException("BGFX requires a primary window unless the Noop renderer is explicitly selected.");
         }
         PlatformNativeHandles nativeHandles = options.window is null
             ? default
@@ -119,12 +109,9 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                ? bgfx.ResetFlags.SrgbBackbuffer
                : bgfx.ResetFlags.None));
 
-        GraphicsApi? resolvedBackend = options.preferredBackend;
-        bgfx.RendererType? preferredRenderer = null;
-        if (resolvedBackend is GraphicsApi backend)
-        {
-            preferredRenderer = BgfxCapabilityMapper.ToNativeRenderer(backend);
-        }
+        bgfx.RendererType? preferredRenderer = options.preferredBackend is GraphicsApi backend
+                                               ? BgfxCapabilityMapper.ToNativeRenderer(backend)
+                                               : null;
         m_processLease = BgfxProcessDeviceLease.Acquire(options.forceSingleThreaded);
         bool nativeInitialized = false;
         try
@@ -133,22 +120,6 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             {
                 bgfx.render_frame(0);
                 m_processLease.MarkSingleThreadedEntered();
-            }
-
-            if (options.createWindowlessDevice is not null)
-            {
-                m_windowlessDevice = options.createWindowlessDevice()
-                                     ?? throw new InvalidOperationException("The windowless device factory returned null.");
-                if (options.preferredBackend is GraphicsApi requested && requested != m_windowlessDevice.backend
-                    || m_windowlessDevice.nativeDevice == 0
-                ) {
-                    throw new ArgumentException(
-                        "A windowless BGFX device requires a valid native device and a matching backend.",
-                        nameof(options)
-                    );
-                }
-                resolvedBackend ??= m_windowlessDevice.backend;
-                preferredRenderer ??= BgfxCapabilityMapper.ToNativeRenderer(resolvedBackend.Value);
             }
 
             bgfx.Init init;
@@ -162,13 +133,10 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             {
                 BgfxSurfaceBinding.Apply(ref init, primarySurface);
             }
-            if (m_windowlessDevice is not null)
+            else
             {
-                // BGFX adopts the selected device; no default framebuffer or presentation surface is supplied.
                 init.fallback = 0;
-                init.platformData.context = (void*)m_windowlessDevice.nativeDevice;
             }
-            // Windowless products render only into explicit offscreen targets.
             init.resolution.width = m_hasPrimarySurface ? checked((uint)m_backbufferWidth) : 0u;
             init.resolution.height = m_hasPrimarySurface ? checked((uint)m_backbufferHeight) : 0u;
             init.resolution.reset = m_resetFlags;
@@ -184,40 +152,10 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                 this.generation = unchecked((uint)Interlocked.Increment(ref s_nextGeneration));
             }
 
-            bgfx.Caps* caps = bgfx.Raw.get_caps();
-            this.capabilities = BgfxCapabilityMapper.FromNative(caps);
-            if (!m_hasPrimarySurface
-                && resolvedBackend is GraphicsApi requiredBackend
-                && capabilities.backend != requiredBackend
-            ) {
-                throw new NotSupportedException(
-                    $"BGFX initialized {capabilities.backend} instead of the required {requiredBackend} renderer."
-                );
-            }
-            if (m_windowlessDevice is not null
-                && (capabilities.backend != m_windowlessDevice.backend
-                    || bgfx.Raw.get_internal_data()->context != (void*)m_windowlessDevice.nativeDevice)
-            ) {
-                throw new NotSupportedException(
-                    $"BGFX initialized {capabilities.backend} without adopting the supplied {m_windowlessDevice.backend} device."
-                );
-            }
-            ushort? requiredAdapterVendor = options.requiredAdapterVendor ?? m_windowlessDevice?.vendorID;
-            if (requiredAdapterVendor is ushort vendor)
+            this.capabilities = BgfxCapabilityMapper.FromNative(bgfx.Raw.get_caps());
+            if (!m_hasPrimarySurface && capabilities.backend != GraphicsApi.noop)
             {
-                bool adapterMatches = m_windowlessDevice is not null
-                                      ? m_windowlessDevice.vendorID == vendor && vendor != 0
-                                      : caps->vendorId == vendor && caps->deviceId != 0;
-                if (resolvedBackend != capabilities.backend || !adapterMatches)
-                {
-                    string actualAdapter = m_windowlessDevice is not null
-                                           ? $"external device vendor {m_windowlessDevice.vendorID:x4}"
-                                           : $"adapter {caps->vendorId:x4}:{caps->deviceId:x4}";
-                    throw new NotSupportedException(
-                        $"BGFX initialized {capabilities.backend} on {actualAdapter}; "
-                        + $"required {resolvedBackend} on vendor {vendor:x4}."
-                    );
-                }
+                throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of Noop.");
             }
         }
         catch (Exception exception)
@@ -230,40 +168,13 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                 }
                 catch (Exception shutdownFailure)
                 {
-                    m_processLease.RetainFailedInitialization(
-                        bgfx.shutdown,
-                        shutdownComplete: false,
-                        dependent: m_windowlessDevice
-                    );
+                    m_processLease.RetainFailedInitialization(bgfx.shutdown);
                     throw new AggregateException(
                         "BGFX construction failed and native shutdown remains pending on the process lease.",
                         exception,
                         new RetirementPendingException(
                             "BGFX native shutdown must be retried before releasing its device.",
                             shutdownFailure
-                        )
-                    );
-                }
-            }
-            if (m_windowlessDevice is not null)
-            {
-                try
-                {
-                    m_windowlessDevice.Dispose();
-                }
-                catch (Exception cleanupFailure)
-                {
-                    m_processLease.RetainFailedInitialization(
-                        null,
-                        shutdownComplete: true,
-                        dependent: m_windowlessDevice
-                    );
-                    throw new AggregateException(
-                        "BGFX construction failed and its dependent device cleanup remains pending on the process lease.",
-                        exception,
-                        new RetirementPendingException(
-                            "The adopted device must be released before reusing the BGFX process lease.",
-                            cleanupFailure
                         )
                     );
                 }

@@ -332,7 +332,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     }
 
     /// <summary>
-    /// Registers the feature provider with the headless document ownership service.
+    /// Registers the feature provider with the shared document ownership service.
     /// </summary>
     public void Start()
     {

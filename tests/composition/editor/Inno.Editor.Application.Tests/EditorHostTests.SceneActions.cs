@@ -377,7 +377,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void HeadlessSceneActionsCreateComponentsAndPropertiesInOneReversibleTransaction()
+    public void SceneActionsCreateComponentsAndPropertiesInOneReversibleTransaction()
     {
         using EditorHost host = OpenTestHost(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));

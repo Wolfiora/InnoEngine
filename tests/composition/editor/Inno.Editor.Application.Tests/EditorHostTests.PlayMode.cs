@@ -63,7 +63,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void WindowlessPlayModeEntersPausesStepsAndDiscardsItsWorld()
+    public void PlayModeEntersPausesStepsAndDiscardsItsWorld()
     {
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);

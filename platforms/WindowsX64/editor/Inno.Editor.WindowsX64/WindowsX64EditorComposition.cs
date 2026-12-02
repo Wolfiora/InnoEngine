@@ -21,7 +21,6 @@ using Inno.Build.WindowsX64;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
-using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactive;
@@ -43,17 +42,10 @@ namespace Inno.Editor.WindowsX64;
 public static class WindowsX64EditorComposition
 {
     /// <summary>
-    /// The first argument that runs the shared Editor CLI over the complete platform engine without a window.
-    /// </summary>
-    public const string C_HEADLESS = "--headless";
-
-    /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
-    /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
-    /// a <c>run</c> command starts the windowless product instead. <c>attach</c> and <c>sessions</c> run the shared CLI
-    /// client without opening a window, device or project.
+    /// An optional project directory and the shared Editor command-line options.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -70,14 +62,6 @@ public static class WindowsX64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
-            {
-                return RunHeadless(arguments[1..], cancellationToken);
-            }
-            if (EditorHeadlessApplication.IsClientCommand(arguments))
-            {
-                return RunHeadless(arguments, cancellationToken);
-            }
             if (arguments.Length == 0)
             {
                 using var picker = new Sdl3PlatformApplication(new WindowsX64Sdl3HostIntegration());
@@ -174,58 +158,12 @@ public static class WindowsX64EditorComposition
             [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
         );
 
-    private static int RunHeadless(
-        string[] arguments,
-        CancellationToken cancellationToken
-    ) {
-        _ = WindowsX64ApplicationLocations.userDataRoot;
-        using var input = new StreamReader(Console.OpenStandardInput());
-        return EditorHeadlessApplication.Run(
-            arguments,
-            new EditorHeadlessOptions
-            {
-                createAdapterCatalog = project => CreateAdapterCatalog(
-                    Path.Combine(Path.GetFullPath(project), "Library", "PersistentData")
-                ),
-                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                createOffscreenDevice = CreateOffscreenDevice,
-                keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-                createEngineHost = CreateEngineHost,
-                createScriptModuleSource = CreateScriptModuleSource
-            },
-            input,
-            Console.Out,
-            Console.Error,
-            cancellationToken
-        );
-    }
-
     private static EngineHost CreateEngineHost()
         => new EngineHostBuilder().UseMetadataSources(
             new DotNetAssemblyCatalogSource(typeof(WindowsX64EditorComposition).Assembly),
             new ReflectionTypeCatalogSource(),
             new ReflectionSerializationMetadataSource()
         ).Build();
-
-    private static Inno.Rendering.IRenderDevice CreateOffscreenDevice()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            throw new PlatformNotSupportedException(
-                "Windows Headless rendering is currently blocked in the supported composition pending "
-                + "native-path/configuration validation (WIN-B). Use attach or sessions with an existing owner; "
-                + "no verified windowless Windows integration is available."
-            );
-        }
-        // The platform selects the hardware adapter; BGFX renders only into explicit offscreen targets.
-        return new BgfxDevice(new BgfxDeviceOptions
-        {
-            preferredBackend = Inno.Rendering.GraphicsApi.direct3D11,
-            createWindowlessDevice = static () => WindowsX64D3D11WindowlessDevice.Create(),
-            verticalSync = false,
-            sRgbBackbuffer = false
-        });
-    }
 
     private static IModuleSource CreateScriptModuleSource(
         string project,

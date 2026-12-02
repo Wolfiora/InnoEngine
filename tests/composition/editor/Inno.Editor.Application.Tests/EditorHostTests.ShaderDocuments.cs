@@ -421,7 +421,7 @@ public sealed partial class EditorHostTests
         Assert.True(documents!.TryGet(entry, out ShaderDocument source));
         ShaderGraphSnapshot snapshot = documents.Read(source);
         GraphDocument candidate = snapshot.document.Clone();
-        var node = new GraphNodeRecord(new GraphNodeID("headless-value"), "inno.shader.constant");
+        var node = new GraphNodeRecord(new GraphNodeID("fixture-value"), "inno.shader.constant");
         candidate.AddNode(node);
         ApplyShaderEdit(host, documents, source, snapshot, candidate, "Add Shader node");
         var reload = new EditorActionRequest(ShaderActionIDs.C_RELOAD, [identity]);
@@ -449,7 +449,7 @@ public sealed partial class EditorHostTests
         EngineHost? engine = null;
         using EditorHost host = OpenTestHost(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        AssetPath path = AssetPath.Project("Headless.ishader");
+        AssetPath path = AssetPath.Project("Fixture.ishader");
         var graph = new GraphDocument();
         var node = new GraphNodeRecord(new GraphNodeID("value"), "inno.shader.constant");
         graph.AddNode(node);
@@ -490,7 +490,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void ShaderRecoverySurvivesWindowlessShutdownWithoutSavingTheSource()
+    public void ShaderRecoverySurvivesHostShutdownWithoutSavingTheSource()
     {
         AssetPath path = AssetPath.Project("Recovery.ishader");
         var nodeID = new GraphNodeID("recoverable");

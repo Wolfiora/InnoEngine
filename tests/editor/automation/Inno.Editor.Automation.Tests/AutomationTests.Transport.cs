@@ -374,14 +374,13 @@ public sealed partial class AutomationTests
         using var input = new StringReader(Encoding.UTF8.GetString(EditorAutomationProtocol.WriteRequest(request)) + "\n");
         using var output = new StringWriter();
         using var error = new StringWriter();
-        int exitCode = await Task.Run(() => EditorCliApplication.Run(
+        int exitCode = await EditorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
-            null,
             input,
             output,
             error,
             budget.Token
-        ));
+        );
 
         Assert.True(exitCode == 0, error.ToString());
         byte[] serialized = Encoding.UTF8.GetBytes(output.ToString().TrimEnd());

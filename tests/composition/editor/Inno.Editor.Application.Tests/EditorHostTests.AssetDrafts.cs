@@ -20,10 +20,10 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out MaterialDocuments? materials));
         Assert.True(host.interactions.TryGetModule(out PipelineDocuments? pipelines));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
-        AssetPath materialPath = AssetPath.Project("Headless.imaterial");
-        AssetPath pipelinePath = AssetPath.Project("Headless.irenderpipeline");
+        AssetPath materialPath = AssetPath.Project("Fixture.imaterial");
+        AssetPath pipelinePath = AssetPath.Project("Fixture.irenderpipeline");
         sources.Save(materialPath, sources.Encode(new MaterialAsset()), null);
-        sources.Save(pipelinePath, sources.Encode(new RenderPipelineAsset { pipelineTypeId = "tests.headless" }), null);
+        sources.Save(pipelinePath, sources.Encode(new RenderPipelineAsset { pipelineTypeId = "tests.draft" }), null);
         _ = host.project.assets.Import(materialPath);
         _ = host.project.assets.Import(pipelinePath);
         Assert.True(host.project.assets.TryGetInfo(materialPath, out AssetInfo? materialInfo));
@@ -33,9 +33,9 @@ public sealed partial class EditorHostTests
         Guid materialID = materials!.Open(materialPath);
         Guid pipelineID = pipelines!.Open(pipelinePath);
         MaterialAsset material = materials.Read(materialID);
-        material.SetKeyword("headless", true);
+        material.SetKeyword("fixture", true);
         RenderPipelineAsset pipeline = pipelines.Read(pipelineID);
-        pipeline.features = [new RenderFeatureConfiguration("tests.headless.feature", default, false)];
+        pipeline.features = [new RenderFeatureConfiguration("tests.draft.feature", default, false)];
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Configure rendering sources").operationID;
         var materialEdit = new AssetDraftEdit
@@ -50,7 +50,7 @@ public sealed partial class EditorHostTests
         Assert.True(client.Update(operation, host.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, pipelineEdit)).succeeded);
         Assert.True(client.Commit(operation).succeeded);
         Assert.Equal(1, host.interactions.GetHistory().undoCount);
-        Assert.Contains("headless", materials.Read(materialID).keywords);
+        Assert.Contains("fixture", materials.Read(materialID).keywords);
         Assert.Single(pipelines.Read(pipelineID).features);
         Assert.Empty(sources.Decode<MaterialAsset>(sources.Read(materialPath).bytes).keywords);
         Assert.Empty(sources.Decode<RenderPipelineAsset>(sources.Read(pipelinePath).bytes).features);
@@ -63,7 +63,7 @@ public sealed partial class EditorHostTests
             EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, document.documentID);
             Assert.True(host.interactions.Execute(save).succeeded);
         }
-        Assert.Contains("headless", sources.Decode<MaterialAsset>(sources.Read(materialPath).bytes).keywords);
+        Assert.Contains("fixture", sources.Decode<MaterialAsset>(sources.Read(materialPath).bytes).keywords);
         Assert.Single(sources.Decode<RenderPipelineAsset>(sources.Read(pipelinePath).bytes).features);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),

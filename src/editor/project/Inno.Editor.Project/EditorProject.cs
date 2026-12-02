@@ -58,7 +58,7 @@ public sealed class EditorProject : IDisposable
     public IdentityAllocator identities { get; }
 
     /// <summary>
-    /// Gets the selected plugin environment used by both desktop and headless authoring.
+    /// Gets the selected plugin environment used by the Editor authoring pipeline.
     /// </summary>
     public PluginEnvironment plugins { get; }
 

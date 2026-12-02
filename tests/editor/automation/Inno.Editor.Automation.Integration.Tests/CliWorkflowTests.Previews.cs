@@ -10,7 +10,7 @@ namespace Inno.Editor.Automation.Integration.Tests;
 public sealed partial class CliWorkflowTests
 {
     [Fact]
-    public async Task HeadlessPreviewSupportsScopedPlayTestsAndVirtualTextEntry()
+    public async Task AttachedPreviewSupportsScopedPlayTestsAndVirtualTextEntry()
     {
         string project = Path.Combine(m_root, "TextProject");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
@@ -224,18 +224,11 @@ public sealed partial class CliWorkflowTests
                 }
             }
             """);
-        await using var owner = new CliProcess(
-            "--headless",
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            Path.Combine(m_root, "Sessions"),
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess owner = editor.Attach("--stdio");
 
+        Guid inputProbeType = await WaitForScriptTypeAsync(owner, "System", "PlayTestInputProbe");
+        Guid textEntryType = await WaitForScriptTypeAsync(owner, "System", "TextEntry");
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
@@ -245,7 +238,7 @@ public sealed partial class CliWorkflowTests
                 operation = "execute",
                 action = "inspector/add-system",
                 targets = new[] { source },
-                arguments = "a82b1403-3c9a-44a4-8d02-cc53bf9552d7"
+                arguments = inputProbeType
             })
         );
         JsonElement test = await owner.SendAsync(new
@@ -261,7 +254,7 @@ public sealed partial class CliWorkflowTests
             operation = "execute",
             action = "inspector/add-system",
             targets = new[] { source },
-            arguments = "dcb99335-666a-45a4-9642-7818bd49decc"
+            arguments = textEntryType
         });
         Succeeded(added);
         JsonElement started = await owner.SendAsync(new
@@ -458,7 +451,6 @@ public sealed partial class CliWorkflowTests
     public async Task FormalScriptInitializerRunsIndependentPreviewsAndDisconnectReleasesOnlyItsOwner()
     {
         string project = Path.Combine(m_root, "PreviewProject");
-        string discovery = Path.Combine(m_root, "Sessions");
         Directory.CreateDirectory(Path.Combine(project, "Assets", "Editor"));
         File.WriteAllText(Path.Combine(project, "Assets", "Counter.cs"), """
             using InnoEngine.Reflection;
@@ -491,20 +483,11 @@ public sealed partial class CliWorkflowTests
                     => scene.name = initialState.Span[0].ToString();
             }
             """);
-        await using var owner = new CliProcess(
-            "--headless",
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess owner = editor.Attach("--stdio");
+        Guid counterType = await WaitForScriptTypeAsync(owner, "System", "PreviewCounter");
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
-        Guid session = scene.GetProperty("sessionID").GetGuid();
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
         string add = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "inspector/add-system" }));
         Succeeded(
@@ -514,7 +497,7 @@ public sealed partial class CliWorkflowTests
                 action = "inspector/add-system",
                 targets = new[] { source },
                 argumentContract = add,
-                arguments = "e047491a-0f28-4850-b8bc-1df533efef60"
+                arguments = counterType
             })
         );
         string start = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "preview/start" }));
@@ -530,7 +513,7 @@ public sealed partial class CliWorkflowTests
         JsonElement one = await owner.SendAsync(Request(2));
         Succeeded(one);
         object first = Target(one.GetProperty("data").GetProperty("objects")[0]);
-        await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
+        await using (CliProcess attached = editor.Attach("--stdio"))
         {
             JsonElement two = await attached.SendAsync(Request(8));
             Succeeded(two);
@@ -571,8 +554,7 @@ public sealed partial class CliWorkflowTests
             argumentContract = capture,
             arguments = new { path = image }
         });
-        // The headless Editor renders through the platform GPU path; a project without a rendering plugin explains why
-        // its preview has no image instead of writing an empty one.
+        // A project without a rendering plugin cannot produce a Preview image.
         Assert.Equal("Unavailable", captured.GetProperty("status").GetString());
         Assert.Contains("No rendering-model contributor", captured.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.False(File.Exists(image));

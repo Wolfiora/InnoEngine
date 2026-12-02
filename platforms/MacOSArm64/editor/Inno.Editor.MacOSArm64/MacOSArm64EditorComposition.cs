@@ -21,7 +21,6 @@ using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
-using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactive;
@@ -31,7 +30,6 @@ using Inno.Integration.MacOSArm64.Bgfx.Runtime;
 using Inno.Integration.MacOSArm64.Sdl3;
 using Inno.Platform;
 using Inno.Platform.MacOSArm64;
-using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
 using Inno.Shell;
@@ -44,17 +42,10 @@ namespace Inno.Editor.MacOSArm64;
 public static class MacOSArm64EditorComposition
 {
     /// <summary>
-    /// The first argument that runs the shared Editor CLI over the complete platform engine without a window.
-    /// </summary>
-    public const string C_HEADLESS = "--headless";
-
-    /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
-    /// An optional project directory and the shared Editor command-line options. <see cref="C_HEADLESS"/> followed by
-    /// a <c>run</c> command starts the windowless product instead. <c>attach</c> and <c>sessions</c> run the shared CLI
-    /// client without opening a window, device or project.
+    /// An optional project directory and the shared Editor command-line options.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -71,14 +62,6 @@ public static class MacOSArm64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length > 0 && arguments[0] == C_HEADLESS)
-            {
-                return RunHeadless(arguments[1..], cancellationToken);
-            }
-            if (EditorHeadlessApplication.IsClientCommand(arguments))
-            {
-                return RunHeadless(arguments, cancellationToken);
-            }
             if (arguments.Length == 0)
             {
                 using var picker = new Sdl3PlatformApplication(new MacOSArm64Sdl3HostIntegration());
@@ -174,39 +157,6 @@ public static class MacOSArm64EditorComposition
             [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
             [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1))]
         );
-
-    private static int RunHeadless(
-        string[] arguments,
-        CancellationToken cancellationToken
-    ) {
-        _ = MacOSArm64ApplicationLocations.userDataRoot;
-        using var input = new StreamReader(Console.OpenStandardInput());
-        return EditorHeadlessApplication.Run(
-            arguments,
-            new EditorHeadlessOptions
-            {
-                createAdapterCatalog = project => CreateAdapterCatalog(
-                    Path.Combine(Path.GetFullPath(project), "Library", "PersistentData")
-                ),
-                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                createOffscreenDevice = static () => new BgfxDevice(new BgfxDeviceOptions
-                {
-                    preferredBackend = GraphicsApi.metal,
-                    createWindowlessDevice = static () => MacOSArm64WindowlessMetalDevice.Create(),
-                    requiredAdapterVendor = 0x106B,
-                    verticalSync = false,
-                    sRgbBackbuffer = false
-                }),
-                keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
-                createEngineHost = CreateEngineHost,
-                createScriptModuleSource = CreateScriptModuleSource
-            },
-            input,
-            Console.Out,
-            Console.Error,
-            cancellationToken
-        );
-    }
 
     private static EngineHost CreateEngineHost()
         => new EngineHostBuilder().UseMetadataSources(

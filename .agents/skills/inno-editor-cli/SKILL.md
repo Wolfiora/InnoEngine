@@ -1,22 +1,21 @@
 ---
 name: inno-editor-cli
-description: Drive the InnoEngine Editor through its shared action and query catalog with the Editor CLI, headless or attached to a running Editor.
+description: Drive a running InnoEngine Editor through its shared action and query catalog with the attached Editor CLI.
 ---
 
 The Editor CLI is part of the Editor product (`entry/InnoEngine.Editor`, run with `dotnet run --project entry/InnoEngine.Editor -- <arguments>` during development). It talks to the same action and query catalog that the visible Editor uses. Panels, menus and the CLI all submit the same actions, so a CLI result counts as an Editor result. Never edit `.inno`, `.imeta`, `.iasmdef`, `.iscene` or `.iprefab` files directly, and never treat what the UI currently shows as proof that an action is available.
 
 ## Connect
 
-- `InnoEngine.Editor --headless run --project <project> --stdio` opens the Editor without creating a window or presenting frames. It takes the project write lock, compiles scripts and plugins, and reads one JSON request per line. A project already open in another Editor is rejected. The headless product requires hardware GPU blit and readback and uses an offline audio device. The macOS ARM64 path selects BGFX Metal and `MTLCreateSystemDefaultDevice()` for its windowless device. Windows Headless currently throws `PlatformNotSupportedException` before D3D11 device creation; do not infer a Windows runtime result or universal platform limitation. Physical Apple Silicon/GPU and Windows Session 0 acceptance remain unverified; see the [acceptance ledger](../../records/plans/EDITOR_HEADLESS_B.md).
+- Open the project in the normal Editor (`InnoEngine.Editor <project>`). That Editor owns the project lease, script and plugin compilation, frames, and shutdown. The CLI never opens the project itself.
 - `InnoEngine.Editor sessions list` lists running Editors for the same user. `InnoEngine.Editor attach --session <id> --stdio` connects to one of them, and requests then run on that Editor's owner thread.
-- `--file <request.json>` sends one request (a `batch` is still one request) and exits. `--mcp` serves the Model Context Protocol over stdio instead of raw requests. Exactly one of `--stdio`, `--file` and `--mcp` is required. `--discovery`, `--dotnet` and `--timeout-seconds` are optional.
-- The windowless Editor composes the complete Editor product, including presentation script APIs, so plugin Editor scripts compile exactly as in the visible Editor.
+- `--stdio` sends one JSON request per line; `--file <request.json>` sends one request (a `batch` is still one request) and exits. `--mcp` serves the Model Context Protocol over stdio. Exactly one is required for `attach`; `--discovery` and `--timeout-seconds` are optional.
 
 ## MCP
 
 The MCP `notifications/cancelled` notification is request-scoped; it cancels only the matching request, not a continuous edit. Use the `cancel` tool with the edit's operation ID to cancel that. Disconnecting rolls back unfinished edits owned by that client, while committed edits remain in shared History. After a lost response, use result with the original request ID; it reads retained receipt metadata without re-executing the mutation. Receipt metadata is shared across connections in the live Editor session, but PNG bytes are connection-owned and retire on disconnect or expiry. If a receipt is Indeterminate, query current state instead of retrying with a new request ID.
 
-`--headless run --project <project> --mcp` and `attach --session <id> --mcp` require `initialize` followed by `notifications/initialized` before tool calls. The tools are `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation`, `batch`, `events` and `result`. Each result carries the protocol outcome as text; an eligible PNG artifact may be included as an `image` item. Action and query IDs stay dynamic: list them with `actions` and `queries`, never from a fixed list.
+`attach --session <id> --mcp` requires `initialize` followed by `notifications/initialized` before tool calls. The tools are `actions`, `describe`, `queries`, `query`, `execute`, `begin`, `commit`, `cancel`, `operation`, `batch`, `events` and `result`. Each result carries the protocol outcome as text; an eligible PNG artifact may be included as an `image` item. Action and query IDs stay dynamic: list them with `actions` and `queries`, never from a fixed list.
 
 ## Discover before acting
 

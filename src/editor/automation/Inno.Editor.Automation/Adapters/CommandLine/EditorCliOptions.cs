@@ -6,12 +6,9 @@ namespace Inno.Editor.Automation;
 
 internal sealed record EditorCliOptions(
     string command,
-    string project,
-    string dotnet,
     string discovery,
     Guid sessionID,
     string? file,
-    bool stdio,
     bool mcp,
     TimeSpan timeout
 ) {
@@ -19,9 +16,7 @@ internal sealed record EditorCliOptions(
     {
         if (arguments.Length == 0)
         {
-            throw new ArgumentException(
-                "Use sessions list, run --project <directory>, or attach --session <id>; select --file, --stdio or --mcp."
-            );
+            throw new ArgumentException("Use sessions list or attach --session <id> (--file <path> | --stdio | --mcp).");
         }
         string command = arguments[0];
         int start = 1;
@@ -29,9 +24,9 @@ internal sealed record EditorCliOptions(
         {
             start = 2;
         }
-        else if (command is not "run" and not "attach")
+        else if (command != "attach")
         {
-            throw new ArgumentException("The command must be sessions list, run or attach.");
+            throw new ArgumentException("The command must be sessions list or attach.");
         }
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         bool stdio = false;
@@ -49,24 +44,20 @@ internal sealed record EditorCliOptions(
                 mcp = true;
                 continue;
             }
-            if (option is not "--project" and not "--session" and not "--file" and not "--discovery"
-                and not "--dotnet" and not "--timeout-seconds"
+            if (option is not "--session" and not "--file" and not "--discovery" and not "--timeout-seconds"
                 || ++index >= arguments.Length || !values.TryAdd(option, arguments[index])
             ) {
                 throw new ArgumentException($"Unknown, repeated or incomplete option '{option}'.");
             }
         }
-        string project = values.GetValueOrDefault("--project", string.Empty);
         string? file = values.GetValueOrDefault("--file");
         Guid session = Guid.Empty;
-        if (command == "run" && (string.IsNullOrWhiteSpace(project) || values.ContainsKey("--session"))
-            || command == "attach" && (!Guid.TryParse(values.GetValueOrDefault("--session"), out session)
-                                       || session == Guid.Empty || values.ContainsKey("--project") || values.ContainsKey("--dotnet"))
-            || command == "sessions" && (stdio || mcp || file is not null || values.ContainsKey("--project")
-                                         || values.ContainsKey("--session") || values.ContainsKey("--dotnet"))
-            || command != "sessions" && (stdio ? 1 : 0) + (mcp ? 1 : 0) + (file is null ? 0 : 1) != 1
+        if (command == "attach" && (!Guid.TryParse(values.GetValueOrDefault("--session"), out session)
+                                    || session == Guid.Empty
+                                    || (stdio ? 1 : 0) + (mcp ? 1 : 0) + (file is null ? 0 : 1) != 1)
+            || command == "sessions" && (stdio || mcp || file is not null || values.ContainsKey("--session"))
         ) {
-            throw new ArgumentException("Specify exactly the selected command's project/session and one of --file, --stdio or --mcp.");
+            throw new ArgumentException("Only attach accepts --session and requires exactly one of --file, --stdio or --mcp.");
         }
         int seconds = 300;
         if (values.TryGetValue("--timeout-seconds", out string? timeout)
@@ -76,12 +67,9 @@ internal sealed record EditorCliOptions(
         }
         return new EditorCliOptions(
             command,
-            command == "run" ? Path.GetFullPath(project) : string.Empty,
-            values.GetValueOrDefault("--dotnet", Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet"),
             Path.GetFullPath(values.GetValueOrDefault("--discovery", EditorAutomationSessions.defaultDirectory)),
             session,
             file is null ? null : Path.GetFullPath(file),
-            stdio,
             mcp,
             TimeSpan.FromSeconds(seconds)
         );

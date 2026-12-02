@@ -19,31 +19,14 @@ public sealed class BgfxDeviceOptions
     public GraphicsApi? preferredBackend { get; set; }
 
     /// <summary>
-    /// Gets or sets the vendor ID required from the initialized renderer for a platform that reports actual
-    /// device identity. When set, renderer fallback is also rejected.
-    /// </summary>
-    public ushort? requiredAdapterVendor { get; set; }
-
-    /// <summary>
-    /// Gets or sets the platform window used as the main swapchain surface.
+    /// Gets or sets the main swapchain window. Only the Noop renderer may omit it.
     /// </summary>
     public IPlatformWindow? window { get; set; }
 
     /// <summary>
     /// Gets or sets the borrowed immutable surface integration, required for a windowed device.
-    /// A windowless device may omit it and cannot create additional windows without one.
     /// </summary>
     public IBgfxSurfaceIntegration? surfaceIntegration { get; set; }
-
-    /// <summary>
-    /// Gets or sets the factory for a platform-owned hardware device for a windowless BGFX device.
-    /// </summary>
-    /// <remarks>
-    /// The BGFX process lease is acquired before this factory runs. The returned device is owned by the constructor;
-    /// pending rollback cleanup remains on that lease and is retried before another device acquires it. A windowless
-    /// device cannot be combined with <see cref="window"/>, and BGFX must adopt exactly the returned device.
-    /// </remarks>
-    public Func<IBgfxWindowlessDevice>? createWindowlessDevice { get; set; }
 
     /// <summary>
     /// Gets or sets the initial backbuffer width in physical pixels when no window supplies one.

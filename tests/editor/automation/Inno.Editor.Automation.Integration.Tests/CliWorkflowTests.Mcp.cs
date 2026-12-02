@@ -14,17 +14,8 @@ public sealed partial class CliWorkflowTests
     {
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
-        await using var server = new CliProcess(
-            "--headless",
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            Path.Combine(m_root, "Sessions"),
-            "--dotnet",
-            CliProcess.dotnet,
-            "--mcp"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess server = editor.Attach("--mcp");
         JsonElement beforeInitialize = await server.SendAsync(new { jsonrpc = "2.0", id = 0, method = "tools/list" });
         Assert.Equal(-32_000, beforeInitialize.GetProperty("error").GetProperty("code").GetInt32());
         JsonElement initialized = await server.SendAsync(new

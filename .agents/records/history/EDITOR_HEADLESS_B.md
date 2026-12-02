@@ -1,6 +1,6 @@
 # Windowless GPU Editor and Automation architecture
 
-Status: partial implementation and verification; not certified as Headless B. Single delivery in [PR #124](https://github.com/Wolfiora/InnoEngine/pull/124), on `feat/ai-runtime-automation`. No separate release, new branch, merge, or adjacent repository changes.
+Historical record only. The windowless product was removed from the approved scope before delivery. Use the [retained automation plan](../plans/EDITOR_AUTOMATION.md) for current requirements. The ledger below preserves earlier checkpoints; none establishes acceptance of the retained product.
 
 | Input | Identity |
 |---|---|
@@ -60,7 +60,7 @@ The prepared Editor products deploy these configuration-specific BGFX binaries:
 
 Historical source inspection of the D3D11 implementation found that, if reached, BGFX calls `MakeWindowAssociation` with a null HWND (`extern/bgfx/src/renderer_d3d11.cpp:1160-1163`); Debug `DX_CHECK` asserts on a failed HRESULT, while Release does not propagate that call's HRESULT and flushes when no swap chain exists (`renderer_d3d.h:73-80,100-105`; `renderer_d3d11.cpp:2378-2416`). The current Windows Headless composition throws before `WindowsX64D3D11WindowlessDevice` construction, so this implementation path is unreachable in the currently supported Headless route. These source facts do not establish physical-GPU runtime proof.
 
-The historical VM inspection exposed `IddSampleDriver Device` and `Microsoft Basic Display Adapter`, not an eligible physical D3D11 GPU; Session 0 `services` was disconnected and Administrator was active in Session 1. No runtime GPU probe or rebooted Session 0 test ran. Physical hardware/Session 0 acceptance remains open; no Headless B pass is claimed.
+The historical VM inspection exposed `IddSampleDriver Device` and `Microsoft Basic Display Adapter`, not an eligible physical D3D11 GPU; Session 0 `services` was disconnected and Administrator was active in Session 1. An independent Session 1 DXGI repro returned `S_OK` with NULL HWND for zero and nonzero flags; that does not change the separate BGFX source observation. Session 0 was not tested. Physical no-login and Session 0 runs are no longer requirements.
 
 ## Evidence prerequisites
 

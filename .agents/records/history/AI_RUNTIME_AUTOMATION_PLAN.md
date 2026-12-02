@@ -1,7 +1,6 @@
 # AI runtime automation plan (final)
 
-Status: approved direction, not executed. Work lands on the current branch `feat/extend-plugin-contracts`
-(PR #123, which stays unmerged). No new branch, no additional pull request.
+Historical implementation sequence from `feat/extend-plugin-contracts` (PR #123). Use the [retained Editor automation plan](../plans/EDITOR_AUTOMATION.md) for current scope, ownership and acceptance; this record's standalone product-mode requirements no longer apply.
 
 ## 0. Principles
 

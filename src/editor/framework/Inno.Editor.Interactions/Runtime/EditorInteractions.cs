@@ -92,7 +92,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public IEditorHistory history => m_history;
 
     /// <summary>
-    /// Gets the headless reload-safe document lifetime used by dedicated asset editors and Inspectors.
+    /// Gets the reload-safe document lifetime shared by dedicated asset editors and Inspectors.
     /// </summary>
     public IEditorDocumentService documents => m_documents;
 

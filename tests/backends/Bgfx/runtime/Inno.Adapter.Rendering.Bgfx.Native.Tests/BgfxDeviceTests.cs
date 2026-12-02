@@ -383,7 +383,7 @@ public sealed class BgfxDeviceTests
     public void EndFrameWithoutBeginFrameThrows() => Assert.Throws<InvalidOperationException>(() => m_device.EndFrame());
 
     [Fact]
-    public void WindowlessDeviceDoesNotAdvertiseAnInternalBackbufferAsPresentation()
+    public void NoopDeviceWithoutASurfaceDoesNotAdvertisePresentation()
     {
         Assert.Null(m_device.primaryPresentationSize);
         Assert.Throws<ArgumentException>(() => m_device.SetPrimaryPresentationSize(default(RenderPresentationSize)));
