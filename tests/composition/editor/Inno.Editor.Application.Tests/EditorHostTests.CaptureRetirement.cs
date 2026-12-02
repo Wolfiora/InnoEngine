@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -11,6 +12,7 @@ using Inno.Adapter.Presentation;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Editor.Application;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -41,13 +43,18 @@ public sealed partial class EditorHostTests
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerClient: true);
 
     [Fact]
+    public void DisconnectedPipeClientRetiresPreviewReadbackWhileAnotherClientIsServed()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerPipe: true);
+
+    [Fact]
     public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
 
     private void RunCaptureRetirementTest(
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame = false,
-        bool disconnectOwnerClient = false
+        bool disconnectOwnerClient = false,
+        bool disconnectOwnerPipe = false
     ) {
         var device = new ControlledReadbackRenderDevice();
         var viewportInputs = new EditorViewportInputs(_ => 7);
@@ -61,7 +68,8 @@ public sealed partial class EditorHostTests
                 value => client = value,
                 failFirstPresentationRegistration,
                 failOrdinaryEndFrame,
-                disconnectOwnerClient
+                disconnectOwnerClient,
+                disconnectOwnerPipe
             )
         );
         List<Exception> failures = [];
@@ -95,7 +103,8 @@ public sealed partial class EditorHostTests
         Action<EditorActionClient> registerClient,
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame,
-        bool disconnectOwnerClient
+        bool disconnectOwnerClient,
+        bool disconnectOwnerPipe
     ) {
         RenderRuntime? runtime = null;
         EditorRenderingHostService? renderingHost = null;
@@ -108,6 +117,7 @@ public sealed partial class EditorHostTests
         var options = new EditorHostOptions
         {
             projectDirectory = defaults.projectDirectory,
+            automationDiscoveryDirectory = disconnectOwnerPipe ? Path.Combine(defaults.projectDirectory, "CaptureEndpoints") : null,
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             previews = defaults.previews,
@@ -183,6 +193,12 @@ public sealed partial class EditorHostTests
         }
         GameScene source = host.scenes.LoadNewSceneAdditive();
         source.name = "CaptureRetirement";
+        string path = Path.Combine(defaults.projectDirectory, "capture.png");
+        if (options.automationDiscoveryDirectory is string discovery)
+        {
+            RunPipeCaptureRetirement(host, discovery, source, device, path);
+            return;
+        }
         EditorActionClient client = host.interactions.CreateClient();
         registerClient(client);
         EditorActionResult started = client.Execute(
@@ -201,7 +217,6 @@ public sealed partial class EditorHostTests
             )
         );
         Assert.True(rendered.succeeded, rendered.message);
-        string path = Path.Combine(defaults.projectDirectory, "capture.png");
         EditorActionResult capture = client.Execute(
             host.interactions.CreateRequest(
                 EditorPreviewActionIDs.C_CAPTURE,
@@ -343,6 +358,113 @@ public sealed partial class EditorHostTests
         owner.Dispose();
     }
 
+    private static void RunPipeCaptureRetirement(
+        EditorHost host,
+        string discovery,
+        GameScene source,
+        ControlledReadbackRenderDevice device,
+        string capturePath
+    ) {
+        EditorAutomationSession session = Assert.Single(EditorAutomationSessions.Discover(discovery));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient owner = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
+        using EditorAutomationClient other = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
+        EditorAutomationResponse started = PumpReply(
+            ExecuteAsync(
+                EditorPreviewActionIDs.C_START,
+                new { paused = true, randomSeed = 42 },
+                EditorAutomationTarget.Capture(EditorObjectReference.Capture(source), session.sessionID)
+            )
+        );
+        Assert.True(started.status == "Succeeded", started.message);
+        EditorAutomationTarget previewTarget = started.data!.Value.GetProperty("objects")[0].Deserialize<EditorAutomationTarget>()!;
+        EditorAutomationResponse rendered = PumpReply(
+            ExecuteAsync(EditorPreviewActionIDs.C_RENDER, new { pixelWidth = 64, pixelHeight = 64 }, previewTarget)
+        );
+        Assert.True(rendered.status == "Succeeded", rendered.message);
+        Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        device.holdReadbackRetirement = true;
+        try
+        {
+            Task<EditorAutomationResponse> capture = ExecuteAsync(
+                EditorPreviewActionIDs.C_CAPTURE,
+                new { path = capturePath },
+                previewTarget
+            );
+            PumpUntil(() => device.readbackStarted || capture.IsCompleted, "Preview capture did not reach the device.");
+            if (capture.IsCompleted)
+            {
+                Assert.Fail($"Capture exited before disconnect: {capture.GetAwaiter().GetResult().message}");
+            }
+            EditorPreviewSnapshot preview = Assert.Single(previews!.Capture());
+            Assert.True(preview.outputReady);
+            Assert.Equal(EditorPreviewCaptureState.Pending, preview.captureState);
+
+            owner.Dispose();
+            PumpUntil(() => device.cancelReadbackCount > 0, "Disconnect did not request readback cancellation.");
+            EditorAutomationResponse reply = PumpReply(
+                other.SendAsync(new EditorAutomationRequest
+                {
+                    requestID = Guid.NewGuid(),
+                    sessionID = session.sessionID,
+                    operation = "actions"
+                }, budget.Token)
+            );
+            Assert.True(reply.status == "Succeeded", reply.message);
+            Assert.True(Assert.Single(previews.Capture()).retiring);
+            Assert.Equal(0, device.destroyedCaptureTextures);
+
+            PumpUntil(() => capture.IsCompleted, "The disconnected pipe exchange did not end.");
+            Exception? disconnect = Record.Exception(() => capture.GetAwaiter().GetResult());
+            Assert.True(disconnect is IOException or ObjectDisposedException or OperationCanceledException, disconnect?.ToString());
+            Assert.False(budget.IsCancellationRequested);
+        }
+        finally
+        {
+            device.holdReadbackRetirement = false;
+        }
+        PumpUntil(
+            () => device.destroyedCaptureTextures > 0 && previews!.Capture().Count == 0,
+            "Preview and capture textures were not released after readback retirement."
+        );
+        Assert.False(File.Exists(capturePath));
+
+        Task<EditorAutomationResponse> ExecuteAsync(
+            string action,
+            object arguments,
+            EditorAutomationTarget target
+        ) => owner.SendAsync(new EditorAutomationRequest
+        {
+            sessionID = session.sessionID,
+            requestID = Guid.NewGuid(),
+            operation = "execute",
+            action = action,
+            arguments = JsonSerializer.SerializeToElement(arguments),
+            targets = [target]
+        }, budget.Token);
+
+        T PumpReply<T>(Task<T> reply)
+        {
+            PumpUntil(() => reply.IsCompleted, "The automation pipe did not reply.");
+            return reply.GetAwaiter().GetResult();
+        }
+
+        void PumpUntil(
+            Func<bool> condition,
+            string failure
+        ) {
+            bool completed = SpinWait.SpinUntil(
+                () =>
+                {
+                    host.Update(0f);
+                    return condition();
+                },
+                TimeSpan.FromSeconds(10)
+            );
+            Assert.True(completed, failure);
+        }
+    }
+
     private static void RunPresentationRegistrationRetry(
         EditorHost host,
         EditorRenderingHostService renderingHost,
@@ -478,7 +600,7 @@ public sealed partial class EditorHostTests
             }
             m_frameOpen = true;
             beginFrameCount++;
-            if (m_cancelRequested)
+            if (m_cancelRequested && !holdReadbackRetirement)
             {
                 m_readbackRetired = true;
             }
@@ -619,6 +741,7 @@ public sealed partial class EditorHostTests
         internal int beginFrameCount { get; private set; }
         internal int endFrameCount { get; private set; }
         internal int cancelReadbackCount { get; private set; }
+        internal bool holdReadbackRetirement { get; set; }
         internal bool isDisposed { get; private set; }
         internal bool frameOpen => m_frameOpen;
         internal bool failNextEndFrame { get; set; }

@@ -34,6 +34,7 @@
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering.Shaders/Inno.Rendering.Shaders.csproj" />
     <ProjectReference Include="../../../../build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
+    <ProjectReference Include="../../../../src/editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" />
