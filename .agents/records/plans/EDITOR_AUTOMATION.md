@@ -41,3 +41,9 @@ Pre-removal evidence is historical. Do not count a row as passed until evidence 
 | DOC-1 | Delivery | Reconcile changed XML and guidance with exact matching validation identities, including pending platform evidence. |
 
 Use the repository validation planner for required checks and preserve the first failure. Physical GPU pixel and input verification must state the hardware and platform used. If the session cannot provide the required hardware, record those checks as deferred, not passed.
+
+## Retained acceptance checkpoint
+
+See [post-removal validation](../acceptance/AI_RUNTIME_AUTOMATION.md#post-removal-validation) for the reviewed source and target receipts. The macOS affected plan and Windows architecture/managed shards are accounted for; Windows native builds failed, preventing native checks and a current-source visible journey. The earlier visible FlappyBird runs support only their recorded inputs and observations.
+
+Keep the remaining GUI, CAP-1, CAP-2 and SHUT-1 product observations open at the boundaries listed in the acceptance record. Where the environment cannot observe the required hardware, timing or native order, keep source and component-contract evidence separate from the unverified product result. Resume only the affected acceptance on a supported environment; do not repeat valid managed or historical checkpoints to change their labels.
