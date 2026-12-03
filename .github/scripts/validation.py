@@ -7,12 +7,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import threading
+import time
 
 from github_artifacts import repository_json, repository_pages
 
@@ -21,8 +23,17 @@ ROOT = Path(__file__).resolve().parents[2]
 PLAN = Path("artifacts/validation/ci-plan")
 BOOTSTRAP = Path("artifacts/validation/bootstrap/outputs")
 RECEIVED = Path("artifacts/validation/received")
-MANAGED_TEST_OUTPUT_AGE = re.compile(r"Process active: managed-tests\.log;.*lastOutputAge=([0-9]+(?:\.[0-9]+)?)s")
+MANAGED_TEST_ACTIVITY = re.compile(
+    r"Process active: managed-tests\.log; pid=(\d+); elapsed=([0-9]+(?:\.[0-9]+)?)s;"
+    r".*lastOutputAge=([0-9]+(?:\.[0-9]+)?)s"
+)
 MANAGED_TEST_OUTPUT_AGE_SECONDS = 60.0
+MAX_MANAGED_STALL_SAMPLES = 3
+FINAL_MANAGED_SAMPLE_AFTER_SECONDS = 330 * 60
+PROCESS_SNAPSHOT_TIMEOUT_SECONDS = 5
+TESTHOST_SAMPLE_DURATION_SECONDS = 5
+TESTHOST_SAMPLE_TIMEOUT_SECONDS = 8
+SAMPLE_REAP_TIMEOUT_SECONDS = 1
 
 
 def read(path):
@@ -53,113 +64,228 @@ def run_logged(command, path):
         result.check_returncode()
 
 
-def capture_managed_testhost(root_pid, results):
-    process_tree = results / "process-tree.log"
-    testhost_sample = results / "testhost-sample.log"
+def managed_process_snapshot():
+    listing = subprocess.run(
+        ["/bin/ps", "-wwaxo", "pid=,ppid=,lstart=,command="],
+        capture_output=True,
+        text=True,
+        timeout=PROCESS_SNAPSHOT_TIMEOUT_SECONDS,
+        check=True,
+    )
+    processes = {}
+    children = {}
+    for line in listing.stdout.splitlines():
+        fields = line.split(None, 7)
+        if len(fields) < 8:
+            continue
+        try:
+            pid, parent = int(fields[0]), int(fields[1])
+        except ValueError:
+            continue
+        process = (parent, " ".join(fields[2:7]), fields[7], line)
+        processes[pid] = process
+        children.setdefault(parent, []).append(pid)
+
+    return processes, children
+
+
+def owned_processes(root_pid, children):
+    owned = set()
+    pending = [root_pid]
+    while pending:
+        pid = pending.pop()
+        if pid in owned:
+            continue
+        owned.add(pid)
+        pending.extend(children.get(pid, []))
+    return owned
+
+
+def write_diagnostic_error(path, message):
     try:
-        listing = subprocess.run(
-            ["/bin/ps", "-axo", "pid=,ppid=,etime=,stat=,command="],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=True,
-        )
-        processes = {}
-        children = {}
-        for line in listing.stdout.splitlines():
-            fields = line.split(None, 4)
-            if len(fields) != 5:
-                continue
-            try:
-                pid, parent = int(fields[0]), int(fields[1])
-            except ValueError:
-                continue
-            processes[pid] = (parent, line)
-            children.setdefault(parent, []).append(pid)
+        path.write_text(message + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
-        owned = set()
-        pending = [root_pid]
-        while pending:
-            pid = pending.pop()
-            if pid in owned:
-                continue
-            owned.add(pid)
-            pending.extend(children.get(pid, []))
 
+def capture_managed_testhost(root_pid, monitored_pid, results, stop_monitor, sample_number, reason):
+    process_tree = results / f"process-tree-{sample_number:02d}.log"
+    testhost_sample = results / f"testhost-sample-{sample_number:02d}.log"
+    if stop_monitor.is_set():
+        write_diagnostic_error(testhost_sample, f"capture cancelled before start: {reason}")
+        return
+    try:
+        processes, children = managed_process_snapshot()
+        owned = owned_processes(root_pid, children)
         process_tree.write_text(
-            f"owner_pid={root_pid}\n" + "\n".join(
-                processes[pid][1] for pid in sorted(owned) if pid in processes
+            f"capture_reason={reason}\nowner_pid={root_pid}\nmonitored_pid={monitored_pid}\n" + "\n".join(
+                processes[pid][3] for pid in sorted(owned) if pid in processes
             ) + "\n",
             encoding="utf-8",
         )
     except Exception as error:
-        try:
-            process_tree.write_text(
-                f"process tree collection failed: {type(error).__name__}: {error}\n",
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
+        write_diagnostic_error(
+            process_tree,
+            f"process tree collection failed: {type(error).__name__}: {error}",
+        )
         return
 
+    root_identity = processes.get(root_pid)
+    monitored_identity = processes.get(monitored_pid)
+    monitored_owned = owned_processes(monitored_pid, children)
     testhosts = [
-        pid for pid in sorted(owned)
-        if pid in processes and "testhost.dll" in processes[pid][1].lower()
+        pid for pid in sorted(monitored_owned)
+        if pid in processes and "testhost.dll" in processes[pid][2].lower()
     ]
-    if not testhosts:
-        try:
-            testhost_sample.write_text(
-                f"No testhost.dll descendant found under validation PID {root_pid}.\n",
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
-        return
-
-    sample_command = shutil.which("sample")
-    if sample_command is None:
-        testhost_sample.write_text("The macOS sample command is unavailable.\n", encoding="utf-8")
+    if (root_identity is None or monitored_identity is None or monitored_pid not in owned
+            or not testhosts):
+        write_diagnostic_error(
+            testhost_sample,
+            f"Owned testhost not found under validation PID {monitored_pid} owned by {root_pid}.",
+        )
         return
 
     sample_pid = testhosts[0]
+    testhost_identity = processes[sample_pid]
+    sample_command = shutil.which("sample")
+    if sample_command is None:
+        write_diagnostic_error(testhost_sample, "The macOS sample command is unavailable.")
+        return
     try:
         with testhost_sample.open("wb") as output:
-            output.write(f"owner_pid={root_pid} testhost_pid={sample_pid} duration_seconds=5\n".encode())
-            result = subprocess.run(
-                [sample_command, str(sample_pid), "5", "1"],
+            if stop_monitor.is_set():
+                output.write(b"capture cancelled before identity revalidation\n")
+                return
+            current, current_children = managed_process_snapshot()
+            current_owned = owned_processes(root_pid, current_children)
+            current_monitored_owned = owned_processes(monitored_pid, current_children)
+            current_root_identity = current.get(root_pid)
+            current_monitored_identity = current.get(monitored_pid)
+            current_testhost_identity = current.get(sample_pid)
+            if (current_root_identity is None or current_root_identity[:3] != root_identity[:3]
+                    or current_monitored_identity is None
+                    or current_monitored_identity[:3] != monitored_identity[:3]
+                    or current_testhost_identity is None
+                    or current_testhost_identity[:3] != testhost_identity[:3]
+                    or monitored_pid not in current_owned
+                    or sample_pid not in current_monitored_owned):
+                output.write(b"PID identity or owned ancestry changed; sample skipped\n")
+                return
+            if stop_monitor.is_set():
+                output.write(b"capture cancelled before sample\n")
+                return
+            output.write(
+                f"capture_reason={reason} owner_pid={root_pid} testhost_pid={sample_pid} "
+                f"duration_seconds={TESTHOST_SAMPLE_DURATION_SECONDS}\n".encode()
+            )
+            sampler = subprocess.Popen(
+                [sample_command, str(sample_pid), str(TESTHOST_SAMPLE_DURATION_SECONDS), "1"],
                 stdout=output,
                 stderr=subprocess.STDOUT,
-                timeout=8,
-                check=False,
             )
-            output.write(f"\nsample_exit_code={result.returncode}\n".encode())
+            deadline = time.monotonic() + TESTHOST_SAMPLE_TIMEOUT_SECONDS
+            try:
+                while sampler.poll() is None:
+                    if stop_monitor.wait(0.1):
+                        sampler.terminate()
+                        try:
+                            sampler.wait(timeout=SAMPLE_REAP_TIMEOUT_SECONDS)
+                        except subprocess.TimeoutExpired:
+                            sampler.kill()
+                            sampler.wait()
+                        output.write(b"\nsample_cancelled=1\n")
+                        return
+                    if time.monotonic() >= deadline:
+                        sampler.kill()
+                        sampler.wait()
+                        output.write(b"\nsample_timed_out=1\n")
+                        return
+                output.write(f"\nsample_exit_code={sampler.wait()}\n".encode())
+            finally:
+                if sampler.poll() is None:
+                    sampler.kill()
+                    sampler.wait()
     except Exception as error:
-        try:
-            testhost_sample.write_text(
-                f"testhost sample failed: {type(error).__name__}: {error}\n",
-                encoding="utf-8",
-            )
-        except OSError:
-            pass
+        write_diagnostic_error(
+            testhost_sample,
+            f"testhost sample failed: {type(error).__name__}: {error}",
+        )
 
 
-def wait_for_managed_testhost_capture(stop_monitor, capture_requested, root_pid, results):
+def wait_for_managed_testhost_capture(stop_monitor, capture_requests, root_pid, results):
     while not stop_monitor.is_set():
-        if not capture_requested.wait(0.5):
+        try:
+            sample_number, reason, monitored_pid = capture_requests.get(timeout=0.5)
+        except queue.Empty:
             continue
         if stop_monitor.is_set():
             return
         try:
-            capture_managed_testhost(root_pid, results)
+            capture_managed_testhost(root_pid, monitored_pid, results, stop_monitor, sample_number, reason)
         except Exception as error:
+            write_diagnostic_error(
+                results / f"testhost-sample-{sample_number:02d}.log",
+                f"process diagnostics failed: {type(error).__name__}: {error}",
+            )
+
+
+def stream_validation_child(child, name, log, results, diagnostics_enabled):
+    stop_monitor = threading.Event()
+    capture_requests = queue.Queue(maxsize=MAX_MANAGED_STALL_SAMPLES + 1)
+    monitor = None
+    if diagnostics_enabled:
+        monitor = threading.Thread(
+            target=wait_for_managed_testhost_capture,
+            args=(stop_monitor, capture_requests, child.pid, results),
+            name="managed-testhost-diagnostic",
+        )
+        try:
+            monitor.start()
+        except Exception as error:
+            monitor = None
             try:
-                (results / "testhost-sample.log").write_text(
-                    f"process diagnostics failed: {type(error).__name__}: {error}\n",
-                    encoding="utf-8",
-                )
+                log.write(f"diagnostic collector start failed: {type(error).__name__}: {error}\n".encode())
             except OSError:
                 pass
-        return
+
+    exit_code = None
+    sample_count = 0
+    in_silence_episode = False
+    final_sample_requested = False
+    try:
+        for line in child.stdout:
+            log.write(line)
+            message = line.decode("utf-8", errors="replace").rstrip()
+            print(f"[{name}] {message}", flush=True)
+            if not diagnostics_enabled:
+                continue
+            match = MANAGED_TEST_ACTIVITY.search(message)
+            if not match:
+                continue
+            elapsed, output_age = float(match.group(2)), float(match.group(3))
+            if output_age < MANAGED_TEST_OUTPUT_AGE_SECONDS:
+                in_silence_episode = False
+            reason = None
+            if (elapsed >= FINAL_MANAGED_SAMPLE_AFTER_SECONDS and not final_sample_requested):
+                reason = "pre-timeout managed worker sample"
+                final_sample_requested = True
+            elif (output_age >= MANAGED_TEST_OUTPUT_AGE_SECONDS
+                    and not in_silence_episode and sample_count < MAX_MANAGED_STALL_SAMPLES):
+                reason = f"managed test output silent for {output_age:.1f}s"
+                in_silence_episode = True
+            if reason is not None:
+                sample_count += 1
+                try:
+                    capture_requests.put_nowait((sample_count, reason, int(match.group(1))))
+                except queue.Full:
+                    pass
+        exit_code = child.wait()
+    finally:
+        stop_monitor.set()
+        if monitor is not None:
+            monitor.join()
+    if exit_code != 0:
+        raise RuntimeError(f"{name} failed; see {results / 'validation.log'}")
 
 
 def prepare_sources(root, commit, pins):
@@ -521,45 +647,7 @@ def run_workers():
             command.extend(["--prerequisites", prerequisites])
         with (results / "validation.log").open("wb") as log:
             with subprocess.Popen(command, cwd=checkout, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
-                stop_monitor = threading.Event()
-                capture_requested = threading.Event()
-                monitor = None
-                if diagnostics_enabled:
-                    monitor = threading.Thread(
-                        target=wait_for_managed_testhost_capture,
-                        args=(
-                            stop_monitor,
-                            capture_requested,
-                            child.pid,
-                            results,
-                        ),
-                        name="managed-testhost-diagnostic",
-                    )
-                    try:
-                        monitor.start()
-                    except Exception as error:
-                        monitor = None
-                        try:
-                            log.write(f"diagnostic collector start failed: {type(error).__name__}: {error}\n".encode())
-                        except OSError:
-                            pass
-                exit_code = None
-                try:
-                    for line in child.stdout:
-                        log.write(line)
-                        message = line.decode("utf-8", errors="replace").rstrip()
-                        print(f"[{name}] {message}", flush=True)
-                        if diagnostics_enabled:
-                            match = MANAGED_TEST_OUTPUT_AGE.search(message)
-                            if match and float(match.group(1)) >= MANAGED_TEST_OUTPUT_AGE_SECONDS:
-                                capture_requested.set()
-                    exit_code = child.wait()
-                finally:
-                    stop_monitor.set()
-                    if monitor is not None:
-                        monitor.join()
-                if exit_code != 0:
-                    raise RuntimeError(f"{name} failed; see {results / 'validation.log'}")
+                stream_validation_child(child, name, log, results, diagnostics_enabled)
         if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"], cwd=checkout).strip():
             raise ValueError(f"Shard {name} changed repository inputs")
         receipt = results / "results.json"
