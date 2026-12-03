@@ -241,8 +241,8 @@ public sealed partial class CliWorkflowTests
         await using EditorProcess editor = await EditorProcess.OpenAsync(project);
         await using CliProcess owner = editor.Attach("--stdio");
 
-        Guid inputProbeType = await WaitForScriptTypeAsync(owner, "System", "PlayTestInputProbe");
-        Guid textEntryType = await WaitForScriptTypeAsync(owner, "System", "TextEntry");
+        Guid inputProbeType = await WaitForScriptTypeAsync(owner, editor, "System", "PlayTestInputProbe");
+        Guid textEntryType = await WaitForScriptTypeAsync(owner, editor, "System", "TextEntry");
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);
@@ -499,7 +499,7 @@ public sealed partial class CliWorkflowTests
             """);
         await using EditorProcess editor = await EditorProcess.OpenAsync(project);
         await using CliProcess owner = editor.Attach("--stdio");
-        Guid counterType = await WaitForScriptTypeAsync(owner, "System", "PreviewCounter");
+        Guid counterType = await WaitForScriptTypeAsync(owner, editor, "System", "PreviewCounter");
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         object source = Target(scene.GetProperty("data").GetProperty("objects")[0]);

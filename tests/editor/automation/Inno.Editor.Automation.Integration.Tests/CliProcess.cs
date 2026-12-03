@@ -37,6 +37,16 @@ internal sealed class CliProcess : IAsyncDisposable
         m_process.Dispose();
     }
 
+    internal Task<string> errorOutput => m_errors;
+
+    internal async Task<string?> ReadEditorDiagnosticsAsync(CancellationToken cancellationToken)
+    {
+        string request = JsonSerializer.Serialize(new { operation = "query", query = "editor/diagnostics", count = 32 });
+        await m_process.StandardInput.WriteLineAsync(request.AsMemory(), cancellationToken);
+        await m_process.StandardInput.FlushAsync(cancellationToken);
+        return await m_process.StandardOutput.ReadLineAsync(cancellationToken);
+    }
+
     internal async Task WriteAsync(object message)
     {
         await m_process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));

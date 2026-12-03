@@ -14,6 +14,7 @@ internal sealed class EditorProcess : IAsyncDisposable
     private readonly Task<string> m_output;
     private readonly Task<string> m_errors;
     private readonly EditorAutomationSession m_session;
+    private Action<string, string>? m_writeFailureOutput;
     private bool m_closed;
 
     private EditorProcess(
@@ -31,9 +32,12 @@ internal sealed class EditorProcess : IAsyncDisposable
     public ValueTask DisposeAsync() => CloseAsync();
 
     internal Guid sessionID => m_session.sessionID;
+    internal string projectDirectory => m_session.projectDirectory;
 
     internal CliProcess Attach(params string[] arguments)
         => new(["attach", "--session", sessionID.ToString("D"), .. arguments]);
+
+    internal void RetainFailureOutput(Action<string, string> write) => m_writeFailureOutput = write;
 
     internal async ValueTask CloseAsync()
     {
@@ -63,6 +67,11 @@ internal sealed class EditorProcess : IAsyncDisposable
         {
             NativeProcessTestHost.TerminateIfRunning(m_process);
             m_process.Dispose();
+            if (m_writeFailureOutput is { } write)
+            {
+                write("Editor stdout", m_output.IsCompletedSuccessfully ? await m_output : "(unavailable)");
+                write("Editor stderr", m_errors.IsCompletedSuccessfully ? await m_errors : "(unavailable)");
+            }
         }
     }
 
