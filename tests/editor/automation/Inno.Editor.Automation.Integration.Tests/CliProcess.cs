@@ -21,20 +21,44 @@ internal sealed class CliProcess : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (!m_process.HasExited)
+        try
         {
-            m_process.StandardInput.Close();
-            try
+            if (!m_process.HasExited)
             {
-                await m_process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                try
+                {
+                    m_process.StandardInput.Close();
+                }
+                catch
+                {
+                    NativeProcessTestHost.TerminateIfRunning(m_process);
+                    throw;
+                }
+
+                try
+                {
+                    await m_process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                }
+                catch (TimeoutException)
+                {
+                    NativeProcessTestHost.TerminateIfRunning(m_process);
+                }
+                catch
+                {
+                    if (!m_process.HasExited)
+                    {
+                        NativeProcessTestHost.TerminateIfRunning(m_process);
+                    }
+                    throw;
+                }
             }
-            catch (TimeoutException)
-            {
-                NativeProcessTestHost.TerminateIfRunning(m_process);
-            }
+
+            _ = await m_errors;
         }
-        _ = await m_errors;
-        m_process.Dispose();
+        finally
+        {
+            m_process.Dispose();
+        }
     }
 
     internal Task<string> errorOutput => m_errors;

@@ -25,6 +25,20 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task LateDiagnosticFaultIsObservedAfterBoundedWait()
+    {
+        TaskCompletionSource pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<AggregateException?> observed = ObservePendingFault(pending.Task);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => pending.Task.WaitAsync(TimeSpan.FromMilliseconds(1)));
+        pending.SetException(new IOException("late diagnostic failure"));
+        AggregateException? failure = await observed;
+
+        Assert.NotNull(failure);
+        Assert.IsType<IOException>(Assert.Single(failure.InnerExceptions));
+    }
+
+    [Fact]
     public async Task FileBatchBindsEarlierResultsWithoutImplicitlySaving()
     {
         Directory.CreateDirectory(m_root);
@@ -235,6 +249,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         Guid session = initial.GetProperty("sessionID").GetGuid();
         Assert.Equal(editor.sessionID, session);
         await EditorProcess.AssertProjectLockedAsync(project);
+        Stopwatch listingElapsed = Stopwatch.StartNew();
         await using (var listing = new CliProcess("sessions", "list"))
         {
             try
@@ -248,7 +263,8 @@ public sealed partial class CliWorkflowTests : IDisposable
             }
             catch
             {
-                await RetainSessionListingFailureAsync(listing, session);
+                await RetainSessionListingFailureAsync(listing, session, listingElapsed.Elapsed);
+                await RetainEditorLogsAsync(editor);
                 RetainEditorFailure(editor);
                 throw;
             }
@@ -558,15 +574,18 @@ public sealed partial class CliWorkflowTests : IDisposable
         while (elapsed.Elapsed < TimeSpan.FromSeconds(30));
 
         RetainEditorFailure(editor);
-        await RetainScriptDiagnosticsAsync(client);
+        await RetainScriptDiagnosticsAsync(editor);
+        await RetainEditorLogsAsync(editor);
         throw new TimeoutException($"The Editor did not activate the project script type {name}.");
     }
 
     private async Task RetainSessionListingFailureAsync(
         CliProcess listing,
-        Guid session
+        Guid session,
+        TimeSpan elapsed
     ) {
         string label = $"sessions list stderr (expected session {session:D})";
+        WriteFailureDiagnostic("sessions list elapsed", elapsed.ToString("c", CultureInfo.InvariantCulture));
         try
         {
             WriteFailureDiagnostic(label, await listing.errorOutput.WaitAsync(TimeSpan.FromSeconds(1)));
@@ -577,17 +596,109 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
     }
 
-    private async Task RetainScriptDiagnosticsAsync(CliProcess client)
+    private async Task RetainEditorLogsAsync(EditorProcess editor)
     {
+        CliProcess client;
+        try
+        {
+            client = editor.Attach("--stdio");
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/logs", $"(unavailable: {exception.Message})");
+            return;
+        }
+
+        Task<JsonElement>? pending = null;
+        try
+        {
+            pending = ReadEditorLogsAsync(client);
+            JsonElement response = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            WriteFailureDiagnostic("editor/logs collection", "completed");
+            WriteFailureDiagnostic("editor/logs", response.GetRawText());
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/logs", $"(unavailable: {exception.Message})");
+        }
+
+        try
+        {
+            await client.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs client disposal", $"(unavailable: {exception.Message})");
+        }
+
+        if (pending is not null)
+        {
+            try
+            {
+                _ = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception exception)
+            {
+                _ = ObservePendingFault(pending);
+                WriteFailureDiagnostic("editor/logs response completion", $"(unavailable: {exception.Message})");
+            }
+        }
+    }
+
+    private async Task RetainScriptDiagnosticsAsync(EditorProcess editor)
+    {
+        CliProcess client;
+        try
+        {
+            client = editor.Attach("--stdio");
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/diagnostics collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/diagnostics", $"(unavailable: {exception.Message})");
+            return;
+        }
+
+        Task<string?>? pending = null;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            string? snapshot = await client.ReadEditorDiagnosticsAsync(timeout.Token);
+            pending = client.ReadEditorDiagnosticsAsync(timeout.Token);
+            string? snapshot = await pending;
+            WriteFailureDiagnostic(
+                "editor/diagnostics collection",
+                snapshot is null ? "unavailable: no response" : "completed"
+            );
             WriteFailureDiagnostic("editor/diagnostics", snapshot ?? "(no response)");
         }
         catch (Exception exception)
         {
+            WriteFailureDiagnostic("editor/diagnostics collection", $"unavailable: {exception.Message}");
             WriteFailureDiagnostic("editor/diagnostics", $"(unavailable: {exception.Message})");
+        }
+
+        try
+        {
+            await client.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/diagnostics client disposal", $"(unavailable: {exception.Message})");
+        }
+
+        if (pending is not null)
+        {
+            try
+            {
+                _ = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception exception)
+            {
+                _ = ObservePendingFault(pending);
+                WriteFailureDiagnostic("editor/diagnostics response completion", $"(unavailable: {exception.Message})");
+            }
         }
     }
 
@@ -655,6 +766,32 @@ public sealed partial class CliWorkflowTests : IDisposable
             // Diagnostic output must not replace the original failure.
         }
     }
+
+    private static async Task<JsonElement> ReadEditorLogsAsync(CliProcess client)
+    {
+        JsonElement queries = await client.SendAsync(new { operation = "queries" });
+        Succeeded(queries);
+        JsonElement descriptor = System.Linq.Enumerable.Single(
+            queries.GetProperty("data").EnumerateArray(),
+            static value => value.GetProperty("query").GetString() == "editor/logs"
+        );
+        string contract = descriptor.GetProperty("argumentContract").GetString()!;
+        return await client.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = 0L }
+        });
+    }
+
+    private static Task<AggregateException?> ObservePendingFault(Task pending)
+        => pending.ContinueWith(
+            static completed => completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
 
     private static object Target(JsonElement reference)
         => new
