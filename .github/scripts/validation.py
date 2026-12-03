@@ -11,6 +11,8 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
+import threading
 
 from github_artifacts import repository_json, repository_pages
 
@@ -19,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PLAN = Path("artifacts/validation/ci-plan")
 BOOTSTRAP = Path("artifacts/validation/bootstrap/outputs")
 RECEIVED = Path("artifacts/validation/received")
+MANAGED_TEST_OUTPUT_AGE = re.compile(r"Process active: managed-tests\.log;.*lastOutputAge=([0-9]+(?:\.[0-9]+)?)s")
+MANAGED_TEST_OUTPUT_AGE_SECONDS = 60.0
 
 
 def read(path):
@@ -47,6 +51,115 @@ def run_logged(command, path):
     if result.returncode:
         print(path.read_text(encoding="utf-8", errors="replace")[-12000:], flush=True)
         result.check_returncode()
+
+
+def capture_managed_testhost(root_pid, results):
+    process_tree = results / "process-tree.log"
+    testhost_sample = results / "testhost-sample.log"
+    try:
+        listing = subprocess.run(
+            ["/bin/ps", "-axo", "pid=,ppid=,etime=,stat=,command="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        processes = {}
+        children = {}
+        for line in listing.stdout.splitlines():
+            fields = line.split(None, 4)
+            if len(fields) != 5:
+                continue
+            try:
+                pid, parent = int(fields[0]), int(fields[1])
+            except ValueError:
+                continue
+            processes[pid] = (parent, line)
+            children.setdefault(parent, []).append(pid)
+
+        owned = set()
+        pending = [root_pid]
+        while pending:
+            pid = pending.pop()
+            if pid in owned:
+                continue
+            owned.add(pid)
+            pending.extend(children.get(pid, []))
+
+        process_tree.write_text(
+            f"owner_pid={root_pid}\n" + "\n".join(
+                processes[pid][1] for pid in sorted(owned) if pid in processes
+            ) + "\n",
+            encoding="utf-8",
+        )
+    except Exception as error:
+        try:
+            process_tree.write_text(
+                f"process tree collection failed: {type(error).__name__}: {error}\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+        return
+
+    testhosts = [
+        pid for pid in sorted(owned)
+        if pid in processes and "testhost.dll" in processes[pid][1].lower()
+    ]
+    if not testhosts:
+        try:
+            testhost_sample.write_text(
+                f"No testhost.dll descendant found under validation PID {root_pid}.\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+        return
+
+    sample_command = shutil.which("sample")
+    if sample_command is None:
+        testhost_sample.write_text("The macOS sample command is unavailable.\n", encoding="utf-8")
+        return
+
+    sample_pid = testhosts[0]
+    try:
+        with testhost_sample.open("wb") as output:
+            output.write(f"owner_pid={root_pid} testhost_pid={sample_pid} duration_seconds=5\n".encode())
+            result = subprocess.run(
+                [sample_command, str(sample_pid), "5", "1"],
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                timeout=8,
+                check=False,
+            )
+            output.write(f"\nsample_exit_code={result.returncode}\n".encode())
+    except Exception as error:
+        try:
+            testhost_sample.write_text(
+                f"testhost sample failed: {type(error).__name__}: {error}\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+
+def wait_for_managed_testhost_capture(stop_monitor, capture_requested, root_pid, results):
+    while not stop_monitor.is_set():
+        if not capture_requested.wait(0.5):
+            continue
+        if stop_monitor.is_set():
+            return
+        try:
+            capture_managed_testhost(root_pid, results)
+        except Exception as error:
+            try:
+                (results / "testhost-sample.log").write_text(
+                    f"process diagnostics failed: {type(error).__name__}: {error}\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+        return
 
 
 def prepare_sources(root, commit, pins):
@@ -388,6 +501,16 @@ def run_workers():
             shutil.copyfile(completed[dependency], folder / "results.json")
         env = os.environ.copy()
         env["GITHUB_WORKSPACE"] = str(checkout)
+        diagnostics_enabled = (
+            name == "managed"
+            and host.startswith("macos-")
+            and sys.platform == "darwin"
+            and os.environ.get("INNO_VALIDATION_DIAGNOSTICS") == "1"
+        )
+        if diagnostics_enabled:
+            env["INNO_VALIDATION_DIAGNOSTICS"] = "1"
+        else:
+            env.pop("INNO_VALIDATION_DIAGNOSTICS", None)
         if plan["backendStore"]:
             env.update(InnoBackendPackageDirectory=str(checkout / plan["backendStore"]), InnoBackendHostTarget=plan["backendHost"])
             if plan.get("nativeDependencies"):
@@ -398,10 +521,44 @@ def run_workers():
             command.extend(["--prerequisites", prerequisites])
         with (results / "validation.log").open("wb") as log:
             with subprocess.Popen(command, cwd=checkout, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
-                for line in child.stdout:
-                    log.write(line)
-                    print(f"[{name}] {line.decode('utf-8', errors='replace').rstrip()}", flush=True)
-                if child.wait() != 0:
+                stop_monitor = threading.Event()
+                capture_requested = threading.Event()
+                monitor = None
+                if diagnostics_enabled:
+                    monitor = threading.Thread(
+                        target=wait_for_managed_testhost_capture,
+                        args=(
+                            stop_monitor,
+                            capture_requested,
+                            child.pid,
+                            results,
+                        ),
+                        name="managed-testhost-diagnostic",
+                    )
+                    try:
+                        monitor.start()
+                    except Exception as error:
+                        monitor = None
+                        try:
+                            log.write(f"diagnostic collector start failed: {type(error).__name__}: {error}\n".encode())
+                        except OSError:
+                            pass
+                exit_code = None
+                try:
+                    for line in child.stdout:
+                        log.write(line)
+                        message = line.decode("utf-8", errors="replace").rstrip()
+                        print(f"[{name}] {message}", flush=True)
+                        if diagnostics_enabled:
+                            match = MANAGED_TEST_OUTPUT_AGE.search(message)
+                            if match and float(match.group(1)) >= MANAGED_TEST_OUTPUT_AGE_SECONDS:
+                                capture_requested.set()
+                    exit_code = child.wait()
+                finally:
+                    stop_monitor.set()
+                    if monitor is not None:
+                        monitor.join()
+                if exit_code != 0:
                     raise RuntimeError(f"{name} failed; see {results / 'validation.log'}")
         if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"], cwd=checkout).strip():
             raise ValueError(f"Shard {name} changed repository inputs")

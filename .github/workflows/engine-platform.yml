@@ -119,6 +119,8 @@ jobs:
     needs: backend-matrix
     if: ${{ !cancelled() && needs.backend-matrix.result == 'success' && fromJSON(needs.backend-matrix.outputs.independent).include[0] != null }}
     runs-on: ${{ matrix.runner }}
+    env:
+      INNO_VALIDATION_DIAGNOSTICS: ${{ startsWith(matrix.runner, 'macos-') && '1' || '0' }}
     timeout-minutes: 360
     strategy:
       fail-fast: false
