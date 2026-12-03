@@ -39,6 +39,34 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task DiagnosticCollectionAfterEditorExitIsBoundedAndPreservesOriginalFailure()
+    {
+        Directory.CreateDirectory(m_root);
+        await using EditorProcess editor = await EditorProcess.OpenAsync(Path.Combine(m_root, "Project"));
+        await editor.CloseAsync();
+
+        InvalidOperationException original = new("original test failure");
+        Exception? observed = await Record.ExceptionAsync(async () =>
+        {
+            try
+            {
+                throw original;
+            }
+            finally
+            {
+                int? diagnosticsClient = await RetainScriptDiagnosticsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
+                int? logsClient = await RetainEditorLogsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
+                Assert.NotNull(diagnosticsClient);
+                Assert.NotNull(logsClient);
+                AssertProcessExited(diagnosticsClient.Value);
+                AssertProcessExited(logsClient.Value);
+            }
+        });
+
+        Assert.Same(original, observed);
+    }
+
+    [Fact]
     public async Task FileBatchBindsEarlierResultsWithoutImplicitlySaving()
     {
         Directory.CreateDirectory(m_root);
@@ -596,7 +624,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
     }
 
-    private async Task RetainEditorLogsAsync(EditorProcess editor)
+    private async Task<int?> RetainEditorLogsAsync(EditorProcess editor)
     {
         CliProcess client;
         try
@@ -607,9 +635,10 @@ public sealed partial class CliWorkflowTests : IDisposable
         {
             WriteFailureDiagnostic("editor/logs collection", $"unavailable: {exception.Message}");
             WriteFailureDiagnostic("editor/logs", $"(unavailable: {exception.Message})");
-            return;
+            return null;
         }
 
+        int processID = client.processID;
         Task<JsonElement>? pending = null;
         try
         {
@@ -645,9 +674,11 @@ public sealed partial class CliWorkflowTests : IDisposable
                 WriteFailureDiagnostic("editor/logs response completion", $"(unavailable: {exception.Message})");
             }
         }
+
+        return processID;
     }
 
-    private async Task RetainScriptDiagnosticsAsync(EditorProcess editor)
+    private async Task<int?> RetainScriptDiagnosticsAsync(EditorProcess editor)
     {
         CliProcess client;
         try
@@ -658,9 +689,10 @@ public sealed partial class CliWorkflowTests : IDisposable
         {
             WriteFailureDiagnostic("editor/diagnostics collection", $"unavailable: {exception.Message}");
             WriteFailureDiagnostic("editor/diagnostics", $"(unavailable: {exception.Message})");
-            return;
+            return null;
         }
 
+        int processID = client.processID;
         Task<string?>? pending = null;
         try
         {
@@ -699,6 +731,21 @@ public sealed partial class CliWorkflowTests : IDisposable
                 _ = ObservePendingFault(pending);
                 WriteFailureDiagnostic("editor/diagnostics response completion", $"(unavailable: {exception.Message})");
             }
+        }
+
+        return processID;
+    }
+
+    private static void AssertProcessExited(int processID)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processID);
+            Assert.True(process.HasExited);
+        }
+        catch (ArgumentException)
+        {
+            // The process exited before it could be queried.
         }
     }
 

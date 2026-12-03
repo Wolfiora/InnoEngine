@@ -62,6 +62,7 @@ internal sealed class CliProcess : IAsyncDisposable
     }
 
     internal Task<string> errorOutput => m_errors;
+    internal int processID => m_process.Id;
 
     internal async Task<string?> ReadEditorDiagnosticsAsync(CancellationToken cancellationToken)
     {
