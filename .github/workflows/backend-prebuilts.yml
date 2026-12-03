@@ -151,6 +151,8 @@ jobs:
     needs: [acquire, build]
     if: ${{ !cancelled() && ((needs.acquire.result == 'success' && needs.build.result == 'success') || (fromJSON(inputs.builders).include[0] == null && needs.acquire.result == 'skipped' && needs.build.result == 'skipped')) }}
     runs-on: ${{ matrix.runner }}
+    env:
+      INNO_VALIDATION_DIAGNOSTICS: ${{ startsWith(matrix.runner, 'macos-') && '1' || '0' }}
     timeout-minutes: 360
     strategy:
       fail-fast: false
