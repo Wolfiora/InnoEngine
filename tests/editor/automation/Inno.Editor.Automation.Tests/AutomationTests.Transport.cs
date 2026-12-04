@@ -717,6 +717,13 @@ public sealed partial class AutomationTests
             Assert.Equal(overflow.requestID, rejected.requestID);
             Assert.Equal("Unavailable", rejected.status);
 
+            EditorAutomationRequest hello = SessionRequest(server.session, "hello");
+            WriteFrame(hello);
+            EditorAutomationResponse identity = ReadFrame();
+            Assert.Equal(hello.requestID, identity.requestID);
+            Assert.Equal("Succeeded", identity.status);
+            Assert.Equal(server.session.sessionID, identity.data?.GetProperty("sessionID").GetGuid());
+
             WriteFrame(ResultRequest(server.session, action.requestID));
             EditorAutomationResponse queued = ReadFrame();
             Assert.Equal("Running", queued.status);

@@ -86,39 +86,8 @@ public sealed class EditorAutomationClient : IDisposable
         EditorAutomationSession session,
         CancellationToken cancellationToken = default
     ) {
-        ArgumentNullException.ThrowIfNull(session);
-        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
-            || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
-        ) {
-            throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
-        }
-        var pipe = new NamedPipeClientStream(
-            ".",
-            session.pipeName,
-            PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-        );
-        var client = new EditorAutomationClient(session, pipe);
-        try
-        {
-            await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
-            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
-            {
-                sessionID = session.sessionID,
-                requestID = Guid.NewGuid(),
-                operation = "hello"
-            }, cancellationToken).ConfigureAwait(false);
-            if (response.status != "Succeeded")
-            {
-                throw new IOException("The Editor rejected this session handshake: " + response.message);
-            }
-            return client;
-        }
-        catch
-        {
-            client.Dispose();
-            throw;
-        }
+        var (client, _) = await ConnectWithHandshakeAsync(session, cancellationToken).ConfigureAwait(false);
+        return client;
     }
 
     internal async Task<EditorAutomationResponse> SendCancelableAsync(
@@ -220,6 +189,45 @@ public sealed class EditorAutomationClient : IDisposable
                     m_exchange.Dispose();
                 }
             }
+        }
+    }
+
+    internal static async Task<(EditorAutomationClient client, EditorAutomationResponse handshake)> ConnectWithHandshakeAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
+        ) {
+            throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
+        }
+        var pipe = new NamedPipeClientStream(
+            ".",
+            session.pipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        var client = new EditorAutomationClient(session, pipe);
+        try
+        {
+            await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
+            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "hello"
+            }, cancellationToken).ConfigureAwait(false);
+            if (response.status != "Succeeded")
+            {
+                throw new IOException("The Editor rejected this session handshake: " + response.message);
+            }
+            return (client, response);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
         }
     }
 }

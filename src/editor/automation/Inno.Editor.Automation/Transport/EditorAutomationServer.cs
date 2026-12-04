@@ -192,7 +192,7 @@ public sealed partial class EditorAutomationServer : IDisposable
                 try
                 {
                     await pipe.WaitForConnectionAsync(m_stopping.Token).ConfigureAwait(false);
-                    var connection = new Connection(pipe, session.sessionID, m_pending.Writer, m_requests, m_stopping.Token);
+                    var connection = new Connection(pipe, session, m_pending.Writer, m_requests, m_stopping.Token);
                     connection.Start();
                     if (!m_connections.TryAdd(connection.id, connection))
                     {
@@ -232,17 +232,6 @@ public sealed partial class EditorAutomationServer : IDisposable
     ) {
         EditorAutomationRequest request = pending.request;
         Connection connection = pending.connection;
-        if (request.operation == "hello")
-        {
-            connection.Reply(new EditorAutomationResponse
-            {
-                requestID = request.requestID,
-                sessionID = session.sessionID,
-                status = "Succeeded",
-                data = EditorAutomationProtocol.Capture(session)
-            });
-            return;
-        }
         m_requests.Start(request.requestID);
         EditorAutomationResponse response;
         try

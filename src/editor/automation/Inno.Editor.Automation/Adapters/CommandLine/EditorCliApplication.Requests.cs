@@ -81,23 +81,18 @@ public static partial class EditorCliApplication
         }
         using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         probe.CancelAfter(TimeSpan.FromSeconds(3));
-        string phase = "ConnectAsync";
         try
         {
-            using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, probe.Token);
-            phase = "probe hello";
-            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            var (client, handshake) = await EditorAutomationClient.ConnectWithHandshakeAsync(session, probe.Token);
+            using (client)
             {
-                requestID = Guid.NewGuid(),
-                sessionID = session.sessionID,
-                operation = "hello"
-            }, probe.Token);
-            return (response, null);
+                return (handshake, null);
+            }
         }
         catch (Exception exception) when (exception is IOException or TimeoutException
                                           || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return (null, $"{phase}: {exception.Message}");
+            return (null, $"Session handshake: {exception.Message}");
         }
     }
 

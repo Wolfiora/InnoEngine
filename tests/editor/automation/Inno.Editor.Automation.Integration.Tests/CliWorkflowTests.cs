@@ -583,6 +583,9 @@ public sealed partial class CliWorkflowTests : IDisposable
         string kind,
         string name
     ) {
+        // Cold SDK resolution and script compilation can outlast an individual CLI request.
+        // The test requires the published type, including after reopening the project.
+        TimeSpan startupBudget = TimeSpan.FromMinutes(4);
         Stopwatch elapsed = Stopwatch.StartNew();
         do
         {
@@ -597,14 +600,14 @@ public sealed partial class CliWorkflowTests : IDisposable
                     return type.GetProperty("typeID").GetGuid();
                 }
             }
-            await Task.Delay(50);
+            await Task.Delay(250);
         }
-        while (elapsed.Elapsed < TimeSpan.FromSeconds(30));
+        while (elapsed.Elapsed < startupBudget);
 
         RetainEditorFailure(editor);
         await RetainScriptDiagnosticsAsync(editor);
         await RetainEditorLogsAsync(editor);
-        throw new TimeoutException($"The Editor did not activate the project script type {name}.");
+        throw new TimeoutException($"The Editor did not publish the project script type {name} within {startupBudget}.");
     }
 
     private async Task RetainSessionListingFailureAsync(

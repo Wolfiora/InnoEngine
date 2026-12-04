@@ -29,7 +29,7 @@ public sealed partial class EditorAutomationServer
         private const int C_MAX_REPLIES = 16;
         private static readonly TimeSpan REPLY_LIFETIME = TimeSpan.FromSeconds(5);
         private readonly NamedPipeServerStream m_pipe;
-        private readonly Guid m_sessionID;
+        private readonly EditorAutomationSession m_session;
         private readonly ChannelWriter<PendingRequest> m_pending;
         private readonly EditorAutomationRequestLedger m_requests;
         private readonly CancellationTokenSource m_stopping;
@@ -47,13 +47,13 @@ public sealed partial class EditorAutomationServer
 
         internal Connection(
             NamedPipeServerStream pipe,
-            Guid sessionID,
+            EditorAutomationSession session,
             ChannelWriter<PendingRequest> pending,
             EditorAutomationRequestLedger requests,
             CancellationToken cancellationToken
         ) {
             m_pipe = pipe;
-            m_sessionID = sessionID;
+            m_session = session;
             m_pending = pending;
             m_requests = requests;
             m_stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -178,7 +178,7 @@ public sealed partial class EditorAutomationServer
             if (request.operation == "cancel-request")
             {
                 if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
-                    || request.sessionID != m_sessionID || request.resultRequestID == Guid.Empty
+                    || request.sessionID != m_session.sessionID || request.resultRequestID == Guid.Empty
                 ) {
                     Close();
                     return;
@@ -194,7 +194,7 @@ public sealed partial class EditorAutomationServer
             }
 
             if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
-                || request.sessionID != m_sessionID || request.requestID == Guid.Empty
+                || request.sessionID != m_session.sessionID || request.requestID == Guid.Empty
             ) {
                 Reply(Refuse(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));
                 return;
@@ -220,16 +220,22 @@ public sealed partial class EditorAutomationServer
                         "This connection's active request limit was reached; no operation was executed."
                     );
                 }
+                else if (request.operation == "hello")
+                {
+                    response = new EditorAutomationResponse
+                    {
+                        requestID = request.requestID,
+                        sessionID = m_session.sessionID,
+                        status = "Succeeded",
+                        data = EditorAutomationProtocol.Capture(m_session)
+                    };
+                }
                 else
                 {
                     CancellationTokenSource source = CancellationTokenSource.CreateLinkedTokenSource(m_stopping.Token);
                     m_active.Add(request.requestID, source);
                     var pending = new PendingRequest(this, request, source.Token);
-                    EditorAutomationResponse? refused = request.operation == "hello"
-                                                        ? m_pending.TryWrite(pending)
-                                                          ? null
-                                                          : Refuse(request, "Unavailable", "The Editor request queue is full.")
-                                                        : m_requests.Admit(request, () => m_pending.TryWrite(pending));
+                    EditorAutomationResponse? refused = m_requests.Admit(request, () => m_pending.TryWrite(pending));
                     if (refused is null)
                     {
                         return;
@@ -249,7 +255,7 @@ public sealed partial class EditorAutomationServer
         ) => new()
         {
             requestID = request.requestID,
-            sessionID = m_sessionID,
+            sessionID = m_session.sessionID,
             status = status,
             message = message
         };
