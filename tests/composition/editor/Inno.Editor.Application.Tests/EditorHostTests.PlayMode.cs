@@ -66,6 +66,14 @@ public sealed partial class EditorHostTests
         Assert.DoesNotContain(remaining, value => value == C_ORDINARY);
         Assert.Contains(remaining, value => value == C_DIAGNOSTIC);
 
+        engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, C_ORDINARY);
+        engine.logs.Flush();
+        Assert.Contains(ReadMessages(), value => value == C_ORDINARY);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(EditorConsoleActionIDs.C_CLEAR)).succeeded);
+        string[] afterClear = ReadMessages();
+        Assert.DoesNotContain(afterClear, value => value == C_ORDINARY);
+        Assert.Contains(afterClear, value => value == C_DIAGNOSTIC);
+
         string[] ReadMessages()
             => Assert
                 .IsAssignableFrom<EditorLogSnapshot[]>(

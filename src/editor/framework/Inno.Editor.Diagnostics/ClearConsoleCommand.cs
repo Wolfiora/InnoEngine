@@ -1,9 +1,8 @@
-using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
 
-namespace Inno.Editor.Panel.Logging;
+namespace Inno.Editor.Diagnostics;
 
-[EditorAction(LoggingInteractionIDs.C_CLEAR, description = "Clears all entries from the Console.")]
+[EditorAction(EditorConsoleActionIDs.C_CLEAR, description = "Clears retained Console logs while keeping active diagnostics.")]
 internal sealed class ClearConsoleCommand(IEditorConsole console) : EditorAction
 {
     /// <summary>

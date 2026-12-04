@@ -140,7 +140,7 @@ internal sealed partial class ConsolePanel : EditorPanel
         }
 
         Gui.SameLine(0f, -1f);
-        if (Gui.Button("Clear") && m_interactions.For("editor/global").Execute(LoggingInteractionIDs.C_CLEAR).accepted)
+        if (Gui.Button("Clear") && m_interactions.For("editor/global").Execute(EditorConsoleActionIDs.C_CLEAR).accepted)
         {
             m_openEntries.Clear();
             ClearFocus();
