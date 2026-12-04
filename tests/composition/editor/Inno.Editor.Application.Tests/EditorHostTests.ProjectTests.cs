@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Xunit;
@@ -7,6 +8,7 @@ using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
+using Inno.Editor.Scripting;
 using Inno.Scene;
 
 namespace Inno.Editor.Application.Tests;
@@ -226,6 +228,62 @@ public sealed partial class EditorHostTests
         EditorTestResult failure = Assert.Single(Results(host));
         Assert.False(failure.passed);
         Assert.Contains("must be synchronous", failure.message);
+    }
+
+    [Fact]
+    public void RediscoveryQualifiesTestIDsAfterAnOverloadIsAdded()
+    {
+        string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
+        string source = Path.Combine(assets, "CatalogProbe.test.cs");
+        File.WriteAllText(source, """
+            using InnoEditor.PlayMode;
+            public static partial class CatalogProbe
+            {
+                [EditorTest] public static void Check() {}
+            }
+            """);
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        host.interactions.TryGetModule(out IEditorScriptCompilation? scripting);
+        Assert.NotNull(scripting);
+        const string C_NAME = "CatalogProbe.Check";
+        Assert.Equal(C_NAME, Assert.Single(Discover()));
+
+        File.AppendAllText(source, """
+
+            public static partial class CatalogProbe
+            {
+                [EditorTest] public static void Check(EditorTestContext context) {}
+            }
+            """);
+        host.project.assets.Rescan();
+        string[] ids = Discover();
+        Assert.Equal(2, ids.Length);
+        Assert.DoesNotContain(C_NAME, ids);
+        foreach (string id in ids)
+        {
+            EditorActionResult result = host.interactions.Execute(
+                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id })
+            );
+            Assert.True(result.succeeded, result.message);
+            Assert.Equal(id, Assert.Single(Results(host)).id);
+        }
+
+        string[] Discover()
+        {
+            IScriptCompilationTicket ticket = scripting.RequestCompilation();
+            bool completed = SpinWait.SpinUntil(() =>
+            {
+                host.Update(0.016f);
+                return ticket.isCompleted;
+            }, TimeSpan.FromMinutes(2));
+            Assert.True(completed && ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+            IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
+                host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
+            );
+            return listed.Select(static test => test.id)
+                .Where(static id => id.StartsWith(C_NAME, StringComparison.Ordinal))
+                .ToArray();
+        }
     }
 
     [Fact]

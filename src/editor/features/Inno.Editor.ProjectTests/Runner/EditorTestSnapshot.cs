@@ -4,7 +4,8 @@ namespace Inno.Editor.ProjectTests;
 /// Describes one discovered project test.
 /// </summary>
 /// <param name="id">
-/// The full type name and method name, qualified by the declaring assembly and method signature when identities collide.
+/// The full type name and method name in the current test catalog. Colliding names include an assembly and signature
+/// qualifier. List tests again after a script reload because adding or removing an overload can change a test's ID.
 /// </param>
 /// <param name="kind">
 /// Either <c>Editor</c> or <c>Play</c>.
