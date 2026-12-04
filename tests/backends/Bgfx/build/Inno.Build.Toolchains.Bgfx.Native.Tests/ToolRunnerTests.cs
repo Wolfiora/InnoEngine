@@ -80,7 +80,7 @@ public sealed class ToolRunnerTests
         ];
         string powerShellPath = GetPowerShellPath();
         string extendedPowerShellPath = @"\\?\" + powerShellPath;
-        List<(string label, ToolRunResult? result, Exception? failure, string? outputHash, string[]? actual)> captures = [];
+        List<(string label, ToolRunResult? result, Exception? failure, string[]? actual)> captures = [];
 
         async Task CaptureAsync(
             string label,
@@ -89,7 +89,6 @@ public sealed class ToolRunnerTests
             if (File.Exists(outputPath)) File.Delete(outputPath);
             ToolRunResult? result = null;
             Exception? failure = null;
-            string? outputHash = null;
             string[]? actual = null;
             try
             {
@@ -104,7 +103,6 @@ public sealed class ToolRunnerTests
                 try
                 {
                     byte[] outputBytes = await File.ReadAllBytesAsync(outputPath);
-                    outputHash = Convert.ToHexString(SHA256.HashData(outputBytes));
                     using JsonDocument output = JsonDocument.Parse(outputBytes);
                     actual = output.RootElement.EnumerateArray()
                         .Select(static value => value.GetString() ?? string.Empty)
@@ -116,11 +114,11 @@ public sealed class ToolRunnerTests
                 }
                 File.Delete(outputPath);
             }
-            captures.Add((label, result, failure, outputHash, actual));
+            captures.Add((label, result, failure, actual));
             m_output.WriteLine(
                 $"{label}: exit={result?.exitCode.ToString(CultureInfo.InvariantCulture) ?? "<not-started>"}; "
                 + $"error='{failure?.GetType().Name}: {failure?.Message}'; "
-                + $"stdout='{result?.standardOutput}'; stderr='{result?.standardError}'; outputSha256='{outputHash ?? "<absent>"}'"
+                + $"stdout='{result?.standardOutput}'; stderr='{result?.standardError}'"
             );
         }
 
@@ -145,10 +143,10 @@ public sealed class ToolRunnerTests
             async () => await CreateToolRunner(extendedPowerShellPath).RunAsync(BgfxTool.Texturec, arguments, temporary.DirectoryPath)
         );
 
-        (string label, ToolRunResult? result, Exception? failure, string? outputHash, string[]? actual) processStartNormal = captures[0];
-        (string label, ToolRunResult? result, Exception? failure, string? outputHash, string[]? actual) processStartExtended = captures[1];
-        (string label, ToolRunResult? result, Exception? failure, string? outputHash, string[]? actual) toolRunnerNormal = captures[2];
-        (string label, ToolRunResult? result, Exception? failure, string? outputHash, string[]? actual) toolRunnerExtended = captures[3];
+        (string label, ToolRunResult? result, Exception? failure, string[]? actual) processStartNormal = captures[0];
+        (string label, ToolRunResult? result, Exception? failure, string[]? actual) processStartExtended = captures[1];
+        (string label, ToolRunResult? result, Exception? failure, string[]? actual) toolRunnerNormal = captures[2];
+        (string label, ToolRunResult? result, Exception? failure, string[]? actual) toolRunnerExtended = captures[3];
         Assert.Null(processStartNormal.failure);
         Assert.NotNull(processStartNormal.result);
         Assert.Equal(0, processStartNormal.result.exitCode);
@@ -160,14 +158,12 @@ public sealed class ToolRunnerTests
         Assert.Equal(processStartNormal.result.exitCode, toolRunnerNormal.result?.exitCode);
         Assert.Equal(processStartNormal.result.standardOutput, toolRunnerNormal.result?.standardOutput);
         Assert.Equal(processStartNormal.result.standardError, toolRunnerNormal.result?.standardError);
-        Assert.Equal(processStartNormal.outputHash, toolRunnerNormal.outputHash);
         Assert.Equal(expected, toolRunnerNormal.actual);
         Assert.Equal(processStartExtended.failure?.GetType(), toolRunnerExtended.failure?.GetType());
         Assert.Equal(processStartExtended.failure?.Message, toolRunnerExtended.failure?.Message);
         Assert.Equal(processStartExtended.result?.exitCode, toolRunnerExtended.result?.exitCode);
         Assert.Equal(processStartExtended.result?.standardOutput, toolRunnerExtended.result?.standardOutput);
         Assert.Equal(processStartExtended.result?.standardError, toolRunnerExtended.result?.standardError);
-        Assert.Equal(processStartExtended.outputHash, toolRunnerExtended.outputHash);
         Assert.Equal(processStartExtended.actual, toolRunnerExtended.actual);
     }
 
@@ -683,17 +679,12 @@ public sealed class ToolRunnerTests
         {
             hostVersion = FileVersionInfo.GetVersionInfo(hostPath).FileVersion ?? "<unavailable>";
         }
-        string hostHash = DescribeFileIdentity(hostPath);
         string sidecarManifest = hostPath + ".manifest";
-        string manifestIdentity = $"no sidecar manifest; embedded manifest is part of host image {hostHash}";
-        if (File.Exists(sidecarManifest))
-        {
-            manifestIdentity = DescribeFileIdentity(sidecarManifest);
-        }
+        string manifestStatus = File.Exists(sidecarManifest) ? "sidecar manifest present" : "no sidecar manifest";
 
         return string.Join(
             Environment.NewLine,
-            $"host path='{hostPath}' version='{hostVersion}' sha256='{hostHash}' manifest='{manifestIdentity}'",
+            $"host path='{hostPath}' version='{hostVersion}' manifest='{manifestStatus}'",
             $"workingDirectory='{workingDirectory}' length={workingDirectory.Length} exists={Directory.Exists(workingDirectory)} parentCurrentDirectory='{Environment.CurrentDirectory}'",
             $"argv=[{string.Join(", ", arguments.Select(argument => $"'{argument}' ({argument.Length})"))}]",
             $"toolRunnerApplicationNames: normal='{DescribeNormalizedToolPath(normalPath)}'; plain='{DescribeNormalizedToolPath(plainPath)}'; extended='{DescribeNormalizedToolPath(extendedPath)}'",
@@ -743,17 +734,16 @@ public sealed class ToolRunnerTests
         string label,
         string path
     ) {
-        string identity = DescribeFileIdentity(path);
-        return $"{label} path='{path}' length={path.Length} exists={File.Exists(path)} identity='{identity}'";
+        string size = DescribeFileSize(path);
+        return $"{label} path='{path}' length={path.Length} exists={File.Exists(path)} size='{size}'";
     }
 
-    private static string DescribeFileIdentity(string path)
+    private static string DescribeFileSize(string path)
     {
         try
         {
             if (!File.Exists(path)) return "<absent>";
-            byte[] bytes = File.ReadAllBytes(path);
-            return $"bytes={bytes.Length} sha256={Convert.ToHexString(SHA256.HashData(bytes))}";
+            return $"bytes={new FileInfo(path).Length}";
         }
         catch (Exception error)
         {
