@@ -16,7 +16,8 @@ public sealed partial class RuntimeSession
     {
         ArgumentNullException.ThrowIfNull(value);
         cancellationToken.ThrowIfCancellationRequested();
-        using SerializationGeneration generation = CaptureSnapshotGeneration();
+        using IDisposable read = AcquireSnapshotRead();
+        using SerializationGeneration generation = m_host.serialization.CaptureGeneration();
         SerializationContext context = CreateSnapshotContext<T>();
         byte[] bytes = generation.Serialize(value, context);
         cancellationToken.ThrowIfCancellationRequested();
@@ -29,18 +30,18 @@ public sealed partial class RuntimeSession
     ) where T : class, ISerializable
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using SerializationGeneration generation = CaptureSnapshotGeneration();
+        using IDisposable read = AcquireSnapshotRead();
+        using SerializationGeneration generation = m_host.serialization.CaptureGeneration();
         SerializationContext context = CreateSnapshotContext<T>();
         T candidate = generation.Deserialize<T>(bytes, context);
         cancellationToken.ThrowIfCancellationRequested();
         return candidate;
     }
 
-    private SerializationGeneration CaptureSnapshotGeneration()
+    private IDisposable AcquireSnapshotRead()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_host.generations.EnsureReady("serialize a session snapshot");
-        return m_host.serialization.CaptureGeneration();
+        return m_host.generations.AcquireRead("access a session snapshot");
     }
 
     private SerializationContext CreateSnapshotContext<T>()
