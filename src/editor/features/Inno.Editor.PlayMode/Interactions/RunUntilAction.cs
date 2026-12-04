@@ -54,6 +54,11 @@ internal sealed class RunUntilAction(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
         }
+        if (!play)
+        {
+            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.C_PAUSE);
+            if (!paused.succeeded) return paused;
+        }
         string[] path = request.property.Split('.');
         Stopwatch clock = Stopwatch.StartNew();
         for (int frames = 0; ; frames++)
@@ -118,7 +123,7 @@ internal sealed class RunUntilAction(
                                             EditorActionStatus.Failed,
                                             playMode.lastFailure ?? "Play Mode stopped while running."
                                         )
-                                      : previews.Step(scene, context.clientID, 1, pause: true);
+                                      : previews.Step(scene, context.clientID, 1);
             if (!step.succeeded)
             {
                 return step;

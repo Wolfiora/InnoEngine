@@ -16,5 +16,5 @@ internal sealed class StepPreviewFramesAction(EditorPreviewModule previews) : Ed
                EditorActionStatus.InvalidArguments,
                $"Frames must be between 1 and {EditorFrameStep.C_MAX_FRAMES}."
            )
-           : previews.Step(context.target, context.clientID, context.argument.frames, pause: false);
+           : previews.Step(context.target, context.clientID, context.argument.frames);
 }

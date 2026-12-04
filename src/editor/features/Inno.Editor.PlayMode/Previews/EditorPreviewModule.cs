@@ -345,12 +345,14 @@ internal sealed class EditorPreviewModule(
     }
 
     internal EditorActionResult Control(
-        EditorActionContext<GameScene> context,
+        EditorActionContext context,
+        GameScene target,
         string action
     ) {
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         Preview? preview = m_previews.Values.FirstOrDefault(candidate => (
             candidate.published
-            && candidate.sceneReference == EditorObjectReference.Capture(context.target)
+            && candidate.sceneReference == reference
         ));
         if (preview is null)
         {
@@ -393,8 +395,7 @@ internal sealed class EditorPreviewModule(
     internal EditorActionResult Step(
         GameScene target,
         Guid clientID,
-        int frames,
-        bool pause
+        int frames
     ) {
         EditorActionResult? refusal = FindOwned(target, clientID, out Preview? preview);
         if (refusal is not null)
@@ -405,11 +406,10 @@ internal sealed class EditorPreviewModule(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, preview.failure ?? "The preview is retiring.");
         }
-        if (!preview.paused && !pause)
+        if (!preview.paused)
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "Pause the preview before requesting steps.");
         }
-        preview.paused = true;
         return Step(preview, frames);
     }
 
@@ -792,7 +792,7 @@ internal sealed class EditorPreviewModule(
             for (int index = 0; index < frames; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                EditorActionResult result = previews.Step(isolatedScene, preview.clientID, 1, pause: false);
+                EditorActionResult result = previews.Step(isolatedScene, preview.clientID, 1);
                 if (!result.succeeded)
                 {
                     throw new InvalidOperationException(result.message);

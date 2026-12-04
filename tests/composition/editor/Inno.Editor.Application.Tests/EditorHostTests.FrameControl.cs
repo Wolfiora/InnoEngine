@@ -58,6 +58,21 @@ public sealed partial class EditorHostTests
             ).status
         );
         EditorObjectReference counter = EditorObjectReference.Capture(system);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_RESUME, started.objects)).succeeded);
+        EditorActionResult alreadyMet = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, system.count, 1));
+        Assert.True(alreadyMet.succeeded, alreadyMet.message);
+        Assert.Equal("0", alreadyMet.values["frames"]);
+        Assert.True(Assert.Single(previews.Capture()).paused);
+
+        EditorActionResult timedOut = client.Execute(
+            host.interactions.CreateRequest(
+                "runtime/run-until",
+                new EditorRunUntil { property = "count", value = "-1", timeoutSeconds = float.Epsilon },
+                [counter]
+            )
+        );
+        Assert.Equal(EditorActionStatus.Canceled, timedOut.status);
+        Assert.Equal(before + 3, system.count);
         EditorActionResult reached = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.GreaterOrEqual, before + 10, 100));
         Assert.True(reached.succeeded, reached.message);
         Assert.Equal("7", reached.values["frames"]);

@@ -8,5 +8,5 @@ internal sealed class PausePreviewAction(EditorPreviewModule previews) : EditorA
 {
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
-        => previews.Control(context, EditorPreviewActionIDs.C_PAUSE);
+        => previews.Control(context, context.target, EditorPreviewActionIDs.C_PAUSE);
 }

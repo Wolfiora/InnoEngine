@@ -11,5 +11,5 @@ internal sealed class StepPreviewAction(EditorPreviewModule previews) : EditorAc
 {
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
-        => previews.Control(context, EditorPreviewActionIDs.C_STEP);
+        => previews.Control(context, context.target, EditorPreviewActionIDs.C_STEP);
 }
