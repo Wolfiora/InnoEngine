@@ -27,7 +27,7 @@ public sealed partial class CliWorkflowTests : IDisposable
     [Fact]
     public async Task LateDiagnosticFaultIsObservedAfterBoundedWait()
     {
-        TaskCompletionSource pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<AggregateException?> observed = ObservePendingFault(pending.Task);
 
         await Assert.ThrowsAsync<TimeoutException>(() => pending.Task.WaitAsync(TimeSpan.FromMilliseconds(1)));
@@ -45,7 +45,7 @@ public sealed partial class CliWorkflowTests : IDisposable
         await using EditorProcess editor = await EditorProcess.OpenAsync(Path.Combine(m_root, "Project"));
         await editor.CloseAsync();
 
-        InvalidOperationException original = new("original test failure");
+        var original = new InvalidOperationException("original test failure");
         Exception? observed = await Record.ExceptionAsync(async () =>
         {
             try
@@ -736,19 +736,6 @@ public sealed partial class CliWorkflowTests : IDisposable
         return processID;
     }
 
-    private static void AssertProcessExited(int processID)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(processID);
-            Assert.True(process.HasExited);
-        }
-        catch (ArgumentException)
-        {
-            // The process exited before it could be queried.
-        }
-    }
-
     private void RetainEditorFailure(EditorProcess editor)
     {
         editor.RetainFailureOutput(WriteFailureDiagnostic);
@@ -811,6 +798,19 @@ public sealed partial class CliWorkflowTests : IDisposable
         catch (Exception)
         {
             // Diagnostic output must not replace the original failure.
+        }
+    }
+
+    private static void AssertProcessExited(int processID)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processID);
+            Assert.True(process.HasExited);
+        }
+        catch (ArgumentException)
+        {
+            // The process exited before it could be queried.
         }
     }
 
