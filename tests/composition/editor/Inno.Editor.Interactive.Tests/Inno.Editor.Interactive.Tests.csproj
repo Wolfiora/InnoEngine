@@ -30,6 +30,8 @@
   <ItemGroup>
     <ProjectReference Include="../../../../build/bindings/Inno.Build.Bindings/Inno.Build.Bindings.csproj" />
     <ProjectReference Include="../../../../platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx.Runtime/Inno.Integration.WindowsX64.Bgfx.Runtime.csproj" />
+    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui/Inno.Adapter.Presentation.ImGui.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Sdl3/Inno.Adapter.Presentation.ImGui.Sdl3.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Sdl3/Inno.Integration.WindowsX64.Sdl3.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Interactive/Inno.Editor.Interactive.csproj" />

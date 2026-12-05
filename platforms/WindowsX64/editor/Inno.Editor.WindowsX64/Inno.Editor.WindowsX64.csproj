@@ -24,6 +24,8 @@
     <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Bgfx.Runtime/Inno.Integration.WindowsX64.Bgfx.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Sdl3/Inno.Integration.WindowsX64.Sdl3.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Bgfx/Inno.Integration.WindowsX64.Bgfx.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui/Inno.Adapter.Presentation.ImGui.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Sdl3/Inno.Adapter.Presentation.ImGui.Sdl3.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
 
     <ProjectReference Include="../../build/Inno.Build.WindowsX64/Inno.Build.WindowsX64.csproj" PrivateAssets="compile" />

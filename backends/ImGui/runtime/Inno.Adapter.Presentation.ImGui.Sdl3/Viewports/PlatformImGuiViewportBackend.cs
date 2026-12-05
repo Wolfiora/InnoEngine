@@ -277,8 +277,7 @@ internal sealed unsafe partial class PlatformImGuiViewportBackend : IDisposable
         {
             if (data.drawable && (data.externalTarget.width != pixelWidth || data.externalTarget.height != pixelHeight))
             {
-                data.externalTarget.width = pixelWidth;
-                data.externalTarget.height = pixelHeight;
+                data.externalTarget.Resize(pixelWidth, pixelHeight);
                 data.externalRenderer.ResizeViewport(data.externalTarget);
             }
         }

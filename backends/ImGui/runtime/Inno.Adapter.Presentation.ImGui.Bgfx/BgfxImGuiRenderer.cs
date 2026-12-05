@@ -16,7 +16,7 @@ namespace Inno.Adapter.Presentation.ImGui;
 /// <summary>
 /// Copies Dear ImGui command lists into frame-owned data and composites them through BGFX RenderGraph passes.
 /// </summary>
-public sealed unsafe class BgfxImGuiRenderer : IPlatformImGuiRenderer, IRenderFrameGraphContributor
+public sealed unsafe class BgfxImGuiRenderer : IImGuiPresentationRenderer
 {
     private const int C_VERTEX_STRIDE = 20;
     private const int C_INDEX_STRIDE = 2;
@@ -136,7 +136,7 @@ public sealed unsafe class BgfxImGuiRenderer : IPlatformImGuiRenderer, IRenderFr
     /// Texture owned by the active device generation.
     /// </param>
     /// <returns>
-    /// An opaque token accepted by <see cref="PlatformImGuiContext.DrawImage"/>.
+    /// An opaque token for drawing the registered texture during an ImGui frame.
     /// </returns>
     public ImGuiTextureHandle RegisterTexture(PersistentTextureHandle texture)
     {
@@ -470,6 +470,21 @@ public sealed unsafe class BgfxImGuiRenderer : IPlatformImGuiRenderer, IRenderFr
             m_framePackets = [];
         }
         DrainViewportRetirements();
+    }
+
+    /// <summary>
+    /// Creates a renderer with the bundled shader program for the selected device.
+    /// </summary>
+    /// <param name="device">
+    /// BGFX device borrowed from the rendering host.
+    /// </param>
+    /// <returns>
+    /// A new renderer owned by the caller until a platform context accepts it.
+    /// </returns>
+    public static BgfxImGuiRenderer Create(IRenderDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return new BgfxImGuiRenderer(device, BgfxImGuiShaderArtifacts.Load(device.capabilities.backend));
     }
 
     private void PreparePipeline()
