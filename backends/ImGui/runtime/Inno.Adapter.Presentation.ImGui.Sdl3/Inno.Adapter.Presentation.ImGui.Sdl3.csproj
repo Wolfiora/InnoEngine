@@ -13,6 +13,7 @@
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Input/Inno.Core.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj" />
+    <ProjectReference Include="../Inno.Adapter.Presentation.ImGui/Inno.Adapter.Presentation.ImGui.csproj" />
     <ProjectReference Include="../../native/Inno.Native.ImGui/Inno.Native.ImGui.csproj" />
     <PackageReference Include="BGCS.Runtime" Version="[$(InnoBgcsPackageVersion)]" />
   </ItemGroup>
@@ -22,19 +23,6 @@
     <ProjectReference Include="../../../../src/adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
     <ProjectReference Include="../../../../src/services/platform/Inno.Platform/Inno.Platform.csproj" />
     <ProjectReference Include="../../../Sdl3/runtime/Inno.Adapter.Platform.Sdl3/Inno.Adapter.Platform.Sdl3.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="../../../../assets/fonts/*.ttf" Link="BuiltIn/Fonts/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/fonts/icons/*.ttf" Link="BuiltIn/Icons/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/fonts/LICENSE-JetBrainsMono.txt" Link="BuiltIn/Fonts/LICENSE-JetBrainsMono.txt"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="BuiltIn/Icons/LICENSE-FontAwesome.txt"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/branding/LICENSE.txt" Link="BuiltIn/Icons/LICENSE-InnoEngine.txt"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
