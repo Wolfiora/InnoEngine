@@ -15,10 +15,39 @@ public static class Sdl3PlatformApplicationImGuiExtensions
 {
     private static readonly ConditionalWeakTable<Sdl3PlatformApplication, ImGuiState> STATES = new();
 
-    /// <exception cref="NotSupportedException">
-    /// The application or window belongs to another platform adapter.
+    /// <summary>
+    /// Creates SDL3 input and viewport integration for an ImGui presentation context.
+    /// </summary>
+    /// <param name="application">
+    /// SDL3 application that owns the window and delivers its events.
+    /// </param>
+    /// <param name="window">
+    /// Live primary SDL3 window borrowed by the context.
+    /// </param>
+    /// <param name="flags">
+    /// ImGui features requested for this window.
+    /// </param>
+    /// <param name="interaction">
+    /// Input conventions selected by the editor product.
+    /// </param>
+    /// <param name="renderer">
+    /// Renderer transferred to the context on success. The caller retains ownership on failure.
+    /// </param>
+    /// <returns>
+    /// The context that manages SDL3 callbacks and retires its renderer and detached windows.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The SDL3 application does not own the supplied SDL3 window.
     /// </exception>
-    /// <inheritdoc cref="ImGuiPlatformContextFactory"/>
+    /// <exception cref="ArgumentNullException">
+    /// The renderer or interaction options are null.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// The application or window does not use SDL3.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The application is retiring, the window is closed or the window already owns an ImGui context.
+    /// </exception>
     public static IPlatformImGuiContext CreatePresentationContext(
         IPlatformApplication application,
         IPlatformWindow window,
