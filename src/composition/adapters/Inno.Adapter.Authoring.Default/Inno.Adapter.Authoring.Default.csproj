@@ -11,12 +11,10 @@
   <ItemGroup>
     <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" />
     <ProjectReference Include="../Inno.Adapter.Default/Inno.Adapter.Default.csproj" />
+    <ProjectReference Include="../../../adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
     <ProjectReference Include="../../../adapters/text/Inno.Adapter.Text/Inno.Adapter.Text.csproj" />
     <ProjectReference Include="../../../adapters/ui/Inno.Adapter.UI/Inno.Adapter.UI.csproj" />
     <ProjectReference Include="../../../../backends/RmlUi/runtime/Inno.Adapter.UI.RmlUi.Authoring/Inno.Adapter.UI.RmlUi.Authoring.csproj" />
-    <ProjectReference
-      Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj"
-      PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/rendering/Inno.Adapter.Rendering.Authoring/Inno.Adapter.Rendering.Authoring.csproj" />
   </ItemGroup>
 

@@ -105,7 +105,13 @@ public sealed class EditorApplicationTests
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(Path.Combine(project, "Data"))])
             },
             [new BgfxAuthoringProvider(standard.ResolveShaderTarget(new BuildTargetID("windows-x64")))],
-            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(false, 1))]
+            [
+                new ImGuiPresentationProvider(
+                    new ImGuiInteractionOptions(false, 1),
+                    BgfxImGuiRenderer.Create,
+                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
+                )
+            ]
         );
         return new EditorLaunchOptions
         {

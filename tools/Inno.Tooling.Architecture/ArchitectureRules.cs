@@ -520,6 +520,18 @@ internal static partial class ArchitectureRules
             failures.Add($"{sourcePath}: backend-neutral Animation cannot reference {targetPath}.");
         }
 
+        bool referencesWindowBackend = target.name.EndsWith(".Sdl3", StringComparison.Ordinal);
+        bool referencesRenderBackend = target.name.EndsWith(".Bgfx", StringComparison.Ordinal);
+        if ((project.name is "Inno.Editor.ImGui" or "Inno.Adapter.Presentation.ImGui"
+             && (referencesWindowBackend || referencesRenderBackend))
+            || (project.name == "Inno.Adapter.Presentation.ImGui.Bgfx" && referencesWindowBackend)
+            || (project.name == "Inno.Adapter.Presentation.ImGui.Sdl3" && referencesRenderBackend)
+            || (project.name == "Inno.Adapter.Authoring.Default"
+                && target.name.StartsWith("Inno.Adapter.Presentation.ImGui", StringComparison.Ordinal)))
+        {
+            failures.Add($"{sourcePath}: product composition must select the presentation backend instead of referencing {targetPath} here.");
+        }
+
         if (target.name.Contains("Inno.Native.Bgfx", StringComparison.Ordinal) && !IsAllowedBgfxConsumer(project.name))
         {
             failures.Add($"{sourcePath}: BGFX native code is restricted to BGFX adapters and toolchains.");

@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/adapters/platform/Inno.Adapter.Platform/Inno.Adapter.Platform.csproj" />
+    <ProjectReference Include="../../../../src/adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
+    <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
     <ProjectReference Include="../../native/Inno.Native.ImGui/Inno.Native.ImGui.csproj" />
   </ItemGroup>
 

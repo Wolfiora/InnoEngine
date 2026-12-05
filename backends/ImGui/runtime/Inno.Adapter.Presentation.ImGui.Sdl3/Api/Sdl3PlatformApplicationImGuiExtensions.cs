@@ -15,6 +15,32 @@ public static class Sdl3PlatformApplicationImGuiExtensions
     private static readonly ConditionalWeakTable<Sdl3PlatformApplication, ImGuiState> STATES = new();
 
     /// <summary>
+    /// Connects a product-selected renderer to a window owned by the supplied SDL application.
+    /// </summary>
+    /// <param name="options">
+    /// Presentation request with the SDL application and window.
+    /// </param>
+    /// <param name="interaction">
+    /// Immutable product-selected input conventions.
+    /// </param>
+    /// <param name="renderer">
+    /// Owned by the caller on failure, and by the new context on success.
+    /// </param>
+    /// <returns>
+    /// The context that owns window integration and retires the renderer.
+    /// </returns>
+    public static IPresentationContext CreatePresentationContext(
+        PresentationBackendOptions options,
+        ImGuiInteractionOptions interaction,
+        IImGuiPresentationRenderer renderer
+    ) {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(interaction);
+        ArgumentNullException.ThrowIfNull(renderer);
+        return new Sdl3ImGuiPresentationContext(options, interaction, renderer);
+    }
+
+    /// <summary>
     /// Creates one ImGui context and transfers the supplied renderer ownership only after successful creation.
     /// </summary>
     /// <param name="application">
