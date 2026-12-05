@@ -2,16 +2,12 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using BGCS.Runtime;
 using Xunit;
-using Xunit.Sdk;
 using Inno.Build.Toolchains;
 using Inno.Testing.Source;
 
@@ -19,11 +15,6 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class NuGetLoadedIdentityTests
 {
-    private const string C_EXPECTED_RUNTIME = "INNO_PACKAGE_IDENTITY_EXPECTED_RUNTIME";
-    private const string C_MISMATCH_RUNTIME = "INNO_PACKAGE_IDENTITY_MISMATCH_RUNTIME";
-    private const string C_PROBE_RESULT = "INNO_PACKAGE_IDENTITY_PROBE_RESULT";
-    private const string C_VERIFIED_PROBE = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
-
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -36,25 +27,7 @@ public sealed class NuGetLoadedIdentityTests
     [Fact]
     [Trait("ProcessIsolation", "Required")]
     public Task IsolatedHostRejectsARealLoadedPayloadMismatch()
-    {
-        string? expected = Environment.GetEnvironmentVariable(C_EXPECTED_RUNTIME);
-        if (expected is null)
-        {
-            return VerifyScopeAsync(true, true);
-        }
-        string mismatch = Environment.GetEnvironmentVariable(C_MISMATCH_RUNTIME)
-                          ?? throw new InvalidOperationException("The loaded-package probe has no owned mismatch input.");
-        string result = Environment.GetEnvironmentVariable(C_PROBE_RESULT)
-                        ?? throw new InvalidOperationException("The loaded-package probe has no result owner.");
-        (WeakReference retired, WeakReference retiredAssembly) = LoadMismatchedContent(expected, mismatch, typeof(Utf8Codec).Assembly);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.False(retired.IsAlive);
-        Assert.False(retiredAssembly.IsAlive);
-        File.WriteAllText(result, C_VERIFIED_PROBE);
-        return Task.CompletedTask;
-    }
+        => VerifyScopeAsync(true, true);
 
     private static async Task VerifyScopeAsync(
         bool isolated,
@@ -148,7 +121,7 @@ public sealed class NuGetLoadedIdentityTests
                 .Single(item => item.Name.EndsWith(".dll", StringComparison.Ordinal)).Name;
             string runtime = Path.Combine(packageRoot, relative);
             Assembly loaded = typeof(Utf8Codec).Assembly;
-            AssertLoadedContent(runtime, loaded);
+            LoadedPackageProbe.AssertLoadedContent(runtime, loaded);
 
             string mismatch = Path.Combine(root, "mismatched", "BGCS.Runtime.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(mismatch)!);
@@ -172,63 +145,13 @@ public sealed class NuGetLoadedIdentityTests
         string root,
         CancellationToken cancellationToken
     ) {
-        string result = Path.Combine(root, "loaded-package-probe.txt");
         string output = await ToolchainEnvironment.CaptureOutputAsync(
             sdk,
-            [
-                "test",
-                typeof(NuGetLoadedIdentityTests).Assembly.Location,
-                "--filter",
-                "FullyQualifiedName="
-                + typeof(NuGetLoadedIdentityTests).FullName
-                + "."
-                + nameof(IsolatedHostRejectsARealLoadedPayloadMismatch),
-                "--results-directory",
-                Path.Combine(root, "probe-results"),
-                "--logger",
-                "trx;LogFileName=loaded-package.trx",
-                "--environment",
-                C_EXPECTED_RUNTIME + "=" + expected,
-                "--environment",
-                C_MISMATCH_RUNTIME + "=" + mismatch,
-                "--environment",
-                C_PROBE_RESULT + "=" + result
-            ],
+            [typeof(LoadedPackageProbe).Assembly.Location, expected, mismatch],
             root,
             DotNetSdkEnvironment.Create(sdk),
             cancellationToken
         );
-        Assert.True(File.Exists(result), output);
-        Assert.Equal(C_VERIFIED_PROBE, File.ReadAllText(result));
-        // The physical image belongs to the probe process; normal cleanup follows its complete exit.
+        Assert.Equal(LoadedPackageProbe.C_VERIFIED, output.Trim());
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (WeakReference context, WeakReference assembly) LoadMismatchedContent(
-        string expected,
-        string mismatch,
-        Assembly loaded
-    ) {
-        var context = new AssemblyLoadContext("package-content-mismatch", isCollectible: true);
-        try
-        {
-            Assembly different = context.LoadFromAssemblyPath(mismatch);
-            Assert.Equal(loaded.GetName().FullName, different.GetName().FullName);
-            Assert.Equal(loaded.ManifestModule.ModuleVersionId, different.ManifestModule.ModuleVersionId);
-            Assert.Throws<EqualException>(() => AssertLoadedContent(expected, different));
-            return (new WeakReference(context), new WeakReference(different));
-        }
-        finally
-        {
-            context.Unload();
-        }
-    }
-
-    private static void AssertLoadedContent(
-        string expected,
-        Assembly loaded
-    ) => Assert.Equal(
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(expected))),
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(loaded.Location)))
-    );
 }
