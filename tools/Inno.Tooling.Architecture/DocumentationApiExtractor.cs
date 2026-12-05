@@ -190,6 +190,11 @@ internal static class DocumentationApiExtractor
                 DocumentationApiEntry origin = resolveOrigin(symbol);
                 string signature = Signature(symbol);
                 string documentation = Documentation(symbol, new HashSet<ISymbol>(SymbolEqualityComparer.Default), cancellationToken);
+                if (documentation.Contains("<inheritdoc", StringComparison.Ordinal)
+                    && XElement.Parse(documentation).Element("inheritdoc") is not null)
+                {
+                    documentation = origin.documentation;
+                }
                 entries.Add(
                     id,
                     new DocumentationApiEntry(

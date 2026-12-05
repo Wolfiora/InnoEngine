@@ -54,6 +54,11 @@ public readonly record struct ManagedDeploymentID
     /// </summary>
     public string value { get; }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns the portable deployment provider identifier.
+    /// </summary>
+    /// <returns>
+    /// The identifier, or an empty string for a default instance.
+    /// </returns>
     public override string ToString() => value ?? string.Empty;
 }

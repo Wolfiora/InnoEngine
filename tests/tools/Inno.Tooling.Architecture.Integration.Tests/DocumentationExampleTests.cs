@@ -387,7 +387,11 @@ public sealed class DocumentationExampleTests : IDisposable
             namespace Inno.Probe {
                 public static class Probe { public static int Read(int value) => value; public static int Read(string value) => value.Length; }
                 public static class EditorProbe { public static int Inspect() => 1; }
-                public sealed class Owned { private Owned() { } }
+                public sealed class Owned {
+                    private Owned() { }
+                    /// <summary>Returns the stable owner name.</summary>
+                    public override string ToString() => "owner";
+                }
             }
             """);
         var start = new ProcessStartInfo(host)
@@ -429,7 +433,7 @@ public sealed class DocumentationExampleTests : IDisposable
         );
         string runtime = EmitReference(
             "Inno.ScriptApi.Runtime",
-            "namespace Logical; public static class Renamed { public static int Read(int value) => value; public static int Read(string value) => value.Length; private static int Hidden() => 0; } public sealed class Owned { }"
+            "namespace Logical; public static class Renamed { public static int Read(int value) => value; public static int Read(string value) => value.Length; private static int Hidden() => 0; } public sealed class Owned { public override string ToString() => base.ToString(); }"
         );
         string editor = EmitReference(
             "Inno.ScriptApi.Editor",
@@ -439,6 +443,7 @@ public sealed class DocumentationExampleTests : IDisposable
             <doc><assembly><name>ASSEMBLY</name></assembly>
             <provenance format="inno-script-documentation/2"><type id="T:Logical.Renamed" source="T:Inno.Probe.Probe" assembly="Inno.Probe" /></provenance>
             <members><member name="T:Logical.Renamed"><summary>Uses the logical caller contract.</summary></member>
+            <member name="M:Logical.Owned.ToString"><inheritdoc /></member>
             <member name="M:Logical.Renamed.Read(System.Int32)"><summary>Reads the supplied value.</summary><param name="value">The value.</param><returns>The supplied value.</returns></member>
             <member name="M:Logical.Renamed.HostOnly"><summary>Must not become a projected declaration.</summary></member></members></doc>
             """;
@@ -496,6 +501,7 @@ public sealed class DocumentationExampleTests : IDisposable
             Assert.Contains("supplied value", symbols["M:Logical.Renamed.Read(System.Int32)"].GetProperty("documentation").GetString());
             Assert.Equal("Runtime", symbols["M:Logical.Renamed.Read(System.Int32)"].GetProperty("scriptingScope").GetString());
             Assert.Equal("Authoring", symbols["T:Logical.Owned"].GetProperty("scriptingScope").GetString());
+            Assert.Contains("stable owner name", symbols["M:Logical.Owned.ToString"].GetProperty("documentation").GetString());
             Assert.True(symbols["M:Logical.Owned.#ctor"].GetProperty("projectionOnly").GetBoolean());
             Assert.Contains("not a supported construction path", symbols["M:Logical.Owned.#ctor"].GetProperty("documentation").GetString());
         }
