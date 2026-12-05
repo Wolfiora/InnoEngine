@@ -134,8 +134,18 @@ public sealed class HostRuntimeClosureBuildTests
                     ToolchainEnvironment.RunAsync(
                         dotnet,
                         [
-                            "publish", application, "-c", "Release", "--no-build", "-o", published, "-m:1", "-nr:false",
-                            "-p:PublishConflictingAsset=true", "-flp:logfile=" + conflictLog + ";verbosity=normal", ..properties
+                            "publish",
+                            application,
+                            "-c",
+                            "Release",
+                            "--no-build",
+                            "-o",
+                            published,
+                            "-m:1",
+                            "-nr:false",
+                            "-p:PublishConflictingAsset=true",
+                            "-flp:logfile=" + conflictLog + ";verbosity=normal",
+                            ..properties
                         ],
                         root,
                         DotNetSdkEnvironment.Create(dotnet),

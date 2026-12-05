@@ -95,21 +95,6 @@ public sealed unsafe class BgfxImGuiRenderer : IImGuiPresentationRenderer
     }
 
     /// <summary>
-    /// Creates a renderer with the bundled shader program for the selected device.
-    /// </summary>
-    /// <param name="device">
-    /// BGFX device borrowed from the rendering host.
-    /// </param>
-    /// <returns>
-    /// A new renderer owned by the caller until a platform context accepts it.
-    /// </returns>
-    public static BgfxImGuiRenderer Create(IRenderDevice device)
-    {
-        ArgumentNullException.ThrowIfNull(device);
-        return new BgfxImGuiRenderer(device, BgfxImGuiShaderArtifacts.Load(device.capabilities.backend));
-    }
-
-    /// <summary>
     /// Gets the exact interleaved vertex layout required by the built-in ImGui shaders.
     /// </summary>
     public static RenderVertexLayout vertexLayout => VERTEX_LAYOUT;
@@ -485,6 +470,21 @@ public sealed unsafe class BgfxImGuiRenderer : IImGuiPresentationRenderer
             m_framePackets = [];
         }
         DrainViewportRetirements();
+    }
+
+    /// <summary>
+    /// Creates a renderer with the bundled shader program for the selected device.
+    /// </summary>
+    /// <param name="device">
+    /// BGFX device borrowed from the rendering host.
+    /// </param>
+    /// <returns>
+    /// A new renderer owned by the caller until a platform context accepts it.
+    /// </returns>
+    public static BgfxImGuiRenderer Create(IRenderDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return new BgfxImGuiRenderer(device, BgfxImGuiShaderArtifacts.Load(device.capabilities.backend));
     }
 
     private void PreparePipeline()

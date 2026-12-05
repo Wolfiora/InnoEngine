@@ -20,7 +20,7 @@ internal sealed class ImGuiPresentationContext : IPresentationContext
     ) {
         m_renderer = renderer;
         m_context = createContext(options.platformApplication, options.window, flags, interaction, renderer)
-            ?? throw new InvalidOperationException("The ImGui platform factory returned no context.");
+                    ?? throw new InvalidOperationException("The ImGui platform factory returned no context.");
     }
 
     PlatformTextInputRequest? IPresentationContext.textInputRequest => m_context.textInputRequest;

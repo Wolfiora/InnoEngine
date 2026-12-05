@@ -15,10 +15,10 @@ public static class Sdl3PlatformApplicationImGuiExtensions
 {
     private static readonly ConditionalWeakTable<Sdl3PlatformApplication, ImGuiState> STATES = new();
 
-    /// <inheritdoc cref="ImGuiPlatformContextFactory"/>
     /// <exception cref="NotSupportedException">
     /// The application or window belongs to another platform adapter.
     /// </exception>
+    /// <inheritdoc cref="ImGuiPlatformContextFactory"/>
     public static IPlatformImGuiContext CreatePresentationContext(
         IPlatformApplication application,
         IPlatformWindow window,

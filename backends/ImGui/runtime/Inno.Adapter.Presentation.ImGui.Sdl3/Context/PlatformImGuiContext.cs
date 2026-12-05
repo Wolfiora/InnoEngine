@@ -941,8 +941,6 @@ public sealed unsafe partial class PlatformImGuiContext
         nint fileName
     ) => io->IniFilename = (sbyte*)fileName;
 
-
-
     private static unsafe nint GetDrawDataAddress(ImDrawData* drawData) => (nint)drawData;
 
     private static void UpdateMouseData(

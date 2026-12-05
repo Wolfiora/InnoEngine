@@ -43,7 +43,7 @@ public sealed class ImGuiPresentationProvider : PresentationBackendProvider
     {
         ArgumentNullException.ThrowIfNull(options);
         IImGuiPresentationRenderer renderer = m_createRenderer(options.renderDevice)
-            ?? throw new InvalidOperationException("The ImGui renderer factory returned no renderer.");
+                                              ?? throw new InvalidOperationException("The ImGui renderer factory returned no renderer.");
         try
         {
             return new ImGuiPresentationContext(options, ToImGuiFlags(options.features), m_interaction, renderer, m_createContext);
