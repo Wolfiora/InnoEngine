@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using Inno.Adapter.Platform;
+using Inno.Core.Execution;
 using Inno.Native.Bgfx;
 using Inno.Platform;
 using Inno.Rendering;
@@ -22,105 +24,145 @@ public sealed unsafe partial class BgfxDevice
     /// </exception>
     public void Dispose()
     {
-        if (m_disposed)
+        if (m_retirementComplete)
         {
             return;
         }
 
         EnsureApiThread();
-        if (m_activeEncoder is not null || m_activeGraph is not null)
+        if (!m_retirementStarted && (m_activeEncoder is not null || m_activeGraph is not null))
         {
             throw new InvalidOperationException("Cannot dispose BGFX while a render graph or encoder is active.");
         }
 
-        if (m_frameOpen)
+        if (!m_retirementStarted && m_frameOpen)
         {
-            EndFrame();
-        }
-
-        ResetPreviousViews();
-
-        foreach (BgfxWindowSurfaceResource surface in m_windowSurfaces.Values)
-        {
-            surface.retirement.pending.Add(surface.frameBuffer);
-            surface.retirement.closing = true;
-            if (!m_surfaceRetirements.Contains(surface.retirement))
+            try
             {
-                m_surfaceRetirements.Add(surface.retirement);
+                EndFrame();
             }
-        }
-        m_windowSurfaces.Clear();
-        DrainWindowSurfaceRetirements();
-
-        foreach (bgfx.TextureHandle texture in m_persistentTextures.Values)
-        {
-            EnqueueDestroy(DeferredResource.ForTexture(texture));
-        }
-
-        foreach (BgfxBufferResource buffer in m_persistentBuffers.Values)
-        {
-            EnqueueDestroy(DeferredResource.ForBuffer(buffer));
-        }
-
-        foreach (BgfxPipelineResource pipeline in m_graphicsPipelines.Values)
-        {
-            EnqueuePipelineDestroy(pipeline);
-            if (pipeline.vertexLayoutHandle.Valid)
+            catch (Exception failure)
             {
-                EnqueueDestroy(DeferredResource.ForVertexLayout(pipeline.vertexLayoutHandle));
+                throw new RetirementPendingException("BGFX frame closure is still owned by the device.", failure);
             }
         }
 
-        foreach (BgfxPipelineResource pipeline in m_computePipelines.Values)
-        {
-            EnqueuePipelineDestroy(pipeline);
-        }
-
-        foreach (CachedGraphFrameBuffer cached in m_graphFrameBufferCache)
-        {
-            EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
-        }
-
-        foreach (PooledTransientTexture pooled in m_transientTexturePool)
-        {
-            EnqueueDestroy(DeferredResource.ForTexture(pooled.handle));
-        }
-
-        foreach (PooledTransientBuffer pooled in m_transientBufferPool)
-        {
-            EnqueueDestroy(DeferredResource.ForBuffer(pooled.resource));
-        }
-
-        m_persistentTextures.Clear();
-        m_persistentTextureDescriptors.Clear();
-        m_persistentBuffers.Clear();
-        m_graphicsPipelines.Clear();
-        m_computePipelines.Clear();
-        m_windowSurfaces.Clear();
-        m_graphFrameBufferCache.Clear();
-        m_transientTexturePool.Clear();
-        m_transientBufferPool.Clear();
-        DrainDeferredResourcesForShutdown();
-        string? closureFailure = GetManagedResourceClosureFailure();
+        m_retirementStarted = true;
         try
         {
-            bgfx.shutdown();
-        }
-        finally
-        {
-            foreach (PendingTextureReadback pending in m_textureReadbacks.Values)
+            if (!m_disposed)
             {
-                NativeMemory.Free((void*)pending.data);
-            }
-            m_textureReadbacks.Clear();
-            m_disposed = true;
-            generation = 0;
-            m_processLease.Dispose();
-        }
+                ResetPreviousViews();
 
-        if (closureFailure is not null)
+                foreach (BgfxWindowSurfaceResource surface in m_windowSurfaces.Values)
+                {
+                    surface.retirement.pending.Add(surface.frameBuffer);
+                    surface.retirement.closing = true;
+                    if (!m_surfaceRetirements.Contains(surface.retirement))
+                    {
+                        m_surfaceRetirements.Add(surface.retirement);
+                    }
+                }
+                m_windowSurfaces.Clear();
+                DrainWindowSurfaceRetirementsForShutdown();
+
+                foreach (bgfx.TextureHandle texture in m_persistentTextures.Values)
+                {
+                    EnqueueDestroy(DeferredResource.ForTexture(texture));
+                }
+
+                foreach (BgfxBufferResource buffer in m_persistentBuffers.Values)
+                {
+                    EnqueueDestroy(DeferredResource.ForBuffer(buffer));
+                }
+
+                foreach (BgfxPipelineResource pipeline in m_graphicsPipelines.Values)
+                {
+                    EnqueuePipelineDestroy(pipeline);
+                    if (pipeline.vertexLayoutHandle.Valid)
+                    {
+                        EnqueueDestroy(DeferredResource.ForVertexLayout(pipeline.vertexLayoutHandle));
+                    }
+                }
+
+                foreach (BgfxPipelineResource pipeline in m_computePipelines.Values)
+                {
+                    EnqueuePipelineDestroy(pipeline);
+                }
+
+                foreach (CachedGraphFrameBuffer cached in m_graphFrameBufferCache)
+                {
+                    EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
+                }
+
+                foreach (PooledTransientTexture pooled in m_transientTexturePool)
+                {
+                    EnqueueDestroy(DeferredResource.ForTexture(pooled.handle));
+                }
+
+                foreach (PooledTransientBuffer pooled in m_transientBufferPool)
+                {
+                    EnqueueDestroy(DeferredResource.ForBuffer(pooled.resource));
+                }
+
+                m_persistentTextures.Clear();
+                m_persistentTextureDescriptors.Clear();
+                m_persistentBuffers.Clear();
+                m_graphicsPipelines.Clear();
+                m_computePipelines.Clear();
+                m_windowSurfaces.Clear();
+                m_graphFrameBufferCache.Clear();
+                m_transientTexturePool.Clear();
+                m_transientBufferPool.Clear();
+                DrainDeferredResourcesForShutdown();
+                string? closureFailure = GetManagedResourceClosureFailure();
+                if (closureFailure is not null)
+                {
+                    throw new InvalidOperationException(closureFailure);
+                }
+
+                bgfx.shutdown();
+                m_disposed = true;
+                generation = 0;
+            }
+
+            List<Exception> failures = [];
+            foreach (KeyValuePair<ulong, PendingTextureReadback> pending in m_textureReadbacks.ToArray())
+            {
+                try
+                {
+                    NativeMemory.Free((void*)pending.Value.data);
+                    m_textureReadbacks.Remove(pending.Key);
+                }
+                catch (Exception exception)
+                {
+                    failures.Add(exception);
+                }
+            }
+            if (failures.Count == 0)
+            {
+                AttemptCleanup(m_processLease.Dispose, failures);
+            }
+            if (failures.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            }
+            if (failures.Count > 1)
+            {
+                throw new AggregateException("BGFX shutdown or owned-resource cleanup failed.", failures);
+            }
+            m_retirementComplete = true;
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
-            throw new InvalidOperationException(closureFailure);
+            throw;
+        }
+        catch (Exception failure)
+        {
+            throw new RetirementPendingException(
+                "BGFX device retirement is still owned; retain the device and its dependencies for retry.",
+                failure
+            );
         }
     }
 
@@ -141,12 +183,12 @@ public sealed unsafe partial class BgfxDevice
             return;
         }
 
-        List<DeferredResource> pending = [];
-        foreach (DeferredResource resource in m_deferredResources)
+        for (int index = 0; index < m_deferredResources.Count;)
         {
+            DeferredResource resource = m_deferredResources[index];
             if (!force && resource.eligibleSubmission > m_submissionSequence)
             {
-                pending.Add(resource);
+                index++;
                 continue;
             }
 
@@ -182,10 +224,9 @@ public sealed unsafe partial class BgfxDevice
                 default:
                     throw new ArgumentOutOfRangeException(nameof(resource));
             }
-        }
 
-        m_deferredResources.Clear();
-        m_deferredResources.AddRange(pending);
+            m_deferredResources.RemoveAt(index);
+        }
     }
 
     private void DrainDeferredResourcesForShutdown()

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace Inno.Core.IO;
 
@@ -46,9 +47,13 @@ public static class AtomicFile
     /// <param name="overwrite">
     /// Whether an existing destination may be replaced; false atomically rejects name collisions.
     /// </param>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
+    /// </exception>
     /// <exception cref="IOException">
-    /// Publication or cleanup fails, the destination already exists in create-only mode, or the
-    /// filesystem cannot atomically publish a complete file. No copy fallback exposes partial content.
+    /// Staging, publication, or cleanup fails, the destination is an existing directory or already
+    /// exists in create-only mode, or the filesystem cannot atomically publish a complete file. No
+    /// copy fallback exposes partial content.
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">
     /// The host does not provide an atomic create-only filesystem primitive.
@@ -57,9 +62,82 @@ public static class AtomicFile
         string path,
         ReadOnlySpan<byte> data,
         bool overwrite = true
+    ) => WriteAllBytes(path, data, overwrite, CancellationToken.None);
+
+    /// <summary>
+    /// Stages the bytes and checks cancellation before atomically installing the complete file.
+    /// </summary>
+    /// <param name="path">
+    /// The destination path.
+    /// </param>
+    /// <param name="data">
+    /// The complete file payload.
+    /// </param>
+    /// <param name="overwrite">
+    /// Whether an existing destination may be replaced.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation checked before staging and at the publication boundary. Cancellation after publication does not undo it.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Staging, publication, or cleanup fails, including when the destination is an existing directory.
+    /// </exception>
+    public static void WriteAllBytes(
+        string path,
+        ReadOnlySpan<byte> data,
+        bool overwrite,
+        CancellationToken cancellationToken
     ) {
-        string destination = NormalizeDestination(path);
+        using AtomicFilePublication publication = StageBytes(path, data, overwrite, cancellationToken);
+        if (!publication.TryCommit(cancellationToken))
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Flushes a complete same-directory candidate without changing the destination.
+    /// </summary>
+    /// <param name="path">
+    /// The destination path.
+    /// </param>
+    /// <param name="data">
+    /// The complete file payload.
+    /// </param>
+    /// <param name="overwrite">
+    /// Whether publication may replace an existing destination.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation checked before allocating filesystem resources.
+    /// </param>
+    /// <returns>
+    /// An owned candidate that the caller must dispose, even if it is not committed.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// Cancellation was requested before staging.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The destination is an existing directory or the complete candidate could not be staged.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The destination path is invalid or does not lexically name a file.
+    /// </exception>
+    /// <remarks>
+    /// The caller must control the candidate's parent directory until disposal.
+    /// </remarks>
+    public static AtomicFilePublication StageBytes(
+        string path,
+        ReadOnlySpan<byte> data,
+        bool overwrite = true,
+        CancellationToken cancellationToken = default
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        string destination = NormalizeFileDestination(path);
         string candidate = destination + C_CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
+        bool ownsCandidate = false;
         try
         {
             using (var stream = new FileStream(
@@ -70,17 +148,23 @@ public static class AtomicFile
                 32 * 1024,
                 FileOptions.WriteThrough
             )) {
+                ownsCandidate = true;
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);
             }
-            Install(candidate, destination, overwrite);
+            return new AtomicFilePublication(candidate, destination, overwrite);
         }
-        finally
+        catch (Exception stagingFailure) when (ownsCandidate)
         {
-            if (File.Exists(candidate))
+            try
             {
                 File.Delete(candidate);
             }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException(stagingFailure, cleanupFailure);
+            }
+            throw;
         }
     }
 
@@ -150,5 +234,22 @@ public static class AtomicFile
         }
         Directory.CreateDirectory(directory);
         return destination;
+    }
+
+    private static string NormalizeFileDestination(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string destination = Path.GetFullPath(path);
+        if (Path.EndsInDirectorySeparator(path)
+            || Path.EndsInDirectorySeparator(destination)
+            || string.IsNullOrEmpty(Path.GetFileName(destination))
+        ) {
+            throw new ArgumentException("An atomic file destination must name a file.", nameof(path));
+        }
+        if (Directory.Exists(destination))
+        {
+            throw new IOException($"The atomic file destination '{destination}' is a directory.");
+        }
+        return NormalizeDestination(destination);
     }
 }

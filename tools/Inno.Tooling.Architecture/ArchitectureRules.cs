@@ -40,7 +40,6 @@ internal static partial class ArchitectureRules
         "Inno.Rendering.Core",
         "Inno.Native.Dll",
         "Inno.Adapter.Input.Sdl3",
-        "Inno.Editor.Application",
         "Inno.Player",
         "Inno.Build.Toolchains.Host",
         "Inno.Build.Toolchains.Browser",
@@ -98,7 +97,6 @@ internal static partial class ArchitectureRules
         var executables = new HashSet<string>(StringComparer.Ordinal)
         {
             "InnoEngine.Editor",
-            "InnoEngine.Editor.Cli",
             "InnoEngine.Build"
         };
         foreach (string rootName in new[]
@@ -122,7 +120,7 @@ internal static partial class ArchitectureRules
                     && !executables.Contains(Path.GetFileNameWithoutExtension(project))
                 ) {
                     failures.Add(
-                        $"{Relative(repositoryRoot, project)}: only the Editor, Editor CLI and Build entries may be production executables."
+                        $"{Relative(repositoryRoot, project)}: only the Editor and Build entries may be production executables."
                     );
                 }
                 if (Path.GetFileNameWithoutExtension(project).StartsWith("Inno.Native.", StringComparison.Ordinal)
@@ -670,7 +668,7 @@ internal static partial class ArchitectureRules
         ICollection<string> failures
     ) {
         ValidateHost("Inno.Player.Runtime");
-        ValidateHost("Inno.Editor.Hosting.Desktop");
+        ValidateHost("Inno.Editor.Interactive");
         void ValidateHost(string projectName)
         {
             ProjectNode? host = graph.Values.SingleOrDefault(value => string.Equals(value.name, projectName, StringComparison.Ordinal));

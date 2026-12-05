@@ -27,6 +27,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
     private readonly RenderReadbackOwner m_readbacks;
     private readonly HashSet<RenderPersistentResourceID> m_pendingReleases = [];
     private bool m_mutationAllowed;
+    private RenderTargetArtifactStatus m_outputDependencies;
     private ulong m_frameIndex;
     private bool m_disposed;
     private RenderRetirementQueue? m_retirement;
@@ -49,7 +50,14 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_graphicsPipelines = new(entry => m_device.DestroyGraphicsPipeline(entry.handle), limits.resourcesPerKind);
         m_computePipelines = new(entry => m_device.DestroyComputePipeline(entry.handle), limits.resourcesPerKind);
         m_geometry = new(device, diagnostics, limits.resourcesPerKind);
-        m_materials = new(device, diagnostics, targetArtifacts, TryResolveTextureArtifact, limits.resourcesPerKind);
+        m_materials = new(
+            device,
+            diagnostics,
+            targetArtifacts,
+            TryResolveTextureArtifact,
+            ObserveOutputDependency,
+            limits.resourcesPerKind
+        );
     }
 
     /// <summary>
@@ -575,6 +583,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         Guid id = texture.identity.persistentID;
         if (id == Guid.Empty)
         {
+            ObserveOutputDependency(RenderTargetArtifactStatus.Unavailable);
             resolvedTexture = default;
             Publish("RENDER_TEXTURE_ID_MISSING", "Texture must have a persistent asset identity.", texture.assetPath.ToString());
             return false;
@@ -602,6 +611,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         resolvedTexture = default;
         if (texture.assetID == Guid.Empty || string.IsNullOrWhiteSpace(texture.slot.id))
         {
+            ObserveOutputDependency(RenderTargetArtifactStatus.Unavailable);
             return false;
         }
 
@@ -629,6 +639,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
             }
             if (status != RenderTargetArtifactStatus.Ready)
             {
+                ObserveOutputDependency(status);
                 if (status == RenderTargetArtifactStatus.Unavailable)
                 {
                     Publish(
@@ -663,6 +674,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         }
         catch (Exception exception)
         {
+            ObserveOutputDependency(RenderTargetArtifactStatus.Failed);
             Publish(
                 "RENDER_TEXTURE_RESOLVE_FAILED",
                 $"Texture artifact '{texture.assetID:D}:{texture.slot.id}' kept its last-good GPU resource: {exception.Message}",
@@ -853,6 +865,8 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         rejectedReadbacks = m_readbacks.rejectedCount
     };
 
+    internal RenderTargetArtifactStatus outputDependencies => m_outputDependencies;
+
     internal void BeginFrame(ulong frameIndex)
     {
         m_mutationAllowed = true;
@@ -872,6 +886,8 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
 
     internal void BeginMutation() => m_mutationAllowed = true;
 
+    internal void BeginOutput() => m_outputDependencies = RenderTargetArtifactStatus.Ready;
+
     internal void SweepUnused()
     {
         ThrowIfDisposed();
@@ -887,6 +903,21 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_buffers.Sweep(entry => entry.lastUsedFrame < oldest);
         m_textures.Sweep(entry => entry.lastUsedFrame < oldest);
     }
+
+    internal static RenderTargetArtifactStatus CombineOutputDependencies(
+        RenderTargetArtifactStatus left,
+        RenderTargetArtifactStatus right
+    ) => (left, right) switch
+    {
+        (RenderTargetArtifactStatus.Failed, _) or (_, RenderTargetArtifactStatus.Failed) => RenderTargetArtifactStatus.Failed,
+        (RenderTargetArtifactStatus.Unavailable, _) or (_, RenderTargetArtifactStatus.Unavailable)
+            => RenderTargetArtifactStatus.Unavailable,
+        (RenderTargetArtifactStatus.Pending, _) or (_, RenderTargetArtifactStatus.Pending) => RenderTargetArtifactStatus.Pending,
+        _ => RenderTargetArtifactStatus.Ready
+    };
+
+    private void ObserveOutputDependency(RenderTargetArtifactStatus status)
+        => m_outputDependencies = CombineOutputDependencies(m_outputDependencies, status);
 
     private void ReleaseNow(RenderPersistentResourceID id)
     {

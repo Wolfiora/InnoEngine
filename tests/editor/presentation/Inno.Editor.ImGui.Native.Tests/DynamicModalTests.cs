@@ -9,6 +9,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Native.ImGui;
@@ -347,12 +348,10 @@ public sealed unsafe class DynamicModalTests
                 new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(DynamicModalTests).Assembly) }
             );
             m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
-            m_runtime = new ImGuiEditorRuntime(
-                new EditorContext(m_root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
-                m_types,
-                m_logs,
-                [state]
-            );
+            var context = new EditorContext(m_root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"));
+            var ui = new EditorUISession();
+            var interactionRuntime = new EditorInteractionRuntime(context, m_types, m_logs, [state, ui]);
+            m_runtime = new ImGuiEditorRuntime(interactionRuntime, ui);
             m_runtime.Start();
         }
 

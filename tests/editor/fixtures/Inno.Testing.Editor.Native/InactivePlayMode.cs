@@ -14,6 +14,8 @@ public sealed class InactivePlayMode : IEditorPlayMode
 
     public EditorPlayModeState state => EditorPlayModeState.Editing;
     public bool isPlaying => false;
+    public bool isPaused => false;
+    public long frameCount => 0;
     public string? lastFailure => null;
     public LogSessionID activeSessionID => LogSessionID.none;
 
@@ -22,4 +24,10 @@ public sealed class InactivePlayMode : IEditorPlayMode
     public bool EnterPlayMode() => false;
 
     public bool ExitPlayMode() => false;
+
+    public bool Pause() => false;
+
+    public bool Resume() => false;
+
+    public bool Step(int frames) => false;
 }

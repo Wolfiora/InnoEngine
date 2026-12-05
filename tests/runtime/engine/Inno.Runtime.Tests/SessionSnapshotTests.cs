@@ -49,6 +49,7 @@ public sealed class SessionSnapshotTests : IDisposable
     public void NestedStateAndCanonicalAssetsRoundTripWithoutApplyingToTheLiveWorld()
     {
         using RuntimeSession session = CreateSession();
+        using IDisposable play = m_host.generations.AcquireRead("active Play Mode session");
         using IDisposable scope = session.EnterExecutionScope();
         GameScene scene = SceneManager.LoadNewScene("Unchanged");
         TextAsset definition = m_assets.Load<TextAsset>(AssetPath.Project("item.txt"));

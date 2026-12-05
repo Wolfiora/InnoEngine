@@ -1,6 +1,6 @@
 <Project>
   <Import Project="EditorAuthoringProduct.props" />
-  <!-- Product dependencies ship discoverable extensions; Hosting exposes only its startup contracts. -->
+  <!-- Product dependencies ship discoverable extensions without exposing them through startup contracts. -->
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)presentation/Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)presentation/Inno.Editor.Graph.ImGui/Inno.Editor.Graph.ImGui.csproj" PrivateAssets="compile" />

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1572;CS1573;CS1591</WarningsAsErrors>
+    <InnoAssemblyScope>Editor</InnoAssemblyScope>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../editor/framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Settings/Inno.Core.Settings.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Reload/Inno.Extensibility.Reload.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../default/Inno.Engine.Default/Inno.Engine.Default.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../adapters/audio/Inno.Adapter.Audio/Inno.Adapter.Audio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../runtime/plugins/Inno.Plugins.Authoring/Inno.Plugins.Authoring.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../services/rendering/Inno.Rendering.Assets.Authoring/Inno.Rendering.Assets.Authoring.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../services/ui/Inno.UI.Runtime/Inno.UI.Runtime.csproj" PrivateAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" />
+    <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
+    <ProjectReference Include="../../../editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
+    <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
+    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
+    <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" />
+    <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
+    <ProjectReference Include="../../../editor/features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />
+    <ProjectReference Include="../../../adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
+    <ProjectReference Include="../../../services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
+    <ProjectReference Include="../../../services/rendering/Inno.Rendering.Assets/Inno.Rendering.Assets.csproj" />
+    <ProjectReference Include="../../../services/rendering/Inno.Rendering.Runtime/Inno.Rendering.Runtime.csproj" />
+  </ItemGroup>
+</Project>

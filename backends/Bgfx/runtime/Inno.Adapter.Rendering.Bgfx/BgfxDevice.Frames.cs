@@ -19,7 +19,7 @@ public sealed unsafe partial class BgfxDevice
     public void BeginFrame()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (m_frameOpen)
         {
             throw new InvalidOperationException("A BGFX frame is already open.");
@@ -87,7 +87,7 @@ public sealed unsafe partial class BgfxDevice
     public uint EndFrame()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (!m_frameOpen)
         {
             throw new InvalidOperationException("No BGFX frame is open.");
@@ -109,7 +109,7 @@ public sealed unsafe partial class BgfxDevice
     }
 
     /// <summary>
-    /// Publishes drawable availability at the next BeginFrame without inventing a windowless output.
+    /// Publishes the primary surface's drawable availability at the next BeginFrame.
     /// </summary>
     /// <param name="size">
     /// The real primary pixel extent, or null while the existing surface is unavailable.
@@ -118,19 +118,19 @@ public sealed unsafe partial class BgfxDevice
     /// The assigned extent is invalid.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// A windowless device is asked to advertise a primary output.
+    /// The device has no primary surface and a size is supplied.
     /// </exception>
     public void SetPrimaryPresentationSize(RenderPresentationSize? size)
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (size is RenderPresentationSize assigned && !assigned.isValid)
         {
             throw new ArgumentException("A primary presentation extent must have positive pixel dimensions.", nameof(size));
         }
         if (size.HasValue && !m_hasPrimarySurface)
         {
-            throw new NotSupportedException("A windowless BGFX device has no primary presentation surface.");
+            throw new NotSupportedException("The BGFX device has no primary presentation surface.");
         }
         m_pendingPresentationSize = size;
         m_presentationUpdatePending = true;
@@ -146,7 +146,7 @@ public sealed unsafe partial class BgfxDevice
     public void SetVerticalSync(bool enabled)
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         uint next = enabled
                     ? m_resetFlags | (uint)bgfx.ResetFlags.Vsync
                     : m_resetFlags & ~(uint)bgfx.ResetFlags.Vsync;

@@ -23,6 +23,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     private readonly EditorHistory m_history;
     private readonly EditorDocumentService m_documents;
     private readonly Logger m_log;
+    private readonly EditorEventJournal m_journal = new();
     private bool m_identityDomainsRetired;
     private EditorActionRouter? m_actions;
     private EditorExtensionCatalog? m_catalog;
@@ -58,10 +59,11 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
             log
         );
         m_history.Attach(editor, this);
+        events.dispatched += m_journal.Record;
     }
 
     /// <summary>
-    /// Gets synchronous Editor lifecycle notifications implemented by the Core event dispatcher.
+    /// Gets Editor lifecycle notifications dispatched synchronously on the owner thread through Core Events.
     /// </summary>
     /// <remarks>
     /// Own and dispose a hub rather than retaining callbacks beyond their extension generation.
@@ -75,6 +77,11 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public EditorSelectionState selection { get; }
 
     /// <summary>
+    /// Gets the bounded, cursor-ordered journal of completed actions and asynchronous feature state changes.
+    /// </summary>
+    public IEditorEvents eventJournal => m_journal;
+
+    /// <summary>
     /// Gets the immutable product keyboard policy used by commands and selection controls.
     /// </summary>
     public EditorKeyboardPolicy keyboard => m_editor.keyboard;
@@ -85,7 +92,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public IEditorHistory history => m_history;
 
     /// <summary>
-    /// Gets the headless reload-safe document lifetime used by dedicated asset editors and Inspectors.
+    /// Gets the reload-safe document lifetime shared by dedicated asset editors and Inspectors.
     /// </summary>
     public IEditorDocumentService documents => m_documents;
 

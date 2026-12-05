@@ -42,9 +42,20 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         {
             sourceIDs.Add(allObjects[i], allObjects[i].identity.persistentID);
         }
+        if (value.freshIdentities)
+        {
+            foreach (GameObject gameObject in included)
+            {
+                sourceIDs[gameObject] = Guid.NewGuid();
+                foreach (GameComponent component in gameObject.GetComponents())
+                {
+                    sourceIDs[component] = Guid.NewGuid();
+                }
+            }
+        }
         var references = new SceneGraphReferenceMap(scene, sourceIDs, root);
 
-        writer.Write(C_ROOT_ID_KEY, root.identity.persistentID);
+        writer.Write(C_ROOT_ID_KEY, sourceIDs[root]);
         using (references.Enter())
         {
             SceneGraphSerialization.WriteObjects(

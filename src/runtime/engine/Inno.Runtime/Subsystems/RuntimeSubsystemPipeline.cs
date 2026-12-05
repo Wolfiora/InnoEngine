@@ -98,6 +98,43 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     }
 
     /// <summary>
+    /// Resolves the unique active subsystem that implements an optional contract.
+    /// </summary>
+    /// <typeparam name="TFeature">
+    /// The subsystem contract or concrete subsystem type that this composition may omit.
+    /// </typeparam>
+    /// <param name="subsystem">
+    /// The unique compatible subsystem, or <see langword="null"/> when none is active.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when exactly one compatible subsystem is active.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when more than one compatible subsystem is active.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// Thrown after this pipeline has been disposed.
+    /// </exception>
+    public bool TryGetSubsystem<TFeature>(out TFeature? subsystem)
+        where TFeature : class, IRuntimeSubsystem
+    {
+        EnsureActive();
+        TFeature[] matches = m_entries
+            .Select(static entry => entry.subsystem)
+            .OfType<TFeature>()
+            .ToArray();
+        subsystem = matches.Length switch
+        {
+            0 => null,
+            1 => matches[0],
+            _ => throw new InvalidOperationException(
+                $"Multiple runtime subsystems implement '{typeof(TFeature).FullName}'."
+            )
+        };
+        return subsystem is not null;
+    }
+
+    /// <summary>
     /// Opens foundation scopes and immutable snapshots for one owner frame.
     /// </summary>
     /// <param name="frame">

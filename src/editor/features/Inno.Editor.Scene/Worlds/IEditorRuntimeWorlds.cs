@@ -1,0 +1,28 @@
+using System;
+using Inno.Runtime;
+using Inno.Scripting.Api;
+
+namespace Inno.Editor.Scene;
+
+/// <summary>
+/// Publishes isolated runtime worlds, such as scene previews, to the shared scene queries.
+/// </summary>
+/// <remarks>
+/// A registered world is readable through the same scene, object, component, system and property queries as the
+/// presented scene world. Its scenes are not editable through authoring actions and never enter History or persistence.
+/// Use on the Editor owner thread; dispose the registration before the session retires.
+/// </remarks>
+public interface IEditorRuntimeWorlds
+{
+    /// <summary>
+    /// Makes the loaded scenes of an isolated runtime session readable through scene queries.
+    /// </summary>
+    /// <param name="session">
+    /// A live session whose identity domain is registered with the Editor interactions.
+    /// </param>
+    /// <returns>
+    /// A registration that removes the world from scene queries when disposed.
+    /// </returns>
+    [ScriptingApiIgnore]
+    IDisposable Register(RuntimeSession session);
+}

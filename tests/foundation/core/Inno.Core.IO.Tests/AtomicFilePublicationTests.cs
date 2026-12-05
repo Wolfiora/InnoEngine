@@ -35,6 +35,29 @@ public sealed class AtomicFilePublicationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StagingRejectsDirectoryDestinationsBeforeCreatingCandidates(bool trailingSeparator)
+    {
+        string destination = trailingSeparator ? m_root + Path.DirectorySeparatorChar : m_root;
+        Exception? failure = Record.Exception(() =>
+        {
+            using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "candidate"u8);
+        });
+
+        if (trailingSeparator)
+        {
+            Assert.IsType<ArgumentException>(failure);
+        }
+        else
+        {
+            Assert.IsType<IOException>(failure);
+        }
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(m_root)!, Path.GetFileName(m_root) + ".staging-*"));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("external document")]
     public void CreateOnlyPreservesAnExistingFileAndTheLosingCandidate(string document)
@@ -64,6 +87,74 @@ public sealed class AtomicFilePublicationTests : IDisposable
         Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
         Assert.Equal("complete", File.ReadAllText(candidate));
         Assert.Empty(Directory.GetFileSystemEntries(destination));
+    }
+
+    [Fact]
+    public void CancellationAfterStagingPreservesTheOriginalAndRetiresTheCandidate()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using var cancellation = new CancellationTokenSource();
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(
+            destination,
+            "replacement"u8,
+            cancellationToken: cancellation.Token
+        )) {
+            Assert.Equal("original", File.ReadAllText(destination));
+            Assert.Single(Directory.GetFiles(m_root, "*.staging-*"));
+            cancellation.Cancel();
+
+            Assert.False(publication.TryCommit(cancellation.Token));
+            Assert.Throws<InvalidOperationException>(() => publication.TryCommit());
+        }
+        Assert.Equal("original", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+    }
+
+    [Fact]
+    public void CandidateDeletionFailureCanBeRetriedWithoutLosingThePublicationOwner()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8);
+        string candidate = Directory.GetFiles(m_root, "*.staging-*").Single();
+        File.Delete(candidate);
+        Directory.CreateDirectory(candidate);
+
+        Exception? failure = Record.Exception(publication.Dispose);
+
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
+        Directory.Delete(candidate);
+        File.WriteAllText(candidate, "retry candidate");
+        publication.Dispose();
+        Assert.False(File.Exists(candidate));
+    }
+
+    [Fact]
+    public void SuccessfulCommitKeepsTheFullReplacementAfterCancellation()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using var cancellation = new CancellationTokenSource();
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8))
+        {
+            Assert.True(publication.TryCommit(cancellation.Token));
+            cancellation.Cancel();
+        }
+        Assert.Equal("replacement", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
+    }
+
+    [Fact]
+    public void CommitFailurePreservesTheExistingDestinationAndRetiresTheCandidate()
+    {
+        string destination = Path.Combine(m_root, "document.ini");
+        File.WriteAllText(destination, "original");
+        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8, overwrite: false))
+        {
+            Assert.ThrowsAny<IOException>(() => publication.TryCommit());
+        }
+        Assert.Equal("original", File.ReadAllText(destination));
+        Assert.Empty(Directory.GetFiles(m_root, "*.staging-*"));
     }
 
     [Fact]

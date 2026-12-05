@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -27,6 +28,7 @@ public sealed partial class EditorAutomationServer : IDisposable
     private readonly CancellationTokenSource m_stopping = new();
     private readonly ConcurrentDictionary<Guid, Connection> m_connections = [];
     private readonly Channel<PendingRequest> m_pending;
+    private readonly List<DeferredReply> m_deferred = [];
     private readonly Task m_listener;
     private readonly string m_manifest;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -95,6 +97,10 @@ public sealed partial class EditorAutomationServer : IDisposable
     /// <returns>
     /// Number of messages handled. Repeated requests return their retained result without executing again.
     /// </returns>
+    /// <remarks>
+    /// A disconnected client whose retirement is still pending stays owned by its connection and is released on a later
+    /// pump; other connections continue to be served.
+    /// </remarks>
     public int Pump(int maximumRequests = 32)
     {
         EnsureOwner();
@@ -109,12 +115,15 @@ public sealed partial class EditorAutomationServer : IDisposable
             throw new InvalidOperationException("The automation listener failed.", m_listener.Exception);
         }
         RetireDisconnected();
+        m_requests.ExpireArtifacts();
+        CompleteDeferred();
         int handled = 0;
         while (handled < maximumRequests && m_pending.Reader.TryRead(out PendingRequest? pending))
         {
             Dispatch(pending);
             handled++;
         }
+        CompleteDeferred();
         RetireDisconnected();
         return handled;
     }
@@ -137,6 +146,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         foreach (Connection connection in m_connections.Values)
         {
             connection.Close();
+            m_requests.Disconnect(connection.id);
             connection.dispatcher?.Dispose();
             connection.dispatcher = null;
         }
@@ -149,6 +159,11 @@ public sealed partial class EditorAutomationServer : IDisposable
             connection.Release();
         }
         m_connections.Clear();
+        foreach (DeferredReply deferred in m_deferred)
+        {
+            _ = DiscardDeferredAsync(deferred.response);
+        }
+        m_deferred.Clear();
         m_pending.Writer.TryComplete();
         while (m_pending.Reader.TryRead(out _)) {}
         File.Delete(m_manifest);
@@ -177,7 +192,7 @@ public sealed partial class EditorAutomationServer : IDisposable
                 try
                 {
                     await pipe.WaitForConnectionAsync(m_stopping.Token).ConfigureAwait(false);
-                    var connection = new Connection(pipe, m_pending.Writer, m_stopping.Token);
+                    var connection = new Connection(pipe, session, m_pending.Writer, m_requests, m_stopping.Token);
                     connection.Start();
                     if (!m_connections.TryAdd(connection.id, connection))
                     {
@@ -197,60 +212,98 @@ public sealed partial class EditorAutomationServer : IDisposable
 
     private void Dispatch(PendingRequest pending)
     {
+        bool deferred = false;
+        try
+        {
+            Dispatch(pending, ref deferred);
+        }
+        finally
+        {
+            if (!deferred)
+            {
+                pending.connection.CompleteRequest(pending.request.requestID);
+            }
+        }
+    }
+
+    private void Dispatch(
+        PendingRequest pending,
+        ref bool deferred
+    ) {
         EditorAutomationRequest request = pending.request;
         Connection connection = pending.connection;
-        if (request.protocolVersion != 1 || request.sessionID != session.sessionID || request.requestID == Guid.Empty)
-        {
-            connection.Reply(Reply(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));
-            return;
-        }
-        if (request.operation == "hello")
-        {
-            connection.Reply(new EditorAutomationResponse
-            {
-                requestID = request.requestID,
-                sessionID = session.sessionID,
-                status = "Succeeded",
-                data = EditorAutomationProtocol.Capture(session)
-            });
-            return;
-        }
-        if (request.operation == "result")
-        {
-            connection.Reply(m_requests.Lookup(request.resultRequestID, request.requestID));
-            return;
-        }
-        EditorAutomationResponse? previous = m_requests.Admit(request);
-        if (previous is not null)
-        {
-            connection.Reply(previous);
-            return;
-        }
+        m_requests.Start(request.requestID);
         EditorAutomationResponse response;
         try
         {
-            if (connection.isClosed)
+            EditorAutomationReply reply;
+            if (pending.cancellationToken.IsCancellationRequested || connection.isClosed)
             {
-                response = Reply(request, "Canceled", "The client disconnected before dispatch.");
+                reply = new EditorAutomationReply(Reply(request, "Canceled", "The request was canceled before dispatch."));
             }
             else
             {
                 connection.dispatcher ??= new EditorAutomationDispatcher(session.sessionID, m_interactions);
-                response = connection.dispatcher.Dispatch(request, connection.cancellationToken);
+                Task<EditorAutomationReply> work = connection.dispatcher.DispatchReplyAsync(request, pending.cancellationToken);
+                if (!work.IsCompleted)
+                {
+                    m_requests.Defer(request.requestID);
+                    m_deferred.Add(new DeferredReply(connection, request, work));
+                    deferred = true;
+                    return;
+                }
+                reply = work.GetAwaiter().GetResult();
             }
-            m_requests.Complete(response);
+            response = m_requests.Complete(reply, connection.isClosed ? null : connection.id);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
+            _ = m_requests.Complete(
+                new EditorAutomationReply(Reply(request, "Indeterminate", "The admitted operation could not finish retirement.")),
+                null
+            );
             connection.Close();
             throw;
         }
         catch (Exception exception)
         {
             response = Reply(request, "Indeterminate", $"The admitted operation did not produce a retained outcome: {exception.Message}");
-            m_requests.Complete(response);
+            response = m_requests.Complete(new EditorAutomationReply(response), connection.isClosed ? null : connection.id);
         }
         connection.Reply(response);
+    }
+
+    private void CompleteDeferred()
+    {
+        for (int index = 0; index < m_deferred.Count;)
+        {
+            DeferredReply deferred = m_deferred[index];
+            if (!deferred.response.IsCompleted)
+            {
+                index++;
+                continue;
+            }
+            m_deferred.RemoveAt(index);
+            EditorAutomationReply reply = deferred.response.IsCompletedSuccessfully
+                                          ? deferred.response.Result
+                                          : new EditorAutomationReply(
+                                              Reply(
+                                                  deferred.request,
+                                                  "Indeterminate",
+                                                  "The admitted operation did not produce a retained outcome: "
+                                                  + (deferred.response.Exception?.GetBaseException().Message ?? "it was canceled.")
+                                              )
+                                          );
+            try
+            {
+                Connection connection = deferred.connection;
+                connection.Reply(m_requests.Complete(reply, connection.isClosed ? null : connection.id));
+            }
+            finally
+            {
+                deferred.connection.CompleteRequest(deferred.request.requestID);
+            }
+        }
     }
 
     private void RetireDisconnected()
@@ -261,8 +314,11 @@ public sealed partial class EditorAutomationServer : IDisposable
             {
                 continue;
             }
-            connection.dispatcher?.Dispose();
-            connection.dispatcher = null;
+            m_requests.Disconnect(connection.id);
+            if (!TryRetireDispatcher(connection))
+            {
+                continue;
+            }
             if (connection.work.IsCompleted && m_connections.TryRemove(connection.id, out _))
             {
                 connection.Release();
@@ -292,5 +348,33 @@ public sealed partial class EditorAutomationServer : IDisposable
         {
             throw new InvalidOperationException("Automation server ownership belongs to the Editor thread.");
         }
+    }
+
+    private static async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
+    {
+        try
+        {
+            EditorAutomationReply reply = await completion.ConfigureAwait(false);
+            reply.payload?.DiscardBufferedBytes();
+        }
+        catch (Exception)
+        {
+            // A stopped endpoint has no recipient for a failed completion.
+        }
+    }
+
+    private static bool TryRetireDispatcher(Connection connection)
+    {
+        try
+        {
+            connection.dispatcher?.Dispose();
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            // The dispatcher keeps its action client while that client's owners advance retirement; a later pump retries.
+            return false;
+        }
+        connection.dispatcher = null;
+        return true;
     }
 }

@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
+using Inno.Runtime;
+using Inno.Runtime.Contracts;
+using Inno.Scripting.Compiler;
+
+namespace Inno.Editor.Application;
+
+/// <summary>
+/// Selects the metadata and Edit session services used by the Editor.
+/// </summary>
+public sealed class EditorHostOptions
+{
+    /// <summary>
+    /// Gets the project root for which the host acquires exclusive write ownership.
+    /// </summary>
+    public required string projectDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the explicit SDK executable used by project script compilation.
+    /// </summary>
+    public required string dotnetHost { get; init; }
+
+    /// <summary>
+    /// Gets product-selected keyboard conventions; no operating system is inferred by this host.
+    /// </summary>
+    public required EditorKeyboardPolicy keyboard { get; init; }
+
+    /// <summary>
+    /// Gets the product-selected initial ImGui layout document, or null to use the Core default.
+    /// </summary>
+    public string? initialLayoutDocument { get; init; }
+
+    /// <summary>
+    /// Gets the factory transferring a newly configured engine and its module catalog to this host.
+    /// </summary>
+    public required Func<EngineHost> createEngineHost { get; init; }
+
+    /// <summary>
+    /// Gets the factory transferring each formally compiled script source to the existing reload transaction.
+    /// </summary>
+    public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
+
+    /// <summary>
+    /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
+    /// </summary>
+    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+
+    /// <summary>
+    /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.
+    /// The default leaves the supplied options unchanged.
+    /// </summary>
+    public Func<RuntimeSessionOptions, RuntimeSessionOptions> configureEditSession { get; init; } = static options => options;
+
+    /// <summary>
+    /// Gets an optional factory that receives the opened project before any session is created and returns product
+    /// services added to the Editor module services.
+    /// </summary>
+    public Func<EditorProjectComposition, IReadOnlyList<object>>? composeServices { get; init; }
+
+    /// <summary>
+    /// Gets whether to defer reload activation until the frame owner drains the session's frame boundary.
+    /// </summary>
+    public bool deferReloadsToFrameBoundary { get; init; }
+}

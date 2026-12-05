@@ -1,4 +1,6 @@
 using System;
+using Inno.Core.Settings;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
@@ -8,18 +10,27 @@ namespace Inno.Editor.Scene;
 public sealed class SceneAssetSnapshot
 {
     internal SceneAssetSnapshot(
+        ProjectID projectID,
         string path,
         Guid persistentID,
         Guid typeID,
         string typeName,
-        string reference
+        string reference,
+        EditorObjectReference? openTarget
     ) {
+        this.projectID = projectID;
         this.path = path;
         this.persistentID = persistentID;
         this.typeID = typeID;
         this.typeName = typeName;
         this.reference = reference;
+        this.openTarget = openTarget;
     }
+
+    /// <summary>
+    /// Gets the durable project namespace that issued this asset identity.
+    /// </summary>
+    public ProjectID projectID { get; }
 
     /// <summary>
     /// Gets the captured source path for display and discovery, not identity.
@@ -45,4 +56,9 @@ public sealed class SceneAssetSnapshot
     /// Gets the asset reference token accepted as a JSON string value by a compatible scene property assignment.
     /// </summary>
     public string reference { get; }
+
+    /// <summary>
+    /// Gets the live action target for opening a scene asset in the current Editor session, if available.
+    /// </summary>
+    public EditorObjectReference? openTarget { get; }
 }

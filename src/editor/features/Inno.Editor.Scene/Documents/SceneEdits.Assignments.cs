@@ -107,11 +107,16 @@ public sealed partial class SceneEdits
         EngineObject target,
         ScenePropertyAssignment assignment
     ) {
-        ArgumentNullException.ThrowIfNull(assignment);
         SerializedProperty property = ResolveEditableProperty(target, assignment.property);
-        if (!string.Equals(PropertyContract(property.propertyType), assignment.valueContract, StringComparison.Ordinal))
+        string contract = PropertyContract(property.propertyType);
+        if (!string.Equals(contract, assignment.valueContract, StringComparison.Ordinal))
         {
-            throw new ArgumentException("The property value contract has changed.", nameof(assignment));
+            throw new ArgumentException(
+                string.IsNullOrEmpty(assignment.valueContract)
+                ? $"Property '{assignment.property}' requires the value contract '{contract}' reported by scene/properties."
+                : $"The value contract of property '{assignment.property}' is '{contract}', not '{assignment.valueContract}'.",
+                nameof(assignment)
+            );
         }
         if (assignment.data is null || (assignment.data.Length == 0) == (assignment.json is null))
         {
@@ -204,9 +209,16 @@ public sealed partial class SceneEdits
                         || (property.visibility & PropertyVisibility.Serialize) == 0
                         || (property.visibility & PropertyVisibility.Deserialize) == 0;
         InspectionPropertyState state = InspectionMetadata.Describe(target, propertyName, readOnly);
-        if (!state.isVisible || state.isReadOnly)
+        if (!state.isVisible)
         {
-            throw new InvalidOperationException($"Property '{propertyName}' is not currently editable.");
+            string prerequisites = string.Join(", ", state.conditionMembers.Select(static name => $"'{name}'"));
+            throw new InvalidOperationException(
+                $"Property '{propertyName}' is hidden by Inspector conditions on {prerequisites}; assign those members first."
+            );
+        }
+        if (state.isReadOnly)
+        {
+            throw new InvalidOperationException($"Property '{propertyName}' is read-only.");
         }
         return property;
     }

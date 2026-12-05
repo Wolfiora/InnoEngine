@@ -15,7 +15,12 @@ namespace Inno.Adapter.Audio.MiniAudio;
 /// <summary>
 /// Implements the backend-neutral audio device contract with a private MiniAudio engine and node graph.
 /// </summary>
-public sealed unsafe partial class MiniAudioDevice : AudioDevice, IAudioDevice, IAudioBlockProcessorDevice, IAudioStreamClipDevice
+public sealed unsafe partial class MiniAudioDevice :
+    AudioDevice,
+    IAudioDevice,
+    IAudioBlockProcessorDevice,
+    IAudioStreamClipDevice,
+    IAudioOfflineRenderer
 {
     private const uint C_PROCESS_BLOCK_FRAMES = 4096;
 
@@ -91,7 +96,7 @@ public sealed unsafe partial class MiniAudioDevice : AudioDevice, IAudioDevice, 
                 m_processBuffer = (float*)NativeMemory.AllocZeroed(
                     checked((nuint)(C_PROCESS_BLOCK_FRAMES * (uint)m_options.channels * sizeof(float)))
                 );
-                m_state = AudioDeviceState.Muted;
+                m_state = AudioDeviceState.Offline;
             }
             else
             {

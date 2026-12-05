@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Events;
 using Inno.Core.Logging;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -16,7 +17,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
+    private readonly EditorInteractions m_interactions;
+    private readonly EditorViewportInputs m_viewportInputs;
+    private EventHub? m_clientRetirementEvents;
     private IDisposable? m_reloadRegistration;
+    private IDisposable? m_journalSubscription;
 
     internal EditorPlayModeModule(
         EditorPlayModeLoop loop,
@@ -25,13 +30,17 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         IEditorScenePlayMode scenes,
         IEditorScriptCompilation scripting,
         EditorInteractions interactions,
+        EditorViewportInputs viewportInputs,
         EditorReloadCoordinator reloads,
         IEditorAudioHost audio
     ) {
         ArgumentNullException.ThrowIfNull(loop);
+        ArgumentNullException.ThrowIfNull(viewportInputs);
         ArgumentNullException.ThrowIfNull(reloads);
         m_loop = loop;
         m_reloads = reloads;
+        m_interactions = interactions;
+        m_viewportInputs = viewportInputs;
         m_controller = new EditorPlayModeController(
             engineHost,
             runtimeOptions,
@@ -58,6 +67,12 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// Gets whether an isolated runtime session is actively simulating.
     /// </summary>
     public bool isPlaying => m_controller.isPlaying;
+
+    /// <inheritdoc/>
+    public bool isPaused => m_controller.isPaused;
+
+    /// <inheritdoc/>
+    public long frameCount => m_controller.frameCount;
 
     /// <summary>
     /// Gets the most recent transition failure, or <see langword="null"/> when no failure is active.
@@ -88,6 +103,19 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </returns>
     public bool ExitPlayMode() => m_controller.ExitPlayMode();
 
+    /// <inheritdoc/>
+    public bool Pause() => m_controller.Pause();
+
+    /// <inheritdoc/>
+    public bool Resume() => m_controller.Resume();
+
+    /// <inheritdoc/>
+    public bool Step(int frames) => m_controller.Step(frames);
+
+    internal RuntimeSession? session => m_controller.session;
+
+    internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.C_GAME_VIEW);
+
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.
     /// </summary>
@@ -99,10 +127,25 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         m_reloadRegistration = m_reloads.RegisterGuard(m_controller);
         try
         {
+            m_clientRetirementEvents = m_interactions.events.CreateHub();
+            m_clientRetirementEvents.Listen<EditorActionClientRetiringEvent>(
+                message =>
+                    m_viewportInputs.ReleaseClientVirtualFocus(message.clientID)
+            );
             m_loop.Attach(m_controller);
+            m_journalSubscription = m_controller.ListenStateChanges(state =>
+            {
+                if (state is EditorPlayModeState.Stopping or EditorPlayModeState.Editing or EditorPlayModeState.Failed)
+                {
+                    ReleaseVirtualInput();
+                }
+                Journal(state);
+            });
         }
         catch
         {
+            m_clientRetirementEvents?.Dispose();
+            m_clientRetirementEvents = null;
             m_reloadRegistration.Dispose();
             m_reloadRegistration = null;
             throw;
@@ -125,9 +168,14 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </param>
     protected override void OnStop(EditorContext context)
     {
+        ReleaseVirtualInput();
         m_controller.Quiesce();
         m_controller.Dispose();
         m_loop.Detach(m_controller);
+        m_journalSubscription?.Dispose();
+        m_journalSubscription = null;
+        m_clientRetirementEvents?.Dispose();
+        m_clientRetirementEvents = null;
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }
@@ -137,9 +185,30 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </summary>
     protected override void OnDispose()
     {
+        ReleaseVirtualInput();
+        m_journalSubscription?.Dispose();
+        m_journalSubscription = null;
+        m_clientRetirementEvents?.Dispose();
+        m_clientRetirementEvents = null;
         m_controller.Quiesce();
         m_controller.Dispose();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }
+
+    internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);
+
+    private void ReleaseVirtualInput() => m_viewportInputs.ReleaseVirtualFocus(EditorViewportInputs.C_GAME_VIEW);
+
+    private void Journal(EditorPlayModeState state)
+        => m_interactions.eventJournal.Append(
+            EditorEventKinds.C_PLAY_MODE,
+            "play-mode",
+            state.ToString(),
+            new System.Collections.Generic.Dictionary<string, string>
+            {
+                ["frame"] = m_controller.frameCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["failure"] = m_controller.lastFailure ?? string.Empty
+            }
+        );
 }

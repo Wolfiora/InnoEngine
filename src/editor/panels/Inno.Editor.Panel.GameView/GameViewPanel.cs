@@ -25,7 +25,7 @@ namespace Inno.Editor.Panel.GameView;
 [EditorPanel("rendering.game-view", "Game", order: 220, menuPath: "Viewports")]
 internal sealed class GameViewPanel : EditorPanel
 {
-    private const string C_VIEWPORT_ID = "game-view";
+    private const string C_VIEWPORT_ID = EditorViewportInputs.C_GAME_VIEW;
     private static readonly EditorViewportKindID KIND = new("inno.editor.viewport.game");
     private static readonly Vector2 UNAVAILABLE_PADDING = new(48f, 32f);
     private readonly EditorRenderingModule m_rendering;
@@ -113,9 +113,12 @@ internal sealed class GameViewPanel : EditorPanel
         );
         if (!m_rendering.TrySubmit(KIND, C_VIEWPORT_ID, layout.pixelWidth, layout.pixelHeight, out EditorViewportOutput output))
         {
+            m_inputCapture.ReportOutput(C_VIEWPORT_ID, 0, 0, 0);
             DrawUnavailable(available, m_rendering.GetCompositionError(C_VIEWPORT_ID) ?? "No rendering model contributes to Game View.");
             return;
         }
+
+        m_inputCapture.ReportOutput(C_VIEWPORT_ID, output.generation, output.pixelWidth, output.pixelHeight);
 
         if (!output.isReady)
         {
@@ -165,6 +168,7 @@ internal sealed class GameViewPanel : EditorPanel
         _ = context;
         m_settingsSubscription?.Dispose();
         m_settingsSubscription = null;
+        m_inputCapture.ReportOutput(C_VIEWPORT_ID, 0, 0, 0);
         m_rendering.Release(C_VIEWPORT_ID);
         m_presentationRevision = -1;
     }

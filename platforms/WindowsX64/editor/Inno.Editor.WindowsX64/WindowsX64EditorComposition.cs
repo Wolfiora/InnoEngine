@@ -23,7 +23,7 @@ using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting.Desktop;
+using Inno.Editor.Interactive;
 using Inno.Extensibility.Modules;
 using Inno.Integration.WindowsX64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;
@@ -76,16 +76,7 @@ public static class WindowsX64EditorComposition
             _ = WindowsX64ApplicationLocations.userDataRoot;
             string project = Path.GetFullPath(command.projectDirectory);
             string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-            var adapters = new DefaultAuthoringAdapterCatalog(
-                new DefaultAdapterCatalogOptions
-                {
-                    platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new WindowsX64Sdl3HostIntegration())]),
-                    rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
-                    storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
-                },
-                [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
-                [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
-            );
+            IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
             BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
                 Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
                 WindowsX64BuildModule.target.id,
@@ -154,6 +145,18 @@ public static class WindowsX64EditorComposition
             return 1;
         }
     }
+
+    private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
+        => new DefaultAuthoringAdapterCatalog(
+            new DefaultAdapterCatalogOptions
+            {
+                platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new WindowsX64Sdl3HostIntegration())]),
+                rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
+                storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
+            },
+            [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
+            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
+        );
 
     private static EngineHost CreateEngineHost()
         => new EngineHostBuilder().UseMetadataSources(

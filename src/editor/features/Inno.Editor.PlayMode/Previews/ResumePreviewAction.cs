@@ -8,5 +8,5 @@ internal sealed class ResumePreviewAction(EditorPreviewModule previews) : Editor
 {
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
-        => previews.Control(context, EditorPreviewActionIDs.C_RESUME);
+        => previews.Control(context, context.target, EditorPreviewActionIDs.C_RESUME);
 }

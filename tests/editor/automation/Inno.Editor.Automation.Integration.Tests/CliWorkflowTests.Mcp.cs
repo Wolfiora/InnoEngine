@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -13,24 +14,31 @@ public sealed partial class CliWorkflowTests
     {
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
-        await using var server = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            Path.Combine(m_root, "Sessions"),
-            "--dotnet",
-            CliProcess.dotnet,
-            "--mcp"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using (CliProcess probe = editor.Attach("--mcp"))
+        {
+            const string C_PING_ID = "café";
+            await probe.WriteAsync(new { jsonrpc = "2.0", id = C_PING_ID, method = "ping" });
+            byte[] bytes = await probe.FinishAndReadRawOutputAsync();
+
+            Assert.True(bytes.AsSpan().IndexOf("café"u8) >= 0);
+            using JsonDocument ping = JsonDocument.Parse(bytes);
+            Assert.Equal(C_PING_ID, ping.RootElement.GetProperty("id").GetString());
+        }
+
+        await using CliProcess server = editor.Attach("--mcp");
+        JsonElement beforeInitialize = await server.SendAsync(new { jsonrpc = "2.0", id = 0, method = "tools/list" });
+        Assert.Equal(-32_000, beforeInitialize.GetProperty("error").GetProperty("code").GetInt32());
         JsonElement initialized = await server.SendAsync(new
         {
             jsonrpc = "2.0",
             id = 1,
             method = "initialize",
-            @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "tests", version = "1" } }
+            @params = new { protocolVersion = "2999-01-01", capabilities = new { }, clientInfo = new { name = "tests", version = "1" } }
         });
         Assert.Equal("2025-06-18", initialized.GetProperty("result").GetProperty("protocolVersion").GetString());
+        JsonElement beforeNotification = await server.SendAsync(new { jsonrpc = "2.0", id = 10, method = "tools/list" });
+        Assert.Equal(-32_000, beforeNotification.GetProperty("error").GetProperty("code").GetInt32());
         await server.WriteAsync(new { jsonrpc = "2.0", method = "notifications/initialized" });
 
         JsonElement listed = await server.SendAsync(new { jsonrpc = "2.0", id = 2, method = "tools/list" });
@@ -41,10 +49,22 @@ public sealed partial class CliWorkflowTests
                 .EnumerateArray()
                 .Select(static tool => tool.GetProperty("name").GetString()!)
         ];
-        Assert.Equal(
-            new[] { "actions", "describe", "queries", "query", "execute", "begin", "commit", "cancel", "operation", "batch" },
-            tools
-        );
+        string[] expectedTools =
+        [
+            "actions",
+            "describe",
+            "queries",
+            "query",
+            "execute",
+            "begin",
+            "commit",
+            "cancel",
+            "operation",
+            "batch",
+            "events",
+            "result"
+        ];
+        Assert.Equal(expectedTools, tools);
 
         JsonElement actions = Response(await server.SendAsync(Call(3, "actions", new { })), expectError: false);
         JsonElement create = actions.GetProperty("data")
@@ -52,7 +72,16 @@ public sealed partial class CliWorkflowTests
             .Single(static value => value.GetProperty("action").GetString() == "scene/create-scene");
         Assert.False(string.IsNullOrWhiteSpace(create.GetProperty("description").GetString()));
 
-        JsonElement scene = Response(await server.SendAsync(Call(4, "execute", new { action = "scene/create-scene" })), expectError: false);
+        Guid sceneRequestID = Guid.NewGuid();
+        JsonElement scene = Response(
+            await server.SendAsync(Call(4, "execute", new { action = "scene/create-scene", requestID = sceneRequestID })),
+            expectError: false
+        );
+        JsonElement retained = Response(
+            await server.SendAsync(Call(40, "result", new { resultRequestID = sceneRequestID })),
+            expectError: false
+        );
+        Assert.Equal(scene.GetProperty("data").GetRawText(), retained.GetProperty("data").GetRawText());
         JsonElement reference = scene.GetProperty("data").GetProperty("objects")[0];
         JsonElement created = Response(
             await server.SendAsync(Call(5, "execute", new { action = "scene/create-game-object", targets = new[] { Target(reference) } })),
@@ -67,6 +96,32 @@ public sealed partial class CliWorkflowTests
 
         JsonElement history = Response(await server.SendAsync(Call(6, "query", new { query = "editor/history" })), expectError: false);
         Assert.Equal(2, history.GetProperty("data").GetProperty("undoCount").GetInt32());
+
+        JsonElement preview = Response(
+            await server.SendAsync(
+                Call(
+                    61,
+                    "execute",
+                    new { action = "preview/start", targets = new[] { Target(reference) }, arguments = new { paused = true } }
+                )
+            ),
+            expectError: false
+        );
+        string image = Path.Combine(m_root, "Captures", "mcp.png");
+        JsonElement captured = await server.SendAsync(
+            Call(
+                62,
+                "execute",
+                new
+                {
+                    action = "preview/capture",
+                    targets = new[] { Target(preview.GetProperty("data").GetProperty("objects")[0]) },
+                    arguments = new { path = image }
+                }
+            )
+        );
+        Assert.Equal("Unavailable", Response(captured, expectError: true).GetProperty("status").GetString());
+        Assert.Single(captured.GetProperty("result").GetProperty("content").EnumerateArray());
 
         JsonElement missing = Response(
             await server.SendAsync(Call(7, "execute", new { action = "tests/missing-action" })),

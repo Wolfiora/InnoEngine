@@ -128,14 +128,19 @@ public sealed unsafe partial class BgfxDevice
     /// <param name="readback">
     /// The readback consumed by cancel texture readback; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
-    public void CancelTextureReadback(RenderTextureReadbackHandle readback)
+    /// <returns>
+    /// True when the native readback has retired; false while cancellation awaits a later frame boundary.
+    /// </returns>
+    public bool CancelTextureReadback(RenderTextureReadbackHandle readback)
     {
         EnsureFrameSafetyPoint();
         ValidateReadbackHandle(readback);
         if (m_textureReadbacks.TryGetValue(GetHandleIdentity(readback).value, out PendingTextureReadback? pending))
         {
             pending.canceled = true;
+            return false;
         }
+        return true;
     }
 
     private void ProcessCanceledReadbacks()

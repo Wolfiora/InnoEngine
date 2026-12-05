@@ -14,14 +14,28 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public List<string> released { get; } = [];
     public List<string> submitted { get; } = [];
     public IViewContentCollector viewContent => this;
-    public ulong currentFrameIndex => 0;
+    public ulong currentFrameIndex => (ulong)submitted.Count;
+
+    public RenderTargetArtifactStatus readiness { get; set; } = RenderTargetArtifactStatus.Ready;
+    public ulong readbackFrame { get; set; } = 42;
+    public TaskCompletionSource? holdReadback { get; set; }
+    public CancellationToken readbackCancellation { get; private set; }
+    public WeakReference? lastReadback { get; private set; }
 
     public IReadOnlyList<ViewContentItem> Collect(ViewContentContext context) => [];
+
+    public RenderTargetArtifactStatus? GetCaptureReadiness(
+        EditorViewportOutput output,
+        out ulong frameIndex
+    ) {
+        frameIndex = currentFrameIndex;
+        return submitted.Contains(output.viewportID) && !released.Contains(output.viewportID) ? readiness : null;
+    }
 
     public EditorViewportOutput Submit(EditorViewportComposition composition)
     {
         submitted.Add(composition.viewportID);
-        return new EditorViewportOutput(composition.viewportID, default, composition.pixelWidth, composition.pixelHeight);
+        return new EditorViewportOutput(composition.viewportID, 1, composition.pixelWidth, composition.pixelHeight, true);
     }
 
     public bool TryGetPreview(
@@ -32,13 +46,18 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
         return submitted.Contains(output.viewportID) && !released.Contains(output.viewportID);
     }
 
-    public ValueTask<RenderTextureReadbackResult> ReadAsync(
+    public async ValueTask<EditorViewportReadback> ReadAsync(
         EditorViewportOutput output,
         CancellationToken cancellationToken
     ) {
         if (!submitted.Contains(output.viewportID) || released.Contains(output.viewportID))
         {
             throw new InvalidOperationException($"Editor viewport '{output.viewportID}' has no completed render texture to read.");
+        }
+        readbackCancellation = cancellationToken;
+        if (holdReadback is TaskCompletionSource barrier)
+        {
+            await barrier.Task.ConfigureAwait(false);
         }
         var descriptor = new RenderTextureDescriptor(
             output.pixelWidth,
@@ -48,7 +67,9 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
         );
         var pixels = new byte[output.pixelWidth * output.pixelHeight * 4];
         Array.Fill(pixels, (byte)0x7F);
-        return ValueTask.FromResult(new RenderTextureReadbackResult(descriptor, 0, output.pixelWidth * 4, pixels));
+        var result = new RenderTextureReadbackResult(descriptor, 0, output.pixelWidth * 4, pixels);
+        lastReadback = new WeakReference(result);
+        return new EditorViewportReadback(output, readbackFrame, result);
     }
 
     public void Draw(

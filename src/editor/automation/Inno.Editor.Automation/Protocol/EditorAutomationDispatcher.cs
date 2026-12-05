@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.Execution;
 using Inno.Editor.Interactions;
 
@@ -57,39 +58,136 @@ public sealed class EditorAutomationDispatcher : IDisposable
     /// Cancels execution; cancellation of an update rolls back the client's whole pending edit.
     /// </param>
     /// <returns>
-    /// The shared action result, a query snapshot or a structured rejection.
+    /// The shared action result, a query snapshot or a structured rejection. An action that finishes on a later
+    /// Editor frame reports <c>Running</c>; use <see cref="DispatchAsync"/> to receive its final outcome.
     /// </returns>
     public EditorAutomationResponse Dispatch(
         EditorAutomationRequest request,
         CancellationToken cancellationToken = default
     ) {
+        Task<EditorAutomationResponse> response = DispatchAsync(request, cancellationToken);
+        return response.IsCompleted
+               ? response.GetAwaiter().GetResult()
+               : Reply(request, "Running", "The action finishes on a later Editor frame; DispatchAsync reports its outcome.");
+    }
+
+    /// <summary>
+    /// Dispatches an already admitted request on the Editor thread and completes when its outcome is final.
+    /// </summary>
+    /// <param name="request">
+    /// Owned decoded input whose version, session and request identity are revalidated.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels execution; cancellation of an update rolls back the client's whole pending edit, and cancellation of
+    /// an action finishing on a later frame ends its wait.
+    /// </param>
+    /// <returns>
+    /// A task completed during this call for immediate outcomes, or on the Editor thread during a later frame for
+    /// actions that wait for Editor work such as rendering. An opened or queried active edit is a successful
+    /// request; the edit state remains in the response data.
+    /// </returns>
+    public Task<EditorAutomationResponse> DispatchAsync(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken = default
+    ) => ToResponseAsync(DispatchReplyAsync(request, cancellationToken));
+
+    /// <summary>
+    /// Cancels unfinished client edits before releasing ownership. Successful repeated disposal is harmless.
+    /// </summary>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        EnsureOwner();
+        m_client.Dispose();
+        m_disposed = true;
+    }
+
+    internal Task<EditorAutomationReply> DispatchReplyAsync(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) {
+        Task<EditorActionResult>? completion = null;
+        EditorActionArtifact? payload = null;
+        EditorAutomationResponse response = DispatchNow(request, ref completion, ref payload, cancellationToken);
+        return completion is null ? Task.FromResult(new EditorAutomationReply(response, payload)) : CompleteAsync(request, completion);
+    }
+
+    internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
+        => Success(request, m_interactions.Describe());
+
+    internal EditorAutomationResponse DispatchDescribe(EditorAutomationRequest request)
+        => Success(request, m_interactions.Describe(request.action));
+
+    internal EditorAutomationResponse DispatchQueries(EditorAutomationRequest request)
+        => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query));
+
+    internal EditorAutomationResponse DispatchQuery(EditorAutomationRequest request) => Query(request);
+
+    internal EditorAutomationOperationDispatchResult DispatchExecute(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) {
+        EditorActionResult result = Execute(request, null, request.operationID, cancellationToken);
+        EditorAutomationReply reply = ExecutionReply(request, result);
+        return new EditorAutomationOperationDispatchResult(
+            reply.receipt,
+            request.operationID == Guid.Empty ? result.completion : null,
+            reply.payload
+        );
+    }
+
+    internal EditorAutomationResponse DispatchBegin(EditorAutomationRequest request)
+        => ActionReply(request, m_client.BeginEdit(request.name));
+
+    internal EditorAutomationResponse DispatchCommit(EditorAutomationRequest request)
+        => ActionReply(request, m_client.Commit(request.operationID));
+
+    internal EditorAutomationResponse DispatchCancel(EditorAutomationRequest request)
+        => ActionReply(request, m_client.Cancel(request.operationID));
+
+    internal EditorAutomationResponse DispatchOperation(EditorAutomationRequest request)
+        => ActionReply(request, m_client.GetOperation(request.operationID));
+
+    internal EditorAutomationResponse DispatchBatch(
+        EditorAutomationRequest request,
+        CancellationToken cancellationToken
+    ) => Batch(request, cancellationToken);
+
+    internal EditorAutomationResponse DispatchEvents(EditorAutomationRequest request)
+        => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count));
+
+    private EditorAutomationResponse DispatchNow(
+        EditorAutomationRequest request,
+        ref Task<EditorActionResult>? completion,
+        ref EditorActionArtifact? payload,
+        CancellationToken cancellationToken
+    ) {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(request);
-        if (request.protocolVersion != 1 || request.sessionID != m_sessionID || request.requestID == Guid.Empty)
-        {
+        if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            || request.sessionID != m_sessionID || request.requestID == Guid.Empty
+        ) {
             return Reply(request, "InvalidRequest", "The protocol version, session or request identity is invalid.");
         }
         try
         {
             ValidateShape(request);
-            if (cancellationToken.IsCancellationRequested && request.operation != "execute")
+            EditorAutomationOperationDescriptor? operation = EditorAutomationOperations.Find(request.operation);
+            if (cancellationToken.IsCancellationRequested && operation?.dispatchWhenCanceled != true)
             {
                 return Reply(request, "Canceled", "The request was canceled before dispatch.");
             }
-            return request.operation switch
+            if (operation?.dispatch is not EditorAutomationOperationHandler dispatch)
             {
-                "actions" => Success(request, m_interactions.Describe()),
-                "describe" => Success(request, m_interactions.Describe(request.action)),
-                "queries" => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query)),
-                "query" => Query(request),
-                "execute" => ActionReply(request, Execute(request, null, request.operationID, cancellationToken)),
-                "begin" => ActionReply(request, m_client.BeginEdit(request.name)),
-                "commit" => ActionReply(request, m_client.Commit(request.operationID)),
-                "cancel" => ActionReply(request, m_client.Cancel(request.operationID)),
-                "operation" => ActionReply(request, m_client.GetOperation(request.operationID)),
-                "batch" => Batch(request, cancellationToken),
-                _ => Reply(request, "InvalidRequest", "The automation operation is unknown.")
-            };
+                return Reply(request, "InvalidRequest", "The automation operation is unknown.");
+            }
+            EditorAutomationOperationDispatchResult result = dispatch(this, request, cancellationToken);
+            completion = result.completion;
+            payload = result.payload;
+            return result.response;
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
@@ -101,7 +199,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
         catch (Exception exception) when (exception is ArgumentException or JsonException)
         {
-            if (request.operation == "execute" && request.operationID != Guid.Empty
+            if (EditorAutomationOperations.Find(request.operation)?.cancelRunningOperationOnArgumentFailure == true
+                && request.operationID != Guid.Empty
                 && m_client.GetOperation(request.operationID).status == EditorActionStatus.Running
             ) {
                 EditorActionResult canceled = m_client.Cancel(request.operationID);
@@ -116,20 +215,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             return Reply(request, "Unavailable", exception.Message);
         }
-    }
-
-    /// <summary>
-    /// Cancels unfinished client edits before releasing ownership. Successful repeated disposal is harmless.
-    /// </summary>
-    public void Dispose()
-    {
-        if (m_disposed)
-        {
-            return;
-        }
-        EnsureOwner();
-        m_client.Dispose();
-        m_disposed = true;
     }
 
     private EditorAutomationResponse Query(EditorAutomationRequest request)
@@ -151,9 +236,31 @@ public sealed class EditorAutomationDispatcher : IDisposable
                    request,
                    "Succeeded",
                    string.Empty,
-                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!)
+                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
                )
                : Reply(request, result.status.ToString(), result.message);
+    }
+
+    private string ResolveArgumentContract(EditorAutomationRequest request)
+    {
+        if (request.argumentContract.Length != 0)
+        {
+            return request.argumentContract;
+        }
+        string[] contracts = m_interactions.Describe(request.action)
+            .Where(candidate => candidate.area.Length == 0 || candidate.area == request.area)
+            .Select(static candidate => candidate.argumentContract)
+            .Where(static contract => contract.Length != 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        // An omitted contract is only unambiguous when exactly one declaration of the action takes an argument.
+        return contracts.Length == 1
+               ? contracts[0]
+               : throw new ArgumentException(
+                   contracts.Length == 0
+                   ? $"Action '{request.action}' takes no argument."
+                   : $"Action '{request.action}' has several argument contracts; choose one of: {string.Join(", ", contracts)}."
+               );
     }
 
     private EditorActionResult Execute(
@@ -170,7 +277,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorActionRequest action = request.arguments is JsonElement arguments
                                      ? new EditorActionRequest(
                                          request.action,
-                                         request.argumentContract,
+                                         ResolveArgumentContract(request),
                                          arguments.GetRawText(),
                                          targets,
                                          request.area,
@@ -203,8 +310,9 @@ public sealed class EditorAutomationDispatcher : IDisposable
             ) {
                 throw new ArgumentException("Batch steps require unique names, preceding results and transactional execute operations.");
             }
+            string argumentContract = step.arguments is null ? step.argumentContract : ResolveArgumentContract(step);
             EditorActionDescriptor[] candidates = m_interactions.Describe(step.action)
-                .Where(candidate => candidate.argumentContract == step.argumentContract)
+                .Where(candidate => candidate.argumentContract == argumentContract)
                 .ToArray();
             if (candidates.Length == 0 || candidates.Any(static candidate => !candidate.transactional))
             {
@@ -261,13 +369,18 @@ public sealed class EditorAutomationDispatcher : IDisposable
             EditorAutomationTarget target = request.targets[index] ?? throw new ArgumentException("A target cannot be null.");
             if (!string.IsNullOrEmpty(target.result))
             {
-                if (target.domain != 0 || target.runtimeID != 0 || target.persistentID != Guid.Empty || results is null
+                if (target.sessionID != Guid.Empty || target.domain != 0 || target.runtimeID != 0
+                    || target.persistentID != Guid.Empty || results is null
                     || !results.TryGetValue(target.result, out EditorActionResult? prior)
                     || target.index < 0 || target.index >= prior.objects.Count
                 ) {
                     throw new ArgumentException("A result target must name an existing preceding action object.");
                 }
-                target = EditorAutomationTarget.Capture(prior.objects[target.index]);
+                target = EditorAutomationTarget.Capture(prior.objects[target.index], m_sessionID);
+            }
+            else if (target.sessionID != m_sessionID)
+            {
+                throw new ArgumentException("The target address was issued by a different Editor session.");
             }
             if (!m_interactions.TryResolveObjectReference(target.domain, target.runtimeID, target.persistentID, out references[index]))
             {
@@ -277,15 +390,73 @@ public sealed class EditorAutomationDispatcher : IDisposable
         return references;
     }
 
+    private async Task<EditorAutomationReply> CompleteAsync(
+        EditorAutomationRequest request,
+        Task<EditorActionResult> completion
+    ) {
+        try
+        {
+            EditorActionResult result = await completion.ConfigureAwait(false);
+            return result.status == EditorActionStatus.Running
+                   ? new EditorAutomationReply(Reply(request, "Failed", "The action's completion reported another running result."))
+                   : ExecutionReply(request, result);
+        }
+        catch (OperationCanceledException)
+        {
+            return new EditorAutomationReply(Reply(request, "Canceled", "The operation was canceled."));
+        }
+    }
+
     private EditorAutomationResponse ActionReply(
         EditorAutomationRequest request,
         EditorActionResult result
-    ) => Reply(request, result.status.ToString(), result.message, EditorAutomationProtocol.Capture(result));
+    ) {
+        string status = result.status == EditorActionStatus.Running && result.operationID != Guid.Empty
+                        ? "Succeeded"
+                        : result.status.ToString();
+        return Reply(request, status, result.message, EditorAutomationProtocol.Capture(result, m_sessionID));
+    }
+
+    private EditorAutomationReply ExecutionReply(
+        EditorAutomationRequest request,
+        EditorActionResult result
+    ) {
+        EditorAutomationResponse response;
+        try
+        {
+            response = ActionReply(request, result);
+        }
+        catch
+        {
+            result.artifact?.DiscardBufferedBytes();
+            throw;
+        }
+        if (result.artifact is not EditorActionArtifact artifact)
+        {
+            return new EditorAutomationReply(response);
+        }
+        var resultArtifact = new EditorAutomationArtifact(artifact.mediaType, artifact.byteCount, null);
+        if (artifact.bytes.IsEmpty)
+        {
+            return new EditorAutomationReply(
+                response with
+                {
+                    artifact = EditorAutomationProtocol.Omit(
+                        resultArtifact,
+                        artifact.byteCount == 0
+                        ? EditorAutomationArtifactOmissionReason.ReadFailure
+                        : EditorAutomationArtifactOmissionReason.QuotaExhausted
+                    )
+                }
+            );
+        }
+        return new EditorAutomationReply(response with { artifact = resultArtifact }, artifact);
+    }
 
     private EditorAutomationResponse Success<T>(
         EditorAutomationRequest request,
         T value
-    ) => Reply(request, "Succeeded", string.Empty, EditorAutomationProtocol.Capture(value));
+    ) => Reply(request, "Succeeded", string.Empty, EditorAutomationProtocol.Capture(value, m_sessionID));
 
     private EditorAutomationResponse Reply(
         EditorAutomationRequest request,
@@ -310,11 +481,18 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
     }
 
+    private static async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
+    {
+        EditorAutomationReply reply = await completion.ConfigureAwait(false);
+        return EditorAutomationProtocol.ToInlineResponse(reply);
+    }
+
     private static void ValidateShape(EditorAutomationRequest request)
     {
         if (request.operation is null || request.action is null || request.argumentContract is null || request.area is null
             || request.query is null || request.name is null || request.targets is null || request.targets.Length > 1000
             || request.steps is null || request.steps.Length > 100
+            || request.kinds is null || request.kinds.Length > 16 || request.kinds.Any(string.IsNullOrWhiteSpace)
             || request.targets.Any(static target => target is null || target.result is null)
         ) {
             throw new ArgumentException("The request contains null or oversized protocol fields.");

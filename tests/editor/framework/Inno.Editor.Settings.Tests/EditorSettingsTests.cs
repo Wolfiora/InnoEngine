@@ -26,7 +26,7 @@ public sealed class EditorSettingsTests : IDisposable
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoEditorSettingsTests", Guid.NewGuid().ToString("N"));
     private readonly EditorInteractionRuntime m_runtime;
     private readonly EditorSettings m_settings;
-    private readonly IEditorConsole m_console;
+    private readonly EditorConsole m_console;
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -46,20 +46,22 @@ public sealed class EditorSettingsTests : IDisposable
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
         SettingsCaptureModule.current = null;
         SettingsCaptureModule.console = null;
+        m_console = new EditorConsole(m_logs, m_diagnostics);
         m_runtime = new EditorInteractionRuntime(
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_diagnostics, m_playMode]
+            [m_types, m_serialization, m_diagnostics, m_playMode, m_console]
         );
         m_runtime.Start();
         m_settings = SettingsCaptureModule.current ?? throw new InvalidOperationException("The Settings module was not discovered.");
-        m_console = SettingsCaptureModule.console ?? throw new InvalidOperationException("The Console module was not discovered.");
+        Assert.Same(m_console, SettingsCaptureModule.console);
     }
 
     public void Dispose()
     {
         m_runtime.Dispose();
+        m_console.Dispose();
         SettingsCaptureModule.current = null;
         SettingsCaptureModule.console = null;
         m_serialization.Dispose();
@@ -348,11 +350,21 @@ public sealed class EditorSettingsTests : IDisposable
         public string? lastFailure => null;
         public LogSessionID activeSessionID => LogSessionID.none;
 
+        public bool isPaused => false;
+
+        public long frameCount => 0;
+
         public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_stateDispatcher.CreateHub();
 
         public bool EnterPlayMode() => false;
 
         public bool ExitPlayMode() => false;
+
+        public bool Pause() => false;
+
+        public bool Resume() => false;
+
+        public bool Step(int frames) => false;
     }
 
     [EditorSettingPath("Editor/Tests")]

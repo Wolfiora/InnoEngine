@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -51,13 +52,16 @@ public sealed class DevelopmentEntryBuildTests
             .EnumerateArray()
             .ToArray();
         JsonElement product = Assert.Single(
-            references.Where(reference => reference.GetProperty("Filename")
-                .GetString()!
-                .StartsWith("Inno.Editor.", StringComparison.Ordinal))
+            references.Where(reference => (
+                Path.GetRelativePath(root, reference.GetProperty("FullPath").GetString()!)
+                    .Split(Path.DirectorySeparatorChar) is ["platforms", _, "editor", ..]
+            ))
         );
+        string platform = sdkHost == "win-x64" ? "WindowsX64" : "MacOSArm64";
+        string project = $"Inno.Editor.{platform}";
         Assert.Equal(
-            sdkHost == "win-x64" ? "Inno.Editor.WindowsX64" : "Inno.Editor.MacOSArm64",
-            product.GetProperty("Filename").GetString()
+            Path.Combine(root, "platforms", platform, "editor", project, project + ".csproj"),
+            product.GetProperty("FullPath").GetString()
         );
         foreach (JsonElement reference in references)
         {

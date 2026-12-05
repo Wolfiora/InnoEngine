@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
@@ -16,6 +17,73 @@ namespace Inno.Rendering.Runtime;
 
 public sealed partial class RenderRuntime
 {
+    private bool m_resourceServiceNeedsFrameProgress;
+    private bool m_retirementFrameOpen;
+    private bool m_deviceFrameEndFailed;
+
+    /// <summary>
+    /// Advances one owner-thread device frame to retire canceled readbacks during shutdown.
+    /// </summary>
+    /// <remarks>
+    /// This advances render-resource retirement only; it does not run render contributors or runtime updates.
+    /// Call between frames while the runtime is active and before disposing its owners.
+    /// </remarks>
+    public void DrainPendingReadbacksForShutdown()
+    {
+        EnsureActive();
+        if (m_frameOpen && !m_retirementFrameOpen)
+        {
+            if (!m_deviceFrameEndFailed)
+            {
+                throw new InvalidOperationException("Readback retirement can only be drained between render frames.");
+            }
+            _ = m_device.EndFrame();
+            m_frameOpen = false;
+            m_deviceFrameEndFailed = false;
+        }
+        Exception? failure = null;
+        if (!m_retirementFrameOpen)
+        {
+            try
+            {
+                m_device.BeginFrame();
+                m_frameOpen = true;
+                m_retirementFrameOpen = true;
+                try
+                {
+                    m_resourceService.BeginFrame(m_frameIndex);
+                }
+                finally
+                {
+                    m_resourceService.EndMutation();
+                }
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        }
+        if (m_retirementFrameOpen)
+        {
+            try
+            {
+                _ = m_device.EndFrame();
+                m_frameOpen = false;
+                m_retirementFrameOpen = false;
+                m_deviceFrameEndFailed = false;
+                m_frameIndex++;
+            }
+            catch (Exception endFrameFailure)
+            {
+                failure = failure is null ? endFrameFailure : new AggregateException(failure, endFrameFailure);
+            }
+        }
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
     /// <summary>
     /// Detaches this feature and releases generation-scoped state.
     /// </summary>
@@ -62,12 +130,15 @@ public sealed partial class RenderRuntime
             m_retirement.Add(targets.Dispose);
             m_retirement.Add(m_compositor.Dispose);
             m_retirement.Add(m_uploads.Dispose);
-            m_retirement.Add(m_resourceService.Dispose);
+            m_retirement.Add(DisposeResourcesDuringRetirement);
             m_retirement.Add(() =>
             {
                 if (m_frameOpen)
                 {
                     _ = m_device.EndFrame();
+                    m_retirementFrameOpen = false;
+                    m_deviceFrameEndFailed = false;
+                    m_frameIndex++;
                 }
                 m_frameOpen = false;
             });
@@ -87,6 +158,59 @@ public sealed partial class RenderRuntime
             throw;
         }
         m_disposed = true;
+    }
+
+    private void DisposeResourcesDuringRetirement()
+    {
+        if (m_resourceServiceNeedsFrameProgress)
+        {
+            AdvanceRetirementDeviceFrame();
+        }
+        try
+        {
+            m_resourceService.Dispose();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            m_resourceServiceNeedsFrameProgress = true;
+            try
+            {
+                AdvanceRetirementDeviceFrame();
+            }
+            catch (Exception frameProgressFailure)
+            {
+                throw new RetirementPendingException(
+                    "Rendering resources remain pending after a failed retirement-frame advance.",
+                    new AggregateException(pendingRetirement, frameProgressFailure)
+                );
+            }
+            throw;
+        }
+    }
+
+    private void AdvanceRetirementDeviceFrame()
+    {
+        try
+        {
+            if (m_frameOpen)
+            {
+                _ = m_device.EndFrame();
+                m_frameOpen = false;
+                m_retirementFrameOpen = false;
+                m_deviceFrameEndFailed = false;
+                m_frameIndex++;
+            }
+            m_device.BeginFrame();
+            m_frameOpen = true;
+            m_resourceServiceNeedsFrameProgress = false;
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            throw new RetirementPendingException(
+                "Rendering resources remain pending while the owner advances a retirement frame.",
+                failure
+            );
+        }
     }
 
     private void RetireGenerations()

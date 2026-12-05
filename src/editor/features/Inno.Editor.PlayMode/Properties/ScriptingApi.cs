@@ -5,6 +5,13 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiExport(typeof(EditorPlayModeState), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorPlayMode), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPlayModeSnapshot), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorRuntimeInput), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorFrameStep), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorRunUntil), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorRunUntilComparison), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPlayModeEnter), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorRuntimeInputKind), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewStart), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewRender), ScriptingApiScope.Editor)]

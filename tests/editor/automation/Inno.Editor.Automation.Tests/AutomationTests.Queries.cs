@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Core.Execution;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -12,7 +12,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void EmptyAuthoredDescriptionsFallBackToTheNormalizedTypeSummary()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         EditorAutomationResponse described = dispatcher.Dispatch(Request("queries"));
         Assert.Equal("Succeeded", described.status);
@@ -33,7 +34,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void ExtensionDeclaredQueriesAreDescribedAndCapturedThroughTheSharedCatalog()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         EditorAutomationResponse described = dispatcher.Dispatch(Request("queries"));
         Assert.Equal("Succeeded", described.status);
@@ -89,7 +91,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void OperationQueryShowsAnotherClientsPendingEditUntilItsOwnerCancels()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var owner = new EditorAutomationDispatcher(m_session, host.interactions);
         using var observer = new EditorAutomationDispatcher(m_session, host.interactions);
         Assert.Empty(observer.Dispatch(Request("query", query: "editor/operations")).data!.Value.EnumerateArray());
@@ -121,7 +124,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void OperationQueryShowsPresentationEditAndRetiresItWhenItsClientCloses()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var observer = new EditorAutomationDispatcher(m_session, host.interactions);
         EditorActionClient presentation = host.interactions.CreateClient();
         Assert.Equal(EditorActionStatus.Running, presentation.BeginEdit("Drag Transform").status);

@@ -5,7 +5,9 @@ using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
+using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Scene;
 
@@ -18,8 +20,11 @@ namespace Inno.Editor.Scene;
 /// Results remain readable after edits or shutdown. Refresh between pages if the scene changes.
 /// </remarks>
 [EditorModule("scene-queries", order: 211)]
-public sealed partial class SceneQueries : EditorModule
+public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 {
+    private static readonly IDisposable EMPTY_SCOPE = new WorldRegistration(null, null);
+
+    private readonly List<RuntimeSession> m_worlds = [];
     private readonly EditorSceneWorkspace m_workspace;
     private readonly EditorInteractions m_interactions;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -167,6 +172,23 @@ public sealed partial class SceneQueries : EditorModule
     }
 
     /// <inheritdoc/>
+    [ScriptingApiIgnore]
+    public IDisposable Register(RuntimeSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (Environment.CurrentManagedThreadId != m_ownerThread)
+        {
+            throw new InvalidOperationException("Runtime worlds register on the active Editor owner thread.");
+        }
+        if (m_worlds.Contains(session))
+        {
+            throw new InvalidOperationException("The runtime world is already registered.");
+        }
+        m_worlds.Add(session);
+        return new WorldRegistration(m_worlds, session);
+    }
+
+    /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => m_active = true;
 
     /// <inheritdoc/>
@@ -191,7 +213,7 @@ public sealed partial class SceneQueries : EditorModule
     {
         if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? identity)
             || identity is not T target || target.isDestroyed || target.identity.persistentID != reference.persistentID
-            || !m_workspace.scenes.Contains(OwnerScene(target))
+            || !IsPresented(OwnerScene(target))
         ) {
             throw new ArgumentException("The exact target is not present in this Editor scene world.", nameof(reference));
         }
@@ -246,14 +268,42 @@ public sealed partial class SceneQueries : EditorModule
         );
     }
 
+    private bool IsPresented(GameScene scene)
+        => m_workspace.scenes.Contains(scene) || m_worlds.Any(world => world.scenes.loadedScenes.Contains(scene));
+
+    private IEnumerable<GameScene> PresentedScenes()
+        => m_workspace.scenes.Concat(m_worlds.SelectMany(static world => world.scenes.loadedScenes));
+
+    private IDisposable EnterWorld(GameScene scene)
+        => m_worlds.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope() ?? EMPTY_SCOPE;
+
     private GameScene OwnerScene(EngineObject target)
         => target switch
     {
         GameScene scene => scene,
         GameObject value => value.scene,
         GameComponent component => component.gameObject.scene,
-        GameSystem system => m_workspace.scenes.FirstOrDefault(scene => scene.GetSystems().Contains(system))
+        GameSystem system => PresentedScenes().FirstOrDefault(scene => scene.GetSystems().Contains(system))
                              ?? throw new ArgumentException("The system has no presented scene.", nameof(target)),
         _ => throw new ArgumentException("The target is not a scene member.", nameof(target))
     };
+
+    private sealed class WorldRegistration(
+        List<RuntimeSession>? worlds,
+        RuntimeSession? session
+    ) : IDisposable
+    {
+        private bool m_disposed;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (m_disposed || worlds is null || session is null)
+            {
+                return;
+            }
+            m_disposed = true;
+            worlds.Remove(session);
+        }
+    }
 }

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Inno.Editor.Inspection;
 
 /// <summary>
@@ -12,7 +14,8 @@ public sealed class InspectionPropertyState
         bool isVisible,
         bool isReadOnly,
         double? minimum,
-        double? maximum
+        double? maximum,
+        IReadOnlyList<string> conditionMembers
     ) {
         this.name = name;
         this.label = label;
@@ -21,6 +24,7 @@ public sealed class InspectionPropertyState
         this.isReadOnly = isReadOnly;
         this.minimum = minimum;
         this.maximum = maximum;
+        this.conditionMembers = conditionMembers;
     }
 
     /// <summary>
@@ -57,4 +61,10 @@ public sealed class InspectionPropertyState
     /// Gets the inclusive numeric upper bound, or null when none is declared.
     /// </summary>
     public double? maximum { get; }
+
+    /// <summary>
+    /// Gets the sibling member names read by the declared show and hide conditions, in declaration order.
+    /// Changing one of these members can change <see cref="isVisible"/>; the list is empty when no condition is declared.
+    /// </summary>
+    public IReadOnlyList<string> conditionMembers { get; }
 }

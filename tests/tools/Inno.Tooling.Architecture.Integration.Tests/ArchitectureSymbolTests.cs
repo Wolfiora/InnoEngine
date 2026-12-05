@@ -309,7 +309,7 @@ public sealed class ArchitectureSymbolTests
     [Theory]
     [InlineData("Inno.Shell", "Inno.Adapter.Audio.MiniAudio", true)]
     [InlineData("Inno.Player", "Inno.Adapter.Rendering.Bgfx", true)]
-    [InlineData("Inno.Editor.Hosting", "Inno.Adapter.Platform.Sdl3", true)]
+    [InlineData("Inno.Editor.Application", "Inno.Adapter.Platform.Sdl3", true)]
     [InlineData("Inno.Shell", "Inno.Adapter.Audio", false)]
     public void CompositionOnlyExposesNeutralAdapterContracts(
         string owner,

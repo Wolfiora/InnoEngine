@@ -45,6 +45,19 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-dotnet
         if: matrix.nativeInputs
+      - name: Record Windows acquire host and volume diagnostics
+        if: runner.os == 'Windows' && matrix.nativeInputs
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "RUNNER_TEMP=$env:RUNNER_TEMP"
+          "DOTNET_ROOT=$env:DOTNET_ROOT"
+          "DOTNET_HOST_PATH=$env:DOTNET_HOST_PATH"
+          "PATH_DOTNET=$((Get-Command dotnet -CommandType Application).Source)"
+          dotnet --list-runtimes
+          Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:' OR DeviceID='D:'" |
+            Select-Object DeviceID, FileSystem, DriveType, Size, FreeSpace |
+            ConvertTo-Json -Compress
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: cache
         if: matrix.sha256 && (matrix.operation == 'produce' || (matrix.operation == 'consume' && matrix.nativeInputs))
@@ -138,6 +151,8 @@ jobs:
     needs: [acquire, build]
     if: ${{ !cancelled() && ((needs.acquire.result == 'success' && needs.build.result == 'success') || (fromJSON(inputs.builders).include[0] == null && needs.acquire.result == 'skipped' && needs.build.result == 'skipped')) }}
     runs-on: ${{ matrix.runner }}
+    env:
+      INNO_VALIDATION_DIAGNOSTICS: ${{ startsWith(matrix.runner, 'macos-') && '1' || '0' }}
     timeout-minutes: 360
     strategy:
       fail-fast: false

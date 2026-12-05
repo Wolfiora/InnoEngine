@@ -23,7 +23,7 @@ using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting.Desktop;
+using Inno.Editor.Interactive;
 using Inno.Extensibility.Modules;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx.Runtime;
@@ -76,16 +76,7 @@ public static class MacOSArm64EditorComposition
             _ = MacOSArm64ApplicationLocations.userDataRoot;
             string project = Path.GetFullPath(command.projectDirectory);
             string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-            var adapters = new DefaultAuthoringAdapterCatalog(
-                new DefaultAdapterCatalogOptions
-                {
-                    platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new MacOSArm64Sdl3HostIntegration())]),
-                    rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration())]),
-                    storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
-                },
-                [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
-                [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1))]
-            );
+            IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
             BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
                 Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
                 MacOSArm64BuildModule.target.id,
@@ -154,6 +145,18 @@ public static class MacOSArm64EditorComposition
             return 1;
         }
     }
+
+    private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
+        => new DefaultAuthoringAdapterCatalog(
+            new DefaultAdapterCatalogOptions
+            {
+                platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new MacOSArm64Sdl3HostIntegration())]),
+                rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration())]),
+                storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
+            },
+            [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
+            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1))]
+        );
 
     private static EngineHost CreateEngineHost()
         => new EngineHostBuilder().UseMetadataSources(

@@ -13,6 +13,47 @@ namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 public sealed class BgfxShutdownTests
 {
     [Fact]
+    public void CancellationWaitsForNativeReadbackRetirement()
+    {
+        if (NativeWindowTestHost.RunIfRequired(nameof(BgfxShutdownTests) + "." + nameof(CancellationWaitsForNativeReadbackRetirement)))
+        {
+            return;
+        }
+
+        using var application = new Sdl3PlatformApplication(NativeHostFixture.Create());
+        using Sdl3PlatformWindow window = application.CreateWindow(new PlatformWindowOptions
+        {
+            title = "Readback retirement",
+            width = 100,
+            height = 90,
+            visible = false
+        });
+        using var device = new BgfxDevice(new BgfxDeviceOptions
+        {
+            preferredBackend = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal,
+            window = window,
+            surfaceIntegration = new FixtureIntegration()
+        });
+        Assert.True(device.capabilities.Supports(GraphicsCapability.TextureReadback));
+
+        var descriptor = new RenderTextureDescriptor(4, 4, RenderTextureFormat.RGBA8, RenderTextureUsage.Readback);
+        device.BeginFrame();
+        PersistentTextureHandle texture = device.CreateTexture(descriptor, "Native Readback Cancellation");
+        RenderTextureReadbackHandle readback = device.BeginTextureReadback(texture);
+        Assert.False(device.CancelTextureReadback(readback));
+        device.EndFrame();
+
+        bool retired = false;
+        for (int frame = 0; frame < 8 && !retired; frame++)
+        {
+            device.BeginFrame();
+            retired = device.CancelTextureReadback(readback);
+            device.EndFrame();
+        }
+        Assert.True(retired, "The BGFX readback remained pending after eight submitted frames.");
+    }
+
+    [Fact]
     public void ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner()
     {
         if (NativeWindowTestHost.RunIfRequired(

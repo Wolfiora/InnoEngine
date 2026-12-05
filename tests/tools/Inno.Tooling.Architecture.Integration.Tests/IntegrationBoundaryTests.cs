@@ -229,20 +229,20 @@ public sealed class IntegrationBoundaryTests
         true
     )]
     [InlineData(
-        "src/editor/hosting/Inno.Editor.Hosting",
-        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
+        "src/composition/editor/Inno.Editor.Application",
+        "src/composition/editor/Inno.Editor.Interactive",
         "Editor feature editing must be presentation-independent",
         true
     )]
     [InlineData(
-        "src/editor/hosting/Inno.Editor.Hosting",
+        "src/composition/editor/Inno.Editor.Application",
         "src/editor/presentation/Inno.Editor.ImGui",
         "Editor feature editing must be presentation-independent",
         true
     )]
     [InlineData(
-        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
-        "src/editor/hosting/Inno.Editor.Hosting",
+        "src/composition/editor/Inno.Editor.Interactive",
+        "src/composition/editor/Inno.Editor.Application",
         "Editor feature editing must be presentation-independent",
         false
     )]
@@ -286,24 +286,6 @@ public sealed class IntegrationBoundaryTests
         "src/editor/presentation/Inno.Editor.Graph.ImGui",
         "src/editor/features/Inno.Editor.Shaders",
         "reusable Graph mechanisms cannot depend",
-        true
-    )]
-    [InlineData(
-        "entry/InnoEngine.Editor.Cli",
-        "src/editor/hosting/Inno.Editor.Hosting",
-        "Editor CLI startup must reference shared windowless hosting directly",
-        false
-    )]
-    [InlineData(
-        "entry/InnoEngine.Editor.Cli",
-        "src/editor/hosting/Inno.Editor.Hosting.Desktop",
-        "Editor CLI startup must not compose a desktop window host or platform product",
-        true
-    )]
-    [InlineData(
-        "entry/InnoEngine.Editor.Cli",
-        "platforms/WindowsX64/editor/Inno.Editor.WindowsX64",
-        "Editor CLI startup must not compose a desktop window host or platform product",
         true
     )]
     public void CliChecksActualPlatformIntegrationProjectReferences(

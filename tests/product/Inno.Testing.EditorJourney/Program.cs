@@ -218,7 +218,7 @@ internal static class Program
         string scenario
     ) {
         File.Copy(
-            Path.Combine(root, "src/editor/hosting/Inno.Editor.Hosting.Desktop/Layout/DefaultEditorLayout.ini"),
+            Path.Combine(root, "src/composition/editor/Inno.Editor.Interactive/Layout/DefaultEditorLayout.ini"),
             Path.Combine(project, "editor.ini")
         );
         string directory = Directory.CreateDirectory(Path.Combine(project, "Assets/Acceptance")).FullName;
@@ -262,35 +262,7 @@ internal static class Program
             throw new InvalidDataException("Completion belongs to a different journey.");
         }
         AssertJourney(project, scenario);
-        if (child.HasExited)
-        {
-            return false;
-        }
-        if (OperatingSystem.IsWindows())
-        {
-            return EditorJourneyExit.Request(child.Id);
-        }
-        if (OperatingSystem.IsMacOS())
-        {
-            const string C_QUIT = """
-                use framework "AppKit"
-                on run arguments
-                    set ownedApplication to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:((item 1 of arguments) as integer)
-                    if ownedApplication is missing value then error "Editor process missing"
-                    if not ((ownedApplication's terminate()) as boolean) then error "Editor refused quit"
-                end run
-                """;
-            try
-            {
-                await SystemCommandAsync("/usr/bin/osascript", ["-e", C_QUIT, "--", child.Id.ToString()], project);
-                return true;
-            }
-            catch (IOException) when (child.HasExited)
-            {
-                return false;
-            }
-        }
-        throw new PlatformNotSupportedException("The host has no Editor quit transport.");
+        return await EditorWindowClose.RequestAsync(child);
     }
 
     private static void AssertJourney(

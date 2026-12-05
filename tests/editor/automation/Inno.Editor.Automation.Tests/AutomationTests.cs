@@ -6,9 +6,10 @@ using System.Text.Json;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Editor.Application;
 using Inno.Editor.Core;
-using Inno.Editor.Hosting;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Runtime;
@@ -25,24 +26,36 @@ public sealed partial class AutomationTests : IDisposable
     public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
     {
         EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
-        Assert.Equal(1, request.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, request.protocolVersion);
         Assert.Equal(100, request.count);
         Assert.Equal("editor/global", request.area);
         EditorAutomationRequest bound = request with { sessionID = m_session, requestID = Guid.NewGuid() };
-        Assert.Equal(1, bound.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, bound.protocolVersion);
         Assert.Equal("actions", bound.operation);
         Assert.NotEqual(Guid.Empty, bound.requestID);
         Assert.Equal(m_session, bound.sessionID);
     }
 
     [Fact]
+    public void DispatcherRejectsProtocolVersionOne()
+    {
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        EditorAutomationResponse response = dispatcher.Dispatch(Request("actions") with { protocolVersion = 1 });
+        Assert.Equal("InvalidRequest", response.status);
+        Assert.Contains("protocol version", response.message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void DisposingAClientCancelsItsEditWhileOtherClientsCanOnlyRead()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var first = new EditorAutomationDispatcher(m_session, host.interactions);
         using var other = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
-        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene));
+        GameScene scene = product.scenes.LoadNewSceneAdditive();
+        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session);
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
         var update = new EditorAutomationRequest
         {
@@ -103,9 +116,10 @@ public sealed partial class AutomationTests : IDisposable
     [Fact]
     public void TransportBatchUsesSharedHistoryAndPreservesObjectIdentity()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = product.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor rename = Assert.Single(host.interactions.Describe(SceneActionIDs.C_RENAME));
         var batch = new EditorAutomationRequest
         {
@@ -120,7 +134,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -153,9 +167,10 @@ public sealed partial class AutomationTests : IDisposable
     [Fact]
     public void BatchRejectsIrreversibleStepsBeforeCreatingAnything()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        GameScene scene = product.scenes.LoadNewSceneAdditive();
         EditorActionDescriptor save = Assert.Single(host.interactions.Describe(EditorDocumentActionIDs.C_SAVE));
         var request = new EditorAutomationRequest
         {
@@ -170,7 +185,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -190,9 +205,11 @@ public sealed partial class AutomationTests : IDisposable
     [Fact]
     public void InvalidUpdateRollsBackOwnedEditsAndSessionMismatchCannotDispatch()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        GameScene scene = host.session.scenes.LoadNewSceneAdditive();
+        Assert.Equal("InvalidArguments", dispatcher.Dispatch(Request("actions") with { operation = null! }).status);
+        GameScene scene = product.scenes.LoadNewSceneAdditive();
         EditorAutomationResponse begun = dispatcher.Dispatch(Request("begin", name: "Canceled edit"));
         Guid operation = begun.data!.Value.GetProperty("operationID").GetGuid();
         var create = new EditorAutomationRequest
@@ -202,7 +219,7 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene))]
+            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
         };
         Assert.Equal("Succeeded", dispatcher.Dispatch(create).status);
         Assert.Single(scene.GetObjects());
@@ -213,7 +230,16 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.C_CREATE_GAME_OBJECT,
-            targets = [new EditorAutomationTarget { domain = int.MaxValue, runtimeID = 1, persistentID = Guid.NewGuid() }]
+            targets =
+            [
+                new EditorAutomationTarget
+                {
+                    sessionID = m_session,
+                    domain = int.MaxValue,
+                    runtimeID = 1,
+                    persistentID = Guid.NewGuid()
+                }
+            ]
         };
         Assert.Equal("InvalidArguments", dispatcher.Dispatch(invalid).status);
         Assert.Empty(scene.GetObjects());
@@ -226,9 +252,33 @@ public sealed partial class AutomationTests : IDisposable
             action = SceneActionIDs.C_CREATE_SCENE
         };
         Assert.Equal("InvalidRequest", dispatcher.Dispatch(foreign).status);
-        Assert.Single(host.session.scenes.loadedScenes);
+        Assert.Single(product.scenes.loadedScenes);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("actions")).status);
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("query", query: "scene/scenes")).status);
+    }
+
+    [Fact]
+    public void ExplicitAddressFromAnotherSessionCannotBeReboundToThisSession()
+    {
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
+        using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
+        GameScene scene = product.scenes.LoadNewSceneAdditive();
+        EditorAutomationTarget foreignAddress = EditorAutomationTarget.Capture(
+            EditorObjectReference.Capture(scene),
+            Guid.NewGuid()
+        );
+
+        EditorAutomationResponse response = dispatcher.Dispatch(
+            Request("execute") with
+            {
+                action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                targets = [foreignAddress]
+            }
+        );
+
+        Assert.Equal("InvalidArguments", response.status);
+        Assert.Empty(scene.GetObjects());
     }
 
     public void Dispose()
@@ -252,31 +302,57 @@ public sealed partial class AutomationTests : IDisposable
         query = query
     };
 
-    private EditorHost Open() => Open(null);
+    private EditorInteractionRuntime OpenInteractions(LifetimeScope resources) => OpenInteractions(resources, out _);
 
-    private EditorHost Open(string? discovery)
-        => EditorHost.Open(new EditorHostOptions
+    private EditorInteractionRuntime OpenInteractions(
+        LifetimeScope resources,
+        out EditorProductSession product
+    ) {
+        product = OpenProduct(resources);
+        return StartInteractions(resources, product);
+    }
+
+    private EditorProductSession OpenProduct(LifetimeScope resources)
     {
-        projectDirectory = m_project,
-        automationDiscoveryDirectory = discovery,
-        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-        keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-        createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build(),
-        createScriptModuleSource = deployment => new DotNetModuleSource
-        {
-            artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
-        }
-    });
+        var productResources = new LifetimeScope();
+        _ = resources.Own(productResources);
+        return resources.Own(
+            EditorProductSession.Open(
+                new EditorHostOptions
+                {
+                    projectDirectory = m_project,
+                    dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+                    keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
+                    createEngineHost = static () => new EngineHostBuilder().UseMetadataSources(
+                        new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
+                        new ReflectionTypeCatalogSource(),
+                        new ReflectionSerializationMetadataSource()
+                    ).Build(),
+                    createScriptModuleSource = deployment => new DotNetModuleSource
+                    {
+                        artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
+                        moduleName = deployment.moduleName,
+                        mainAssemblyPath = deployment.mainAssemblyPath,
+                        domain = deployment.domain,
+                        scope = deployment.scope,
+                        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+                        upstreamModuleNames = deployment.upstreamModuleNames,
+                        assemblyScopes = deployment.assemblyScopes,
+                        collectible = true
+                    }
+                },
+                productResources
+            )
+        );
+    }
+
+    private static EditorInteractionRuntime StartInteractions(
+        LifetimeScope resources,
+        EditorProductSession product,
+        params object[] services
+    ) {
+        EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services));
+        runtime.Start();
+        return runtime;
+    }
 }

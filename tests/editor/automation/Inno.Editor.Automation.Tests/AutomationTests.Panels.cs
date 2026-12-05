@@ -1,7 +1,8 @@
 using System;
 using System.Text.Json;
 using Xunit;
-using Inno.Editor.Hosting;
+using Inno.Core.Execution;
+using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -12,7 +13,8 @@ public sealed partial class AutomationTests
     [Fact]
     public void ProtocolDiscoversPanelsAndObservesTheirSharedVisibilityLifecycle()
     {
-        using EditorHost host = Open();
+        using var resources = new LifetimeScope();
+        EditorInteractionRuntime host = OpenInteractions(resources);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         EditorAutomationResponse initial = dispatcher.Dispatch(Request("query", query: "editor/panels"));
         Assert.Equal("Succeeded", initial.status);
@@ -42,7 +44,8 @@ public sealed partial class AutomationTests
             );
             Assert.Equal(action == "editor/open-panel", panel.GetProperty("isOpen").GetBoolean());
             Assert.Equal(action == "editor/close-panel", panel.GetProperty("isClosing").GetBoolean());
-            host.Update(0.01f);
+            host.Update(new EditorFrame(0.01f, 0.01f, true));
+            host.Flush();
         }
         Assert.False(before.GetProperty("isOpen").GetBoolean());
         Assert.False(Assert.Single(host.interactions.GetPanels(), value => value.id == "tests.automation-panel").isClosing);

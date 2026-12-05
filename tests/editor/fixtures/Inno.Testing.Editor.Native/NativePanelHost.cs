@@ -108,7 +108,7 @@ public sealed unsafe class NativePanelHost : IDisposable
         this.logs = new LogRouter();
         m_modules = new ModuleHost(new ModuleHostOptions() { catalogSource = new DotNetAssemblyCatalogSource(composition) });
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
-        this.console = new EditorConsole(logs, diagnostics, new InactivePlayMode());
+        this.console = new EditorConsole(logs, diagnostics);
         console.Start();
         this.runtime = new EditorInteractionRuntime(new EditorContext(m_root, keyboard), m_types, logs, [console]);
         runtime.Start();

@@ -1,23 +1,76 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Inno.Editor.Automation.Integration.Tests;
 
 public sealed partial class CliWorkflowTests : IDisposable
 {
+    private const int C_MAX_DIAGNOSTIC_LENGTH = 8 * 1024;
+
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoEditorCliIntegration", Guid.NewGuid().ToString("N"));
+    private readonly ITestOutputHelper m_output;
+
+    public CliWorkflowTests(ITestOutputHelper output)
+    {
+        m_output = output;
+    }
+
+    [Fact]
+    public async Task LateDiagnosticFaultIsObservedAfterBoundedWait()
+    {
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<AggregateException?> observed = ObservePendingFault(pending.Task);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => pending.Task.WaitAsync(TimeSpan.FromMilliseconds(1)));
+        pending.SetException(new IOException("late diagnostic failure"));
+        AggregateException? failure = await observed;
+
+        Assert.NotNull(failure);
+        Assert.IsType<IOException>(Assert.Single(failure.InnerExceptions));
+    }
+
+    [Fact]
+    public async Task DiagnosticCollectionAfterEditorExitIsBoundedAndPreservesOriginalFailure()
+    {
+        Directory.CreateDirectory(m_root);
+        await using EditorProcess editor = await EditorProcess.OpenAsync(Path.Combine(m_root, "Project"));
+        await editor.CloseAsync();
+
+        var original = new InvalidOperationException("original test failure");
+        Exception? observed = await Record.ExceptionAsync(async () =>
+        {
+            try
+            {
+                throw original;
+            }
+            finally
+            {
+                int? diagnosticsClient = await RetainScriptDiagnosticsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
+                int? logsClient = await RetainEditorLogsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
+                Assert.NotNull(diagnosticsClient);
+                Assert.NotNull(logsClient);
+                AssertProcessExited(diagnosticsClient.Value);
+                AssertProcessExited(logsClient.Value);
+            }
+        });
+
+        Assert.Same(original, observed);
+    }
 
     [Fact]
     public async Task FileBatchBindsEarlierResultsWithoutImplicitlySaving()
     {
         Directory.CreateDirectory(m_root);
         string project = Path.Combine(m_root, "Project");
-        string discovery = Path.Combine(m_root, "Sessions");
         string request = Path.Combine(m_root, "edit.json");
         File.WriteAllText(request, """
             {
@@ -32,17 +85,11 @@ public sealed partial class CliWorkflowTests : IDisposable
               ]
             }
             """);
-        await using (var process = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--file",
-            request
-        )) {
+        Guid closedSessionID;
+        await using (EditorProcess editor = await EditorProcess.OpenAsync(project))
+        {
+            closedSessionID = editor.sessionID;
+            await using CliProcess process = editor.Attach("--file", request);
             JsonElement response = await process.ReadAsync();
             Succeeded(response);
             Assert.Single(response.GetProperty("data").GetProperty("scene").GetProperty("objects").EnumerateArray());
@@ -50,16 +97,12 @@ public sealed partial class CliWorkflowTests : IDisposable
             await process.FinishAsync();
         }
         Assert.Empty(Directory.GetFiles(Path.Combine(project, "Assets"), "*.iscene", SearchOption.AllDirectories));
-        await using var reopened = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await using EditorProcess reopenedEditor = await EditorProcess.OpenAsync(project);
+        Assert.NotEqual(closedSessionID, reopenedEditor.sessionID);
+        await using CliProcess reopened = reopenedEditor.Attach("--stdio");
+        JsonElement actions = await reopened.SendAsync(new { operation = "actions" });
+        Succeeded(actions);
+        Assert.NotEmpty(actions.GetProperty("data").EnumerateArray());
         JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.Empty(scenes.GetProperty("data").EnumerateArray());
@@ -67,34 +110,63 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task InvalidRequestFileIsRejectedBeforeOpeningTheProject()
+    public async Task InvalidRequestFileIsRejectedBeforeSessionLookup()
     {
         Directory.CreateDirectory(m_root);
-        string project = Path.Combine(m_root, "Unopened");
         string discovery = Path.Combine(m_root, "Sessions");
         string request = Path.Combine(m_root, "invalid.json");
         File.WriteAllText(request, "{\"operation\":\"execute\",\"arbitraryMethod\":\"DestroyAll\"}");
-        await using var process = new CliProcess("run", "--project", project, "--discovery", discovery, "--file", request);
-        await process.FinishAsync(expectedExit: 2);
-        Assert.False(Directory.Exists(project));
+        await using var process = new CliProcess(
+            "attach",
+            "--session",
+            Guid.NewGuid().ToString("D"),
+            "--discovery",
+            discovery,
+            "--file",
+            request
+        );
+        string error = await process.FinishAsync(expectedExit: 2);
+        Assert.Contains("arbitraryMethod", error, StringComparison.Ordinal);
         Assert.False(Directory.Exists(discovery));
     }
 
     [Fact]
-    public async Task ActionsWithoutMenuPlacementExecuteThroughIndependentCli()
+    public async Task ClientRoutingWorksWithoutAnEditor()
+    {
+        await using (var help = new CliProcess("--help"))
+        {
+            Assert.Equal("InnoEngine.Editor [project]", await help.ReadLineAsync());
+            Assert.Equal("InnoEngine.Editor attach --session <id> (--stdio | --file <path> | --mcp)", await help.ReadLineAsync());
+            Assert.Equal("InnoEngine.Editor sessions list", await help.ReadLineAsync());
+            Assert.Null(await help.ReadLineAsync());
+            Assert.Empty(await help.FinishAsync());
+        }
+        string discovery = Path.Combine(m_root, "EmptySessions");
+        await using (var listing = new CliProcess("sessions", "list", "--discovery", discovery))
+        {
+            Assert.Empty(await listing.ReadRemainingAsync());
+            Assert.Empty(await listing.FinishAsync());
+        }
+        await using var missing = new CliProcess(
+            "attach",
+            "--session",
+            Guid.NewGuid().ToString("D"),
+            "--discovery",
+            discovery,
+            "--stdio"
+        );
+        string error = await missing.FinishAsync(expectedExit: 1);
+        Assert.Contains("selected Editor session has no discovery record", error, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(discovery));
+    }
+
+    [Fact]
+    public async Task ActionsWithoutMenuPlacementExecuteThroughAttachedCli()
     {
         string project = Path.Combine(m_root, "Project");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
-        await using var owner = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            Path.Combine(m_root, "Sessions"),
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess owner = editor.Attach("--stdio");
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         JsonElement created = await owner.SendAsync(new
@@ -114,14 +186,69 @@ public sealed partial class CliWorkflowTests : IDisposable
             arguments = false
         });
         Succeeded(deactivated);
+        JsonElement inferred = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/set-object-active",
+            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
+            arguments = true
+        });
+        Succeeded(inferred);
+        JsonElement unexpected = await owner.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/create-scene",
+            arguments = true
+        });
+        Assert.Equal("InvalidArguments", unexpected.GetProperty("status").GetString());
+        Assert.Contains("takes no argument", unexpected.GetProperty("message").GetString());
+        await owner.FinishAsync(expectedExit: 1);
+    }
+
+    [Fact]
+    public async Task EditorLogsQueryReturnsRetainedEntriesAfterACursor()
+    {
+        string project = Path.Combine(m_root, "Project");
+        Directory.CreateDirectory(Path.Combine(project, "Assets"));
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess owner = editor.Attach("--stdio");
+        JsonElement queries = await owner.SendAsync(new { operation = "queries" });
+        Succeeded(queries);
+        JsonElement descriptor = System.Linq.Enumerable.Single(
+            queries.GetProperty("data").EnumerateArray(),
+            static value => value.GetProperty("query").GetString() == "editor/logs"
+        );
+        string contract = descriptor.GetProperty("argumentContract").GetString()!;
+        Assert.False(string.IsNullOrWhiteSpace(descriptor.GetProperty("description").GetString()));
+        JsonElement all = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = 0L }
+        });
+        Succeeded(all);
+        JsonElement[] entries = [.. all.GetProperty("data").EnumerateArray()];
+        long cursor = entries.Length == 0 ? 0 : entries[^1].GetProperty("sequence").GetInt64();
+        JsonElement after = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = cursor }
+        });
+        Succeeded(after);
+        Assert.All(
+            after.GetProperty("data").EnumerateArray(),
+            entry => Assert.True(entry.GetProperty("sequence").GetInt64() > cursor)
+        );
         await owner.FinishAsync();
     }
 
     [Fact]
-    public async Task IndependentAndAttachedProcessesShareCompoundHistoryIdentityAndExplicitSave()
+    public async Task AttachedClientsShareCompoundHistoryIdentityAndExplicitSave()
     {
         string project = Path.Combine(m_root, "Project");
-        string discovery = Path.Combine(m_root, "Sessions");
         Directory.CreateDirectory(Path.Combine(project, "Assets"));
         File.WriteAllText(Path.Combine(project, "Assets", "Note.txt"), "CLI note");
         File.WriteAllText(Path.Combine(project, "Assets", "Counter.cs"), """
@@ -143,60 +270,43 @@ public sealed partial class CliWorkflowTests : IDisposable
                 public TextAsset? note { get; set; }
             }
             """);
-        await using var owner = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess owner = editor.Attach("--stdio");
         JsonElement initial = await owner.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(initial);
         Guid session = initial.GetProperty("sessionID").GetGuid();
-        string queryFile = Path.Combine(m_root, "query.json");
-        File.WriteAllText(queryFile, "{\"operation\":\"query\",\"query\":\"scene/scenes\"}");
-        await using (var competing = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--file",
-            queryFile
-        )) {
-            string occupied = await competing.FinishAsync(expectedExit: 1);
-            Assert.Contains(session.ToString("D"), occupied, StringComparison.Ordinal);
-        }
-        await using (var listing = new CliProcess("sessions", "list", "--discovery", discovery))
+        Assert.Equal(editor.sessionID, session);
+        await EditorProcess.AssertProjectLockedAsync(project);
+        Stopwatch listingElapsed = Stopwatch.StartNew();
+        await using (var listing = new CliProcess("sessions", "list"))
         {
-            JsonElement listed = await listing.ReadAsync();
-            Succeeded(listed);
-            Assert.Equal(session, listed.GetProperty("sessionID").GetGuid());
-            await listing.FinishAsync();
+            try
+            {
+                JsonElement listed = Assert.Single(
+                    await listing.ReadRemainingAsync(),
+                    value => value.GetProperty("sessionID").GetGuid() == session
+                );
+                Succeeded(listed);
+                await listing.FinishAsync();
+            }
+            catch
+            {
+                await RetainSessionListingFailureAsync(listing, session, listingElapsed.Elapsed);
+                await RetainEditorLogsAsync(editor);
+                RetainEditorFailure(editor);
+                throw;
+            }
         }
         JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
         Succeeded(scene);
         object sceneTarget = Target(scene.GetProperty("data").GetProperty("objects")[0]);
-        JsonElement types = await owner.SendAsync(
-            new { operation = "query", query = "scene/types", arguments = "Component", count = 1000 }
-        );
-        Succeeded(types);
-        Guid counter = types.GetProperty("data")
-            .EnumerateArray()
-            .Single(type => type.GetProperty("name").GetString() == "CliCounter")
-            .GetProperty("typeID")
-            .GetGuid();
+        Guid counter = await WaitForScriptTypeAsync(owner, editor, "Component", "CliCounter");
         JsonElement addDescription = await owner.SendAsync(new { operation = "describe", action = "inspector/add-component" });
         string addContract = ArgumentContract(addDescription);
         JsonElement propertyDescription = await owner.SendAsync(new { operation = "describe", action = "scene/set-property" });
         string propertyContract = ArgumentContract(propertyDescription);
         JsonElement begun = await owner.SendAsync(new { operation = "begin", name = "Create counter" });
-        Assert.Equal("Running", begun.GetProperty("status").GetString());
+        Succeeded(begun);
         Guid operation = begun.GetProperty("data").GetProperty("operationID").GetGuid();
         JsonElement created = await owner.SendAsync(new
         {
@@ -283,7 +393,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             })
         );
         Succeeded(await owner.SendAsync(new { operation = "commit", operationID = operation }));
-        await using (var attached = new CliProcess("attach", "--session", session.ToString("D"), "--discovery", discovery, "--stdio"))
+        await using (CliProcess attached = editor.Attach("--stdio"))
         {
             JsonElement history = await attached.SendAsync(new { operation = "query", query = "editor/history" });
             Succeeded(history);
@@ -331,14 +441,8 @@ public sealed partial class CliWorkflowTests : IDisposable
             Succeeded(await attached.SendAsync(new { operation = "execute", action = "editor/save" }));
             await attached.FinishAsync(expectedExit: 1);
         }
-        await using (var interrupted = new CliProcess(
-            "attach",
-            "--session",
-            session.ToString("D"),
-            "--discovery",
-            discovery,
-            "--stdio"
-        )) {
+        await using (CliProcess interrupted = editor.Attach("--stdio"))
+        {
             JsonElement pending = await interrupted.SendAsync(new { operation = "begin", name = "Disconnect" });
             Guid pendingID = pending.GetProperty("data").GetProperty("operationID").GetGuid();
             Succeeded(
@@ -365,20 +469,18 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
         Assert.Equal(1, afterDisconnect.GetProperty("data").GetArrayLength());
         await owner.FinishAsync();
-        Assert.Empty(EditorAutomationSessions.Discover(discovery));
-        await using var reopened = new CliProcess(
-            "run",
-            "--project",
-            project,
-            "--discovery",
-            discovery,
-            "--dotnet",
-            CliProcess.dotnet,
-            "--stdio"
-        );
+        await editor.CloseAsync();
+        await using EditorProcess reopenedEditor = await EditorProcess.OpenAsync(project);
+        Assert.NotEqual(session, reopenedEditor.sessionID);
+        await using CliProcess reopened = reopenedEditor.Attach("--stdio");
+        Assert.Equal(counter, await WaitForScriptTypeAsync(reopened, reopenedEditor, "Component", "CliCounter"));
         JsonElement reopenedScenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(reopenedScenes);
         JsonElement reloadedScene = Assert.Single(reopenedScenes.GetProperty("data").EnumerateArray());
+        Assert.Equal(
+            reopenedScenes.GetProperty("sessionID").GetGuid(),
+            reloadedScene.GetProperty("reference").GetProperty("sessionID").GetGuid()
+        );
         JsonElement reloadedObjects = await reopened.SendAsync(new
         {
             operation = "query",
@@ -423,22 +525,338 @@ public sealed partial class CliWorkflowTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SceneAssetOpenTargetReturnsAsAnUnchangedSessionBoundTarget()
+    {
+        Directory.CreateDirectory(m_root);
+        string project = Path.Combine(m_root, "SceneOpenTargetProject");
+        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
+        await using CliProcess client = editor.Attach("--stdio");
+
+        JsonElement created = await client.SendAsync(new { operation = "execute", action = "scene/create-scene" });
+        Succeeded(created);
+        JsonElement sceneTarget = created.GetProperty("data").GetProperty("objects")[0].Clone();
+        JsonElement saved = await client.SendAsync(new { operation = "execute", action = "editor/save" });
+        Succeeded(saved);
+        JsonElement closed = await client.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/unload-scene",
+            targets = new[] { sceneTarget }
+        });
+        Succeeded(closed);
+
+        JsonElement assets = await client.SendAsync(new { operation = "query", query = "scene/assets", count = 1000 });
+        Succeeded(assets);
+        JsonElement openTarget = assets.GetProperty("data")
+            .EnumerateArray()
+            .Single(asset => asset.GetProperty("openTarget").ValueKind == JsonValueKind.Object)
+            .GetProperty("openTarget")
+            .Clone();
+        await using (EditorProcess foreign = await EditorProcess.OpenAsync(Path.Combine(m_root, "SceneOpenTargetForeignProject")))
+        await using (CliProcess foreignClient = foreign.Attach("--stdio"))
+        {
+            JsonElement foreignOpen = await foreignClient.SendAsync(new
+            {
+                operation = "execute",
+                action = "scene/load-scene-asset",
+                targets = new[] { openTarget }
+            });
+            Assert.Equal("InvalidArguments", foreignOpen.GetProperty("status").GetString());
+            JsonElement foreignScenes = await foreignClient.SendAsync(new { operation = "query", query = "scene/scenes" });
+            Succeeded(foreignScenes);
+            Assert.Empty(foreignScenes.GetProperty("data").EnumerateArray());
+            await foreignClient.FinishAsync(expectedExit: 1);
+        }
+        JsonElement opened = await client.SendAsync(new
+        {
+            operation = "execute",
+            action = "scene/load-scene-asset",
+            targets = new[] { openTarget }
+        });
+        Succeeded(opened);
+    }
+
+    private async Task<Guid> WaitForScriptTypeAsync(
+        CliProcess client,
+        EditorProcess editor,
+        string kind,
+        string name
+    ) {
+        // Cold SDK resolution and script compilation can outlast an individual CLI request.
+        // The test requires the published type, including after reopening the project.
+        TimeSpan startupBudget = TimeSpan.FromMinutes(4);
+        Stopwatch elapsed = Stopwatch.StartNew();
+        do
+        {
+            JsonElement types = await client.SendAsync(
+                new { operation = "query", query = "scene/types", arguments = kind, count = 1000 }
+            );
+            Succeeded(types);
+            foreach (JsonElement type in types.GetProperty("data").EnumerateArray())
+            {
+                if (type.GetProperty("name").GetString() == name)
+                {
+                    return type.GetProperty("typeID").GetGuid();
+                }
+            }
+            await Task.Delay(250);
+        }
+        while (elapsed.Elapsed < startupBudget);
+
+        RetainEditorFailure(editor);
+        await RetainScriptDiagnosticsAsync(editor);
+        await RetainEditorLogsAsync(editor);
+        throw new TimeoutException($"The Editor did not publish the project script type {name} within {startupBudget}.");
+    }
+
+    private async Task RetainSessionListingFailureAsync(
+        CliProcess listing,
+        Guid session,
+        TimeSpan elapsed
+    ) {
+        string label = $"sessions list stderr (expected session {session:D})";
+        WriteFailureDiagnostic("sessions list elapsed", elapsed.ToString("c", CultureInfo.InvariantCulture));
+        try
+        {
+            WriteFailureDiagnostic(label, await listing.errorOutput.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic(label, $"(unavailable: {exception.Message})");
+        }
+    }
+
+    private async Task<int?> RetainEditorLogsAsync(EditorProcess editor)
+    {
+        CliProcess client;
+        try
+        {
+            client = editor.Attach("--stdio");
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/logs", $"(unavailable: {exception.Message})");
+            return null;
+        }
+
+        int processID = client.processID;
+        Task<JsonElement>? pending = null;
+        try
+        {
+            pending = ReadEditorLogsAsync(client);
+            JsonElement response = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            WriteFailureDiagnostic("editor/logs collection", "completed");
+            WriteFailureDiagnostic("editor/logs", response.GetRawText());
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/logs", $"(unavailable: {exception.Message})");
+        }
+
+        try
+        {
+            await client.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/logs client disposal", $"(unavailable: {exception.Message})");
+        }
+
+        if (pending is not null)
+        {
+            try
+            {
+                _ = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception exception)
+            {
+                _ = ObservePendingFault(pending);
+                WriteFailureDiagnostic("editor/logs response completion", $"(unavailable: {exception.Message})");
+            }
+        }
+
+        return processID;
+    }
+
+    private async Task<int?> RetainScriptDiagnosticsAsync(EditorProcess editor)
+    {
+        CliProcess client;
+        try
+        {
+            client = editor.Attach("--stdio");
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/diagnostics collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/diagnostics", $"(unavailable: {exception.Message})");
+            return null;
+        }
+
+        int processID = client.processID;
+        Task<string?>? pending = null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            pending = client.ReadEditorDiagnosticsAsync(timeout.Token);
+            string? snapshot = await pending;
+            WriteFailureDiagnostic(
+                "editor/diagnostics collection",
+                snapshot is null ? "unavailable: no response" : "completed"
+            );
+            WriteFailureDiagnostic("editor/diagnostics", snapshot ?? "(no response)");
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/diagnostics collection", $"unavailable: {exception.Message}");
+            WriteFailureDiagnostic("editor/diagnostics", $"(unavailable: {exception.Message})");
+        }
+
+        try
+        {
+            await client.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("editor/diagnostics client disposal", $"(unavailable: {exception.Message})");
+        }
+
+        if (pending is not null)
+        {
+            try
+            {
+                _ = await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception exception)
+            {
+                _ = ObservePendingFault(pending);
+                WriteFailureDiagnostic("editor/diagnostics response completion", $"(unavailable: {exception.Message})");
+            }
+        }
+
+        return processID;
+    }
+
+    private void RetainEditorFailure(EditorProcess editor)
+    {
+        editor.RetainFailureOutput(WriteFailureDiagnostic);
+        string project = editor.projectDirectory;
+        WriteFailureDiagnostic("Failed temporary project", project);
+        try
+        {
+            RetainLogTail(Path.Combine(project, "Logs", "EditorBoot.log"));
+            RetainLogTail(Path.Combine(project, "Logs", "NativeRendering.log"));
+            string root = Path.Combine(project, "Library", "PersistentData", "inno.editor", "Logs");
+            if (!Directory.Exists(root)) return;
+
+            foreach (string session in Directory.EnumerateDirectories(root).Take(2))
+            {
+                foreach (string path in Directory.EnumerateFiles(session)
+                    .Take(16)
+                    .Where(static path => (
+                        Path.GetFileName(path).StartsWith("log_", StringComparison.Ordinal)
+                        && Path.GetExtension(path) == ".log"
+                    ))
+                    .OrderByDescending(static path => Path.GetFileName(path), StringComparer.Ordinal)
+                    .Take(2)
+                ) {
+                    RetainLogTail(path);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic("Editor log discovery", $"(unavailable: {exception.Message})");
+        }
+    }
+
+    private void RetainLogTail(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            using FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stream.Position = Math.Max(0, stream.Length - C_MAX_DIAGNOSTIC_LENGTH);
+            var tail = new byte[C_MAX_DIAGNOSTIC_LENGTH];
+            int count = stream.ReadAtLeast(tail, tail.Length, throwOnEndOfStream: false);
+            WriteFailureDiagnostic(path, Encoding.UTF8.GetString(tail, 0, count));
+        }
+        catch (Exception exception)
+        {
+            WriteFailureDiagnostic(path, $"(unavailable: {exception.Message})");
+        }
+    }
+
+    private void WriteFailureDiagnostic(
+        string label,
+        string text
+    ) {
+        try
+        {
+            string tail = text.Length > C_MAX_DIAGNOSTIC_LENGTH ? text[^C_MAX_DIAGNOSTIC_LENGTH..] : text;
+            m_output.WriteLine($"{label}:\n{(tail.Length == 0 ? "(empty)" : tail)}");
+        }
+        catch (Exception)
+        {
+            // Diagnostic output must not replace the original failure.
+        }
+    }
+
+    private static void AssertProcessExited(int processID)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processID);
+            Assert.True(process.HasExited);
+        }
+        catch (ArgumentException)
+        {
+            // The process exited before it could be queried.
+        }
+    }
+
+    private static async Task<JsonElement> ReadEditorLogsAsync(CliProcess client)
+    {
+        JsonElement queries = await client.SendAsync(new { operation = "queries" });
+        Succeeded(queries);
+        JsonElement descriptor = System.Linq.Enumerable.Single(
+            queries.GetProperty("data").EnumerateArray(),
+            static value => value.GetProperty("query").GetString() == "editor/logs"
+        );
+        string contract = descriptor.GetProperty("argumentContract").GetString()!;
+        return await client.SendAsync(new
+        {
+            operation = "query",
+            query = "editor/logs",
+            argumentContract = contract,
+            arguments = new { afterSequence = 0L }
+        });
+    }
+
+    private static Task<AggregateException?> ObservePendingFault(Task pending)
+        => pending.ContinueWith(
+            static completed => completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+
     private static object Target(JsonElement reference)
         => new
         {
-            domain = reference.GetProperty("runtimeIdentity").GetProperty("domainID").GetProperty("value").GetInt32(),
-            runtimeID = reference.GetProperty("runtimeIdentity").GetProperty("runtimeID").GetInt32(),
+            sessionID = reference.GetProperty("sessionID").GetGuid(),
+            domain = reference.GetProperty("domain").GetInt32(),
+            runtimeID = reference.GetProperty("runtimeID").GetInt32(),
             persistentID = reference.GetProperty("persistentID").GetGuid()
         };
 
     private static string SceneToken(JsonElement reference)
-    {
-        JsonElement identity = reference.GetProperty("runtimeIdentity");
-        return string.Create(
+        => string.Create(
             CultureInfo.InvariantCulture,
-            $"scene/{identity.GetProperty("domainID").GetProperty("value").GetInt32()}/{identity.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
+            $"scene/{reference.GetProperty("domain").GetInt32()}/{reference.GetProperty("runtimeID").GetInt32()}/{reference.GetProperty("persistentID").GetGuid():D}"
         );
-    }
 
     private static void AssertLinked(
         JsonElement properties,

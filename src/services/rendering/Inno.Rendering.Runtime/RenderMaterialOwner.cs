@@ -15,6 +15,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
     private readonly IDiagnosticReporter m_diagnostics;
     private readonly IRenderTargetArtifactProvider? m_targetArtifacts;
     private readonly TextureResolver m_textureResolver;
+    private readonly Action<RenderTargetArtifactStatus> m_observeDependency;
     private readonly RenderResourceCache<PublicationKey, ProgramPublication> m_programs;
     private readonly Dictionary<LookupKey, ArtifactResult> m_frameArtifacts = [];
     private readonly HashSet<string> m_failedFrameCandidates = new(StringComparer.Ordinal);
@@ -30,12 +31,14 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         IDiagnosticReporter diagnostics,
         IRenderTargetArtifactProvider? targetArtifacts,
         TextureResolver textureResolver,
+        Action<RenderTargetArtifactStatus> observeDependency,
         int capacity
     ) {
         m_device = device;
         m_diagnostics = diagnostics;
         m_targetArtifacts = targetArtifacts;
         m_textureResolver = textureResolver;
+        m_observeDependency = observeDependency;
         m_capacity = capacity;
         m_programs = new(DestroyPublication, capacity);
     }
@@ -107,6 +110,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         ShaderAsset? shader = material.shader;
         if (shader is null || shader.identity.persistentID == Guid.Empty)
         {
+            m_observeDependency(RenderTargetArtifactStatus.Unavailable);
             Publish(
                 "RENDER_SHADER_ID_MISSING",
                 "Material requires a shader with a persistent asset identity.",
@@ -130,6 +134,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         }
         catch (Exception failure)
         {
+            m_observeDependency(RenderTargetArtifactStatus.Failed);
             Publish("RENDER_MATERIAL_VARIANT_INVALID", failure.Message, material.assetPath.ToString(), diagnostics);
             return TryUseLastGood(
                 material,
@@ -160,6 +165,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                 m_frameArtifacts.Add(lookup, result);
             }
         }
+        m_observeDependency(result.status);
         if (result.artifact is { } artifact && result.status == RenderTargetArtifactStatus.Ready
             && publication?.artifact.contentHash != artifact.contentHash
             && !m_failedFrameCandidates.Contains(scope + artifact.contentHash)
@@ -247,6 +253,10 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                     diagnostics
                 );
             }
+        }
+        if (result.artifact is { } requested && m_failedFrameCandidates.Contains(scope + requested.contentHash))
+        {
+            m_observeDependency(RenderTargetArtifactStatus.Failed);
         }
         if (publication is null)
         {
@@ -448,6 +458,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             }
             catch (Exception failure)
             {
+                m_observeDependency(RenderTargetArtifactStatus.Failed);
                 Publish("RENDER_PROGRAM_CREATE_FAILED", failure.Message, material.assetPath.ToString(), diagnostics);
                 return false;
             }

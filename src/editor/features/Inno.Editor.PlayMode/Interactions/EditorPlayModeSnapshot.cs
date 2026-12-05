@@ -1,0 +1,38 @@
+using System.Collections.Generic;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.PlayMode;
+
+/// <summary>
+/// Describes the Play Mode state observed by automation clients.
+/// </summary>
+/// <param name="state">
+/// The current transition state.
+/// </param>
+/// <param name="paused">
+/// Whether the playing session holds its frames.
+/// </param>
+/// <param name="frameCount">
+/// The number of frames simulated by the active session.
+/// </param>
+/// <param name="failure">
+/// The most recent transition or simulation failure, or <see langword="null"/>.
+/// </param>
+/// <param name="randomSeed">
+/// The seed of the active session's random stream, or <see langword="null"/> without a session.
+/// </param>
+/// <param name="scenes">
+/// Exact references of the loaded Play scenes; pass them to scene queries and runtime actions.
+/// </param>
+/// <param name="outputGeneration">
+/// The current renderer-owned Game View output generation, or zero while unavailable.
+/// </param>
+public sealed record EditorPlayModeSnapshot(
+    EditorPlayModeState state,
+    bool paused,
+    long frameCount,
+    string? failure,
+    int? randomSeed,
+    IReadOnlyList<EditorObjectReference> scenes,
+    ulong outputGeneration
+);

@@ -58,6 +58,8 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     private ulong m_transientFrameBufferAllocationCount;
     private bool m_frameOpen;
     private bool m_disposed;
+    private bool m_retirementStarted;
+    private bool m_retirementComplete;
 
     /// <summary>
     /// Initializes BGFX and captures immutable device capabilities.
@@ -69,11 +71,15 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     /// Thrown when another BGFX device is active or initialization fails.
     /// </exception>
     /// <exception cref="NotSupportedException">
-    /// The selected window does not expose the native surface SPI required by BGFX.
+    /// The requested renderer requires a window, or the window lacks the native surface SPI required by BGFX.
     /// </exception>
     public BgfxDevice(BgfxDeviceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.window is null && options.preferredBackend != GraphicsApi.noop)
+        {
+            throw new NotSupportedException("BGFX requires a primary window unless the Noop renderer is explicitly selected.");
+        }
         PlatformNativeHandles nativeHandles = options.window is null
             ? default
             : options.window is INativeWindowSurface surface
@@ -127,8 +133,12 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             {
                 BgfxSurfaceBinding.Apply(ref init, primarySurface);
             }
-            init.resolution.width = checked((uint)m_backbufferWidth);
-            init.resolution.height = checked((uint)m_backbufferHeight);
+            else
+            {
+                init.fallback = 0;
+            }
+            init.resolution.width = m_hasPrimarySurface ? checked((uint)m_backbufferWidth) : 0u;
+            init.resolution.height = m_hasPrimarySurface ? checked((uint)m_backbufferHeight) : 0u;
             init.resolution.reset = m_resetFlags;
             if (bgfx.Raw.init(&init) == 0)
             {
@@ -143,12 +153,31 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             }
 
             this.capabilities = BgfxCapabilityMapper.FromNative(bgfx.Raw.get_caps());
+            if (!m_hasPrimarySurface && capabilities.backend != GraphicsApi.noop)
+            {
+                throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of Noop.");
+            }
         }
-        catch
+        catch (Exception exception)
         {
             if (nativeInitialized)
             {
-                bgfx.shutdown();
+                try
+                {
+                    bgfx.shutdown();
+                }
+                catch (Exception shutdownFailure)
+                {
+                    m_processLease.RetainFailedInitialization(bgfx.shutdown);
+                    throw new AggregateException(
+                        "BGFX construction failed and native shutdown remains pending on the process lease.",
+                        exception,
+                        new RetirementPendingException(
+                            "BGFX native shutdown must be retried before releasing its device.",
+                            shutdownFailure
+                        )
+                    );
+                }
             }
             m_processLease.Dispose();
             throw;
@@ -200,7 +229,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
         get
         {
             EnsureApiThread();
-            ObjectDisposedException.ThrowIf(m_disposed, this);
+            ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
             return new RenderDeviceAllocationCounters(
                 generation,
                 m_transientTextureAllocationCount,
@@ -240,7 +269,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     private void EnsureFrameSafetyPoint()
     {
         EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
         if (!m_frameOpen || m_activeGraph is not null || m_activeEncoder is not null)
         {
             throw new InvalidOperationException("Operation requires an open frame before graph execution.");
@@ -262,5 +291,19 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
         byte b = (byte)(Math.Clamp(color.b, 0f, 1f) * 255f);
         byte a = (byte)(Math.Clamp(color.a, 0f, 1f) * 255f);
         return ((uint)r << 24) | ((uint)g << 16) | ((uint)b << 8) | a;
+    }
+
+    private static void AttemptCleanup(
+        Action cleanup,
+        List<Exception> failures
+    ) {
+        try
+        {
+            cleanup();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
     }
 }

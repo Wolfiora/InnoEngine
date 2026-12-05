@@ -38,6 +38,27 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void RuntimeDeploymentExcludesTestsInsideExplicitRuntimeDefinitions()
+    {
+        string definitionPath = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime", "Runtime.iasmdef");
+        Directory.CreateDirectory(Path.GetDirectoryName(definitionPath)!);
+        File.WriteAllBytes(
+            definitionPath,
+            m_fixture.assets.CreateSourceStore().Encode(
+                new ScriptAssemblyDefinitionAsset("RuntimeScripts", ScriptAssemblyScope.Runtime)
+            )
+        );
+        m_fixture.Write("Runtime/ExplicitRuntime.test.cs", """
+            #error Runtime deployment must not compile project tests.
+            public static class ExplicitRuntimeTestSentinel {}
+            """);
+
+        ScriptCompilationResult result = m_fixture.CompileRuntimeDeployment();
+
+        Assert.True(result.success, FormatDiagnostics(result));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -693,6 +714,46 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.NotEmpty(result.runtimeAssemblyPaths);
         Assert.Contains(result.moduleDeployments, static request => request.scope == AssemblyScope.Runtime);
         Assert.Contains(result.moduleDeployments, static request => request.scope == AssemblyScope.Editor);
+    }
+
+    [Fact]
+    public void TestSourcesCompileIntoAnEditorOnlyAssemblyThatSeesGameAndEditorScripts()
+    {
+        m_fixture.Write("TestedBehavior.cs", """
+            using InnoEngine.Scene;
+
+            public sealed class TestedBehavior : GameBehavior
+            {
+            }
+            """);
+        m_fixture.Write("TestedTools.editor.cs", """
+            public static class TestedTools
+            {
+                public static int Probe() => 1;
+            }
+            """);
+        m_fixture.Write("TestedBehavior.test.cs", """
+            using InnoEditor.Core;
+
+            public sealed class TestedBehaviorTests
+            {
+                public EditorContext? context { get; set; }
+
+                public TestedBehavior? behavior { get; set; }
+
+                public int probe => TestedTools.Probe();
+            }
+            """);
+        ScriptCompilationResult result = m_fixture.Compile();
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(File.Exists(Path.Combine(result.outputDirectory!, "Inno.TestScripts.dll")));
+        ScriptCompilationResult deployment = m_fixture.CompileRuntimeDeployment();
+        Assert.True(deployment.success, FormatDiagnostics(deployment));
+        Assert.DoesNotContain(
+            deployment.runtimeAssemblyPaths,
+            static path => path.EndsWith("Inno.TestScripts.dll", StringComparison.Ordinal)
+        );
+        Assert.All(deployment.moduleDeployments, static request => Assert.Equal(AssemblyScope.Runtime, request.scope));
     }
 
     [Fact]

@@ -595,14 +595,14 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     /// Host-owned factory that creates a fresh initialized device candidate.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> when output is already ready or a ready candidate was installed;
+    /// <see langword="true"/> when output is ready, the active generation is offline, or a usable candidate was installed;
     /// otherwise <see langword="false"/> and the current muted or lost generation remains active.
     /// </returns>
     public bool TryRecoverDevice(Func<IAudioDevice> deviceFactory)
     {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(deviceFactory);
-        if (m_device.state == AudioDeviceState.Ready)
+        if (m_device.state is AudioDeviceState.Ready or AudioDeviceState.Offline)
         {
             return true;
         }
@@ -612,7 +612,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
         {
             candidate = deviceFactory()
                         ?? throw new InvalidOperationException("The audio recovery factory returned null.");
-            if (candidate.state != AudioDeviceState.Ready)
+            if (candidate.state is not (AudioDeviceState.Ready or AudioDeviceState.Offline))
             {
                 IAudioDevice rejected = candidate;
                 candidate = null;
@@ -627,7 +627,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
                 }
                 Publish(
                     "AUDIO_DEVICE_RECOVERY_FAILED",
-                    "The replacement audio device did not reach the ready state; muted playback remains active.",
+                    "The replacement audio device did not reach a usable state; muted playback remains active.",
                     DiagnosticSeverity.Warning,
                     "AudioRuntime"
                 );
@@ -676,6 +676,25 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             );
             return false;
         }
+    }
+
+    /// <summary>
+    /// Renders samples from the current device when it owns an offline audio graph.
+    /// </summary>
+    /// <param name="samples">
+    /// A writable buffer containing a whole number of audio frames.
+    /// </param>
+    /// <exception cref="NotSupportedException">
+    /// The current generation does not expose an offline audio graph.
+    /// </exception>
+    public void RenderOffline(Span<float> samples)
+    {
+        EnsureActive();
+        if (m_device.state != AudioDeviceState.Offline || m_device is not IAudioOfflineRenderer renderer)
+        {
+            throw new NotSupportedException("The current audio generation does not expose offline sample rendering.");
+        }
+        renderer.RenderOffline(samples);
     }
 
     /// <summary>
@@ -837,7 +856,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
 
     private void AdvanceDeviceRecovery(float deltaTime)
     {
-        if (m_device.state == AudioDeviceState.Ready)
+        if (m_device.state is AudioDeviceState.Ready or AudioDeviceState.Offline)
         {
             m_deviceRecoveryElapsed = 0f;
             m_deviceLossReported = false;

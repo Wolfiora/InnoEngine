@@ -881,9 +881,13 @@ public static partial class ArchitectureValidator
         {
             return "src/editor/panels";
         }
-        if (projectName is "Inno.Editor.Hosting" or "Inno.Editor.Hosting.Desktop")
+        if (projectName is "Inno.Editor.Application" or "Inno.Editor.Interactive")
         {
-            return "src/editor/hosting";
+            return "src/composition/editor";
+        }
+        if (projectName == "Inno.Editor.Project")
+        {
+            return "src/editor/project";
         }
         if (projectName == "Inno.Editor.Automation")
         {

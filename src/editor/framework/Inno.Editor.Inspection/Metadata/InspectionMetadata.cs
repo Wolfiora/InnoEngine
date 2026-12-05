@@ -95,6 +95,7 @@ public static class InspectionMetadata
         bool visible = true;
         double? minimum = null;
         double? maximum = null;
+        List<string> conditionMembers = [];
         foreach (Attribute attribute in GetAttributes(member))
         {
             switch (attribute)
@@ -103,9 +104,11 @@ public static class InspectionMetadata
                     readOnly = true;
                     break;
                 case ShowIfAttribute condition:
+                    conditionMembers.Add(condition.memberName);
                     visible &= MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
                     break;
                 case HideIfAttribute condition:
+                    conditionMembers.Add(condition.memberName);
                     visible &= !MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
                     break;
                 case InspectorNameAttribute name:
@@ -120,7 +123,16 @@ public static class InspectionMetadata
                     break;
             }
         }
-        return new InspectionPropertyState(memberName, label, tooltip, visible, readOnly, minimum, maximum);
+        return new InspectionPropertyState(
+            memberName,
+            label,
+            tooltip,
+            visible,
+            readOnly,
+            minimum,
+            maximum,
+            conditionMembers.Count == 0 ? [] : conditionMembers.AsReadOnly()
+        );
     }
 
     /// <summary>

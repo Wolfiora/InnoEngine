@@ -119,4 +119,45 @@ public static class SceneSubtreeSerialization
             throw;
         }
     }
+
+    /// <summary>
+    /// Duplicates a live subtree beside its root with new persistent identities.
+    /// </summary>
+    /// <param name="root">
+    /// The live subtree root to duplicate.
+    /// </param>
+    /// <param name="serialization">
+    /// The serialization registry that owns the active converter generation.
+    /// </param>
+    /// <param name="assets">
+    /// The asset-reference resolver used to capture and restore referenced asset identities.
+    /// </param>
+    /// <returns>
+    /// The duplicate root, placed directly after the source under the same parent.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when an argument is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the root is destroyed or detached.
+    /// </exception>
+    /// <remarks>
+    /// References between objects inside the subtree point at their duplicates; references to other objects in the scene are kept.
+    /// </remarks>
+    public static GameObject Duplicate(
+        GameObject root,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        if (!root.isRuntimeValid)
+        {
+            throw new InvalidOperationException("A destroyed or detached GameObject subtree cannot be duplicated.");
+        }
+        SerializationContext context = AssetSerializationContext.Create(assets);
+        byte[] data = serialization.Serialize(new SceneSubtreeState(root) { freshIdentities = true }, context);
+        return Restore(root.scene, data, serialization, assets, root.transform.parent, root.transform.siblingIndex + 1);
+    }
 }

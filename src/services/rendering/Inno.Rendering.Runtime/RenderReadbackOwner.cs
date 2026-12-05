@@ -33,7 +33,7 @@ internal sealed class RenderReadbackOwner(
             m_retirement = new RenderRetirementQueue();
             foreach ((RenderTextureReadbackHandle handle, PendingReadback pending) in m_pending)
             {
-                m_retirement.Add(() => device.CancelTextureReadback(handle));
+                m_retirement.Add(() => EnsureReadbackRetired(handle));
                 m_retirement.Add(() => pending.completion.TrySetException(new ObjectDisposedException(nameof(RenderReadbackOwner))));
             }
         }
@@ -111,9 +111,9 @@ internal sealed class RenderReadbackOwner(
             pending.retirement ??= new RetirementBarrier("Texture readback cancellation");
             try
             {
-                if (!pending.retirement.TryComplete(() => device.CancelTextureReadback(handle)))
+                if (!pending.retirement.TryComplete(() => EnsureReadbackRetired(handle)))
                 {
-                    throw new RetirementPendingException("Texture readback cancellation is still pending.");
+                    continue;
                 }
             }
             catch (Exception unfinished) when (RetirementPendingException.Find(unfinished) is not null)
@@ -133,6 +133,14 @@ internal sealed class RenderReadbackOwner(
             {
                 pending.completion.TrySetCanceled(pending.cancellation);
             }
+        }
+    }
+
+    private void EnsureReadbackRetired(RenderTextureReadbackHandle handle)
+    {
+        if (!device.CancelTextureReadback(handle))
+        {
+            throw new RetirementPendingException("Texture readback cancellation has not retired.");
         }
     }
 

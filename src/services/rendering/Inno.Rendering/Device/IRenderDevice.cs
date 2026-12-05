@@ -80,7 +80,7 @@ public interface IRenderDevice : IDisposable
     /// <summary>
     /// Queues display synchronization policy on the API thread for the next frame boundary.
     /// Every backend must implement both policies. Repeated values are idempotent and must not reset
-    /// an active pass. Windowless devices retain the requested policy without performing presentation.
+    /// an active pass. Devices without a presentation surface do not present.
     /// </summary>
     /// <param name="enabled">
     /// Whether presentation should wait for display refresh when a presentation surface is present.
@@ -207,12 +207,15 @@ public interface IRenderDevice : IDisposable
     );
 
     /// <summary>
-    /// Stops retaining a readback result that is no longer needed by its caller.
+    /// Requests cancellation of a readback that is no longer needed by its caller.
     /// </summary>
     /// <param name="readback">
-    /// Pending readback handle.
+    /// Readback handle returned by <see cref="BeginTextureReadback"/>.
     /// </param>
-    void CancelTextureReadback(RenderTextureReadbackHandle readback);
+    /// <returns>
+    /// True when the device has retired the native operation; false when cancellation was accepted but retirement is pending.
+    /// </returns>
+    bool CancelTextureReadback(RenderTextureReadbackHandle readback);
 
     /// <summary>
     /// Queues a persistent texture for delayed GPU-safe destruction.

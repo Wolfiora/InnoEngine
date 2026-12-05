@@ -5,6 +5,7 @@ using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Core.Logging;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
@@ -23,7 +24,9 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly DiagnosticHub m_diagnostics;
     private readonly Func<AudioProjectSettings> m_settingsProvider;
     private readonly Dictionary<RuntimeSession, AudioRuntime> m_sessions = [];
+    private readonly List<IAudioDevice> m_pendingDevices = [];
     private readonly TypeCatalog m_types;
+    private readonly bool m_allowMutedDeviceFallback;
     private bool m_disposed;
 
     /// <summary>
@@ -44,12 +47,16 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <param name="settingsProvider">
     /// Optional host-owned callback that returns the latest isolated audio project settings snapshot.
     /// </param>
+    /// <param name="allowMutedDeviceFallback">
+    /// Whether a device-factory failure may create a muted runtime instead of failing session startup.
+    /// </param>
     public EditorAudioHost(
         TypeCatalog types,
         IAssetArtifactLookup artifacts,
         DiagnosticHub diagnostics,
         Func<IAudioDevice> deviceFactory,
-        Func<AudioProjectSettings>? settingsProvider = null
+        Func<AudioProjectSettings>? settingsProvider = null,
+        bool allowMutedDeviceFallback = true
     ) {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(artifacts);
@@ -60,6 +67,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         m_diagnostics = diagnostics;
         m_settingsProvider = settingsProvider ?? (() => new AudioProjectSettings());
         m_deviceFactory = deviceFactory;
+        m_allowMutedDeviceFallback = allowMutedDeviceFallback;
     }
 
     /// <summary>
@@ -149,19 +157,23 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <summary>
     /// Releases every active audio generation before their owning Editor sessions are torn down.
     /// </summary>
+    /// <exception cref="RetirementPendingException">
+    /// An audio generation still owns resources that require a later retirement attempt.
+    /// </exception>
     public void Dispose()
     {
-        if (m_disposed)
+        if (m_disposed && m_sessions.Count == 0 && m_pendingDevices.Count == 0)
         {
             return;
         }
         m_disposed = true;
         List<Exception>? failures = null;
-        foreach (AudioRuntime runtime in m_sessions.Values.Reverse().ToArray())
+        foreach (KeyValuePair<RuntimeSession, AudioRuntime> entry in m_sessions.Reverse().ToArray())
         {
             try
             {
-                runtime.Dispose();
+                entry.Value.Dispose();
+                m_sessions.Remove(entry.Key);
             }
             catch (Exception exception)
             {
@@ -169,10 +181,25 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 failures.Add(exception);
             }
         }
-        m_sessions.Clear();
+        for (int index = m_pendingDevices.Count - 1; index >= 0; index--)
+        {
+            try
+            {
+                m_pendingDevices[index].Dispose();
+                m_pendingDevices.RemoveAt(index);
+            }
+            catch (Exception exception)
+            {
+                failures ??= [];
+                failures.Add(exception);
+            }
+        }
         if (failures is not null)
         {
-            throw new AggregateException("One or more Editor audio generations could not be released.", failures);
+            throw new RetirementPendingException(
+                "One or more Editor audio generations remain owned and could not be released.",
+                new AggregateException("Editor audio retirement failed.", failures)
+            );
         }
     }
 
@@ -248,6 +275,17 @@ public sealed class EditorAudioHost : IEditorAudioHost
             }
             catch (Exception cleanup)
             {
+                if (runtime is not null)
+                {
+                    if (!m_sessions.ContainsKey(session))
+                    {
+                        m_sessions.Add(session, runtime);
+                    }
+                }
+                else
+                {
+                    m_pendingDevices.Add(device);
+                }
                 throw new AggregateException("Editor audio startup and rollback failed.", failure, cleanup);
             }
             throw;
@@ -260,7 +298,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             return m_deviceFactory();
         }
-        catch (Exception exception)
+        catch (Exception exception) when (m_allowMutedDeviceFallback)
         {
             diagnostics.Publish(
                 new Diagnostic(
@@ -292,12 +330,13 @@ public sealed class EditorAudioHost : IEditorAudioHost
         ) {
             return;
         }
-        m_sessions.Remove(session);
+        runtime.Dispose();
         bool wasPlayMode = session.options.kind == RuntimeSessionKind.Play;
         if (wasPlayMode)
         {
             SetEditModePaused(false);
         }
+        m_sessions.Remove(session);
     }
 
     private void SetEditModePaused(bool paused)

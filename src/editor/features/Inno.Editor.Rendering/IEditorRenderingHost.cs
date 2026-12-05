@@ -22,6 +22,23 @@ public interface IEditorRenderingHost
     ulong currentFrameIndex { get; }
 
     /// <summary>
+    /// Gets the dependency outcome of this viewport's most recent recorded frame.
+    /// </summary>
+    /// <param name="output">
+    /// Current output snapshot returned by <see cref="Submit"/>, including a warming viewport.
+    /// </param>
+    /// <param name="frameIndex">
+    /// Receives the recorded frame identity when an outcome is available.
+    /// </param>
+    /// <returns>
+    /// The recorded outcome, or <see langword="null"/> before the first frame or for a stale output.
+    /// </returns>
+    RenderTargetArtifactStatus? GetCaptureReadiness(
+        EditorViewportOutput output,
+        out ulong frameIndex
+    );
+
+    /// <summary>
     /// Submits or updates one composed offscreen editor viewport.
     /// </summary>
     /// <param name="composition">
@@ -59,7 +76,7 @@ public interface IEditorRenderingHost
     /// Cancellation for the caller's wait.
     /// </param>
     /// <returns>
-    /// The immutable mip-zero pixels of the output texture.
+    /// The immutable mip-zero pixels and the identity of the copied render frame.
     /// </returns>
     /// <exception cref="System.InvalidOperationException">
     /// The output is stale, released or has no completed texture.
@@ -67,7 +84,7 @@ public interface IEditorRenderingHost
     /// <exception cref="System.NotSupportedException">
     /// The active backend cannot read textures back.
     /// </exception>
-    ValueTask<RenderTextureReadbackResult> ReadAsync(
+    ValueTask<EditorViewportReadback> ReadAsync(
         EditorViewportOutput output,
         CancellationToken cancellationToken
     );

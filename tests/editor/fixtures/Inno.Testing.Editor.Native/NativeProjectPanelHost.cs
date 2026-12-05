@@ -109,7 +109,7 @@ public sealed class NativeProjectPanelHost : IDisposable
             pluginSources.Scan(),
             m_engine.modules.generations
         );
-        m_console = new EditorConsole(m_engine.logs, m_engine.diagnostics, new InactivePlayMode());
+        m_console = new EditorConsole(m_engine.logs, m_engine.diagnostics);
         m_console.Start();
         var ui = new EditorUISession();
         this.reloads = new EditorReloadCoordinator();

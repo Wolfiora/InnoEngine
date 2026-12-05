@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
 using Inno.Core.Diagnostics;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -16,7 +19,9 @@ public sealed class EditorActionResult
         Diagnostic? diagnostic,
         EditorObjectReference[] objects,
         Guid operationID = default,
-        IReadOnlyDictionary<string, string>? values = null
+        IReadOnlyDictionary<string, string>? values = null,
+        Task<EditorActionResult>? completion = null,
+        EditorActionArtifact? artifact = null
     ) {
         this.status = status;
         this.message = message;
@@ -26,6 +31,8 @@ public sealed class EditorActionResult
         this.values = new ReadOnlyDictionary<string, string>(
             values is null ? new Dictionary<string, string>() : new Dictionary<string, string>(values, StringComparer.Ordinal)
         );
+        this.completion = completion;
+        this.artifact = artifact;
     }
 
     /// <summary>
@@ -72,6 +79,23 @@ public sealed class EditorActionResult
     public IReadOnlyDictionary<string, string> values { get; }
 
     /// <summary>
+    /// Gets optional artifact metadata and any buffer still available to the action's consumer.
+    /// </summary>
+    [JsonIgnore]
+    [ScriptingApiIgnore]
+    public EditorActionArtifact? artifact { get; }
+
+    /// <summary>
+    /// Gets the final outcome of an action that finishes on a later Editor frame, or null when this result is final.
+    /// </summary>
+    /// <remarks>
+    /// The task produces a result that is never <see cref="EditorActionStatus.Running"/>. Transports observe its
+    /// completion on the Editor owner thread; callers that do not await it observe only that the action was accepted.
+    /// </remarks>
+    [JsonIgnore]
+    public Task<EditorActionResult>? completion { get; }
+
+    /// <summary>
     /// Reports successful completion with independently owned named values and object references.
     /// </summary>
     /// <param name="values">
@@ -86,6 +110,28 @@ public sealed class EditorActionResult
     public static EditorActionResult SuccessWithValues(
         IReadOnlyDictionary<string, string> values,
         params EditorObjectReference[] objects
+    ) => SuccessWithArtifact(values, null, objects);
+
+    /// <summary>
+    /// Reports successful completion with a neutral artifact and independently copied values.
+    /// </summary>
+    /// <param name="values">
+    /// Named text values; keys must be nonempty and values must not be null.
+    /// </param>
+    /// <param name="artifact">
+    /// The immutable output, or null if the action produced none.
+    /// </param>
+    /// <param name="objects">
+    /// Live references produced by this action.
+    /// </param>
+    /// <returns>
+    /// An independently readable successful result.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static EditorActionResult SuccessWithArtifact(
+        IReadOnlyDictionary<string, string> values,
+        EditorActionArtifact? artifact,
+        params EditorObjectReference[] objects
     ) {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(objects);
@@ -94,7 +140,7 @@ public sealed class EditorActionResult
             ArgumentException.ThrowIfNullOrWhiteSpace(key);
             ArgumentNullException.ThrowIfNull(value);
         }
-        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values);
+        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values, artifact: artifact);
     }
 
     /// <summary>
@@ -154,6 +200,21 @@ public sealed class EditorActionResult
     /// </returns>
     public static EditorActionResult FromHistory(EditorHistoryResult result)
         => result.succeeded ? Success() : Failure(EditorActionStatus.Failed, result.message);
+
+    /// <summary>
+    /// Reports an accepted action whose outcome is produced on a later Editor frame.
+    /// </summary>
+    /// <param name="completion">
+    /// The owner-thread task producing the final result; it must not produce another running result.
+    /// </param>
+    /// <returns>
+    /// A running result that transports wait on until <paramref name="completion"/> finishes.
+    /// </returns>
+    public static EditorActionResult Pending(Task<EditorActionResult> completion)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        return new EditorActionResult(EditorActionStatus.Running, string.Empty, null, [], completion: completion);
+    }
 
     internal static EditorActionResult PendingEdit(Guid operationID)
         => new(EditorActionStatus.Running, string.Empty, null, [], operationID);

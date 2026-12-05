@@ -111,19 +111,26 @@ public sealed partial class RenderRuntime
             .HasSideEffect();
     }
 
-    private void BuildComposition(
+    private bool BuildComposition(
         RenderGraphBuilder graph,
         CompositionRequest composition,
         ref int requestIndex
     ) {
         if (composition.target.kind == RenderTargetKind.Backbuffer && !m_primaryPresentationSize.HasValue)
         {
-            return;
+            return false;
         }
         try
         {
             using RenderGraphMutationScope mutation = graph.BeginMutationScope();
             using RenderGraphNameScope names = graph.BeginNameScope($"Composition {composition.name}");
+            RenderTextureHandle output = composition.target.kind == RenderTargetKind.Texture
+                                         ? targets.Import(
+                                             graph,
+                                             composition.target.texture
+                                             ?? throw new InvalidOperationException("A texture output requires a RenderTexture.")
+                                         )
+                                         : default;
             var layers = new List<RenderTextureHandle>(composition.layers.Length);
             for (int index = 0; index < composition.layers.Length; index++)
             {
@@ -152,17 +159,10 @@ public sealed partial class RenderRuntime
                     preservePresentationTarget: false,
                     outputOverride: color
                 )) {
-                    return;
+                    return false;
                 }
                 layers.Add(color);
             }
-            RenderTextureHandle output = composition.target.kind == RenderTargetKind.Texture
-                                         ? targets.Import(
-                                             graph,
-                                             composition.target.texture
-                                             ?? throw new InvalidOperationException("A texture output requires a RenderTexture.")
-                                         )
-                                         : default;
             m_compositor.AddPasses(graph, composition.name, layers, output, composition.viewport, composition.format);
             if (output.isValid)
             {
@@ -172,9 +172,10 @@ public sealed partial class RenderRuntime
             if (!validation.isValid)
             {
                 PublishGraphDiagnostics(validation.diagnostics, composition.name);
-                return;
+                return false;
             }
             mutation.Commit();
+            return true;
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
@@ -190,6 +191,7 @@ public sealed partial class RenderRuntime
                     composition.name
                 )
             );
+            return false;
         }
     }
 }

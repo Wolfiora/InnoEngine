@@ -126,6 +126,9 @@ public sealed class ToolRunner
     /// <exception cref="InvalidOperationException">
     /// Thrown when the native process cannot be started.
     /// </exception>
+    /// <exception cref="System.ComponentModel.Win32Exception">
+    /// The operating system rejected process creation.
+    /// </exception>
     /// <exception cref="OperationCanceledException">
     /// Cancellation stopped the process tree and all redirected output has been drained.
     /// </exception>
@@ -157,42 +160,60 @@ public sealed class ToolRunner
             startInfo.ArgumentList.Add(argument);
         }
 
-        using Process process = Process.Start(startInfo)
-                                ?? throw new InvalidOperationException($"Failed to start tool: {toolPath}");
-        Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
-        Task<string> standardError = process.StandardError.ReadToEndAsync();
-        try
+        Process process;
+        StreamReader standardOutputReader;
+        StreamReader standardErrorReader;
+        if (OperatingSystem.IsWindows())
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return new ToolRunResult(
-                process.ExitCode,
-                await standardOutput.ConfigureAwait(false),
-                await standardError.ConfigureAwait(false)
-            );
+            (process, standardOutputReader, standardErrorReader) = WindowsProcessLauncher.Start(startInfo);
         }
-        catch
+        else
         {
+            process = Process.Start(startInfo)
+                      ?? throw new InvalidOperationException($"Failed to start tool: {toolPath}");
+            standardOutputReader = process.StandardOutput;
+            standardErrorReader = process.StandardError;
+        }
+
+        using (process)
+        using (standardOutputReader)
+        using (standardErrorReader)
+        {
+            Task<string> standardOutput = standardOutputReader.ReadToEndAsync();
+            Task<string> standardError = standardErrorReader.ReadToEndAsync();
             try
             {
-                if (!process.HasExited)
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                return new ToolRunResult(
+                    process.ExitCode,
+                    await standardOutput.ConfigureAwait(false),
+                    await standardError.ConfigureAwait(false)
+                );
+            }
+            catch
+            {
+                try
                 {
-                    process.Kill(entireProcessTree: true);
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
                 }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                    // Exit can race with cancellation before the process tree is stopped.
+                }
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await Task.WhenAll(standardOutput, standardError).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Observe both readers before preserving the original operation failure.
+                }
+                throw;
             }
-            catch (InvalidOperationException) when (process.HasExited)
-            {
-                // Exit can race with cancellation before the process tree is stopped.
-            }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            try
-            {
-                await Task.WhenAll(standardOutput, standardError).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Observe both readers before preserving the original operation failure.
-            }
-            throw;
         }
     }
 

@@ -13,11 +13,21 @@ namespace Inno.Testing.Validation;
 
 public sealed class ValidationRepository : IDisposable
 {
+    private static readonly object DIAGNOSTIC_GATE = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoValidation",
         Guid.NewGuid().ToString("N")
     );
+
+    private readonly bool m_diagnosticsEnabled = string.Equals(
+        Environment.GetEnvironmentVariable("INNO_VALIDATION_DIAGNOSTICS"),
+        "1",
+        StringComparison.Ordinal
+    );
+
+    private readonly string? m_diagnosticID;
 
     private readonly string m_dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
                                        ?? Path.Combine(
@@ -30,6 +40,11 @@ public sealed class ValidationRepository : IDisposable
         string? source = null,
         Action<ValidationRepository>? initialize = null
     ) {
+        m_diagnosticID = m_diagnosticsEnabled ? Guid.NewGuid().ToString("N") : null;
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic("fixture-start", $"source={JsonSerializer.Serialize(source)}");
+        }
         Directory.CreateDirectory(m_root);
         if (source is not null)
         {
@@ -60,6 +75,7 @@ public sealed class ValidationRepository : IDisposable
                 Git("add", "--all");
                 Git("commit", "-m", "Use the checkout inputs paired with the validation assembly");
             }
+            Diagnostic("fixture-ready", "mode=clone");
             return;
         }
         Write(".gitignore", "artifacts/\n**/obj/\n**/bin/\n");
@@ -89,6 +105,7 @@ public sealed class ValidationRepository : IDisposable
         Git("config", "user.email", "hsuankailiao@gmail.com");
         Git("add", ".");
         Git("commit", "-m", "Validation fixture baseline");
+        Diagnostic("fixture-ready", "mode=initialized");
     }
 
     public string dotnet => m_dotnet;
@@ -127,6 +144,8 @@ public sealed class ValidationRepository : IDisposable
 
     public string Git(params string[] arguments)
     {
+        Stopwatch? diagnosticTimer = m_diagnosticsEnabled ? Stopwatch.StartNew() : null;
+        string? serializedArguments = m_diagnosticsEnabled ? JsonSerializer.Serialize(arguments) : null;
         var start = new ProcessStartInfo("git")
         {
             WorkingDirectory = m_root,
@@ -138,7 +157,15 @@ public sealed class ValidationRepository : IDisposable
         {
             start.ArgumentList.Add(argument);
         }
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic("git-start", $"argv={serializedArguments}");
+        }
         using Process process = Process.Start(start)!;
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic("git-started", $"childPid={process.Id} argv={serializedArguments}");
+        }
         var error = new StringBuilder();
         process.ErrorDataReceived += (
             _,
@@ -147,6 +174,13 @@ public sealed class ValidationRepository : IDisposable
         process.BeginErrorReadLine();
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic(
+                "git-exit",
+                $"childPid={process.Id} exitCode={process.ExitCode} elapsedMs={diagnosticTimer?.ElapsedMilliseconds} argv={serializedArguments}"
+            );
+        }
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException(output + error);
@@ -165,6 +199,14 @@ public sealed class ValidationRepository : IDisposable
         string? nativeDependencies = null,
         string? backendStore = null
     ) {
+        Stopwatch? diagnosticTimer = m_diagnosticsEnabled ? Stopwatch.StartNew() : null;
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic(
+                "plan-start",
+                $"baseline={JsonSerializer.Serialize(baseline)} configuration={configuration} extended={extended}"
+            );
+        }
         string output = PathOf("artifacts/plan");
         await ValidationCommand.ExecuteAsync([
             "plan",
@@ -187,7 +229,12 @@ public sealed class ValidationRepository : IDisposable
             ..documentationSnapshot is null ? Array.Empty<string>() : ["--docs-snapshot", documentationSnapshot],
             ..documentationBaseline is null ? Array.Empty<string>() : ["--docs-base-snapshot", documentationBaseline]
         ]);
-        return JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")));
+        JsonDocument plan = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")));
+        if (m_diagnosticsEnabled)
+        {
+            Diagnostic("plan-end", $"elapsedMs={diagnosticTimer?.ElapsedMilliseconds}");
+        }
+        return plan;
     }
 
     public Task<int> EvidenceAsync(
@@ -272,4 +319,21 @@ public sealed class ValidationRepository : IDisposable
 
     public static string Project(string content = "")
         => "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings></PropertyGroup>" + content + "</Project>";
+
+    private void Diagnostic(
+        string eventName,
+        string details
+    ) {
+        if (!m_diagnosticsEnabled)
+        {
+            return;
+        }
+        lock (DIAGNOSTIC_GATE)
+        {
+            Console.Error.WriteLine(
+                $"[ValidationRepository] utc={DateTimeOffset.UtcNow:O} id={m_diagnosticID} event={eventName} parentPid={Environment.ProcessId} root={JsonSerializer.Serialize(m_root)} {details}"
+            );
+            Console.Error.Flush();
+        }
+    }
 }

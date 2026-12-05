@@ -6,12 +6,12 @@ namespace Inno.Editor.Automation;
 /// <summary>
 /// Owns a neutral protocol outcome independently of live Editor services or plugin generations.
 /// </summary>
-public sealed class EditorAutomationResponse
+public sealed record EditorAutomationResponse
 {
     /// <summary>
     /// Gets or initializes the response protocol version.
     /// </summary>
-    public int protocolVersion { get; init; } = 1;
+    public int protocolVersion { get; init; } = EditorAutomationProtocol.C_PROTOCOL_VERSION;
 
     /// <summary>
     /// Gets or initializes the request identity this response completes.
@@ -37,4 +37,9 @@ public sealed class EditorAutomationResponse
     /// Gets or initializes owned query, descriptor or action-result data.
     /// </summary>
     public JsonElement? data { get; init; }
+
+    /// <summary>
+    /// Gets or initializes an artifact delivered to the original requester; retained receipts omit its bytes.
+    /// </summary>
+    public EditorAutomationArtifact? artifact { get; init; }
 }

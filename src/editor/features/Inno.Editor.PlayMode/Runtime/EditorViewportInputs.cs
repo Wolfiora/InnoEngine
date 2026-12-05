@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Inno.Core.Events;
 using Inno.Core.Input;
@@ -19,9 +20,17 @@ namespace Inno.Editor.PlayMode;
 /// </remarks>
 public sealed class EditorViewportInputs : IDisposable
 {
+    /// <summary>
+    /// The rendering identity of the Play Mode game view.
+    /// </summary>
+    public const string C_GAME_VIEW = "game-view";
+
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<uint, uint?> m_resolveWindow;
     private readonly Dictionary<string, Endpoint> m_endpoints = new(StringComparer.Ordinal);
+    private readonly HashSet<Guid> m_physicalGamepads = [];
+    private string? m_presentationFocusedEndpointID;
+    private uint m_presentationFocusedWindowID;
     private bool m_disposed;
 
     /// <summary>
@@ -48,6 +57,9 @@ public sealed class EditorViewportInputs : IDisposable
     /// <param name="readTextInput">
     /// Reads the session's current text-entry lease.
     /// </param>
+    /// <param name="readConnectedGamepads">
+    /// Reads devices already connected to the source so virtual input cannot claim a physical device identity.
+    /// </param>
     /// <returns>
     /// A lease that removes routing and releases held input before returning.
     /// </returns>
@@ -57,7 +69,8 @@ public sealed class EditorViewportInputs : IDisposable
     public IDisposable Register(
         string viewportID,
         Action<Event> deliver,
-        Func<TextInputRequest?> readTextInput
+        Func<TextInputRequest?> readTextInput,
+        Func<IReadOnlyList<Guid>>? readConnectedGamepads = null
     ) {
         EnsureOwner();
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
@@ -67,9 +80,24 @@ public sealed class EditorViewportInputs : IDisposable
         {
             throw new InvalidOperationException("The viewport already owns an input endpoint.");
         }
-        var endpoint = new Endpoint(this, viewportID, new EditorViewportInputCapture(m_resolveWindow), deliver, readTextInput);
+        var endpoint = new Endpoint(
+            this,
+            viewportID,
+            new EditorViewportInputCapture(m_resolveWindow),
+            deliver,
+            readTextInput,
+            readConnectedGamepads
+        );
+        IReadOnlyList<Guid>? connectedGamepads = readConnectedGamepads?.Invoke();
         deliver(new WindowFocusChangedEvent(0, false));
         m_endpoints.Add(viewportID, endpoint);
+        if (connectedGamepads is not null)
+        {
+            foreach (Guid gamepad in connectedGamepads)
+            {
+                m_physicalGamepads.Add(gamepad);
+            }
+        }
         return endpoint;
     }
 
@@ -89,6 +117,52 @@ public sealed class EditorViewportInputs : IDisposable
     }
 
     /// <summary>
+    /// Reports the renderer-owned output generation and target size for a registered endpoint.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The rendering identity owned by the endpoint.
+    /// </param>
+    /// <param name="generation">
+    /// The resident output generation, or zero while unavailable.
+    /// </param>
+    /// <param name="pixelWidth">
+    /// The current target width, or zero when unavailable.
+    /// </param>
+    /// <param name="pixelHeight">
+    /// The current target height, or zero when unavailable.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The target dimensions are negative or a resident output has no size.
+    /// </exception>
+    public void ReportOutput(
+        string viewportID,
+        ulong generation,
+        int pixelWidth,
+        int pixelHeight
+    ) {
+        EnsureOwner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        ArgumentOutOfRangeException.ThrowIfNegative(pixelWidth);
+        ArgumentOutOfRangeException.ThrowIfNegative(pixelHeight);
+        if (generation != 0 && pixelWidth == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelWidth));
+        }
+        if (generation != 0 && pixelHeight == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelHeight));
+        }
+        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)) return;
+        if (endpoint.outputGeneration != generation)
+        {
+            ReleaseVirtualFocus(endpoint);
+            endpoint.outputGeneration = generation;
+        }
+        endpoint.outputPixelWidth = pixelWidth;
+        endpoint.outputPixelHeight = pixelHeight;
+    }
+
+    /// <summary>
     /// Releases focus and held controls before replacing the runtime using an existing product endpoint.
     /// </summary>
     /// <param name="viewportID">
@@ -98,6 +172,104 @@ public sealed class EditorViewportInputs : IDisposable
     {
         EnsureOwner();
         if (m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)) Reset(endpoint);
+    }
+
+    /// <summary>
+    /// Grants virtual focus only for the current resident output generation.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The registered Play or Preview endpoint.
+    /// </param>
+    /// <param name="clientID">
+    /// The non-empty action client identity requesting focus.
+    /// </param>
+    /// <param name="generation">
+    /// The generation obtained from the target query.
+    /// </param>
+    /// <returns>
+    /// Whether the client acquired focus for the current output.
+    /// </returns>
+    public bool TryAcquireVirtualFocus(
+        string viewportID,
+        Guid clientID,
+        ulong generation
+    ) => ValidateVirtualInput(viewportID, generation) == InputValidation.Valid
+         && TryAcquireVirtualFocus(viewportID, clientID);
+
+    /// <summary>
+    /// Checks whether one action client owns an endpoint's virtual focus.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The registered endpoint.
+    /// </param>
+    /// <param name="clientID">
+    /// The action client identity to check.
+    /// </param>
+    /// <returns>
+    /// Whether this client owns virtual focus.
+    /// </returns>
+    public bool OwnsVirtualFocus(
+        string viewportID,
+        Guid clientID
+    ) {
+        EnsureOwner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        return clientID != Guid.Empty
+               && m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)
+               && endpoint.virtualFocusClient == clientID;
+    }
+
+    /// <summary>
+    /// Releases virtual focus from a host-owned endpoint, such as when Play stops.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The host-owned endpoint to release.
+    /// </param>
+    public void ReleaseVirtualFocus(string viewportID)
+    {
+        EnsureOwner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)) ReleaseVirtualFocus(endpoint);
+    }
+
+    /// <summary>
+    /// Releases virtual focus when it belongs to the calling client; repeated release is harmless.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The registered endpoint.
+    /// </param>
+    /// <param name="clientID">
+    /// The action client identity releasing focus.
+    /// </param>
+    /// <returns>
+    /// Whether the endpoint had no owner or was released by this client.
+    /// </returns>
+    public bool ReleaseVirtualFocus(
+        string viewportID,
+        Guid clientID
+    ) {
+        EnsureOwner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (clientID == Guid.Empty || !m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)) return false;
+        if (endpoint.virtualFocusClient is Guid owner && owner != clientID) return false;
+        ReleaseVirtualFocus(endpoint);
+        return true;
+    }
+
+    /// <summary>
+    /// Releases every endpoint held by a retiring action client.
+    /// </summary>
+    /// <param name="clientID">
+    /// The retiring action client identity.
+    /// </param>
+    public void ReleaseClientVirtualFocus(Guid clientID)
+    {
+        EnsureOwner();
+        if (clientID == Guid.Empty) return;
+        foreach (Endpoint endpoint in m_endpoints.Values)
+        {
+            if (endpoint.virtualFocusClient == clientID) ReleaseVirtualFocus(endpoint);
+        }
     }
 
     /// <summary>
@@ -185,12 +357,30 @@ public sealed class EditorViewportInputs : IDisposable
             }
             throw new InvalidOperationException("Multiple session viewports claimed keyboard focus in the same presentation frame.");
         }
+        Endpoint? focusedEndpoint = m_endpoints.Values.FirstOrDefault(
+            endpoint => endpoint.capture.focusedWindowID != 0
+        );
+        if (focusedEndpoint is not null
+            && (!StringComparer.Ordinal.Equals(m_presentationFocusedEndpointID, focusedEndpoint.id)
+                || m_presentationFocusedWindowID != focusedEndpoint.capture.focusedWindowID
+            )
+        ) {
+            foreach (Endpoint endpoint in m_endpoints.Values)
+            {
+                ReleaseVirtualFocus(endpoint);
+            }
+        }
+        m_presentationFocusedEndpointID = focusedEndpoint?.id;
+        m_presentationFocusedWindowID = focusedEndpoint?.capture.focusedWindowID ?? 0;
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
             if (endpoint.windowID != 0 && endpoint.windowID != endpoint.capture.focusedWindowID)
             {
                 endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
                 endpoint.windowID = 0;
+                endpoint.physicalKeysDown.Clear();
+                endpoint.physicalButtonsDown.Clear();
+                RestoreVirtualInputFocus(endpoint);
             }
         }
         foreach (Endpoint endpoint in m_endpoints.Values)
@@ -205,6 +395,48 @@ public sealed class EditorViewportInputs : IDisposable
     }
 
     /// <summary>
+    /// Delivers an event to an endpoint held by the specified virtual-focus client.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The rendering identity of the target session.
+    /// </param>
+    /// <param name="clientID">
+    /// The action client that currently owns virtual focus.
+    /// </param>
+    /// <param name="generation">
+    /// The generation obtained from the target query.
+    /// </param>
+    /// <param name="evnt">
+    /// The neutral input event; the session consumes it at its next frame boundary.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the client owns focus and the endpoint received the event.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The calling thread is wrong.
+    /// </exception>
+    /// <remarks>
+    /// Virtual input requires explicit focus ownership. Presentation focus takes priority and releases virtual
+    /// ownership.
+    /// </remarks>
+    public bool Deliver(
+        string viewportID,
+        Guid clientID,
+        ulong generation,
+        Event evnt
+    ) {
+        EnsureOwner();
+        InputValidation validation = evnt switch
+        {
+            MouseMovedEvent moved => ValidateVirtualPointer(viewportID, generation, moved.x, moved.y),
+            MouseScrolledEvent scrolled when !float.IsFinite(scrolled.offsetX) || !float.IsFinite(scrolled.offsetY)
+                => InputValidation.NonFinitePointer,
+            _ => ValidateVirtualInput(viewportID, generation)
+        };
+        return validation == InputValidation.Valid && Deliver(viewportID, clientID, evnt);
+    }
+
+    /// <summary>
     /// Routes a platform event through the existing per-viewport capture policy.
     /// </summary>
     /// <param name="evnt">
@@ -214,14 +446,43 @@ public sealed class EditorViewportInputs : IDisposable
     {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(evnt);
+        TrackPhysicalGamepad(evnt);
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
-            if (endpoint.capture.Route(evnt) is not { } routed) continue;
+            bool losesFocusedWindow = endpoint.windowID != 0 && evnt switch
+            {
+                WindowFocusChangedEvent { isFocused: false } focus => focus.windowID == endpoint.windowID,
+                WindowVisibilityChangedEvent { isVisible: false } visibility => visibility.windowID == endpoint.windowID,
+                WindowCloseEvent closed => closed.windowID == endpoint.windowID,
+                _ => false
+            };
+            if (endpoint.capture.Route(evnt) is not { } routed)
+            {
+                if (losesFocusedWindow && endpoint.virtualFocusClient is not null)
+                {
+                    endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
+                    endpoint.windowID = 0;
+                    endpoint.physicalKeysDown.Clear();
+                    endpoint.physicalButtonsDown.Clear();
+                    ReleaseVirtualFocus(endpoint);
+                }
+                continue;
+            }
+            TrackPhysicalHeldInput(endpoint, routed);
+            if (routed is KeyReleasedEvent key && endpoint.virtualKeysDown.Contains(key.key)) continue;
+            if (routed is MouseButtonReleasedEvent button
+                && endpoint.virtualButtonsDown.Contains(button.button)
+            ) {
+                continue;
+            }
             endpoint.deliver(routed);
             if (routed is WindowFocusChangedEvent { isFocused: false }
                 or ApplicationSuspensionChangedEvent { isSuspended: true }
             ) {
                 endpoint.windowID = 0;
+                endpoint.physicalKeysDown.Clear();
+                endpoint.physicalButtonsDown.Clear();
+                ReleaseVirtualFocus(endpoint);
             }
         }
     }
@@ -257,7 +518,7 @@ public sealed class EditorViewportInputs : IDisposable
     }
 
     /// <summary>
-    /// Maps the session's immutable frame into physical output pixels using its last presented bounds.
+    /// Maps presented input into physical output pixels. Without a presentation, automation uses output pixels directly.
     /// </summary>
     /// <param name="viewportID">
     /// Registered rendering identity.
@@ -272,7 +533,7 @@ public sealed class EditorViewportInputs : IDisposable
     /// Positive render-target height.
     /// </param>
     /// <returns>
-    /// Admitted output input, or suspended input when the image has no focus.
+    /// Admitted output input, or suspended input when neither presentation nor automation holds focus.
     /// </returns>
     public RenderOutputInput GetOutputInput(
         string viewportID,
@@ -284,11 +545,20 @@ public sealed class EditorViewportInputs : IDisposable
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
-        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint) || endpoint.capture.focusedWindowID == 0)
+        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint))
         {
             return RenderOutputInput.suspended;
         }
         EngineVector2 pointer = snapshot.mousePosition;
+        if (endpoint.capture.focusedWindowID == 0)
+        {
+            if (!endpoint.automationFocused)
+            {
+                return RenderOutputInput.suspended;
+            }
+            bool insideOutput = pointer.x >= 0f && pointer.y >= 0f && pointer.x < pixelWidth && pointer.y < pixelHeight;
+            return new RenderOutputInput(pointer, insideOutput, snapshot);
+        }
         bool inside = endpoint.hovered && pointer.x >= 0f && pointer.y >= 0f
                       && pointer.x < endpoint.size.X && pointer.y < endpoint.size.Y;
         return new RenderOutputInput(
@@ -313,6 +583,132 @@ public sealed class EditorViewportInputs : IDisposable
         m_disposed = true;
     }
 
+    internal ulong GetOutputGeneration(string viewportID)
+    {
+        EnsureOwner();
+        return m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint) ? endpoint.outputGeneration : 0;
+    }
+
+    internal InputValidation ValidateVirtualInput(
+        string viewportID,
+        ulong generation
+    ) {
+        EnsureOwner();
+        if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)
+            || endpoint.outputGeneration == 0
+            || endpoint.outputPixelWidth <= 0
+            || endpoint.outputPixelHeight <= 0
+        ) {
+            return InputValidation.OutputUnavailable;
+        }
+        return generation == endpoint.outputGeneration
+               ? InputValidation.Valid
+               : InputValidation.StaleOutput;
+    }
+
+    internal InputValidation ValidateVirtualPointer(
+        string viewportID,
+        ulong generation,
+        float x,
+        float y
+    ) {
+        EnsureOwner();
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return InputValidation.NonFinitePointer;
+        InputValidation output = ValidateVirtualInput(viewportID, generation);
+        if (output != InputValidation.Valid) return output;
+        Endpoint endpoint = m_endpoints[viewportID];
+        return x >= 0f && y >= 0f && x < endpoint.outputPixelWidth && y < endpoint.outputPixelHeight
+               ? InputValidation.Valid
+               : InputValidation.PointerOutOfBounds;
+    }
+
+    /// <summary>
+    /// Assigns virtual focus after the requesting output generation has been validated.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The registered Play or Preview endpoint.
+    /// </param>
+    /// <param name="clientID">
+    /// The non-empty action client identity requesting focus.
+    /// </param>
+    /// <returns>
+    /// Whether the endpoint has no owner or is already owned by this client.
+    /// </returns>
+    private bool TryAcquireVirtualFocus(
+        string viewportID,
+        Guid clientID
+    ) {
+        EnsureOwner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (clientID == Guid.Empty || !m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)) return false;
+        if (endpoint.virtualFocusClient is Guid owner && owner != clientID) return false;
+        if (endpoint.virtualFocusClient == clientID) return true;
+        if (endpoint.windowID == 0 && !endpoint.automationFocused)
+        {
+            endpoint.deliver(new WindowFocusChangedEvent(0, true));
+            endpoint.automationFocused = true;
+        }
+        endpoint.virtualFocusClient = clientID;
+        return true;
+    }
+
+    private bool Deliver(
+        string viewportID,
+        Guid clientID,
+        Event evnt
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        ArgumentNullException.ThrowIfNull(evnt);
+        EnsureOwner();
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (clientID == Guid.Empty
+            || !m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)
+            || endpoint.virtualFocusClient != clientID
+        ) {
+            return false;
+        }
+        switch (evnt)
+        {
+            case KeyPressedEvent key when endpoint.physicalKeysDown.Contains(key.key):
+                return false;
+            case KeyPressedEvent key:
+                endpoint.virtualKeysDown.Add(key.key);
+                break;
+            case KeyReleasedEvent key when !endpoint.virtualKeysDown.Remove(key.key):
+                return true;
+            case KeyReleasedEvent key when endpoint.physicalKeysDown.Contains(key.key):
+                return true;
+            case MouseButtonPressedEvent button when endpoint.physicalButtonsDown.Contains(button.button):
+                return false;
+            case MouseButtonPressedEvent button:
+                endpoint.virtualButtonsDown.Add(button.button);
+                break;
+            case MouseButtonReleasedEvent button when !endpoint.virtualButtonsDown.Remove(button.button):
+                return true;
+            case MouseButtonReleasedEvent button when endpoint.physicalButtonsDown.Contains(button.button):
+                return true;
+            case GamepadEvent { kind: GamepadEventKind.Connected } gamepad:
+                if (m_physicalGamepads.Contains(gamepad.connection)
+                    || (
+                        !endpoint.virtualGamepads.Contains(gamepad.connection)
+                        && IsConnected(endpoint, gamepad.connection)
+                    )
+                ) {
+                    return false;
+                }
+                endpoint.virtualGamepads.Add(gamepad.connection);
+                break;
+            case GamepadEvent { kind: GamepadEventKind.ValueChanged } gamepad
+                when !endpoint.virtualGamepads.Contains(gamepad.connection):
+                return false;
+            case GamepadEvent { kind: GamepadEventKind.Disconnected } gamepad
+                when !endpoint.virtualGamepads.Remove(gamepad.connection):
+                return false;
+        }
+        endpoint.deliver(evnt);
+        return true;
+    }
+
     private void Remove(Endpoint endpoint)
     {
         if (m_disposed) return;
@@ -331,12 +727,120 @@ public sealed class EditorViewportInputs : IDisposable
         }
     }
 
-    private static void Reset(Endpoint endpoint)
+    private void Reset(Endpoint endpoint)
     {
+        ReleaseVirtualFocus(endpoint);
         endpoint.capture.BeginFrame();
         _ = endpoint.capture.CompleteFrame();
-        if (endpoint.windowID != 0) endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
+        if (endpoint.windowID != 0 || endpoint.automationFocused)
+        {
+            endpoint.deliver(new WindowFocusChangedEvent(endpoint.windowID, false));
+        }
         endpoint.windowID = 0;
+        endpoint.automationFocused = false;
+        endpoint.physicalKeysDown.Clear();
+        endpoint.physicalButtonsDown.Clear();
+        if (StringComparer.Ordinal.Equals(m_presentationFocusedEndpointID, endpoint.id))
+        {
+            m_presentationFocusedEndpointID = null;
+            m_presentationFocusedWindowID = 0;
+        }
+    }
+
+    private void ReleaseVirtualFocus(Endpoint endpoint)
+    {
+        foreach (KeyCode key in endpoint.virtualKeysDown)
+        {
+            if (!endpoint.physicalKeysDown.Contains(key)) endpoint.deliver(new KeyReleasedEvent(0, key));
+        }
+        endpoint.virtualKeysDown.Clear();
+        foreach (MouseButton button in endpoint.virtualButtonsDown)
+        {
+            if (!endpoint.physicalButtonsDown.Contains(button))
+            {
+                endpoint.deliver(new MouseButtonReleasedEvent(0, button));
+            }
+        }
+        endpoint.virtualButtonsDown.Clear();
+        foreach (Guid gamepad in endpoint.virtualGamepads)
+        {
+            if (!m_physicalGamepads.Contains(gamepad))
+            {
+                endpoint.deliver(new GamepadEvent(gamepad, GamepadEventKind.Disconnected));
+            }
+        }
+        endpoint.virtualGamepads.Clear();
+        if (endpoint.windowID == 0 && endpoint.automationFocused)
+        {
+            endpoint.deliver(new WindowFocusChangedEvent(0, false));
+        }
+        endpoint.automationFocused = false;
+        endpoint.virtualFocusClient = null;
+    }
+
+    private void RestoreVirtualInputFocus(Endpoint endpoint)
+    {
+        if (endpoint.virtualFocusClient is null || endpoint.automationFocused) return;
+        endpoint.deliver(new WindowFocusChangedEvent(0, true));
+        endpoint.automationFocused = true;
+    }
+
+    private void TrackPhysicalGamepad(Event evnt)
+    {
+        switch (evnt)
+        {
+            case GamepadEvent { kind: GamepadEventKind.Connected } gamepad:
+                m_physicalGamepads.Add(gamepad.connection);
+                foreach (Endpoint endpoint in m_endpoints.Values)
+                {
+                    if (endpoint.virtualGamepads.Remove(gamepad.connection))
+                    {
+                        endpoint.deliver(new GamepadEvent(gamepad.connection, GamepadEventKind.Disconnected));
+                    }
+                }
+                break;
+            case GamepadEvent { kind: GamepadEventKind.Disconnected } gamepad:
+                m_physicalGamepads.Remove(gamepad.connection);
+                break;
+        }
+    }
+
+    private static void TrackPhysicalHeldInput(
+        Endpoint endpoint,
+        Event evnt
+    ) {
+        switch (evnt)
+        {
+            case KeyPressedEvent key:
+                endpoint.physicalKeysDown.Add(key.key);
+                break;
+            case KeyReleasedEvent key:
+                endpoint.physicalKeysDown.Remove(key.key);
+                break;
+            case MouseButtonPressedEvent button:
+                endpoint.physicalButtonsDown.Add(button.button);
+                break;
+            case MouseButtonReleasedEvent button:
+                endpoint.physicalButtonsDown.Remove(button.button);
+                break;
+            case WindowFocusChangedEvent { isFocused: false }:
+            case ApplicationSuspensionChangedEvent { isSuspended: true }:
+                endpoint.physicalKeysDown.Clear();
+                endpoint.physicalButtonsDown.Clear();
+                break;
+        }
+    }
+
+    private static bool IsConnected(
+        Endpoint endpoint,
+        Guid gamepad
+    ) {
+        if (endpoint.readConnectedGamepads?.Invoke() is not { } connected) return false;
+        foreach (Guid connection in connected)
+        {
+            if (connection == gamepad) return true;
+        }
+        return false;
     }
 
     private sealed class Endpoint(
@@ -344,7 +848,8 @@ public sealed class EditorViewportInputs : IDisposable
         string id,
         EditorViewportInputCapture capture,
         Action<Event> deliver,
-        Func<TextInputRequest?> readTextInput
+        Func<TextInputRequest?> readTextInput,
+        Func<IReadOnlyList<Guid>>? readConnectedGamepads
     ) : IDisposable
     {
         /// <inheritdoc/>
@@ -354,9 +859,29 @@ public sealed class EditorViewportInputs : IDisposable
         internal EditorViewportInputCapture capture { get; } = capture;
         internal Action<Event> deliver { get; } = deliver;
         internal Func<TextInputRequest?> readTextInput { get; } = readTextInput;
+        internal Func<IReadOnlyList<Guid>>? readConnectedGamepads { get; } = readConnectedGamepads;
+        internal HashSet<KeyCode> virtualKeysDown { get; } = [];
+        internal HashSet<MouseButton> virtualButtonsDown { get; } = [];
+        internal HashSet<Guid> virtualGamepads { get; } = [];
+        internal HashSet<KeyCode> physicalKeysDown { get; } = [];
+        internal HashSet<MouseButton> physicalButtonsDown { get; } = [];
         internal uint windowID { get; set; }
+        internal ulong outputGeneration { get; set; }
+        internal int outputPixelWidth { get; set; }
+        internal int outputPixelHeight { get; set; }
+        internal bool automationFocused { get; set; }
+        internal Guid? virtualFocusClient { get; set; }
         internal Vector2 size { get; set; }
         internal bool reported { get; set; }
         internal bool hovered { get; set; }
+    }
+
+    internal enum InputValidation
+    {
+        Valid,
+        OutputUnavailable,
+        StaleOutput,
+        NonFinitePointer,
+        PointerOutOfBounds
     }
 }

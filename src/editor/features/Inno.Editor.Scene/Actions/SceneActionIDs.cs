@@ -151,6 +151,21 @@ public static class SceneActionIDs
     public const string C_SAVE_SCENE_TO_DIRECTORY = "scene/save-scene-to-directory";
 
     /// <summary>
+    /// Identifies duplicating GameObject subtrees with new identities.
+    /// </summary>
+    public const string C_DUPLICATE_GAME_OBJECT = "scene/duplicate-game-object";
+
+    /// <summary>
+    /// Identifies copying serialized component values onto components of the same type.
+    /// </summary>
+    public const string C_COPY_COMPONENT_VALUES = "scene/copy-component-values";
+
+    /// <summary>
+    /// Identifies applying ordered property assignments as one History entry.
+    /// </summary>
+    public const string C_SET_PROPERTIES = "scene/set-properties";
+
+    /// <summary>
     /// Names the result value that reports the source-relative path written by a save action.
     /// </summary>
     public const string C_PATH_VALUE = "path";

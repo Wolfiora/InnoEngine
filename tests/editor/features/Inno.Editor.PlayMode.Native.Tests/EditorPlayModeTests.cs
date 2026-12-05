@@ -8,10 +8,12 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Execution;
+using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
+using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -32,6 +34,7 @@ public sealed class EditorPlayModeTests : IDisposable
     private readonly EngineHost m_engineHost;
     private readonly RuntimeSession m_editSession;
     private readonly AssetPipeline m_authoringAssets;
+    private readonly ProjectSettingsStore m_projectSettings;
     private readonly IDisposable m_editScope;
 
     public EditorPlayModeTests()
@@ -56,10 +59,18 @@ public sealed class EditorPlayModeTests : IDisposable
                 Path.Combine(m_projectRoot, "Library")
             )with { enableFileSystemWatcher = false }
         );
+        m_projectSettings = new ProjectSettingsStore(
+            new FileByteDocumentStore(Path.Combine(m_projectRoot, SettingsFileNames.C_PROJECT)),
+            m_engineHost.types,
+            m_engineHost.serialization,
+            ProjectID.FromName(Path.GetFileName(m_projectRoot)),
+            AssetSerializationContext.Create(m_authoringAssets)
+        );
     }
 
     public void Dispose()
     {
+        m_projectSettings.Dispose();
         m_authoringAssets.Dispose();
         m_editScope.Dispose();
         m_editSession.Dispose();
@@ -330,6 +341,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs,
@@ -388,6 +400,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -422,6 +435,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -443,6 +457,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -485,6 +500,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs
@@ -510,6 +526,7 @@ public sealed class EditorPlayModeTests : IDisposable
         using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
             m_editSession,
             m_authoringAssets,
+            m_projectSettings,
             m_engineHost.types,
             m_engineHost.serialization,
             m_engineHost.logs

@@ -10,6 +10,12 @@ public sealed class BgfxProcessLifetimeTests
     [Fact]
     public void SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy()
     {
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(BgfxProcessLifetimeTests) + "." + nameof(SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy)
+        )) {
+            return;
+        }
+
         using (var device = new BgfxDevice(new BgfxDeviceOptions
         {
             preferredBackend = GraphicsApi.noop,
@@ -29,13 +35,22 @@ public sealed class BgfxProcessLifetimeTests
     }
 
     [Fact]
-    public void UnsupportedRendererIsRejectedBeforeTheNativeThreadingModeChanges()
+    public void RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode()
     {
-        Assert.Throws<NotSupportedException>(() => new BgfxDevice(new BgfxDeviceOptions
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(BgfxProcessLifetimeTests) + "." + nameof(RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode)
+        )) {
+            return;
+        }
+
+        foreach (GraphicsApi? renderer in new GraphicsApi?[] { null, new GraphicsApi("fixture.unsupported") })
         {
-            preferredBackend = new GraphicsApi("fixture.unsupported"),
-            forceSingleThreaded = true
-        }));
+            Assert.Throws<NotSupportedException>(() => new BgfxDevice(new BgfxDeviceOptions
+            {
+                preferredBackend = renderer,
+                forceSingleThreaded = true
+            }));
+        }
         using var device = new BgfxDevice(new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop });
         device.BeginFrame();
         device.EndFrame();

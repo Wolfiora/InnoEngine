@@ -1,0 +1,288 @@
+using System;
+using System.Linq;
+using Xunit;
+using Inno.Adapter.Input;
+using Inno.Core.Events;
+using Inno.Core.Identity;
+using Inno.Core.Input;
+using Inno.Editor.Application;
+using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
+using Inno.Input;
+using Inno.Input.Runtime;
+using Inno.Scene;
+
+namespace Inno.Editor.Application.Tests;
+
+public sealed partial class EditorHostTests
+{
+    [Fact]
+    public void RuntimeInputReachesOnlyTheTargetPreviewAndPlayWorlds()
+    {
+        using var routing = new EditorViewportInputs(static _ => null);
+        using var gameInput = new EventInputSource(0);
+        using IDisposable gameView = routing.Register(
+            EditorViewportInputs.C_GAME_VIEW,
+            gameInput.ProcessEvent,
+            () => gameInput.textInputRequest,
+            () => gameInput.connectedGamepads
+        );
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(),
+            (
+                product,
+                resources
+            ) => [
+                routing,
+                PreviewComposition(routing: routing),
+                .. PlayServices(product, resources, gameInput, play)
+            ]
+        );
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        _ = source.AddSystem<PreviewCounterSystem>();
+        using EditorActionClient owner = host.interactions.CreateClient();
+        using EditorActionClient other = host.interactions.CreateClient();
+        EditorActionResult first = StartPreview(host, owner, source, 1);
+        EditorActionResult second = StartPreview(host, other, source, 1);
+        Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
+        string firstViewport = "inno.editor.preview."
+                               + previews!.Capture().Single(value => value.clientID == owner.id).id.ToString("N");
+        routing.ReportOutput(firstViewport, 11, 200, 300);
+        Assert.Equal(11UL, previews.Capture().Single(value => value.clientID == owner.id).outputGeneration);
+        PreviewCounterSystem firstSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, first).GetSystems()));
+        PreviewCounterSystem secondSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, second).GetSystems()));
+        EditorActionResult foreign = other.Execute(InputRequest(host, EditorRuntimeInputKind.KeyDown, first, 11));
+        Assert.Equal(EditorActionStatus.Conflict, foreign.status);
+        Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.FocusAcquire, first, 11)).succeeded);
+        Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyDown, first, 11)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.True(other.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, second.objects)).succeeded);
+        Assert.True(firstSystem.keyDown);
+        Assert.False(secondSystem.keyDown);
+        Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyUp, first, 11)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.False(firstSystem.keyDown);
+        Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyDown, first, 11)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.True(firstSystem.keyDown);
+        Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.FocusRelease, first, 11)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.False(firstSystem.keyDown);
+        owner.Dispose();
+        other.Dispose();
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        const ulong C_INITIAL_PLAY_GENERATION = 19;
+        const ulong C_RESIZED_PLAY_GENERATION = 20;
+        routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, C_INITIAL_PLAY_GENERATION, 640, 360);
+        EditorPlayModeSnapshot playing = QueryPlayMode(host);
+        Assert.Equal(C_INITIAL_PLAY_GENERATION, playing.outputGeneration);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
+        GameScene playScene = Assert.IsType<GameScene>(
+            host.interactions.TryResolveIdentity(Assert.Single(playing.scenes).runtimeIdentity, out var resolved) ? resolved : null
+        );
+        PreviewCounterSystem playSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(playScene.GetSystems()));
+        using EditorActionClient playOwner = host.interactions.CreateClient();
+        using EditorActionClient playOther = host.interactions.CreateClient();
+        EditorActionRequest PlayInput(EditorRuntimeInput input)
+            => host.interactions.CreateRequest("runtime/input", input, playing.scenes);
+        Assert.True(
+            playOwner.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/input",
+                    new EditorRuntimeInput
+                    {
+                        kind = EditorRuntimeInputKind.FocusAcquire,
+                        outputGeneration = C_INITIAL_PLAY_GENERATION
+                    },
+                    playing.scenes
+                )
+            ).succeeded
+        );
+        EditorActionResult crossClientFocus = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.FocusAcquire,
+                outputGeneration = C_INITIAL_PLAY_GENERATION
+            })
+        );
+        Assert.Equal(EditorActionStatus.Conflict, crossClientFocus.status);
+        EditorActionResult crossClientInput = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.KeyDown,
+                key = KeyCode.A,
+                outputGeneration = C_INITIAL_PLAY_GENERATION
+            })
+        );
+        Assert.Equal(EditorActionStatus.Conflict, crossClientInput.status);
+        Guid gamepad = Guid.NewGuid();
+        Assert.True(
+            playOwner.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.GamepadConnect,
+                    gamepad = gamepad,
+                    outputGeneration = C_INITIAL_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        Assert.True(
+            playOwner.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.GamepadValue,
+                    gamepad = gamepad,
+                    control = GamepadControl.South,
+                    value = 1,
+                    outputGeneration = C_INITIAL_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        Assert.Contains(gamepad, gameInput.connectedGamepads);
+        EditorActionResult injected = playOwner.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.KeyDown,
+                key = KeyCode.A,
+                outputGeneration = C_INITIAL_PLAY_GENERATION
+            })
+        );
+        Assert.True(injected.succeeded, injected.message);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
+        Assert.True(playSystem.keyDown);
+        playOwner.Dispose();
+        Assert.Empty(gameInput.connectedGamepads);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
+        Assert.False(playSystem.keyDown);
+        routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, C_RESIZED_PLAY_GENERATION, 640, 360);
+        EditorPlayModeSnapshot resized = QueryPlayMode(host);
+        Assert.Equal(C_RESIZED_PLAY_GENERATION, resized.outputGeneration);
+        EditorActionResult staleFocus = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.FocusAcquire,
+                outputGeneration = C_INITIAL_PLAY_GENERATION
+            })
+        );
+        Assert.Equal(EditorActionStatus.Conflict, staleFocus.status);
+        Assert.Contains("stale", staleFocus.message);
+        EditorActionResult stalePointer = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.PointerMove,
+                outputGeneration = C_INITIAL_PLAY_GENERATION,
+                x = 12,
+                y = 15
+            })
+        );
+        Assert.Equal(EditorActionStatus.Conflict, stalePointer.status);
+        Assert.Contains("stale", stalePointer.message);
+        Assert.True(
+            playOther.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.FocusAcquire,
+                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        EditorActionResult nonFinitePointer = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.PointerMove,
+                outputGeneration = C_RESIZED_PLAY_GENERATION,
+                x = float.NaN,
+                y = 0
+            })
+        );
+        Assert.Equal(EditorActionStatus.InvalidArguments, nonFinitePointer.status);
+        EditorActionResult outOfBoundsPointer = playOther.Execute(
+            PlayInput(new EditorRuntimeInput
+            {
+                kind = EditorRuntimeInputKind.PointerMove,
+                outputGeneration = C_RESIZED_PLAY_GENERATION,
+                x = 640,
+                y = 0
+            })
+        );
+        Assert.Equal(EditorActionStatus.InvalidArguments, outOfBoundsPointer.status);
+        Assert.True(
+            playOther.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.PointerMove,
+                    outputGeneration = C_RESIZED_PLAY_GENERATION,
+                    x = 639,
+                    y = 359
+                })
+            ).succeeded
+        );
+        Guid nextGamepad = Guid.NewGuid();
+        Assert.True(
+            playOther.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.GamepadConnect,
+                    gamepad = nextGamepad,
+                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        Assert.True(
+            playOther.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.GamepadValue,
+                    gamepad = nextGamepad,
+                    control = GamepadControl.South,
+                    value = 1,
+                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        Assert.True(
+            playOther.Execute(
+                PlayInput(new EditorRuntimeInput
+                {
+                    kind = EditorRuntimeInputKind.KeyDown,
+                    key = KeyCode.A,
+                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                })
+            ).succeeded
+        );
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
+        Assert.True(playSystem.keyDown);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
+        Assert.Empty(gameInput.connectedGamepads);
+        using var freshInput = new InputRuntime(
+            gameInput.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
+        freshInput.Attach();
+        freshInput.BeginFrame(default);
+        Assert.Empty(freshInput.snapshot.devices);
+        freshInput.EndFrame(default);
+        _ = Assert.Throws<ArgumentException>(
+            () => host.interactions.CreateRequest(
+                "runtime/input",
+                new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyUp, key = KeyCode.A },
+                playing.scenes
+            )
+        );
+    }
+
+    private static EditorActionRequest InputRequest(
+        InteractionFixture host,
+        EditorRuntimeInputKind kind,
+        EditorActionResult preview,
+        ulong outputGeneration
+    ) => host.interactions.CreateRequest(
+        "runtime/input",
+        new EditorRuntimeInput { kind = kind, key = KeyCode.A, outputGeneration = outputGeneration },
+        preview.objects
+    );
+}

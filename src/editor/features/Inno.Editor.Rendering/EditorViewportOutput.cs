@@ -1,10 +1,9 @@
 using System;
-using Inno.Adapter.Presentation;
 
 namespace Inno.Editor.Rendering;
 
 /// <summary>
-/// Identifies a renderer-owned editor viewport image through an opaque presentation token.
+/// Identifies a renderer-owned editor viewport image without requiring a presentation surface.
 /// </summary>
 public readonly record struct EditorViewportOutput
 {
@@ -14,8 +13,8 @@ public readonly record struct EditorViewportOutput
     /// <param name="viewportID">
     /// Stable viewport identity.
     /// </param>
-    /// <param name="texture">
-    /// Opaque presentation token, or an invalid token while warming up.
+    /// <param name="generation">
+    /// Renderer-owned output generation that changes when its target is created, resized or replaced.
     /// </param>
     /// <param name="pixelWidth">
     /// Current target width.
@@ -23,19 +22,24 @@ public readonly record struct EditorViewportOutput
     /// <param name="pixelHeight">
     /// Current target height.
     /// </param>
+    /// <param name="isReady">
+    /// Whether a resident target is available for preview and readback.
+    /// </param>
     public EditorViewportOutput(
         string viewportID,
-        PresentationTextureHandle texture,
+        ulong generation,
         int pixelWidth,
-        int pixelHeight
+        int pixelHeight,
+        bool isReady
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         this.viewportID = viewportID;
-        this.texture = texture;
+        this.generation = generation;
         this.pixelWidth = pixelWidth;
         this.pixelHeight = pixelHeight;
+        this.isReady = isReady;
     }
 
     /// <summary>
@@ -44,9 +48,9 @@ public readonly record struct EditorViewportOutput
     public string viewportID { get; }
 
     /// <summary>
-    /// Gets the opaque presentation token.
+    /// Gets the current renderer-owned output generation.
     /// </summary>
-    public PresentationTextureHandle texture { get; }
+    public ulong generation { get; }
 
     /// <summary>
     /// Gets the current target width.
@@ -59,7 +63,7 @@ public readonly record struct EditorViewportOutput
     public int pixelHeight { get; }
 
     /// <summary>
-    /// Gets whether a completed target can be drawn.
+    /// Gets whether a resident target is available for preview and readback.
     /// </summary>
-    public bool isReady => texture.isValid;
+    public bool isReady { get; }
 }

@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using Inno.Core.IO;
+using Inno.Editor.Automation;
 #if INNO_HOST_WINDOWS_X64
 using Inno.Editor.WindowsX64;
 #elif INNO_HOST_MACOS_ARM64
@@ -27,6 +29,21 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
+            if (arguments is ["--help"] or ["-h"])
+            {
+                Console.Out.WriteLine("InnoEngine.Editor [project]");
+                Console.Out.WriteLine("InnoEngine.Editor attach --session <id> (--stdio | --file <path> | --mcp)");
+                Console.Out.WriteLine("InnoEngine.Editor sessions list");
+                return 0;
+            }
+            if (arguments is ["attach", ..] or ["sessions", ..])
+            {
+                using var input = new StreamReader(Console.OpenStandardInput());
+                using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                return EditorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
+                    .GetAwaiter()
+                    .GetResult();
+            }
             string ownership = ReadProductLock();
             // Product clean must wait until the running Editor has released its deployment.
             if (!File.Exists(ownership))
@@ -36,16 +53,19 @@ internal static class Program
                     .GetResult()
                     .Dispose();
             }
-            using FileLease reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
+            FileLease reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
                 .GetAwaiter()
                 .GetResult();
+            using (reading)
+            {
 #if INNO_HOST_WINDOWS_X64
-            return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
+                return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
 #elif INNO_HOST_MACOS_ARM64
-            return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
+                return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
 #else
-            throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
+                throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
+            }
         }
         catch (OperationCanceledException)
         {

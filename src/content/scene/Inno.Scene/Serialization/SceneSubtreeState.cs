@@ -7,4 +7,6 @@ namespace Inno.Scene;
 internal sealed class SceneSubtreeState(GameObject root) : ISerializable
 {
     internal GameObject root { get; } = root;
+
+    internal bool freshIdentities { get; init; }
 }

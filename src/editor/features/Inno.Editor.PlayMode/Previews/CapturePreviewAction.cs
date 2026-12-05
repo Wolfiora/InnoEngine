@@ -5,7 +5,9 @@ namespace Inno.Editor.PlayMode;
 
 [EditorAction(
     EditorPreviewActionIDs.C_CAPTURE,
-    description = "Reads the target preview's latest rendered output back from the GPU and writes it to a PNG file; poll play/previews for completion."
+    description = "Renders the target preview at the project's Game presentation size when it is not rendered yet, waits until "
+                  + "its output contains every compiled shader and texture, and writes it to a PNG file; the result "
+                  + "returns path, mimeType, width and height once the file exists, or why the capture could not finish."
 )]
 internal sealed class CapturePreviewAction(EditorPreviewModule previews) : EditorAction<GameScene, EditorPreviewCapture>
 {
