@@ -14,6 +14,14 @@ internal static class LoadedPackageProbe
 {
     internal const string C_VERIFIED = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
 
+    internal static void AssertLoadedContent(
+        string expected,
+        Assembly loaded
+    ) => Assert.Equal(
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(expected))),
+        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(loaded.Location)))
+    );
+
     private static void Main(string[] args)
     {
         if (args.Length != 2)
@@ -49,12 +57,4 @@ internal static class LoadedPackageProbe
             context.Unload();
         }
     }
-
-    internal static void AssertLoadedContent(
-        string expected,
-        Assembly loaded
-    ) => Assert.Equal(
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(expected))),
-        Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(loaded.Location)))
-    );
 }
