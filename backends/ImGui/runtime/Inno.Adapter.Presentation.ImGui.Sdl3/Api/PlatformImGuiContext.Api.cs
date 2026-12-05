@@ -6,7 +6,7 @@ namespace Inno.Adapter.Presentation.ImGui;
 /// <summary>
 /// Manages Dear ImGui frame lifecycle and rendering integration for a platform window.
 /// </summary>
-public sealed partial class PlatformImGuiContext : IDisposable
+public sealed partial class PlatformImGuiContext : IPlatformImGuiContext
 {
     /// <summary>
     /// Resolves the SDL window currently owned by an ImGui viewport.

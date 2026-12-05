@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Inno.Adapter.Platform.Sdl3;
 using Inno.Native.Sdl3;
+using Inno.Platform;
 
 namespace Inno.Adapter.Presentation.ImGui;
 
@@ -14,30 +15,23 @@ public static class Sdl3PlatformApplicationImGuiExtensions
 {
     private static readonly ConditionalWeakTable<Sdl3PlatformApplication, ImGuiState> STATES = new();
 
-    /// <summary>
-    /// Connects a product-selected renderer to a window owned by the supplied SDL application.
-    /// </summary>
-    /// <param name="options">
-    /// Presentation request with the SDL application and window.
-    /// </param>
-    /// <param name="interaction">
-    /// Immutable product-selected input conventions.
-    /// </param>
-    /// <param name="renderer">
-    /// Owned by the caller on failure, and by the new context on success.
-    /// </param>
-    /// <returns>
-    /// The context that owns window integration and retires the renderer.
-    /// </returns>
-    public static IPresentationContext CreatePresentationContext(
-        PresentationBackendOptions options,
+    /// <inheritdoc cref="ImGuiPlatformContextFactory"/>
+    /// <exception cref="NotSupportedException">
+    /// The application or window belongs to another platform adapter.
+    /// </exception>
+    public static IPlatformImGuiContext CreatePresentationContext(
+        IPlatformApplication application,
+        IPlatformWindow window,
+        ImGuiContextFlags flags,
         ImGuiInteractionOptions interaction,
-        IImGuiPresentationRenderer renderer
+        IPlatformImGuiRenderer renderer
     ) {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(interaction);
         ArgumentNullException.ThrowIfNull(renderer);
-        return new Sdl3ImGuiPresentationContext(options, interaction, renderer);
+        if (application is not Sdl3PlatformApplication sdlApplication || window is not Sdl3PlatformWindow sdlWindow)
+        {
+            throw new NotSupportedException("SDL3 ImGui integration requires an SDL3 application and window.");
+        }
+        return sdlApplication.CreateImGuiContext(sdlWindow, flags, interaction, renderer);
     }
 
     /// <summary>

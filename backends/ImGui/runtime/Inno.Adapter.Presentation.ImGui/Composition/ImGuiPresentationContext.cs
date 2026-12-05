@@ -1,31 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Inno.Adapter.Platform.Sdl3;
-using Inno.Adapter.Presentation;
 using Inno.Platform;
 using Inno.Rendering;
 
 namespace Inno.Adapter.Presentation.ImGui;
 
-internal sealed class Sdl3ImGuiPresentationContext : IPresentationContext
+internal sealed class ImGuiPresentationContext : IPresentationContext
 {
     private readonly IImGuiPresentationRenderer m_renderer;
-    private readonly PlatformImGuiContext m_context;
+    private readonly IPlatformImGuiContext m_context;
 
-    internal Sdl3ImGuiPresentationContext(
+    internal ImGuiPresentationContext(
         PresentationBackendOptions options,
+        ImGuiContextFlags flags,
         ImGuiInteractionOptions interaction,
-        IImGuiPresentationRenderer renderer
+        IImGuiPresentationRenderer renderer,
+        ImGuiPlatformContextFactory createContext
     ) {
-        if (options.platformApplication is not Sdl3PlatformApplication application
-            || options.window is not Sdl3PlatformWindow window)
-        {
-            throw new NotSupportedException("SDL3 ImGui integration requires an SDL3 application and window.");
-        }
-
         m_renderer = renderer;
-        m_context = application.CreateImGuiContext(window, ToImGuiFlags(options.features), interaction, renderer);
+        m_context = createContext(options.platformApplication, options.window, flags, interaction, renderer)
+            ?? throw new InvalidOperationException("The ImGui platform factory returned no context.");
     }
 
     PlatformTextInputRequest? IPresentationContext.textInputRequest => m_context.textInputRequest;
@@ -85,22 +80,4 @@ internal sealed class Sdl3ImGuiPresentationContext : IPresentationContext
     ) => m_renderer.AddRenderPasses(graph, frameIndex);
 
     void IDisposable.Dispose() => m_context.Dispose();
-
-    private static ImGuiContextFlags ToImGuiFlags(PresentationFeatures features)
-    {
-        ImGuiContextFlags result = ImGuiContextFlags.None;
-        if ((features & PresentationFeatures.MultipleWindows) != 0)
-        {
-            result |= ImGuiContextFlags.EnableViewports;
-        }
-        if ((features & PresentationFeatures.Docking) != 0)
-        {
-            result |= ImGuiContextFlags.EnableDocking;
-        }
-        if ((features & PresentationFeatures.SmoothResize) != 0)
-        {
-            result |= ImGuiContextFlags.EnableSmoothResize;
-        }
-        return result;
-    }
 }

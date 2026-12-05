@@ -10,7 +10,7 @@ public sealed class ImGuiPresentationProvider : PresentationBackendProvider
 {
     private readonly ImGuiInteractionOptions m_interaction;
     private readonly Func<IRenderDevice, IImGuiPresentationRenderer> m_createRenderer;
-    private readonly Func<PresentationBackendOptions, ImGuiInteractionOptions, IImGuiPresentationRenderer, IPresentationContext> m_createContext;
+    private readonly ImGuiPlatformContextFactory m_createContext;
 
     /// <summary>
     /// Registers the window and rendering factories without acquiring native resources.
@@ -27,7 +27,7 @@ public sealed class ImGuiPresentationProvider : PresentationBackendProvider
     public ImGuiPresentationProvider(
         ImGuiInteractionOptions interaction,
         Func<IRenderDevice, IImGuiPresentationRenderer> createRenderer,
-        Func<PresentationBackendOptions, ImGuiInteractionOptions, IImGuiPresentationRenderer, IPresentationContext> createContext
+        ImGuiPlatformContextFactory createContext
     ) : base(PresentationBackendID.imGui)
     {
         ArgumentNullException.ThrowIfNull(interaction);
@@ -46,8 +46,7 @@ public sealed class ImGuiPresentationProvider : PresentationBackendProvider
             ?? throw new InvalidOperationException("The ImGui renderer factory returned no renderer.");
         try
         {
-            return m_createContext(options, m_interaction, renderer)
-                ?? throw new InvalidOperationException("The ImGui platform factory returned no context.");
+            return new ImGuiPresentationContext(options, ToImGuiFlags(options.features), m_interaction, renderer, m_createContext);
         }
         catch (Exception creationFailure)
         {
@@ -62,5 +61,23 @@ public sealed class ImGuiPresentationProvider : PresentationBackendProvider
 
             throw;
         }
+    }
+
+    private static ImGuiContextFlags ToImGuiFlags(PresentationFeatures features)
+    {
+        ImGuiContextFlags result = ImGuiContextFlags.None;
+        if ((features & PresentationFeatures.MultipleWindows) != 0)
+        {
+            result |= ImGuiContextFlags.EnableViewports;
+        }
+        if ((features & PresentationFeatures.Docking) != 0)
+        {
+            result |= ImGuiContextFlags.EnableDocking;
+        }
+        if ((features & PresentationFeatures.SmoothResize) != 0)
+        {
+            result |= ImGuiContextFlags.EnableSmoothResize;
+        }
+        return result;
     }
 }
