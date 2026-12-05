@@ -31,12 +31,19 @@ public sealed class HostRuntimeClosureBuildTests
                 string.Empty,
                 "namespace Inno.Fixture.Extension; public sealed class Marker { }"
             );
+            string referenced = WriteProject(
+                root,
+                "Inno.Fixture.Referenced",
+                string.Empty,
+                "namespace Inno.Fixture.Referenced; public sealed class Dependency { }"
+            );
             string library = WriteProject(
                 root,
                 "Inno.Fixture.Host",
                 $"<PropertyGroup><InnoExposeRuntimeClosure>{exposeClosure.ToString().ToLowerInvariant()}</InnoExposeRuntimeClosure></PropertyGroup>"
-                + $"<ItemGroup><ProjectReference Include=\"{Escape(extension)}\" PrivateAssets=\"compile\" /></ItemGroup>",
-                "namespace Inno.Fixture.Host; public sealed class Marker { }"
+                + $"<ItemGroup><ProjectReference Include=\"{Escape(extension)}\" PrivateAssets=\"compile\" />"
+                + $"<ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
+                "namespace Inno.Fixture.Host; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
             );
             string adapter = Path.Combine(
                 engine,
@@ -51,7 +58,10 @@ public sealed class HostRuntimeClosureBuildTests
                 "Host",
                 "<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>"
                 + $"<ItemGroup><ProjectReference Include=\"{Escape(library)}\" />"
-                + $"<ProjectReference Include=\"{Escape(adapter)}\" /></ItemGroup>",
+                + $"<ProjectReference Include=\"{Escape(adapter)}\" /></ItemGroup>"
+                + "<ItemGroup Condition=\"'$(PublishConflictingAsset)' == 'true'\">"
+                + "<Content Include=\"$(MSBuildProjectFullPath)\" TargetPath=\"Inno.Fixture.Referenced.dll\" CopyToPublishDirectory=\"Always\" />"
+                + "</ItemGroup>",
                 """
                 using System.Linq;
                 using Inno.Adapter.Modules.DotNet;
@@ -59,6 +69,7 @@ public sealed class HostRuntimeClosureBuildTests
                 {
                     private static int Main()
                     {
+                        _ = new Inno.Fixture.Host.Marker().Create();
                         using var source = new DotNetAssemblyCatalogSource(typeof(Inno.Fixture.Host.Marker).Assembly);
                         return source.GetAssemblies().Any(assembly => assembly.GetName().Name == "Inno.Fixture.Extension") ? 0 : 13;
                     }
@@ -101,6 +112,36 @@ public sealed class HostRuntimeClosureBuildTests
                     DotNetSdkEnvironment.Create(dotnet),
                     CancellationToken.None
                 );
+
+                string published = Path.Combine(root, "published");
+                await ToolchainEnvironment.RunAsync(
+                    dotnet,
+                    ["publish", application, "-c", "Release", "--no-restore", "-o", published, "-m:1", "-nr:false", ..properties],
+                    root,
+                    DotNetSdkEnvironment.Create(dotnet),
+                    CancellationToken.None
+                );
+                await ToolchainEnvironment.RunAsync(
+                    dotnet,
+                    [Path.Combine(published, "Host.dll")],
+                    root,
+                    DotNetSdkEnvironment.Create(dotnet),
+                    CancellationToken.None
+                );
+
+                string conflictLog = Path.Combine(root, "publish-conflict.log");
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    ToolchainEnvironment.RunAsync(
+                        dotnet,
+                        [
+                            "publish", application, "-c", "Release", "--no-build", "-o", published, "-m:1", "-nr:false",
+                            "-p:PublishConflictingAsset=true", "-flp:logfile=" + conflictLog + ";verbosity=normal", ..properties
+                        ],
+                        root,
+                        DotNetSdkEnvironment.Create(dotnet),
+                        CancellationToken.None
+                    ));
+                Assert.Contains("NETSDK1152", File.ReadAllText(conflictLog));
             }
             else
             {

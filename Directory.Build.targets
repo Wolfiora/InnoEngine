@@ -302,6 +302,55 @@
     </ItemGroup>
   </Target>
 
+  <!-- Mark the directory whose staged runtime dependencies the SDK can discover beside the host. -->
+  <ItemDefinitionGroup Condition="'$(InnoExposeRuntimeClosure)' == 'true'">
+    <TargetPathWithTargetPlatformMoniker>
+      <InnoExportsRuntimeClosure>true</InnoExportsRuntimeClosure>
+    </TargetPathWithTargetPlatformMoniker>
+  </ItemDefinitionGroup>
+
+  <Target Name="CollectInnoPublishingHosts" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_InnoPublishingHost Include="@(ReferencePath)" Condition="'%(ReferencePath.InnoExportsRuntimeClosure)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- RAR can resolve a reference beside the host while its explicit runtime closure supplies
+       the original file. Retain the original only when it has the same destination and bytes.
+       Other collisions stay in the SDK publish list for its normal conflict diagnostics. -->
+  <Target Name="CollectInnoStagedHostCopies" AfterTargets="CollectInnoPublishingHosts"
+          Outputs="%(_InnoPublishingHost.Identity)" Condition="'@(_InnoPublishingHost)' != ''">
+    <PropertyGroup>
+      <_InnoPublishingHostDirectory>%(_InnoPublishingHost.RootDir)%(_InnoPublishingHost.Directory)</_InnoPublishingHostDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InnoStagedCopy Include="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('$(_InnoPublishingHostDirectory)', '%(ResolvedFileToPublish.RelativePath)'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ReconcileInnoPublishedHostCopies" AfterTargets="CollectInnoStagedHostCopies"
+          Condition="'@(_InnoStagedCopy)' != ''">
+    <ItemGroup>
+      <_InnoOriginal Include="@(ResolvedFileToPublish)" Exclude="@(_InnoStagedCopy)" />
+      <_InnoUniqueOriginal Include="@(_InnoOriginal)" />
+      <_InnoUniqueOriginal Remove="@(_InnoStagedCopy)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="PathLike" />
+      <_InnoOriginal Remove="@(_InnoUniqueOriginal)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_InnoOriginal)" Condition="'@(_InnoOriginal)' != ''">
+      <Output TaskParameter="Items" ItemName="_InnoOriginalHash" />
+    </GetFileHash>
+    <GetFileHash Files="@(_InnoStagedCopy)" Condition="'@(_InnoOriginal)' != ''">
+      <Output TaskParameter="Items" ItemName="_InnoStagedHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <_InnoKeepCopy Include="@(_InnoStagedHash)" />
+      <_InnoKeepCopy Remove="@(_InnoOriginalHash)" MatchOnMetadata="RelativePath;FileHash" />
+      <_InnoStagedHash Remove="@(_InnoKeepCopy)" />
+      <ResolvedFileToPublish Remove="@(_InnoStagedHash)" MatchOnMetadata="FullPath;RelativePath" />
+    </ItemGroup>
+  </Target>
+
   <!-- Path-only dependency reuse does not enter Build. Runtime closure export still needs
        the SDK's build-time transitive reference resolution, without invoking compilation. -->
   <Target
