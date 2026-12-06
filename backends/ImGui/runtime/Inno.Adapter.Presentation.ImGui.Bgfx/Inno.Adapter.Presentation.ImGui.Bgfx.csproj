@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../src/adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
-    <ProjectReference Include="../Inno.Adapter.Presentation.ImGui.Sdl3/Inno.Adapter.Presentation.ImGui.Sdl3.csproj" />
+    <ProjectReference Include="../Inno.Adapter.Presentation.ImGui/Inno.Adapter.Presentation.ImGui.csproj" />
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
   </ItemGroup>
 
@@ -53,10 +53,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../../../Sdl3/runtime/Inno.Adapter.Platform.Sdl3/Inno.Adapter.Platform.Sdl3.csproj" />
   </ItemGroup>
 
   <ItemGroup>

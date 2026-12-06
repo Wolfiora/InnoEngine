@@ -155,7 +155,13 @@ public static class MacOSArm64EditorComposition
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
             [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
-            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1))]
+            [
+                new ImGuiPresentationProvider(
+                    new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1),
+                    BgfxImGuiRenderer.Create,
+                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
+                )
+            ]
         );
 
     private static EngineHost CreateEngineHost()

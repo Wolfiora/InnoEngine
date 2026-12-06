@@ -22,12 +22,7 @@ public sealed unsafe partial class PlatformImGuiContext
 {
     private const float C_DEFAULT_KEY_REPEAT_DELAY_SECONDS = 0.275f;
     private const float C_DEFAULT_KEY_REPEAT_RATE_SECONDS = 0.05f;
-    private const float C_DEFAULT_FONT_SIZE_PIXELS = 16f;
-    private const float C_DEFAULT_ICON_SIZE_PIXELS = 14f;
     private const float C_DEFAULT_MOUSE_SCROLLING_UNITS = 0.3f;
-    private const string C_DEFAULT_FONTS_DIRECTORY_RELATIVE_PATH = "BuiltIn/Fonts";
-    private const string C_DEFAULT_ICONS_DIRECTORY_RELATIVE_PATH = "BuiltIn/Icons";
-    private const string C_DEFAULT_FONT_FILE_NAME = "JetBrainsMono-Regular.ttf";
     private const double C_LIVE_RESIZE_HOVER_LOCK_TIMEOUT_SECONDS = 0.25;
 
     private readonly IdentityAllocator m_textInputIdentities = new();
@@ -107,7 +102,7 @@ public sealed unsafe partial class PlatformImGuiContext
             io->MouseDrawCursor = 0;
             io->Fonts->RendererHasTextures = 1;
             ConfigureKeyRepeat(io);
-            ConfigureFonts(m_context, io);
+            ImGuiFontAtlas.Initialize(m_context);
             ImGuiPackedColor.EnsureInitialized();
 
             UpdateDisplayMetrics(io);
@@ -122,7 +117,7 @@ public sealed unsafe partial class PlatformImGuiContext
         catch
         {
             m_viewports?.Dispose();
-            ImGuiFont.UnregisterContext(m_context);
+            ImGuiFontAtlas.Release(m_context);
             ImGuiNative.Raw.DestroyContext(m_context);
             if (renderer is null)
             {
@@ -316,34 +311,7 @@ public sealed unsafe partial class PlatformImGuiContext
         {
             throw new InvalidOperationException("Font styles must be registered before the first ImGui frame.");
         }
-        ImGuiFont.ValidateStyle(style);
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        if (!float.IsFinite(fontSizePixels) || fontSizePixels <= 0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(fontSizePixels));
-        }
-
-        string fullPath = Path.GetFullPath(filePath);
-        if (!File.Exists(fullPath))
-        {
-            throw new FileNotFoundException("The font file does not exist.", fullPath);
-        }
-
-        ImGuiNative.Raw.SetCurrentContext(m_context);
-        ImGuiIO* io = ImGuiNative.Raw.GetIO();
-        ImFont* loadedFont = LoadFont(io->Fonts, fullPath, fontSizePixels);
-        if (loadedFont is null)
-        {
-            throw new InvalidOperationException($"Could not load the font '{fullPath}'.");
-        }
-
-        ResolveFontPaths(out _, out List<string> iconFontPaths);
-        MergeIconFontsIntoCurrentBaseFont(io->Fonts, iconFontPaths);
-        ImGuiFont.RegisterStyle(m_context, style, (nint)loadedFont);
-        if (style == ImGuiFontStyle.Regular)
-        {
-            io->FontDefault = loadedFont;
-        }
+        ImGuiFontAtlas.RegisterStyle(m_context, style, filePath, fontSizePixels);
     }
 
     /// <summary>
@@ -452,7 +420,7 @@ public sealed unsafe partial class PlatformImGuiContext
 
         m_cursors.Clear();
         m_renderer.Dispose();
-        ImGuiFont.UnregisterContext(m_context);
+        ImGuiFontAtlas.Release(m_context);
         ImGuiNative.Raw.DestroyContext(m_context);
         if (m_iniFilename != nint.Zero)
         {
@@ -968,203 +936,10 @@ public sealed unsafe partial class PlatformImGuiContext
         io->KeyRepeatRate = C_DEFAULT_KEY_REPEAT_RATE_SECONDS;
     }
 
-    private static void ConfigureFonts(
-        ImGuiNativeContext* context,
-        ImGuiIO* io
-    ) {
-        ImFontAtlas* fonts = io->Fonts;
-        ImGuiNative.Raw.Clear(fonts);
-
-        ResolveFontPaths(out List<string> fontPaths, out List<string> iconFontPaths);
-        var styleFonts = new Dictionary<ImGuiFontStyle, nint>();
-        ImFont* defaultFont = null;
-        int preferredIndex = FindPreferredFontIndex(fontPaths);
-        for (int i = 0; i < fontPaths.Count; i++)
-        {
-            ImFont* loadedFont = LoadFont(fonts, fontPaths[i], C_DEFAULT_FONT_SIZE_PIXELS);
-            if (loadedFont is null)
-            {
-                continue;
-            }
-
-            MergeIconFontsIntoCurrentBaseFont(fonts, iconFontPaths);
-            styleFonts[GetFontStyle(fontPaths[i])] = (nint)loadedFont;
-            if (i == preferredIndex)
-            {
-                defaultFont = loadedFont;
-            }
-            else if (defaultFont is null)
-            {
-                defaultFont = loadedFont;
-            }
-        }
-
-        if (defaultFont is null)
-        {
-            defaultFont = LoadDefaultFont(fonts);
-            if (defaultFont is not null)
-            {
-                MergeIconFontsIntoCurrentBaseFont(fonts, iconFontPaths);
-            }
-        }
-
-        io->FontDefault = defaultFont;
-        if (defaultFont is not null && !styleFonts.ContainsKey(ImGuiFontStyle.Regular))
-        {
-            styleFonts[ImGuiFontStyle.Regular] = (nint)defaultFont;
-        }
-        ImGuiFont.RegisterContext(context, styleFonts);
-    }
-
-    private static ImGuiFontStyle GetFontStyle(string fontPath)
-    {
-        string name = Path.GetFileNameWithoutExtension(fontPath);
-        bool bold = name.Contains("Bold", StringComparison.OrdinalIgnoreCase);
-        bool italic = name.Contains("Italic", StringComparison.OrdinalIgnoreCase);
-        return (bold ? ImGuiFontStyle.Bold : ImGuiFontStyle.Regular)
-               | (italic ? ImGuiFontStyle.Italic : ImGuiFontStyle.Regular);
-    }
-
-    private static int FindPreferredFontIndex(List<string> fontPaths)
-    {
-        if (fontPaths.Count == 0 || string.IsNullOrWhiteSpace(C_DEFAULT_FONT_FILE_NAME))
-        {
-            return -1;
-        }
-
-        for (int i = 0; i < fontPaths.Count; i++)
-        {
-            string fileName = Path.GetFileName(fontPaths[i]);
-            if (fileName.Equals(C_DEFAULT_FONT_FILE_NAME, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private static void ResolveFontPaths(
-        out List<string> baseFonts,
-        out List<string> iconFonts
-    ) {
-        baseFonts = [];
-        iconFonts = [];
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (string fontDirectory in ResolveAssetDirectories(C_DEFAULT_FONTS_DIRECTORY_RELATIVE_PATH))
-        {
-            CollectFontFiles(fontDirectory, baseFonts, seen, includeSubdirectories: false);
-        }
-
-        foreach (string iconDirectory in ResolveAssetDirectories(C_DEFAULT_ICONS_DIRECTORY_RELATIVE_PATH))
-        {
-            CollectFontFiles(iconDirectory, iconFonts, seen, includeSubdirectories: false);
-        }
-
-        baseFonts.Sort(StringComparer.OrdinalIgnoreCase);
-        iconFonts.Sort(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static List<string> ResolveAssetDirectories(string relativePath)
-    {
-        List<string> directories = [];
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string[] candidates =
-        [
-            Path.Combine(AppContext.BaseDirectory, relativePath),
-            Path.Combine(Path.GetDirectoryName(typeof(PlatformImGuiContext).Assembly.Location) ?? string.Empty, relativePath)
-        ];
-
-        foreach (string candidate in candidates)
-        {
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
-
-            string fullPath = Path.GetFullPath(candidate);
-            if (Directory.Exists(fullPath) && seen.Add(fullPath))
-            {
-                directories.Add(fullPath);
-            }
-        }
-
-        return directories;
-    }
-
-    private static void CollectFontFiles(
-        string directory,
-        List<string> output,
-        HashSet<string> seen,
-        bool includeSubdirectories
-    ) {
-        SearchOption searchOption = includeSubdirectories ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-        string[] fontFiles = Directory.GetFiles(directory, "*.*", searchOption);
-        foreach (string fontFile in fontFiles)
-        {
-            string extension = Path.GetExtension(fontFile);
-            if (!extension.Equals(".ttf", StringComparison.OrdinalIgnoreCase)
-                && !extension.Equals(".otf", StringComparison.OrdinalIgnoreCase)
-            ) {
-                continue;
-            }
-
-            string fullPath = Path.GetFullPath(fontFile);
-            if (seen.Add(fullPath))
-            {
-                output.Add(fullPath);
-            }
-        }
-    }
-
-    private static unsafe void MergeIconFontsIntoCurrentBaseFont(
-        ImFontAtlas* fonts,
-        List<string> iconFontPaths
-    ) {
-        if (iconFontPaths.Count == 0)
-        {
-            return;
-        }
-
-        for (int index = 0; index < iconFontPaths.Count; index++)
-        {
-            ImFontConfig* mergeConfig = ImGuiNative.Raw.ImFontConfig();
-            mergeConfig->MergeMode = 1;
-            mergeConfig->PixelSnapH = 1;
-            try
-            {
-                _ = LoadFont(fonts, iconFontPaths[index], C_DEFAULT_ICON_SIZE_PIXELS, mergeConfig);
-            }
-            finally
-            {
-                ImGuiNative.Raw.Destroy(mergeConfig);
-            }
-        }
-    }
-
     private static unsafe void SetIniFilename(
         ImGuiIO* io,
         nint fileName
     ) => io->IniFilename = (sbyte*)fileName;
-
-    private static unsafe ImFont* LoadFont(
-        ImFontAtlas* fonts,
-        string filePath,
-        float fontSizePixels,
-        ImFontConfig* config = null
-    ) {
-        int length = Encoding.UTF8.GetByteCount(filePath);
-        Span<byte> encoded = length < 1024 ? stackalloc byte[1024] : new byte[checked(length + 1)];
-        Encoding.UTF8.GetBytes(filePath, encoded);
-        encoded[length] = 0;
-        fixed (byte* filename = encoded)
-        {
-            return ImGuiNative.Raw.AddFontFromFileTTF(fonts, (sbyte*)filename, fontSizePixels, config, null);
-        }
-    }
-
-    private static unsafe ImFont* LoadDefaultFont(ImFontAtlas* fonts) => ImGuiNative.Raw.AddFontDefault(fonts, null);
 
     private static unsafe nint GetDrawDataAddress(ImDrawData* drawData) => (nint)drawData;
 

@@ -155,7 +155,13 @@ public static class WindowsX64EditorComposition
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
             [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
-            [new ImGuiPresentationProvider(new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1))]
+            [
+                new ImGuiPresentationProvider(
+                    new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1),
+                    BgfxImGuiRenderer.Create,
+                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
+                )
+            ]
         );
 
     private static EngineHost CreateEngineHost()
