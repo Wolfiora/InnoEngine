@@ -291,11 +291,9 @@ public sealed class ModuleHostTests : IDisposable
         Type previous = new TypeRef(RELOADABLE_TYPE_ID).Resolve(m_types);
         int previousRuntimeID = m_types.GetTypeRef(previous).runtimeID;
 
-        using (AssemblyReloadSession failed = m_modules.BeginReload(handle, CreateRequest("V2")))
-        {
-            Assert.Throws<InvalidOperationException>(failed.Activate);
-        }
+        RejectActivation(handle);
         int rejectedRuntimeID = registry.lastBuiltRef.runtimeID;
+        m_modules.generations.Wait();
 
         registry.failActivation = false;
         using AssemblyReloadSession accepted = m_modules.BeginReload(handle, CreateRequest("V2"));
@@ -446,6 +444,13 @@ public sealed class ModuleHostTests : IDisposable
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RejectActivation(AssemblyModuleHandle handle)
+    {
+        using AssemblyReloadSession rejected = m_modules.BeginReload(handle, CreateRequest("V2"));
+        Assert.Throws<InvalidOperationException>(rejected.Activate);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
