@@ -13,11 +13,36 @@ namespace Inno.Editor.Core;
 /// </remarks>
 public sealed class EditorStatistics
 {
+    private readonly FrameStatisticsSampler m_timing = new();
     private readonly object m_sync = new();
     private Dictionary<EditorStatisticID, EditorStatistic> m_current = [];
     private Dictionary<EditorStatisticID, EditorStatistic> m_completed = [];
     private IReadOnlyList<EditorStatistic>? m_snapshot;
     private bool m_snapshotDirty = true;
+
+    /// <summary>
+    /// Gets the mean frame duration in seconds over the most recent sampling interval.
+    /// Read on the Editor frame thread.
+    /// </summary>
+    public float frameDeltaTime => m_timing.deltaTime;
+
+    /// <summary>
+    /// Gets the mean frame rate over the most recent sampling interval.
+    /// Read on the Editor frame thread.
+    /// </summary>
+    public float framesPerSecond => m_timing.framesPerSecond;
+
+    /// <summary>
+    /// Gets borrowed recent frame duration samples in milliseconds, oldest first.
+    /// The samples remain valid until the next Editor frame starts.
+    /// </summary>
+    public ReadOnlySpan<float> frameTimes => m_timing.frameTimes;
+
+    /// <summary>
+    /// Gets borrowed recent frame rate samples, oldest first.
+    /// The samples remain valid until the next Editor frame starts.
+    /// </summary>
+    public ReadOnlySpan<float> frameRates => m_timing.frameRates;
 
     /// <summary>
     /// Publishes or replaces one statistic for the current editor frame.
@@ -94,8 +119,9 @@ public sealed class EditorStatistics
         }
     }
 
-    internal void AdvanceFrame()
+    internal void AdvanceFrame(EditorFrame frame)
     {
+        _ = m_timing.Update(frame.totalTime, frame.deltaTime);
         lock (m_sync)
         {
             foreach (EditorStatisticID id in m_completed.Keys)

@@ -787,11 +787,11 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         const string C_LAYOUT = "[Window][Hierarchy]\nPos=10,20\nSize=300,400";
         var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        context.SetImGuiLayout(C_LAYOUT);
+        context.SetPresentationLayout(C_LAYOUT);
         context.SetLayoutSection("Module.tests", new Dictionary<string, string> { ["openScenes"] = "[\"Scenes/Test.iscene\"]" });
         Assert.True(context.SaveLayoutIfChanged());
         var restored = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        Assert.Equal(C_LAYOUT, restored.imguiLayout);
+        Assert.Equal(C_LAYOUT, restored.presentationLayout);
         Assert.True(restored.TryGetLayoutSection("Module.tests", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("[\"Scenes/Test.iscene\"]", values["openScenes"]);
         string document = File.ReadAllText(restored.layoutPath);

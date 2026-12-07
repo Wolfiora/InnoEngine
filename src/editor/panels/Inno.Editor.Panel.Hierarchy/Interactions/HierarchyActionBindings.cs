@@ -14,8 +14,6 @@ namespace Inno.Editor.Panel.Hierarchy;
 [EditorMenu(SceneActionIDs.C_SET_ACTIVE_SCENE, HierarchyInteractionIDs.C_AREA, "Set Active Scene", order: 100)]
 [EditorMenu(SceneActionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, "Unload", order: 400, separatorBefore: true)]
 [EditorShortcut(SceneActionIDs.C_UNLOAD_SCENE, HierarchyInteractionIDs.C_AREA, KeyCode.Delete)]
-[EditorMenu(SceneActionIDs.C_SAVE, HierarchyInteractionIDs.C_MAIN_MENU_AREA, "File/Save", order: 100)]
-[EditorShortcut(SceneActionIDs.C_SAVE, KeyCode.S, primary: true)]
 [EditorMenu(HierarchyInteractionIDs.C_RENAME_INPUT, HierarchyInteractionIDs.C_AREA, "Rename", order: 200)]
 [EditorShortcut(HierarchyInteractionIDs.C_RENAME_INPUT, HierarchyInteractionIDs.C_AREA, KeyCode.F2)]
 internal sealed class HierarchyActionBindings;

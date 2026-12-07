@@ -2,14 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Reflection;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Editor.Core;
 using Inno.Editor.Rendering;
 using Inno.Editor.Shaders;
-using Inno.Extensibility.Types;
-using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 
@@ -24,20 +21,18 @@ namespace Inno.Editor.Shaders.ImGui;
 [EditorModule("rendering.shader-previews", order: 176)]
 public sealed class ShaderPreviews : EditorModule
 {
-    private readonly TypeCatalog m_types;
-    private readonly Registry m_registry;
+    private readonly ShaderPreviewProviders m_providers;
     private readonly IEditorPreviewService m_previews;
     private readonly EditorShaderCompilation m_compilation;
     private readonly Dictionary<Guid, State> m_states = [];
     private ulong m_frame;
 
     internal ShaderPreviews(
-        TypeCatalog types,
+        ShaderPreviewProviders providers,
         IEditorPreviewService previews,
         EditorShaderCompilation compilation
     ) {
-        m_types = types;
-        m_registry = new(types);
+        m_providers = providers;
         m_previews = previews;
         m_compilation = compilation;
     }
@@ -124,26 +119,7 @@ public sealed class ShaderPreviews : EditorModule
         state.frame = m_frame;
         try
         {
-            using IDisposable operation = m_types.AcquireOperation("Build isolated Shader preview");
             ShaderDefinition definition = m_compilation.ReadDefinition(artifact);
-            string[] contracts = definition.techniques
-                .Where(value => !material.techniqueId.isValid || value.id == material.techniqueId)
-                .Select(value => value.contract.value)
-                .Distinct(StringComparer.Ordinal)
-                .Where(m_registry.providers.ContainsKey)
-                .ToArray();
-            if (contracts.Length == 0)
-            {
-                EditorUI.current.widgets.Hint("No preview provider for this Shader contract.");
-                return;
-            }
-
-            if (contracts.Length != 1)
-            {
-                EditorUI.current.widgets.Hint("Select a Technique to choose an unambiguous preview contract.");
-                return;
-            }
-
             int pixels = Math.Clamp((int)MathF.Ceiling(logicalSize * ImGuiApi.GetWindowDpiScale()), 1, 2048);
             var context = new ShaderPreviewContext(
                 new RenderPersistentResourceID(state.viewportID),
@@ -154,12 +130,14 @@ public sealed class ShaderPreviews : EditorModule
                 pixels,
                 pixels
             );
-            EditorViewportLayer layer = m_registry.providers[contracts[0]].CreateLayer(context);
-            if (m_previews.TryRender(
-                new EditorViewportComposition(state.viewportID, pixels, pixels, RenderTextureFormat.RGBA8, [layer]),
-                out EditorPreviewHandle handle
-            )) {
+            if (m_providers.TryRender(context, m_previews, out EditorPreviewHandle handle, out string? reason))
+            {
                 m_previews.Draw(handle, new Vector2(logicalSize, logicalSize));
+            }
+            else if (reason is not null)
+            {
+                EditorUI.current.widgets.Hint(reason);
+                return;
             }
             else
             {
@@ -220,7 +198,6 @@ public sealed class ShaderPreviews : EditorModule
         {
             Release(id);
         }
-        m_registry.Dispose();
     }
 
     private static bool Recoverable(Exception error)
@@ -273,62 +250,5 @@ public sealed class ShaderPreviews : EditorModule
                 Publish(value);
             }
         }
-    }
-
-    private sealed class Registry(TypeCatalog types) : TypeRegistry<IReadOnlyDictionary<string, ShaderPreviewProvider>>(types)
-    {
-        internal IReadOnlyDictionary<string, ShaderPreviewProvider> providers => current;
-
-        /// <summary>
-        /// Builds a validated result from the current immutable input snapshot.
-        /// </summary>
-        /// <param name="snapshot">
-        /// The immutable state snapshot consumed by this operation.
-        /// </param>
-        /// <returns>
-        /// An immutable snapshot of the values selected by the operation.
-        /// </returns>
-        protected override IReadOnlyDictionary<string, ShaderPreviewProvider> Build(TypeCacheSnapshot snapshot)
-        {
-            var result = new Dictionary<string, ShaderPreviewProvider>(StringComparer.Ordinal);
-            try
-            {
-                foreach (Type type in snapshot
-                    .GetTypesWithAttribute<ShaderPreviewProviderAttribute>()
-                    .Select(value => value.Resolve(snapshot))
-                ) {
-                    string id = type.GetCustomAttribute<ShaderPreviewProviderAttribute>()!.contractID;
-                    if (result.ContainsKey(id))
-                    {
-                        throw new InvalidOperationException("Duplicate Shader preview contract: " + id);
-                    }
-                    result.Add(id, CreateExtension<ShaderPreviewProvider>(type));
-                }
-
-                return result;
-            }
-            catch (Exception failure)
-            {
-                try
-                {
-                    DisposeExtensions(result.Values);
-                }
-                catch (Exception retirement)
-                {
-                    throw new AggregateException(failure, retirement);
-                }
-
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Releases the generation lease retained by an immutable registry snapshot.
-        /// </summary>
-        /// <param name="snapshot">
-        /// The immutable state snapshot consumed by this operation.
-        /// </param>
-        protected override void DisposeSnapshot(IReadOnlyDictionary<string, ShaderPreviewProvider> snapshot)
-            => DisposeExtensions(snapshot.Values);
     }
 }

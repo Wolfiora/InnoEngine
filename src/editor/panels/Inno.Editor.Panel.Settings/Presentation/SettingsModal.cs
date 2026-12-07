@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using Inno.Build;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
 using Inno.Editor.ImGui;
 using Inno.Editor.ImGui.ImGuiWidget;
-using Inno.Editor.Settings;
+using Inno.Editor.SettingsEditing;
 
 using Gui = Inno.Editor.ImGui.ImGui;
 
@@ -14,14 +15,14 @@ namespace Inno.Editor.Panel.Settings;
 
 [EditorModal("editor.settings", "Settings", order: 100)]
 internal sealed class SettingsModal(
-    EditorSettings editorSettings,
-    ProjectSettingsEditor projectSettings,
     SettingsWindowModule window,
+    BuildPipeline buildPipeline,
     LogRouter logs
 ) : EditorModal
 {
     private readonly SettingsNavigation m_navigation = new();
     private readonly SettingsTree m_tree = new();
+    private readonly ImGuiProjectSettings m_projectSettings = new();
     private readonly Logger m_log = logs.CreateLogger<SettingsModal>();
     private long m_navigationRevision = -1;
     private string m_query = string.Empty;
@@ -86,22 +87,12 @@ internal sealed class SettingsModal(
 
     private void DrawWindow()
     {
+        window.RefreshIfCatalogChanged();
         SettingsEditSession? session = window.session;
         if (session is null)
         {
             return;
         }
-        if (session.editorCatalogRevision != editorSettings.catalogRevision
-            || session.projectCatalogRevision != projectSettings.catalogRevision
-        ) {
-            window.Refresh();
-            session = window.session;
-            if (session is null)
-            {
-                return;
-            }
-        }
-
         IReadOnlyList<SettingsPage> pages = session.pages;
         EnsureNavigationSession(pages);
         SettingsPage? selected = SettingsTree.FindPage(pages, m_navigation.currentPath);
@@ -257,7 +248,7 @@ internal sealed class SettingsModal(
             SettingsPage? page = SettingsTree.FindPage(pages, m_navigation.currentPath);
             if (page is not null)
             {
-                var view = new SettingsPageView(session);
+                var view = new SettingsPageView(session, buildPipeline, m_projectSettings);
                 view.Draw(page, child =>
                 {
                     m_navigation.NavigateTo(child.path);

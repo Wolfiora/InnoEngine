@@ -894,6 +894,7 @@ public static partial class ArchitectureValidator
             return "src/editor/automation";
         }
         if (projectName is "Inno.Editor.ImGui"
+            or "Inno.Editor.Avalonia"
             or "Inno.Editor.Workbench"
             or "Inno.Editor.Assets.ImGui"
             or "Inno.Editor.Shaders.ImGui"

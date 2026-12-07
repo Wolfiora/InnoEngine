@@ -28,6 +28,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorActionValueKind), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorActionAvailability), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorObjectReference), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPropertyDrawer), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPropertyDrawerAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorAction<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorAction<, >), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorArgumentAction<>), ScriptingApiScope.Editor)]

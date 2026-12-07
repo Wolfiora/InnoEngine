@@ -64,9 +64,9 @@ public sealed class EditorLayoutInitializationTests : IDisposable
         Parallel.For(0, 16, index =>
         {
             string document = $"[Window][Creator {index}]\nSize=400,300\n";
-            layouts.Add(CreateContext(document).imguiLayout);
+            layouts.Add(CreateContext(document).presentationLayout);
         });
-        string winner = CreateContext(null).imguiLayout;
+        string winner = CreateContext(null).presentationLayout;
         Assert.All(layouts, value => Assert.Equal(winner, value));
         Assert.Single(Directory.GetFiles(m_root));
     }
@@ -84,11 +84,11 @@ public sealed class EditorLayoutInitializationTests : IDisposable
     {
         EditorContext context = CreateContext(ReadTemplate());
         context.SetLayoutSection("Module.fixture", new Dictionary<string, string> { ["value"] = "42" });
-        context.SetImGuiLayout("[Window][User layout]\nPos=10,20\nSize=600,400\n");
+        context.SetPresentationLayout("[Window][User layout]\nPos=10,20\nSize=600,400\n");
         context.SaveLayout();
         byte[] saved = File.ReadAllBytes(context.layoutPath);
         EditorContext reopened = CreateContext(ReadTemplate());
-        Assert.Contains("[Window][User layout]", reopened.imguiLayout);
+        Assert.Contains("[Window][User layout]", reopened.presentationLayout);
         Assert.True(reopened.TryGetLayoutSection("Module.fixture", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("42", values["value"]);
         Assert.True(reopened.TryGetLayoutSection("Panels", out IReadOnlyDictionary<string, string> panels));
@@ -102,7 +102,7 @@ public sealed class EditorLayoutInitializationTests : IDisposable
     {
         EditorContext context = CreateContext(null);
         Assert.False(File.Exists(context.layoutPath));
-        Assert.Empty(context.imguiLayout);
+        Assert.Empty(context.presentationLayout);
         Assert.Empty(context.GetLayoutSectionNames());
     }
 

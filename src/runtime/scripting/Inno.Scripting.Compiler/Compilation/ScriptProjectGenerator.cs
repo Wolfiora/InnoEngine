@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -29,6 +30,10 @@ internal static class ScriptProjectGenerator
         Directory.CreateDirectory(options.projectRootDirectory);
         RemoveStalePluginProjectionFiles(options);
         ScriptSourceSet sources = ScriptSourceSet.Discover(assets, plugins, includeEditor: true);
+        sources = ScriptPackageResolver.ResolveAsync(options.compilationEnvironment, sources, RuntimeInformation.RuntimeIdentifier)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
@@ -64,7 +69,9 @@ internal static class ScriptProjectGenerator
                 ToProjectRelativePaths(options, assembly.sources.Select(static source => source.sourcePath).ToArray()),
                 api,
                 references,
-                ResolvePluginReferences(sources, assembly, pluginReferences),
+                ResolvePluginReferences(sources, assembly, pluginReferences)
+                    .Concat(sources.GetManagedReferences(assembly).Select(static reference => reference.sourcePath))
+                    .ToArray(),
                 apiMapPath,
                 codeAnalysisPath,
                 assembly.references
@@ -82,6 +89,7 @@ internal static class ScriptProjectGenerator
                     .ToArray(),
                 assembly.nullable,
                 assembly.allowUnsafe,
+                assembly.packageReferences,
                 ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
             )
                 .Save(Path.Combine(options.projectRootDirectory, assembly.name + ".csproj"));
@@ -169,13 +177,14 @@ internal static class ScriptProjectGenerator
         IReadOnlyList<string> sourcePaths,
         ScriptApiProfile api,
         ScriptApiReferenceSet apiReferences,
-        IReadOnlyList<string> plugins,
+        IReadOnlyList<string> additionalReferences,
         string apiMapPath,
         string codeAnalysisPath,
         IReadOnlyList<string> projectReferences,
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
+        IReadOnlyList<ScriptPackageReference> packageReferences,
         string sourcePathMap
     ) {
         string frozenDefines = string.Join(
@@ -224,7 +233,7 @@ internal static class ScriptProjectGenerator
         {
             AddReference(referenceGroup, path);
         }
-        foreach (string path in plugins
+        foreach (string path in additionalReferences
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(static value => value, StringComparer.Ordinal)
         ) {
@@ -244,6 +253,15 @@ internal static class ScriptProjectGenerator
             propertyGroup,
             compileGroup,
             contentGroup,
+            new XElement(
+                "ItemGroup",
+                packageReferences.Select(static reference => new XElement(
+                    "PackageReference",
+                    new XAttribute("Include", reference.id),
+                    new XAttribute("Version", $"[{reference.version}]"),
+                    new XAttribute("ExcludeAssets", "build;buildTransitive;buildMultitargeting;analyzers;contentFiles")
+                ))
+            ),
             referenceGroup,
             codeAnalysisGroup
         );

@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace Inno.Editor.Settings;
 
 /// <summary>
-/// Defines one path-addressed Settings page or one custom-drawn Settings field.
+/// Defines one path-addressed Settings page or field.
 /// </summary>
 public abstract class EditorSetting
 {
@@ -115,7 +115,7 @@ public abstract class EditorSetting
 
     /// <summary>
     /// Draws the field using the staged JSON object owned by the Settings frontend.
-    /// A type that does not override this method describes a page.
+    /// A presentation may supply field controls separately.
     /// </summary>
     /// <param name="setting">
     /// The isolated mutable object being edited.
@@ -139,17 +139,13 @@ public abstract class EditorSetting
             );
         }
 
-        MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
-        isPageDefinition = drawMethod?.DeclaringType == typeof(EditorSetting);
         EditorSettingObject? declaredDefault = defaultValue;
+        isPageDefinition = declaredDefault is null;
         (string path, string parentPath, string label) = EditorSettingsPathUtility.Parse(normalized);
-        if (isPageDefinition == (declaredDefault is not null))
+        MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
+        if (isPageDefinition && drawMethod?.DeclaringType != typeof(EditorSetting))
         {
-            throw new InvalidOperationException(
-                isPageDefinition
-                ? $"Settings page '{path}' cannot declare a persisted default value."
-                : $"Settings field '{path}' must declare a persisted default value."
-            );
+            throw new InvalidOperationException($"Settings field '{path}' must declare a persisted default value.");
         }
         if (!isPageDefinition && parentPath.Length == 0)
         {

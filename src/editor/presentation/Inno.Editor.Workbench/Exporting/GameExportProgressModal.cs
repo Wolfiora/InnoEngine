@@ -24,7 +24,7 @@ internal sealed class GameExportProgressModal(ExportWindowModule window) : Edito
         EditorContext context,
         Vector2 availableContentSize
     ) {
-        EditorExportProgress snapshot = window.progress;
+        EditorExportProgress snapshot = window.gameProgress.GetValueOrDefault();
         m_operation = snapshot.operationID;
         m_content = new(
             string.IsNullOrEmpty(snapshot.error) ? snapshot.status : snapshot.error,
@@ -43,7 +43,7 @@ internal sealed class GameExportProgressModal(ExportWindowModule window) : Edito
     {
         if (EditorUISession.current.widgets.DrawDialog(m_content, m_layout))
         {
-            window.CancelGameExport(m_operation);
+            window.Cancel(m_operation);
         }
     }
 }

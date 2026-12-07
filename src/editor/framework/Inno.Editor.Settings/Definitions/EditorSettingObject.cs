@@ -476,17 +476,16 @@ public sealed class EditorSettingObject : ISerializable
         string?[] value
     ) => SetArray(name, value);
 
-    internal EditorSettingObject Copy()
-    {
-        var values = new Dictionary<string, EditorSettingValue>(m_values.Count, StringComparer.Ordinal);
-        foreach ((string name, EditorSettingValue value) in m_values)
-        {
-            values.Add(name, value.Copy());
-        }
-        return new EditorSettingObject(values);
-    }
-
-    internal bool ValueEquals(EditorSettingObject other)
+    /// <summary>
+    /// Compares the stored property names, types, and values.
+    /// </summary>
+    /// <param name="other">
+    /// The setting object to compare.
+    /// </param>
+    /// <returns>
+    /// Whether both objects contain equal property data.
+    /// </returns>
+    public bool ValueEquals(EditorSettingObject other)
     {
         ArgumentNullException.ThrowIfNull(other);
         if (m_values.Count != other.m_values.Count)
@@ -502,6 +501,16 @@ public sealed class EditorSettingObject : ISerializable
             }
         }
         return true;
+    }
+
+    internal EditorSettingObject Copy()
+    {
+        var values = new Dictionary<string, EditorSettingValue>(m_values.Count, StringComparer.Ordinal);
+        foreach ((string name, EditorSettingValue value) in m_values)
+        {
+            values.Add(name, value.Copy());
+        }
+        return new EditorSettingObject(values);
     }
 
     internal void Validate(string settingPath)

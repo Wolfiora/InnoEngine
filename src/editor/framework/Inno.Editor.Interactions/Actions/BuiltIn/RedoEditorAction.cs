@@ -1,3 +1,5 @@
+using Inno.Core.Input;
+
 namespace Inno.Editor.Interactions;
 
 [EditorAction(
@@ -5,6 +7,9 @@ namespace Inno.Editor.Interactions;
     priority: 1000,
     description = "Redoes the most recently undone History entry."
 )]
+[EditorMenu(EditorBuiltInInteractionIDs.C_REDO, EditorBuiltInInteractionIDs.C_MAIN_MENU_AREA, "Edit/Redo", order: 110)]
+[EditorShortcut(EditorBuiltInInteractionIDs.C_REDO, KeyCode.Z, KeyModifier.Shift, primary: true)]
+[EditorShortcut(EditorBuiltInInteractionIDs.C_REDO, KeyCode.Y, primary: true)]
 internal sealed class RedoEditorAction : EditorAction
 {
     /// <summary>

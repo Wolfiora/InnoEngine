@@ -33,10 +33,12 @@ public sealed class BuildCompositionTests
             new BuildTargetID("windows-x64")
         );
         BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
-        ProductNativeBuildStep editor = Assert.Single(
-            distribution.ResolveNativeProduct(target, "editor").plan.steps,
-            static step => step.id == "bgfx-tools"
-        );
+        ProductNativeBuildPlan editorPlan = distribution.ResolveNativeProduct(target, "editor").plan;
+        ProductNativeBuildPlan imGuiTests = distribution.ResolveNativeProduct(target, "imgui-tests").plan;
+        Assert.DoesNotContain(editorPlan.steps, static step => step.id is "cimgui" or "cimguizmo");
+        Assert.Contains(imGuiTests.steps, static step => step.id == "cimgui");
+        Assert.Contains(imGuiTests.steps, static step => step.id == "cimguizmo");
+        ProductNativeBuildStep editor = Assert.Single(editorPlan.steps, static step => step.id == "bgfx-tools");
         ProductNativeBuildStep standalone = Assert.Single(distribution.ResolveNativeProduct(target, "shader-tools").plan.steps);
         Assert.Equal("release", editor.configuration);
         Assert.Equal(editor.configuration, standalone.configuration);

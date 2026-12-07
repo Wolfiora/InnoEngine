@@ -19,10 +19,8 @@ internal sealed class StatsPanel : EditorPanel
 {
     private const float C_ROW_PADDING = 3f;
 
-    private readonly FrameStatisticsSampler m_statistics = new();
     private IReadOnlyList<EditorStatistic>? m_previousStatistics;
     private StatisticGroup[] m_groups = [];
-    private (string label, string value)[] m_frameValues = [];
 
     /// <summary>
     /// Creates the panel.
@@ -42,18 +40,17 @@ internal sealed class StatsPanel : EditorPanel
     /// </param>
     protected override void OnDraw(EditorContext context)
     {
-        if (m_statistics.Update(context.frame.totalTime, context.frame.deltaTime))
-        {
-            m_frameValues =
+        EditorStatistics timing = context.statistics;
+        DrawGroup(
+            "Frame Timing",
             [
                 ("Time", $"{context.frame.totalTime:F2} s"),
-                ("Delta", $"{m_statistics.deltaTime * 1000f:F2} ms"),
-                ("FPS", $"{m_statistics.framesPerSecond:F1}")
-            ];
-        }
-        DrawGroup("Frame Timing", m_frameValues);
-        EditorUI.current.widgets.Trend("Frame time (ms)", m_statistics.frameTimes);
-        EditorUI.current.widgets.Trend("Frames per second", m_statistics.frameRates);
+                ("Delta", $"{timing.frameDeltaTime * 1000f:F2} ms"),
+                ("FPS", $"{timing.framesPerSecond:F1}")
+            ]
+        );
+        EditorUI.current.widgets.Trend("Frame time (ms)", timing.frameTimes);
+        EditorUI.current.widgets.Trend("Frames per second", timing.frameRates);
         IReadOnlyList<EditorStatistic> statistics = context.statistics.GetSnapshot();
         if (!ReferenceEquals(statistics, m_previousStatistics))
         {
@@ -79,10 +76,8 @@ internal sealed class StatsPanel : EditorPanel
     /// <inheritdoc/>
     protected override void OnClose(EditorContext context)
     {
-        m_statistics.Reset();
         m_previousStatistics = null;
         m_groups = [];
-        m_frameValues = [];
     }
 
     private static void DrawGroup(

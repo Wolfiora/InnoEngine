@@ -1,0 +1,506 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Inno.Core.Graphs;
+using Inno.Editor.Graph;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed class AvaloniaGraphCanvas : Control
+{
+    private const double C_NODE_WIDTH = 204;
+    private const double C_HEADER_HEIGHT = 30;
+    private const double C_PORT_HEIGHT = 23;
+    private const double C_NODE_GAP = 24;
+    private const int C_GRID_SPACING = 24;
+    private readonly GraphCanvasState m_state = new();
+    private readonly Dictionary<GraphNodeID, GraphPosition> m_preview = [];
+    private Node[] m_nodes = [];
+    private Group[] m_groups = [];
+    private IReadOnlyList<GraphEdgeRecord> m_edges = [];
+    private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> m_ports = [];
+    private Point m_press;
+    private Point m_pointer;
+    private bool m_panning;
+    private bool m_moving;
+    private bool m_framed;
+
+    /// <summary>
+    /// Initializes the focusable canvas for XAML.
+    /// </summary>
+    public AvaloniaGraphCanvas()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        ActualThemeVariantChanged += (
+            _,
+            _
+        ) => InvalidateVisual();
+    }
+
+    /// <inheritdoc/>
+    public override void Render(DrawingContext context)
+    {
+        context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
+        DrawGrid(context);
+        using DrawingContext.PushedState transform = context.PushTransform(
+            Matrix.CreateScale(m_state.zoom, m_state.zoom) * Matrix.CreateTranslation(m_state.pan.x, m_state.pan.y)
+        );
+        m_ports = PortPositions();
+        DrawGroups(context);
+        foreach (GraphEdgeRecord edge in m_edges)
+        {
+            if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
+                && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
+            ) {
+                DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
+            }
+        }
+        if (m_state.pendingConnection is { } source && m_state.pendingConnectionDirection is { } direction
+            && m_ports.TryGetValue((source, direction), out Point endpoint)
+        ) {
+            GraphPosition pointer = ToGraph(m_pointer);
+            var cursor = new Point(pointer.x, pointer.y);
+            if (direction == GraphPortDirection.Input)
+            {
+                DrawEdge(context, cursor, endpoint, Brush("EditorFocusBrush"));
+            }
+            else
+            {
+                DrawEdge(context, endpoint, cursor, Brush("EditorFocusBrush"));
+            }
+        }
+        foreach (Node node in m_nodes)
+        {
+            DrawNode(context, node);
+        }
+    }
+
+    internal bool canEdit { get; set; }
+    internal IReadOnlyCollection<GraphNodeID> selectedNodes => m_state.selectedNodes;
+    internal GraphEdgeID? selectedEdge { get; private set; }
+
+    internal event Action? selectionChanged;
+    internal event Action<IReadOnlyDictionary<GraphNodeID, GraphPosition>>? nodesMoved;
+    internal event Action<GraphEndpoint, GraphEndpoint>? portsConnected;
+
+    /// <inheritdoc/>
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        if (!m_framed && m_nodes.Length != 0)
+        {
+            Frame(finalSize);
+        }
+        return base.ArrangeOverride(finalSize);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        PointerPoint pointer = e.GetCurrentPoint(this);
+        Point position = pointer.Position;
+        if (pointer.Properties.IsMiddleButtonPressed)
+        {
+            m_panning = true;
+        }
+        else if (pointer.Properties.IsLeftButtonPressed)
+        {
+            GraphPosition graph = ToGraph(position);
+            Port? port = HitPort(graph);
+            if (canEdit && port is not null)
+            {
+                m_state.BeginConnection(port.endpoint, port.direction);
+            }
+            else
+            {
+                SelectAt(graph, e.KeyModifiers);
+            }
+        }
+        else
+        {
+            return;
+        }
+        m_press = position;
+        m_pointer = position;
+        Focus();
+        e.Pointer.Capture(this);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (e.Pointer.Captured != this)
+        {
+            return;
+        }
+        Point position = e.GetPosition(this);
+        if (m_panning)
+        {
+            Vector delta = position - m_pointer;
+            m_state.PanBy((float)delta.X, (float)delta.Y);
+        }
+        if (m_moving)
+        {
+            Vector offset = (position - m_press) / m_state.zoom;
+            foreach (Node node in m_nodes.Where(node => selectedNodes.Contains(node.record.id)))
+            {
+                GraphPosition origin = node.record.position;
+                m_preview[node.record.id] = new GraphPosition(origin.x + (float)offset.X, origin.y + (float)offset.Y);
+            }
+        }
+        m_pointer = position;
+        InvalidateVisual();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (e.Pointer.Captured != this)
+        {
+            return;
+        }
+        if (m_state.pendingConnection is { } first && HitPort(ToGraph(e.GetPosition(this))) is { } second
+            && m_state.pendingConnectionDirection != second.direction
+        ) {
+            bool forward = second.direction == GraphPortDirection.Input;
+            portsConnected?.Invoke(forward ? first : second.endpoint, forward ? second.endpoint : first);
+        }
+        Vector movement = m_pointer - m_press;
+        if (m_moving && movement.Length >= 3)
+        {
+            nodesMoved?.Invoke(new Dictionary<GraphNodeID, GraphPosition>(m_preview));
+        }
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        CancelGesture();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        Point pivot = e.GetPosition(this);
+        m_state.ZoomAt((float)Math.Pow(1.14, e.Delta.Y), (float)pivot.X, (float)pivot.Y);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    internal void Present(
+        Node[] nodes,
+        IReadOnlyList<GraphEdgeRecord> edges,
+        Group[] groups
+    ) {
+        CancelGesture();
+        m_nodes = nodes;
+        m_edges = edges;
+        m_groups = groups;
+        if (selectedEdge is { } edge && !edges.Any(candidate => candidate.id == edge))
+        {
+            selectedEdge = null;
+        }
+        m_state.SelectNodes(selectedNodes.Where(id => nodes.Any(node => node.record.id == id)).ToArray());
+        if (!m_framed && nodes.Length > 0 && Bounds.Width > 0)
+        {
+            FrameAll();
+        }
+        InvalidateVisual();
+    }
+
+    internal void SelectNodes(IEnumerable<GraphNodeID> nodes)
+    {
+        selectedEdge = null;
+        m_state.SelectNodes(nodes);
+        InvalidateVisual();
+    }
+
+    internal GraphPosition FindInsertionPosition()
+    {
+        GraphPosition center = ToGraph(new Point(Bounds.Width / 2, Bounds.Height / 2));
+        double x = center.x - C_NODE_WIDTH / 2;
+        double y = center.y;
+        foreach (Node node in m_nodes)
+        {
+            Rect box = NodeBounds(node);
+            if (box.Right + C_NODE_GAP > x && box.Left - C_NODE_GAP < x + C_NODE_WIDTH)
+            {
+                y = Math.Max(y, box.Bottom + C_NODE_GAP);
+            }
+        }
+        return new GraphPosition((float)x, (float)y);
+    }
+
+    internal void RevealNode(GraphNodeID id)
+    {
+        Node? node = Array.Find(m_nodes, candidate => candidate.record.id == id);
+        if (node is null || Bounds.Width <= 0 || Bounds.Height <= 0)
+        {
+            return;
+        }
+        Rect box = NodeBounds(node);
+        GraphPosition topLeft = ToGraph(default);
+        GraphPosition bottomRight = ToGraph(new Point(Bounds.Width, Bounds.Height));
+        if (box.Left < topLeft.x || box.Top < topLeft.y || box.Right > bottomRight.x || box.Bottom > bottomRight.y)
+        {
+            m_state.SetViewport(
+                new GraphPosition(
+                    (float)(Bounds.Width / 2 - box.Center.X * m_state.zoom),
+                    (float)(Bounds.Height / 2 - box.Center.Y * m_state.zoom)
+                ),
+                m_state.zoom
+            );
+            InvalidateVisual();
+        }
+    }
+
+    internal void FrameAll() => Frame(Bounds.Size);
+
+    internal void ResetView()
+    {
+        m_framed = false;
+        m_state.ClearSelection();
+        m_state.SetViewport(new GraphPosition(32, 32), 1);
+        selectedEdge = null;
+        Present([], [], []);
+    }
+
+    private void Frame(Size viewport)
+    {
+        if (m_nodes.Length == 0 || viewport.Width <= 0 || viewport.Height <= 0)
+        {
+            return;
+        }
+        double left = m_nodes.Min(node => NodeBounds(node).Left);
+        double top = m_nodes.Min(node => NodeBounds(node).Top);
+        double right = m_nodes.Max(node => NodeBounds(node).Right);
+        double bottom = m_nodes.Max(node => NodeBounds(node).Bottom);
+        float zoom = (float)Math.Clamp(Math.Min((viewport.Width - 64) / (right - left), (viewport.Height - 64) / (bottom - top)), 0.1, 1);
+        m_state.SetViewport(
+            new GraphPosition(
+                (float)((viewport.Width - (left + right) * zoom) / 2),
+                (float)((viewport.Height - (top + bottom) * zoom) / 2)
+            ),
+            zoom
+        );
+        m_framed = true;
+        InvalidateVisual();
+    }
+
+    private void SelectAt(
+        GraphPosition position,
+        KeyModifiers modifiers
+    ) {
+        var point = new Point(position.x, position.y);
+        Node? hit = m_nodes.LastOrDefault(node => NodeBounds(node).Contains(point));
+        selectedEdge = null;
+        if (hit is null)
+        {
+            m_state.ClearSelection();
+            selectedEdge = HitEdge(point);
+        }
+        else if ((modifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
+        {
+            m_state.ToggleNode(hit.record.id);
+        }
+        else
+        {
+            if (!selectedNodes.Contains(hit.record.id))
+            {
+                m_state.SelectNodes([hit.record.id]);
+            }
+            m_moving = canEdit;
+        }
+        selectionChanged?.Invoke();
+    }
+
+    private void CancelGesture()
+    {
+        m_panning = false;
+        m_moving = false;
+        m_preview.Clear();
+        m_state.CancelConnection();
+        InvalidateVisual();
+    }
+
+    private GraphPosition ToGraph(Point point)
+        => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
+
+    private Rect NodeBounds(Node node)
+    {
+        GraphPosition point = m_preview.GetValueOrDefault(node.record.id, node.record.position);
+        return new Rect(point.x, point.y, C_NODE_WIDTH, C_HEADER_HEIGHT + Math.Max(1, node.ports.Length) * C_PORT_HEIGHT);
+    }
+
+    private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> PortPositions()
+    {
+        var positions = new Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point>();
+        foreach (Node node in m_nodes)
+        {
+            Rect box = NodeBounds(node);
+            for (int index = 0; index < node.ports.Length; index++)
+            {
+                Port port = node.ports[index];
+                double x = port.direction == GraphPortDirection.Input ? box.Left : box.Right;
+                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + C_HEADER_HEIGHT + (index + 0.5) * C_PORT_HEIGHT);
+            }
+        }
+        return positions;
+    }
+
+    private Port? HitPort(GraphPosition position)
+    {
+        for (int index = m_nodes.Length - 1; index >= 0; index--)
+        {
+            foreach (Port port in m_nodes[index].ports)
+            {
+                if (m_ports.TryGetValue((port.endpoint, port.direction), out Point center)
+                    && new Vector(center.X - position.x, center.Y - position.y).Length < 10
+                ) {
+                    return port;
+                }
+            }
+        }
+        return null;
+    }
+
+    private GraphEdgeID? HitEdge(Point point)
+    {
+        foreach (GraphEdgeRecord edge in m_edges)
+        {
+            if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
+                && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
+                && EdgeGeometry(output, input).StrokeContains(new Pen(Brushes.White, 12 / m_state.zoom), point)
+            ) {
+                return edge.id;
+            }
+        }
+        return null;
+    }
+
+    private IBrush Brush(string key)
+        => this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush ? brush : Brushes.Transparent;
+
+    private void DrawGrid(DrawingContext context)
+    {
+        double spacing = C_GRID_SPACING * m_state.zoom;
+        if (spacing < 9)
+        {
+            spacing *= 4;
+        }
+        var pen = new Pen(Brush("EditorDividerBrush"));
+        for (double x = m_state.pan.x % spacing; x < Bounds.Width; x += spacing)
+        {
+            context.DrawLine(pen, new Point(x, 0), new Point(x, Bounds.Height));
+        }
+        for (double y = m_state.pan.y % spacing; y < Bounds.Height; y += spacing)
+        {
+            context.DrawLine(pen, new Point(0, y), new Point(Bounds.Width, y));
+        }
+    }
+
+    private void DrawNode(
+        DrawingContext context,
+        Node node
+    ) {
+        Rect box = NodeBounds(node);
+        bool selected = selectedNodes.Contains(node.record.id);
+        IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
+        context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
+        context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + C_HEADER_HEIGHT), new Point(box.Right, box.Top + C_HEADER_HEIGHT));
+        DrawLabel(context, node.title, new Point(box.Left + 12, box.Top + 7), "EditorTextBrush", box.Width - 24);
+        foreach (Port port in node.ports)
+        {
+            Point center = m_ports[(port.endpoint, port.direction)];
+            double x = port.direction == GraphPortDirection.Input ? box.Left + 12 : box.Left + 36;
+            DrawLabel(context, port.label, new Point(x, center.Y - 8), "EditorSecondaryTextBrush", box.Right - x - 12);
+            context.DrawEllipse(Brush("EditorPanelBrush"), new Pen(Brush("EditorFocusBrush"), 1.5), center, 4, 4);
+        }
+    }
+
+    private void DrawGroups(DrawingContext context)
+    {
+        foreach (Group group in m_groups)
+        {
+            Rect[] members = m_nodes.Where(node => group.members.Contains(node.record.id)).Select(NodeBounds).ToArray();
+            if (members.Length == 0)
+            {
+                continue;
+            }
+            double left = members.Min(static box => box.Left) - 12;
+            double top = members.Min(static box => box.Top) - 34;
+            double right = members.Max(static box => box.Right) + 12;
+            double bottom = members.Max(static box => box.Bottom) + 12;
+            var box = new Rect(left, top, right - left, bottom - top);
+            context.DrawRectangle(Brush("EditorInlineBrush"), new Pen(Brush("EditorControlBorderBrush")), box, 6, 6);
+            DrawLabel(context, group.title, new Point(left + 9, top + 8), "EditorSecondaryTextBrush", box.Width - 18);
+        }
+    }
+
+    private void DrawLabel(
+        DrawingContext context,
+        string label,
+        Point position,
+        string color,
+        double width
+    ) {
+        var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 13, Brush(color))
+        {
+            MaxTextWidth = width,
+            MaxLineCount = 1,
+            Trimming = TextTrimming.CharacterEllipsis
+        };
+        context.DrawText(text, position);
+    }
+
+    private static void DrawEdge(
+        DrawingContext context,
+        Point output,
+        Point input,
+        IBrush stroke
+    ) => context.DrawGeometry(null, new Pen(stroke, 2), EdgeGeometry(output, input));
+
+    private static StreamGeometry EdgeGeometry(
+        Point output,
+        Point input
+    ) {
+        double handle = Math.Max(48, Math.Abs(input.X - output.X) / 2);
+        var path = new StreamGeometry();
+        using StreamGeometryContext geometry = path.Open();
+        geometry.BeginFigure(output, false);
+        geometry.CubicBezierTo(output + new Vector(handle, 0), input - new Vector(handle, 0), input);
+        geometry.EndFigure(false);
+        return path;
+    }
+
+    internal sealed record Port(
+        GraphEndpoint endpoint,
+        GraphPortDirection direction,
+        string label
+    );
+
+    internal sealed record Node(
+        GraphNodeRecord record,
+        string title,
+        Port[] ports
+    );
+
+    internal sealed record Group(
+        string title,
+        IReadOnlySet<GraphNodeID> members
+    );
+}

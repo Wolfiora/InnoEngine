@@ -29,4 +29,7 @@
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Layout/DefaultEditorLayout.ini" LogicalName="Inno.Editor.ImGui.DefaultEditorLayout.ini" />
+  </ItemGroup>
 </Project>

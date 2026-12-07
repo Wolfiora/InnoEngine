@@ -1173,7 +1173,8 @@ public sealed class ScriptReloadHost : IDisposable
 
     private static bool IsScriptInput(string path)
         => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-           || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase);
+           || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase)
+           || path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPluginInput(string path)
     {

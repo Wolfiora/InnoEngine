@@ -63,7 +63,7 @@ internal sealed class OpenAssetCommand(
         }
 
         return edits.Open(assetContext)
-               ? EditorActionResult.Success()
+               ? EditorActionResult.Success(EditorObjectReference.Capture(context.target))
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, "No available editor can open this asset.");
     }
 

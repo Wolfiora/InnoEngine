@@ -97,7 +97,9 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
             cancellationToken: cancellationToken
         )
             .ConfigureAwait(false);
-        Directory.CreateDirectory(contents);
+        string playerLink = Path.Combine(context.supportPackDirectory, "PlayerLink");
+        File.Copy(Path.Combine(playerLink, "logo.icns"), Path.Combine(resources, "logo.icns"));
+        File.Copy(Path.Combine(playerLink, "LICENSE.txt"), Path.Combine(resources, "LICENSE-InnoEngine-Branding.txt"));
         string product = SecurityElement.Escape(context.profile.productName) ?? context.profile.productName;
         string identifier = SecurityElement.Escape(context.profile.applicationId) ?? context.profile.applicationId;
         await File
@@ -111,6 +113,7 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
                   <key>CFBundleIdentifier</key><string>{identifier}</string>
                   <key>CFBundleName</key><string>{product}</string>
                   <key>CFBundlePackageType</key><string>APPL</string>
+                  <key>CFBundleIconFile</key><string>logo.icns</string>
                   <key>NSHighResolutionCapable</key><true/>
                 </dict></plist>
                 """,

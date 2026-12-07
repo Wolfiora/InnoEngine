@@ -1,0 +1,47 @@
+using System;
+using Inno.Core.Settings;
+using Inno.Editor.Core;
+using Inno.Editor.PlayMode;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
+
+namespace Inno.Editor.Avalonia;
+
+[EditorModule("avalonia.viewports")]
+internal sealed class AvaloniaViewportSession(
+    EditorPlayModeLoop loop,
+    IEditorPlayMode playMode,
+    EditorViewportInputs inputs,
+    ProjectSettingsStore settings
+) : EditorModule
+{
+    private long m_settingsRevision = -1;
+    private GamePresentationSettings m_presentation = new();
+
+    internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
+
+    internal GamePresentationViewport GetGameViewport(
+        int width,
+        int height
+    ) {
+        if (m_settingsRevision != settings.revision)
+        {
+            m_presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+            m_settingsRevision = settings.revision;
+        }
+        return m_presentation.CalculateViewport(width, height);
+    }
+
+    internal RenderOutputInput GetGameInput(
+        int width,
+        int height
+    ) => playMode.isPlaying
+         ? inputs.GetOutputInput(EditorViewportInputs.C_GAME_VIEW, loop.inputSnapshot, width, height)
+         : RenderOutputInput.suspended;
+
+    internal void ReportGameOutput(
+        ulong generation,
+        int width,
+        int height
+    ) => inputs.ReportOutput(EditorViewportInputs.C_GAME_VIEW, generation, width, height);
+}

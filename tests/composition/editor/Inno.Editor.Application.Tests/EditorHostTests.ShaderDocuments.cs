@@ -418,6 +418,7 @@ public sealed partial class EditorHostTests
         identity = EditorObjectReference.Capture(entry);
         EditorActionResult opened = host.interactions.Execute(new EditorActionRequest("editor/open", [identity]));
         Assert.True(opened.succeeded, opened.message);
+        Assert.Equal(identity, Assert.Single(opened.objects));
         Assert.True(documents!.TryGet(entry, out ShaderDocument source));
         ShaderGraphSnapshot snapshot = documents.Read(source);
         GraphDocument candidate = snapshot.document.Clone();
@@ -524,6 +525,35 @@ public sealed partial class EditorHostTests
         Assert.Equal(new GraphPosition(45, 67), owner.Read(recovered).document.FindNode(nodeID)!.position);
         Assert.True(owner.Read(recovered).isDirty);
         Assert.Throws<InvalidOperationException>(() => owner.Read(retired));
+    }
+
+    [Fact]
+    public void TypedShaderNodeValuesRoundTripThroughSharedHistory()
+    {
+        EngineHost? engine = null;
+        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
+        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
+        AssetPath path = AssetPath.Project("Constant.ishader");
+        var graph = new GraphDocument();
+        var id = new GraphNodeID("constant");
+        graph.AddNode(new GraphNodeRecord(id, "inno.shader.constant"));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        host.project.assets.Rescan();
+        Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        ShaderDocument source = documents!.Open(entry);
+        ShaderGraphSnapshot snapshot = documents.Read(source);
+        GraphNodeRecord node = Assert.IsType<GraphNodeRecord>(snapshot.document.FindNode(id));
+        documents.WriteNodeValue(node, "type", "uint");
+        documents.WriteNodeValue(node, "value", uint.MaxValue);
+        Assert.Equal("float", documents.Inspect(source).ports[id].Single().type.id);
+
+        ApplyShaderEdit(host, documents, source, snapshot, snapshot.document, "Change Constant");
+        Assert.Equal("uint", documents.Inspect(source).ports[id].Single().type.id);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal("float", documents.Inspect(source).ports[id].Single().type.id);
+        Assert.True(host.interactions.history.Redo().succeeded);
+        GraphNodeRecord restored = Assert.IsType<GraphNodeRecord>(documents.Read(source).document.FindNode(id));
+        Assert.Equal(uint.MaxValue, documents.ReadNodeValue(restored, "value", 0u));
     }
 
     [Fact]

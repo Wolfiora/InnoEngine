@@ -66,6 +66,7 @@ public sealed class PluginCandidate
         overrides = value.overrides.ToArray(),
         contentRoots = value.contentRoots.ToArray(),
         assemblyDefinitions = value.assemblyDefinitions.ToArray(),
+        managedDependencies = value.managedDependencies.ToArray(),
         settingContributions = value.settingContributions.Select(static record => new ProjectSettingRecord(
             record.id,
             record.stableTypeId,

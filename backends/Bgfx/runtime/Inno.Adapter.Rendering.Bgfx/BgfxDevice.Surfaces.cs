@@ -46,7 +46,7 @@ public sealed unsafe partial class BgfxDevice
         int height,
         string name
     ) {
-        EnsureSurfaceSafetyPoint();
+        EnsureResourceSafetyPoint();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -117,7 +117,7 @@ public sealed unsafe partial class BgfxDevice
         int width,
         int height
     ) {
-        EnsureSurfaceSafetyPoint();
+        EnsureResourceSafetyPoint();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         BgfxWindowSurfaceResource resource = ResolveSurface(surface);
@@ -161,7 +161,7 @@ public sealed unsafe partial class BgfxDevice
     /// </exception>
     public Task RetireWindowSurfaceAsync(RenderSurfaceHandle surface)
     {
-        EnsureSurfaceSafetyPoint();
+        EnsureResourceSafetyPoint();
         BgfxWindowSurfaceResource resource = ResolveSurface(surface);
         m_windowSurfaces.Remove(GetHandleIdentity(surface).value);
         resource.retirement.pending.Add(resource.frameBuffer);
@@ -189,7 +189,7 @@ public sealed unsafe partial class BgfxDevice
     /// </remarks>
     public void DrainWindowSurfaceRetirements()
     {
-        EnsureSurfaceSafetyPoint();
+        EnsureResourceSafetyPoint();
         DrainWindowSurfaceRetirementsCore();
     }
 
@@ -307,6 +307,10 @@ public sealed unsafe partial class BgfxDevice
             }
             m_surfaceRetirements.RemoveAt(index);
         }
+        while (m_textureRetirements.TryPeek(out var retirement) && retirement.submission <= acknowledged)
+        {
+            m_textureRetirements.Dequeue().completion.TrySetResult();
+        }
         return frame;
     }
 
@@ -319,18 +323,6 @@ public sealed unsafe partial class BgfxDevice
         }
 
         return resource;
-    }
-
-    private void EnsureSurfaceSafetyPoint()
-    {
-        EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
-        if (m_activeGraph is not null || m_activeEncoder is not null)
-        {
-            throw new InvalidOperationException(
-                "Window surface changes require an API-thread point outside graph execution."
-            );
-        }
     }
 
     private static bgfx.FrameBufferHandle CreateNativeWindowSurface(

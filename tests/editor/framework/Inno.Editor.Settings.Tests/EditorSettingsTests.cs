@@ -41,7 +41,7 @@ public sealed class EditorSettingsTests : IDisposable
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorSettingsTests).Assembly) }
         );
         _ = typeof(EditorSettings);
-        _ = Assembly.Load("Inno.Editor.Panel.Logging");
+        _ = Assembly.Load("Inno.Editor.SettingsEditing");
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
         SettingsCaptureModule.current = null;

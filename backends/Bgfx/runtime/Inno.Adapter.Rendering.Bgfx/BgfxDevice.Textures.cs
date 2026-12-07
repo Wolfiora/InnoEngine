@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Platform;
 using Inno.Native.Bgfx;
 using Inno.Platform;
@@ -28,31 +29,7 @@ public sealed unsafe partial class BgfxDevice
     public PersistentTextureHandle CreateTexture(
         RenderTextureDescriptor descriptor,
         string name
-    ) {
-        EnsureFrameSafetyPoint();
-        ArgumentNullException.ThrowIfNull(descriptor);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        bgfx.TextureHandle nativeTexture = CreateNativeTexture(descriptor);
-        if (!nativeTexture.Valid)
-        {
-            throw new InvalidOperationException($"BGFX could not create texture '{name}'.");
-        }
-
-        int textureNameLength = Encoding.UTF8.GetByteCount(name);
-        Span<byte> textureNameBytes = textureNameLength < 256
-                                      ? stackalloc byte[256]
-                                      : new byte[checked(textureNameLength + 1)];
-        Encoding.UTF8.GetBytes(name, textureNameBytes);
-        textureNameBytes[textureNameLength] = 0;
-        fixed (byte* textureNamePointer = textureNameBytes)
-        {
-            BgfxNativeCalls.SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
-        }
-        ulong id = m_nextPersistentID++;
-        m_persistentTextures.Add(id, nativeTexture);
-        m_persistentTextureDescriptors.Add(id, descriptor);
-        return CreatePersistentTextureHandle(id, generation);
-    }
+    ) => CreateTexture(descriptor, name, 0);
 
     /// <summary>
     /// Creates a texture using this implementation's validated inputs.
@@ -121,6 +98,68 @@ public sealed unsafe partial class BgfxDevice
         ulong id = m_nextPersistentID++;
         m_persistentTextures.Add(id, nativeTexture);
         return CreatePersistentTextureHandle(id, generation);
+    }
+
+    /// <summary>
+    /// Creates a persistent 2D texture backed by an externally owned resource on this BGFX device.
+    /// </summary>
+    /// <param name="descriptor">
+    /// Exact resource shape, format and usage of the backing allocation.
+    /// </param>
+    /// <param name="name">
+    /// Diagnostic name for this registration.
+    /// </param>
+    /// <param name="externalTexture">
+    /// The platform renderer's native texture. The caller retains it through GPU retirement.
+    /// </param>
+    /// <returns>
+    /// A device-owned handle that the caller must release through <see cref="DestroyExternalTextureAsync"/>.
+    /// </returns>
+    public PersistentTextureHandle ImportExternalTexture(
+        RenderTextureDescriptor descriptor,
+        string name,
+        nint externalTexture
+    ) {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentOutOfRangeException.ThrowIfZero(externalTexture);
+        if (descriptor.dimension != RenderTextureDimension.Texture2D
+            || descriptor.sampleCount != 1 || descriptor.arrayLayers != 1 || descriptor.mipCount != 1
+        ) {
+            throw new ArgumentException(
+                "External BGFX textures must be single-layer, single-sample 2D textures with one mip.",
+                nameof(descriptor)
+            );
+        }
+        PersistentTextureHandle texture = CreateTexture(descriptor, name, (ulong)(nuint)externalTexture);
+        m_externalTextures.Add(GetHandleIdentity(texture).value);
+        return texture;
+    }
+
+    /// <summary>
+    /// Borrows the descriptor of an active device-owned texture for a cooperating presentation adapter.
+    /// </summary>
+    /// <param name="texture">
+    /// An active persistent texture owned by the current device.
+    /// </param>
+    /// <returns>
+    /// The allocation descriptor.
+    /// </returns>
+    public RenderTextureDescriptor DescribeTexture(PersistentTextureHandle texture)
+    {
+        EnsureFrameSafetyPoint();
+        return ResolveTextureDescriptor(texture);
+    }
+
+    /// <summary>
+    /// Borrows the active backend-native device for the lifetime of this renderer.
+    /// </summary>
+    /// <returns>
+    /// The platform renderer's native device pointer.
+    /// </returns>
+    public nint BorrowNativeContext()
+    {
+        EnsureFrameSafetyPoint();
+        return (nint)bgfx.Raw.get_internal_data()->context;
     }
 
     /// <summary>
@@ -336,19 +375,22 @@ public sealed unsafe partial class BgfxDevice
     /// <param name="texture">
     /// The texture consumed by destroy texture; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
-    public void DestroyTexture(PersistentTextureHandle texture)
+    public void DestroyTexture(PersistentTextureHandle texture) => RetireTexture(texture, completion: null);
+
+    /// <summary>
+    /// Queues destruction of an imported texture and acknowledges it when BGFX has consumed the command.
+    /// </summary>
+    /// <param name="texture">
+    /// The imported texture to retire on the render device owner thread.
+    /// </param>
+    /// <returns>
+    /// A task that completes when BGFX no longer borrows the resource.
+    /// </returns>
+    public Task DestroyExternalTextureAsync(PersistentTextureHandle texture)
     {
-        EnsureFrameSafetyPoint();
-        ValidatePersistentHandle(texture);
-        if (!m_persistentTextures.Remove(GetHandleIdentity(texture).value, out bgfx.TextureHandle nativeTexture))
-        {
-            throw new ArgumentException("Persistent texture is not active on this device.", nameof(texture));
-        }
-
-        m_persistentTextureDescriptors.Remove(GetHandleIdentity(texture).value);
-        RemoveCachedFrameBuffersReferencing(nativeTexture.idx);
-
-        EnqueueDestroy(DeferredResource.ForTexture(nativeTexture));
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RetireTexture(texture, completion);
+        return completion.Task;
     }
 
     internal bgfx.TextureHandle ResolveTexture(RenderTextureHandle texture)
@@ -373,8 +415,63 @@ public sealed unsafe partial class BgfxDevice
         return m_activeGraph.textures[GetHandleIdentity(texture).index].descriptor;
     }
 
-    private bgfx.TextureHandle CreateNativeTexture(RenderTextureDescriptor descriptor)
-    {
+    private PersistentTextureHandle CreateTexture(
+        RenderTextureDescriptor descriptor,
+        string name,
+        ulong externalTexture
+    ) {
+        EnsureFrameSafetyPoint();
+        ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        bgfx.TextureHandle nativeTexture = CreateNativeTexture(descriptor, externalTexture);
+        if (!nativeTexture.Valid)
+        {
+            throw new InvalidOperationException($"BGFX could not create texture '{name}'.");
+        }
+
+        int textureNameLength = Encoding.UTF8.GetByteCount(name);
+        Span<byte> textureNameBytes = textureNameLength < 256
+                                      ? stackalloc byte[256]
+                                      : new byte[checked(textureNameLength + 1)];
+        Encoding.UTF8.GetBytes(name, textureNameBytes);
+        textureNameBytes[textureNameLength] = 0;
+        fixed (byte* textureNamePointer = textureNameBytes)
+        {
+            BgfxNativeCalls.SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
+        }
+        ulong id = m_nextPersistentID++;
+        m_persistentTextures.Add(id, nativeTexture);
+        m_persistentTextureDescriptors.Add(id, descriptor);
+        return CreatePersistentTextureHandle(id, generation);
+    }
+
+    private void RetireTexture(
+        PersistentTextureHandle texture,
+        TaskCompletionSource? completion
+    ) {
+        EnsureResourceSafetyPoint();
+        ValidatePersistentHandle(texture);
+        ulong id = GetHandleIdentity(texture).value;
+        if (m_externalTextures.Contains(id) != (completion is not null))
+        {
+            throw new ArgumentException("Imported textures require acknowledged retirement.", nameof(texture));
+        }
+        if (!m_persistentTextures.Remove(id, out bgfx.TextureHandle nativeTexture))
+        {
+            throw new ArgumentException("Persistent texture is not active on this device.", nameof(texture));
+        }
+
+        m_externalTextures.Remove(id);
+        m_persistentTextureDescriptors.Remove(id);
+        RemoveCachedFrameBuffersReferencing(nativeTexture.idx);
+
+        EnqueueDestroy(DeferredResource.ForTexture(nativeTexture) with { completion = completion });
+    }
+
+    private bgfx.TextureHandle CreateNativeTexture(
+        RenderTextureDescriptor descriptor,
+        ulong externalTexture = 0
+    ) {
         if (descriptor.width > capabilities.limits.maxTextureSize
             || descriptor.height > capabilities.limits.maxTextureSize
             || descriptor.depth > capabilities.limits.maxTextureSize
@@ -505,7 +602,7 @@ public sealed unsafe partial class BgfxDevice
                 BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
-                0
+                externalTexture
             ),
             RenderTextureDimension.Texture3D => BgfxNativeCalls.CreateTexture3d(
                 checked((ushort)descriptor.width),

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
@@ -37,8 +39,14 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
     /// <param name="allowUnsafe">
     /// Whether unsafe source is permitted.
     /// </param>
+    /// <param name="managedReferences">
+    /// Managed DLL paths relative to the assembly definition's directory.
+    /// </param>
+    /// <param name="packageReferences">
+    /// NuGet package IDs and exact versions written as <c>ID@Version</c>.
+    /// </param>
     /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="assemblyName"/> is empty.
+    /// Thrown when <paramref name="assemblyName"/> is empty or a managed or package reference is invalid.
     /// </exception>
     public ScriptAssemblyDefinitionAsset(
         string assemblyName,
@@ -46,7 +54,9 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         string[]? references = null,
         string[]? defines = null,
         bool nullable = true,
-        bool allowUnsafe = false
+        bool allowUnsafe = false,
+        string[]? managedReferences = null,
+        string[]? packageReferences = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyName);
         this.assemblyName = assemblyName;
@@ -55,6 +65,10 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         this.defines = defines is null ? [] : [.. defines];
         this.nullable = nullable;
         this.allowUnsafe = allowUnsafe;
+        this.managedReferences = managedReferences is null ? [] : [.. managedReferences];
+        this.packageReferences = packageReferences is null ? [] : [.. packageReferences];
+        ValidateManagedReferences();
+        _ = GetPackageReferences();
     }
 
     /// <summary>
@@ -92,4 +106,49 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
     /// </summary>
     [SerializableProperty]
     public bool allowUnsafe { get; private set; }
+
+    /// <summary>
+    /// Gets managed DLL paths relative to the assembly definition's directory.
+    /// </summary>
+    [SerializableProperty]
+    public string[] managedReferences { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the NuGet declarations using the <c>ID@Version</c> format.
+    /// </summary>
+    [SerializableProperty]
+    public string[] packageReferences { get; private set; } = [];
+
+    internal IReadOnlyList<ScriptPackageReference> GetPackageReferences()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var references = new ScriptPackageReference[packageReferences.Length];
+        for (int index = 0; index < packageReferences.Length; index++)
+        {
+            ScriptPackageReference reference = ScriptPackageReference.Parse(packageReferences[index]);
+            if (!ids.Add(reference.id))
+            {
+                throw new ArgumentException($"Package '{reference.id}' is declared more than once.");
+            }
+            references[index] = reference;
+        }
+        return references;
+    }
+
+    internal void ValidateManagedReferences()
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in managedReferences)
+        {
+            if (string.IsNullOrWhiteSpace(path)
+                || !string.Equals(AssetPath.Project(path).localPath, path, StringComparison.Ordinal)
+                || !string.Equals(Path.GetExtension(path), ".dll", StringComparison.OrdinalIgnoreCase)
+                || path.Contains(':')
+                || path.Contains("//", StringComparison.Ordinal)
+                || !paths.Add(path)
+            ) {
+                throw new ArgumentException($"Managed reference '{path}' must be a unique relative DLL path.");
+            }
+        }
+    }
 }

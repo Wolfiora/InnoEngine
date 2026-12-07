@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Inno.Editor.Avalonia.AvaloniaCompilationWindow"
+        Classes="editor-dialog"
+        Title="Compiling Scripts" Width="440" SizeToContent="Height"
+        CanResize="False">
+  <Grid RowDefinitions="Auto,Auto">
+    <StackPanel Classes="dialog-body" Spacing="10">
+      <TextBlock x:Name="CompilationStatus" TextWrapping="Wrap" />
+      <ProgressBar x:Name="CompilationProgress" Minimum="0" Maximum="1" />
+    </StackPanel>
+    <Border Grid.Row="1" Classes="dialog-footer">
+      <Button x:Name="CancelCompilation" Content="Cancel" HorizontalAlignment="Right" IsCancel="True" />
+    </Border>
+  </Grid>
+</Window>

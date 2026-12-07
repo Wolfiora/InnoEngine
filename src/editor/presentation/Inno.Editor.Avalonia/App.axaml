@@ -1,0 +1,15 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Inno.Editor.Avalonia.App"
+             Name="Inno Editor">
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact">
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#AA4055" RegionColor="#26282C" />
+        <ColorPaletteResources x:Key="Light" Accent="#ED6EA0" RegionColor="#E9EAEE" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <DockFluentTheme />
+    <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTheme.axaml" />
+  </Application.Styles>
+</Application>

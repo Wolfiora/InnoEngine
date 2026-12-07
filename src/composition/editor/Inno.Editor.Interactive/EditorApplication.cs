@@ -45,6 +45,7 @@ public static class EditorApplication
         ArgumentNullException.ThrowIfNull(options.keyboard);
         ArgumentNullException.ThrowIfNull(options.adapterCatalog);
         ArgumentNullException.ThrowIfNull(options.shell);
+        ArgumentNullException.ThrowIfNull(options.createPresentation);
         ArgumentNullException.ThrowIfNull(options.frameDriver);
         ArgumentNullException.ThrowIfNull(options.distribution);
         ArgumentNullException.ThrowIfNull(options.buildContext);
@@ -72,13 +73,18 @@ public static class EditorApplication
         }
         cancellationToken.ThrowIfCancellationRequested();
         EditorHost host = EditorHost.Create(options);
-        int result;
-        using (host)
+        try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            result = await host.RunAsync(options.frameDriver, options.smokeFrameLimit, cancellationToken);
+            return await host.RunAsync(options.frameDriver, options.smokeFrameLimit, cancellationToken);
         }
-        host.ReportShutdownCompleted();
-        return result;
+        finally
+        {
+            using (host)
+            {
+                await host.RetirePresentationAsync();
+            }
+            host.ReportShutdownCompleted();
+        }
     }
 }

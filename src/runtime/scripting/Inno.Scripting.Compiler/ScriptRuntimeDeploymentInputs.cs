@@ -22,12 +22,16 @@ public sealed class ScriptRuntimeDeploymentInputs
     /// <param name="generatorDirectory">
     /// The selected Player's absolute registration analyzer directory.
     /// </param>
+    /// <param name="runtimeIdentifier">
+    /// The selected Player's runtime identifier. Omit it when targeting the current host.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// A directory is empty or is not absolute.
     /// </exception>
     public ScriptRuntimeDeploymentInputs(
         string referenceDirectory,
-        string generatorDirectory
+        string generatorDirectory,
+        string? runtimeIdentifier = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(referenceDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(generatorDirectory);
@@ -37,6 +41,7 @@ public sealed class ScriptRuntimeDeploymentInputs
         }
         this.referenceDirectory = Path.GetFullPath(referenceDirectory);
         this.generatorDirectory = Path.GetFullPath(generatorDirectory);
+        this.runtimeIdentifier = runtimeIdentifier;
     }
 
     /// <summary>
@@ -48,4 +53,9 @@ public sealed class ScriptRuntimeDeploymentInputs
     /// Gets the selected registration analyzer directory.
     /// </summary>
     public string generatorDirectory { get; }
+
+    /// <summary>
+    /// Gets the selected Player's runtime identifier, or null for the current host.
+    /// </summary>
+    public string? runtimeIdentifier { get; }
 }

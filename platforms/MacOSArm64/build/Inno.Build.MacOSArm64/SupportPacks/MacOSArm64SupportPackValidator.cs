@@ -43,6 +43,8 @@ public sealed class MacOSArm64SupportPackValidator : IPlayerSupportPackValidator
             "Program.cs",
             "MacOSArm64PlayerComposition.cs",
             "MacOSArm64PlayerContentSource.cs",
+            "logo.icns",
+            "LICENSE.txt",
             "global.json",
             Path.Combine("Analyzers", "Inno.Runtime.Generators.dll"),
             Path.Combine("Analyzers", "Inno.Core.Serialization.Generators.dll"),

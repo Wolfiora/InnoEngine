@@ -186,6 +186,7 @@ internal sealed partial class EditorExtensionCatalog
         }
         activation.handlers.Complete();
         m_interactions.CompleteGenerationTransition();
+        RetireDrawers(previous);
         NotifyExtensionsChanged();
         m_staging = null;
         m_activation = null;
@@ -199,12 +200,14 @@ internal sealed partial class EditorExtensionCatalog
     /// </param>
     protected override void DisposeSnapshot(Snapshot snapshot)
     {
+        RetireDrawers(snapshot);
         HashSet<object>? retained = m_active is null ? null : new HashSet<object>(m_active.instances, ReferenceEqualityComparer.Instance);
         DisposeExtensions(snapshot.instances.Where(instance => retained?.Contains(instance) != true));
     }
 
     private void Deactivate(Snapshot snapshot)
     {
+        RetireDrawers(snapshot);
         List<Exception> failures = [];
         for (int i = snapshot.panels.Length - 1; i >= 0; i--)
         {

@@ -26,6 +26,7 @@ public sealed class FilePlayerSupportPackPreparation
     private readonly INativeProductExecutor m_nativeExecutor;
     private readonly INativeToolchainProvider m_toolchainProvider;
     private readonly IReadOnlyList<string> m_preparationInputs;
+    private readonly IReadOnlyList<string> m_linkInputs;
     private readonly BuildHostDescriptor m_host;
     private readonly INativeBindingGenerator m_bindingGenerator;
 
@@ -71,6 +72,9 @@ public sealed class FilePlayerSupportPackPreparation
     /// <param name="preparationInputs">
     /// The platform-owned preparation and validator implementation files included in source identity.
     /// </param>
+    /// <param name="linkInputs">
+    /// Checkout-relative platform files to freeze and stage alongside the publication template.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// A platform identifier or required target string is blank.
     /// </exception>
@@ -90,7 +94,8 @@ public sealed class FilePlayerSupportPackPreparation
         INativeToolchainProvider toolchainProvider,
         BuildHostDescriptor host,
         INativeBindingGenerator bindingGenerator,
-        IReadOnlyList<string> preparationInputs
+        IReadOnlyList<string> preparationInputs,
+        params string[] linkInputs
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(target.value);
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
@@ -110,7 +115,9 @@ public sealed class FilePlayerSupportPackPreparation
         m_toolchainProvider = toolchainProvider;
         ArgumentNullException.ThrowIfNull(bindingGenerator);
         ArgumentNullException.ThrowIfNull(preparationInputs);
+        ArgumentNullException.ThrowIfNull(linkInputs);
         m_preparationInputs = Array.AsReadOnly(preparationInputs.ToArray());
+        m_linkInputs = Array.AsReadOnly(linkInputs.ToArray());
         m_bindingGenerator = bindingGenerator;
         m_host = host;
         m_target = target;
@@ -187,7 +194,7 @@ public sealed class FilePlayerSupportPackPreparation
             sdk,
             project,
             properties,
-            m_preparationInputs.Append(template).ToArray(),
+            m_preparationInputs.Concat(m_linkInputs).Append(template).ToArray(),
             cancellationToken
         ).ConfigureAwait(false);
         return new PreparationPlan(this, context.engineRoot, project, sdk, native, identity);
@@ -297,6 +304,12 @@ public sealed class FilePlayerSupportPackPreparation
         string link = Path.Combine(context.stagingDirectory, "PlayerLink");
         Directory.CreateDirectory(link);
         File.Copy(PathBoundary.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
+        foreach (string input in m_linkInputs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string source = PathBoundary.Resolve(context.engineRoot, input);
+            File.Copy(source, Path.Combine(link, Path.GetFileName(source)));
+        }
         await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,

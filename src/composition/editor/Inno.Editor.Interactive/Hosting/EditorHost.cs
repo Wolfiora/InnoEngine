@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Adapter;
 using Inno.Adapter.Audio;
 using Inno.Adapter.Input;
@@ -26,7 +27,6 @@ using Inno.Editor.Audio;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
-using Inno.Editor.ImGui;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;
@@ -330,6 +330,8 @@ internal sealed class EditorHost : ShellHost
     /// </summary>
     internal void ReportShutdownCompleted() => BootLog("Dispose end.");
 
+    internal Task RetirePresentationAsync() => m_presentation?.RetireAsync() ?? Task.CompletedTask;
+
     internal static EditorHost Create(EditorLaunchOptions launch)
     {
         IAuthoringAdapterCatalog adapterCatalog = launch.adapterCatalog;
@@ -391,7 +393,7 @@ internal sealed class EditorHost : ShellHost
             projectDirectory = projectDirectory,
             dotnetHost = m_launch.buildContext.dotnetHost,
             keyboard = m_launch.keyboard,
-            initialLayoutDocument = EditorDefaultLayout.document,
+            initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             createScriptModuleSource = CreateScriptModuleSource,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
@@ -585,7 +587,7 @@ internal sealed class EditorHost : ShellHost
         );
         EditorContext editorContext = activeProduct.context;
         presentation.SetLayoutFile(null);
-        presentation.LoadLayout(editorContext.imguiLayout);
+        presentation.LoadLayout(editorContext.presentationLayout);
         var playOptions = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -654,7 +656,14 @@ internal sealed class EditorHost : ShellHost
                 buildSettings
             ]
         );
-        var layer = new EditorLayer(activeProduct, presentation, editorContext, engineHost.logs, hostServices.ToArray())
+        var layer = new EditorLayer(
+            activeProduct,
+            presentation,
+            editorContext,
+            engineHost.logs,
+            m_launch.createPresentation,
+            hostServices.ToArray()
+        )
         {
             isFocused = primaryWindow.isFocused
         };
@@ -672,12 +681,7 @@ internal sealed class EditorHost : ShellHost
         });
         activeLayers.PushOverlay(layer);
         overlayPushed = true;
-        if (layer.panelCount == 0)
-        {
-            throw new InvalidOperationException("No editor panels were discovered from the active host assemblies.");
-        }
-
-        BootLog($"Editor layer attached with {layer.panelCount} panel(s).");
+        BootLog("Editor layer attached.");
         BootLog(
             $"Rendering initialized with {renderDevice.capabilities.backend} "
             + $"(views={renderDevice.capabilities.limits.maxViews})."

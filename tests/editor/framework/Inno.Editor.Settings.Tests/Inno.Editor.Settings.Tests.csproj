@@ -19,7 +19,7 @@
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/panels/Inno.Editor.Panel.Logging/Inno.Editor.Panel.Logging.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.SettingsEditing/Inno.Editor.SettingsEditing.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Input/Inno.Core.Input.csproj" PrivateAssets="compile" />

@@ -9,6 +9,44 @@ namespace Inno.Editor.Core.Tests;
 public sealed partial class EditorRuntimeTests
 {
     [Fact]
+    public void ContentPanelDropsQueuedAndStaleActivationsAfterClosing()
+    {
+        var panel = new ContentPanel();
+        EditorContext context = m_runtime.context;
+        panel.Attach(context);
+        try
+        {
+            panel.UpdateVisibility(context);
+            EditorPanelContent first = Assert.IsType<EditorPanelContent>(panel.content);
+            Action firstClick = ObserveClick(first);
+            firstClick();
+            Assert.Equal(0, panel.clickCount);
+            panel.Draw(context);
+            Assert.Equal(1, panel.clickCount);
+
+            firstClick();
+            panel.SetOpen(false);
+            panel.UpdateVisibility(context);
+            Assert.Null(panel.content);
+            panel.SetOpen(true);
+            panel.UpdateVisibility(context);
+            EditorPanelContent reopened = Assert.IsType<EditorPanelContent>(panel.content);
+            Assert.NotSame(first, reopened);
+
+            firstClick();
+            panel.Draw(context);
+            Assert.Equal(1, panel.clickCount);
+            ObserveClick(reopened)();
+            panel.Draw(context);
+            Assert.Equal(2, panel.clickCount);
+        }
+        finally
+        {
+            panel.Detach(context);
+        }
+    }
+
+    [Fact]
     public void PanelQueriesRetainNeutralStateAcrossVisibilityChanges()
     {
         EditorPanelSnapshot before = Assert.Single(m_runtime.interactions.GetPanels(), value => value.id == "tests.panel");
@@ -122,5 +160,35 @@ public sealed partial class EditorRuntimeTests
         Assert.False(panel.isClosing);
         Assert.Equal(1, TestPanel.closeCount);
         Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
+    }
+
+    private static Action ObserveClick(EditorPanelContent content)
+    {
+        Action? click = null;
+        content.Present(
+            text => Assert.Equal("Panel", text),
+            (
+                label,
+                activate
+            ) =>
+            {
+                Assert.Equal("Click", label);
+                click = activate;
+            }
+        );
+        return Assert.IsAssignableFrom<Action>(click);
+    }
+
+    private sealed class ContentPanel : EditorContentPanel
+    {
+        internal int clickCount { get; private set; }
+
+        protected override void BuildContent(
+            EditorPanelContent content,
+            EditorContext context
+        ) {
+            content.AddLabel("Panel");
+            content.AddButton("Click", () => clickCount++);
+        }
     }
 }

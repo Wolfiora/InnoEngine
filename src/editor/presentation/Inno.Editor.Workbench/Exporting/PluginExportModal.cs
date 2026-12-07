@@ -39,14 +39,19 @@ internal sealed class PluginExportModal(ExportWindowModule window) : EditorModal
         EditorContext context,
         Vector2 availableContentSize
     ) {
-        EditorExportProgress progress = window.progress;
-        m_operation = progress.operationID;
+        EditorExportProgress? progress = window.pluginProgress;
+        m_operation = progress?.operationID ?? 0;
         m_identity = $"{window.pluginID} (from Project ID)";
         m_name = window.pluginDisplayName;
         m_destination = window.pluginOutputPath;
         m_dependencies = window.includePluginDependencies;
         m_busy = window.isPluginBusy;
-        m_outcome = string.IsNullOrEmpty(progress.error) ? progress.status : progress.error;
+        m_outcome = progress switch
+        {
+            { error.Length: > 0 } failed => failed.error,
+            { } current => current.status,
+            _ => window.formError
+        };
         float width = availableContentSize.X;
         float scrollbar = Gui.GetLayout().scrollbarSize;
         float checkboxWidth = Gui.GetFrameHeight() + Gui.GetLayout().itemInnerSpacing.X
@@ -128,7 +133,7 @@ internal sealed class PluginExportModal(ExportWindowModule window) : EditorModal
             {
                 if (m_busy)
                 {
-                    window.CancelPluginExport(m_operation);
+                    window.Cancel(m_operation);
                 }
                 else
                 {

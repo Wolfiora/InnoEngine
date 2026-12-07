@@ -14,6 +14,7 @@
     <LangVersion>14.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>Library</OutputType>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <InnoExposeRuntimeClosure>true</InnoExposeRuntimeClosure>
@@ -22,11 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Bgfx.Runtime/Inno.Integration.WindowsX64.Bgfx.Runtime.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Sdl3/Inno.Integration.WindowsX64.Sdl3.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../integrations/Inno.Integration.WindowsX64.Bgfx/Inno.Integration.WindowsX64.Bgfx.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui/Inno.Adapter.Presentation.ImGui.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Sdl3/Inno.Adapter.Presentation.ImGui.Sdl3.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj" PrivateAssets="compile" />
 
     <ProjectReference Include="../../build/Inno.Build.WindowsX64/Inno.Build.WindowsX64.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
@@ -36,7 +34,6 @@
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/distributions/Inno.Build.Distribution.Standard/Inno.Build.Distribution.Standard.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../runtime/Inno.Platform.WindowsX64/Inno.Platform.WindowsX64.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/Bgfx/build/Inno.Build.Toolchains.Bgfx.Tools/Inno.Build.Toolchains.Bgfx.Tools.csproj" PrivateAssets="compile" />
   </ItemGroup>

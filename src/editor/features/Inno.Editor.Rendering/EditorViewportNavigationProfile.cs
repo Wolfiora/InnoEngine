@@ -125,6 +125,17 @@ public sealed class EditorViewportNavigationProfile
         EditorViewportNavigationMode.Planar
     );
 
+    /// <summary>
+    /// Determines whether this profile supports the requested camera mode.
+    /// </summary>
+    /// <param name="mode">
+    /// The navigation mode to check.
+    /// </param>
+    /// <returns>
+    /// True when the profile enables the requested mode.
+    /// </returns>
+    public bool Supports(EditorViewportNavigationMode mode) => SupportsMode(capabilities, mode);
+
     private static bool SupportsMode(
         EditorViewportNavigationCapabilities capabilities,
         EditorViewportNavigationMode mode

@@ -3,6 +3,7 @@ using System.Numerics;
 using Inno.Build;
 using Inno.Build.Managed;
 using Inno.Editor.Core;
+using Inno.Editor.Exporting;
 using Inno.Editor.ImGui;
 
 using EditorUI = Inno.Editor.ImGui.EditorUISession;
@@ -105,10 +106,10 @@ internal sealed class GameExportModal(ExportWindowModule window) : EditorModal
 
         Gui.Spacing();
         EditorUI.current.widgets.WrappedText("Defaults: Settings > Build > Game. Application ID: Settings > Project > Identity.");
-        if (!string.IsNullOrEmpty(window.error))
+        if (window.formError.Length != 0)
         {
             Gui.Spacing();
-            EditorUI.current.widgets.WrappedText(window.error);
+            EditorUI.current.widgets.WrappedText(window.formError);
         }
 
         Gui.Separator();

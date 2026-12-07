@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -21,6 +22,11 @@ internal static class EditorUIBoundaryValidator
         {
             projects.Add(sdkHost);
         }
+        string buildEntry = Path.Combine(repositoryRoot, "entry/InnoEngine.Build/InnoEngine.Build.csproj");
+        if (File.Exists(buildEntry))
+        {
+            projects.Add(buildEntry);
+        }
         foreach (string path in projects)
         {
             string name = Path.GetFileNameWithoutExtension(path);
@@ -29,16 +35,38 @@ internal static class EditorUIBoundaryValidator
             bool automation = relative.StartsWith("src/editor/automation/", StringComparison.Ordinal);
             bool framework = relative.StartsWith("src/editor/framework/", StringComparison.Ordinal);
             bool panel = relative.StartsWith("src/editor/panels/", StringComparison.Ordinal);
-            foreach (XElement reference in XDocument.Load(path).Descendants("ProjectReference"))
+            XDocument project = XDocument.Load(path);
+            bool independent = feature || automation || framework
+                               || name is "Inno.Editor.Project" or "Inno.Editor.Application" or "Inno.Editor.Interactive";
+            bool buildHost = name is "Inno.Build.Cli" or "InnoEngine.Build";
+            if (independent && project.Descendants("PackageReference").Any(IsAvaloniaReference))
+            {
+                failures.Add($"{relative}: Editor foundations cannot reference Avalonia packages.");
+            }
+            if (buildHost && project.Descendants("PackageReference").Any(IsAvaloniaReference))
+            {
+                failures.Add($"{relative}: the headless Build host cannot reference Avalonia packages.");
+            }
+            foreach (XElement reference in project.Descendants("ProjectReference"))
             {
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if ((feature || automation || framework || name is "Inno.Editor.Project" or "Inno.Editor.Application")
+                if (buildHost
+                    && (dependency == "Inno.Editor.Avalonia"
+                        || dependency.StartsWith("Inno.Editor.", StringComparison.Ordinal)
+                           && dependency.EndsWith(".ImGui", StringComparison.Ordinal))
+                ) {
+                    failures.Add($"{relative}: the headless Build host must use presentation-neutral script contracts.");
+                }
+                if (independent
                     && (dependency.Contains("ImGui", StringComparison.Ordinal)
+                        || dependency == "Inno.Editor.Avalonia"
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
-                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Application" or "Inno.Editor.Interactive" or "Inno.Shell")
+                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Interactive"
+                        || (name != "Inno.Editor.Interactive"
+                            && dependency is "Inno.Editor.Application" or "Inno.Shell"))
                 ) {
                     failures.Add($"{relative}: Editor feature editing must be presentation-independent; remove {dependency}.");
                 }
@@ -77,6 +105,12 @@ internal static class EditorUIBoundaryValidator
                 }
             }
         }
+    }
+
+    private static bool IsAvaloniaReference(XElement reference)
+    {
+        string? name = (string?)reference.Attribute("Include");
+        return name == "Avalonia" || name?.StartsWith("Avalonia.", StringComparison.Ordinal) == true;
     }
 
     private static bool DeclaresScriptingApi(string project)

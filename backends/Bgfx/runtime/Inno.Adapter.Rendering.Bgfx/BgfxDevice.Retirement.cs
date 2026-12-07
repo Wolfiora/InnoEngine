@@ -5,6 +5,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Platform;
 using Inno.Core.Execution;
 using Inno.Native.Bgfx;
@@ -15,6 +16,30 @@ namespace Inno.Adapter.Rendering.Bgfx;
 
 public sealed unsafe partial class BgfxDevice
 {
+    private readonly HashSet<ulong> m_externalTextures = [];
+    private readonly Queue<(ulong submission, TaskCompletionSource completion)> m_textureRetirements = [];
+
+    /// <summary>
+    /// Advances pending external texture destruction to the render-thread acknowledgment point.
+    /// Call from the API thread between frames. The borrowed native resources remain caller-owned.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A frame is open or the device is unavailable for resource operations.
+    /// </exception>
+    public void FlushExternalTextureRetirements()
+    {
+        EnsureResourceSafetyPoint();
+        if (m_frameOpen)
+        {
+            throw new InvalidOperationException("External texture retirement requires a closed frame.");
+        }
+        while (m_textureRetirements.Count != 0 || m_deferredResources.Any(static resource => resource.completion is not null))
+        {
+            ProcessDeferredResources(force: false);
+            SubmitRetirementFrame();
+        }
+    }
+
     /// <summary>
     /// Shuts down BGFX after releasing all active and queued backend resources.
     /// </summary>
@@ -106,6 +131,7 @@ public sealed unsafe partial class BgfxDevice
                 }
 
                 m_persistentTextures.Clear();
+                m_externalTextures.Clear();
                 m_persistentTextureDescriptors.Clear();
                 m_persistentBuffers.Clear();
                 m_graphicsPipelines.Clear();
@@ -225,6 +251,10 @@ public sealed unsafe partial class BgfxDevice
                     throw new ArgumentOutOfRangeException(nameof(resource));
             }
 
+            if (resource.completion is { } completion)
+            {
+                m_textureRetirements.Enqueue((checked(m_submissionSequence + 1), completion));
+            }
             m_deferredResources.RemoveAt(index);
         }
     }
@@ -239,6 +269,10 @@ public sealed unsafe partial class BgfxDevice
         }
 
         for (int frame = 0; frame < m_deferredDestroyFrames; frame++)
+        {
+            SubmitRetirementFrame();
+        }
+        while (m_textureRetirements.Count != 0)
         {
             SubmitRetirementFrame();
         }
@@ -264,6 +298,8 @@ public sealed unsafe partial class BgfxDevice
             || m_computePipelines.Count != 0
             || m_windowSurfaces.Count != 0
             || m_surfaceRetirements.Count != 0
+            || m_textureRetirements.Count != 0
+            || m_externalTextures.Count != 0
             || m_deferredResources.Count != 0
         ) {
             return "BGFX shutdown detected a non-empty managed resource ownership graph.";
@@ -288,7 +324,8 @@ public sealed unsafe partial class BgfxDevice
     private readonly record struct DeferredResource(
         DeferredResourceKind kind,
         ushort index,
-        ulong eligibleSubmission
+        ulong eligibleSubmission,
+        TaskCompletionSource? completion = null
     ) {
         /// <summary>
         /// Creates a deferred resource record for the supplied texture handle.

@@ -1,3 +1,5 @@
+using Inno.Core.Input;
+
 namespace Inno.Editor.Interactions;
 
 [EditorAction(
@@ -5,6 +7,8 @@ namespace Inno.Editor.Interactions;
     priority: 1000,
     description = "Undoes the most recent History entry."
 )]
+[EditorMenu(EditorBuiltInInteractionIDs.C_UNDO, EditorBuiltInInteractionIDs.C_MAIN_MENU_AREA, "Edit/Undo", order: 100)]
+[EditorShortcut(EditorBuiltInInteractionIDs.C_UNDO, KeyCode.Z, primary: true)]
 internal sealed class UndoEditorAction : EditorAction
 {
     /// <summary>

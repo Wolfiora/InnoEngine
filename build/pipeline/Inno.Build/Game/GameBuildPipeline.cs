@@ -127,7 +127,8 @@ internal sealed class GameBuildPipeline
                 .CompileRuntimeDeploymentAsync(
                     new ScriptRuntimeDeploymentInputs(
                         Path.Combine(supportPack, "References"),
-                        Path.Combine(supportPack, "PlayerLink", "Analyzers")
+                        Path.Combine(supportPack, "PlayerLink", "Analyzers"),
+                        target.runtimeIdentifier
                     ),
                     new ScriptBuildProgress(progress),
                     stagingToken
@@ -158,6 +159,12 @@ internal sealed class GameBuildPipeline
                 );
             }
             GameRuntimeModule[] runtimeModules = CreateRuntimeModules(compilation.moduleDeployments);
+            HashSet<string> moduleAssemblies = runtimeModules.SelectMany(static module => module.assemblies)
+                .Select(static assembly => assembly.name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string[] managedDependencies = assemblies.Select(static path => Path.GetFileNameWithoutExtension(path))
+                .Where(name => !moduleAssemblies.Contains(name))
+                .ToArray();
             byte[] runtimeManifest = RuntimeManifestEnvelope.Encode(
                 CreateManifest(request.profile, plugins, runtimeModules),
                 serialization
@@ -207,7 +214,7 @@ internal sealed class GameBuildPipeline
                 snapshotFingerprint = snapshotFingerprint,
                 assetCount = assetInfo.assetCount,
                 artifactBundleCount = assetInfo.artifactBundleCount,
-                runtimeAssemblyCount = assemblies.Length
+                runtimeAssemblyCount = runtimeModules.Sum(static module => module.assemblies.Length)
             };
             catalog.Validate();
             await File
@@ -228,6 +235,7 @@ internal sealed class GameBuildPipeline
             await PlayerCodeCompositionWriter.WriteAsync(
                 playerLink,
                 GameCodeDeployment.FromManifest(runtimeModules),
+                managedDependencies,
                 stagingToken
             ).ConfigureAwait(false);
             progress?.Report(new BuildProgress("managed", 0.62d, "Publishing the frozen game code deployment."));
@@ -447,6 +455,11 @@ internal sealed class GameBuildPipeline
                 request,
                 assemblies = new[] { request.mainAssemblyPath }
                     .Concat(request.preloadAssemblyPaths)
+                    // Only compiled scripts have a generated catalog anchor in the linked Player.
+                    .Where(path => !request.managedDependencyNames.Contains(
+                        Path.GetFileNameWithoutExtension(path),
+                        StringComparer.OrdinalIgnoreCase
+                    ))
                     .Where(path => (
                         request.assemblyScopes.TryGetValue(
                             Path.GetFileNameWithoutExtension(path),

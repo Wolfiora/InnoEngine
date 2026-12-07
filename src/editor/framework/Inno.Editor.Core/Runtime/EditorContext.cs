@@ -75,10 +75,10 @@ public sealed class EditorContext
     public string layoutPath => layout.path;
 
     /// <summary>
-    /// Gets the Dear ImGui layout text without editor module or panel state sections.
+    /// Gets the the active presentation layout text without editor module or panel state sections.
     /// </summary>
     [ScriptingApiIgnore]
-    public string imguiLayout => layout.imguiLayout;
+    public string presentationLayout => layout.presentationLayout;
 
     /// <summary>
     /// Gets the latest immutable editor frame snapshot.
@@ -163,13 +163,13 @@ public sealed class EditorContext
     public bool RemoveLayoutSection(string sectionName) => layout.RemoveSection(sectionName);
 
     /// <summary>
-    /// Replaces the Dear ImGui layout while retaining editor module and panel state sections.
+    /// Replaces the the active presentation layout while retaining editor module and panel state sections.
     /// </summary>
     /// <param name="value">
-    /// The complete layout text returned by Dear ImGui.
+    /// The complete layout text returned by the active presentation.
     /// </param>
     [ScriptingApiIgnore]
-    public void SetImGuiLayout(string? value) => layout.SetImGuiLayout(value);
+    public void SetPresentationLayout(string? value) => layout.SetPresentationLayout(value);
 
     /// <summary>
     /// Atomically saves the project editor layout when it changed.

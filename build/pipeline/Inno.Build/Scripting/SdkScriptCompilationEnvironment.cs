@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
 using Inno.Scripting.Compiler;
@@ -44,6 +45,105 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
     /// <inheritdoc/>
     public ScriptCompilationInputs Capture(CancellationToken cancellationToken = default)
         => CaptureAsync(cancellationToken).GetAwaiter().GetResult();
+
+    /// <inheritdoc/>
+    public async ValueTask<ScriptPackageAssets> RestorePackagesAsync(
+        IReadOnlyList<ScriptPackageReference> references,
+        string runtimeIdentifier,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
+        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+            m_dotnetHost,
+            m_projectRoot,
+            cancellationToken
+        ).ConfigureAwait(false);
+        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
+        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
+        string project = Path.Combine(owner.directory, "Packages.csproj");
+        new XDocument(
+            new XElement(
+                "Project",
+                new XElement(
+                    "PropertyGroup",
+                    new XElement("ImportDirectoryBuildProps", "false"),
+                    new XElement("ImportDirectoryBuildTargets", "false"),
+                    new XElement("ImportDirectoryPackagesProps", "false")
+                ),
+                new XElement("Import", new XAttribute("Project", "Sdk.props"), new XAttribute("Sdk", "Microsoft.NET.Sdk")),
+                new XElement(
+                    "PropertyGroup",
+                    new XElement("TargetFramework", "net10.0"),
+                    new XElement("RuntimeIdentifier", runtimeIdentifier),
+                    new XElement("SelfContained", "false"),
+                    new XElement("EnableDefaultItems", "false"),
+                    new XElement("WarningsAsErrors", "$(WarningsAsErrors);NU1605;NU1608;NU1701")
+                ),
+                new XElement(
+                    "ItemGroup",
+                    references.Select(static reference => new XElement(
+                        "PackageReference",
+                        new XAttribute("Include", reference.id),
+                        new XAttribute("Version", $"[{reference.version}]"),
+                        new XAttribute("ExcludeAssets", "build;buildTransitive;buildMultitargeting;analyzers;contentFiles")
+                    ))
+                ),
+                new XElement("Import", new XAttribute("Project", "Sdk.targets"), new XAttribute("Sdk", "Microsoft.NET.Sdk"))
+            )
+        ).Save(project);
+        _ = await RunSdkAsync(
+            sdk,
+            [
+                sdk.cliPath,
+                "restore",
+                project,
+                "--disable-build-servers",
+                "-m:1",
+                "-nr:false",
+                "-v:quiet",
+                "-p:ExcludeRestorePackageImports=true"
+            ],
+            owner.directory,
+            cancellationToken
+        ).ConfigureAwait(false);
+        string output = await RunSdkAsync(
+            sdk,
+            [
+                sdk.cliPath,
+                "msbuild",
+                project,
+                "-nologo",
+                "-m:1",
+                "-nr:false",
+                "-v:quiet",
+                "-t:ResolvePackageAssets",
+                "-getItem:ResolvedCompileFileDefinitions,RuntimeCopyLocalItems,NativeCopyLocalItems,ResourceCopyLocalItems,RuntimeTargetsCopyLocalItems"
+            ],
+            owner.directory,
+            cancellationToken
+        ).ConfigureAwait(false);
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement items = document.RootElement.GetProperty("Items");
+        string[] unsupportedAssets = ReadPaths("NativeCopyLocalItems")
+            .Concat(ReadPaths("ResourceCopyLocalItems"))
+            .Concat(ReadPaths("RuntimeTargetsCopyLocalItems"))
+            .Select(Path.GetFileName)
+            .ToArray()!;
+        if (unsupportedAssets.Length > 0)
+        {
+            throw new InvalidDataException(
+                $"The script package graph for '{runtimeIdentifier}' selects assets that require additional deployment support: "
+                + string.Join(", ", unsupportedAssets)
+            );
+        }
+        return new ScriptPackageAssets(ReadPaths("ResolvedCompileFileDefinitions"), ReadPaths("RuntimeCopyLocalItems"));
+
+        IEnumerable<string> ReadPaths(string itemName)
+            => items.GetProperty(itemName)
+                .EnumerateArray()
+                .Select(static item => item.GetProperty("FullPath").GetString()!);
+    }
 
     private async Task<ScriptCompilationInputs> CaptureAsync(CancellationToken cancellationToken)
     {
@@ -139,7 +239,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         catch (InvalidOperationException failure)
         {
             throw new InvalidOperationException(
-                $"Script framework evaluation with SDK '{sdk.sdkIdentity}' failed.\n{output}{errors}",
+                $"Script project evaluation with SDK '{sdk.sdkIdentity}' failed.\n{output}{errors}",
                 failure
             );
         }

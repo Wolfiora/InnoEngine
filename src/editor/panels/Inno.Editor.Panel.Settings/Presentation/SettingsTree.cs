@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Inno.Editor.ImGui;
 using Inno.Editor.ImGui.ImGuiWidget;
+using Inno.Editor.SettingsEditing;
 
 using EditorUI = Inno.Editor.ImGui.EditorUISession;
 using Gui = Inno.Editor.ImGui.ImGui;

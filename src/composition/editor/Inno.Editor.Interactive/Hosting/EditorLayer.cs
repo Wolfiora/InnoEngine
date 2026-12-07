@@ -7,8 +7,6 @@ using Inno.Core.Layers;
 using Inno.Core.Logging;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
-using Inno.Editor.ImGui;
-using Inno.Editor.ImGui.ImGuiWidget;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 
@@ -23,7 +21,7 @@ internal sealed class EditorLayer : Layer
     private readonly EditorContext m_context;
     private readonly EditorProjectDiagnosticPublisher m_diagnostics = new();
     private readonly EditorPlayModeLoop m_playModeLoop = new();
-    private readonly ImGuiEditorRuntime m_runtime;
+    private readonly EditorPresentationRuntime m_runtime;
     private readonly Action m_drawFrame;
     private readonly Action m_prepareFrame;
     private readonly Logger m_log;
@@ -37,7 +35,8 @@ internal sealed class EditorLayer : Layer
         IPresentationContext presentation,
         EditorContext context,
         LogRouter logs,
-        IEnumerable<object>? hostServices = null
+        Func<IPresentationContext, Func<IEnumerable<object>, EditorInteractionRuntime>, EditorPresentationRuntime> createPresentation,
+        IReadOnlyList<object> hostServices
     ) {
         ArgumentNullException.ThrowIfNull(productSession);
         ArgumentNullException.ThrowIfNull(presentation);
@@ -47,11 +46,12 @@ internal sealed class EditorLayer : Layer
         m_resources.Own(m_diagnostics);
         try
         {
-            var ui = new EditorUISession();
-            EditorInteractionRuntime runtime = productSession.CreateInteractionRuntime(
-                CreateHostServices(hostServices, m_playModeLoop, ui)
+            m_runtime = m_resources.Own(
+                createPresentation(
+                    presentation,
+                    services => productSession.CreateInteractionRuntime([.. hostServices, m_playModeLoop, .. services])
+                )
             );
-            m_runtime = m_resources.Own(new ImGuiEditorRuntime(runtime, ui));
             m_drawFrame = m_runtime.Draw;
             m_prepareFrame = m_runtime.PrepareFrame;
         }
@@ -108,7 +108,6 @@ internal sealed class EditorLayer : Layer
         SaveLayoutIfChanged();
     }
 
-    internal int panelCount => m_runtime.panelCount;
     internal bool isFocused { get; set; }
 
     internal float totalTime
@@ -129,7 +128,7 @@ internal sealed class EditorLayer : Layer
         try
         {
             // Extension-state capture freezes its periodic writer before reading module state. Layout is
-            // captured afterwards while the ImGui context and all panels are still alive.
+            // captured afterwards while the presentation and all panels are still alive.
             m_runtime.PrepareShutdown();
             CaptureLayout(force: true);
             m_context.SaveLayout();
@@ -180,18 +179,7 @@ internal sealed class EditorLayer : Layer
         {
             return false;
         }
-        m_context.SetImGuiLayout(layout);
+        m_context.SetPresentationLayout(layout);
         return true;
-    }
-
-    private static IEnumerable<object> CreateHostServices(
-        IEnumerable<object>? hostServices,
-        EditorPlayModeLoop playModeLoop,
-        EditorUISession ui
-    ) {
-        List<object> services = hostServices is null ? [] : [.. hostServices];
-        services.Add(playModeLoop);
-        services.Add(ui);
-        return services;
     }
 }

@@ -133,7 +133,7 @@ public sealed unsafe partial class BgfxDevice
     /// </returns>
     public bool CancelTextureReadback(RenderTextureReadbackHandle readback)
     {
-        EnsureFrameSafetyPoint();
+        EnsureResourceSafetyPoint();
         ValidateReadbackHandle(readback);
         if (m_textureReadbacks.TryGetValue(GetHandleIdentity(readback).value, out PendingTextureReadback? pending))
         {

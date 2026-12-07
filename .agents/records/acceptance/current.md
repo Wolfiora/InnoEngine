@@ -6,6 +6,8 @@
 
 The approved Editor relocation, shared actions and remaining plugin capabilities are **in progress**. [Editor action acceptance](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md) records the actual commit identities, bounded checks and outstanding product requirements separately from the earlier runtime-plugin delivery.
 
+The Avalonia migration is **in progress**. [Product evidence](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md#avalonia-product-boundary-and-windows-compute-2026-12-07) covers the headless Build CLI boundary, native product selection and Windows Compute compilation and dispatch on WARP. The [latest bounded evidence](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md#avalonia-product-regressions-and-rechecks-2026-12-07) includes macOS Editor Workflows, Lifecycle and targeted native tests, Player branding on both platforms, the Windows toolbar drag retest on WARP and the earlier matrix interruption. [Open work](../open-items.md#avalonia-editor-migration) tracks the remaining implementation, release and device acceptance.
+
 The [plugin acceptance record](PLUGIN_RUNTIME_CONTRACTS.md) traces the installed fixture, per-owner checks, benchmark inputs and extension boundaries for [PR #121](https://github.com/Wolfiora/InnoEngine/pull/121).
 
 The approved API draft/main replacement is **in progress**. Its current implementation and exact local evidence are recorded in [API draft pipeline acceptance](API_DRAFT_PIPELINE_2026_11_13.md). Mandatory paired PRs and the full-engine documentation publication certificate are retired responsibilities; they are no longer completion gates for this design. Current API producer, example preparation, remote draft synchronization and publication evidence remain outstanding.

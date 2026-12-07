@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using Inno.Assets;
@@ -11,6 +12,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Collections;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
+using Inno.Extensibility.Modules;
 using Inno.Plugins;
 
 namespace Inno.Plugins.Authoring;
@@ -22,7 +24,7 @@ public sealed class PluginSourceService
 {
     private static readonly HashSet<string> FORBIDDEN_BINARY_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".dll", ".exe", ".dylib", ".so", ".a", ".lib"
+        ".exe", ".dylib", ".so", ".a", ".lib"
     };
 
     private static readonly HashSet<string> IGNORED_SYSTEM_FILE_NAMES = new(StringComparer.OrdinalIgnoreCase)
@@ -178,6 +180,7 @@ public sealed class PluginSourceService
         PluginManifest manifest = ReadManifest(manifestEntry.entry);
         manifest.Validate();
         ValidateContent(entries.Select(static entry => entry.path).ToArray());
+        ValidateManagedDependencies(entries, manifest.managedDependencies);
 
         string contentHash = ComputePackageContentHash(entries);
         string destinationRoot = Path.Combine(m_cacheRoot, manifest.pluginId, contentHash);
@@ -366,6 +369,42 @@ public sealed class PluginSourceService
         }
     }
 
+    private static void ValidateManagedDependencies(
+        IReadOnlyList<ValidatedPackageEntry> entries,
+        IReadOnlyList<string> managedDependencies
+    ) {
+        ValidatedPackageEntry[] libraries = entries.Where(static entry =>
+            entry.path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        HashSet<string> declared = managedDependencies.ToHashSet(StringComparer.Ordinal);
+        ValidatedPackageEntry? undeclared = libraries.FirstOrDefault(entry => !declared.Contains(entry.path));
+        if (undeclared is not null)
+        {
+            throw new InvalidDataException(
+                $"Plugin source '{undeclared.path}' is a forbidden prebuilt binary unless declared in Plugin.inno managedDependencies."
+            );
+        }
+        if (!declared.SetEquals(libraries.Select(static entry => entry.path)))
+        {
+            throw new InvalidDataException("Plugin DLL entries do not match Plugin.inno managedDependencies.");
+        }
+        foreach (ValidatedPackageEntry library in libraries)
+        {
+            using Stream entry = library.entry.Open();
+            using var image = new MemoryStream();
+            entry.CopyTo(image);
+            image.Position = 0;
+            using var reader = new PEReader(image);
+            try
+            {
+                _ = PortableManagedLibrary.ReadName(reader, library.path, Path.GetFileNameWithoutExtension(library.path));
+            }
+            catch (BadImageFormatException exception)
+            {
+                throw new InvalidDataException($"Invalid managed library '{library.path}'.", exception);
+            }
+        }
+    }
+
     private static void ValidateContent(IReadOnlyList<string> entries)
     {
         HashSet<string> paths = entries.ToHashSet(StringComparer.Ordinal);
@@ -397,8 +436,9 @@ public sealed class PluginSourceService
             {
                 throw new InvalidDataException($"Unexpected root .iplugin package entry '{path}'.");
             }
-            if (path.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase))
-            {
+            if (path.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            ) {
                 continue;
             }
             if (!paths.Contains(path + ".imeta"))
@@ -526,7 +566,8 @@ public sealed class PluginSourceService
     private static bool ContainsCode(IEnumerable<string> paths)
         => paths.Any(static path => (
             path.StartsWith("Assets/", StringComparison.Ordinal)
-            && string.Equals(Path.GetExtension(path), ".cs", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase))
         ));
 
     private static bool IsIgnoredSystemFile(string path)

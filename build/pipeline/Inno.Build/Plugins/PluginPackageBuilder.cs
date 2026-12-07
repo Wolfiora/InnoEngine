@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,8 +12,10 @@ using Inno.Assets.Pipeline;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Extensibility.Modules;
 using Inno.Plugins;
 using Inno.Plugins.Authoring;
+using Inno.Scripting.Compiler;
 
 namespace Inno.Build;
 
@@ -22,7 +25,7 @@ internal sealed class PluginPackageBuilder
 
     private static readonly HashSet<string> FORBIDDEN_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".dll", ".exe", ".dylib", ".so", ".a", ".lib", ".pdb"
+        ".exe", ".dylib", ".so", ".a", ".lib", ".pdb"
     };
 
     private readonly AssetPipeline m_assets;
@@ -218,6 +221,21 @@ internal sealed class PluginPackageBuilder
             throw new InvalidOperationException("The project contains no source content to export.");
         }
         string[] relativeFiles = projectFiles.Select(static entry => entry.assetPath.localPath).ToArray();
+        string[] definitions = relativeFiles
+            .Where(static path => path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var managedDependencies = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string definition in definitions)
+        {
+            ScriptAssemblyDefinitionAsset asset = m_assets.Load<ScriptAssemblyDefinitionAsset>(AssetPath.Project(definition));
+            int separator = definition.LastIndexOf('/');
+            string prefix = definition[..(separator + 1)];
+            managedDependencies.UnionWith(asset.managedReferences.Select(path => prefix + path));
+        }
+        if (!managedDependencies.SetEquals(relativeFiles.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))))
+        {
+            throw new InvalidOperationException("Every plugin DLL must exist and be declared in a project assembly definition.");
+        }
         foreach (string relative in relativeFiles)
         {
             if (FORBIDDEN_EXTENSIONS.Contains(Path.GetExtension(relative)))
@@ -232,10 +250,8 @@ internal sealed class PluginPackageBuilder
             dependencies = dependencyIDs,
             overrides = overrides,
             contentRoots = ["Assets"],
-            assemblyDefinitions = relativeFiles
-                .Where(static path => path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase))
-                .Select(static path => "Assets/" + path)
-                .ToArray(),
+            assemblyDefinitions = definitions.Select(static path => "Assets/" + path).ToArray(),
+            managedDependencies = managedDependencies.Order(StringComparer.Ordinal).Select(static path => "Assets/" + path).ToArray(),
             settingContributions = settings.ToArray()
         };
         manifest.Validate();
@@ -247,9 +263,23 @@ internal sealed class PluginPackageBuilder
         }
         foreach (string relative in relativeFiles)
         {
-            string source = Path.Combine(projectMount.rootPath, relative.Replace('/', Path.DirectorySeparatorChar));
-            projectEntries.Add(SourceEntry.Capture(source, "Assets/" + relative));
-            projectEntries.Add(SourceEntry.Capture(source + ".imeta", "Assets/" + relative + ".imeta"));
+            SourceEntry source = SourceEntry.Capture(projectMount.Resolve(relative), "Assets/" + relative);
+            projectEntries.Add(source);
+            if (managedDependencies.Contains(relative))
+            {
+                using FileStream stream = File.OpenRead(source.sourcePath);
+                using var reader = new PEReader(stream);
+                try
+                {
+                    _ = PortableManagedLibrary.ReadName(reader, relative, Path.GetFileNameWithoutExtension(relative));
+                }
+                catch (BadImageFormatException exception)
+                {
+                    throw new InvalidDataException($"Invalid managed library '{relative}'.", exception);
+                }
+                continue;
+            }
+            projectEntries.Add(SourceEntry.Capture(source.sourcePath + ".imeta", "Assets/" + relative + ".imeta"));
         }
         projectEntries.Sort(static (
             left,

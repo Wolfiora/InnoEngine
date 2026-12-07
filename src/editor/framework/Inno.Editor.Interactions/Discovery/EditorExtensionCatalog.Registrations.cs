@@ -16,6 +16,7 @@ internal sealed partial class EditorExtensionCatalog
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
         QueryRegistration[] queries,
+        Dictionary<(Type target, string property), DrawerRegistration> drawers,
         StateRegistration[] state,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
@@ -29,6 +30,8 @@ internal sealed partial class EditorExtensionCatalog
         internal HashSet<EditorModule> quarantinedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> quarantinedPanels { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModal> quarantinedModals { get; } = new(ReferenceEqualityComparer.Instance);
+        internal Dictionary<EditorPanelContent, (DrawerRegistration registration, EditorObjectReference target)> openDrawers { get; } = [];
+        internal HashSet<EditorPropertyDrawer> quarantinedDrawers { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModule> startedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> attachedPanels { get; } = new(ReferenceEqualityComparer.Instance);
     }

@@ -8,7 +8,7 @@ using Inno.Core.IO;
 namespace Inno.Editor.Core;
 
 /// <summary>
-/// Owns the unified, human-readable per-project <c>editor.ini</c> document used by Dear ImGui and
+/// Owns the unified, human-readable per-project <c>editor.ini</c> document used by the active presentation and
 /// stateful editor modules and panels.
 /// </summary>
 internal sealed class EditorLayoutSettings
@@ -18,7 +18,7 @@ internal sealed class EditorLayoutSettings
     private readonly object m_sync = new();
     private readonly string m_path;
     private readonly Dictionary<string, Dictionary<string, string>> m_sections;
-    private string m_imguiLayout;
+    private string m_presentationLayout;
     private string m_lastSavedDocument;
 
     /// <summary>
@@ -40,8 +40,8 @@ internal sealed class EditorLayoutSettings
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         m_path = Path.Combine(Path.GetFullPath(projectDirectory), "editor.ini");
         string document = ReadDocument(initialDocument);
-        Parse(document, out m_imguiLayout, out m_sections);
-        m_lastSavedDocument = Compose(m_imguiLayout, m_sections);
+        Parse(document, out m_presentationLayout, out m_sections);
+        m_lastSavedDocument = Compose(m_presentationLayout, m_sections);
     }
 
     /// <summary>
@@ -50,15 +50,15 @@ internal sealed class EditorLayoutSettings
     internal string path => m_path;
 
     /// <summary>
-    /// Gets the current Dear ImGui layout without any Inno Editor settings sections.
+    /// Gets the current the active presentation layout without any Inno Editor settings sections.
     /// </summary>
-    internal string imguiLayout
+    internal string presentationLayout
     {
         get
         {
             lock (m_sync)
             {
-                return m_imguiLayout;
+                return m_presentationLayout;
             }
         }
     }
@@ -118,17 +118,17 @@ internal sealed class EditorLayoutSettings
     }
 
     /// <summary>
-    /// Replaces the Dear ImGui layout while retaining every readable Inno Editor settings section.
+    /// Replaces the the active presentation layout while retaining every readable Inno Editor settings section.
     /// </summary>
     /// <param name="layout">
-    /// The complete layout text returned by Dear ImGui.
+    /// The complete layout text returned by the active presentation.
     /// </param>
-    internal void SetImGuiLayout(string? layout)
+    internal void SetPresentationLayout(string? layout)
     {
         Parse(layout ?? string.Empty, out string parsedLayout, out _);
         lock (m_sync)
         {
-            m_imguiLayout = parsedLayout;
+            m_presentationLayout = parsedLayout;
         }
     }
 
@@ -195,7 +195,7 @@ internal sealed class EditorLayoutSettings
     {
         lock (m_sync)
         {
-            string document = Compose(m_imguiLayout, m_sections);
+            string document = Compose(m_presentationLayout, m_sections);
             if (string.Equals(document, m_lastSavedDocument, StringComparison.Ordinal))
             {
                 return false;
@@ -212,7 +212,7 @@ internal sealed class EditorLayoutSettings
     {
         lock (m_sync)
         {
-            WriteDocument(Compose(m_imguiLayout, m_sections));
+            WriteDocument(Compose(m_presentationLayout, m_sections));
         }
     }
 

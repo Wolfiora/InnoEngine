@@ -1,0 +1,162 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chrome="using:Avalonia.Controls.Chrome"
+             xmlns:editor="using:Inno.Editor.Avalonia"
+             x:Class="Inno.Editor.Avalonia.EditorWorkbench">
+  <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="38,*,38">
+    <Grid Grid.ColumnSpan="3" RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="Auto,*">
+        <TextBlock Classes="editor-glyph brand" Text="{x:Static editor:EditorIcons.C_INNO}" Margin="8,0,2,0"
+                   IsVisible="{Binding #MainMenu.IsVisible}" AutomationProperties.Name="InnoEngine" />
+        <Menu x:Name="MainMenu" Grid.Column="1" Margin="4,0" PointerEntered="OnMenuPointerEntered" />
+      </Grid>
+      <Border Grid.Row="1" Background="{DynamicResource EditorTitleToolbarBrush}" IsHitTestVisible="False" />
+      <Grid x:Name="TitleToolbar" Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+        <Border Grid.ColumnSpan="3" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar"
+                PointerPressed="OnTitleToolbarPressed" />
+        <Button x:Name="OpenProjectButton" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
+                AutomationProperties.Name="Open Project" ToolTip.Tip="Open Project"
+                Click="OnOpenProject">
+          <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6" MaxWidth="184">
+            <Border Width="20" Height="20" VerticalAlignment="Center" CornerRadius="{DynamicResource ControlCornerRadius}"
+                    Background="{DynamicResource EditorProjectBadgeBrush}">
+              <TextBlock x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
+          </Grid>
+        </Button>
+        <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,12,0">
+            <Button Classes="toolbar icon" ToolTip.Tip="Save" AutomationProperties.Name="Save" Click="OnSave">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_SAVE}" />
+            </Button>
+            <Button x:Name="UndoButton" Classes="toolbar icon" ToolTip.Tip="Undo"
+                    AutomationProperties.Name="Undo" Click="OnUndo">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_UNDO}" />
+            </Button>
+            <Button x:Name="RedoButton" Classes="toolbar icon" ToolTip.Tip="Redo"
+                    AutomationProperties.Name="Redo" Click="OnRedo">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_REDO}" />
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="toolbar" AutomationProperties.Name="New Scene" Click="OnNewScene">
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_SCENE}" />
+                <TextBlock Grid.Column="1" Text="New Scene" />
+              </Grid>
+            </Button>
+            <Button x:Name="NewObjectButton" Classes="toolbar" AutomationProperties.Name="Create Object" Click="OnCreateObject">
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_OBJECT}" />
+                <TextBlock Grid.Column="1" Text="Create Object" />
+              </Grid>
+            </Button>
+          </StackPanel>
+        </WrapPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="PlayButton" Classes="toolbar icon"
+                  ToolTip.Tip="Play" AutomationProperties.Name="Play" Click="OnPlay">
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_PLAY}" />
+          </Button>
+          <Button x:Name="StopButton" Classes="toolbar icon"
+                  ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Click="OnStop">
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STOP}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <StackPanel Grid.Row="1" Margin="4,2" Spacing="4">
+      <ToggleButton x:Name="ShowHierarchy" Classes="tool-window rail" IsChecked="True" Click="OnToggleHierarchy"
+                    ToolTip.Tip="Hierarchy" AutomationProperties.Name="Hierarchy">
+        <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_HIERARCHY}" />
+      </ToggleButton>
+    </StackPanel>
+    <Grid x:Name="Workspace" Grid.Row="1" Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="3*" MinHeight="140" />
+        <RowDefinition Height="4" />
+        <RowDefinition Height="*" MinHeight="84" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="256*" />
+        <ColumnDefinition Width="4" />
+        <ColumnDefinition Width="640*" MinWidth="240" />
+        <ColumnDefinition Width="4" />
+        <ColumnDefinition Width="304*" />
+      </Grid.ColumnDefinitions>
+      <Border Classes="editor-panel" IsVisible="{Binding #ShowHierarchy.IsChecked}">
+        <Grid RowDefinitions="36,*">
+          <TextBlock Classes="panel-title" Text="Hierarchy" />
+          <TreeView x:Name="Hierarchy" Grid.Row="1" Margin="4,0,4,4" SelectionChanged="OnHierarchySelectionChanged" />
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                    Background="Transparent" IsVisible="{Binding #ShowHierarchy.IsChecked}" />
+      <Border Grid.Column="2" Classes="editor-panel">
+        <DockControl x:Name="ViewportDock" />
+      </Border>
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                    Background="Transparent" IsVisible="{Binding #ShowInspector.IsChecked}" />
+      <Border Grid.Column="4" Classes="editor-panel" IsVisible="{Binding #ShowInspector.IsChecked}">
+        <TabControl x:Name="InspectorDock" Classes="editor-tabs" SelectedIndex="0">
+          <TabItem x:Name="InspectorTab" AutomationProperties.Name="Inspector">
+            <TabItem.Header>
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_INSPECTOR}" />
+                <TextBlock Grid.Column="1" Text="Inspector" />
+              </Grid>
+            </TabItem.Header>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="InspectorProperties">
+                <TextBlock Classes="secondary" Margin="10,8" Text="Select a scene or object" TextWrapping="Wrap" />
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Border>
+      <GridSplitter x:Name="BottomSplitter" Grid.Row="1" Grid.ColumnSpan="5" ResizeDirection="Rows"
+                    ResizeBehavior="PreviousAndNext" Background="Transparent" />
+      <Border x:Name="BottomPane" Grid.Row="2" Grid.ColumnSpan="5" Classes="editor-panel">
+        <TabControl x:Name="BottomDock" Classes="editor-tabs" SelectedIndex="0">
+          <TabItem x:Name="AssetsTab" AutomationProperties.Name="Assets">
+            <TabItem.Header>
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_FOLDER}" />
+                <TextBlock Grid.Column="1" Text="Assets" />
+              </Grid>
+            </TabItem.Header>
+          </TabItem>
+          <TabItem x:Name="ConsoleTab" AutomationProperties.Name="Console">
+            <TabItem.Header>
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CONSOLE}" />
+                <TextBlock Grid.Column="1" Text="Console" />
+              </Grid>
+            </TabItem.Header>
+          </TabItem>
+          <TabItem x:Name="StatisticsTab" AutomationProperties.Name="Stats">
+            <TabItem.Header>
+              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STATS}" />
+                <TextBlock Grid.Column="1" Text="Stats" />
+              </Grid>
+            </TabItem.Header>
+          </TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+    <StackPanel Grid.Row="1" Grid.Column="2" Margin="3,2" Spacing="4">
+      <ToggleButton x:Name="ShowInspector" Classes="tool-window rail" IsChecked="True" Click="OnToggleInspector"
+                    ToolTip.Tip="Inspector" AutomationProperties.Name="Inspector">
+        <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_INSPECTOR}" />
+      </ToggleButton>
+    </StackPanel>
+    <Border Grid.Row="2" Grid.ColumnSpan="3" BorderBrush="{DynamicResource EditorDividerBrush}"
+            BorderThickness="0,1,0,0" Padding="10,3" MinHeight="23">
+      <TextBlock x:Name="Status" Classes="secondary" FontSize="12" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</UserControl>

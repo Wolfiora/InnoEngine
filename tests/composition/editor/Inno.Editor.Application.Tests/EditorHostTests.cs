@@ -107,6 +107,7 @@ public sealed partial class EditorHostTests : IDisposable
             domain = deployment.domain,
             scope = deployment.scope,
             preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+            managedDependencyNames = deployment.managedDependencyNames,
             upstreamModuleNames = deployment.upstreamModuleNames,
             assemblyScopes = deployment.assemblyScopes,
             collectible = true

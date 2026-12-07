@@ -283,6 +283,18 @@ public sealed class IntegrationBoundaryTests
         true
     )]
     [InlineData(
+        "build/cli/Inno.Build.Cli",
+        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "the headless Build host must use presentation-neutral script contracts",
+        true
+    )]
+    [InlineData(
+        "build/cli/Inno.Build.Cli",
+        "src/editor/framework/Inno.Editor.Interactions",
+        "the headless Build host must use presentation-neutral script contracts",
+        false
+    )]
+    [InlineData(
         "src/editor/presentation/Inno.Editor.Graph.ImGui",
         "src/editor/features/Inno.Editor.Shaders",
         "reusable Graph mechanisms cannot depend",

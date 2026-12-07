@@ -159,6 +159,20 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations() => m_catalog?.GetPanelDeclarations() ?? [];
 
     /// <summary>
+    /// Gets active panel declarations compatible with the requested presentation.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The panel base type supported by the presentation.
+    /// </typeparam>
+    /// <returns>
+    /// Declarations for matching, non-quarantined panels, without extension instances.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations<TPanel>()
+        where TPanel : EditorPanel
+            => m_catalog?.GetPanelDeclarations<TPanel>() ?? [];
+
+    /// <summary>
     /// Reads whether one available panel is currently open.
     /// </summary>
     /// <param name="panelID">

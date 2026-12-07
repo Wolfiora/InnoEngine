@@ -264,7 +264,16 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
-            target is MissingGameComponent or MissingGameSystem
+            target is MissingGameComponent or MissingGameSystem,
+            target switch
+            {
+                GameObject value => value.activeSelf,
+                GameBehavior value => value.enabled,
+                GameSystem value => value.enabled,
+                _ => null
+            },
+            (target as GameObject)?.tag,
+            (target as GameObject)?.layer.index
         );
     }
 

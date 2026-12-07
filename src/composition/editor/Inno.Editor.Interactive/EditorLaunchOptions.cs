@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using Inno.Adapter.Presentation;
 using Inno.Build;
 using Inno.Build.Composition;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
@@ -45,6 +47,18 @@ public sealed class EditorLaunchOptions
     /// Gets the explicit presentation implementation selected by the product.
     /// </summary>
     public required PresentationBackendID presentation { get; init; }
+
+    /// <summary>
+    /// Gets the factory transferring an owner-thread presentation runtime to the Editor.
+    /// It receives the active surface context and a function to create the interaction runtime with presentation-owned services.
+    /// </summary>
+    public required Func<IPresentationContext, Func<IEnumerable<object>, EditorInteractionRuntime>, EditorPresentationRuntime>
+        createPresentation { get; init; }
+
+    /// <summary>
+    /// Gets the layout document supplied by the presentation for newly opened projects.
+    /// </summary>
+    public string? initialLayoutDocument { get; init; }
 
     /// <summary>
     /// Gets the borrowed owner-thread scheduling policy.

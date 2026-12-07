@@ -70,6 +70,42 @@ public sealed class AssetFileSystemChangeTests
     }
 
     [Fact]
+    public void WatcherKeepsReplacementAtTheOriginalSourcePath()
+    {
+        string root = CreateRoot();
+        try
+        {
+            const string C_SOURCE = "shader.ishader";
+            string path = Path.Combine(root, C_SOURCE);
+            string candidate = path + ".staging-" + Guid.NewGuid().ToString("N");
+            string backup = path + ".staging-" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(path, "original");
+            File.WriteAllText(candidate, "replacement");
+            using var fileSystem = new AssetFileSystem(root, autoStart: true, flushDelayMs: 20);
+
+            File.Move(path, backup);
+            File.Move(candidate, path);
+
+            IReadOnlyList<AssetChangedEvent> observed = fileSystem.WaitForIdle();
+            Assert.Contains(observed, static change => change.relativePath == C_SOURCE);
+            Assert.All(observed, static change =>
+            {
+                Assert.Equal(C_SOURCE, change.relativePath);
+                Assert.Empty(change.oldRelativePath);
+                Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Deleted));
+                Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Renamed));
+            });
+            Assert.True(fileSystem.Exists(AssetPath.Project(C_SOURCE)));
+            Assert.False(fileSystem.Exists(AssetPath.Project(Path.GetFileName(backup))));
+            Assert.Equal("replacement", File.ReadAllText(path));
+        }
+        finally
+        {
+            DeleteRoot(root);
+        }
+    }
+
+    [Fact]
     public void WatcherPublishesSettingsSidecarChangesWithoutExposingMetadataAsAssets()
     {
         string root = CreateRoot();

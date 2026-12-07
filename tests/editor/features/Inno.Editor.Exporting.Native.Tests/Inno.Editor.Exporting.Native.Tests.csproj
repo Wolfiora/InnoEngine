@@ -6,7 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsTestProject>true</IsTestProject>
     <InnoValidationLayer>native</InnoValidationLayer>
-    <InnoTestNativeProduct>editor</InnoTestNativeProduct>
+    <InnoTestNativeProduct>imgui-tests</InnoTestNativeProduct>
     <InnoTestNativeTarget>$(InnoNativeTarget)</InnoTestNativeTarget>
   </PropertyGroup>
   <Import Project="../../../RepositoryInput.targets" />

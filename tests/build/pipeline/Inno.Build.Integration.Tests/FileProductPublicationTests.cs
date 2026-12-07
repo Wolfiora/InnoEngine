@@ -41,6 +41,10 @@ public sealed class FileProductPublicationTests : IDisposable
             ),
             project
         );
+        if (platform == "WindowsX64")
+        {
+            File.Copy(Path.Combine(engine, "assets", "branding", "logo.ico"), Path.Combine(projectRoot, "logo.ico"));
+        }
         File.Copy(Path.Combine(engine, "global.json"), Path.Combine(m_root, "global.json"));
         File.WriteAllText(Path.Combine(projectRoot, "Program.cs"), "using System; Console.WriteLine(\"Published\");");
         File.WriteAllText(Path.Combine(projectRoot, "PlayerDeploymentDefinition.g.cs"), "// The fixture has no game registrations.");

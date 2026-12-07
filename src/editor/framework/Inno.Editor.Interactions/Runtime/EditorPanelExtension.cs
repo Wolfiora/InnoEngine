@@ -57,6 +57,53 @@ public sealed class EditorPanelExtension
     public bool isClosing => m_panel.isClosing;
 
     /// <summary>
+    /// Determines whether the panel implements the selected presentation contract.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The presentation contract.
+    /// </typeparam>
+    /// <returns>
+    /// Whether the active panel implements the contract.
+    /// </returns>
+    public bool Supports<TPanel>()
+        where TPanel : class => m_panel is TPanel;
+
+    /// <summary>
+    /// Invokes a compatible presentation through the panel's quarantine boundary.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The presentation contract.
+    /// </typeparam>
+    /// <param name="present">
+    /// The callback that borrows the active panel.
+    /// </param>
+    /// <returns>
+    /// Whether a compatible panel completed the callback.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The callback is null.
+    /// </exception>
+    public bool TryPresent<TPanel>(Action<TPanel> present)
+        where TPanel : class
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        if (m_panel is not TPanel panel)
+        {
+            return false;
+        }
+        try
+        {
+            present(panel);
+            return true;
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            m_quarantine(exception);
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Consumes a pending request to focus this panel window.
     /// </summary>
     /// <returns>

@@ -13,7 +13,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
     <StartupObject>Inno.Editor.ImGui.Native.Tests.NativeWindowTestHost</StartupObject>
     <InnoAssemblyScope>Editor</InnoAssemblyScope>
-    <InnoTestNativeProduct>editor</InnoTestNativeProduct>
+    <InnoTestNativeProduct>imgui-tests</InnoTestNativeProduct>
     <InnoTestNativeTarget>$(InnoNativeTarget)</InnoTestNativeTarget>
   </PropertyGroup>
 

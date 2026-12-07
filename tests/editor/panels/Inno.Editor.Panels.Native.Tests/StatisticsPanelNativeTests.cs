@@ -14,7 +14,7 @@ namespace Inno.Editor.Panels.Native.Tests;
 public sealed unsafe class StatisticsPanelNativeTests
 {
     [Fact]
-    public void ActualPanelSamplesAtHalfSecondIntervalsAndResetsAfterHiddenFrames()
+    public void ActualPanelShowsSharedHalfSecondHistoryAfterHiddenFrames()
     {
         using var host = new NativePanelHost(typeof(StatisticsPanelNativeTests).Assembly, "Inno.Editor.Panel.Stats");
         EditorPanelExtension panel = host.GetPanel("diagnostics.stats");
@@ -25,11 +25,11 @@ public sealed unsafe class StatisticsPanelNativeTests
         }
         int twoSampleVertices = DrawAndCountTrendVertices(host, panel, 0.1f);
         Assert.True(twoSampleVertices > 0);
-        host.runtime.interactions.For("editor/global").Execute("editor/close-panel", panel.id);
+        Assert.True(host.runtime.interactions.For("editor/global").Execute("editor/close-panel", panel.id).succeeded);
         host.DrawPanel(panel, deltaTime: 0.1f);
         host.DrawPanel(panel, deltaTime: 0.1f);
-        host.runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
-        Assert.Equal(0, DrawAndCountTrendVertices(host, panel, 0.1f));
+        Assert.True(host.runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
+        Assert.Equal(twoSampleVertices, DrawAndCountTrendVertices(host, panel, 0.1f));
     }
 
     [Theory]

@@ -12,8 +12,8 @@ namespace Inno.Build.Cli.Integration.Tests;
 public sealed class NativeDependencyDescriptionTests
 {
     [Theory]
-    [InlineData("windows-x64", "editor,player,shader-tools")]
-    [InlineData("macos-arm64", "editor,player,shader-tools")]
+    [InlineData("windows-x64", "editor,imgui-tests,player,shader-tools")]
+    [InlineData("macos-arm64", "editor,imgui-tests,player,shader-tools")]
     [InlineData("browser-wasm", "player")]
     public async Task ProductDiscoveryUsesTheTargetContributionWithoutPreparingItsNativeSdk(
         string target,

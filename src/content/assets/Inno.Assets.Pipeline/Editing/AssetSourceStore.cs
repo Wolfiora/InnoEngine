@@ -131,7 +131,7 @@ public sealed class AssetSourceStore
     ) {
         string token = Guid.NewGuid().ToString("N");
         string candidate = destination + ".staging-" + token;
-        string replaced = destination + ".staging-previous-" + token;
+        string replaced = destination + ".staging-" + Guid.NewGuid().ToString("N");
         try
         {
             AtomicFile.WriteAllBytes(candidate, bytes, overwrite: false);

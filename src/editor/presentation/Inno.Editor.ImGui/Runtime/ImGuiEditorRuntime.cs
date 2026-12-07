@@ -21,7 +21,7 @@ namespace Inno.Editor.ImGui;
 /// <summary>
 /// Presents the backend-independent editor interaction runtime through ImGui.
 /// </summary>
-public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
+public sealed unsafe class ImGuiEditorRuntime : EditorPresentationRuntime
 {
     private readonly Stopwatch m_timer = Stopwatch.StartNew();
     private readonly EditorInteractionRuntime m_runtime;
@@ -124,7 +124,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     /// This operation is idempotent and prevents module teardown from overwriting the saved
     /// module sections with transient empty state.
     /// </remarks>
-    public void PrepareShutdown()
+    public override void PrepareShutdown()
     {
         using IDisposable uiScope = m_ui.Enter();
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -141,7 +141,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     /// <exception cref="InvalidOperationException">
     /// The owning native context is unavailable, incorrect, or already drawing.
     /// </exception>
-    public void PrepareFrame()
+    public override void PrepareFrame()
     {
         using IDisposable uiScope = m_ui.Enter();
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -152,7 +152,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     /// <summary>
     /// Draws the complete editor frame through ImGui.
     /// </summary>
-    public void Draw()
+    public override void Draw()
     {
         using IDisposable uiScope = m_ui.Enter();
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -197,7 +197,7 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
     /// <param name="keyEvent">
     /// The keyboard event received from the application event stream.
     /// </param>
-    public void HandleKeyPressed(KeyPressedEvent keyEvent)
+    public override void HandleKeyPressed(KeyPressedEvent keyEvent)
     {
         using IDisposable uiScope = m_ui.Enter();
         ArgumentNullException.ThrowIfNull(keyEvent);
@@ -251,6 +251,30 @@ public sealed unsafe class ImGuiEditorRuntime : EditorRuntime
 
         m_disposed = true;
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Creates a caller-owned runtime with an ImGui UI session registered for extension discovery.
+    /// </summary>
+    /// <param name="createRuntime">
+    /// A factory that returns the caller-owned interaction runtime for the supplied services.
+    /// </param>
+    /// <returns>
+    /// The presentation that owns the UI session and the interaction runtime until disposal.
+    /// </returns>
+    public static ImGuiEditorRuntime Create(Func<IEnumerable<object>, EditorInteractionRuntime> createRuntime)
+    {
+        ArgumentNullException.ThrowIfNull(createRuntime);
+        var ui = new EditorUISession();
+        try
+        {
+            return new ImGuiEditorRuntime(createRuntime([ui]), ui);
+        }
+        catch
+        {
+            ui.Dispose();
+            throw;
+        }
     }
 
     private void DrawDockSpace()

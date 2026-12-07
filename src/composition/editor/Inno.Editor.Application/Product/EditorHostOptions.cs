@@ -29,7 +29,7 @@ public sealed class EditorHostOptions
     public required EditorKeyboardPolicy keyboard { get; init; }
 
     /// <summary>
-    /// Gets the product-selected initial ImGui layout document, or null to use the Core default.
+    /// Gets the initial layout document supplied by the selected presentation.
     /// </summary>
     public string? initialLayoutDocument { get; init; }
 

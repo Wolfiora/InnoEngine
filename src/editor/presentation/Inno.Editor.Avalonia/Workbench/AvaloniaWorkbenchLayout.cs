@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using Avalonia.Controls;
+
+namespace Inno.Editor.Avalonia;
+
+internal readonly record struct AvaloniaWorkbenchLayout(
+    int width,
+    int height,
+    double hierarchy,
+    double viewport,
+    double inspector,
+    bool gameView,
+    string bottomTab,
+    double bottomFraction,
+    bool hierarchyVisible = true,
+    bool inspectorVisible = true,
+    bool lightTheme = false,
+    string? dockLayout = null,
+    WindowState windowState = WindowState.Normal
+) {
+    private const string C_HEADER = "[Avalonia]";
+
+    internal string Capture()
+        => FormattableString.Invariant($"""
+        {C_HEADER}
+        Width={width}
+        Height={height}
+        Hierarchy={hierarchy:R}
+        Viewport={viewport:R}
+        Inspector={inspector:R}
+        GameView={gameView}
+        BottomTab={bottomTab}
+        BottomFraction={bottomFraction:R}
+        HierarchyVisible={hierarchyVisible}
+        InspectorVisible={inspectorVisible}
+        LightTheme={lightTheme}
+        ViewportDockLayout={dockLayout}
+        WindowState={windowState}
+        """);
+
+    internal static AvaloniaWorkbenchLayout? Read(string? document)
+    {
+        if (string.IsNullOrEmpty(document))
+        {
+            return null;
+        }
+        using var reader = new StringReader(document);
+        if (!StringComparer.Ordinal.Equals(reader.ReadLine(), C_HEADER))
+        {
+            return null;
+        }
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { Length: > 0 } line)
+        {
+            int separator = line.IndexOf('=');
+            if (separator <= 0 || !values.TryAdd(line[..separator], line[(separator + 1)..]))
+            {
+                throw new FormatException("The Avalonia Editor layout contains an invalid entry.");
+            }
+        }
+        return new AvaloniaWorkbenchLayout(
+            ReadDimension("Width"),
+            ReadDimension("Height"),
+            ReadWeight("Hierarchy"),
+            ReadWeight("Viewport"),
+            ReadWeight("Inspector"),
+            ReadVisibility("GameView"),
+            ReadBottomTab(),
+            values.ContainsKey("BottomFraction") ? ReadFraction("BottomFraction") : 0.25,
+            !values.ContainsKey("HierarchyVisible") || ReadVisibility("HierarchyVisible"),
+            !values.ContainsKey("InspectorVisible") || ReadVisibility("InspectorVisible"),
+            values.ContainsKey("LightTheme") && ReadVisibility("LightTheme"),
+            values.GetValueOrDefault("ViewportDockLayout"),
+            values.GetValueOrDefault("WindowState") switch
+            {
+                nameof(WindowState.Maximized) => WindowState.Maximized,
+                nameof(WindowState.FullScreen) => WindowState.FullScreen,
+                _ => WindowState.Normal
+            }
+        );
+
+        string ReadBottomTab()
+        {
+            if (values.TryGetValue("BottomTab", out string? selected))
+            {
+                return selected is "Assets" or "Console" or "Stats" ? selected : "Assets";
+            }
+            if (bool.TryParse(values.GetValueOrDefault("Assets"), out bool assets) && assets)
+            {
+                return "Assets";
+            }
+            if (bool.TryParse(values.GetValueOrDefault("Console"), out bool console) && console)
+            {
+                return "Console";
+            }
+            return bool.TryParse(values.GetValueOrDefault("Statistics"), out bool stats) && stats ? "Stats" : "Assets";
+        }
+
+        int ReadDimension(string key)
+            => int.TryParse(values.GetValueOrDefault(key), NumberStyles.None, CultureInfo.InvariantCulture, out int value) && value > 0
+               ? value
+               : throw new FormatException($"The Avalonia Editor layout has an invalid '{key}' dimension.");
+
+        double ReadWeight(string key)
+            => double.TryParse(values.GetValueOrDefault(key), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+               && double.IsFinite(value) && value > 0
+               ? value
+               : throw new FormatException($"The Avalonia Editor layout has an invalid '{key}' column weight.");
+
+        double ReadFraction(string key)
+            => double.TryParse(values.GetValueOrDefault(key), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+               && value is > 0 and < 1
+               ? value
+               : throw new FormatException($"The Avalonia Editor layout has an invalid '{key}' fraction.");
+
+        bool ReadVisibility(string key)
+            => bool.TryParse(values.GetValueOrDefault(key), out bool value)
+               ? value
+               : throw new FormatException($"The Avalonia Editor layout has an invalid '{key}' visibility.");
+    }
+}

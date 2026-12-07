@@ -19,7 +19,8 @@ public sealed class ScriptModuleDeployment
         AssemblyScope scope,
         IReadOnlyList<string> preloadAssemblyPaths,
         IReadOnlyList<string> upstreamModuleNames,
-        IReadOnlyDictionary<string, AssemblyScope>? assemblyScopes = null
+        IReadOnlyDictionary<string, AssemblyScope>? assemblyScopes = null,
+        IReadOnlyList<string>? managedDependencyNames = null
     ) {
         this.moduleName = moduleName;
         this.mainAssemblyPath = mainAssemblyPath;
@@ -27,6 +28,7 @@ public sealed class ScriptModuleDeployment
         this.scope = scope;
         this.preloadAssemblyPaths = Array.AsReadOnly(preloadAssemblyPaths.ToArray());
         this.upstreamModuleNames = Array.AsReadOnly(upstreamModuleNames.ToArray());
+        this.managedDependencyNames = Array.AsReadOnly((managedDependencyNames ?? []).ToArray());
         this.assemblyScopes = new ReadOnlyDictionary<string, AssemblyScope>(
             assemblyScopes is null
             ? new Dictionary<string, AssemblyScope>(StringComparer.OrdinalIgnoreCase)
@@ -68,4 +70,9 @@ public sealed class ScriptModuleDeployment
     /// Gets explicit scopes keyed by assembly simple name, with case-insensitive lookup.
     /// </summary>
     public IReadOnlyDictionary<string, AssemblyScope> assemblyScopes { get; }
+
+    /// <summary>
+    /// Gets the simple names of precompiled managed dependencies supplied with this module.
+    /// </summary>
+    public IReadOnlyList<string> managedDependencyNames { get; }
 }

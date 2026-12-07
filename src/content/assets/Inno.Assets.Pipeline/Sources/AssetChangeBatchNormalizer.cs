@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Inno.Core.IO;
 
 namespace Inno.Assets.Pipeline;
 
@@ -35,6 +36,25 @@ internal static class AssetChangeBatchNormalizer
         {
             AssetChangedEvent e = rawBatch[i];
             string path = NormalizeRelativePath(e.relativePath);
+            string oldPath = NormalizeRelativePath(e.oldRelativePath);
+            WatcherChangeTypes type = e.changeType;
+            if (AtomicFile.IsCandidatePath(path))
+            {
+                if (string.IsNullOrWhiteSpace(oldPath) || AtomicFile.IsCandidatePath(oldPath))
+                {
+                    continue;
+                }
+
+                // File.Replace can report the original as moving to its temporary backup.
+                path = oldPath;
+                oldPath = string.Empty;
+                type = ExistsAt(rootPath, path) ? WatcherChangeTypes.Changed : WatcherChangeTypes.Deleted;
+            }
+            else if (AtomicFile.IsCandidatePath(oldPath))
+            {
+                oldPath = string.Empty;
+                type = (type & ~WatcherChangeTypes.Renamed) | WatcherChangeTypes.Changed;
+            }
             if (string.IsNullOrWhiteSpace(path))
             {
                 continue;
@@ -45,17 +65,12 @@ internal static class AssetChangeBatchNormalizer
                 acc = new Accumulator(path);
             }
 
-            if (!string.IsNullOrWhiteSpace(e.oldRelativePath))
+            if (!string.IsNullOrWhiteSpace(oldPath))
             {
-                string oldPath = NormalizeRelativePath(e.oldRelativePath);
-                if (!string.IsNullOrWhiteSpace(oldPath))
-                {
-                    acc.renameOldPath = oldPath;
-                    renameOldPaths.Add(oldPath);
-                }
+                acc.renameOldPath = oldPath;
+                renameOldPaths.Add(oldPath);
             }
 
-            WatcherChangeTypes type = e.changeType;
             if (type.HasFlag(WatcherChangeTypes.Renamed))
             {
                 acc.renamed = true;

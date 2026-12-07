@@ -149,6 +149,14 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         }
 
         guard.isBlocked = false;
+        using (fixture.editorSession.EnterExecutionScope())
+        {
+            runtime.Update(new EditorFrame(1f / 60f, 0.5f, false));
+        }
+        Assert.Contains("queued", scripting.progress.status);
+        Assert.False(scripting.requiresExclusiveProgress);
+        AssertCompilationModalHidden(runtime);
+
         PumpEditorUntil(
             fixture,
             runtime,

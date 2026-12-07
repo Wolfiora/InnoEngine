@@ -52,7 +52,9 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
             host,
             bindingGenerator,
             ["platforms/WindowsX64/build/Inno.Build.WindowsX64/SupportPacks/WindowsX64PlayerSupportPackSource.cs",
-                "platforms/WindowsX64/build/Inno.Build.WindowsX64/SupportPacks/WindowsX64SupportPackValidator.cs"]
+                "platforms/WindowsX64/build/Inno.Build.WindowsX64/SupportPacks/WindowsX64SupportPackValidator.cs"],
+            "assets/branding/logo.ico",
+            "assets/branding/LICENSE.txt"
         );
     }
 

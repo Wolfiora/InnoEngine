@@ -187,12 +187,13 @@ public abstract class ProjectSettingEditor<TSetting> : ProjectSettingEditor
     internal sealed override Type valueType => typeof(TSetting);
 
     /// <summary>
-    /// Draws the isolated staged value. Mutations remain local until the Settings frontend applies them.
+    /// Draws the isolated staged value when the definition supplies its own drawing.
+    /// Mutations remain local until the Settings frontend applies them.
     /// </summary>
     /// <param name="setting">
     /// The isolated current-generation setting snapshot.
     /// </param>
-    protected abstract void OnDraw(TSetting setting);
+    protected virtual void OnDraw(TSetting setting) {}
 
     internal sealed override bool DrawValue(ISerializable value)
     {

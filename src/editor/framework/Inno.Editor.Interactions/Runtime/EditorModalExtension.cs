@@ -43,6 +43,69 @@ public sealed class EditorModalExtension
     public int order { get; }
 
     /// <summary>
+    /// Prepares a visible retained-content modal for native layout without advancing its button callbacks.
+    /// </summary>
+    /// <param name="context">
+    /// The active Editor context on the owner thread.
+    /// </param>
+    /// <param name="availableContentSize">
+    /// The current content bounds. Null defers per-frame preparation until a native window has been laid out.
+    /// </param>
+    /// <returns>
+    /// The current controls to measure and present, or null when the extension has closed or failed.
+    /// </returns>
+    public EditorPanelContent? PrepareContent(
+        EditorContext context,
+        Vector2? availableContentSize
+    ) {
+        if (m_isQuarantined || m_modal is not EditorContentModal { isVisible: true } modal)
+        {
+            return null;
+        }
+        try
+        {
+            if (availableContentSize is { } available)
+            {
+                ValidateContentSize(modal.Prepare(context, available));
+            }
+            modal.PrepareContent(context);
+            return modal.content;
+        }
+        catch (Exception exception)
+        {
+            Quarantine(exception);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Advances a visible retained-content modal and returns its current controls.
+    /// </summary>
+    /// <param name="context">
+    /// The active Editor context on the owner thread.
+    /// </param>
+    /// <returns>
+    /// The visible interval's controls, or null when this extension supplies no retained content.
+    /// </returns>
+    public EditorPanelContent? DrawContent(EditorContext context)
+        => m_modal is EditorContentModal { isVisible: true } modal && Draw(context) ? modal.content : null;
+
+    /// <summary>
+    /// Closes the retained modal when the specified presentation still represents its current visible interval.
+    /// </summary>
+    /// <param name="content">
+    /// The closing presentation's content identity.
+    /// </param>
+    public void CloseContent(EditorPanelContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (m_modal is EditorContentModal modal && ReferenceEquals(modal.content, content))
+        {
+            modal.Close();
+        }
+    }
+
+    /// <summary>
     /// Prepares one presentation frame and quarantines callback failures within its owning presentation boundary.
     /// </summary>
     /// <param name="context">
@@ -78,11 +141,7 @@ public sealed class EditorModalExtension
         try
         {
             contentSize = m_modal.Prepare(context, availableContentSize);
-            if (contentSize is Vector2 size
-                && (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X < 0f || size.Y < 0f)
-            ) {
-                throw new InvalidOperationException("Modal preparation returned an invalid content extent.");
-            }
+            ValidateContentSize(contentSize);
             if (presentation.initialSize.Y <= 0f && contentSize is null)
             {
                 throw new InvalidOperationException("A content-sized modal must measure its current content before drawing.");
@@ -92,8 +151,7 @@ public sealed class EditorModalExtension
         catch (Exception exception)
         {
             contentSize = null;
-            m_isQuarantined = true;
-            m_quarantine(exception);
+            Quarantine(exception);
             return false;
         }
     }
@@ -139,8 +197,7 @@ public sealed class EditorModalExtension
         catch (Exception exception)
         {
             presentation = default;
-            m_isQuarantined = true;
-            m_quarantine(exception);
+            Quarantine(exception);
             return false;
         }
     }
@@ -171,9 +228,27 @@ public sealed class EditorModalExtension
         }
         catch (Exception exception)
         {
-            m_isQuarantined = true;
-            m_quarantine(exception);
+            Quarantine(exception);
             return false;
+        }
+    }
+
+    private void Quarantine(Exception exception)
+    {
+        m_isQuarantined = true;
+        if (m_modal is EditorContentModal modal)
+        {
+            modal.Close();
+        }
+        m_quarantine(exception);
+    }
+
+    private static void ValidateContentSize(Vector2? contentSize)
+    {
+        if (contentSize is Vector2 size
+            && (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X < 0f || size.Y < 0f)
+        ) {
+            throw new InvalidOperationException("Modal preparation returned an invalid content extent.");
         }
     }
 

@@ -32,7 +32,7 @@ public sealed class NativeProductProducerTests
     public async Task RealPresentationBuildUsesDeclaredCMakeAndFrozenWindowSource()
     {
         string root = TestRepository.GetRoot(typeof(NativeProductProducerTests).Assembly);
-        ProductNativeBuildStep[] steps = m_distribution.ResolveNativeProduct("windows-x64", "editor").plan.steps
+        ProductNativeBuildStep[] steps = m_distribution.ResolveNativeProduct("windows-x64", "imgui-tests").plan.steps
             .Where(static step => step.id is "cimgui" or "cimguizmo")
             .ToArray();
         var plan = new ProductNativeBuildPlan("presentation-acceptance", steps);

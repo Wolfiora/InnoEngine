@@ -67,7 +67,9 @@ public abstract class PlayerSupportPackFixture : IDisposable
             "Program.cs",
             platform + "PlayerComposition.cs",
             platform + "PlayerContentSource.cs",
-            "global.json"
+            "global.json",
+            "LICENSE.txt",
+            target == new BuildTargetID("macos-arm64") ? "logo.icns" : "logo.ico"
         }) {
             File.WriteAllText(Path.Combine(link, source), "fixture input");
         }

@@ -52,7 +52,9 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
             host,
             bindingGenerator,
             ["platforms/MacOSArm64/build/Inno.Build.MacOSArm64/SupportPacks/MacOSArm64PlayerSupportPackSource.cs",
-                "platforms/MacOSArm64/build/Inno.Build.MacOSArm64/SupportPacks/MacOSArm64SupportPackValidator.cs"]
+                "platforms/MacOSArm64/build/Inno.Build.MacOSArm64/SupportPacks/MacOSArm64SupportPackValidator.cs"],
+            "assets/branding/logo.icns",
+            "assets/branding/LICENSE.txt"
         );
     }
 

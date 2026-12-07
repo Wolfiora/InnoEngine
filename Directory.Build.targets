@@ -445,4 +445,10 @@
       <_MSBuildProjectReferenceExistent Include="@(_InnoVerifiedDependency)" />
     </ItemGroup>
   </Target>
+  <!-- Hosts get the runtime closure; the Avalonia project owns its XAML and analyzers. -->
+  <Target Name="InnoExcludeAvaloniaAnalyzers" BeforeTargets="CoreCompile" Condition="'$(InnoUsesAvaloniaRuntime)' == 'true'">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Avalonia'" />
+    </ItemGroup>
+  </Target>
 </Project>

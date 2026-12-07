@@ -53,7 +53,7 @@ public abstract class EditorRuntime : IDisposable
     /// </param>
     protected void SetFrame(EditorFrame frame)
     {
-        context.statistics.AdvanceFrame();
+        context.statistics.AdvanceFrame(frame);
         context.frame = frame;
     }
 }

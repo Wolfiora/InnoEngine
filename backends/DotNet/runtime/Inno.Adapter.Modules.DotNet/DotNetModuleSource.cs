@@ -70,6 +70,11 @@ public sealed class DotNetModuleSource : IModuleSource
         StringComparer.OrdinalIgnoreCase
     );
 
+    /// <summary>
+    /// Gets the explicitly supplied, precompiled managed dependency names among the preload assemblies.
+    /// </summary>
+    public IReadOnlyList<string> managedDependencyNames { get; init; } = [];
+
     /// <inheritdoc/>
     public IReadOnlyList<string> GetAssemblyNames()
     {
@@ -85,6 +90,15 @@ public sealed class DotNetModuleSource : IModuleSource
             if (!names.Add(name))
             {
                 throw new InvalidDataException($"Module contains duplicate assembly name '{name}'.");
+            }
+        }
+        var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? primary = managedDependencyNames.Count == 0 ? null : AssemblyName.GetAssemblyName(mainAssemblyPath).Name;
+        foreach (string name in managedDependencyNames)
+        {
+            if (!declared.Add(name) || !names.Contains(name) || string.Equals(name, primary, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Managed dependency '{name}' must identify one distinct preload assembly.");
             }
         }
         return names.OrderBy(static name => name, StringComparer.Ordinal).ToArray();
@@ -175,6 +189,7 @@ public sealed class DotNetModuleSource : IModuleSource
                 string simpleName = assembly.GetName().Name ?? string.Empty;
                 AssemblyScope assemblyScope = request.assemblyScopes.GetValueOrDefault(simpleName, request.scope);
                 if (request.domain == AssemblyDomain.InnoScripting
+                    && !request.managedDependencyNames.Contains(simpleName, StringComparer.OrdinalIgnoreCase)
                     && (!HasRequestedClassification(assembly, assemblyScope))
                 ) {
                     throw new InvalidDataException(

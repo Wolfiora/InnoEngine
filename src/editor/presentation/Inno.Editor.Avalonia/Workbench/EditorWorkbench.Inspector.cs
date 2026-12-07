@@ -1,0 +1,544 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
+using Inno.Editor.Settings;
+using Inno.Extensibility.Types;
+using Inno.Scene;
+using Inno.Scene.Layers;
+
+using SceneTransform = Inno.Scene.Components.Transform;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class EditorWorkbench
+{
+    private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
+    private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
+    private EditorObjectReference? m_inspectorTarget;
+    private bool m_inspectorEditable;
+    private Guid m_inspectorGeneration;
+
+    private void RefreshInspector(SceneObjectSnapshot? target)
+    {
+        Guid generation = m_interactions.Describe(SceneActionIDs.C_SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
+        bool sameTarget = m_inspectorTarget == target?.reference;
+        if (sameTarget && m_inspectorEditable == target?.isEditable
+            && m_inspectorGeneration == generation && m_inspectorEditInput is not null
+        ) {
+            return;
+        }
+        FinishInspectorEdit();
+        ClearPropertyDrawers();
+
+        (EditorObjectReference target, string property, string axis)? focus = null;
+        int caret = 0;
+        if (sameTarget)
+        {
+            foreach (var entry in m_inspectorInputs)
+            {
+                if (entry.Value.IsFocused)
+                {
+                    focus = entry.Key;
+                    caret = entry.Value.CaretIndex;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            m_collapsedInspectorSections.Clear();
+        }
+
+        m_inspectorTarget = target?.reference;
+        m_inspectorEditable = target?.isEditable == true;
+        m_inspectorGeneration = generation;
+        m_inspectorInputs.Clear();
+        InspectorProperties.Children.Clear();
+        if (target is null)
+        {
+            InspectorProperties.Children.Add(new TextBlock
+            {
+                Classes = { "secondary" },
+                Margin = new Thickness(10, 8),
+                Text = "Select a scene or object",
+                TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+
+        InspectorProperties.Children.Add(CreateInspectorHeader(target));
+        var rows = new StackPanel { Classes = { "inspector-fields" } };
+        AddPropertyRows(rows, target, isTransform: false);
+        if (rows.Children.Count != 0)
+        {
+            InspectorProperties.Children.Add(rows);
+        }
+        if (target.kind == SceneObjectKind.Object)
+        {
+            AddInspectorSections("scene/components", target.reference);
+            if (target.isEditable)
+            {
+                InspectorProperties.Children.Add(CreateAddComponent(target.reference));
+            }
+        }
+        else if (target.kind == SceneObjectKind.Scene)
+        {
+            AddInspectorSections("scene/systems", target.reference);
+        }
+
+        if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
+        {
+            input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
+        }
+    }
+
+    private Control CreateInspectorHeader(SceneObjectSnapshot target)
+    {
+        var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
+        var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("32,Auto,*"), ColumnSpacing = 4 };
+        TextBlock icon = EditorIcons.Create(target.kind == SceneObjectKind.Scene ? EditorIcons.C_SCENE : EditorIcons.C_OBJECT);
+        icon.Classes.Add("object-icon");
+        nameRow.Children.Add(icon);
+        if (target.isEnabled is { } active)
+        {
+            CheckBox toggle = CreateInspectorToggle(target, SceneActionIDs.C_SET_OBJECT_ACTIVE, active, "Active");
+            Grid.SetColumn(toggle, 1);
+            nameRow.Children.Add(toggle);
+        }
+        TextBox name = CreateInspectorInput(target.reference, "name", string.Empty, "Name", target.name);
+        name.IsReadOnly = !target.isEditable;
+        ConnectInspectorInput(name, "Rename " + (target.kind == SceneObjectKind.Scene ? "Scene" : "GameObject"), text =>
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                SetInspectorError(name, "Enter a name.");
+                return;
+            }
+            UpdateInspectorEdit(name, SceneActionIDs.C_RENAME, text, target.reference);
+        });
+        Grid.SetColumn(name, 2);
+        nameRow.Children.Add(name);
+        header.Children.Add(nameRow);
+
+        if (target.tag is { } tag && target.layerIndex is { } layerIndex
+            && m_interactions.TryGetModule(out ProjectSettingsEditor? settings) && settings is not null
+        ) {
+            GameTagCatalog tags = (GameTagCatalog)settings.Get(GameTagCatalog.settingID);
+            GameLayerCatalog layers = (GameLayerCatalog)settings.Get(GameLayerCatalog.settingID);
+            string[] tagOptions = tags.GetTags().Append(tag).Distinct(StringComparer.Ordinal).ToArray();
+            List<(int index, string name)> layerOptions = layers
+                .GetDefinitions()
+                .Select(definition => (definition.layer.index, definition.name))
+                .ToList();
+            if (!layerOptions.Any(layer => layer.index == layerIndex))
+            {
+                layerOptions.Add((layerIndex, $"Layer {layerIndex}"));
+            }
+            ComboBox tagField = CreateInspectorChoice(tagOptions, Array.IndexOf(tagOptions, tag), "Tag");
+            tagField.IsEnabled = target.isEditable;
+            tagField.SelectionChanged += (
+                _,
+                _
+            ) =>
+            {
+                if (tagField.SelectedItem is string selected)
+                {
+                    QueueInspectorAction(SceneActionIDs.C_SET_OBJECT_TAG, selected, target.reference);
+                }
+            };
+            ComboBox layerField = CreateInspectorChoice(
+                layerOptions.Select(layer => layer.name).ToArray(),
+                layerOptions.FindIndex(layer => layer.index == layerIndex),
+                "Layer"
+            );
+            layerField.IsEnabled = target.isEditable;
+            layerField.SelectionChanged += (
+                _,
+                _
+            ) =>
+            {
+                if (layerField.SelectedIndex >= 0)
+                {
+                    QueueInspectorAction(SceneActionIDs.C_SET_OBJECT_LAYER, layerOptions[layerField.SelectedIndex].index, target.reference);
+                }
+            };
+            var classification = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"),
+                RowDefinitions = new RowDefinitions("Auto,Auto"),
+                ColumnSpacing = 5
+            };
+            TextBlock layerLabel = InspectorLabel("Layer");
+            AddInspectorCell(classification, InspectorLabel("Tag"), 0);
+            AddInspectorCell(classification, tagField, 1);
+            AddInspectorCell(classification, layerLabel, 2);
+            AddInspectorCell(classification, layerField, 3);
+            classification.SizeChanged += (
+                _,
+                args
+            ) =>
+            {
+                bool narrow = args.NewSize.Width < 244;
+                classification.ColumnDefinitions[2].Width = narrow ? new GridLength(0) : GridLength.Auto;
+                classification.ColumnDefinitions[3].Width = narrow ? new GridLength(0) : GridLength.Star;
+                classification.RowSpacing = narrow ? 3 : 0;
+                Grid.SetColumn(layerLabel, narrow ? 0 : 2);
+                Grid.SetRow(layerLabel, narrow ? 1 : 0);
+                Grid.SetColumn(layerField, narrow ? 1 : 3);
+                Grid.SetRow(layerField, narrow ? 1 : 0);
+            };
+            header.Children.Add(classification);
+        }
+        return header;
+    }
+
+    private void AddInspectorSections(
+        string query,
+        EditorObjectReference owner
+    ) {
+        foreach (SceneObjectSnapshot item in Capture<SceneObjectSnapshot>(query, [owner]))
+        {
+            bool isTransform = item.typeName == typeof(SceneTransform).FullName;
+            string title = ShortTypeName(item.name);
+            var rows = new StackPanel { Classes = { "inspector-fields" } };
+            if (item.isMissing)
+            {
+                rows.Children.Add(new TextBlock { Text = "Missing type", TextWrapping = TextWrapping.Wrap });
+            }
+            else
+            {
+                AddPropertyRows(rows, item, isTransform, allowDrawers: !m_collapsedInspectorSections.Contains(item.reference));
+            }
+
+            var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
+            var header = new Grid { Classes = { "inspector-section" }, ColumnDefinitions = new ColumnDefinitions("20,Auto,*,Auto") };
+            var disclosure = new ToggleButton
+            {
+                Classes = { "inspector-disclosure" },
+                IsChecked = !m_collapsedInspectorSections.Contains(item.reference)
+            };
+            var arrow = new PathIcon { Classes = { "editor-disclosure" }, Width = 7, Height = 7 };
+            disclosure.Content = arrow;
+            AutomationProperties.SetName(disclosure, title);
+            AddInspectorCell(header, disclosure, 0);
+            AddInspectorCell(header, EditorIcons.Create(isTransform ? EditorIcons.C_TRANSFORM : EditorIcons.C_COMPONENT), 1);
+
+            TextBlock label = InspectorLabel(title);
+            label.FontWeight = FontWeight.SemiBold;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            ToolTip.SetTip(label, item.typeName);
+            var titleRow = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                ColumnSpacing = 4,
+                Margin = new Thickness(4, 0)
+            };
+            if (item.isEnabled is { } enabled)
+            {
+                titleRow.Children.Add(CreateInspectorToggle(item, SceneActionIDs.C_SET_ENABLED, enabled, $"Enable {title}"));
+            }
+            AddInspectorCell(titleRow, label, 1);
+            label.PointerPressed += (
+                _,
+                _
+            ) => disclosure.IsChecked = disclosure.IsChecked != true;
+            AddInspectorCell(header, titleRow, 2);
+
+            if (item.kind == SceneObjectKind.Component && item.isEditable)
+            {
+                var menu = new MenuFlyout();
+                if (!item.isMissing)
+                {
+                    menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.C_RESET_COMPONENT, item.reference));
+                }
+                if (!isTransform)
+                {
+                    if (menu.Items.Count > 0)
+                    {
+                        menu.Items.Add(new Separator());
+                    }
+                    menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.C_REMOVE_COMPONENT, item.reference));
+                }
+                var more = new Button
+                {
+                    Classes = { "inspector-more" },
+                    Content = EditorIcons.Create(EditorIcons.C_MORE),
+                    Flyout = menu
+                };
+                AutomationProperties.SetName(more, $"{title} menu");
+                AddInspectorCell(header, more, 3);
+            }
+            Grid.SetRow(rows, 1);
+            rows.IsVisible = disclosure.IsChecked == true;
+            disclosure.IsCheckedChanged += (
+                _,
+                _
+            ) =>
+            {
+                rows.IsVisible = disclosure.IsChecked == true;
+                if (rows.IsVisible)
+                {
+                    m_collapsedInspectorSections.Remove(item.reference);
+                }
+                else
+                {
+                    m_collapsedInspectorSections.Add(item.reference);
+                }
+                m_refreshPending = true;
+            };
+            section.Children.Add(header);
+            section.Children.Add(rows);
+            InspectorProperties.Children.Add(section);
+        }
+    }
+
+    private MenuItem CreateComponentMenuItem(
+        string label,
+        string action,
+        EditorObjectReference target
+    ) {
+        var item = new MenuItem { Header = label };
+        item.Click += (
+            _,
+            _
+        ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(action, [target])));
+        return item;
+    }
+
+    private Button CreateAddComponent(EditorObjectReference target)
+    {
+        var search = new TextBox { Classes = { "inspector-input" }, PlaceholderText = "Search components" };
+        var options = new StackPanel();
+        var flyout = new Flyout
+        {
+            Content = new StackPanel
+            {
+                Width = 240,
+                Spacing = 6,
+                Children = { search, new ScrollViewer { MaxHeight = 250, Content = options } }
+            }
+        };
+        List<SceneTypeSnapshot> types = [];
+        void Filter()
+        {
+            options.Children.Clear();
+            foreach (SceneTypeSnapshot type in types)
+            {
+                if (type.name == typeof(SceneTransform).FullName
+                    || !type.name.Contains(search.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                ) {
+                    continue;
+                }
+                var add = new Button { Content = ShortTypeName(type.name), HorizontalAlignment = HorizontalAlignment.Stretch };
+                ToolTip.SetTip(add, type.name);
+                add.Click += (
+                    _,
+                    _
+                ) =>
+                {
+                    QueueInspectorAction(SceneActionIDs.C_ADD_COMPONENT, new TypeRef(type.typeID), target);
+                    flyout.Hide();
+                };
+                options.Children.Add(add);
+            }
+            if (options.Children.Count == 0)
+            {
+                options.Children.Add(new TextBlock { Text = "No matching components", Margin = new Thickness(4) });
+            }
+        }
+        flyout.Opening += (
+            _,
+            _
+        ) =>
+        {
+            types = Capture<SceneTypeSnapshot>("scene/types", argumentJson: JsonSerializer.Serialize(nameof(SceneObjectKind.Component)))
+                .OrderBy(type => ShortTypeName(type.name), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            search.Text = string.Empty;
+            Filter();
+        };
+        flyout.Opened += (
+            _,
+            _
+        ) => search.Focus();
+        search.TextChanged += (
+            _,
+            _
+        ) => Filter();
+        return new Button
+        {
+            Classes = { "inspector-add" },
+            Content = "Add Component",
+            Flyout = flyout,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+    }
+
+    private void AddPropertyRows(
+        StackPanel rows,
+        SceneObjectSnapshot target,
+        bool isTransform,
+        bool allowDrawers = true
+    ) {
+        IEnumerable<ScenePropertySnapshot> properties = Capture<ScenePropertySnapshot>("scene/properties", [target.reference]);
+        if (isTransform)
+        {
+            properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
+        }
+        foreach (ScenePropertySnapshot property in properties)
+        {
+            string name = property.inspection.name;
+            if (!property.inspection.isVisible
+                || (target.kind is SceneObjectKind.Scene or SceneObjectKind.Object
+                    && name.Equals("name", StringComparison.OrdinalIgnoreCase))
+                || (target.isEnabled is not null && name is "activeSelf" or "enabled")
+                || (target.kind == SceneObjectKind.Object && name is "tag" or "layer")
+            ) {
+                continue;
+            }
+
+            string title = isTransform
+                           ? TransformOrder(name) switch
+            {
+                0 => "Position",
+                1 => "Rotation",
+                2 => "Scale",
+                _ => property.inspection.label
+            }
+                           : property.inspection.label;
+            TextBlock label = InspectorLabel(title);
+            label.TextWrapping = TextWrapping.Wrap;
+            if (property.inspection.tooltip.Length != 0)
+            {
+                ToolTip.SetTip(label, property.inspection.tooltip);
+            }
+
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("32*,68*"), ColumnSpacing = 5 };
+            Control field = CreateInspectorDrawer(target, property, allowDrawers)
+                            ?? CreatePropertyField(target.reference, property, title, isTransform && name == "localRotation");
+            AddInspectorCell(row, label, 0);
+            AddInspectorCell(row, field, 1);
+            row.SizeChanged += (
+                _,
+                args
+            ) =>
+            {
+                bool narrow = args.NewSize.Width < 208;
+                row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(32, GridUnitType.Star);
+                Grid.SetColumn(label, narrow ? 1 : 0);
+                Grid.SetRow(field, narrow ? 1 : 0);
+            };
+            row.RowDefinitions = new RowDefinitions("Auto,Auto");
+            rows.Children.Add(row);
+        }
+    }
+
+    private Control? CreateInspectorDrawer(
+        SceneObjectSnapshot target,
+        ScenePropertySnapshot property,
+        bool allowDrawers
+    ) {
+        if (!allowDrawers || ShowInspector.IsChecked != true || !target.isEditable || property.inspection.isReadOnly
+            || property.json is not { } json
+        ) {
+            return null;
+        }
+        EditorPanelContent? content = m_interactions.OpenPropertyDrawer(target.reference, property.inspection.name, json);
+        if (content is null)
+        {
+            return null;
+        }
+        StackPanel controls = CreateExtensionContent(content);
+        m_propertyDrawers.Add(content, controls);
+        return controls;
+    }
+
+    private void AdvancePropertyDrawers()
+    {
+        if (!Hierarchy.IsEnabled || m_selectionVersion != m_interactions.selection.version || ShowInspector.IsChecked != true)
+        {
+            ClearPropertyDrawers();
+            return;
+        }
+        foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
+        {
+            if (field.IsEffectivelyVisible && !m_interactions.AdvancePropertyDrawer(content))
+            {
+                m_refreshPending = true;
+            }
+        }
+    }
+
+    private void ClearPropertyDrawers()
+    {
+        foreach (EditorPanelContent content in m_propertyDrawers.Keys)
+        {
+            m_interactions.ClosePropertyDrawer(content);
+        }
+        m_propertyDrawers.Clear();
+    }
+
+    private CheckBox CreateInspectorToggle(
+        SceneObjectSnapshot target,
+        string action,
+        bool value,
+        string label
+    ) {
+        var toggle = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = value, IsEnabled = target.isEditable };
+        AutomationProperties.SetName(toggle, label);
+        ToolTip.SetTip(toggle, label);
+        toggle.IsCheckedChanged += (
+            _,
+            _
+        ) => QueueInspectorAction(action, toggle.IsChecked == true, target.reference);
+        return toggle;
+    }
+
+    private static ComboBox CreateInspectorChoice(
+        IReadOnlyList<string> items,
+        int index,
+        string label
+    ) {
+        var choice = new ComboBox { Classes = { "inspector-input" }, ItemsSource = items, SelectedIndex = index };
+        AutomationProperties.SetName(choice, label);
+        return choice;
+    }
+
+    private static TextBlock InspectorLabel(string text)
+        => new()
+    {
+        Text = text,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private static void AddInspectorCell(
+        Grid grid,
+        Control content,
+        int column
+    ) {
+        Grid.SetColumn(content, column);
+        grid.Children.Add(content);
+    }
+
+    private static string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
+
+    private static int TransformOrder(string name)
+        => name switch
+    {
+        "localPosition" => 0,
+        "localRotation" => 1,
+        "localScale" => 2,
+        _ => 3
+    };
+}

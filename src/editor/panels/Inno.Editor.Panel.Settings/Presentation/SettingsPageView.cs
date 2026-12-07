@@ -2,16 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Inno.Build;
 using Inno.Editor.ImGui;
 using Inno.Editor.ImGui.ImGuiWidget;
+using Inno.Editor.Settings;
+using Inno.Editor.SettingsEditing;
 
 using EditorUI = Inno.Editor.ImGui.EditorUISession;
 using Gui = Inno.Editor.ImGui.ImGui;
 
 namespace Inno.Editor.Panel.Settings;
 
-internal sealed class SettingsPageView(SettingsEditSession session)
-{
+internal sealed class SettingsPageView(
+    SettingsEditSession session,
+    BuildPipeline buildPipeline,
+    ImGuiProjectSettings projectSettings
+) {
     internal void Draw(
         SettingsPage page,
         Action<SettingsPage> navigate
@@ -141,7 +147,8 @@ internal sealed class SettingsPageView(SettingsEditSession session)
             {
                 Gui.BeginGroup();
                 groupStarted = true;
-                session.UpdateDirty(setting, session.Draw(setting));
+                DrawField(setting);
+                session.UpdateDirty(setting);
                 Gui.EndGroup();
                 groupStarted = false;
                 _ = Gui.TableSetColumnIndex(2);
@@ -165,6 +172,26 @@ internal sealed class SettingsPageView(SettingsEditSession session)
         }
 
         DrawFieldBackgroundGutters(background);
+    }
+
+    private void DrawField(SettingsField field)
+    {
+        if (field.editor is EditorSetting editor)
+        {
+            ImGuiEditorSettings.Draw(editor, session.GetValue(editor));
+            return;
+        }
+        if (field.project is ProjectSettingEditor project)
+        {
+            projectSettings.Draw(project, session.GetValue(project));
+            return;
+        }
+        if (field.buildKey is { } key)
+        {
+            _ = ImGuiBuildSettingsField.Draw(key, session.buildValue, buildPipeline);
+            return;
+        }
+        throw new InvalidOperationException($"Settings field '{field.path}' has no owner.");
     }
 
     private static void DrawOverview(

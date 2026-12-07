@@ -121,6 +121,10 @@ public sealed class EditorApplicationTests
             adapterCatalog = adapters,
             shell = new ShellOptions { adapters = selection ?? StandardAdapterSelection.Create(StorageBackendID.fileSystem) },
             presentation = PresentationBackendID.imGui,
+            createPresentation = (
+                _,
+                _
+            ) => throw new InvalidOperationException("Preflight must not acquire a presentation."),
             frameDriver = new PollingShellFrameDriver(),
             distribution = standard.build,
             defaultBuildTarget = target ?? new BuildTargetID("windows-x64"),

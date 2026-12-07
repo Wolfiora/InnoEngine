@@ -10,7 +10,7 @@
     <InnoValidationReusable>false</InnoValidationReusable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InnoAssemblyScope>Editor</InnoAssemblyScope>
-    <InnoTestNativeProduct>editor</InnoTestNativeProduct>
+    <InnoTestNativeProduct>imgui-tests</InnoTestNativeProduct>
     <InnoTestNativeTarget>$(InnoNativeTarget)</InnoTestNativeTarget>
     <DefineConstants>$(DefineConstants);INNO_EDITOR</DefineConstants>
   </PropertyGroup>

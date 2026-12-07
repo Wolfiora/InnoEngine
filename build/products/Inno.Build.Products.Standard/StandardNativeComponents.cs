@@ -72,9 +72,34 @@ public static class StandardNativeComponents
     /// The platform-owned destination of each component output, or null to exclude it.
     /// </param>
     /// <returns>
-    /// A fresh immutable Editor plan with the ImGuizmo dependency declared explicitly.
+    /// A fresh immutable Editor plan.
     /// </returns>
     public static ProductNativeBuildPlan CreateEditor(
+        BgfxNativeBuildProfile profile,
+        Func<string, NativeComponentBuildOptions> options,
+        Func<string, string, string, string?> layout
+    ) {
+        List<ProductNativeBuildStep> steps = CreatePlayerSteps(RequireProfile(profile), options, layout);
+        steps.Add(CreateShaderToolsStep(profile, options, layout));
+        return new("editor", steps, StandardNativeDeployment.CreateMetadata);
+    }
+
+    /// <summary>
+    /// Composes the native components used by the retained ImGui regression suites.
+    /// </summary>
+    /// <param name="profile">
+    /// The selected integration-owned BGFX SDK invocation for standalone component builds.
+    /// </param>
+    /// <param name="options">
+    /// The platform-owned configuration for each named component.
+    /// </param>
+    /// <param name="layout">
+    /// The platform-owned destination of each component output, or null to exclude it.
+    /// </param>
+    /// <returns>
+    /// A fresh immutable test plan including the ImGui and ImGuizmo bindings.
+    /// </returns>
+    public static ProductNativeBuildPlan CreateImGuiTests(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -122,7 +147,7 @@ public static class StandardNativeComponents
                 ) => ImGuizmoToolchain.BindImGui(context, recipe, dependencies["cimgui"])
             )
         );
-        return new("editor", steps, StandardNativeDeployment.CreateMetadata);
+        return new("imgui-tests", steps, StandardNativeDeployment.CreateMetadata);
     }
 
     /// <summary>

@@ -172,6 +172,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .ToArray();
         ValidateHistoryHandlers(historyHandlers);
         QueryRegistration[] queries = CreateQueryRegistrations(types, activator);
+        Dictionary<(Type target, string property), DrawerRegistration> drawers = CreateDrawerRegistrations(types, activator);
         StateRegistration[] state = CreateStateRegistrations(modules, panels);
         return new Snapshot(
             modules,
@@ -182,6 +183,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             modals,
             historyHandlers,
             queries,
+            drawers,
             state,
             activator.instances.ToArray(),
             shortcutArguments

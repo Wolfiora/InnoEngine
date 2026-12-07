@@ -34,6 +34,9 @@ public static class WindowsX64BuildModule
     /// <param name="editorNativePlan">
     /// The explicitly selected Editor component closure for ordinary product builds.
     /// </param>
+    /// <param name="imGuiTestsPlan">
+    /// The native closure used by the retained ImGui regression suites.
+    /// </param>
     /// <param name="shaderToolsPlan">
     /// The host-executed offline compiler product for this explicit target.
     /// </param>
@@ -50,6 +53,7 @@ public static class WindowsX64BuildModule
         BuildCompositionContext context,
         NativeProductContribution nativePlan,
         NativeProductContribution editorNativePlan,
+        NativeProductContribution imGuiTestsPlan,
         NativeProductContribution shaderToolsPlan,
         IPlayerSupportPackValidator supportPackValidator,
         INativeBindingGenerator bindingGenerator
@@ -63,7 +67,7 @@ public static class WindowsX64BuildModule
             new WindowsX64PlayerSupportPackSource(nativePlan, context.host, context.dotnetHost, bindingGenerator, supportPackValidator),
             new WindowsX64NativeToolchainProvider(context.dotnetHost),
             "platforms/WindowsX64/editor/Inno.Editor.WindowsX64/Inno.Editor.WindowsX64.csproj",
-            [nativePlan, editorNativePlan, shaderToolsPlan],
+            [nativePlan, editorNativePlan, imGuiTestsPlan, shaderToolsPlan],
             bindingGenerator,
             [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
         );

@@ -13,6 +13,7 @@
     <AssemblyName>InnoEngine.Editor</AssemblyName>
     <RootNamespace>InnoEngine.Editor</RootNamespace>
     <ApplicationIcon>../../assets/branding/logo.ico</ApplicationIcon>
+    <InnoUsesAvaloniaRuntime>true</InnoUsesAvaloniaRuntime>
     <!-- The host product is built through this reference, rather than as a second solution root. -->
     <OnlyReferenceAndBuildProjectsEnabledInSolutionConfiguration>false</OnlyReferenceAndBuildProjectsEnabledInSolutionConfiguration>
     <BuildProjectReferences Condition="'$(DesignTimeBuild)' != 'true'">true</BuildProjectReferences>
@@ -41,4 +42,5 @@
   </ItemGroup>
 
   <Import Project="$(InnoDevelopmentEditorTargets)" Condition="'$(InnoDevelopmentEditorTargets)' != ''" />
+
 </Project>

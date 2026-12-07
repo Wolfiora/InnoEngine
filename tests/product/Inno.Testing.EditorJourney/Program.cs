@@ -218,7 +218,7 @@ internal static class Program
         string scenario
     ) {
         File.Copy(
-            Path.Combine(root, "src/composition/editor/Inno.Editor.Interactive/Layout/DefaultEditorLayout.ini"),
+            Path.Combine(root, "src/editor/presentation/Inno.Editor.ImGui/Layout/DefaultEditorLayout.ini"),
             Path.Combine(project, "editor.ini")
         );
         string directory = Directory.CreateDirectory(Path.Combine(project, "Assets/Acceptance")).FullName;
