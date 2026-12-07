@@ -45,8 +45,11 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
     /// <param name="packageReferences">
     /// NuGet package IDs and exact versions written as <c>ID@Version</c>.
     /// </param>
+    /// <param name="editorPresentation">
+    /// Whether this Editor assembly requires the interactive presentation host.
+    /// </param>
     /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="assemblyName"/> is empty or a managed or package reference is invalid.
+    /// Thrown for an empty assembly name, an invalid dependency, or a Runtime presentation assembly.
     /// </exception>
     public ScriptAssemblyDefinitionAsset(
         string assemblyName,
@@ -56,9 +59,14 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         bool nullable = true,
         bool allowUnsafe = false,
         string[]? managedReferences = null,
-        string[]? packageReferences = null
+        string[]? packageReferences = null,
+        bool editorPresentation = false
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyName);
+        if (editorPresentation && scope != ScriptAssemblyScope.Editor)
+        {
+            throw new ArgumentException("Presentation assemblies require Editor scope.", nameof(scope));
+        }
         this.assemblyName = assemblyName;
         this.scope = scope;
         this.references = references is null ? [] : [.. references];
@@ -67,6 +75,7 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         this.allowUnsafe = allowUnsafe;
         this.managedReferences = managedReferences is null ? [] : [.. managedReferences];
         this.packageReferences = packageReferences is null ? [] : [.. packageReferences];
+        this.editorPresentation = editorPresentation;
         ValidateManagedReferences();
         _ = GetPackageReferences();
     }
@@ -118,6 +127,12 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
     /// </summary>
     [SerializableProperty]
     public string[] packageReferences { get; private set; } = [];
+
+    /// <summary>
+    /// Gets whether this assembly is compiled only for the interactive Editor presentation host.
+    /// </summary>
+    [SerializableProperty]
+    public bool editorPresentation { get; private set; }
 
     internal IReadOnlyList<ScriptPackageReference> GetPackageReferences()
     {

@@ -20,6 +20,8 @@ internal sealed partial class EditorWorkbench
         m_activeDialog = dialog;
         try
         {
+            // Keep the owner window's remembered focus outside collectible views while a dialog is active.
+            MoveFocusOutsidePluginPanel();
             await dialog.ShowDialog(owner);
         }
         catch (InvalidOperationException exception)

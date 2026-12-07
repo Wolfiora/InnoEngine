@@ -7,7 +7,7 @@ tags: [identity-reload, serialization, reload, identity-standard]
 ## 20. Identity, Missing, references and reload
 - Resolve live objects through `Inno.Core.Identity` when crossing UI, callback, queue, frame, Scene, Asset, Scripting or Plugin-generation boundaries. Use `Identity.runtimeID` for transient resolution within the current domain. Persistence, History and cross-generation restoration store only `Identity.persistentID`. Runtime IDs must never enter Scenes, Prefabs, Asset metadata, Settings, Plugin manifests or History.
 - Stable Type IDs, semantic IDs such as Plugin/Feature/Importer IDs, Artifact keys and generation handles retain separate meanings and must not be confused with object Identity. Domain secondary indexes may map paths/semantic keys to persistent IDs or immutable records, but cannot become another authority for live objects across generations.
-- An Editor ImGui DragDrop native payload contains the source identity's runtime ID. Do not use a random token to look up a managed source object. Preview and Delivery both resolve again through the correct `IdentityAllocator` and verify the generation. Convert to persistent ID when recording a Drop on disk or in History.
+- Editor drag/drop resolves source identities through their runtime IDs. Preview and delivery resolve the current source through the existing identity owner.
 - When an Asset, Script Type, Plugin, Importer, Component/System, Graph node, Settings contribution or extension is temporarily unavailable, preserve its Missing state: original persistent ID, Stable ID, structural position, property bytes, dependencies and neutral extension state. APIs and UI must strictly distinguish Missing from null/Unassigned.
 - Restore a returning identity/type/plugin atomically through the shared candidate/recovery transaction at an owner-thread safe point. Failure preserves the original Missing state and diagnostics. Assets, Scene, Scripting, Plugins, Graph and individual Panels must not implement incompatible resolvers, placeholder lifetimes or recovery transactions.
 - Reload-safe Undo/Redo stores only stable protocol kinds, persistent IDs, Stable IDs, structural values and neutral bytes. It must not capture runtime objects, Types, delegates, extension instances or ALCs. Temporary Missing is a recoverable barrier: do not discard or skip the operation or move the stack pointer. Restoration makes the original operation available again automatically.
@@ -21,7 +21,7 @@ tags: [identity-reload, serialization, reload, identity-standard]
 Once they can be implemented reliably with low false-positive rates, the Architecture Tool must check at least:
 
 1. Scene, Asset and Plugin authoring, and Editor addressable models use IdentityObject or a declared identity-bearing protocol.
-2. Unmanaged ImGui Editor identity-drag payloads contain only Identity runtime IDs; random Guid tokens must not route to managed source objects.
+2. Editor identity-drag payloads contain only Identity runtime IDs; random Guid tokens must not route to managed source objects.
 3. Runtime IDs do not appear in Serialization DTOs, History payload models, Settings, Scene/Prefab schemas or public Asset metadata schemas.
 4. Reload-safe History payloads contain no object, Type, delegate, IdentityObject, Assembly or ALC.
 5. Collectible extension registries retain no extension Type, instance or delegate outside the active snapshot.

@@ -42,7 +42,8 @@ internal sealed class ScriptingFixture : IDisposable
     internal ScriptingFixture(
         Action<string, SerializationRegistry>? configureProject = null,
         bool enableFileSystemWatcher = false,
-        int fileWatcherFlushDelayMs = 100
+        int fileWatcherFlushDelayMs = 100,
+        IScriptPresentationCompiler? presentationCompiler = null
     ) {
         this.projectRoot = Path.Combine(Path.GetTempPath(), "InnoScriptingPipelineTests", Guid.NewGuid().ToString("N"));
         string assetRoot = Path.Combine(projectRoot, "Assets");
@@ -93,7 +94,8 @@ internal sealed class ScriptingFixture : IDisposable
             new ScriptCompilerOptions
             {
                 projectRootDirectory = projectRoot,
-                compilationEnvironment = compilationEnvironment
+                compilationEnvironment = compilationEnvironment,
+                presentationCompiler = presentationCompiler
             },
             assets,
             m_plugins

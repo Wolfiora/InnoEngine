@@ -5,6 +5,7 @@ using System.IO;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
@@ -23,6 +24,12 @@ internal sealed partial class EditorWorkbench : UserControl
     private const string C_CLEAR_SELECTION = "editor/clear-selection";
     private const string C_UNDO = "editor/undo";
     private const string C_REDO = "editor/redo";
+
+    /// <summary>
+    /// Width or height of a workbench region separator when both adjacent regions are visible.
+    /// </summary>
+    public static readonly GridLength REGION_GUTTER = new(5);
+
     private readonly EditorInteractions m_interactions;
     private readonly Dictionary<EditorObjectReference, TreeViewItem> m_items = [];
     private readonly Queue<Action> m_pending = new();
@@ -32,6 +39,9 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaFileBrowser m_fileBrowser;
     private readonly AvaloniaStatistics m_statistics = new();
     private readonly AvaloniaWorkbenchDock m_dock;
+    private readonly Dictionary<string, Control> m_standardPanels;
+    private readonly TreeView m_hierarchy = new() { Margin = new Thickness(4, 0, 4, 4) };
+    private readonly StackPanel m_inspectorProperties = new();
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
     private double m_bottomFraction = 0.25;
@@ -65,23 +75,22 @@ internal sealed partial class EditorWorkbench : UserControl
             () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.C_CLEAR))
         ));
         m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request));
-        AssetsTab.Content = m_fileBrowser;
-        ConsoleTab.Content = m_console;
-        StatisticsTab.Content = m_statistics;
-        m_dock = new AvaloniaWorkbenchDock(ViewportDock, window, scene, game);
-        ShowHierarchy.IsCheckedChanged += (
-            _,
-            _
-        ) => UpdateSidePanel(0, 1, 120, ShowHierarchy.IsChecked == true, ref m_hierarchyWeight);
-        ShowInspector.IsCheckedChanged += (
-            _,
-            _
-        ) =>
+        m_hierarchy.SelectionChanged += OnHierarchySelectionChanged;
+        m_standardPanels = new()
         {
-            UpdateSidePanel(4, 3, 140, ShowInspector.IsChecked == true, ref m_inspectorWeight);
-            ClearPropertyDrawers();
-            m_refreshPending = true;
+            [AvaloniaStandardPanel.C_HIERARCHY] = m_hierarchy,
+            [AvaloniaStandardPanel.C_INSPECTOR] = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = m_inspectorProperties
+            },
+            [AvaloniaStandardPanel.C_SCENE] = scene,
+            [AvaloniaStandardPanel.C_GAME] = game,
+            [AvaloniaStandardPanel.C_ASSETS] = m_fileBrowser,
+            [AvaloniaStandardPanel.C_CONSOLE] = m_console,
+            [AvaloniaStandardPanel.C_STATS] = m_statistics
         };
+        m_dock = new AvaloniaWorkbenchDock(window, ViewportDock, LeftDock, RightDock, BottomDock);
     }
 
     internal AvaloniaWorkbenchLayout CaptureLayout(
@@ -99,14 +108,10 @@ internal sealed partial class EditorWorkbench : UserControl
         return new AvaloniaWorkbenchLayout(
             width,
             height,
-            ShowHierarchy.IsChecked == true ? Workspace.ColumnDefinitions[0].Width.Value : m_hierarchyWeight,
-            Workspace.ColumnDefinitions[2].Width.Value,
-            ShowInspector.IsChecked == true ? Workspace.ColumnDefinitions[4].Width.Value : m_inspectorWeight,
-            m_dock.gameSelected,
-            BottomDock.SelectedItem == ConsoleTab ? "Console" : BottomDock.SelectedItem == StatisticsTab ? "Stats" : "Assets",
+            LeftPane.IsVisible ? Workspace.ColumnDefinitions[1].Width.Value : m_hierarchyWeight,
+            Workspace.ColumnDefinitions[3].Width.Value,
+            RightPane.IsVisible ? Workspace.ColumnDefinitions[5].Width.Value : m_inspectorWeight,
             m_bottomFraction,
-            ShowHierarchy.IsChecked == true,
-            ShowInspector.IsChecked == true,
             Application.Current!.RequestedThemeVariant == ThemeVariant.Light,
             m_dock.Capture(force),
             windowState
@@ -119,33 +124,31 @@ internal sealed partial class EditorWorkbench : UserControl
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
         m_bottomFraction = layout.bottomFraction;
-        Workspace.ColumnDefinitions[0].Width = new GridLength(0);
-        Workspace.ColumnDefinitions[2].Width = new GridLength(layout.viewport, GridUnitType.Star);
-        Workspace.ColumnDefinitions[4].Width = new GridLength(0);
+        Workspace.ColumnDefinitions[1].Width = new GridLength(layout.hierarchy, GridUnitType.Star);
+        Workspace.ColumnDefinitions[3].Width = new GridLength(layout.viewport, GridUnitType.Star);
+        Workspace.ColumnDefinitions[5].Width = new GridLength(layout.inspector, GridUnitType.Star);
         Workspace.RowDefinitions[0].Height = new GridLength(1 - layout.bottomFraction, GridUnitType.Star);
         Workspace.RowDefinitions[2].Height = new GridLength(layout.bottomFraction, GridUnitType.Star);
-        ShowHierarchy.IsChecked = layout.hierarchyVisible;
-        ShowInspector.IsChecked = layout.inspectorVisible;
-        UpdateSidePanel(0, 1, 120, layout.hierarchyVisible, ref m_hierarchyWeight);
-        UpdateSidePanel(4, 3, 140, layout.inspectorVisible, ref m_inspectorWeight);
-        BottomDock.SelectedItem = layout.bottomTab switch
+        m_dock.Restore(layout.dockLayout);
+        if (layout.previousCenterLayout is { Length: > 0 } center)
         {
-            "Console" => ConsoleTab,
-            "Stats" => StatisticsTab,
-            _ => AssetsTab
-        };
-        m_dock.Restore(layout);
+            m_dock.RestoreCenter(center);
+        }
+        foreach (string id in layout.previousClosedPanels ?? [])
+        {
+            _ = m_interactions.For("editor/global").Execute("editor/close-panel", id);
+        }
+        if (layout.previousBottomPanel is { } bottom)
+        {
+            _ = m_interactions.For("editor/global").Execute("editor/open-panel", bottom);
+        }
     }
 
     internal void Connect()
     {
-        if (ShowHierarchy.IsChecked != true)
+        foreach (string id in m_dock.HiddenPanelIDs())
         {
-            _ = m_interactions.For("editor/global").Execute("editor/close-panel", AvaloniaStandardPanel.C_HIERARCHY);
-        }
-        if (ShowInspector.IsChecked != true)
-        {
-            _ = m_interactions.For("editor/global").Execute("editor/close-panel", AvaloniaStandardPanel.C_INSPECTOR);
+            _ = m_interactions.For("editor/global").Execute("editor/close-panel", id);
         }
         m_interactions.events.dispatched += OnEditorEvent;
     }
@@ -162,7 +165,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_exportWindow?.Retire();
         m_exportWindow = null;
         m_exportForm = null;
-        m_compilationWindow?.Close();
+        m_progressWindow?.Close();
         m_extensionDialog?.Close();
         CloseShaderGraph();
         MainMenu.ItemsSource = null;
@@ -198,22 +201,25 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         UpdateHierarchyPlayState();
         AdvancePropertyDrawers();
-        if (Hierarchy.IsEnabled && m_refreshPending)
+        if (m_hierarchy.IsEnabled && m_refreshPending)
         {
             m_refreshPending = false;
             Refresh();
         }
-        else if (Hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
+        else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
         {
             SyncSelection();
         }
         AdvanceSettings();
         AdvanceExport();
-        AdvanceCompilation();
+        AdvanceProgress(modals);
         AdvancePanels(context, panels);
         AdvanceShaderGraphs();
         AdvanceMenu();
-        AdvanceExtensionDialog(context, modals);
+        if (m_progressWindow is null)
+        {
+            AdvanceExtensionDialog(context, modals);
+        }
         if (m_console.IsEffectivelyVisible && TopLevel.GetTopLevel(m_console) is not null
             && m_interactions.TryGetModule(out AvaloniaConsoleSource? source) && source is not null
         ) {
@@ -230,13 +236,19 @@ internal sealed partial class EditorWorkbench : UserControl
         }
     }
 
-    private void UpdateSidePanel(
+    private void UpdateSidePane(
+        Border panel,
         int pane,
         int splitter,
         int minimum,
         bool visible,
         ref double savedWeight
     ) {
+        if (panel.IsVisible == visible && Workspace.ColumnDefinitions[pane].MinWidth != 0)
+        {
+            return;
+        }
+        panel.IsVisible = visible;
         ColumnDefinition column = Workspace.ColumnDefinitions[pane];
         if (!visible && column.Width.IsStar && column.Width.Value > 0)
         {
@@ -244,7 +256,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         column.MinWidth = visible ? minimum : 0;
         column.Width = visible ? new GridLength(savedWeight, GridUnitType.Star) : new GridLength(0);
-        Workspace.ColumnDefinitions[splitter].Width = new GridLength(visible ? 4 : 0);
+        Workspace.ColumnDefinitions[splitter].Width = visible ? REGION_GUTTER : new GridLength(0);
     }
 
     private void UpdateHierarchyPlayState()
@@ -253,8 +265,8 @@ internal sealed partial class EditorWorkbench : UserControl
             && playMode.state != m_hierarchyPlayState
         ) {
             m_hierarchyPlayState = playMode.state;
-            Hierarchy.IsEnabled = m_hierarchyPlayState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
-            if (Hierarchy.IsEnabled)
+            m_hierarchy.IsEnabled = m_hierarchyPlayState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
+            if (m_hierarchy.IsEnabled)
             {
                 // Replace the old world's targets before dispatching any queued selections.
                 m_refreshPending = false;
@@ -286,11 +298,11 @@ internal sealed partial class EditorWorkbench : UserControl
                 }
             }
             m_items.Clear();
-            Hierarchy.Items.Clear();
+            m_hierarchy.Items.Clear();
             foreach (SceneObjectSnapshot scene in Capture<SceneObjectSnapshot>("scene/scenes"))
             {
                 TreeViewItem sceneItem = AddItem(scene);
-                Hierarchy.Items.Add(sceneItem);
+                m_hierarchy.Items.Add(sceneItem);
                 foreach (SceneObjectSnapshot obj in Capture<SceneObjectSnapshot>("scene/objects", [scene.reference]))
                 {
                     _ = AddItem(obj);
@@ -360,15 +372,13 @@ internal sealed partial class EditorWorkbench : UserControl
         m_syncingSelection = true;
         try
         {
-            Hierarchy.SelectedItem = selection is { } reference && m_items.TryGetValue(reference, out TreeViewItem? selected)
-                                     ? selected
-                                     : null;
+            m_hierarchy.SelectedItem = selection is { } reference ? m_items.GetValueOrDefault(reference) : null;
         }
         finally
         {
             m_syncingSelection = previousSync;
         }
-        SceneObjectSnapshot? snapshot = ((TreeViewItem?)Hierarchy.SelectedItem)?.Tag as SceneObjectSnapshot;
+        SceneObjectSnapshot? snapshot = ((TreeViewItem?)m_hierarchy.SelectedItem)?.Tag as SceneObjectSnapshot;
         m_selected = snapshot;
         RefreshInspector(snapshot);
         NewObjectButton.IsEnabled = snapshot is not null
@@ -413,28 +423,6 @@ internal sealed partial class EditorWorkbench : UserControl
         object? sender,
         RoutedEventArgs args
     ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE), selectResult: true));
-
-    private void OnToggleHierarchy(
-        object? sender,
-        RoutedEventArgs args
-    ) => m_pending.Enqueue(
-        () => _ = m_interactions.For("editor/global").Execute("editor/toggle-panel", AvaloniaStandardPanel.C_HIERARCHY)
-    );
-
-    private void OnToggleInspector(
-        object? sender,
-        RoutedEventArgs args
-    ) => m_pending.Enqueue(() =>
-    {
-        if (m_panelTabs.Count == 0)
-        {
-            bool open = ShowInspector.IsChecked == true;
-            _ = m_interactions.For("editor/global").Execute(
-                open ? "editor/open-panel" : "editor/close-panel",
-                AvaloniaStandardPanel.C_INSPECTOR
-            );
-        }
-    });
 
     private void OnOpenProject(
         object? sender,
@@ -486,11 +474,11 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             return;
         }
-        if (Hierarchy.SelectedItem is TreeViewItem { Tag: SceneObjectSnapshot selected })
+        if (m_hierarchy.SelectedItem is TreeViewItem { Tag: SceneObjectSnapshot selected })
         {
             m_pending.Enqueue(() =>
             {
-                if (Hierarchy.IsEnabled && m_items.ContainsKey(selected.reference))
+                if (m_hierarchy.IsEnabled && m_items.ContainsKey(selected.reference))
                 {
                     Execute(new EditorActionRequest(C_SELECT, [selected.reference]));
                 }
@@ -501,7 +489,7 @@ internal sealed partial class EditorWorkbench : UserControl
             EditorPlayModeState playState = m_hierarchyPlayState;
             m_pending.Enqueue(() =>
             {
-                if (Hierarchy.IsEnabled && m_hierarchyPlayState == playState)
+                if (m_hierarchy.IsEnabled && m_hierarchyPlayState == playState)
                 {
                     Execute(new EditorActionRequest(C_CLEAR_SELECTION));
                 }

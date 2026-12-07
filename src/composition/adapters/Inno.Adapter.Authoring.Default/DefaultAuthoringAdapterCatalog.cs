@@ -14,7 +14,7 @@ using Inno.Rendering.Assets.Authoring;
 namespace Inno.Adapter.Authoring.Default;
 
 /// <summary>
-/// Combines explicitly supplied rendering toolchains and standard ImGui presentation to the built-in runtime adapter catalog.
+/// Adds explicitly supplied rendering toolchains and presentation providers to the built-in runtime adapter catalog.
 /// </summary>
 public sealed class DefaultAuthoringAdapterCatalog :
     IAuthoringAdapterCatalog,

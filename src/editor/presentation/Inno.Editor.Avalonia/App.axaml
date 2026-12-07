@@ -11,5 +11,6 @@
     </FluentTheme>
     <DockFluentTheme />
     <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTheme.axaml" />
+    <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorDockTargets.axaml" />
   </Application.Styles>
 </Application>

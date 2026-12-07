@@ -35,7 +35,7 @@ public sealed class NativeBindingConfigurationTests
         string root = TestRepository.GetRoot(typeof(NativeBindingConfigurationTests).Assembly);
         BuildCompositionContext environment = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("windows-x64"));
         ProductNativeBuildPlan product = StandardBuildDistribution.Create(environment).build
-            .ResolveNativeProduct("windows-x64", "imgui-tests").plan;
+            .ResolveNativeProduct("windows-x64", "editor").plan;
         using HostServices services = new HostServicesProvider().Create(
             new HostServicesRequest(root, JsonSerializer.SerializeToElement(new { }))
         );

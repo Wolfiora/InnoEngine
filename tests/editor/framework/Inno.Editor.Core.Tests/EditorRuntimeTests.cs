@@ -11,7 +11,6 @@ using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
 using Inno.Editor.Core;
-using Inno.Editor.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
@@ -113,21 +112,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_runtime.Update(new EditorFrame());
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
-    }
-
-    [Fact]
-    public void EditorDensityDefaultsToComfortableAndCanSwitchIdempotently()
-    {
-        var style = new EditorStyleMetrics();
-        float comfortablePadding = style.framePadding.Y;
-        Assert.False(style.isCompact);
-        Assert.True(style.SetCompactMode(true));
-        Assert.True(style.isCompact);
-        Assert.True(style.framePadding.Y < comfortablePadding);
-        Assert.False(style.SetCompactMode(true));
-        Assert.True(style.SetCompactMode(false));
-        Assert.False(style.isCompact);
-        Assert.Equal(comfortablePadding, style.framePadding.Y);
     }
 
     [Fact]
@@ -452,21 +436,15 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void WorkbenchPlacesPanelTogglesUnderWindow()
+    public void SharedToggleActionUpdatesPanelVisibility()
     {
-        EditorMenuModel menu = m_runtime.interactions.For("editor/main-menu").BuildMenu();
-        EditorMenuItem panel = Assert.Single(menu.items.Where(static item => item.label == "Window"));
-        EditorMenuItem testing = Assert.Single(panel.children.Where(static item => item.label == "Testing"));
-        EditorMenuItem test = Assert.Single(testing.children.Where(static item => item.label == "Test"));
-        Assert.False(test.presentation.isChecked);
-        EditorMenuItem? view = menu.items.SingleOrDefault(static item => item.label == "View");
-        Assert.True(view is null || view.children.All(static item => item.label != "Test"));
-        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", "tests.panel").succeeded);
-        EditorMenuModel openMenu = m_runtime.interactions.For("editor/main-menu").BuildMenu();
-        EditorMenuItem openPanel = Assert.Single(openMenu.items.Where(static item => item.label == "Window"));
-        EditorMenuItem openTesting = Assert.Single(openPanel.children.Where(static item => item.label == "Testing"));
-        EditorMenuItem openTest = Assert.Single(openTesting.children.Where(static item => item.label == "Test"));
-        Assert.True(openTest.presentation.isChecked);
+        EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static panel => panel.id == "tests.panel"));
+        Assert.False(panel.isOpen);
+        EditorInteraction global = m_runtime.interactions.For("editor/global");
+        Assert.True(global.Execute("editor/toggle-panel", panel.id).succeeded);
+        Assert.True(panel.isOpen);
+        Assert.True(global.Execute("editor/toggle-panel", panel.id).succeeded);
+        Assert.False(panel.isOpen);
     }
 
     [Fact]
@@ -785,7 +763,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void UnifiedEditorIniPreservesLayoutAndExtensionStateSectionsTogether()
     {
-        const string C_LAYOUT = "[Window][Hierarchy]\nPos=10,20\nSize=300,400";
+        const string C_LAYOUT = "[AvaloniaWorkbench]\nLeftWeight=0.2";
         var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
         context.SetPresentationLayout(C_LAYOUT);
         context.SetLayoutSection("Module.tests", new Dictionary<string, string> { ["openScenes"] = "[\"Scenes/Test.iscene\"]" });
@@ -795,7 +773,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.True(restored.TryGetLayoutSection("Module.tests", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("[\"Scenes/Test.iscene\"]", values["openScenes"]);
         string document = File.ReadAllText(restored.layoutPath);
-        Assert.Contains("[Window][Hierarchy]", document);
+        Assert.Contains(C_LAYOUT, document);
         Assert.Contains("[InnoEditor][Module.tests]", document);
         Assert.Contains("openScenes=[\"Scenes/Test.iscene\"]", document);
         Assert.DoesNotContain("Payload=", document);

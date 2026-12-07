@@ -79,7 +79,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// Owner-bound structured diagnostic producer.
     /// </param>
     /// <param name="contributors">
-    /// Optional frame-final contributors such as an ImGui backend.
+    /// Optional frame-final contributors.
     /// </param>
     /// <param name="targetArtifacts">
     /// Provider of immutable target artifacts. Editor hosts may provide an asynchronous authoring-backed

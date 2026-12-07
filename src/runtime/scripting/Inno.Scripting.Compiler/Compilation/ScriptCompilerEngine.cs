@@ -57,7 +57,13 @@ internal static class ScriptCompilerEngine
         }
         cancellationToken.ThrowIfCancellationRequested();
         reportProgress?.Invoke(0f, "Discovering project scripts...");
-        ScriptSourceSet sources = ScriptSourceSet.Discover(assets, plugins, includeEditor, sourceSnapshot);
+        ScriptSourceSet sources = ScriptSourceSet.Discover(
+            assets,
+            plugins,
+            includeEditor,
+            sourceSnapshot,
+            options.presentationCompiler
+        );
         return await Task.Run(
             () => CompileCapturedAsync(
                 options,
@@ -210,7 +216,14 @@ internal static class ScriptCompilerEngine
             IReadOnlyList<string> defines = GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols);
             assemblyKeys.Add(
                 assembly.name,
-                ComputeAssemblyBuildKey(assembly, api, deploymentReferences?.fingerprint, assemblyKeys, defines)
+                ComputeAssemblyBuildKey(
+                    assembly,
+                    api,
+                    deploymentReferences?.fingerprint,
+                    assemblyKeys,
+                    defines,
+                    assembly.editorPresentation ? options.presentationCompiler!.fingerprint : null
+                )
             );
         }
         string buildKey = ComputeGenerationBuildKey(sources, assemblyKeys);
@@ -273,30 +286,26 @@ internal static class ScriptCompilerEngine
                 continue;
             }
 
+            IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
             MetadataReference[] dependencyReferences = assembly.references
                 .Select(reference => MetadataReference.CreateFromFile(compiledPaths[reference]))
                 .Concat(sources.GetCompilationReferences(assembly).Select(static reference => reference.CreateReference()))
+                .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
             using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot);
             string assemblyStagingDirectory = assemblyStaging.path;
             string assemblyStagingPath = Path.Combine(assemblyStagingDirectory, assembly.name + ".dll");
-            CompilationResult result = await CompileAssemblyAsync(
+            CompilationResult result = await CompileAssemblyWithPresentationAsync(
                 assembly.name,
-                assembly.sources,
+                assembly,
                 api,
                 apiReferences,
                 platformReferences.Concat(dependencyReferences).ToArray(),
                 editor ? null : deploymentReferences,
                 assemblyStagingPath,
-                assembly.scope,
-                assembly.domain,
-                string.IsNullOrEmpty(assembly.ownerPluginID)
-                ? AssetSourceID.project.value
-                : assembly.ownerPluginID,
                 GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols),
-                assembly.nullable,
-                assembly.allowUnsafe,
+                presentation,
                 progress,
                 cancellationToken
             ).ConfigureAwait(false);
@@ -352,6 +361,75 @@ internal static class ScriptCompilerEngine
         );
     }
 
+    private static async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
+        string assemblyName,
+        ScriptAssemblyInput assembly,
+        ScriptApiProfile api,
+        ScriptApiReferenceSet apiReferences,
+        IReadOnlyList<MetadataReference> platformReferences,
+        ScriptDeploymentReferenceSet? deploymentReferences,
+        string outputPath,
+        IReadOnlyList<string> defines,
+        IScriptPresentationCompiler? presentation,
+        CompilationProgress progress,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            ScriptPresentationResource? resource = null;
+            if (presentation is not null && assembly.presentationSources.Count != 0)
+            {
+                string prefix = assembly.presentationRoot.Length == 0 ? string.Empty : assembly.presentationRoot + "/";
+                resource = await presentation.PrepareAsync(
+                    Path.GetDirectoryName(outputPath)!,
+                    assembly.presentationSources.ToDictionary(
+                        source => source.assetPath.localPath[prefix.Length..],
+                        static source => source.snapshotSource,
+                        StringComparer.Ordinal
+                    ),
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+            CompilationResult result = await CompileAssemblyAsync(
+                assemblyName,
+                assembly.sources,
+                api,
+                apiReferences,
+                platformReferences,
+                deploymentReferences,
+                outputPath,
+                assembly.scope,
+                assembly.domain,
+                string.IsNullOrEmpty(assembly.ownerPluginID) ? AssetSourceID.project.value : assembly.ownerPluginID,
+                defines,
+                assembly.nullable,
+                assembly.allowUnsafe,
+                resource,
+                progress,
+                cancellationToken
+            ).ConfigureAwait(false);
+            if (result.success && resource is not null)
+            {
+                await presentation!.CompleteAsync(
+                    outputPath,
+                    platformReferences.Select(static reference => reference.Display!)
+                        .Concat(ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray(),
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+            return result;
+        }
+        catch (Exception exception) when (presentation is not null && exception is IOException or InvalidOperationException)
+        {
+            return new CompilationResult(
+                false,
+                [new ScriptDiagnostic("INNO2015", EngineSeverity.Error, exception.Message, null, 0, 0)]
+            );
+        }
+    }
+
     private static async ValueTask<CompilationResult> CompileAssemblyAsync(
         string assemblyName,
         IReadOnlyList<ScriptSourceInput> sources,
@@ -366,6 +444,7 @@ internal static class ScriptCompilerEngine
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
+        ScriptPresentationResource? resource,
         CompilationProgress progress,
         CancellationToken cancellationToken
     ) {
@@ -621,6 +700,11 @@ internal static class ScriptCompilerEngine
             assemblyStream,
             pdbStream,
             xmlDocumentationStream: documentationStream,
+            manifestResources: resource is null ? null : [new ResourceDescription(
+                resource.name,
+                () => File.OpenRead(resource.path),
+                isPublic: true
+            )],
             options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
             cancellationToken: cancellationToken
         );
@@ -650,7 +734,8 @@ internal static class ScriptCompilerEngine
         ScriptApiReferenceSet api,
         string? deploymentReferenceFingerprint,
         IReadOnlyDictionary<string, string> dependencyKeys,
-        IReadOnlyList<string> defines
+        IReadOnlyList<string> defines,
+        string? presentationFingerprint
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         AppendHash(hash, "Inno.ScriptAssemblyArtifact.SourceOwned");
@@ -666,6 +751,15 @@ internal static class ScriptCompilerEngine
         AppendHash(hash, assembly.definitionHash);
         AppendHash(hash, assembly.nullable.ToString());
         AppendHash(hash, assembly.allowUnsafe.ToString());
+        if (presentationFingerprint is not null)
+        {
+            AppendHash(hash, presentationFingerprint);
+            foreach (ScriptSourceInput source in assembly.presentationSources)
+            {
+                AppendHash(hash, source.relativePath);
+                AppendHash(hash, source.contentHash);
+            }
+        }
         foreach (string define in defines.OrderBy(static value => value, StringComparer.Ordinal))
         {
             AppendHash(hash, define);

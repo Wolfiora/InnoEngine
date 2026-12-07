@@ -43,6 +43,61 @@ public sealed class EditorModalExtension
     public int order { get; }
 
     /// <summary>
+    /// Captures progress for a visible, active operation.
+    /// </summary>
+    /// <param name="progress">
+    /// The operation's current display and cancellation state.
+    /// </param>
+    /// <returns>
+    /// Whether this extension has visible progress.
+    /// </returns>
+    public bool TryGetProgress(out EditorModalProgress progress)
+    {
+        progress = default;
+        if (m_isQuarantined || m_modal is not EditorProgressModal modal)
+        {
+            return false;
+        }
+        try
+        {
+            if (!modal.isVisible)
+            {
+                return false;
+            }
+            progress = modal.progress;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Quarantine(exception);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Cancels the active progress operation if its displayed identity still matches.
+    /// </summary>
+    /// <param name="operationID">
+    /// The displayed operation identity.
+    /// </param>
+    public void CancelProgress(long operationID)
+    {
+        if (m_modal is not EditorProgressModal modal
+            || !TryGetProgress(out EditorModalProgress progress) || !progress.canCancel || progress.operationID != operationID
+        ) {
+            return;
+        }
+        try
+        {
+            modal.Cancel(operationID);
+        }
+        catch (Exception exception)
+        {
+            Quarantine(exception);
+        }
+    }
+
+    /// <summary>
     /// Prepares a visible retained-content modal for native layout without advancing its button callbacks.
     /// </summary>
     /// <param name="context">

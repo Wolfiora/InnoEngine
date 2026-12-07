@@ -609,16 +609,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 }
             }
 
-            [ShaderNodeDrawer("tests.shader-node-probe")]
-            public sealed class ShaderDrawerProbe : ShaderNodeDrawer
-            {
-                public override void Draw(ShaderNodeDrawContext context)
-                {
-                    _ = context.Read("gain", 1f);
-                    _ = context.previews.deviceGeneration;
-                    context.DrawProperty<ShaderFunctionAsset?>("function", "Function", null);
-                }
-            }
             """);
         ScriptCompilationResult result = m_fixture.Compile();
         Assert.True(result.success, FormatDiagnostics(result));

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Authoring.Default;
@@ -94,6 +96,7 @@ public static class MacOSArm64EditorComposition
             MacOSArm64BuildModule.target.id,
             nativeDependencies: command.nativeDependencies
         );
+        var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
         var launch = new EditorLaunchOptions
         {
             defaultBuildTarget = MacOSArm64BuildModule.target.id,
@@ -129,12 +132,13 @@ public static class MacOSArm64EditorComposition
             ),
             distribution = StandardBuildDistribution.Create(buildContext).build,
             buildContext = buildContext,
+            presentationCompiler = presentationCompiler,
             supportPackRoot = Path.Combine(
                 Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
                 "SupportPacks"
             ),
             createEngineHost = CreateEngineHost,
-            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
             createSessionLogSink = (
                 kind,
                 session
@@ -181,7 +185,8 @@ public static class MacOSArm64EditorComposition
 
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment
+        ScriptModuleDeployment deployment,
+        IReadOnlyList<Assembly> editorSharedAssemblies
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),
@@ -193,6 +198,7 @@ public static class MacOSArm64EditorComposition
         managedDependencyNames = deployment.managedDependencyNames,
         upstreamModuleNames = deployment.upstreamModuleNames,
         assemblyScopes = deployment.assemblyScopes,
+        editorSharedAssemblies = editorSharedAssemblies,
         collectible = true
     };
 }

@@ -64,10 +64,10 @@ internal sealed partial class EditorWorkbench
         m_inspectorEditable = target?.isEditable == true;
         m_inspectorGeneration = generation;
         m_inspectorInputs.Clear();
-        InspectorProperties.Children.Clear();
+        m_inspectorProperties.Children.Clear();
         if (target is null)
         {
-            InspectorProperties.Children.Add(new TextBlock
+            m_inspectorProperties.Children.Add(new TextBlock
             {
                 Classes = { "secondary" },
                 Margin = new Thickness(10, 8),
@@ -77,19 +77,19 @@ internal sealed partial class EditorWorkbench
             return;
         }
 
-        InspectorProperties.Children.Add(CreateInspectorHeader(target));
+        m_inspectorProperties.Children.Add(CreateInspectorHeader(target));
         var rows = new StackPanel { Classes = { "inspector-fields" } };
         AddPropertyRows(rows, target, isTransform: false);
         if (rows.Children.Count != 0)
         {
-            InspectorProperties.Children.Add(rows);
+            m_inspectorProperties.Children.Add(rows);
         }
         if (target.kind == SceneObjectKind.Object)
         {
             AddInspectorSections("scene/components", target.reference);
             if (target.isEditable)
             {
-                InspectorProperties.Children.Add(CreateAddComponent(target.reference));
+                m_inspectorProperties.Children.Add(CreateAddComponent(target.reference));
             }
         }
         else if (target.kind == SceneObjectKind.Scene)
@@ -299,7 +299,7 @@ internal sealed partial class EditorWorkbench
             };
             section.Children.Add(header);
             section.Children.Add(rows);
-            InspectorProperties.Children.Add(section);
+            m_inspectorProperties.Children.Add(section);
         }
     }
 
@@ -449,7 +449,7 @@ internal sealed partial class EditorWorkbench
         ScenePropertySnapshot property,
         bool allowDrawers
     ) {
-        if (!allowDrawers || ShowInspector.IsChecked != true || !target.isEditable || property.inspection.isReadOnly
+        if (!allowDrawers || !IsInspectorVisible() || !target.isEditable || property.inspection.isReadOnly
             || property.json is not { } json
         ) {
             return null;
@@ -464,9 +464,12 @@ internal sealed partial class EditorWorkbench
         return controls;
     }
 
+    private bool IsInspectorVisible()
+        => m_inspectorProperties.IsEffectivelyVisible && TopLevel.GetTopLevel(m_inspectorProperties) is not null;
+
     private void AdvancePropertyDrawers()
     {
-        if (!Hierarchy.IsEnabled || m_selectionVersion != m_interactions.selection.version || ShowInspector.IsChecked != true)
+        if (!m_hierarchy.IsEnabled || m_selectionVersion != m_interactions.selection.version || !IsInspectorVisible())
         {
             ClearPropertyDrawers();
             return;

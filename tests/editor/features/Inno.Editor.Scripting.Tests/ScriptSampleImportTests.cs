@@ -295,6 +295,9 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.True(presentation.isVisible);
         Assert.True(presentation.blocksInteraction);
         Assert.False(presentation.canMove);
+        Assert.True(modal.TryGetProgress(out EditorModalProgress progress));
+        Assert.True(progress.canCancel);
+        Assert.NotEmpty(progress.status);
         EditorModalExtension compilationModal = runtime.modals.Single(value => value.id == "scripting.compilation");
         Assert.True(compilationModal.TryGetPresentation(out EditorModalExtension.Presentation compilationPolicy));
         Assert.Equal(compilationPolicy.allowScrolling, presentation.allowScrolling);
@@ -304,6 +307,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             () => modal.TryGetPresentation(out EditorModalExtension.Presentation state) && !state.isVisible,
             () => scripting.progress.status
         );
+        Assert.False(modal.TryGetProgress(out _));
         Assert.True(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
         Assert.True(runtime.interactions.history.Undo().succeeded);
         Assert.False(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));

@@ -366,9 +366,8 @@ public sealed class ArchitectureSymbolTests
     [Theory]
     [InlineData("src/services/audio/Inno.Audio", true)]
     [InlineData("backends/Sdl3/runtime/Inno.Adapter.Platform.Sdl3", false)]
-    [InlineData("backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Sdl3", false)]
     [InlineData("backends/Sdl3/build/Inno.Build.Toolchains.Sdl3", false)]
-    public void SdlReferencesAreLimitedToTheActualPlatformAndPresentationOwners(
+    public void SdlReferencesAreLimitedToTheActualPlatformAndToolchainOwners(
         string relative,
         bool rejected
     ) {

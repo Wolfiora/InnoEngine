@@ -42,13 +42,14 @@ internal static class ScriptIdePluginReferenceBuilder
                 ))
                 .ToArray();
             ScriptManagedReference[] managedReferences = sources.GetCompilationReferences(assembly).ToArray();
-            string fingerprint = CreateFingerprint(assembly, api, dependencies, managedReferences);
+            IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
+            string fingerprint = CreateFingerprint(assembly, api, dependencies, managedReferences, presentation?.fingerprint);
             string directory = Path.Combine(root, fingerprint);
             string outputPath = Path.Combine(directory, assembly.name + ".dll");
             if (!File.Exists(outputPath))
             {
                 Directory.CreateDirectory(directory);
-                Emit(assembly, api, dependencies, managedReferences, outputPath);
+                Emit(assembly, api, dependencies, managedReferences, presentation?.referencePaths ?? [], outputPath);
             }
             results.Add(assembly.name, outputPath);
         }
@@ -59,7 +60,8 @@ internal static class ScriptIdePluginReferenceBuilder
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         IReadOnlyList<string> dependencies,
-        IReadOnlyList<ScriptManagedReference> managedReferences
+        IReadOnlyList<ScriptManagedReference> managedReferences,
+        string? presentationFingerprint
     ) {
         string input = string.Join(
             '\n',
@@ -70,7 +72,8 @@ internal static class ScriptIdePluginReferenceBuilder
                 api.artifactFingerprint,
                 assembly.scope.ToString(),
                 assembly.nullable.ToString(),
-                assembly.allowUnsafe.ToString()
+                assembly.allowUnsafe.ToString(),
+                presentationFingerprint ?? string.Empty
             }.Concat(assembly.defines)
                 .Concat(assembly.sources.Select(static source => source.contentHash))
                 .Concat(managedReferences.Select(static reference => reference.fingerprint))
@@ -84,6 +87,7 @@ internal static class ScriptIdePluginReferenceBuilder
         ScriptApiReferenceSet api,
         IReadOnlyList<string> dependencies,
         IReadOnlyList<ScriptManagedReference> managedReferences,
+        IReadOnlyList<string> presentationReferences,
         string outputPath
     ) {
         string[] symbols = assembly.defines
@@ -106,6 +110,7 @@ internal static class ScriptIdePluginReferenceBuilder
         IEnumerable<MetadataReference> references = api.environment.frameworkReferences
             .Concat(api.ideReferencePaths.Select(static path => MetadataReference.CreateFromFile(path)))
             .Concat(dependencies.Select(static path => MetadataReference.CreateFromFile(path)))
+            .Concat(presentationReferences.Select(static path => MetadataReference.CreateFromFile(path)))
             .Concat(managedReferences.Select(static reference => reference.CreateReference()));
         CSharpCompilation compilation = CSharpCompilation.Create(
             assembly.name,

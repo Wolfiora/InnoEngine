@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Build.Toolchains;
 using Inno.Build.Toolchains.Bgfx;
-using Inno.Build.Toolchains.ImGui;
-using Inno.Build.Toolchains.ImGuizmo;
 using Inno.Build.Toolchains.MiniAudio;
 using Inno.Build.Toolchains.Sdl3;
 using Inno.Build.Toolchains.Text;
@@ -82,72 +80,6 @@ public static class StandardNativeComponents
         List<ProductNativeBuildStep> steps = CreatePlayerSteps(RequireProfile(profile), options, layout);
         steps.Add(CreateShaderToolsStep(profile, options, layout));
         return new("editor", steps, StandardNativeDeployment.CreateMetadata);
-    }
-
-    /// <summary>
-    /// Composes the native components used by the retained ImGui regression suites.
-    /// </summary>
-    /// <param name="profile">
-    /// The selected integration-owned BGFX SDK invocation for standalone component builds.
-    /// </param>
-    /// <param name="options">
-    /// The platform-owned configuration for each named component.
-    /// </param>
-    /// <param name="layout">
-    /// The platform-owned destination of each component output, or null to exclude it.
-    /// </param>
-    /// <returns>
-    /// A fresh immutable test plan including the ImGui and ImGuizmo bindings.
-    /// </returns>
-    public static ProductNativeBuildPlan CreateImGuiTests(
-        BgfxNativeBuildProfile profile,
-        Func<string, NativeComponentBuildOptions> options,
-        Func<string, string, string, string?> layout
-    ) {
-        List<ProductNativeBuildStep> steps = CreatePlayerSteps(RequireProfile(profile), options, layout);
-        steps.Add(CreateShaderToolsStep(profile, options, layout));
-        steps.Add(
-            new ProductNativeBuildStep(
-                "cimgui",
-                ImGuiToolchain.componentDescriptor,
-                options("cimgui"),
-                [],
-                static (
-                    context,
-                    dependencies,
-                    token
-                ) => ImGuiToolchain.BuildAsync(context, token),
-                ImGuiToolchain.CreateRecipe,
-                (
-                    relative,
-                    target
-                ) => layout("cimgui", relative, target)
-            )
-        );
-        steps.Add(
-            new ProductNativeBuildStep(
-                "cimguizmo",
-                ImGuizmoToolchain.componentDescriptor,
-                options("cimguizmo"),
-                ["cimgui"],
-                static (
-                    context,
-                    dependencies,
-                    token
-                ) => ImGuizmoToolchain.BuildAsync(context, dependencies["cimgui"], token),
-                ImGuizmoToolchain.CreateRecipe,
-                (
-                    relative,
-                    target
-                ) => layout("cimguizmo", relative, target),
-                bindDependencies: static (
-                    context,
-                    recipe,
-                    dependencies
-                ) => ImGuizmoToolchain.BindImGui(context, recipe, dependencies["cimgui"])
-            )
-        );
-        return new("imgui-tests", steps, StandardNativeDeployment.CreateMetadata);
     }
 
     /// <summary>

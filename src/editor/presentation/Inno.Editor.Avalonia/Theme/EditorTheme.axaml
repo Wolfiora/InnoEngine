@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:docksplit="using:Dock.Controls.ProportionalStackPanel">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -15,7 +16,9 @@
           <SolidColorBrush x:Key="EditorDialogBrush">#191A1C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInlineBrush">#212326</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDividerBrush">#26282C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterBrush">#565A64</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
+          <SolidColorBrush x:Key="DockTargetIndicatorBrush">#A45B74</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#D1D3D9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#9FA2A8</SolidColorBrush>
           <SolidColorBrush x:Key="EditorMutedTextBrush">#73767C</SolidColorBrush>
@@ -29,6 +32,8 @@
           <SolidColorBrush x:Key="EditorPressedBrush">#29FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#52303B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#402833</SolidColorBrush>
+          <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
+          <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
           <SolidColorBrush x:Key="EditorTabBorderBrush">#8D485B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentBrush" Color="{DynamicResource SystemAccentColor}" />
           <SolidColorBrush x:Key="EditorAccentForegroundBrush">#FFFFFF</SolidColorBrush>
@@ -142,7 +147,9 @@
           <SolidColorBrush x:Key="EditorDialogBrush">#F7F8F9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInlineBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDividerBrush">#E9EAEE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterBrush">#AEB2BE</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
+          <SolidColorBrush x:Key="DockTargetIndicatorBrush">#CB7698</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#5F6269</SolidColorBrush>
           <SolidColorBrush x:Key="EditorMutedTextBrush">#73767C</SolidColorBrush>
@@ -156,6 +163,8 @@
           <SolidColorBrush x:Key="EditorPressedBrush">#20000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#F8D4E3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#FCE5EF</SolidColorBrush>
+          <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
+          <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
           <SolidColorBrush x:Key="EditorTabBorderBrush">#ECA6C0</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentBrush" Color="{DynamicResource SystemAccentColor}" />
           <SolidColorBrush x:Key="EditorAccentForegroundBrush">#21141A</SolidColorBrush>
@@ -502,11 +511,22 @@
     <Setter Property="Width" Value="30" />
     <Setter Property="Padding" Value="7" />
   </Style>
-  <Style Selector="ToggleButton.tool-window.rail">
+  <Style Selector="Button.tool-window.rail">
+    <Setter Property="MinWidth" Value="30" />
     <Setter Property="Width" Value="30" />
     <Setter Property="Height" Value="30" />
     <Setter Property="Padding" Value="7" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
+  </Style>
+  <Style Selector="Button.tool-window.rail.active">
+    <Setter Property="Background" Value="{DynamicResource EditorSelectionBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.workbench-region-splitter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="docksplit|ProportionalStackPanelSplitter">
+    <Setter Property="Thickness" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource EditorDockSplitterBrush}" />
   </Style>
   <Style Selector="Button:disabled TextBlock.editor-glyph">
     <Setter Property="Opacity" Value="0.4" />

@@ -1,7 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -9,28 +14,82 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private readonly Dictionary<EditorPanelExtension, (TabItem tab, EditorPanelContent content)> m_panelTabs = [];
+    private readonly Dictionary<EditorPanelExtension, (Control control, object content, Geometry? icon)> m_panelTabs = [];
     private readonly HashSet<EditorPanelExtension> m_visiblePanels = [];
+    private readonly HashSet<EditorPanelExtension> m_closingPanels = [];
     private readonly List<EditorPanelExtension> m_retiredPanels = [];
+    private readonly Dictionary<StackPanel, (string id, string title, bool active)[]> m_railPanels = [];
+
+    internal void MoveFocusOutsidePluginPanel(Decorator? closingHost = null)
+    {
+        TopLevel? topLevel = TopLevel.GetTopLevel(closingHost ?? (Visual)this);
+        if (topLevel?.FocusManager.GetFocusedElement() is not Visual focused)
+        {
+            return;
+        }
+
+        bool containsFocus = closingHost?.IsVisualAncestorOf(focused)
+                             ?? m_panelTabs.Values.Any(mounted => (
+                                 mounted.control is Decorator host && host.IsVisualAncestorOf(focused)
+                             ));
+        if (containsFocus)
+        {
+            if (topLevel == TopLevel.GetTopLevel(this))
+            {
+                _ = Focus();
+            }
+            else
+            {
+                _ = topLevel.Focus();
+            }
+        }
+    }
 
     private void AdvancePanels(
         EditorContext context,
         IReadOnlyList<EditorPanelExtension> panels
     ) {
         m_visiblePanels.Clear();
+        // Action dispatch can precede close callbacks by a frame. Refresh availability when the callbacks finish.
+        m_menuNeedsRefresh |= m_closingPanels.RemoveWhere(static panel => !panel.isClosing) != 0;
         foreach (EditorPanelExtension panel in panels)
         {
+            if (panel.isClosing)
+            {
+                _ = m_closingPanels.Add(panel);
+            }
             if (panel.Supports<AvaloniaStandardPanel>())
             {
                 AdvanceStandardPanel(panel);
                 continue;
             }
-            if (!panel.isOpen || panel.isClosing || !panel.Supports<EditorContentPanel>() || !panel.Draw(context))
-            {
+            if (!panel.isOpen || panel.isClosing
+                || (!panel.Supports<EditorContentPanel>() && !panel.Supports<AvaloniaEditorPanel>())
+                || !panel.Draw(context)
+            ) {
                 continue;
             }
 
-            _ = panel.TryPresent<EditorContentPanel>(view => PresentPanel(panel, view));
+            if (panel.Supports<AvaloniaEditorPanel>())
+            {
+                _ = panel.TryPresent<AvaloniaEditorPanel>(view =>
+                {
+                    if (view.host is { } host)
+                    {
+                        PresentPanel(panel, host, () => host, view.panelIconPath);
+                    }
+                });
+            }
+            else
+            {
+                _ = panel.TryPresent<EditorContentPanel>(view =>
+                {
+                    if (view.content is { } content)
+                    {
+                        PresentPanel(panel, content, () => CreatePanelContent(content));
+                    }
+                });
+            }
         }
 
         foreach (EditorPanelExtension panel in m_panelTabs.Keys)
@@ -42,101 +101,75 @@ internal sealed partial class EditorWorkbench
         }
         foreach (EditorPanelExtension panel in m_retiredPanels)
         {
-            TabItem tab = m_panelTabs[panel].tab;
-            tab.Content = null;
-            InspectorDock.Items.Remove(tab);
+            if (!m_visiblePanels.Any(visible => visible.id == panel.id))
+            {
+                m_dock.Hide(panel.id);
+            }
             _ = m_panelTabs.Remove(panel);
-        }
-        if (m_retiredPanels.Count != 0 && !InspectorTab.IsVisible && m_panelTabs.Count == 0)
-        {
-            ShowInspector.IsChecked = false;
         }
         // A panel can finish closing on the frame after its menu action completes.
         m_menuNeedsRefresh |= m_retiredPanels.Count != 0;
         m_retiredPanels.Clear();
-        UpdateBottomDock();
+        UpdateDockRegions();
     }
 
     private void AdvanceStandardPanel(EditorPanelExtension panel)
     {
         bool open = panel.isOpen && !panel.isClosing;
-        bool focus = open && panel.TakeFocusRequest();
-        switch (panel.id)
+        if (open)
         {
-            case AvaloniaStandardPanel.C_HIERARCHY:
-                ShowHierarchy.IsChecked = open;
-                break;
-            case AvaloniaStandardPanel.C_INSPECTOR:
-                bool visibilityChanged = InspectorTab.IsVisible != open;
-                InspectorTab.IsVisible = open;
-                if (focus || (visibilityChanged && (open || m_panelTabs.Count == 0)))
-                {
-                    ShowInspector.IsChecked = open;
-                }
-                if (focus || (open && InspectorDock.SelectedItem is null))
-                {
-                    InspectorDock.SelectedItem = InspectorTab;
-                }
-                else if (!open && InspectorDock.SelectedItem == InspectorTab)
-                {
-                    InspectorDock.SelectedItem = InspectorDock.Items.Count > 1 ? InspectorDock.Items[1] : null;
-                }
-                break;
-            case AvaloniaStandardPanel.C_SCENE:
-            case AvaloniaStandardPanel.C_GAME:
-                m_dock.SetViewportOpen(panel.id == AvaloniaStandardPanel.C_GAME, open, focus);
-                break;
-            case AvaloniaStandardPanel.C_SHADER:
-                if (open)
-                {
-                    AvaloniaShaderGraphWindow? window = ShowShaderGraph();
-                    if (focus)
-                    {
-                        window?.Activate();
-                    }
-                }
-                else
-                {
-                    CloseShaderGraph();
-                }
-                break;
-            case AvaloniaStandardPanel.C_ASSETS:
-                SetBottomPanel(AssetsTab, open, focus);
-                break;
-            case AvaloniaStandardPanel.C_CONSOLE:
-                SetBottomPanel(ConsoleTab, open, focus);
-                break;
-            case AvaloniaStandardPanel.C_STATS:
-                SetBottomPanel(StatisticsTab, open, focus);
-                break;
+            Control content = panel.id == AvaloniaStandardPanel.C_SHADER ? ShowShaderGraph() : m_standardPanels[panel.id];
+            m_dock.Show(panel.id, panel.title, content, icon: null, panel.TakeFocusRequest());
+        }
+        else
+        {
+            if (panel.id == AvaloniaStandardPanel.C_SHADER)
+            {
+                CloseShaderGraph();
+            }
+            m_dock.Hide(panel.id);
         }
     }
 
-    private void SetBottomPanel(
-        TabItem tab,
-        bool open,
-        bool focus
+    private void UpdateRail(
+        DockControl dock,
+        StackPanel rail
     ) {
-        tab.IsVisible = open;
-        if (open && (focus || BottomDock.SelectedItem is null))
+        (string id, string title, bool active)[] panels = m_dock.RailPanels(dock).ToArray();
+        if (m_railPanels.TryGetValue(rail, out var previous) && previous.SequenceEqual(panels))
         {
-            BottomDock.SelectedItem = tab;
+            return;
         }
-        else if (!open && BottomDock.SelectedItem == tab)
+        rail.Children.Clear();
+        m_railPanels[rail] = panels;
+        foreach ((string id, string title, bool active) in panels)
         {
-            BottomDock.SelectedItem = AssetsTab.IsVisible
-                                      ? AssetsTab
-                                      : ConsoleTab.IsVisible
-                                        ? ConsoleTab
-                                        : StatisticsTab.IsVisible
-                                          ? StatisticsTab
-                                          : null;
+            var button = new Button { Content = m_dock.CreateIcon(id) };
+            button.Classes.Add("tool-window");
+            button.Classes.Add("rail");
+            button.Classes.Set("active", active);
+            ToolTip.SetTip(button, title);
+            AutomationProperties.SetName(button, title);
+            button.Click += (
+                _,
+                _
+            ) => m_pending.Enqueue(() => _ = m_interactions.For("editor/global").Execute(
+                active ? "editor/close-panel" : "editor/open-panel",
+                id
+            ));
+            rail.Children.Add(button);
         }
     }
 
-    private void UpdateBottomDock()
+    private void UpdateDockRegions()
     {
-        bool visible = AssetsTab.IsVisible || ConsoleTab.IsVisible || StatisticsTab.IsVisible;
+        UpdateRail(LeftDock, LeftRail);
+        UpdateRail(RightDock, RightRail);
+        UpdateRail(BottomDock, BottomRail);
+        bool dragging = m_dock.isDragging;
+        UpdateSidePane(LeftPane, 1, 2, 120, dragging || m_dock.HasOpenPanels(LeftDock), ref m_hierarchyWeight);
+        UpdateSidePane(RightPane, 5, 4, 140, dragging || m_dock.HasOpenPanels(RightDock), ref m_inspectorWeight);
+        bool visible = dragging || m_dock.HasOpenPanels(BottomDock);
         if (BottomPane.IsVisible == visible)
         {
             return;
@@ -151,49 +184,41 @@ internal sealed partial class EditorWorkbench
         BottomPane.IsVisible = visible;
         BottomSplitter.IsVisible = visible;
         upper.Height = new GridLength(visible ? 1 - m_bottomFraction : 1, GridUnitType.Star);
-        splitter.Height = new GridLength(visible ? 4 : 0);
+        splitter.Height = visible ? REGION_GUTTER : new GridLength(0);
         bottom.MinHeight = visible ? 84 : 0;
         bottom.Height = new GridLength(visible ? m_bottomFraction : 0, GridUnitType.Star);
     }
 
     private void ClearPanels()
     {
-        foreach ((TabItem tab, EditorPanelContent _) in m_panelTabs.Values)
+        // The native app menu can clear keyboard focus while the window still remembers a plugin control.
+        // Replace that focus record before removing the tabs from the window's visual tree.
+        if (m_panelTabs.Values.Any(static mounted => mounted.control is Decorator))
         {
-            tab.Content = null;
-            InspectorDock.Items.Remove(tab);
+            _ = Focus();
+        }
+        foreach (EditorPanelExtension panel in m_panelTabs.Keys)
+        {
+            m_dock.ClearContent(panel.id);
         }
         m_panelTabs.Clear();
         m_visiblePanels.Clear();
+        m_closingPanels.Clear();
     }
 
     private void PresentPanel(
         EditorPanelExtension panel,
-        EditorContentPanel view
+        object content,
+        Func<Control> createContent,
+        string? iconPath = null
     ) {
-        if (view.content is not { } content)
+        if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
-            return;
+            mounted = (createContent(), content, iconPath is null ? null : Geometry.Parse(iconPath));
+            m_panelTabs[panel] = mounted;
         }
-
-        if (!m_panelTabs.TryGetValue(panel, out (TabItem tab, EditorPanelContent content) mounted))
-        {
-            mounted.tab = new TabItem { Header = panel.title, Content = CreatePanelContent(content) };
-            m_panelTabs.Add(panel, (mounted.tab, content));
-            InspectorDock.Items.Add(mounted.tab);
-        }
-        else if (!ReferenceEquals(mounted.content, content))
-        {
-            mounted.tab.Content = CreatePanelContent(content);
-            m_panelTabs[panel] = (mounted.tab, content);
-        }
-
         _ = m_visiblePanels.Add(panel);
-        if (panel.TakeFocusRequest())
-        {
-            InspectorDock.SelectedItem = mounted.tab;
-            ShowInspector.IsChecked = true;
-        }
+        m_dock.Show(panel.id, panel.title, mounted.control, mounted.icon, panel.TakeFocusRequest());
     }
 
     private static ScrollViewer CreatePanelContent(EditorPanelContent content)

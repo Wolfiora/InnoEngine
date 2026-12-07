@@ -132,11 +132,11 @@ public sealed class IntegrationBoundaryTests
     );
 
     [Theory]
-    [InlineData("backends/ImGui/tests/Probe", "<IsTestProject>true</IsTestProject>", "", true)]
+    [InlineData("backends/Sdl3/tests/Probe", "<IsTestProject>true</IsTestProject>", "", true)]
     [InlineData("custom/Probe", "<IsTestSupportProject>true</IsTestSupportProject>", "", true)]
     [InlineData("dependencies/Probe", "<IsTestProject>true</IsTestProject>", "", true)]
-    [InlineData("backends/ImGui/Probe", "", "<PackageReference Include=\"xunit\" Version=\"2.6.6\" />", true)]
-    [InlineData("tests/backends/ImGui/Probe", "<IsTestProject>true</IsTestProject>", "", false)]
+    [InlineData("backends/Sdl3/Probe", "", "<PackageReference Include=\"xunit\" Version=\"2.6.6\" />", true)]
+    [InlineData("tests/backends/Sdl3/Probe", "<IsTestProject>true</IsTestProject>", "", false)]
     [InlineData("extern/Upstream/tests/Probe", "<IsTestProject>true</IsTestProject>", "", false)]
     public void RepositoryTestOwnershipCoversDeclarationsPackagesAndUnknownRoots(
         string owner,
@@ -206,7 +206,7 @@ public sealed class IntegrationBoundaryTests
     [InlineData("platforms/WindowsX64/build/Probe", "build/bindings/Inno.Build.Bindings", "platform modules must borrow", true)]
     [InlineData(
         "src/editor/automation/Inno.Editor.Automation",
-        "src/editor/presentation/Inno.Editor.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "Editor feature editing must be presentation-independent",
         true
     )]
@@ -224,7 +224,7 @@ public sealed class IntegrationBoundaryTests
     )]
     [InlineData(
         "src/editor/framework/Inno.Editor.Inspection",
-        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "Editor feature editing must be presentation-independent",
         true
     )]
@@ -236,7 +236,7 @@ public sealed class IntegrationBoundaryTests
     )]
     [InlineData(
         "src/composition/editor/Inno.Editor.Application",
-        "src/editor/presentation/Inno.Editor.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "Editor feature editing must be presentation-independent",
         true
     )]
@@ -247,14 +247,14 @@ public sealed class IntegrationBoundaryTests
         false
     )]
     [InlineData(
-        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "src/editor/framework/Inno.Editor.Inspection",
         "Editor feature editing must be presentation-independent",
         false
     )]
     [InlineData(
         "src/editor/features/Inno.Editor.TestFeature",
-        "src/editor/presentation/Inno.Editor.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "Editor feature editing must be presentation-independent",
         true
     )]
@@ -272,19 +272,19 @@ public sealed class IntegrationBoundaryTests
     )]
     [InlineData(
         "src/editor/panels/Inno.Editor.Panel.A",
-        "src/editor/presentation/Inno.Editor.Assets.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "Panels cannot depend on other Panels",
         false
     )]
     [InlineData(
         "src/editor/panels/Inno.Editor.Panel.A",
-        "backends/ImGui/native/Inno.Native.ImGui",
+        "backends/Sdl3/native/Inno.Native.Sdl3",
         "native UI access belongs",
         true
     )]
     [InlineData(
         "build/cli/Inno.Build.Cli",
-        "src/editor/presentation/Inno.Editor.Inspection.ImGui",
+        "src/editor/presentation/Inno.Editor.Avalonia",
         "the headless Build host must use presentation-neutral script contracts",
         true
     )]
@@ -295,7 +295,7 @@ public sealed class IntegrationBoundaryTests
         false
     )]
     [InlineData(
-        "src/editor/presentation/Inno.Editor.Graph.ImGui",
+        "src/editor/framework/Inno.Editor.Graph",
         "src/editor/features/Inno.Editor.Shaders",
         "reusable Graph mechanisms cannot depend",
         true

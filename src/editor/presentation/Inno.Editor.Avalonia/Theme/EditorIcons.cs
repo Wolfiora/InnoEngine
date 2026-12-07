@@ -71,12 +71,18 @@ internal static class EditorIcons
     public const string C_SCENE = "\uf1b3";
 
     /// <summary>
+    /// The Game panel glyph.
+    /// </summary>
+    public const string C_GAMEPAD = "\uf11b";
+
+    /// <summary>
     /// The GameObject glyph.
     /// </summary>
     public const string C_OBJECT = "\uf1b2";
 
     internal const string C_FILE = "\uf15b";
     internal const string C_TRANSFORM = "\uf047";
+    internal const string C_SHADER = "\uf542";
     internal const string C_COMPONENT = "\uf12e";
     internal const string C_MORE = "\uf142";
 

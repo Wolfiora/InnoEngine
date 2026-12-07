@@ -587,7 +587,6 @@ public static partial class ArchitectureValidator
                 }
                 if (targetRelative.Contains("Inno.Native.Sdl3", StringComparison.Ordinal)
                     && !projectRelative.Contains("Inno.Adapter.Platform.Sdl3", StringComparison.Ordinal)
-                    && !projectRelative.Contains("Inno.Adapter.Presentation.ImGui.Sdl3", StringComparison.Ordinal)
                     && !projectRelative.Contains("Inno.Native.Sdl3", StringComparison.Ordinal)
                     && !(projectRelative.StartsWith("platforms/", StringComparison.Ordinal)
                          && projectRelative.Contains("/integrations/Inno.Integration.", StringComparison.Ordinal)
@@ -893,14 +892,8 @@ public static partial class ArchitectureValidator
         {
             return "src/editor/automation";
         }
-        if (projectName is "Inno.Editor.ImGui"
-            or "Inno.Editor.Avalonia"
-            or "Inno.Editor.Workbench"
-            or "Inno.Editor.Assets.ImGui"
-            or "Inno.Editor.Shaders.ImGui"
-            or "Inno.Editor.Graph.ImGui"
-            or "Inno.Editor.Inspection.ImGui"
-        ) {
+        if (projectName == "Inno.Editor.Avalonia")
+        {
             return "src/editor/presentation";
         }
         if (string.Equals(projectName, "Inno.Editor.Core", StringComparison.Ordinal)

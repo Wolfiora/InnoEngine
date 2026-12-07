@@ -17,6 +17,11 @@ public sealed class ScriptCompilerOptions
     /// </summary>
     public required IScriptCompilationEnvironmentProvider compilationEnvironment { get; init; }
 
+    /// <summary>
+    /// Gets the optional interactive host compiler for explicitly marked Editor presentation assemblies.
+    /// </summary>
+    public IScriptPresentationCompiler? presentationCompiler { get; init; }
+
     internal string ideDirectory => Path.Combine(projectRootDirectory, "Library", "IDE");
 
     internal string outputDirectory => Path.Combine(projectRootDirectory, "Library", "Artifacts", "ScriptAssemblies");

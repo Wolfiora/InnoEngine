@@ -39,7 +39,7 @@ public sealed partial class EditorHostTests : IDisposable
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
             assembly => (
-                assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+                assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
                 || assembly.GetName().Name!.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
             )
         );

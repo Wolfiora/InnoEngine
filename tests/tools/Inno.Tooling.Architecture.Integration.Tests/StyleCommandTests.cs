@@ -2054,7 +2054,7 @@ public sealed class StyleCommandTests
             "NM-13",
             Source(
                 """
-                internal sealed class ImGuiProbe
+                internal sealed class PresentationProbe
                 {
                     [SerializableProperty]
                     internal Guid persistentId { get; set; }

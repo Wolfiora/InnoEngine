@@ -45,7 +45,6 @@ Avoid:
 namespace Inno.Assets.Pipeline.Importing;
 ```
 
-The one registered exception is `Inno.Editor.ImGui/Widgets`, which uses `Inno.Editor.ImGui.ImGuiWidget`.
 
 ## N-03 Placement and kinds of using directives
 

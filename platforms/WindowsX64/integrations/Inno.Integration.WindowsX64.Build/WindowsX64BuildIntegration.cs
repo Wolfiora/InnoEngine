@@ -50,14 +50,6 @@ public static class WindowsX64BuildIntegration
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateImGuiTests(
-                    WindowsX64BgfxIntegration.nativeProfile,
-                    WindowsX64NativeProducts.Options,
-                    WindowsX64NativeLayout.Map
-                ),
-                executor
-            ),
-            new NativeProductContribution(
                 StandardNativeComponents.CreateShaderTools(
                     WindowsX64BgfxIntegration.nativeProfile,
                     WindowsX64NativeProducts.Options,

@@ -440,7 +440,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+            assembly => assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
         );
     }
 
@@ -486,7 +486,7 @@ public sealed partial class EditorHostTests
         Assert.Equal("float", Assert.Single(inspection.ports[node.id]).type.id);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+            assembly => assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
         );
     }
 

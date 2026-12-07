@@ -17,6 +17,9 @@ internal static class EditorUIBoundaryValidator
         string editorRoot = Path.Combine(repositoryRoot, "src/editor");
         var projects = new List<string>(RepositorySourceInventory.Files(editorRoot, "*.csproj"));
         projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/composition/editor"), "*.csproj"));
+        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/runtime"), "*.csproj"));
+        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/composition/player"), "*.csproj"));
+        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "platforms"), "Inno.Player.*.csproj"));
         string sdkHost = Path.Combine(repositoryRoot, "build/cli/Inno.Build.Cli/Inno.Build.Cli.csproj");
         if (File.Exists(sdkHost))
         {
@@ -35,36 +38,42 @@ internal static class EditorUIBoundaryValidator
             bool automation = relative.StartsWith("src/editor/automation/", StringComparison.Ordinal);
             bool framework = relative.StartsWith("src/editor/framework/", StringComparison.Ordinal);
             bool panel = relative.StartsWith("src/editor/panels/", StringComparison.Ordinal);
+            bool runtime = relative.StartsWith("src/runtime/", StringComparison.Ordinal)
+                           || name.StartsWith("Inno.Player.", StringComparison.Ordinal);
             XDocument project = XDocument.Load(path);
             bool independent = feature || automation || framework
                                || name is "Inno.Editor.Project" or "Inno.Editor.Application" or "Inno.Editor.Interactive";
             bool buildHost = name is "Inno.Build.Cli" or "InnoEngine.Build";
-            if (independent && project.Descendants("PackageReference").Any(IsAvaloniaReference))
+            if (independent && project.Descendants("PackageReference").Any(IsEditorPresentationReference))
             {
-                failures.Add($"{relative}: Editor foundations cannot reference Avalonia packages.");
+                failures.Add($"{relative}: Editor foundations cannot reference Avalonia or Dock packages.");
             }
-            if (buildHost && project.Descendants("PackageReference").Any(IsAvaloniaReference))
+            if (buildHost && project.Descendants("PackageReference").Any(IsEditorPresentationReference))
             {
-                failures.Add($"{relative}: the headless Build host cannot reference Avalonia packages.");
+                failures.Add($"{relative}: the headless Build host cannot reference Avalonia or Dock packages.");
+            }
+            if (runtime && project.Descendants("PackageReference").Any(IsEditorPresentationReference))
+            {
+                failures.Add($"{relative}: Runtime and Player cannot reference Avalonia or Dock packages.");
             }
             foreach (XElement reference in project.Descendants("ProjectReference"))
             {
                 string dependency = Path.GetFileNameWithoutExtension(
                     ((string? )reference.Attribute("Include") ?? string.Empty).Replace('\\', '/')
                 );
-                if (buildHost
-                    && (dependency == "Inno.Editor.Avalonia"
-                        || dependency.StartsWith("Inno.Editor.", StringComparison.Ordinal)
-                           && dependency.EndsWith(".ImGui", StringComparison.Ordinal))
-                ) {
+                if (buildHost && dependency == "Inno.Editor.Avalonia")
+                {
                     failures.Add($"{relative}: the headless Build host must use presentation-neutral script contracts.");
                 }
+                if (runtime && dependency == "Inno.Editor.Avalonia")
+                {
+                    failures.Add($"{relative}: Runtime and Player cannot reference Editor presentation.");
+                }
                 if (independent
-                    && (dependency.Contains("ImGui", StringComparison.Ordinal)
-                        || dependency == "Inno.Editor.Avalonia"
+                    && (dependency == "Inno.Editor.Avalonia"
                         || dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                         || dependency.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
-                        || dependency is "Inno.Editor.Workbench" or "Inno.Editor.Interactive"
+                        || dependency == "Inno.Editor.Interactive"
                         || (name != "Inno.Editor.Interactive"
                             && dependency is "Inno.Editor.Application" or "Inno.Shell"))
                 ) {
@@ -91,13 +100,12 @@ internal static class EditorUIBoundaryValidator
                         );
                     }
                 }
-                if (name != "Inno.Editor.ImGui"
-                    && name != "Inno.Editor.Interactive"
+                if (!runtime && name != "Inno.Editor.Interactive"
                     && dependency.StartsWith("Inno.Native.", StringComparison.Ordinal)
                 ) {
-                    failures.Add($"{relative}: native UI access belongs to the Editor ImGui adapter, not {name}.");
+                    failures.Add($"{relative}: native UI access belongs to platform composition.");
                 }
-                if (name is "Inno.Editor.Graph" or "Inno.Editor.Graph.ImGui"
+                if (name == "Inno.Editor.Graph"
                     && (dependency.Contains("Shader", StringComparison.Ordinal)
                         || dependency.Contains("Rendering", StringComparison.Ordinal))
                 ) {
@@ -107,10 +115,12 @@ internal static class EditorUIBoundaryValidator
         }
     }
 
-    private static bool IsAvaloniaReference(XElement reference)
+    private static bool IsEditorPresentationReference(XElement reference)
     {
         string? name = (string?)reference.Attribute("Include");
-        return name == "Avalonia" || name?.StartsWith("Avalonia.", StringComparison.Ordinal) == true;
+        return name == "Avalonia"
+               || name?.StartsWith("Avalonia.", StringComparison.Ordinal) == true
+               || name?.StartsWith("Dock.", StringComparison.Ordinal) == true;
     }
 
     private static bool DeclaresScriptingApi(string project)

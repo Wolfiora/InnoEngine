@@ -25,6 +25,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private readonly Button m_createFolder = new() { Content = "New Folder" };
     private readonly Button m_createShader = new() { Content = "New Shader", IsVisible = false };
     private readonly Button m_open = new() { Content = "Open" };
+    private readonly Button m_importSample = new() { Content = "Import Sample", IsVisible = false };
     private readonly TextBlock m_location = new() { VerticalAlignment = VerticalAlignment.Center };
     private AssetPath m_directory = AssetPath.Project(string.Empty);
     private long m_assetRevision = -1;
@@ -51,6 +52,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         };
         toolbar.Children.Add(m_parent);
         toolbar.Children.Add(m_open);
+        toolbar.Children.Add(m_importSample);
         toolbar.Children.Add(m_createFolder);
         toolbar.Children.Add(m_createShader);
         m_location.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -77,6 +79,21 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             _,
             _
         ) => OpenSelected();
+        m_importSample.Click += (
+            _,
+            _
+        ) =>
+        {
+            if (m_entries.SelectedItem is EntryRow { isSample: true } selected)
+            {
+                var request = new EditorActionRequest(
+                    AssetActionIDs.C_IMPORT_SAMPLE,
+                    [selected.reference],
+                    "panel/" + AvaloniaStandardPanel.C_ASSETS
+                );
+                m_enqueue(() => m_execute(request));
+            }
+        };
         m_createShader.Click += (
             _,
             _
@@ -126,6 +143,17 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             SyncSelection();
         }
+        if (m_entries.SelectedItem is EntryRow { isSample: true } selected)
+        {
+            m_importSample.IsVisible = true;
+            m_importSample.IsEnabled = m_interactions.Query(
+                new EditorActionRequest(AssetActionIDs.C_IMPORT_SAMPLE, [selected.reference], "panel/" + AvaloniaStandardPanel.C_ASSETS)
+            ).canExecute;
+        }
+        else
+        {
+            m_importSample.IsVisible = false;
+        }
     }
 
     private void RefreshEntries(AssetPipeline pipeline)
@@ -144,7 +172,13 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             .OrderByDescending(static entry => entry.isDirectory)
             .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static entry => entry.name, StringComparer.Ordinal)
-            .Select(static entry => new EntryRow(entry.assetPath, EditorObjectReference.Capture(entry), entry.name, entry.isDirectory))
+            .Select(static entry => new EntryRow(
+                entry.assetPath,
+                EditorObjectReference.Capture(entry),
+                entry.name,
+                entry.isDirectory,
+                entry.isSample
+            ))
             .ToArray();
         m_updating = true;
         try
@@ -232,6 +266,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         AssetPath path,
         EditorObjectReference reference,
         string name,
-        bool isDirectory
+        bool isDirectory,
+        bool isSample
     );
 }

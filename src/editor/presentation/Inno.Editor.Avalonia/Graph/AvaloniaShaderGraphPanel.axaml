@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:Inno.Editor.Avalonia"
+             x:Class="Inno.Editor.Avalonia.AvaloniaShaderGraphPanel">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Classes="editor-panel" Padding="8">
+      <WrapPanel ItemSpacing="6" LineSpacing="6">
+        <ComboBox x:Name="Documents" MinWidth="150" AutomationProperties.Name="Shader document" />
+        <Button x:Name="SaveGraph" Content="Save" />
+        <Button x:Name="ReloadGraph" Content="Reload" />
+        <Button x:Name="CheckGraph" Content="Check Draft" IsEnabled="False" />
+        <ComboBox x:Name="NodeTypes" PlaceholderText="Node type" Width="188" />
+        <Button x:Name="AddNode" Content="Add Node" />
+        <ComboBox x:Name="OutputStage" PlaceholderText="Output stage" Width="132" />
+        <Button x:Name="AddOutput" Content="Add Output" />
+        <Button x:Name="FrameGraph" Content="Frame All" />
+        <Button x:Name="FormatGraph" Content="Format" />
+        <Button x:Name="GroupNodes" Content="Group" />
+        <Button x:Name="UngroupNodes" Content="Ungroup" />
+        <ToggleButton x:Name="ShowGraphInspector" IsChecked="True"
+                      AutomationProperties.Name="Graph Inspector">
+          <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_INSPECTOR}" />
+            <TextBlock Grid.Column="1" Text="Graph Inspector" />
+          </Grid>
+        </ToggleButton>
+      </WrapPanel>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
+      <editor:AvaloniaGraphCanvas x:Name="Canvas" AutomationProperties.Name="Shader graph canvas" />
+      <Border Grid.Column="1" Width="1" Background="{DynamicResource EditorDividerBrush}"
+              IsVisible="{Binding #ShowGraphInspector.IsChecked}" />
+      <Grid Grid.Column="2" Width="230" Background="{DynamicResource EditorPanelBrush}" RowDefinitions="36,*"
+            IsVisible="{Binding #ShowGraphInspector.IsChecked}">
+        <TextBlock Classes="panel-title" Text="Graph Inspector" />
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="12,4,12,12" Spacing="12">
+            <StackPanel x:Name="GraphInspector" Spacing="8" />
+            <StackPanel x:Name="CheckResult" Spacing="4" IsVisible="False">
+              <TextBlock Text="Draft Check" />
+              <TextBlock x:Name="CheckStatus" Classes="secondary" TextWrapping="Wrap" />
+              <StackPanel x:Name="CheckDiagnostics" Spacing="4" />
+              <StackPanel x:Name="DraftPreview" Spacing="4" IsVisible="False">
+                <TextBlock Text="Draft Preview" />
+                <ContentControl x:Name="PreviewSurface" />
+                <TextBlock x:Name="PreviewStatus" Classes="secondary" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+    <TextBlock x:Name="GraphStatus" Grid.Row="2" Classes="panel-title" Margin="10,5" TextTrimming="CharacterEllipsis" />
+  </Grid>
+</UserControl>

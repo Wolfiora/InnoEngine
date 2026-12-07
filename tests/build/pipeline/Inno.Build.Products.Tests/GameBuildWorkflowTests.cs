@@ -531,12 +531,12 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     public async Task PluginBuildPreservesEditorMarkupAndCodeBehind()
     {
         const string C_MARKUP = "<UserControl xmlns=\"https://github.com/avaloniaui\" />";
-        const string C_CODE = "internal sealed partial class ExampleView {}";
+        const string C_CODE = "internal sealed partial class ExampleView : Avalonia.Controls.UserControl {}";
         m_assets.CreateDirectory(AssetPath.Project("Editor"));
         Assert.True(
             m_assets.Save(
                 AssetPath.Project("Editor/Views.iasmdef"),
-                new ScriptAssemblyDefinitionAsset("Views", ScriptAssemblyScope.Editor)
+                new ScriptAssemblyDefinitionAsset("Views", ScriptAssemblyScope.Editor, editorPresentation: true)
             )
         );
         File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml"), C_MARKUP);

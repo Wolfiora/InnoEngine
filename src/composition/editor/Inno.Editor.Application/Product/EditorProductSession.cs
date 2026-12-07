@@ -321,7 +321,13 @@ public sealed class EditorProductSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         EngineHost engine = resources.Own(options.createEngineHost());
         EditorProject project = resources.Own(
-            EditorProject.Open(options.projectDirectory, engine, options.dotnetHost, cancellationToken)
+            EditorProject.Open(
+                options.projectDirectory,
+                engine,
+                options.dotnetHost,
+                options.presentationCompiler,
+                cancellationToken
+            )
         );
         _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
         _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));

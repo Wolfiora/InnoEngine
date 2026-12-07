@@ -36,6 +36,11 @@ public static class AssetActionIDs
     public const string C_MOVE = "file-browser/move";
 
     /// <summary>
+    /// Imports an explicitly selected installed sample into the writable project source.
+    /// </summary>
+    public const string C_IMPORT_SAMPLE = "file-browser/import-sample";
+
+    /// <summary>
     /// Opens an explicit source or imported asset through its owning document feature.
     /// </summary>
     public const string C_OPEN = "editor/open";

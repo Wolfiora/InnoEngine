@@ -158,10 +158,10 @@ public sealed class EditorShaderProfileTests
         string backend = Path.Combine(
             root,
             "backends",
-            "ImGui",
+            "Bgfx",
             "runtime",
-            "Inno.Adapter.Presentation.ImGui.Bgfx",
-            "Inno.Adapter.Presentation.ImGui.Bgfx.csproj"
+            "Inno.Adapter.Rendering.Bgfx",
+            "Inno.Adapter.Rendering.Bgfx.csproj"
         );
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         string output = await ToolchainEnvironment.CaptureOutputAsync(
@@ -171,8 +171,8 @@ public sealed class EditorShaderProfileTests
                 backend,
                 "-nologo",
                 "-nodeReuse:false",
-                "-getProperty:InnoImGuiShaderTarget",
-                "-getItem:_ImGuiShaderApi,ProjectReference",
+                "-getProperty:InnoBgfxShaderTarget",
+                "-getItem:_CompositionShaderApi,ProjectReference",
                 "-p:InnoProductBuildProperties=" + profile,
                 "-p:InnoNativeTarget=" + nativeTarget
             ],
@@ -184,11 +184,11 @@ public sealed class EditorShaderProfileTests
         Assert.Equal(
             shaderPlatform,
             document.RootElement.GetProperty("Properties")
-                .GetProperty("InnoImGuiShaderTarget")
+                .GetProperty("InnoBgfxShaderTarget")
                 .GetString()
         );
         JsonElement items = document.RootElement.GetProperty("Items");
-        Assert.Equal(apiCount, items.GetProperty("_ImGuiShaderApi").GetArrayLength());
+        Assert.Equal(apiCount, items.GetProperty("_CompositionShaderApi").GetArrayLength());
         Assert.All(
             items.GetProperty("ProjectReference")
                 .EnumerateArray()

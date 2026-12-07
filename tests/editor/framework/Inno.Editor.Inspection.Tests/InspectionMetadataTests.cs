@@ -25,7 +25,7 @@ public sealed class InspectionMetadataTests
         Assert.False(before.isVisible);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetName().Name),
-            name => name is not null && name.Contains("ImGui", StringComparison.Ordinal)
+            name => name is not null && name.Contains("Avalonia", StringComparison.Ordinal)
         );
     }
 

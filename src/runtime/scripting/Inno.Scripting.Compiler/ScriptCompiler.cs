@@ -50,12 +50,18 @@ public sealed class ScriptCompiler
         m_options = new ScriptCompilerOptions
         {
             projectRootDirectory = Path.GetFullPath(options.projectRootDirectory),
-            compilationEnvironment = options.compilationEnvironment
+            compilationEnvironment = options.compilationEnvironment,
+            presentationCompiler = options.presentationCompiler
         };
         m_assets = assets;
         m_plugins = plugins;
         m_artifacts = new ScriptArtifactCache(m_options.outputDirectory);
     }
+
+    /// <summary>
+    /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
+    /// </summary>
+    public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
 
     /// <summary>
     /// Regenerates IDE project files from the current source graph and logical API references.

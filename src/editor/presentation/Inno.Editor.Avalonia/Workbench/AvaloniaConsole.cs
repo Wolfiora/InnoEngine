@@ -13,7 +13,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AvaloniaConsole : Grid
 {
     private readonly ComboBox m_minimum = new();
-    private readonly CheckBox m_collapse = new() { Content = "Collapse repeats" };
+    private readonly CheckBox m_collapse = new() { Content = "Collapse", Padding = new Thickness(6, 0, 0, 0) };
     private readonly ListBox m_records = new();
 
     private readonly TextBox m_details = new()

@@ -50,14 +50,6 @@ public static class MacOSArm64BuildIntegration
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateImGuiTests(
-                    MacOSArm64BgfxIntegration.nativeProfile,
-                    MacOSArm64NativeProducts.Options,
-                    MacOSArm64NativeLayout.Map
-                ),
-                executor
-            ),
-            new NativeProductContribution(
                 StandardNativeComponents.CreateShaderTools(
                     MacOSArm64BgfxIntegration.nativeProfile,
                     MacOSArm64NativeProducts.Options,

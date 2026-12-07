@@ -390,7 +390,7 @@ internal static partial class ValidationPlanner
         bool hotBuild = extended || changes.Contains(ValidationRunner.C_BUILD_CACHE);
         bool editorProduct = changes.Any(path => (
             IsEditorProductInput(path) || path.StartsWith(DirectoryOf(C_EDITOR), StringComparison.Ordinal)
-            || path.StartsWith("src/editor/panels/", StringComparison.Ordinal)
+            || IsEditorPresentationInput(path)
         ));
         if (byPath.ContainsKey(C_EDITOR) && (editorProduct || hotBuild || releaseProduct))
         {
@@ -1090,8 +1090,8 @@ internal static partial class ValidationPlanner
                         full || changes.Any(path => (
                             path.StartsWith("tests/product/Inno.Testing.EditorJourney/", StringComparison.Ordinal)
                             || path.StartsWith("tests/support/Inno.Testing.Processes/", StringComparison.Ordinal)
-                            || scenario == "Lifecycle" && (path.EndsWith("PanelLifecycle.editor.cs", StringComparison.Ordinal)
-                                                           || path.StartsWith("src/editor/panels/", StringComparison.Ordinal))
+                            || IsEditorPresentationInput(path)
+                            || scenario == "Lifecycle" && path.EndsWith("PanelLifecycle.editor.cs", StringComparison.Ordinal)
                             || scenario == "Workflows" && (path.Contains("/Workflow", StringComparison.Ordinal)
                                                            || path.StartsWith("src/editor/features/", StringComparison.Ordinal))
                         ))
@@ -1888,6 +1888,10 @@ internal static partial class ValidationPlanner
            || path is ".github/scripts/routing.py" or ".github/scripts/validation.py" or ".github/scripts/backend_artifacts.py"
               or ".github/scripts/documentation_artifacts.py" or ".github/scripts/github_artifacts.py"
               or ".github/native-targets.json" or ".github/validation-hosts.json";
+
+    private static bool IsEditorPresentationInput(string path)
+        => path.StartsWith("src/editor/presentation/", StringComparison.Ordinal)
+           || path.StartsWith("src/editor/panels/", StringComparison.Ordinal);
 
     private static bool IsEditorProductInput(string path)
         => path.StartsWith("tests/product/Inno.Testing.EditorJourney/", StringComparison.Ordinal)

@@ -8,7 +8,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Graph;
 
 /// <summary>
-/// Stores transient pan, zoom, selection and connection interaction state without ImGui dependencies.
+/// Stores transient pan, zoom, selection and connection interaction state.
 /// </summary>
 public sealed class GraphCanvasState
 {

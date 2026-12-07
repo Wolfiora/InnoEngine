@@ -34,9 +34,6 @@ public static class MacOSArm64BuildModule
     /// <param name="editorNativePlan">
     /// The explicitly selected Editor component closure for ordinary product builds.
     /// </param>
-    /// <param name="imGuiTestsPlan">
-    /// The native closure used by the retained ImGui regression suites.
-    /// </param>
     /// <param name="shaderToolsPlan">
     /// The host-executed offline compiler product for this explicit target.
     /// </param>
@@ -53,7 +50,6 @@ public static class MacOSArm64BuildModule
         BuildCompositionContext context,
         NativeProductContribution nativePlan,
         NativeProductContribution editorNativePlan,
-        NativeProductContribution imGuiTestsPlan,
         NativeProductContribution shaderToolsPlan,
         IPlayerSupportPackValidator supportPackValidator,
         INativeBindingGenerator bindingGenerator
@@ -67,7 +63,7 @@ public static class MacOSArm64BuildModule
             new MacOSArm64PlayerSupportPackSource(nativePlan, context.host, context.dotnetHost, bindingGenerator, supportPackValidator),
             new MacOSArm64NativeToolchainProvider(context.dotnetHost),
             "platforms/MacOSArm64/editor/Inno.Editor.MacOSArm64/Inno.Editor.MacOSArm64.csproj",
-            [nativePlan, editorNativePlan, imGuiTestsPlan, shaderToolsPlan],
+            [nativePlan, editorNativePlan, shaderToolsPlan],
             bindingGenerator,
             [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
         );

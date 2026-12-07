@@ -15,8 +15,6 @@ public sealed class ApiReferenceBuildTests
     [Theory]
     [InlineData("Bgfx", "Inno.Adapter.Rendering.Bgfx", "CompileCompositionShaderGraphs", "InnoBgfxShaderApis", true)]
     [InlineData("Bgfx", "Inno.Adapter.Rendering.Bgfx", "CompileCompositionShaderGraphs", "InnoBgfxShaderApis", false)]
-    [InlineData("ImGui", "Inno.Adapter.Presentation.ImGui.Bgfx", "CompileImGuiShaderGraphs", "InnoImGuiShaderApis", true)]
-    [InlineData("ImGui", "Inno.Adapter.Presentation.ImGui.Bgfx", "CompileImGuiShaderGraphs", "InnoImGuiShaderApis", false)]
     public async Task ShaderPreparationDependsOnBuildPurpose(
         string backend,
         string project,

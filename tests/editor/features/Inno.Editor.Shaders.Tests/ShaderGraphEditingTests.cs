@@ -1,0 +1,483 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using Xunit;
+using Inno.Adapter.Serialization.DotNet;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Core.Diagnostics;
+using Inno.Core.Graphs;
+using Inno.Core.Serialization;
+using Inno.Editor.Graph;
+using Inno.Editor.Interactions;
+using Inno.Editor.Shaders;
+using Inno.Extensibility.Modules;
+using Inno.Extensibility.Reload;
+using Inno.Extensibility.Types;
+using Inno.Rendering;
+using Inno.Rendering.Assets;
+using Inno.Rendering.Assets.Authoring;
+using Inno.Rendering.Shaders;
+
+using EngineColor = Inno.Core.Mathematics.Color;
+using EngineVector4 = Inno.Core.Mathematics.Vector4;
+
+namespace Inno.Editor.Shaders.Tests;
+
+public sealed class ShaderGraphEditingTests : ShaderEditorFixture
+{
+    [Fact]
+    public void ParameterPresentationRoundTripsWithoutChangingTheRuntimeDefinitionOrSemanticProgram()
+    {
+        AssetFileEntry entry = Create("Presentation.ishader");
+        GraphDocument graph = m_source.Read(entry.assetPath).document;
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        byte[] beforeDefinition = m_serialization.Serialize(ShaderGraphDocument.ReadDefinition(graph, m_serialization, context), context);
+        string beforeHash = ShaderGraphArtifact.GetSemanticHash(
+            ShaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+            m_serialization
+        );
+        var id = new ShaderPropertyID("stable.tint");
+        Assert.True(ShaderParameterPresentation.Read(graph, id, m_serialization, context).visible);
+        ShaderParameterPresentation.Write(
+            graph,
+            id,
+            new ShaderParameterPresentation()
+            {
+                group = "Surface",
+                description = "Linear tint",
+                visible = false,
+                hasRange = true,
+                minimum = -2,
+                maximum = 8
+            },
+            m_serialization,
+            context
+        );
+        GraphDocument restored = GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(graph, m_serialization), m_serialization);
+        ShaderParameterPresentation presentation = ShaderParameterPresentation.Read(restored, id, m_serialization, context);
+        Assert.Equal("Surface", presentation.group);
+        Assert.Equal("Linear tint", presentation.description);
+        Assert.False(presentation.visible);
+        Assert.True(presentation.hasRange);
+        Assert.Equal(-2, presentation.minimum);
+        Assert.Equal(8, presentation.maximum);
+        presentation.group = "Detached";
+        Assert.Equal("Surface", ShaderParameterPresentation.Read(restored, id, m_serialization, context).group);
+        Assert.Equal(
+            beforeDefinition,
+            m_serialization.Serialize(ShaderGraphDocument.ReadDefinition(restored, m_serialization, context), context)
+        );
+        Assert.Equal(
+            beforeHash,
+            ShaderGraphArtifact.GetSemanticHash(
+                ShaderGraphArtifact.Encode(restored, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+                m_serialization
+            )
+        );
+    }
+
+    [Fact]
+    public void ParameterPresentationRejectsInvalidBoundsBeforeMutatingTheGraph()
+    {
+        GraphDocument graph = m_source.Read(Create("Range.ishader").assetPath).document;
+        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        foreach ((double, double) range in new[]
+        {
+            (double.NaN, 1d),
+            (0d, double.PositiveInfinity),
+            (2d, 1d),
+            (-1e100, 0d),
+            (0d, 1e100)
+        }
+
+        ) {
+            Assert.Throws<ArgumentException>(
+                () => ShaderParameterPresentation.Write(
+                    graph,
+                    new ShaderPropertyID("range"),
+                    new ShaderParameterPresentation() { hasRange = true, minimum = range.Item1, maximum = range.Item2 },
+                    m_serialization,
+                    context
+                )
+            );
+        }
+        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+    }
+
+    [Fact]
+    public void FormatPlacesOutputsOnTheRightWithoutChangingShaderSemanticsAndIsUndoable()
+    {
+        AssetFileEntry entry = Create("Format.ishader");
+        SelectAndOpen(entry);
+        GraphDocumentController controller = Controller(entry);
+        GraphDocument reversed = controller.document.Clone();
+        foreach (GraphNodeRecord node in reversed.nodes)
+        {
+            node.position = node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+                            ? new GraphPosition(0, node.position.y)
+                            : new GraphPosition(900, node.position.y);
+        }
+        controller.ReplaceDocument(reversed, "Reverse Shader Layout");
+        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
+        string semantic = ShaderGraphArtifact.GetSemanticHash(
+            ShaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+            m_serialization
+        );
+        Assert.True(
+            m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
+                ShaderActionIDs.C_FORMAT,
+                CaptureGraphSelection(entry)
+            ).accepted
+        );
+        GraphNodeRecord[] outputs = controller.document.nodes
+            .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .ToArray();
+        Assert.All(
+            outputs,
+            output => Assert.True(
+                output.position.x > controller.document.nodes
+                    .Where(
+                        node => (
+                            node.id != output.id
+                            && ShaderGraphDocument.Read(
+                                node,
+                                "stage",
+                                string.Empty,
+                                m_serialization,
+                                AssetSerializationContext.Create(m_assets)
+                            ) == output.id.value
+                        )
+                    )
+                    .Max(static node => node.position.x)
+            )
+        );
+        Assert.Equal(
+            semantic,
+            ShaderGraphArtifact.GetSemanticHash(
+                ShaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+                m_serialization
+            )
+        );
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+    }
+
+    [Fact]
+    public void DeleteActionRemovesTheSelectedComputeStageAndItsDeclarationsAsOneUndo()
+    {
+        AssetFileEntry entry = Create("Delete.ishader");
+        SelectAndOpen(entry);
+        EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
+        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        Assert.False(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        GraphDocumentController controller = Controller(entry);
+        GraphNodeRecord output = controller.document.nodes.Last();
+        var input = new GraphNodeRecord(new GraphNodeID("compute-parameter"), "inno.shader.stage-input");
+        input.SetValue("stage", ShaderGraphDocument.Encode(output.id.value, m_serialization, AssetSerializationContext.Create(m_assets)));
+        GraphDocument graph = controller.document.Clone();
+        graph.AddNode(input);
+        graph = ShaderGraphBindings.ChangeInput(
+            graph,
+            input.id,
+            new ShaderGraphInputSettings() { id = "computeParameter", kind = ShaderIrInputKind.Uniform },
+            m_serialization,
+            AssetSerializationContext.Create(m_assets)
+        );
+        controller.ReplaceDocument(graph, "Add Compute Parameter");
+        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
+        ShaderGraphSelection selection = CaptureGraphSelection(entry, output.id);
+        Assert.True(interaction.Query(ShaderActionIDs.C_DELETE, selection).canExecute);
+        Assert.True(interaction.Query(ShaderActionIDs.C_CUT, selection).canExecute);
+        Assert.True(interaction.Execute(ShaderActionIDs.C_DELETE, selection).succeeded);
+        Assert.Null(controller.document.FindNode(output.id));
+        Assert.Null(controller.document.FindNode(input.id));
+        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+            controller.document,
+            m_serialization,
+            AssetSerializationContext.Create(m_assets)
+        );
+        Assert.Single(definition.passes);
+        Assert.DoesNotContain(definition.properties, property => property.id.value == "computeParameter");
+        using var nodes = new ShaderNodeCompilerRegistry(m_types);
+        Assert.True(
+            new ShaderGraphProgramCompiler(nodes).Lower(
+                controller.document,
+                "bgfx",
+                new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
+                m_serialization,
+                AssetSerializationContext.Create(m_assets)
+            ).succeeded
+        );
+        Tick();
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.Null(controller.document.FindNode(output.id));
+    }
+
+    [Fact]
+    public void CutAndPasteStageKeepsItsContentsAndDoesNotCreateDuplicatePassDeclarations()
+    {
+        AssetFileEntry entry = Create("Clipboard.ishader");
+        SelectAndOpen(entry);
+        EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
+        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        GraphDocumentController controller = Controller(entry);
+        GraphNodeID stage = controller.document.nodes.Last().id;
+        GraphNodeID child = controller.AddNode(
+            "inno.shader.constant",
+            new GraphPosition(10, 20),
+            new Dictionary<string, GraphSerializedValue>
+            {
+                ["stage"] = ShaderGraphDocument.Encode(stage.value, m_serialization, AssetSerializationContext.Create(m_assets))
+            }
+        );
+        EditorActionResult cut = interaction.Execute(ShaderActionIDs.C_CUT, CaptureGraphSelection(entry, stage));
+        Assert.True(cut.succeeded, cut.message);
+        Assert.Null(controller.document.FindNode(child));
+        ShaderGraphSelection destination = CaptureGraphSelection(entry);
+        var paste = new ShaderGraphPaste
+        {
+            documentID = destination.documentID,
+            revision = destination.revision,
+            data = Convert.FromBase64String(cut.values["clipboard"]),
+            sourceAssetID = Guid.Parse(cut.values["sourceAssetID"])
+        };
+        Assert.True(interaction.Execute(ShaderActionIDs.C_PASTE, paste).succeeded);
+        Assert.Null(controller.document.FindNode(child));
+        Assert.Equal(
+            2,
+            controller.document.nodes.Count(
+                node => node.definitionID == "inno.shader.stage-output" && ReadStage(node).stage != ShaderStage.Compute
+            )
+        );
+        GraphNodeRecord pasted = controller.document.nodes.Single(
+            node => node.definitionID == "inno.shader.stage-output" && ReadStage(node).stage == ShaderStage.Compute
+        );
+        Assert.Contains(
+            controller.document.nodes,
+            node => (
+                ShaderGraphDocument.Read(
+                    node,
+                    "stage",
+                    string.Empty,
+                    m_serialization,
+                    AssetSerializationContext.Create(m_assets)
+                ) == pasted.id.value
+            )
+        );
+        Assert.False(interaction.Execute(ShaderActionIDs.C_DUPLICATE, CaptureGraphSelection(entry, pasted.id)).accepted);
+        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+            controller.document,
+            m_serialization,
+            AssetSerializationContext.Create(m_assets)
+        );
+        Assert.Equal(2, definition.passes.Length);
+        Assert.Equal(2, definition.passes.Select(pass => pass.name).Distinct().Count());
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Single(
+            ShaderGraphDocument.ReadDefinition(controller.document, m_serialization, AssetSerializationContext.Create(m_assets)).passes
+        );
+        ShaderGraphStageSettings ReadStage(GraphNodeRecord node)
+            => ShaderGraphDocument.Read(
+                node,
+                "settings",
+                new ShaderGraphStageSettings(),
+                m_serialization,
+                AssetSerializationContext.Create(m_assets)
+            );
+    }
+
+    [Fact]
+    public void SourceNodeUsesAssetIdentityAndDisconnectCommitsOneUndoWithoutSaving()
+    {
+        AssetPath source = CreateFunction("Evaluate", "Secondary");
+        AssetFileEntry entry = Create("Source.ishader");
+        SelectAndOpen(entry);
+        EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
+        Assert.True(m_assets.TryGetInfo(source, out AssetInfo? info));
+        ShaderGraphSelection destination = CaptureGraphSelection(entry);
+        var creation = new ShaderNodeCreation
+        {
+            documentID = destination.documentID,
+            revision = destination.revision,
+            nodeID = "source-evaluate",
+            definitionID = "inno.shader.source",
+            sourceID = info!.persistentID,
+            function = "Evaluate"
+        };
+        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_NODE, creation).succeeded);
+        GraphDocumentController controller = Controller(entry);
+        GraphNodeRecord node = controller.document.nodes.Single(node => node.definitionID == "inno.shader.source");
+        Assert.Equal(
+            info.persistentID,
+            ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, AssetSerializationContext.Create(m_assets))
+        );
+        Assert.Equal(
+            "Evaluate",
+            ShaderGraphDocument.Read(node, "function", string.Empty, m_serialization, AssetSerializationContext.Create(m_assets))
+        );
+        Tick();
+        using var nodes = new ShaderNodeCompilerRegistry(m_types);
+        using var frontends = new ShaderSourceFrontendRegistry(m_types);
+        ShaderFunctionAsset functionAsset = m_assets.Load<ShaderFunctionAsset>(source);
+        ShaderSourceModuleAnalysis module = frontends.AnalyzeModule(
+            ShaderSourceBundle.Decode(ShaderSourceBundle.Read(functionAsset, m_assets), "Evaluate", m_serialization)
+        );
+        IReadOnlyList<ShaderNodePort> ports = nodes.DescribePorts(
+            node,
+            m_serialization,
+            AssetSerializationContext.Create(m_assets),
+            module,
+            functionAsset.implementationId,
+            null
+        );
+        Assert.Contains(ports, port => port.direction == GraphPortDirection.Input);
+        Assert.Contains(ports, port => port.direction == GraphPortDirection.Output);
+        GraphNodeID constant = controller.AddNode("inno.shader.constant", new GraphPosition(0, 0));
+        GraphDocument candidate = controller.document.Clone();
+        var edge = new GraphEdgeRecord(
+            new GraphEdgeID("source-link"),
+            new GraphEndpoint(constant, new GraphPortID("value")),
+            new GraphEndpoint(node.id, new GraphPortID(ports.First(port => port.direction == GraphPortDirection.Input).id))
+        );
+        candidate.AddEdge(edge);
+        controller.ReplaceDocument(candidate, "Connect Source");
+        Assert.True(interaction.Execute(ShaderActionIDs.C_DISCONNECT, CaptureGraphSelection(entry, node.id)).succeeded);
+        Assert.DoesNotContain(controller.document.edges, value => value.id == edge.id);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Contains(controller.document.edges, value => value.id == edge.id);
+        Assert.Null(m_source.Read(entry.assetPath).document.FindNode(node.id));
+    }
+
+    [Fact]
+    public void SourceLibrariesPreserveTheirNestedCreationCatalog()
+    {
+        AssetPath source = CreateFunction("Evaluate");
+        AssetImportSettingsSnapshot snapshot = m_assets.GetImportSettings(source);
+        ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(snapshot.value);
+        settings.catalogPath = "Rendering 2D/Post Processing";
+        settings.catalogOrder = 400;
+        Assert.True(m_assets.SaveImportSettings(source, settings, snapshot.fingerprint));
+        ShaderFunctionAsset imported = m_assets.Load<ShaderFunctionAsset>(source);
+        Assert.Equal("Rendering 2D/Post Processing", imported.catalogPath);
+        Assert.Equal(400, imported.catalogOrder);
+    }
+
+    [Fact]
+    public void FormatOrdersSourcesByDestinationPortsToAvoidInputWireCrossings()
+    {
+        AssetFileEntry entry = Create("Crossings.ishader");
+        SelectAndOpen(entry);
+        var graph = new GraphDocument();
+        var top = new GraphNodeRecord(new GraphNodeID("top"), "inno.shader.constant")
+        {
+            position = new(800, 600)
+        };
+        var middle = new GraphNodeRecord(new GraphNodeID("middle"), "inno.shader.constant")
+        {
+            position = new(800, 400)
+        };
+        var bottom = new GraphNodeRecord(new GraphNodeID("bottom"), "inno.shader.constant")
+        {
+            position = new(800, 200)
+        };
+        var evaluate = new GraphNodeRecord(new GraphNodeID("evaluate"), "inno.shader.construct")
+        {
+            position = new(400, 300)
+        };
+        evaluate.SetValue("type", ShaderGraphDocument.Encode("float3", m_serialization, SerializationContext.empty));
+        var output = new GraphNodeRecord(new GraphNodeID("output"), "tests-output")
+        {
+            position = new(0, 300)
+        };
+        foreach (GraphNodeRecord node in new[]
+        {
+            top,
+            middle,
+            bottom,
+            evaluate,
+            output
+        }
+
+        ) {
+            graph.AddNode(node);
+        }
+        graph.AddEdge(
+            new GraphEdgeRecord(
+                new GraphEdgeID("top-edge"),
+                new GraphEndpoint(top.id, new GraphPortID("value")),
+                new GraphEndpoint(evaluate.id, new GraphPortID("component.0"))
+            )
+        );
+        graph.AddEdge(
+            new GraphEdgeRecord(
+                new GraphEdgeID("middle-edge"),
+                new GraphEndpoint(middle.id, new GraphPortID("value")),
+                new GraphEndpoint(evaluate.id, new GraphPortID("component.1"))
+            )
+        );
+        graph.AddEdge(
+            new GraphEdgeRecord(
+                new GraphEdgeID("bottom-edge"),
+                new GraphEndpoint(bottom.id, new GraphPortID("value")),
+                new GraphEndpoint(evaluate.id, new GraphPortID("component.2"))
+            )
+        );
+        graph.AddEdge(
+            new GraphEdgeRecord(
+                new GraphEdgeID("result-edge"),
+                new GraphEndpoint(evaluate.id, new GraphPortID("value")),
+                new GraphEndpoint(output.id, new GraphPortID("color"))
+            )
+        );
+        GraphDocumentController controller = Controller(entry);
+        controller.ReplaceDocument(graph, "Prepare crossing layout");
+        Assert.True(
+            m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
+                ShaderActionIDs.C_FORMAT,
+                CaptureGraphSelection(entry)
+            ).accepted
+        );
+        GraphDocument formatted = controller.document;
+        Assert.True(formatted.FindNode(top.id)!.position.y < formatted.FindNode(middle.id)!.position.y);
+        Assert.True(formatted.FindNode(middle.id)!.position.y < formatted.FindNode(bottom.id)!.position.y);
+        Assert.True(formatted.FindNode(top.id)!.position.x < formatted.FindNode(evaluate.id)!.position.x);
+        Assert.True(formatted.FindNode(evaluate.id)!.position.x < formatted.FindNode(output.id)!.position.x);
+    }
+
+    private ShaderOutputCreation CaptureOutput(
+        AssetFileEntry entry,
+        ShaderStage stage
+    ) {
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        return new ShaderOutputCreation
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            nodeID = Guid.NewGuid().ToString("N"),
+            stage = stage
+        };
+    }
+
+    private ShaderGraphSelection CaptureGraphSelection(
+        AssetFileEntry entry,
+        params GraphNodeID[] nodes
+    ) {
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        return new ShaderGraphSelection
+        {
+            documentID = source.documentID,
+            revision = documents.Read(source).token,
+            nodeIDs = nodes.Select(static node => node.value).ToArray()
+        };
+    }
+}

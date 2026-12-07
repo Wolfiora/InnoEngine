@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Rendering.Composition;
 using Inno.Adapter.Presentation;
 using Inno.Platform;
 using Inno.Rendering;
@@ -153,10 +154,18 @@ internal sealed class AvaloniaPresentationContext(
     ) => presenter.AddRenderPasses(graph, frameIndex);
 
     /// <inheritdoc/>
-    public Task RetireAsync()
+    public async Task RetireAsync()
     {
         m_workbench?.CloseFloatingWindows();
-        return presenter.RetireAsync();
+        await presenter.RetireAsync();
+
+        if (m_workbench is not null && ElementComposition.GetElementVisual(window.window) is { } visual)
+        {
+            // Shutdown has detached the plugin tabs. Drain their queued layout and composition work
+            // before synchronous product disposal waits for the collectible assemblies.
+            window.window.UpdateLayout();
+            await visual.Compositor.RequestCommitAsync();
+        }
     }
 
     /// <inheritdoc/>

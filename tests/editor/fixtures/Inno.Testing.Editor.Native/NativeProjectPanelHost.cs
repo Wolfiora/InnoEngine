@@ -14,8 +14,6 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
-using Inno.Editor.Graph;
-using Inno.Editor.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Plugins.Authoring;
@@ -25,7 +23,7 @@ using Inno.Scene;
 namespace Inno.Testing.Editor.Native;
 
 /// <summary>
-/// Owns a temporary project, authoring services and real native panels for contract acceptance.
+/// Owns a temporary project, authoring services and the shared scene workspace for contract acceptance.
 /// </summary>
 /// <remarks>
 /// Use and dispose the complete fixture on one thread. Returned services remain owned by this fixture.
@@ -46,24 +44,8 @@ public sealed class NativeProjectPanelHost : IDisposable
     /// <param name="composition">
     /// The calling test assembly declaring all discovered modules and serialized test types.
     /// </param>
-    /// <param name="supportsVertexOffsets">
-    /// Whether to advertise and validate native vertex offsets.
-    /// </param>
-    /// <param name="includeSettings">
-    /// Whether to compose real project and build settings services.
-    /// </param>
-    /// <param name="settingsDocument">
-    /// An optional public document-store boundary for settings persistence.
-    /// </param>
-    public NativeProjectPanelHost(
-        Assembly composition,
-        bool supportsVertexOffsets = false,
-        bool includeSettings = false,
-        IByteDocumentStore? settingsDocument = null
-    ) {
-        _ = Assembly.Load("Inno.Editor.Panel.Hierarchy");
-        _ = Assembly.Load("Inno.Editor.Panel.FileBrowser");
-        _ = Assembly.Load("Inno.Editor.Workbench");
+    public NativeProjectPanelHost(Assembly composition)
+    {
         _ = Assembly.Load("Inno.Scene.Assets");
         string source = Path.Combine(m_root, "Assets");
         string library = Path.Combine(m_root, "Library");
@@ -93,7 +75,7 @@ public sealed class NativeProjectPanelHost : IDisposable
             AssetPipelineOptions.Create(source, library) with { enableFileSystemWatcher = false }
         );
         m_settings = new ProjectSettingsStore(
-            settingsDocument ?? new FileByteDocumentStore(Path.Combine(m_root, "Settings.Project.inno")),
+            new FileByteDocumentStore(Path.Combine(m_root, "Settings.Project.inno")),
             m_engine.types,
             m_engine.serialization,
             new ProjectID("tests.native-panels"),
@@ -111,15 +93,7 @@ public sealed class NativeProjectPanelHost : IDisposable
         );
         m_console = new EditorConsole(m_engine.logs, m_engine.diagnostics);
         m_console.Start();
-        var ui = new EditorUISession();
         this.reloads = new EditorReloadCoordinator();
-        SettingsPanelServices? settingsServices = includeSettings
-                                                  ? new SettingsPanelServices(m_root, assets, m_plugins, m_settings, m_engine)
-                                                  : null;
-        if (includeSettings)
-        {
-            _ = Assembly.Load("Inno.Editor.Panel.Settings");
-        }
         this.runtime = new EditorInteractionRuntime(
             new EditorContext(m_root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
             m_engine.types,
@@ -134,18 +108,14 @@ public sealed class NativeProjectPanelHost : IDisposable
                 m_plugins,
                 m_settings,
                 reloads,
-                ui,
-                m_console,
-                .. (settingsServices?.services ?? [])
+                m_console
             ]
         );
         runtime.Start();
         _ = runtime.panelCount;
         Assert.True(runtime.interactions.TryGetModule<NativeProjectPanelProbe>(out NativeProjectPanelProbe? probe));
         this.workspace = probe!.workspace;
-        this.graphs = probe.graphs;
         this.edits = probe.edits;
-        this.native = new NativePanelHost(runtime, ui, m_console, m_engine.logs, m_engine.diagnostics, supportsVertexOffsets);
     }
 
     /// <summary>
@@ -184,19 +154,9 @@ public sealed class NativeProjectPanelHost : IDisposable
     public IEditorSceneWorkspace workspace { get; }
 
     /// <summary>
-    /// Gets the borrowed graph editor module.
-    /// </summary>
-    public GraphEditorModule graphs { get; }
-
-    /// <summary>
     /// Gets the borrowed scene editing service.
     /// </summary>
     public SceneEdits edits { get; }
-
-    /// <summary>
-    /// Gets the borrowed native panel host.
-    /// </summary>
-    public NativePanelHost native { get; }
 
     /// <summary>
     /// Creates and loads an additive scene in the owned Edit session.
@@ -212,12 +172,11 @@ public sealed class NativeProjectPanelHost : IDisposable
     public void RefreshTypes() => m_engine.types.Rebuild();
 
     /// <summary>
-    /// Releases authoring, native and session resources before removing the owned temporary project.
+    /// Releases authoring and session resources before removing the owned temporary project.
     /// </summary>
     public void Dispose()
     {
         runtime.Dispose();
-        native.Dispose();
         m_console.Dispose();
         m_plugins.Dispose();
         assets.Dispose();

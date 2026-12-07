@@ -427,7 +427,7 @@ public sealed partial class EditorHostTests
         Assert.Same(restored, restoredComponent.gameObject);
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
         Assert.DoesNotContain(AppDomain.CurrentDomain.GetAssemblies(), assembly => (
-            assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+            assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
             || assembly.GetName().Name!.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
         ));
     }

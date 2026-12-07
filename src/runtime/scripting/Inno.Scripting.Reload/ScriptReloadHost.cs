@@ -852,14 +852,17 @@ public sealed class ScriptReloadHost : IDisposable
         for (int i = 0; i < changeSet.changes.Count; i++)
         {
             AssetChange change = changeSet.changes[i];
-            string path = change.assetPath.ToString();
-            string previousPath = change.previousAssetPath?.ToString() ?? string.Empty;
-            if (!IsScriptInput(path) && !IsScriptInput(previousPath))
+            AssetPath path = change.assetPath;
+            AssetPath previousPath = change.previousAssetPath.GetValueOrDefault();
+            bool currentIsInput = IsScriptInput(path);
+            bool previousIsInput = IsScriptInput(previousPath);
+            if (!currentIsInput && !previousIsInput)
             {
                 continue;
             }
             QueueReload(
-                IsPluginInput(path) || IsPluginInput(previousPath)
+                (currentIsInput && path.source != AssetSourceID.project)
+                || (previousIsInput && previousPath.source != AssetSourceID.project)
                 ? ScriptReloadRequest.ReloadPlugins
                 : ScriptReloadRequest.Recompile
             );
@@ -1152,6 +1155,17 @@ public sealed class ScriptReloadHost : IDisposable
         }
     }
 
+    private bool IsScriptInput(AssetPath path)
+    {
+        string? extension = Path.GetExtension(path.localPath);
+        return path.isValid
+               && extension is not null
+               && (extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                   || extension.Equals(".iasmdef", StringComparison.OrdinalIgnoreCase)
+                   || extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                   || m_compiler.presentationSourceExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+    }
+
     private static IEnumerable<string> GetOwnedAssemblyNames(ScriptModuleDeployment request)
         => new[] { request.mainAssemblyPath }
             .Concat(request.preloadAssemblyPaths)
@@ -1169,27 +1183,6 @@ public sealed class ScriptReloadHost : IDisposable
             hash.AppendData(File.ReadAllBytes(path));
         }
         return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static bool IsScriptInput(string path)
-        => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-           || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase)
-           || path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsPluginInput(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !IsScriptInput(path))
-        {
-            return false;
-        }
-        try
-        {
-            return AssetPath.Parse(path).source != AssetSourceID.project;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
     }
 
     private sealed record PendingReload(

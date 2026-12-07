@@ -15,6 +15,7 @@
                   MinHeight="{TemplateBinding MinHeight}" TemplatedControl.IsTemplateFocusTarget="True">
             <Panel>
               <editor:EditorTreeGuide IsHitTestVisible="False" guideBrush="{DynamicResource EditorTreeGuideBrush}"
+                                      disclosureBrush="{DynamicResource EditorSecondaryTextBrush}"
                                       indent="{DynamicResource TreeViewItemIndent}" />
               <Grid Name="PART_Header" ColumnDefinitions="Auto,*">
                 <Grid.Margin>
@@ -25,9 +26,7 @@
                 </Grid.Margin>
                 <Panel Name="PART_ExpandCollapseChevronContainer" Width="{DynamicResource TreeViewItemIndent}">
                   <ToggleButton Name="PART_ExpandCollapseChevron" Classes="tree-disclosure" Focusable="False"
-                                IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}">
-                    <PathIcon Classes="editor-disclosure" Width="7" Height="7" />
-                  </ToggleButton>
+                                IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
                 </Panel>
                 <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Focusable="False"
                                   Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -49,16 +48,11 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
   </Style>
   <Style Selector="ToggleButton.tree-disclosure /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-  </Style>
-  <Style Selector="PathIcon.editor-disclosure">
-    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
-    <Setter Property="Data" Value="M0,0 L6,3.5 L0,7 Z" />
-  </Style>
-  <Style Selector="ToggleButton:checked PathIcon.editor-disclosure">
-    <Setter Property="Data" Value="M0,0 L7,0 L3.5,6 Z" />
   </Style>
 </Styles>

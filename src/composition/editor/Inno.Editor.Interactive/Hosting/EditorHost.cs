@@ -392,6 +392,7 @@ internal sealed class EditorHost : ShellHost
         {
             projectDirectory = projectDirectory,
             dotnetHost = m_launch.buildContext.dotnetHost,
+            presentationCompiler = m_launch.presentationCompiler,
             keyboard = m_launch.keyboard,
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),

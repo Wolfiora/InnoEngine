@@ -59,7 +59,8 @@ internal sealed record ScriptSourceSet(
         AssetPipeline assets,
         PluginEnvironment plugins,
         bool includeEditor,
-        IAssetSourceSnapshot? sourceSnapshot = null
+        IAssetSourceSnapshot? sourceSnapshot = null,
+        IScriptPresentationCompiler? presentationCompiler = null
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(plugins);
@@ -86,8 +87,11 @@ internal sealed record ScriptSourceSet(
             .ThenBy(static definition => definition.directory, StringComparer.Ordinal)
             .ToArray();
 
+        ScriptAssemblyDefinition[] activeDefinitions = includeEditor && presentationCompiler is not null
+            ? explicitDefinitions
+            : explicitDefinitions.Where(static definition => !definition.editorPresentation).ToArray();
         var builders = new Dictionary<string, AssemblyBuilder>(StringComparer.OrdinalIgnoreCase);
-        foreach (ScriptAssemblyDefinition definition in explicitDefinitions)
+        foreach (ScriptAssemblyDefinition definition in activeDefinitions)
         {
             AddBuilder(builders, definition);
         }
@@ -202,7 +206,23 @@ internal sealed record ScriptSourceSet(
             )
         );
 
-        ConfigureDefaultReferences(builders, explicitDefinitions, codePlugins, pluginDefaultNames);
+        ConfigureDefaultReferences(
+            builders,
+            activeDefinitions.Where(static definition => !definition.editorPresentation).ToArray(),
+            codePlugins,
+            pluginDefaultNames
+        );
+        if (includeEditor && presentationCompiler is not null)
+        {
+            HashSet<string> extensions = presentationCompiler.sourceExtensions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (AssetFileEntry entry in entries.Where(entry => !entry.isSampleContent && extensions.Contains(entry.extension)))
+            {
+                if (FindNearestDefinition(entry.assetPath, explicitDefinitions) is { editorPresentation: true } definition)
+                {
+                    builders[definition.name].presentationSources.Add(CreateSourceInput(entry, candidateAssets, assets));
+                }
+            }
+        }
         foreach (AssetFileEntry entry in entries.Where(static entry =>
                      string.Equals(entry.extension, ".cs", StringComparison.OrdinalIgnoreCase))
         ) {
@@ -225,6 +245,10 @@ internal sealed record ScriptSourceSet(
                 continue;
             }
             ScriptAssemblyDefinition? definition = FindNearestDefinition(entry.assetPath, explicitDefinitions);
+            if (definition is { editorPresentation: true } && (!includeEditor || presentationCompiler is null))
+            {
+                continue;
+            }
             bool test = entry.assetPath.localPath.EndsWith(C_TEST_SUFFIX, StringComparison.OrdinalIgnoreCase);
             if (test && !includeEditor)
             {
@@ -275,10 +299,8 @@ internal sealed record ScriptSourceSet(
             ? builders[C_EDITOR_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray()
             : [],
             includeEditor
-            ? explicitDefinitions
-            : explicitDefinitions.Where(static definition => (
-                definition.scope == ScriptAssemblyScope.Runtime
-            )).ToArray(),
+            ? activeDefinitions
+            : activeDefinitions.Where(static definition => definition.scope == ScriptAssemblyScope.Runtime).ToArray(),
             assemblies,
             includeEditor
         );
@@ -360,7 +382,10 @@ internal sealed record ScriptSourceSet(
             asset.nullable,
             asset.allowUnsafe,
             ComputeDefinitionHash(asset)
-        );
+        )
+        {
+            editorPresentation = asset.editorPresentation
+        };
     }
 
     private static ScriptSourceInput CreateSourceInput(
@@ -405,7 +430,8 @@ internal sealed record ScriptSourceSet(
                 asset.assemblyName,
                 asset.scope.ToString(),
                 asset.nullable.ToString(),
-                asset.allowUnsafe.ToString()
+                asset.allowUnsafe.ToString(),
+                asset.editorPresentation.ToString()
             }
                 .Concat(asset.references.OrderBy(static value => value, StringComparer.Ordinal))
                 .Concat(asset.defines.OrderBy(static value => value, StringComparer.Ordinal))
@@ -575,6 +601,12 @@ internal sealed record ScriptSourceSet(
                         $"Runtime script assembly '{builder.definition.name}' cannot reference editor assembly '{reference}'."
                     );
                 }
+                if (dependency.definition.editorPresentation && !builder.definition.editorPresentation)
+                {
+                    throw new InvalidDataException(
+                        $"Script assembly '{builder.definition.name}' cannot reference presentation assembly '{reference}'."
+                    );
+                }
                 ValidateDomainDependency(builder.definition, dependency.definition, plugins);
             }
         }
@@ -616,7 +648,12 @@ internal sealed record ScriptSourceSet(
                 builder.definition.nullable,
                 builder.definition.allowUnsafe,
                 builder.definition.configurationHash
-            );
+            )
+            {
+                editorPresentation = builder.definition.editorPresentation,
+                presentationRoot = builder.definition.directory,
+                presentationSources = builder.presentationSources
+            };
         }).ToArray();
     }
 
@@ -720,6 +757,7 @@ internal sealed record ScriptSourceSet(
 
         internal ScriptAssemblyDefinition definition { get; }
         internal List<ScriptSourceInput> sources { get; } = [];
+        internal List<ScriptSourceInput> presentationSources { get; } = [];
         internal List<string> references { get; } = [];
     }
 
@@ -745,7 +783,9 @@ internal sealed record ScriptAssemblyDefinition(
     bool nullable,
     bool allowUnsafe,
     string configurationHash
-);
+) {
+    internal bool editorPresentation { get; init; }
+}
 
 internal sealed record ScriptAssemblyInput(
     string name,
@@ -761,6 +801,9 @@ internal sealed record ScriptAssemblyInput(
     bool allowUnsafe,
     string definitionHash
 ) {
+    internal bool editorPresentation { get; init; }
+    internal string presentationRoot { get; init; } = string.Empty;
+    internal IReadOnlyList<ScriptSourceInput> presentationSources { get; init; } = [];
     internal IReadOnlyList<ScriptManagedReference> packageCompileReferences { get; init; } = [];
     internal IReadOnlyList<ScriptManagedReference> packageRuntimeReferences { get; init; } = [];
     internal IEnumerable<ScriptManagedReference> managedArtifacts => managedReferences.Concat(packageRuntimeReferences);

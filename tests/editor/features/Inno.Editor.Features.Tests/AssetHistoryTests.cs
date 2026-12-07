@@ -13,9 +13,7 @@ using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Assets;
-using Inno.Editor.Assets.ImGui;
 using Inno.Editor.Core;
-using Inno.Editor.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
@@ -25,7 +23,6 @@ namespace Inno.Editor.Features.Tests;
 
 public sealed class AssetHistoryTests : IDisposable
 {
-    private readonly EditorUISession m_ui = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoAssetHistoryTests", Guid.NewGuid().ToString("N"));
@@ -81,7 +78,7 @@ public sealed class AssetHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_identities, m_assets, m_plugins, m_ui]
+            [m_types, m_serialization, m_identities, m_assets, m_plugins]
         );
         m_runtime.Start();
     }
@@ -89,7 +86,6 @@ public sealed class AssetHistoryTests : IDisposable
     public void Dispose()
     {
         m_runtime.Dispose();
-        m_ui.Dispose();
         m_plugins.Dispose();
         m_assets.Dispose();
         m_settings.Dispose();
@@ -166,7 +162,7 @@ public sealed class AssetHistoryTests : IDisposable
     }
 
     [Fact]
-    public void FileBrowserDropMovesFilesAndFoldersWithUndoRedo()
+    public void AssetMoveMovesFilesAndFoldersWithUndoRedo()
     {
         m_assets.CreateDirectory(AssetPath.Project("From"));
         m_assets.CreateDirectory(AssetPath.Project("From/Folder"));
@@ -174,12 +170,8 @@ public sealed class AssetHistoryTests : IDisposable
         m_assets.CreateDirectory(AssetPath.Project("To"));
         Assert.True(m_assets.Save(AssetPath.Project("From/Value.txt"), new TextAsset("value")));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out AssetFileEntry file));
-        RuntimeIdentity fileToken = m_runtime.interactions
-            .For("panel/asset.file-browser", file)
-            .BeginDrag(new EditorDragData(file, "Value.txt"));
-        EditorInteraction destination = m_runtime.interactions.For("panel/asset.file-browser", "To");
-        Assert.True(destination.QueryDrop(fileToken, EditorDropPlacement.Into).canDrop);
-        Assert.True(destination.Drop(fileToken, EditorDropPlacement.Into).accepted);
+        EditorInteraction moveFile = m_runtime.interactions.For("panel/asset.file-browser", file);
+        Assert.True(moveFile.Execute(AssetActionIDs.C_MOVE, "To").accepted);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
         Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -187,11 +179,8 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder"), out AssetFileEntry folder));
-        RuntimeIdentity folderToken = m_runtime.interactions
-            .For("panel/asset.file-browser", folder)
-            .BeginDrag(new EditorDragData(folder, "Folder"));
-        Assert.True(destination.QueryDrop(folderToken, EditorDropPlacement.Into).canDrop);
-        Assert.True(destination.Drop(folderToken, EditorDropPlacement.Into).accepted);
+        EditorInteraction moveFolder = m_runtime.interactions.For("panel/asset.file-browser", folder);
+        Assert.True(moveFolder.Execute(AssetActionIDs.C_MOVE, "To").accepted);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Folder/Child"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder/Child"), out _));
@@ -205,19 +194,8 @@ public sealed class AssetHistoryTests : IDisposable
         m_assets.CreateDirectory(AssetPath.Project("Target"));
         m_assets.CreateDirectory(AssetPath.Project("Target/Source"));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Source"), out AssetFileEntry source));
-        RuntimeIdentity descendantToken = m_runtime.interactions
-            .For("panel/asset.file-browser", source)
-            .BeginDrag(new EditorDragData(source, "Source"));
-        Assert.False(
-            m_runtime.interactions
-                .For("panel/asset.file-browser", "Source/Child")
-                .QueryDrop(descendantToken, EditorDropPlacement.Into).canDrop
-        );
-        RuntimeIdentity collisionToken = m_runtime.interactions
-            .For("panel/asset.file-browser", source)
-            .BeginDrag(new EditorDragData(source, "Source"));
-        Assert.False(
-            m_runtime.interactions.For("panel/asset.file-browser", "Target").QueryDrop(collisionToken, EditorDropPlacement.Into).canDrop
-        );
+        EditorInteraction move = m_runtime.interactions.For("panel/asset.file-browser", source);
+        Assert.False(move.Execute(AssetActionIDs.C_MOVE, "Source/Child").accepted);
+        Assert.False(move.Execute(AssetActionIDs.C_MOVE, "Target").accepted);
     }
 }

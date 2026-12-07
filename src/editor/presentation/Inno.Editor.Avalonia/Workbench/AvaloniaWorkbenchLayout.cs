@@ -12,16 +12,17 @@ internal readonly record struct AvaloniaWorkbenchLayout(
     double hierarchy,
     double viewport,
     double inspector,
-    bool gameView,
-    string bottomTab,
     double bottomFraction,
-    bool hierarchyVisible = true,
-    bool inspectorVisible = true,
     bool lightTheme = false,
     string? dockLayout = null,
     WindowState windowState = WindowState.Normal
 ) {
-    private const string C_HEADER = "[Avalonia]";
+    private const string C_HEADER = "[AvaloniaWorkbench]";
+    private const string C_SINGLE_DOCK_HEADER = "[Avalonia]";
+
+    internal string? previousCenterLayout { get; init; }
+    internal string[]? previousClosedPanels { get; init; }
+    internal string? previousBottomPanel { get; init; }
 
     internal string Capture()
         => FormattableString.Invariant($"""
@@ -31,13 +32,9 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         Hierarchy={hierarchy:R}
         Viewport={viewport:R}
         Inspector={inspector:R}
-        GameView={gameView}
-        BottomTab={bottomTab}
         BottomFraction={bottomFraction:R}
-        HierarchyVisible={hierarchyVisible}
-        InspectorVisible={inspectorVisible}
         LightTheme={lightTheme}
-        ViewportDockLayout={dockLayout}
+        DockLayout={dockLayout}
         WindowState={windowState}
         """);
 
@@ -48,7 +45,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
             return null;
         }
         using var reader = new StringReader(document);
-        if (!StringComparer.Ordinal.Equals(reader.ReadLine(), C_HEADER))
+        string? header = reader.ReadLine();
+        if (header is not (C_HEADER or C_SINGLE_DOCK_HEADER))
         {
             return null;
         }
@@ -67,37 +65,43 @@ internal readonly record struct AvaloniaWorkbenchLayout(
             ReadWeight("Hierarchy"),
             ReadWeight("Viewport"),
             ReadWeight("Inspector"),
-            ReadVisibility("GameView"),
-            ReadBottomTab(),
             values.ContainsKey("BottomFraction") ? ReadFraction("BottomFraction") : 0.25,
-            !values.ContainsKey("HierarchyVisible") || ReadVisibility("HierarchyVisible"),
-            !values.ContainsKey("InspectorVisible") || ReadVisibility("InspectorVisible"),
             values.ContainsKey("LightTheme") && ReadVisibility("LightTheme"),
-            values.GetValueOrDefault("ViewportDockLayout"),
+            values.GetValueOrDefault("DockLayout"),
             values.GetValueOrDefault("WindowState") switch
             {
                 nameof(WindowState.Maximized) => WindowState.Maximized,
                 nameof(WindowState.FullScreen) => WindowState.FullScreen,
                 _ => WindowState.Normal
             }
-        );
-
-        string ReadBottomTab()
+        )
         {
-            if (values.TryGetValue("BottomTab", out string? selected))
+            previousCenterLayout = values.GetValueOrDefault("ViewportDockLayout"),
+            previousClosedPanels = header == C_SINGLE_DOCK_HEADER ? ReadPreviousClosedPanels() : null,
+            previousBottomPanel = header == C_SINGLE_DOCK_HEADER ? ReadPreviousBottomPanel() : null
+        };
+
+        string[] ReadPreviousClosedPanels()
+        {
+            List<string> closed = [];
+            if (values.ContainsKey("HierarchyVisible") && !ReadVisibility("HierarchyVisible"))
             {
-                return selected is "Assets" or "Console" or "Stats" ? selected : "Assets";
+                closed.Add(AvaloniaStandardPanel.C_HIERARCHY);
             }
-            if (bool.TryParse(values.GetValueOrDefault("Assets"), out bool assets) && assets)
+            if (values.ContainsKey("InspectorVisible") && !ReadVisibility("InspectorVisible"))
             {
-                return "Assets";
+                closed.Add(AvaloniaStandardPanel.C_INSPECTOR);
             }
-            if (bool.TryParse(values.GetValueOrDefault("Console"), out bool console) && console)
-            {
-                return "Console";
-            }
-            return bool.TryParse(values.GetValueOrDefault("Statistics"), out bool stats) && stats ? "Stats" : "Assets";
+            return closed.ToArray();
         }
+
+        string? ReadPreviousBottomPanel()
+            => values.GetValueOrDefault("BottomTab") switch
+        {
+            "Console" => AvaloniaStandardPanel.C_CONSOLE,
+            "Stats" => AvaloniaStandardPanel.C_STATS,
+            _ => null
+        };
 
         int ReadDimension(string key)
             => int.TryParse(values.GetValueOrDefault(key), NumberStyles.None, CultureInfo.InvariantCulture, out int value) && value > 0

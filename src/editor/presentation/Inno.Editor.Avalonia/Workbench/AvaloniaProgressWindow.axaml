@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Inno.Editor.Avalonia.AvaloniaProgressWindow"
+        Classes="editor-dialog"
+        Width="440" SizeToContent="Height"
+        CanResize="False">
+  <Grid RowDefinitions="Auto,Auto">
+    <StackPanel Classes="dialog-body" Spacing="10">
+      <TextBlock x:Name="OperationStatus" TextWrapping="Wrap" />
+      <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="1" />
+    </StackPanel>
+    <Border Grid.Row="1" Classes="dialog-footer">
+      <Button x:Name="CancelOperation" Content="Cancel" HorizontalAlignment="Right" IsCancel="True" />
+    </Border>
+  </Grid>
+</Window>

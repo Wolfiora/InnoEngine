@@ -1,0 +1,343 @@
+using System;
+using System.Globalization;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Inno.Core.Execution;
+using Inno.Core.Graphs;
+using Inno.Editor.Shaders;
+using Inno.Rendering.Shaders;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class AvaloniaShaderGraphPanel
+{
+    private void AddNodeProperties(
+        StackPanel content,
+        ShaderDocuments documents,
+        GraphNodeRecord node
+    ) {
+        try
+        {
+            switch (node.definitionID)
+            {
+                case "inno.shader.constant":
+                    AddConstantProperties(content, documents, node);
+                    break;
+                case "inno.shader.binary":
+                    Choice(
+                        "Operation",
+                        "operation",
+                        "add",
+                        ["add", "subtract", "multiply", "divide", "minimum", "maximum", "equal", "less-than"]
+                    );
+                    Choice("Type", "type", "float", ["float", "float2", "float3", "float4", "int", "uint"]);
+                    break;
+                case "inno.shader.construct":
+                    Choice(
+                        "Type",
+                        "type",
+                        "float4",
+                        ["float2", "float3", "float4", "int2", "int3", "int4", "uint2", "uint3", "uint4", "float3x3", "float4x4"]
+                    );
+                    break;
+                case "inno.shader.select":
+                    Choice("Type", "type", "float", ["float", "float2", "float3", "float4", "int", "uint", "bool"]);
+                    break;
+                case "inno.shader.extract":
+                    Choice("Type", "type", "float4", ["float2", "float3", "float4", "float3x3", "float4x4"]);
+                    AddNumber(
+                        content,
+                        "Component",
+                        documents.ReadNodeValue(node, "index", 0),
+                        0,
+                        int.MaxValue,
+                        value => Write("index", (int)value)
+                    );
+                    break;
+                case "inno.shader.sample":
+                    Choice(
+                        "Type",
+                        "type",
+                        "sampled-texture2d",
+                        ["sampled-texture2d", "sampled-texture2d-array", "sampled-texture3d", "sampled-texture-cube"]
+                    );
+                    AddToggle(
+                        content,
+                        "Explicit LOD",
+                        documents.ReadNodeValue(node, "explicitLevel", false),
+                        value => Write("explicitLevel", value)
+                    );
+                    break;
+            }
+        }
+        catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            AddInspectorText(content, failure.Message, secondary: true);
+        }
+
+        void Choice(
+            string label,
+            string key,
+            string defaultValue,
+            string[] options
+        ) => AddChoice(content, label, documents.ReadNodeValue(node, key, defaultValue), options, value => Write(key, value));
+
+        void Write<T>(
+            string key,
+            T value
+        ) => QueueNodeProperty(node.id, key, value);
+    }
+
+    private void AddConstantProperties(
+        StackPanel content,
+        ShaderDocuments documents,
+        GraphNodeRecord node
+    ) {
+        string type = documents.ReadNodeValue(node, "type", "float");
+        AddChoice(content, "Type", type, ["float", "int", "uint", "bool"], value => QueueEdit("Change Constant Type", (
+            owner,
+            graph
+        ) =>
+        {
+            if (graph.FindNode(node.id) is not { } candidate)
+            {
+                return;
+            }
+            owner.WriteNodeValue(candidate, "type", value);
+            switch (value)
+            {
+                case "float":
+                    owner.WriteNodeValue(candidate, "value", 0f);
+                    break;
+                case "int":
+                    owner.WriteNodeValue(candidate, "value", 0);
+                    break;
+                case "uint":
+                    owner.WriteNodeValue(candidate, "value", 0u);
+                    break;
+                case "bool":
+                    owner.WriteNodeValue(candidate, "value", false);
+                    break;
+            }
+        }));
+        switch (type)
+        {
+            case "float":
+                AddNumber(
+                    content,
+                    "Value",
+                    documents.ReadNodeValue(node, "value", 0f),
+                    -float.MaxValue,
+                    float.MaxValue,
+                    value => QueueNodeProperty(node.id, "value", (float)value),
+                    integral: false
+                );
+                break;
+            case "int":
+                AddNumber(
+                    content,
+                    "Value",
+                    documents.ReadNodeValue(node, "value", 0),
+                    int.MinValue,
+                    int.MaxValue,
+                    value => QueueNodeProperty(node.id, "value", (int)value)
+                );
+                break;
+            case "uint":
+                AddNumber(
+                    content,
+                    "Value",
+                    documents.ReadNodeValue(node, "value", 0u),
+                    0,
+                    uint.MaxValue,
+                    value => QueueNodeProperty(node.id, "value", (uint)value)
+                );
+                break;
+            case "bool":
+                AddToggle(
+                    content,
+                    "Value",
+                    documents.ReadNodeValue(node, "value", false),
+                    value => QueueNodeProperty(node.id, "value", value)
+                );
+                break;
+        }
+    }
+
+    private void QueueNodeProperty<T>(
+        GraphNodeID id,
+        string key,
+        T value
+    ) => QueueEdit("Edit Shader Node", (
+        documents,
+        graph
+    ) =>
+    {
+        if (graph.FindNode(id) is { } node)
+        {
+            documents.WriteNodeValue(node, key, value);
+        }
+    });
+
+    private void AddChoice(
+        StackPanel content,
+        string label,
+        string current,
+        string[] options,
+        Action<string> change
+    ) {
+        var choice = new ComboBox
+        {
+            Classes = { "inspector-input" },
+            ItemsSource = options,
+            SelectedItem = Array.IndexOf(options, current) >= 0 ? current : null,
+            PlaceholderText = current,
+            IsEnabled = Canvas.canEdit
+        };
+        AutomationProperties.SetName(choice, label);
+        choice.SelectionChanged += (
+            _,
+            _
+        ) =>
+        {
+            if (choice.SelectedItem is string selected && selected != current)
+            {
+                change(selected);
+            }
+        };
+        AddInspectorText(content, label, secondary: true);
+        content.Children.Add(choice);
+    }
+
+    private void AddToggle(
+        StackPanel content,
+        string label,
+        bool current,
+        Action<bool> change
+    ) {
+        var toggle = new CheckBox
+        {
+            Classes = { "inspector-toggle" },
+            Content = label,
+            IsChecked = current,
+            IsEnabled = Canvas.canEdit
+        };
+        toggle.IsCheckedChanged += (
+            _,
+            _
+        ) =>
+        {
+            if (toggle.IsChecked is bool selected && selected != current)
+            {
+                change(selected);
+            }
+        };
+        content.Children.Add(toggle);
+    }
+
+    private void AddNumber(
+        StackPanel content,
+        string label,
+        double current,
+        double minimum,
+        double maximum,
+        Action<double> change,
+        bool integral = true
+    ) {
+        ShaderGraphSnapshot? snapshot = m_snapshot;
+        string formatted = integral
+                           ? current.ToString(CultureInfo.InvariantCulture)
+                           : ((float)current).ToString(CultureInfo.InvariantCulture);
+        var input = new TextBox
+        {
+            Classes = { "inspector-input" },
+            Text = formatted,
+            IsReadOnly = !Canvas.canEdit
+        };
+        AutomationProperties.SetName(input, label);
+        var error = new TextBlock
+        {
+            Classes = { "inspector-validation" },
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap
+        };
+        string rangeMessage = FormattableString.Invariant($"Enter a value between {minimum} and {maximum}.");
+        input.TextChanged += (
+            _,
+            _
+        ) => ReadNumber(out _);
+        input.LostFocus += (
+            _,
+            _
+        ) =>
+        {
+            Commit();
+            if (error.IsVisible)
+            {
+                input.Text = formatted;
+            }
+        };
+        input.KeyDown += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Key == Key.Enter)
+            {
+                Commit();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Escape)
+            {
+                input.Text = formatted;
+                args.Handled = true;
+            }
+        };
+        AddInspectorText(content, label, secondary: true);
+        content.Children.Add(input);
+        content.Children.Add(error);
+
+        void Commit()
+        {
+            if (input.IsReadOnly || !ReferenceEquals(m_snapshot, snapshot) || input.Text == formatted)
+            {
+                return;
+            }
+            if (!ReadNumber(out double value))
+            {
+                return;
+            }
+            formatted = input.Text!;
+            if ((integral ? value : (float)value) != current)
+            {
+                change(value);
+            }
+        }
+
+        bool ReadNumber(out double value)
+        {
+            string? message = null;
+            if (!double.TryParse(
+                input.Text,
+                integral ? NumberStyles.Integer : NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out value
+            ) || !double.IsFinite(value)
+            ) {
+                message = integral ? "Enter a whole number." : "Enter a finite number.";
+            }
+            else if (value < minimum || value > maximum)
+            {
+                message = rangeMessage;
+            }
+            input.Classes.Set("invalid", message is not null);
+            error.Text = message;
+            error.IsVisible = message is not null;
+            AutomationProperties.SetHelpText(input, message);
+            return message is null;
+        }
+    }
+}

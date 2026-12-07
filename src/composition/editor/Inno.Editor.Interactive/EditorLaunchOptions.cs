@@ -81,6 +81,11 @@ public sealed class EditorLaunchOptions
     public required BuildCompositionContext buildContext { get; init; }
 
     /// <summary>
+    /// Gets the optional script presentation compiler supplied by platform composition.
+    /// </summary>
+    public IScriptPresentationCompiler? presentationCompiler { get; init; }
+
+    /// <summary>
     /// Gets the explicit installed Support Pack location provided by product composition.
     /// </summary>
     public required string supportPackRoot { get; init; }

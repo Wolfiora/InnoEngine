@@ -67,7 +67,7 @@ public sealed partial class EditorHostTests
         Assert.Single(sources.Decode<RenderPipelineAsset>(sources.Read(pipelinePath).bytes).features);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+            assembly => assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
         );
     }
 }

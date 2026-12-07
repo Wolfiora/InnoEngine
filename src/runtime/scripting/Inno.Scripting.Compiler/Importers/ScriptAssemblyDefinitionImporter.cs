@@ -92,6 +92,10 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         {
             throw new InvalidOperationException("Assembly definition scope must be Runtime or Editor.");
         }
+        if (asset.editorPresentation && asset.scope != ScriptAssemblyScope.Editor)
+        {
+            throw new InvalidOperationException("Presentation assemblies require Editor scope.");
+        }
         asset.ValidateManagedReferences();
         _ = asset.GetPackageReferences();
     }

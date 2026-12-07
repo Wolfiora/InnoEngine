@@ -44,7 +44,7 @@ public sealed class NuGetLoadedIdentityTests
                 sdk,
                 [
                     "msbuild",
-                    Path.Combine(repository, "backends/ImGui/native/Inno.Native.ImGui/Inno.Native.ImGui.csproj"),
+                    Path.Combine(repository, "backends/Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj"),
                     "-nologo",
                     "-nr:false",
                     "-getProperty:InnoBgcsPackageVersion"

@@ -58,8 +58,7 @@ public sealed unsafe partial class Sdl3PlatformApplication : IPlatformApplicatio
     /// Gets a snapshot of all currently valid platform windows.
     /// </summary>
     /// <returns>
-    /// A read-only list containing every currently valid window, including windows created by integrations
-    /// such as ImGui viewports.
+    /// A read-only list of all valid windows registered with this application.
     /// </returns>
     public partial IReadOnlyList<Sdl3PlatformWindow> GetWindows();
 

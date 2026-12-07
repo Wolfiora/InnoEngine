@@ -53,7 +53,7 @@ internal static partial class NativeBindingsVerification
                     $"Native verification requires a registered Editor test host; '{options.target}' contributes no such runner."
                 );
             }
-            NativeProductContribution contribution = distribution.ResolveNativeProduct(options.target, "imgui-tests");
+            NativeProductContribution contribution = distribution.ResolveNativeProduct(options.target, "editor");
             NativeBuildContext nativeContext = new NativeBuildContext(repositoryRoot, options.configuration.ToLowerInvariant())
                 .WithBindingGenerator(distribution.ResolveBindingGenerator(options.target));
             NativeToolchainSelection sdk = await distribution.ResolveNativeToolchain(options.target)

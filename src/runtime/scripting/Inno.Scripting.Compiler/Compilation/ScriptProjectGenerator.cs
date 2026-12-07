@@ -29,7 +29,12 @@ internal static class ScriptProjectGenerator
     ) {
         Directory.CreateDirectory(options.projectRootDirectory);
         RemoveStalePluginProjectionFiles(options);
-        ScriptSourceSet sources = ScriptSourceSet.Discover(assets, plugins, includeEditor: true);
+        ScriptSourceSet sources = ScriptSourceSet.Discover(
+            assets,
+            plugins,
+            includeEditor: true,
+            presentationCompiler: options.presentationCompiler
+        );
         sources = ScriptPackageResolver.ResolveAsync(options.compilationEnvironment, sources, RuntimeInformation.RuntimeIdentifier)
             .AsTask()
             .GetAwaiter()
@@ -71,6 +76,7 @@ internal static class ScriptProjectGenerator
                 references,
                 ResolvePluginReferences(sources, assembly, pluginReferences)
                     .Concat(sources.GetManagedReferences(assembly).Select(static reference => reference.sourcePath))
+                    .Concat(assembly.editorPresentation ? options.presentationCompiler!.referencePaths : [])
                     .ToArray(),
                 apiMapPath,
                 codeAnalysisPath,

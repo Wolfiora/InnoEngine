@@ -67,9 +67,9 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task ConsolePresentationKeepsItsContractsWithoutSelectingBuildIntegration()
     {
         using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationPlanFixture).Assembly));
-        const string C_STYLE = "src/editor/panels/Inno.Editor.Panel.Logging/Styling/ConsoleStyle.cs";
+        const string C_STYLE = "src/editor/presentation/Inno.Editor.Avalonia/Workbench/AvaloniaConsole.cs";
         string original = File.ReadAllText(repository.PathOf(C_STYLE));
-        string changed = original.Replace("new(0.8f, 0.9f, 0.85f", "new(0.81f, 0.9f, 0.85f", StringComparison.Ordinal);
+        string changed = original.Replace("new Thickness(8, 4)", "new Thickness(9, 4)", StringComparison.Ordinal);
         Assert.NotEqual(original, changed);
         repository.Write(C_STYLE, changed);
         // Consume-only planning establishes scope without fetching source dependencies or preparing an Editor.
@@ -91,7 +91,12 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         Assert.False(File.Exists(Path.Combine(output, "preparation.json")));
         using JsonDocument selection = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")));
         string[] owners = selection.RootElement.GetProperty("owners").EnumerateArray().Select(value => value.GetString()!).ToArray();
-        Assert.Contains("tests/editor/panels/Inno.Editor.Panels.Native.Tests/Inno.Editor.Panels.Native.Tests.csproj", owners);
+        Assert.Contains("src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj", owners);
+        Assert.Contains("entry/InnoEngine.Editor/InnoEngine.Editor.csproj", owners);
+        Assert.Contains(
+            selection.RootElement.GetProperty("checks").EnumerateArray(),
+            static check => check.GetProperty("id").GetString() == "editor-products"
+        );
         Assert.DoesNotContain("tests/editor/framework/Inno.Editor.Settings.Tests/Inno.Editor.Settings.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Tests/Inno.Build.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Integration.Tests/Inno.Build.Integration.Tests.csproj", owners);

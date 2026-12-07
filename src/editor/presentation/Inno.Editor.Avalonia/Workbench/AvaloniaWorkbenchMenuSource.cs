@@ -22,6 +22,7 @@ internal sealed class AvaloniaWorkbenchMenuSource : EditorMenuSource
         foreach (
             EditorPanelAttribute panel in context.interactions.GetPanelDeclarations<AvaloniaStandardPanel>()
                 .Concat(context.interactions.GetPanelDeclarations<EditorContentPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<AvaloniaEditorPanel>())
         ) {
             string path = string.IsNullOrEmpty(panel.menuPath) ? "Window/" + panel.title : "Window/" + panel.menuPath + "/" + panel.title;
             builder.Add(path, "editor/toggle-panel", panel.order, panel.separatorBefore, panel.id);
