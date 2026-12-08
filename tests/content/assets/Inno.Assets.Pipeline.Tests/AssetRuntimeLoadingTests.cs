@@ -20,6 +20,67 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
 {
+    [Fact]
+    public async Task FilenameScopesApplyToLookupsAndExportWithoutChangingImporters()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("shared.mixedscope", "runtime");
+        workspace.WriteText("tools.Editor.mixedscope", "runtime");
+        workspace.WriteText("fixture.tests.mixedscope", "runtime");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        AssetPath toolsPath = AssetPath.Project("tools.Editor.mixedscope");
+        AssetPath fixturePath = AssetPath.Project("fixture.tests.mixedscope");
+        DependencyAsset tools = pipeline.Load<DependencyAsset>(toolsPath);
+        DependencyAsset fixture = pipeline.Load<DependencyAsset>(fixturePath);
+        Guid toolsID = tools.identity.persistentID;
+        Guid fixtureID = fixture.identity.persistentID;
+        ScopedAssetLookup runtime = pipeline.ForScope(AssetDeploymentScope.Runtime);
+        IAssetLookup editor = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
+        IAssetLookup tests = pipeline.ForScope(AssetDeploymentScope.Tests);
+
+        Assert.True(((IAssetLookup)runtime).TryLoad<DependencyAsset>(AssetPath.Project("shared.mixedscope"), out _));
+        Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(toolsPath, out _));
+        Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(toolsID, out _));
+        Assert.Throws<InvalidOperationException>(() => ((IAssetLookup)runtime).Load<DependencyAsset>(fixtureID));
+        Assert.Throws<InvalidOperationException>(() => ((IAssetReferenceResolver)runtime).Resolve(
+            toolsID,
+            Guid.Empty,
+            toolsPath.ToString(),
+            typeof(DependencyAsset),
+            "font"
+        ));
+        Assert.False(((IAssetArtifactLookup)runtime).TryGetArtifact(toolsID, "runtime", out _));
+        Assert.Same(tools, editor.Load<DependencyAsset>(toolsID));
+        Assert.False(editor.TryLoad<DependencyAsset>(fixturePath, out _));
+        Assert.Same(fixture, tests.Load<DependencyAsset>(fixtureID));
+        AssetPath renamedPath = AssetPath.Project("tools.mixedscope");
+        pipeline.Move(toolsPath, renamedPath);
+        Assert.Equal(toolsID, ((IAssetLookup)runtime).Load<DependencyAsset>(renamedPath).identity.persistentID);
+        string contentRoot = Path.Combine(workspace.libraryRoot, "ScopedRuntime");
+        _ = pipeline.ExportRuntimeArtifacts(contentRoot);
+        using ContentTestStore content = ContentTestStore.FromDirectory(contentRoot);
+        using SerializationGeneration serialization = m_serialization.CaptureGeneration();
+        using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
+        Assert.True(database.TryLoad<DependencyAsset>(toolsID, out _));
+        Assert.False(database.TryLoad<DependencyAsset>(fixtureID, out _));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await ((IAssetResidency)runtime).AcquireAsync<DependencyAsset>(fixturePath)
+        );
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

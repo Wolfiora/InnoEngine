@@ -589,6 +589,7 @@ internal sealed class EditorHost : ShellHost
         EditorContext editorContext = activeProduct.context;
         presentation.SetLayoutFile(null);
         presentation.LoadLayout(editorContext.presentationLayout);
+        ScopedAssetLookup playAssets = activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime);
         var playOptions = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -605,7 +606,8 @@ internal sealed class EditorHost : ShellHost
                 viewportInputs.ReleaseFocus(EditorViewportInputs.C_GAME_VIEW);
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
-            referenceResolvers = [activeAuthoring.assets]
+            assetLookup = playAssets,
+            referenceResolvers = [playAssets]
         };
         EditorConsole console = m_resources.Acquire(
             () => new EditorConsole(engineHost.logs, engineHost.diagnostics),
@@ -711,7 +713,9 @@ internal sealed class EditorHost : ShellHost
                 adapters,
                 adapterSelection,
                 activeInputSource,
-                activeAuthoring.assets,
+                owner.options.kind == RuntimeSessionKind.Edit
+                ? activeAuthoring.assets
+                : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),
                 () => (
                     activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
                     && settings is not null

@@ -109,7 +109,10 @@ public sealed partial class AssetLoader
             );
         }
         AssetRecord[] exported = imported
-            .Where(static record => record.meta.deploymentScope == (int)AssetDeploymentScope.Runtime)
+            .Where(static record => AssetScopeRules.CanReference(
+                AssetDeploymentScope.Runtime,
+                AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
+            ))
             .ToArray();
         var validated = new HashSet<Guid>();
         foreach (AssetRecord record in exported)

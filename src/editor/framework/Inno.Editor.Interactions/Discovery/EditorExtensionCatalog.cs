@@ -73,10 +73,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     protected override Snapshot Build(TypeCacheSnapshot types)
     {
         CapturePanelStates();
-        Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>().Select(typeRef => typeRef.Resolve(types)).OrderBy(
-            static type => type.FullName,
-            StringComparer.Ordinal
-        ).ToArray();
+        Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .Where(EditorExtensionActivator.CanDiscover)
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
         var activator = new EditorExtensionActivator(
             m_context,
             m_interactions,
@@ -409,6 +410,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         where TPlacement : Attribute
             => types.GetTypesWithAttribute<TPlacement>()
                 .Select(typeRef => typeRef.Resolve(types))
+                .Where(EditorExtensionActivator.CanDiscover)
                 .OrderBy(static type => type.FullName, StringComparer.Ordinal)
                 .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
                 .ToArray();

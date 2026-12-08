@@ -423,9 +423,10 @@ public sealed partial class AssetLoader
             return record.asset.GetType();
         }
         var typeRef = new TypeRef(record.stableTypeID);
+        Type? importerType = m_importers.FindByID(record.meta.importerId)?.targetAssetType;
         return m_types.TryResolve(typeRef, out Type? type) && typeof(AssetObject).IsAssignableFrom(type)
                ? type
-               : m_importers.FindByID(record.meta.importerId)?.targetAssetType;
+               : importerType is { IsAbstract: false } ? importerType : null;
     }
 
     private Type ResolveDependencyExpectedType(AssetDependency dependency)

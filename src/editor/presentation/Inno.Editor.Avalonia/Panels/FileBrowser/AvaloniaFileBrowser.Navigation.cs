@@ -45,6 +45,10 @@ internal sealed partial class AvaloniaFileBrowser
             }
             if (item.Tag is EntryRow entry)
             {
+                if (m_assetDragPress is not null)
+                {
+                    return;
+                }
                 Navigate(entry.parent);
                 Enqueue(new EditorActionRequest("editor/select", [entry.reference]));
             }

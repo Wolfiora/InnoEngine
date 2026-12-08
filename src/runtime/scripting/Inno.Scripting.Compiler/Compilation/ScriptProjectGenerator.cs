@@ -64,7 +64,7 @@ internal static class ScriptProjectGenerator
         string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);
         foreach (ScriptAssemblyInput assembly in userAssemblies)
         {
-            bool editor = assembly.scope == ScriptAssemblyScope.Editor;
+            bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor ? editorApi : runtimeApi;
             ScriptApiReferenceSet references = editor ? editorApiReferences : runtimeApiReferences;
             string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.C_FILE_EXTENSION);

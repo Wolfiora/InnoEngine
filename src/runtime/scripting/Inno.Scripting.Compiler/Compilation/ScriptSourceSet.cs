@@ -22,7 +22,6 @@ internal sealed record ScriptSourceSet(
     private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
     private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
     private const string C_TEST_ASSEMBLY_NAME = "Inno.TestScripts";
-    private const string C_TEST_SUFFIX = ".test.cs";
 
     internal IEnumerable<ScriptManagedReference> GetCompilationReferences(ScriptAssemblyInput assembly)
         => GetManagedReferences(assembly).Concat(assembly.packageCompileReferences);
@@ -163,7 +162,7 @@ internal sealed record ScriptSourceSet(
                     CreateDefaultDefinition(
                         testsName,
                         plugin.sourceMount.id,
-                        ScriptAssemblyScope.Editor,
+                        ScriptAssemblyScope.Tests,
                         AssemblyDomain.InnoPlugin,
                         plugin.manifest.pluginId,
                         "plugin-default-tests"
@@ -199,7 +198,7 @@ internal sealed record ScriptSourceSet(
             CreateDefaultDefinition(
                 C_TEST_ASSEMBLY_NAME,
                 AssetSourceID.project,
-                ScriptAssemblyScope.Editor,
+                ScriptAssemblyScope.Tests,
                 AssemblyDomain.InnoScripting,
                 string.Empty,
                 "project-default-tests"
@@ -226,6 +225,7 @@ internal sealed record ScriptSourceSet(
         foreach (AssetFileEntry entry in entries.Where(static entry =>
                      string.Equals(entry.extension, ".cs", StringComparison.OrdinalIgnoreCase))
         ) {
+            ScriptAssemblyScope fileScope = ScriptSourceScope.ReadPath(entry.assetPath);
             if (entry.isSampleContent)
             {
                 if (entry.assetPath.source == AssetSourceID.project)
@@ -241,23 +241,24 @@ internal sealed record ScriptSourceSet(
                 ) {
                     throw new InvalidDataException($"Sample script '{entry.assetPath}' has no active Plugin.");
                 }
-                builders[sampleNames.samples].sources.Add(CreateSourceInput(entry, candidateAssets, assets));
+                string assembly = fileScope == ScriptAssemblyScope.Tests ? sampleNames.tests : sampleNames.samples;
+                builders[assembly].sources.Add(CreateSourceInput(entry, candidateAssets, assets));
                 continue;
             }
             ScriptAssemblyDefinition? definition = FindNearestDefinition(entry.assetPath, explicitDefinitions);
+            if (definition is not null && fileScope > definition.scope)
+            {
+                definition = null;
+            }
+            ScriptAssemblyScope scope = definition?.scope ?? fileScope;
+            if (!includeEditor && scope != ScriptAssemblyScope.Runtime)
+            {
+                continue;
+            }
             if (definition is { editorPresentation: true } && (!includeEditor || presentationCompiler is null))
             {
                 continue;
             }
-            bool test = entry.assetPath.localPath.EndsWith(C_TEST_SUFFIX, StringComparison.OrdinalIgnoreCase);
-            if (test && !includeEditor)
-            {
-                continue;
-            }
-            ScriptAssemblyScope scope = definition?.scope
-                                        ?? (test || entry.assetPath.localPath.EndsWith(".editor.cs", StringComparison.OrdinalIgnoreCase)
-                                            ? ScriptAssemblyScope.Editor
-                                            : ScriptAssemblyScope.Runtime);
             AssemblyBuilder builder;
             if (definition is not null)
             {
@@ -265,11 +266,12 @@ internal sealed record ScriptSourceSet(
             }
             else if (entry.assetPath.source == AssetSourceID.project)
             {
-                builder = builders[test
-                                   ? C_TEST_ASSEMBLY_NAME
-                                   : scope == ScriptAssemblyScope.Editor
-                                     ? C_EDITOR_ASSEMBLY_NAME
-                                     : C_GAME_ASSEMBLY_NAME];
+                builder = builders[scope switch
+                {
+                    ScriptAssemblyScope.Tests => C_TEST_ASSEMBLY_NAME,
+                    ScriptAssemblyScope.Editor => C_EDITOR_ASSEMBLY_NAME,
+                    _ => C_GAME_ASSEMBLY_NAME
+                }];
             }
             else
             {
@@ -281,7 +283,12 @@ internal sealed record ScriptSourceSet(
                         $"Script '{entry.assetPath}' does not belong to an active Plugin source."
                     );
                 }
-                builder = builders[test ? names.tests : scope == ScriptAssemblyScope.Editor ? names.editor : names.runtime];
+                builder = builders[scope switch
+                {
+                    ScriptAssemblyScope.Tests => names.tests,
+                    ScriptAssemblyScope.Editor => names.editor,
+                    _ => names.runtime
+                }];
             }
             builder.sources.Add(CreateSourceInput(entry, candidateAssets, assets));
         }
@@ -526,8 +533,11 @@ internal sealed record ScriptSourceSet(
                     {
                         runtime.references.Add(dependency.name);
                     }
-                    pluginEditor.references.Add(dependency.name);
-                    samples?.references.Add(dependency.name);
+                    if (dependency.scope != ScriptAssemblyScope.Tests)
+                    {
+                        pluginEditor.references.Add(dependency.name);
+                        samples?.references.Add(dependency.name);
+                    }
                     pluginTests?.references.Add(dependency.name);
                 }
                 if (defaultNames.TryGetValue(dependencyID, out PluginDefaultNames dependencyDefaults))
@@ -554,7 +564,10 @@ internal sealed record ScriptSourceSet(
                 {
                     game.references.Add(definition.name);
                 }
-                editor.references.Add(definition.name);
+                if (definition.scope != ScriptAssemblyScope.Tests)
+                {
+                    editor.references.Add(definition.name);
+                }
                 tests.references.Add(definition.name);
             }
         }
@@ -594,11 +607,11 @@ internal sealed record ScriptSourceSet(
                         $"Script assembly '{builder.definition.name}' references unknown assembly '{reference}'."
                     );
                 }
-                if (builder.definition.scope == ScriptAssemblyScope.Runtime
-                    && dependency.definition.scope == ScriptAssemblyScope.Editor
-                ) {
+                if (builder.definition.scope < dependency.definition.scope)
+                {
                     throw new InvalidDataException(
-                        $"Runtime script assembly '{builder.definition.name}' cannot reference editor assembly '{reference}'."
+                        $"{builder.definition.scope} script assembly '{builder.definition.name}' "
+                        + $"cannot reference {dependency.definition.scope} assembly '{reference}'."
                     );
                 }
                 if (dependency.definition.editorPresentation && !builder.definition.editorPresentation)

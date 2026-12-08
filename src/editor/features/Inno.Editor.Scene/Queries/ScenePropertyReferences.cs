@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
 using Inno.Editor.Interactions;
 using Inno.Scene;
@@ -22,7 +23,8 @@ internal sealed class ScenePropertyReferences(
         string[] parts = token.Split('/');
         if (typeof(AssetObject).IsAssignableFrom(type) && parts.Length == 3 && parts[0] == "asset")
         {
-            return workspace.assets.Resolve(Guid.Parse(parts[1]), Guid.Parse(parts[2]), string.Empty, type, "$editor");
+            IAssetReferenceResolver assets = workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
+            return assets.Resolve(Guid.Parse(parts[1]), Guid.Parse(parts[2]), string.Empty, type, "$editor");
         }
         if (!typeof(EngineObject).IsAssignableFrom(type) || parts.Length != 4 || parts[0] != "scene"
             || scene.identity.runtimeIdentity is not RuntimeIdentity owner
@@ -46,7 +48,7 @@ internal sealed class ScenePropertyReferences(
         if (value is AssetObject asset)
         {
             Guid type = workspace.types.GetTypeRef(asset.GetType()).stableID;
-            AssetObject canonical = workspace.assets.Resolve(asset.identity.persistentID, type, string.Empty, asset.GetType(), "$editor");
+            AssetObject canonical = (AssetObject)Read(asset.GetType(), FormatAsset(asset.identity.persistentID, type));
             if (!ReferenceEquals(canonical, asset))
             {
                 throw new InvalidOperationException("The property references a different asset generation.");

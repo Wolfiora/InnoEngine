@@ -44,4 +44,9 @@ public static class AssetActionIDs
     /// Opens an explicit source or imported asset through its owning document feature.
     /// </summary>
     public const string C_OPEN = "editor/open";
+
+    /// <summary>
+    /// Replaces one serialized native data asset property in an open draft.
+    /// </summary>
+    public const string C_EDIT_DATA_PROPERTY = "assets/edit-data-property";
 }

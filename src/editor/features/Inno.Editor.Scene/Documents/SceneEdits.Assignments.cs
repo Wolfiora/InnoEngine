@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Serialization;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
@@ -49,7 +51,13 @@ public sealed partial class SceneEdits
             m_workspace.serialization,
             m_workspace.assets
         );
-        return ScenePropertySerialization.DecodeValue(target, data, property.propertyType, m_workspace.serialization, m_workspace.assets);
+        return ScenePropertySerialization.DecodeValue(
+            target,
+            data,
+            property.propertyType,
+            m_workspace.serialization,
+            m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime)
+        );
     }
 
     /// <summary>
@@ -145,6 +153,7 @@ public sealed partial class SceneEdits
         }
         var prepared = new List<(EngineObject target, SerializedProperty property, object? value)>(targets.Count);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
+        IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
         foreach (EngineObject target in targets.Distinct())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -169,7 +178,7 @@ public sealed partial class SceneEdits
                 data,
                 property.propertyType,
                 m_workspace.serialization,
-                m_workspace.assets
+                assets
             );
             ValidateAssignedValue(target, property, value);
             if (assignment.componentName is not null)

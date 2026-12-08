@@ -256,14 +256,22 @@ public sealed partial class AssetEditingModule : EditorModule
     public bool Open(AssetEditorContext context)
     {
         AssetEditor editor = m_editors.Resolve(context.assetType);
-        if (!editor.CanOpen(context))
-        {
-            return false;
-        }
         try
         {
-            editor.Open(context);
-            return true;
+            if (editor.CanOpen(context))
+            {
+                editor.Open(context);
+                return true;
+            }
+            AssetPath path = AssetPath.Parse(context.relativePath);
+            if (!context.isDirectory && path.localPath.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
+                && AssetScopeRules.ReadPathScope(path) != AssetDeploymentScope.Tests
+                && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
+            ) {
+                documents.Open(path);
+                return true;
+            }
+            return false;
         }
         catch (Exception exception)
         {

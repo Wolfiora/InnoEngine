@@ -128,12 +128,13 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         );
         m_entries.ContextRequested += OnEntriesContextRequested;
         m_folders.ContextRequested += OnFoldersContextRequested;
+        BindAssetDrag();
         m_entries.SelectionChanged += (
             _,
             _
         ) =>
         {
-            if (!m_updating && m_entries.SelectedItem is EntryRow selected)
+            if (!m_updating && m_assetDragPress is null && m_entries.SelectedItem is EntryRow selected)
             {
                 m_enqueue(() => m_execute(new EditorActionRequest("editor/select", [selected.reference])));
             }
@@ -308,6 +309,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             }
             menu.Items.Add(CreateActionItem("New Folder", CreateFolderRequest(writable)));
             AddShaderMenu(menu, writable);
+            AddDataAssetMenu(menu, writable);
         }
         if (menu.Items.Count > 0)
         {
@@ -333,6 +335,29 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         if (shaders.Items.Count > 0)
         {
             menu.Items.Add(shaders);
+        }
+    }
+
+    private void AddDataAssetMenu(
+        ContextMenu menu,
+        AssetPath destination
+    ) {
+        if (!m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null)
+        {
+            return;
+        }
+        var data = new MenuItem { Header = "Data Asset" };
+        foreach (AssetCreationMenuAttribute template in assets.creationTemplates.Where(
+            static item => item.extension.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
+        )) {
+            var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
+            data.Items.Add(
+                CreateActionItem(template.menuPath.Split('/')[^1], m_interactions.CreateRequest(AssetActionIDs.C_CREATE_ASSET, creation))
+            );
+        }
+        if (data.Items.Count > 0)
+        {
+            menu.Items.Add(data);
         }
     }
 

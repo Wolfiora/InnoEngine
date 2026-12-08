@@ -12,12 +12,13 @@ using Inno.Core.Logging;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class EditorIconFonts : IDisposable
+internal sealed class EditorIconFonts(Logger log) : IDisposable
 {
     private const string C_FONT_DATA = "font-data";
     private readonly Dictionary<string, IconFont?> m_fonts = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_used = new(StringComparer.Ordinal);
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         m_used.Clear();
@@ -72,7 +73,7 @@ internal sealed class EditorIconFonts : IDisposable
         m_used.Clear();
     }
 
-    private static IconFont? Load(
+    private IconFont? Load(
         AssetPipeline pipeline,
         Guid fontAssetID
     ) {
@@ -93,13 +94,14 @@ internal sealed class EditorIconFonts : IDisposable
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException)
         {
-            Log.Warn(typeof(EditorIconFonts), $"Could not load icon font asset '{fontAssetID}': {exception.Message}");
+            log.Write(LogLevel.Warn, $"Could not load icon font asset '{fontAssetID}': {exception.Message}");
         }
         return null;
     }
 
     private sealed class IconFontCollection(Uri key) : FontCollectionBase
     {
+        /// <inheritdoc/>
         public override Uri Key => key;
     }
 

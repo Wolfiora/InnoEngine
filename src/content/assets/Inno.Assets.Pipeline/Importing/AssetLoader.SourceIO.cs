@@ -30,6 +30,12 @@ public sealed partial class AssetLoader
         out bool catalogChanged
     ) {
         catalogChanged = false;
+        if (!AssetScopeRules.CanReference(
+            (AssetDeploymentScope)record.meta.deploymentScope,
+            AssetScopeRules.ReadPathScope(AssetPath.Parse(record.relativePath))
+        )) {
+            return true;
+        }
         string sourcePath = GetSourcePath(record.relativePath);
         if (!IOFile.Exists(sourcePath))
         {

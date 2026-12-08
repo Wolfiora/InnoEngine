@@ -208,7 +208,7 @@ internal static class ScriptCompilerEngine
         }
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
-            ScriptApiReferenceSet api = assembly.scope == ScriptAssemblyScope.Editor
+            ScriptApiReferenceSet api = assembly.scope != ScriptAssemblyScope.Runtime
                                         ? editorApiReferences ?? throw new InvalidOperationException(
                                             "A runtime deployment cannot contain an editor script assembly."
                                         )
@@ -256,7 +256,7 @@ internal static class ScriptCompilerEngine
         var compiledPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
-            bool editor = assembly.scope == ScriptAssemblyScope.Editor;
+            bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor
                                    ? editorApi ?? throw new InvalidOperationException(
                                        "A runtime deployment cannot contain an editor script assembly."
@@ -477,10 +477,7 @@ internal static class ScriptCompilerEngine
         progress.Begin($"Preparing generated {assemblyName} sources...");
         syntaxTrees.Add(
             CSharpSyntaxTree.ParseText(
-                SourceText.From(
-                    CreateGeneratedSource(assemblyName, scope == ScriptAssemblyScope.Editor, domain, assetSourceID),
-                    Encoding.UTF8
-                ),
+                SourceText.From(CreateGeneratedSource(assemblyName, scope, domain, assetSourceID), Encoding.UTF8),
                 parseOptions,
                 $"<{assemblyName}.Generated.g.cs>",
                 cancellationToken
@@ -1070,15 +1067,16 @@ internal static class ScriptCompilerEngine
 
     private static string CreateGeneratedSource(
         string assemblyName,
-        bool isEditorAssembly,
+        ScriptAssemblyScope scriptScope,
         AssemblyDomain domain,
         string assetSourceID
     ) {
-        string assemblyScope = isEditorAssembly ? "Editor" : "Runtime";
+        AssemblyScope assemblyScope = scriptScope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor;
         return $"""
             #nullable enable
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssemblyDomain", "{domain}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssemblyScope", "{assemblyScope}")]
+            [assembly: System.Reflection.AssemblyMetadata("Inno.ScriptScope", "{scriptScope}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.ScriptAssembly", "{assemblyName}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssetSource", "{assetSourceID}")]
             """;
@@ -1127,7 +1125,7 @@ internal static class ScriptCompilerEngine
                     pluginModules[group.Key],
                     AssemblyPath(main.name),
                     AssemblyDomain.InnoPlugin,
-                    main.scope == ScriptAssemblyScope.Editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                    main.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor,
                     owned
                         .Where(assembly => !ReferenceEquals(assembly, main))
                         .Select(assembly => AssemblyPath(assembly.name))
@@ -1136,7 +1134,7 @@ internal static class ScriptCompilerEngine
                     dependencies,
                     owned.Select(static assembly => new KeyValuePair<string, AssemblyScope>(
                         assembly.name,
-                        assembly.scope == ScriptAssemblyScope.Editor ? AssemblyScope.Editor : AssemblyScope.Runtime
+                        assembly.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor
                     )).Concat(managedScopes).ToDictionary(StringComparer.OrdinalIgnoreCase),
                     managedScopes.Keys.ToArray()
                 )
@@ -1151,7 +1149,7 @@ internal static class ScriptCompilerEngine
         ScriptAssemblyInput[] editorAssemblies = sources.assemblies
             .Where(static assembly => (
                 assembly.domain == AssemblyDomain.InnoScripting
-                && assembly.scope == ScriptAssemblyScope.Editor
+                && assembly.scope != ScriptAssemblyScope.Runtime
             ))
             .ToArray();
         string[] pluginModuleNames = pluginModules.Values
@@ -1204,7 +1202,7 @@ internal static class ScriptCompilerEngine
         => assemblies
             .SelectMany(static assembly => assembly.managedArtifacts.Select(reference => (
                 reference.name,
-                scope: assembly.scope == ScriptAssemblyScope.Editor ? AssemblyScope.Editor : AssemblyScope.Runtime
+                scope: assembly.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor
             )))
             .GroupBy(static reference => reference.name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(

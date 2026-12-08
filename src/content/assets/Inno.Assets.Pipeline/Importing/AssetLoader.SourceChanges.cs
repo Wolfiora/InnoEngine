@@ -270,9 +270,11 @@ public sealed partial class AssetLoader
 
         bool catalogChanged = false;
         bool stale = importer is not null && IsStale(record, out catalogChanged);
+        bool scopeChanged = AssetScopeRules.ReadPathScope(AssetPath.Parse(oldNormalized))
+                            != AssetScopeRules.ReadPathScope(AssetPath.Parse(newNormalized));
         if (importer is not null
             && (!string.Equals(importer.importerID, record.meta.importerId, StringComparison.Ordinal)
-                || stale)
+                || stale || scopeChanged)
         ) {
             ImportLocked(newNormalized);
         }

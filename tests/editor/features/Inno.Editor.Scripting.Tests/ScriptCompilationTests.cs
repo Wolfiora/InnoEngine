@@ -38,8 +38,11 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 {
-    [Fact]
-    public void RuntimeDeploymentExcludesTestsInsideExplicitRuntimeDefinitions()
+    [Theory]
+    [InlineData("ExplicitRuntime.test.cs")]
+    [InlineData("ExplicitRuntime.tests.cs")]
+    [InlineData("ExplicitRuntime.editor.cs")]
+    public void RuntimeDeploymentExcludesScopedScriptsInsideExplicitRuntimeDefinitions(string filename)
     {
         string definitionPath = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime", "Runtime.iasmdef");
         Directory.CreateDirectory(Path.GetDirectoryName(definitionPath)!);
@@ -49,7 +52,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 new ScriptAssemblyDefinitionAsset("RuntimeScripts", ScriptAssemblyScope.Runtime)
             )
         );
-        m_fixture.Write("Runtime/ExplicitRuntime.test.cs", """
+        m_fixture.Write("Runtime/" + filename, """
             #error Runtime deployment must not compile project tests.
             public static class ExplicitRuntimeTestSentinel {}
             """);
@@ -88,7 +91,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [InlineData(true)]
     public void PluginContractsCompileFromTheInstalledPackage(bool runtimeDeployment)
     {
-        string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PluginContracts", "Controller.cs.txt"));
+        string source = "using InnoEditor.Annotations;\n"
+                        + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PluginContracts", "Controller.cs.txt")) + """
+
+            [Icon("fixture.controller:custom-asset")]
+            public sealed class PluginIconAsset : AssetObject
+            {
+            }
+            """;
         Guid controllerID = Guid.NewGuid();
         Guid importerID = Guid.NewGuid();
         void Install(
@@ -114,10 +124,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         {
             ScriptCompilationResult deployment = fixture.CompileRuntimeDeployment();
             Assert.True(deployment.success, FormatDiagnostics(deployment));
-            Assert.Single(
+            string pluginAssembly = Assert.Single(
                 deployment.runtimeAssemblyPaths,
                 static path => Path.GetFileName(path).StartsWith("Inno.Plugin.", StringComparison.Ordinal)
             );
+            Assert.False(ContainsCustomAttribute(pluginAssembly, nameof(IconAttribute)));
             return;
         }
         fixture.Write("InputConsumer.cs", """
@@ -143,6 +154,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult result = fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
+        Assert.Equal("fixture.controller:custom-asset", ReadPluginIcon(fixture));
         Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
         InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
         Inno.Input.InputDeviceState Device(string typeID) => Assert.Single(input.snapshot.devices, device => device.typeID == typeID);
@@ -807,7 +819,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void InspectorPresentationMetadataIsAuthoringOnlyWhileSerializationRemainsInPlayer()
+    public void EditorPresentationMetadataIsAuthoringOnlyWhileSerializationRemainsInPlayer()
     {
         m_fixture.Write("AttributedBehavior.cs", """
             using InnoEngine.Scene;
@@ -818,6 +830,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
             }
 
+            [Icon(IconIDs.C_OBJECT)]
             public sealed class AttributedBehavior : GameBehavior
             {
                 [SerializableProperty]
@@ -835,6 +848,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(authoring.success, FormatDiagnostics(authoring));
         Assert.True(reload.ApplyPendingReload());
         string authoringAssembly = Path.Combine(authoring.outputDirectory!, "Inno.GameScripts.dll");
+        Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(IconAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(HeaderAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TextAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TooltipAttribute)));
@@ -844,6 +858,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
         string playerAssembly = Path.Combine(player.outputDirectory!, "Inno.GameScripts.dll");
+        Assert.False(ContainsCustomAttribute(playerAssembly, nameof(IconAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(HeaderAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TextAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TooltipAttribute)));
@@ -1144,6 +1159,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Empty(result.runtimeAssemblyPaths);
         Assert.Empty(result.compiledAssemblyNames);
         Assert.Empty(result.reusedAssemblyNames);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadPluginIcon(ScriptingFixture fixture)
+    {
+        TypeCacheSnapshot catalog = fixture.host.types.current;
+        TypeRef assetType = Assert.Single(
+            catalog.GetSubTypesOf<AssetObject>(),
+            type => type.Resolve(catalog).Name == "PluginIconAsset"
+        );
+        return catalog.GetAttribute<IconAttribute>(assetType)?.iconID;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

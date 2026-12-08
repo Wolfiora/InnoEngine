@@ -23,10 +23,12 @@ internal sealed class EditorTypeIcons(
     TypeCatalog types,
     EditorSettings settings,
     AssetPipeline pipeline,
-    EditorInteractions interactions
+    EditorInteractions interactions,
+    LogRouter logs
 ) : EditorModule
 {
-    private readonly EditorIconFonts m_fonts = new();
+    private readonly Logger m_log = logs.CreateLogger<EditorTypeIcons>();
+    private readonly EditorIconFonts m_fonts = new(logs.CreateLogger<EditorIconFonts>());
     private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
     private Guid m_revision;
     private long m_catalogVersion = -1;
@@ -42,6 +44,7 @@ internal sealed class EditorTypeIcons(
 
     internal long assetRevision => pipeline.revision;
 
+    /// <inheritdoc/>
     protected override void OnDispose() => m_fonts.Dispose();
 
     internal IReadOnlyList<EditorIcon> ReadIcons()
@@ -69,7 +72,7 @@ internal sealed class EditorTypeIcons(
             }
             if (!EditorIcons.builtInIcons.Any(icon => icon.id == iconID) && m_missing.Add(iconID))
             {
-                Log.Warn(typeof(EditorTypeIcons), $"Editor icon '{iconID}' is not registered.");
+                m_log.Write(LogLevel.Warn, $"Editor icon '{iconID}' is not registered.");
             }
         }
         return EditorIcons.Resolve(iconID, fallbackID);
@@ -144,6 +147,7 @@ internal sealed class EditorTypeIcons(
     {
         var icons = new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
         Guid fontTypeID = catalog.GetTypeRef(typeof(FontAsset)).stableID;
+        ScopedAssetLookup visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
         List<EditorIconGlyph> glyphs = [];
         interactions.VisitActiveModules<IEditorIconSource>(source =>
         {
@@ -153,7 +157,7 @@ internal sealed class EditorTypeIcons(
             }
             catch (Exception exception)
             {
-                Log.Warn(typeof(EditorTypeIcons), $"Icon source '{source.GetType().FullName}' failed: {exception.Message}");
+                m_log.Write(LogLevel.Warn, $"Icon source '{source.GetType().FullName}' failed: {exception.Message}");
             }
         });
         foreach (IGrouping<string, EditorIconGlyph> group in glyphs.GroupBy(static glyph => glyph.id, StringComparer.Ordinal))
@@ -165,13 +169,14 @@ internal sealed class EditorTypeIcons(
                 || id.StartsWith("inno:", StringComparison.Ordinal) || group.Skip(1).Any()
                 || string.IsNullOrEmpty(declaration.text)
             ) {
-                Log.Warn(typeof(EditorTypeIcons), $"Icon '{id}' has an invalid or duplicate ID or empty text.");
+                m_log.Write(LogLevel.Warn, $"Icon '{id}' has an invalid or duplicate ID or empty text.");
                 continue;
             }
-            if (!pipeline.TryGetInfo(declaration.font, out AssetInfo? info)
+            if (!declaration.font.isValid || !visibleAssets.CanAccess(declaration.font)
+                || !pipeline.TryGetInfo(declaration.font, out AssetInfo? info)
                 || info is null || info.status != AssetImportStatus.Imported || info.stableAssetTypeID != fontTypeID
             ) {
-                Log.Warn(typeof(EditorTypeIcons), $"Icon '{id}' requires an imported font at '{declaration.font}'.");
+                m_log.Write(LogLevel.Warn, $"Icon '{id}' requires a visible imported font at '{declaration.font}'.");
                 continue;
             }
             if (m_fonts.Read(pipeline, info.persistentID, id, declaration.text) is { } icon)
@@ -180,7 +185,7 @@ internal sealed class EditorTypeIcons(
             }
             else
             {
-                Log.Warn(typeof(EditorTypeIcons), $"Font '{declaration.font}' has no usable glyphs for icon '{id}'.");
+                m_log.Write(LogLevel.Warn, $"Font '{declaration.font}' has no usable glyphs for icon '{id}'.");
             }
         }
         return icons;

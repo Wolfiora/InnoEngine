@@ -263,6 +263,7 @@ internal sealed class EditorPreviewModule(
         m_previews.Add(preview.id, preview);
         try
         {
+            ScopedAssetLookup runtimeAssets = assets.ForScope(AssetDeploymentScope.Runtime);
             RuntimeSession session = preview.resources.Own(
                 engine.CreateSession(new RuntimeSessionOptions
                 {
@@ -271,7 +272,8 @@ internal sealed class EditorPreviewModule(
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                     randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
-                    referenceResolvers = [assets]
+                    assetLookup = runtimeAssets,
+                    referenceResolvers = [runtimeAssets]
                 })
             );
             preview.session = session;

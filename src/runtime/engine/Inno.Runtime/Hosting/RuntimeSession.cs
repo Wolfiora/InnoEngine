@@ -152,9 +152,9 @@ public sealed partial class RuntimeSession : IDisposable
             scopes.Add(m_random.EnterScope());
             scopes.Add(SessionCoroutines.EnterScope(this));
             scopes.Add(SessionSnapshots.EnterScope(this));
-            if (m_assets is not null)
+            if (((IAssetLookup?)m_assets ?? options.assetLookup) is { } assets)
             {
-                scopes.Add(AssetExecutionContext.EnterScope(m_assets));
+                scopes.Add(AssetExecutionContext.EnterScope(assets));
             }
             return new ExecutionScope(scopes);
         }
@@ -486,6 +486,7 @@ public sealed partial class RuntimeSession : IDisposable
             kind = options.kind,
             applicationID = options.applicationID,
             contentStore = options.contentStore,
+            assetLookup = options.assetLookup,
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,

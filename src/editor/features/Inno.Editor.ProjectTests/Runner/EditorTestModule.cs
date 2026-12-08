@@ -8,6 +8,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -21,7 +23,8 @@ namespace Inno.Editor.ProjectTests;
 internal sealed class EditorTestModule(
     TypeCatalog types,
     IEditorSceneWorkspace scenes,
-    EditorInteractions interactions
+    EditorInteractions interactions,
+    AssetPipeline assets
 ) : EditorModule
 {
     private EditorTestResult[] m_results = [];
@@ -154,6 +157,7 @@ internal sealed class EditorTestModule(
         {
             if (play is null)
             {
+                using IDisposable assetScope = AssetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
                 object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 ParameterInfo[] parameters = method.GetParameters();
                 object?[] arguments = parameters.Length == 0
@@ -197,6 +201,7 @@ internal sealed class EditorTestModule(
             play.randomSeed,
             world =>
             {
+                using IDisposable assetScope = AssetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
                 var context = new PlayTestContext(world);
                 object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 Invoke(method, instance, [context]);

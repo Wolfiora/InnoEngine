@@ -329,7 +329,7 @@ public sealed class EditorProductSession : IDisposable
                 cancellationToken
             )
         );
-        _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
+        _ = resources.Own(AssetExecutionContext.EnterScope(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)));
         _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
         var frameBoundary = new Queue<Action>();
         EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary

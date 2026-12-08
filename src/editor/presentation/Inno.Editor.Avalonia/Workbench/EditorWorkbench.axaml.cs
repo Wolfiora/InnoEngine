@@ -318,7 +318,11 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        m_inspector.Refresh(m_hierarchy.SyncSelection());
+        SceneObjectSnapshot[] selection = m_hierarchy.SyncSelection();
+        if (!m_inspector.TryRefreshDataAsset(m_fileBrowser.ResolveDraggedAsset))
+        {
+            m_inspector.Refresh(selection);
+        }
         UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_UNDO)).canExecute;
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_REDO)).canExecute;
     }

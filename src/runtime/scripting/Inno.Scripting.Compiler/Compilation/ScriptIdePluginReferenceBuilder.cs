@@ -29,7 +29,7 @@ internal static class ScriptIdePluginReferenceBuilder
                 continue;
             }
 
-            ScriptApiReferenceSet api = assembly.scope == ScriptAssemblyScope.Editor
+            ScriptApiReferenceSet api = assembly.scope != ScriptAssemblyScope.Runtime
                                         ? editorApi
                                         : runtimeApi;
             string[] dependencies = assembly.references
@@ -91,7 +91,7 @@ internal static class ScriptIdePluginReferenceBuilder
         string outputPath
     ) {
         string[] symbols = assembly.defines
-            .Concat(assembly.scope == ScriptAssemblyScope.Editor ? ["INNO_EDITOR"] : [])
+            .Concat(assembly.scope != ScriptAssemblyScope.Runtime ? ["INNO_EDITOR"] : [])
             .Concat(["DEBUG", "TRACE"])
             .Distinct(StringComparer.Ordinal)
             .ToArray();
