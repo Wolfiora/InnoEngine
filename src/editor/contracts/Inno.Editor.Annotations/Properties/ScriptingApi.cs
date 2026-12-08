@@ -2,6 +2,7 @@ using Inno.Editor.Annotations;
 using Inno.Scripting.Api;
 
 [assembly: ScriptingApiNamespace("InnoEditor.Annotations", "Inno.Editor.Annotations", ScriptingApiScope.Authoring)]
+[assembly: ScriptingApiExport(typeof(IconAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(IconIDs), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(InspectorPresentationAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(HeaderAttribute), ScriptingApiScope.Authoring)]

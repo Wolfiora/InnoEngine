@@ -21,11 +21,12 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptFontIconTests : ScriptingPipelineFixture
 {
     [Fact]
-    public void InstalledModuleRegistersFixedIconsAndFollowsItsFontAcrossReplacementAndUnmount()
+    public void InstalledTypeDeclaresItsIconAndModuleFollowsItsFontAcrossReplacementAndUnmount()
     {
         const string C_FONT = "QuestIcons.editor.ttf";
         const string C_PACKAGE = "icons.iplugin";
         const string C_ICON = "fixture.icons:quest";
+        const string C_REPLACEMENT_ICON = "fixture.icons:quest-updated";
         const string C_PLUGIN = "fixture.icons";
         const string C_MODULE = "fixture.icons.quest";
         Guid assetTypeID = Guid.NewGuid();
@@ -98,12 +99,13 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             Assert.Equal(replacement, font.ReadAllBytes());
         }
 
-        Install(fixture.projectRoot, fixture.host.serialization, original, failStart: true);
+        Install(fixture.projectRoot, fixture.host.serialization, original, failStart: true, iconID: C_REPLACEMENT_ICON);
         Assert.True(fixture.RefreshPlugins());
         ScriptCompilationResult rejected = fixture.CompilePendingPluginReload(reload);
         Assert.True(rejected.success, FormatDiagnostics(rejected));
         RejectPluginCandidate(fixture, reload);
         CompleteUnloadVerification(reload);
+        Assert.Equal(C_ICON, icons.Get(assetTypeID));
         Assert.Equal(updated, Assert.Single(ReadIcons(fixture, icons)));
         Assert.Equal($"\"{choice.token}\"", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
 
@@ -170,8 +172,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.True(clear.succeeded, clear.message);
         Assert.Empty(ReadIcons(fixture, icons));
         runtime.SaveState();
-        Install(fixture.projectRoot, fixture.host.serialization, replacement);
+        Install(fixture.projectRoot, fixture.host.serialization, replacement, iconID: C_REPLACEMENT_ICON);
         ApplyPluginChange(reload);
+        Assert.Equal(C_REPLACEMENT_ICON, icons.Get(assetTypeID));
         Assert.Empty(ReadIcons(fixture, icons));
         Assert.Equal("null", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
 
@@ -200,7 +203,8 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             string root,
             SerializationRegistry serialization,
             byte[] font,
-            bool failStart = false
+            bool failStart = false,
+            string iconID = C_ICON
         ) => WritePluginPackage(
             root,
             C_PACKAGE,
@@ -213,8 +217,10 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                 ["Assets/QuestAsset.cs"] = Encoding.UTF8.GetBytes($$"""
                     using InnoEngine.Assets;
                     using InnoEngine.Reflection;
+                    using InnoEditor.Annotations;
 
                     [StableTypeID("{{assetTypeID:D}}")]
+                    [Icon("{{iconID}}")]
                     public sealed class QuestAsset : AssetObject { }
                     """),
                 ["Assets/QuestAsset.cs.imeta"] = CreateScriptSourceMeta(serialization, assetScriptID),
@@ -241,13 +247,12 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                         protected override void OnStart(EditorContext context)
                         {
                             var icons = context.modules.Get<EditorTypeIconCatalog>();
-                            icons.Register<QuestAsset>("{{C_ICON}}");
                             RefreshGlyph(context);
-                            {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : string.Empty)}}
-                            if (icons.Get<QuestAsset>() != "{{C_ICON}}")
+                            if (icons.Get<QuestAsset>() != "{{iconID}}")
                             {
                                 throw new InvalidOperationException("The active module could not read its icon.");
                             }
+                            {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : string.Empty)}}
                         }
 
                         protected override void OnConfigurationChanged(EditorContext context) => RefreshGlyph(context);
@@ -257,11 +262,11 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                             var icons = context.modules.Get<EditorTypeIconCatalog>();
                             if (font is { isMissing: false })
                             {
-                                icons.RegisterGlyph("{{C_ICON}}", font, "A");
+                                icons.RegisterGlyph("{{iconID}}", font, "A");
                             }
                             else
                             {
-                                icons.UnregisterGlyph("{{C_ICON}}");
+                                icons.UnregisterGlyph("{{iconID}}");
                             }
                         }
                     }

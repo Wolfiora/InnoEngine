@@ -16,7 +16,7 @@ namespace Inno.Editor.Icons.Tests;
 public sealed class EditorTypeIconCatalogTests
 {
     [Fact]
-    public void RegistersOneIconPerTypeUntilItsLeaseIsDisposed()
+    public void ResolvesDeclaredIconsAndEditorOwnedCoreTypeIcons()
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("InnoEditorIcons");
         try
@@ -35,17 +35,11 @@ public sealed class EditorTypeIconCatalogTests
             Assert.Equal(IconIDs.SCENE, icons.Get<GameScene>());
             Assert.Equal(IconIDs.SCENE, icons.Get<SceneAsset>());
             Assert.Equal(IconIDs.OBJECT, icons.Get<GameObject>());
+            Assert.Equal(IconIDs.CAMERA, icons.Get<IconBehavior>());
             Guid behaviorID = types.GetTypeRef(typeof(IconBehavior)).stableID;
-            Assert.Null(icons.Get<IconBehavior>());
-            using (icons.Register<IconBehavior>(IconIDs.COMPONENT))
-            {
-                Assert.Equal(IconIDs.COMPONENT, icons.Get<IconBehavior>());
-                Assert.Equal(IconIDs.COMPONENT, icons.Get(behaviorID));
-                Assert.Throws<InvalidOperationException>(() => icons.Register<IconBehavior>(IconIDs.OBJECT));
-                Assert.Equal(IconIDs.COMPONENT, icons.Get(behaviorID));
-            }
-            Assert.Null(icons.Get(behaviorID));
-            Assert.Throws<InvalidOperationException>(() => icons.Register<GameObject>(IconIDs.COMPONENT));
+            Assert.Equal(IconIDs.CAMERA, icons.Get(behaviorID));
+            Assert.Null(icons.Get<GameBehavior>());
+            Assert.Null(icons.Get(Guid.Empty));
         }
         finally
         {

@@ -94,6 +94,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         string source = "using InnoEditor.Annotations;\n"
                         + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PluginContracts", "Controller.cs.txt")) + """
 
+            [Icon(IconIDs.FILE)]
             public sealed class PluginAnnotatedAsset : AssetObject
             {
                 [Header("Custom asset")]
@@ -130,6 +131,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 static path => Path.GetFileName(path).StartsWith("Inno.Plugin.", StringComparison.Ordinal)
             );
             Assert.False(ContainsCustomAttribute(pluginAssembly, nameof(HeaderAttribute)));
+            Assert.False(ContainsCustomAttribute(pluginAssembly, nameof(IconAttribute)));
             return;
         }
         fixture.Write("InputConsumer.cs", """
@@ -832,6 +834,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
             }
 
+            [Icon(IconIDs.CAMERA)]
             public sealed class AttributedBehavior : GameBehavior
             {
                 [SerializableProperty]
@@ -843,12 +846,31 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 public int value { get; set; }
             }
             """);
+        m_fixture.Rescan();
+        m_fixture.compiler.GenerateProjectFiles();
+        XDocument project = XDocument.Load(Path.Combine(m_fixture.projectRoot, "Inno.GameScripts.csproj"));
+        string apiPath = Assert.Single(
+            project.Descendants("HintPath").Select(static reference => reference.Value),
+            static path => Path.GetFileName(path) == "Inno.ScriptApi.Runtime.dll"
+        );
+        using (FileStream apiStream = File.OpenRead(Path.GetFullPath(apiPath, m_fixture.projectRoot)))
+        using (var apiReader = new PEReader(apiStream))
+        {
+            MetadataReader ide = apiReader.GetMetadataReader();
+            Assert.Contains(ide.TypeDefinitions, handle =>
+            {
+                TypeDefinition type = ide.GetTypeDefinition(handle);
+                return ide.GetString(type.Namespace) == "InnoEditor.Annotations"
+                       && ide.GetString(type.Name) == nameof(IconAttribute);
+            });
+        }
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
         reload.Start();
         ScriptCompilationResult authoring = m_fixture.CompilePending(reload);
         Assert.True(authoring.success, FormatDiagnostics(authoring));
         Assert.True(reload.ApplyPendingReload());
         string authoringAssembly = Path.Combine(authoring.outputDirectory!, "Inno.GameScripts.dll");
+        Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(IconAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(HeaderAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TextAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TooltipAttribute)));
@@ -858,6 +880,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
         string playerAssembly = Path.Combine(player.outputDirectory!, "Inno.GameScripts.dll");
+        Assert.False(ContainsCustomAttribute(playerAssembly, nameof(IconAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(HeaderAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TextAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TooltipAttribute)));
