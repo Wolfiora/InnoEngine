@@ -1,16 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Animation;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Audio;
 using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
+using Inno.Rendering.Assets.Authoring;
 using Inno.Scene;
 using Inno.Scene.Components;
 using Inno.Scripting.Compiler;
 using Inno.Text;
+using Inno.UI;
 
 namespace Inno.Editor.Icons;
 
@@ -197,14 +201,24 @@ public sealed class EditorTypeIconCatalog : EditorModule
         AddBuiltIn<GameScene>(IconIDs.SCENE);
         AddBuiltIn<GameObject>(IconIDs.OBJECT);
         AddBuiltIn<GameComponent>(IconIDs.COMPONENT);
-        AddBuiltIn<GameSystem>(IconIDs.COMPONENT);
+        AddBuiltIn<GameSystem>(IconIDs.SYSTEM);
         AddBuiltIn<Transform>(IconIDs.TRANSFORM);
-        AddBuiltIn<PrefabAsset>(IconIDs.OBJECT);
+        AddBuiltIn<PrefabAsset>(IconIDs.PREFAB);
+        AddBuiltIn<GeometryAsset>(IconIDs.GEOMETRY);
         AddBuiltIn<ShaderAsset>(IconIDs.SHADER);
-        AddBuiltIn<TextureAsset>(IconIDs.IMAGE);
+        AddBuiltIn<ShaderFunctionAsset>(IconIDs.SHADER_FUNCTION);
+        AddBuiltIn<RenderPipelineAsset>(IconIDs.RENDER_PIPELINE);
+        AddBuiltIn<TextureAsset>(IconIDs.TEXTURE);
         AddBuiltIn<MaterialAsset>(IconIDs.MATERIAL);
+        AddBuiltIn<AnimationClipAsset>(IconIDs.ANIMATION_CLIP);
+        AddBuiltIn<AudioClipAsset>(IconIDs.AUDIO);
+        AddBuiltIn<AudioMixerAsset>(IconIDs.AUDIO_MIXER);
+        AddBuiltIn<UIDocumentAsset>(IconIDs.UI_DOCUMENT);
         AddBuiltIn<FontAsset>(IconIDs.FONT);
-        AddBuiltIn<ScriptAssemblyDefinitionAsset>(IconIDs.CODE);
+        AddBuiltIn<ScriptSourceAsset>(IconIDs.SCRIPT);
+        AddBuiltIn<ScriptAssemblyDefinitionAsset>(IconIDs.SCRIPT_ASSEMBLY);
+        AddBuiltIn<TextAsset>(IconIDs.TEXT);
+        AddBuiltIn<BinaryAsset>(IconIDs.BINARY);
         foreach (TypeRef type in snapshot.GetTypesWithAttribute<IconAttribute>())
         {
             if (snapshot.GetAttribute<IconAttribute>(type, inherit: false) is { } icon)

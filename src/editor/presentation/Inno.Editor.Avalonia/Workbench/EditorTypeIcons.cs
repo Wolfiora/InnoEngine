@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
@@ -48,7 +47,7 @@ internal sealed class EditorTypeIcons(
             {
                 return icon;
             }
-            if (!EditorIcons.builtInIcons.Any(icon => icon.id == iconID) && m_missing.Add(iconID))
+            if (!EditorIcons.IsBuiltIn(iconID) && m_missing.Add(iconID))
             {
                 m_log.Write(LogLevel.Warn, $"Editor icon '{iconID}' is not registered.");
             }

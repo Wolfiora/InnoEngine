@@ -834,7 +834,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
             }
 
-            [Icon(IconIDs.CAMERA)]
+            [Icon(IconIDs.WAYPOINT)]
             public sealed class AttributedBehavior : GameBehavior
             {
                 [SerializableProperty]
@@ -863,6 +863,16 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 return ide.GetString(type.Namespace) == "InnoEditor.Annotations"
                        && ide.GetString(type.Name) == nameof(IconAttribute);
             });
+            TypeDefinitionHandle iconIDs = Assert.Single(ide.TypeDefinitions, handle =>
+            {
+                TypeDefinition type = ide.GetTypeDefinition(handle);
+                return ide.GetString(type.Namespace) == "InnoEditor.Annotations"
+                       && ide.GetString(type.Name) == nameof(IconIDs);
+            });
+            Assert.Contains(
+                ide.GetTypeDefinition(iconIDs).GetFields(),
+                handle => ide.GetString(ide.GetFieldDefinition(handle).Name) == nameof(IconIDs.WAYPOINT)
+            );
         }
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
         reload.Start();
