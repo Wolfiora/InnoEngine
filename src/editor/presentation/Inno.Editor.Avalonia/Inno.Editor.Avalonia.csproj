@@ -17,6 +17,7 @@
     <ProjectReference Include="../../../../build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../contracts/Inno.Editor.Annotations/Inno.Editor.Annotations.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../features/Inno.Editor.Icons/Inno.Editor.Icons.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.SettingsEditing/Inno.Editor.SettingsEditing.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />

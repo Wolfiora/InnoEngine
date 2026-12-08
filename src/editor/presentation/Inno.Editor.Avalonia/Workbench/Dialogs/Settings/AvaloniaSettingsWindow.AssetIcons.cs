@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Editor.Icons;
 using Inno.Editor.Settings;
 using Inno.Editor.SettingsEditing;
 
@@ -34,7 +35,7 @@ internal sealed partial class AvaloniaSettingsWindow
         SettingsField field,
         EditorSettingObject value
     ) {
-        Dictionary<Guid, string> overrides = AssetIconSetting.Read(value);
+        IReadOnlyDictionary<Guid, string> overrides = AssetIconSetting.Read(value);
         IReadOnlyList<EditorIconType> types = m_icons.ReadTypes();
         IReadOnlyList<EditorIcon> available = m_icons.ReadIcons();
         ILookup<string, EditorIconType> names = types.ToLookup(static type => type.name, StringComparer.Ordinal);
@@ -62,7 +63,7 @@ internal sealed partial class AvaloniaSettingsWindow
     private ComboBox CreateAssetIconPicker(
         SettingsField field,
         EditorSettingObject value,
-        Dictionary<Guid, string> overrides,
+        IReadOnlyDictionary<Guid, string> overrides,
         EditorIconType type,
         string label,
         IReadOnlyList<EditorIcon> available
@@ -108,7 +109,7 @@ internal sealed partial class AvaloniaSettingsWindow
         {
             if (picker.SelectedItem is IconChoice choice)
             {
-                AssetIconSetting.Set(value, overrides, type.id, choice.id);
+                AssetIconSetting.Set(value, type.id, choice.id);
                 m_session.UpdateDirty(field);
                 UpdateButtons();
             }

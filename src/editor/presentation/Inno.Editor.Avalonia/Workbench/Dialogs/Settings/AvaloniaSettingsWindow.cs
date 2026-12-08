@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Core;
+using Inno.Editor.Icons;
 using Inno.Editor.Interactions;
 using Inno.Editor.SettingsEditing;
 
