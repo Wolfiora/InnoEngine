@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
@@ -62,7 +63,8 @@ internal sealed partial class AvaloniaFileBrowser
             m_assetDragPress = null;
             return;
         }
-        if ((args.GetPosition(this) - press.origin).Length < 4)
+        Point delta = args.GetPosition(this) - press.origin;
+        if (new Vector(delta.X, delta.Y).Length < 4)
         {
             return;
         }

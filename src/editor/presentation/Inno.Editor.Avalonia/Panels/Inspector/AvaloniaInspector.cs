@@ -33,7 +33,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly StackPanel m_inspectorProperties = new();
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
-    private readonly List<(Guid typeID, string fallbackID, TextBlock label)> m_typeIcons = [];
+    private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
 
@@ -62,9 +62,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal void RefreshIcons(EditorTypeIcons icons)
     {
-        foreach ((Guid typeID, string fallbackID, TextBlock label) in m_typeIcons)
+        foreach ((Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label) in m_typeIcons)
         {
-            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, fallbackID));
+            EditorIcons.SetGlyph(label, resolve(icons));
         }
     }
 
@@ -182,12 +182,17 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private TextBlock CreateTypeIcon(
         Guid typeID,
         string fallbackID
+    ) => CreateTrackedIcon(icons => icons.GetTypeIcon(typeID, fallbackID), fallbackID);
+
+    private TextBlock CreateTrackedIcon(
+        Func<EditorTypeIcons, EditorIcon> resolve,
+        string fallbackID
     ) {
         EditorIcon icon = m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null
-                          ? icons.GetTypeIcon(typeID, fallbackID)
+                          ? resolve(icons)
                           : EditorIcons.Resolve(fallbackID);
         TextBlock label = EditorIcons.Create(icon);
-        m_typeIcons.Add((typeID, fallbackID, label));
+        m_typeIcons.Add((resolve, label));
         return label;
     }
 

@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
@@ -62,7 +63,13 @@ internal sealed partial class AvaloniaInspector
     ) {
         var content = new StackPanel { Margin = new Thickness(8), Spacing = 5 };
         m_inspectorProperties.Children.Add(content);
-        content.Children.Add(InspectorLabel(Path.GetFileName(data.path.localPath)));
+        AssetPath path = data.path;
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
+        header.Children.Add(CreateTrackedIcon(icons => icons.GetAssetIcon(path), IconIDs.FILE));
+        TextBlock title = InspectorLabel(Path.GetFileName(path.localPath));
+        Grid.SetColumn(title, 1);
+        header.Children.Add(title);
+        content.Children.Add(header);
         if (!data.readOnly)
         {
             var actions = new StackPanel { Orientation = LayoutOrientation.Horizontal, Spacing = 5 };
