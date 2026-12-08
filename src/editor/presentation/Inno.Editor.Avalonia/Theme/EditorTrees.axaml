@@ -13,7 +13,7 @@
                   Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
                   MinHeight="{TemplateBinding MinHeight}" TemplatedControl.IsTemplateFocusTarget="True">
-            <Panel>
+            <Panel Name="PART_RowContent">
               <editor:EditorTreeGuide IsHitTestVisible="False" guideBrush="{DynamicResource EditorTreeGuideBrush}"
                                       disclosureBrush="{DynamicResource EditorSecondaryTextBrush}"
                                       indent="{DynamicResource TreeViewItemIndent}" />
@@ -24,7 +24,7 @@
                     <DynamicResource ResourceKey="TreeViewItemIndent" />
                   </MultiBinding>
                 </Grid.Margin>
-                <Panel Name="PART_ExpandCollapseChevronContainer" Width="{DynamicResource TreeViewItemIndent}">
+                <Panel Width="{DynamicResource TreeViewItemIndent}">
                   <ToggleButton Name="PART_ExpandCollapseChevron" Classes="tree-disclosure" Focusable="False"
                                 IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
                 </Panel>
@@ -33,6 +33,8 @@
                                   HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
                                   VerticalAlignment="{TemplateBinding VerticalAlignment}" Margin="{TemplateBinding Padding}" />
               </Grid>
+              <Border Name="PART_DropOutline" IsHitTestVisible="False" IsVisible="False"
+                      BorderBrush="{DynamicResource EditorFocusBrush}" />
             </Panel>
           </Border>
           <ItemsPresenter Name="PART_ItemsPresenter" IsVisible="{TemplateBinding IsExpanded}"
@@ -40,6 +42,31 @@
         </StackPanel>
       </ControlTemplate>
     </Setter>
+  </Style>
+  <Style Selector="TreeViewItem.scene-row">
+    <Setter Property="Background" Value="{DynamicResource EditorSceneRowBrush}" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem:not(.scene-row) /template/ Border#PART_LayoutRoot">
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem.scene-row /template/ Border#PART_LayoutRoot">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem.scene-row /template/ Panel#PART_RowContent">
+    <Setter Property="Margin" Value="8,0" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem.drop-into /template/ Border#PART_DropOutline">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem.drop-before /template/ Border#PART_DropOutline">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+  </Style>
+  <Style Selector="TreeView.hierarchy TreeViewItem.drop-after /template/ Border#PART_DropOutline">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
   <Style Selector="TreeViewItem:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
     <Setter Property="IsVisible" Value="False" />

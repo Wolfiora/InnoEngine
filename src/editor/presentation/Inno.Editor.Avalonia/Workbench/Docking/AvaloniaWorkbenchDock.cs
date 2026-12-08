@@ -9,6 +9,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -25,6 +26,9 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaWorkbenchDock
 {
+    private const double C_FLOATING_FRAME_WIDTH_ALLOWANCE = 24;
+    private const double C_FLOATING_FRAME_HEIGHT_ALLOWANCE = 48;
+
     private static readonly AttachedProperty<IDataTemplate?> BODY_TEMPLATE_PROPERTY = AvaloniaProperty
         .RegisterAttached<AvaloniaWorkbenchDock, DeferredContentControl, IDataTemplate?>("BodyTemplate");
 
@@ -78,6 +82,17 @@ internal sealed class AvaloniaWorkbenchDock
             host.Closing += OnFloatingWindowClosing;
             window.TrackFloatingWindow(host);
             return host;
+        };
+        // Dock raises this after applying its layout and bounds, before showing the native host.
+        m_factory.WindowOpened += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Window?.Host is HostWindow host)
+            {
+                FitFloatingPlacement(host, window.window);
+            }
         };
     }
 
@@ -295,9 +310,9 @@ internal sealed class AvaloniaWorkbenchDock
     private Region Home(string id)
         => id switch
     {
-        AvaloniaStandardPanel.C_SCENE or AvaloniaStandardPanel.C_GAME or AvaloniaStandardPanel.C_SHADER => m_regions[0],
-        AvaloniaStandardPanel.C_HIERARCHY => m_regions[1],
-        AvaloniaStandardPanel.C_ASSETS or AvaloniaStandardPanel.C_CONSOLE or AvaloniaStandardPanel.C_STATS => m_regions[3],
+        SceneViewPanel.C_ID or GameViewPanel.C_ID or ShaderGraphPanel.C_ID => m_regions[0],
+        HierarchyPanel.C_ID => m_regions[1],
+        FileBrowserPanel.C_ID or ConsolePanel.C_ID or StatisticsPanel.C_ID => m_regions[3],
         _ => m_regions[2]
     };
 
@@ -350,18 +365,55 @@ internal sealed class AvaloniaWorkbenchDock
         string id
     ) => m_regions.FirstOrDefault(region => region.root.Windows?.Contains(window) == true) ?? Home(id);
 
+    private static void FitFloatingPlacement(
+        HostWindow host,
+        Window owner
+    ) {
+        if (host.WindowState != WindowState.Normal || !double.IsFinite(host.Width) || !double.IsFinite(host.Height))
+        {
+            return;
+        }
+
+        PixelPoint position = host.Position;
+        Screen? screen = host.Screens.ScreenFromPoint(position) ?? host.Screens.ScreenFromWindow(owner) ?? host.Screens.Primary;
+        if (screen?.WorkingArea is not { Width: > 0, Height: > 0 } area)
+        {
+            return;
+        }
+
+        // The native frame is measured during Show. Budget room for it before the first visible frame.
+        double scale = screen.Scaling;
+        double maxWidth = Math.Floor(area.Width / scale - C_FLOATING_FRAME_WIDTH_ALLOWANCE);
+        double width = Math.Max(host.MinWidth, Math.Min(host.Width, maxWidth));
+        double maxHeight = Math.Floor(area.Height / scale - C_FLOATING_FRAME_HEIGHT_ALLOWANCE);
+        double height = Math.Max(host.MinHeight, Math.Min(host.Height, maxHeight));
+        var frameSize = new Size(width + C_FLOATING_FRAME_WIDTH_ALLOWANCE, height + C_FLOATING_FRAME_HEIGHT_ALLOWANCE);
+        PixelSize frame = PixelSize.FromSize(frameSize, scale);
+        int x = Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - frame.Width));
+        int y = Math.Clamp(position.Y, area.Y, Math.Max(area.Y, area.Bottom - frame.Height));
+
+        if (width != host.Width || height != host.Height)
+        {
+            host.SetSize(width, height);
+        }
+        if (x != position.X || y != position.Y)
+        {
+            host.SetPosition(x, y);
+        }
+    }
+
     private static Control StandardIcon(string id)
     {
         string glyph = id switch
         {
-            AvaloniaStandardPanel.C_HIERARCHY => EditorIcons.C_HIERARCHY,
-            AvaloniaStandardPanel.C_INSPECTOR => EditorIcons.C_INSPECTOR,
-            AvaloniaStandardPanel.C_SCENE => EditorIcons.C_SCENE,
-            AvaloniaStandardPanel.C_GAME => EditorIcons.C_GAMEPAD,
-            AvaloniaStandardPanel.C_ASSETS => EditorIcons.C_FOLDER,
-            AvaloniaStandardPanel.C_CONSOLE => EditorIcons.C_CONSOLE,
-            AvaloniaStandardPanel.C_STATS => EditorIcons.C_STATS,
-            AvaloniaStandardPanel.C_SHADER => EditorIcons.C_SHADER,
+            HierarchyPanel.C_ID => EditorIcons.C_HIERARCHY,
+            InspectorPanel.C_ID => EditorIcons.C_INSPECTOR,
+            SceneViewPanel.C_ID => EditorIcons.C_SCENE,
+            GameViewPanel.C_ID => EditorIcons.C_GAMEPAD,
+            FileBrowserPanel.C_ID => EditorIcons.C_FOLDER,
+            ConsolePanel.C_ID => EditorIcons.C_CONSOLE,
+            StatisticsPanel.C_ID => EditorIcons.C_STATS,
+            ShaderGraphPanel.C_ID => EditorIcons.C_SHADER,
             _ => EditorIcons.C_INNO
         };
         var icon = new TextBlock { Text = glyph };

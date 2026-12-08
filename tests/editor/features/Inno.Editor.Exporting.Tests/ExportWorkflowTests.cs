@@ -26,7 +26,7 @@ public sealed class ExportWorkflowTests : BuildPipelineFixture
             context,
             m_engine.types,
             m_engine.logs,
-            [m_pipeline, settings, m_settings]
+            [m_pipeline, settings, m_settings, new EditorReloadCoordinator()]
         );
         runtime.Start();
         Assert.True(runtime.interactions.TryGetModule<EditorExportService>(out EditorExportService? exports));

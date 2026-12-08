@@ -20,7 +20,8 @@ public sealed class SceneObjectSnapshot
         bool isMissing,
         bool? isEnabled,
         string? tag,
-        int? layerIndex
+        int? layerIndex,
+        int? siblingIndex
     ) {
         this.reference = reference;
         this.scene = scene;
@@ -34,6 +35,7 @@ public sealed class SceneObjectSnapshot
         this.isEnabled = isEnabled;
         this.tag = tag;
         this.layerIndex = layerIndex;
+        this.siblingIndex = siblingIndex;
     }
 
     /// <summary>
@@ -97,4 +99,10 @@ public sealed class SceneObjectSnapshot
     /// Gets the assigned project layer slot for a game object, or null for other members.
     /// </summary>
     public int? layerIndex { get; }
+
+    /// <summary>
+    /// Gets the zero-based position of a game object among roots or children of the same parent.
+    /// Null indicates that the member is not a game object.
+    /// </summary>
+    public int? siblingIndex { get; }
 }

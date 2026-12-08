@@ -5,9 +5,9 @@ using System.IO;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
@@ -20,18 +20,26 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench : UserControl
 {
-    private const string C_SELECT = "editor/select";
-    private const string C_CLEAR_SELECTION = "editor/clear-selection";
-    private const string C_UNDO = "editor/undo";
-    private const string C_REDO = "editor/redo";
+    private const string C_PLAY_ENTER = "play-mode/enter";
+    private const string C_PLAY_PAUSE = "play-mode/pause";
+    private const string C_PLAY_RESUME = "play-mode/resume";
+    private const string C_PLAY_STEP = "play-mode/step";
+    private const string C_PLAY_EXIT = "play-mode/exit";
+    private const double C_TITLE_DRAG_THRESHOLD = 4;
+    private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
+    private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
     /// <summary>
     /// Width or height of a workbench region separator when both adjacent regions are visible.
     /// </summary>
     public static readonly GridLength REGION_GUTTER = new(5);
 
+    /// <summary>
+    /// Width of the side rails and the aligned main menu slot.
+    /// </summary>
+    public static readonly GridLength RAIL_WIDTH = new(38);
+
     private readonly EditorInteractions m_interactions;
-    private readonly Dictionary<EditorObjectReference, TreeViewItem> m_items = [];
     private readonly Queue<Action> m_pending = new();
     private readonly AvaloniaProjectPicker m_projects;
     private readonly AvaloniaPresentationContext m_presentation;
@@ -39,17 +47,17 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaFileBrowser m_fileBrowser;
     private readonly AvaloniaStatistics m_statistics = new();
     private readonly AvaloniaWorkbenchDock m_dock;
-    private readonly Dictionary<string, Control> m_standardPanels;
-    private readonly TreeView m_hierarchy = new() { Margin = new Thickness(4, 0, 4, 4) };
-    private readonly StackPanel m_inspectorProperties = new();
+    private readonly Dictionary<string, Control> m_builtinPanelViews;
+    private readonly AvaloniaHierarchy m_hierarchy;
+    private readonly AvaloniaInspector m_inspector;
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
     private double m_bottomFraction = 0.25;
-    private SceneObjectSnapshot? m_selected;
-    private EditorPlayModeState m_hierarchyPlayState;
+    private PointerPressedEventArgs? m_titlePress;
+    private Point m_titlePressPosition;
+    private string m_playAction = C_PLAY_ENTER;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
-    private bool m_syncingSelection;
 
     internal EditorWorkbench(
         EditorInteractions interactions,
@@ -64,31 +72,41 @@ internal sealed partial class EditorWorkbench : UserControl
         AvaloniaPlatformWindow window = presentation.window;
         Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
         InitializeComponent();
-        if (window.window.ExtendClientAreaToDecorationsHint)
-        {
-            Classes.Add("mac-title-bar");
-            MainMenu.IsVisible = false;
-            m_nativeMenu = new NativeMenu();
-            NativeMenu.SetMenu(window.window, m_nativeMenu);
-        }
+        WindowMinimize.IsEnabled = window.window.CanMinimize;
+        UpdateWindowButtons();
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
             () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.C_CLEAR))
         ));
         m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request));
-        m_hierarchy.SelectionChanged += OnHierarchySelectionChanged;
-        m_standardPanels = new()
+        m_hierarchy = new AvaloniaHierarchy(
+            interactions,
+            m_pending.Enqueue,
+            (
+                request,
+                selectResult
+            ) => Execute(request, selectResult: selectResult),
+            message => Status.Text = message
+        );
+        m_inspector = new AvaloniaInspector(
+            interactions,
+            m_pending.Enqueue,
+            (
+                request,
+                confirmation
+            ) => Execute(request, confirmation),
+            () => m_refreshPending = true,
+            () => Status.Text,
+            message => Status.Text = message
+        );
+        m_builtinPanelViews = new()
         {
-            [AvaloniaStandardPanel.C_HIERARCHY] = m_hierarchy,
-            [AvaloniaStandardPanel.C_INSPECTOR] = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = m_inspectorProperties
-            },
-            [AvaloniaStandardPanel.C_SCENE] = scene,
-            [AvaloniaStandardPanel.C_GAME] = game,
-            [AvaloniaStandardPanel.C_ASSETS] = m_fileBrowser,
-            [AvaloniaStandardPanel.C_CONSOLE] = m_console,
-            [AvaloniaStandardPanel.C_STATS] = m_statistics
+            [HierarchyPanel.C_ID] = m_hierarchy,
+            [InspectorPanel.C_ID] = m_inspector,
+            [SceneViewPanel.C_ID] = scene,
+            [GameViewPanel.C_ID] = game,
+            [FileBrowserPanel.C_ID] = m_fileBrowser,
+            [ConsolePanel.C_ID] = m_console,
+            [StatisticsPanel.C_ID] = m_statistics
         };
         m_dock = new AvaloniaWorkbenchDock(window, ViewportDock, LeftDock, RightDock, BottomDock);
     }
@@ -150,6 +168,9 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             _ = m_interactions.For("editor/global").Execute("editor/close-panel", id);
         }
+        Window window = m_presentation.window.window;
+        NativeMenu.SetMenu(window, m_nativeMenu);
+        window.PropertyChanged += OnWindowPropertyChanged;
         m_interactions.events.dispatched += OnEditorEvent;
     }
 
@@ -157,9 +178,10 @@ internal sealed partial class EditorWorkbench : UserControl
 
     internal void Disconnect()
     {
-        FinishInspectorEdit();
-        ClearPropertyDrawers();
+        m_inspector.FinishInspectorEdit();
+        m_inspector.ClearPropertyDrawers();
         m_interactions.events.dispatched -= OnEditorEvent;
+        m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
         m_settingsWindow?.Close();
         m_settingsWindow = null;
         m_exportWindow?.Retire();
@@ -168,8 +190,8 @@ internal sealed partial class EditorWorkbench : UserControl
         m_progressWindow?.Close();
         m_extensionDialog?.Close();
         CloseShaderGraph();
-        MainMenu.ItemsSource = null;
-        m_nativeMenu?.Items.Clear();
+        MainMenuEntry.ItemsSource = null;
+        m_nativeMenu.Items.Clear();
         ClearPanels();
         m_projects.Retire();
         m_pending.Clear();
@@ -188,8 +210,6 @@ internal sealed partial class EditorWorkbench : UserControl
             ProjectInitial.Text = StringInfo.GetNextTextElement(projectName).ToUpperInvariant();
         }
         OpenProjectButton.IsEnabled = m_projects.canPick;
-        PlayButton.IsEnabled = m_interactions.Query(new EditorActionRequest("play-mode/enter")).canExecute;
-        StopButton.IsEnabled = m_interactions.Query(new EditorActionRequest("play-mode/exit")).canExecute;
         UpdateHierarchyPlayState();
         while (m_pending.TryDequeue(out Action? action))
         {
@@ -200,11 +220,12 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
-        AdvancePropertyDrawers();
+        UpdatePlayToolbar();
+        m_inspector.AdvancePropertyDrawers(m_hierarchy.IsEnabled && m_selectionVersion == m_interactions.selection.version);
         if (m_hierarchy.IsEnabled && m_refreshPending)
         {
             m_refreshPending = false;
-            Refresh();
+            RefreshHierarchy();
         }
         else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
         {
@@ -214,7 +235,6 @@ internal sealed partial class EditorWorkbench : UserControl
         AdvanceExport();
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
-        AdvanceShaderGraphs();
         AdvanceMenu();
         if (m_progressWindow is null)
         {
@@ -262,131 +282,44 @@ internal sealed partial class EditorWorkbench : UserControl
     private void UpdateHierarchyPlayState()
     {
         if (m_interactions.TryGetModule(out IEditorPlayMode? playMode) && playMode is not null
-            && playMode.state != m_hierarchyPlayState
+            && playMode.state != m_hierarchy.playState
         ) {
-            m_hierarchyPlayState = playMode.state;
-            m_hierarchy.IsEnabled = m_hierarchyPlayState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
+            m_hierarchy.playState = playMode.state;
+            m_hierarchy.IsEnabled = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
             if (m_hierarchy.IsEnabled)
             {
                 // Replace the old world's targets before dispatching any queued selections.
                 m_refreshPending = false;
-                Refresh();
+                RefreshHierarchy();
             }
         }
     }
 
     private void OnEditorEvent(Event evnt)
     {
-        if (evnt is EditorActionCompletedEvent)
+        if (evnt is EditorActionCompletedEvent completed)
         {
-            m_refreshPending = true;
+            if (completed.action is not (AvaloniaHierarchy.C_SELECT or AvaloniaHierarchy.C_CLEAR_SELECTION))
+            {
+                m_refreshPending = true;
+            }
             m_menuNeedsRefresh = true;
         }
     }
 
-    private void Refresh()
+    private void RefreshHierarchy()
     {
-        m_syncingSelection = true;
-        try
-        {
-            var collapsed = new HashSet<EditorObjectReference>();
-            foreach ((EditorObjectReference reference, TreeViewItem item) in m_items)
-            {
-                if (!item.IsExpanded)
-                {
-                    collapsed.Add(reference);
-                }
-            }
-            m_items.Clear();
-            m_hierarchy.Items.Clear();
-            foreach (SceneObjectSnapshot scene in Capture<SceneObjectSnapshot>("scene/scenes"))
-            {
-                TreeViewItem sceneItem = AddItem(scene);
-                m_hierarchy.Items.Add(sceneItem);
-                foreach (SceneObjectSnapshot obj in Capture<SceneObjectSnapshot>("scene/objects", [scene.reference]))
-                {
-                    _ = AddItem(obj);
-                }
-            }
-            foreach (TreeViewItem item in m_items.Values)
-            {
-                SceneObjectSnapshot snapshot = (SceneObjectSnapshot)item.Tag!;
-                item.IsExpanded = !collapsed.Contains(snapshot.reference);
-                if (snapshot.kind == SceneObjectKind.Scene)
-                {
-                    continue;
-                }
-                TreeViewItem parent = snapshot.parent is { } reference && m_items.TryGetValue(reference, out TreeViewItem? found)
-                                      ? found
-                                      : m_items[snapshot.scene];
-                parent.Items.Add(item);
-            }
-            SyncSelection();
-        }
-        finally
-        {
-            m_syncingSelection = false;
-        }
-    }
-
-    private TreeViewItem AddItem(SceneObjectSnapshot snapshot)
-    {
-        string icon = snapshot.kind == SceneObjectKind.Scene ? EditorIcons.C_SCENE : EditorIcons.C_OBJECT;
-        var item = new TreeViewItem() { Header = EditorIcons.Label(icon, snapshot.name), Tag = snapshot, IsExpanded = true };
-        AutomationProperties.SetName(item, snapshot.name);
-        m_items.Add(snapshot.reference, item);
-        return item;
-    }
-
-    private List<T> Capture<T>(
-        string query,
-        EditorObjectReference[]? targets = null,
-        string? argumentJson = null
-    ) {
-        const int C_PAGE_SIZE = 250;
-        List<T> snapshots = [];
-        while (true)
-        {
-            EditorQueryResult result = m_interactions.CaptureQuery(
-                new EditorQueryRequest(query, targets, argumentJson, offset: snapshots.Count, count: C_PAGE_SIZE)
-            );
-            if (result.value is not IReadOnlyList<T> page)
-            {
-                Status.Text = result.message;
-                return snapshots;
-            }
-            snapshots.AddRange(page);
-            if (page.Count < C_PAGE_SIZE)
-            {
-                return snapshots;
-            }
-        }
+        m_hierarchy.Refresh();
+        SyncSelection();
     }
 
     private void SyncSelection()
     {
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        EditorObjectReference? selection = m_interactions.GetSelection().primaryReference;
-        bool previousSync = m_syncingSelection;
-        m_syncingSelection = true;
-        try
-        {
-            m_hierarchy.SelectedItem = selection is { } reference ? m_items.GetValueOrDefault(reference) : null;
-        }
-        finally
-        {
-            m_syncingSelection = previousSync;
-        }
-        SceneObjectSnapshot? snapshot = ((TreeViewItem?)m_hierarchy.SelectedItem)?.Tag as SceneObjectSnapshot;
-        m_selected = snapshot;
-        RefreshInspector(snapshot);
-        NewObjectButton.IsEnabled = snapshot is not null
-                                    && m_interactions.Query(
-                                        new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [snapshot.scene])
-                                    ).canExecute;
-        UndoButton.IsEnabled = m_inspectorGesture?.isActive == true || m_interactions.Query(new EditorActionRequest(C_UNDO)).canExecute;
-        RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(C_REDO)).canExecute;
+        m_inspector.Refresh(m_hierarchy.SyncSelection());
+        UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_UNDO)).canExecute;
+        RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_REDO)).canExecute;
     }
 
     private void Execute(
@@ -394,7 +327,7 @@ internal sealed partial class EditorWorkbench : UserControl
         string? confirmation = null,
         bool selectResult = false
     ) {
-        FinishInspectorEdit();
+        m_inspector.FinishInspectorEdit();
         EditorActionResult result = m_interactions.Execute(request);
         Status.Text = result.succeeded ? confirmation : result.message;
         if (result.succeeded && request.action == AssetActionIDs.C_OPEN && result.objects.Count == 1)
@@ -403,7 +336,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         if (selectResult && result.succeeded && result.objects.Count != 0)
         {
-            _ = m_interactions.Execute(new EditorActionRequest(C_SELECT, [result.objects[0]]));
+            _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.C_SELECT, [result.objects[0]]));
         }
     }
 
@@ -412,34 +345,119 @@ internal sealed partial class EditorWorkbench : UserControl
         PointerPressedEventArgs args
     ) {
         Window window = m_presentation.window.window;
-        if (!window.ExtendClientAreaToDecorationsHint && args.GetCurrentPoint(window).Properties.IsLeftButtonPressed)
+        if (
+            sender is not Border title
+            || !args.Pointer.IsPrimary
+            || args.GetCurrentPoint(window).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed
+        ) {
+            return;
+        }
+        args.Handled = true;
+        if (args.ClickCount == 2)
         {
+            ToggleWindowMaximize();
+            return;
+        }
+        // Wait for movement before handing off to the native drag loop so it cannot consume a double-click.
+        m_titlePress = args;
+        m_titlePressPosition = args.GetPosition(window);
+        args.Pointer.Capture(title);
+    }
+
+    private void OnTitleToolbarMoved(
+        object? sender,
+        PointerEventArgs args
+    ) {
+        if (m_titlePress is not { } press || args.Pointer != press.Pointer)
+        {
+            return;
+        }
+        Window window = m_presentation.window.window;
+        Point delta = args.GetPosition(window) - m_titlePressPosition;
+        if (Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) >= C_TITLE_DRAG_THRESHOLD)
+        {
+            m_titlePress = null;
+            args.Pointer.Capture(null);
             args.Handled = true;
-            window.BeginMoveDrag(args);
+            window.BeginMoveDrag(press);
         }
     }
 
-    private void OnNewScene(
+    private void OnTitleToolbarReleased(
+        object? sender,
+        PointerReleasedEventArgs args
+    ) {
+        if (m_titlePress?.Pointer == args.Pointer && args.InitialPressMouseButton == MouseButton.Left)
+        {
+            m_titlePress = null;
+            args.Pointer.Capture(null);
+            args.Handled = true;
+        }
+    }
+
+    private void OnTitleToolbarCaptureLost(
+        object? sender,
+        PointerCaptureLostEventArgs args
+    ) {
+        if (m_titlePress?.Pointer == args.Pointer)
+        {
+            m_titlePress = null;
+        }
+    }
+
+    private void OnWindowPropertyChanged(
+        object? sender,
+        AvaloniaPropertyChangedEventArgs args
+    ) {
+        if (args.Property == Window.WindowStateProperty || args.Property == Window.CanMaximizeProperty)
+        {
+            UpdateWindowButtons();
+        }
+    }
+
+    private void UpdateWindowButtons()
+    {
+        Window window = m_presentation.window.window;
+        bool restore = window.WindowState is WindowState.Maximized or WindowState.FullScreen;
+        string label = restore ? "Restore" : "Maximize";
+        WindowMaximize.IsEnabled = window.CanMaximize || restore;
+        WindowMaximizeIcon.Data = restore ? RESTORE_ICON : MAXIMIZE_ICON;
+        ToolTip.SetTip(WindowMaximize, label);
+        AutomationProperties.SetName(WindowMaximize, label);
+    }
+
+    private void OnWindowMinimize(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE), selectResult: true));
+    ) => m_presentation.window.window.WindowState = WindowState.Minimized;
+
+    private void OnWindowMaximize(
+        object? sender,
+        RoutedEventArgs args
+    ) => ToggleWindowMaximize();
+
+    private void ToggleWindowMaximize()
+    {
+        Window window = m_presentation.window.window;
+        if (window.WindowState is WindowState.Maximized or WindowState.FullScreen)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+        else if (window.CanMaximize)
+        {
+            window.WindowState = WindowState.Maximized;
+        }
+    }
+
+    private void OnWindowClose(
+        object? sender,
+        RoutedEventArgs args
+    ) => m_presentation.window.window.Close();
 
     private void OnOpenProject(
         object? sender,
         RoutedEventArgs args
     ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaOpenProjectAction.C_ID)));
-
-    private void OnCreateObject(
-        object? sender,
-        RoutedEventArgs args
-    ) {
-        if (m_selected is { } selected)
-        {
-            m_pending.Enqueue(
-                () => Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [selected.scene]), selectResult: true)
-            );
-        }
-    }
 
     private void OnSave(
         object? sender,
@@ -449,51 +467,49 @@ internal sealed partial class EditorWorkbench : UserControl
     private void OnUndo(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_UNDO)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.C_UNDO)));
 
     private void OnRedo(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_REDO)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.C_REDO)));
 
     private void OnPlay(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest("play-mode/enter")));
+    ) {
+        var request = new EditorActionRequest(m_playAction);
+        m_pending.Enqueue(() => Execute(request));
+    }
+
+    private void OnStep(
+        object? sender,
+        RoutedEventArgs args
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_PLAY_STEP)));
 
     private void OnStop(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest("play-mode/exit")));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_PLAY_EXIT)));
 
-    private void OnHierarchySelectionChanged(
-        object? sender,
-        SelectionChangedEventArgs args
-    ) {
-        if (m_syncingSelection)
+    private void UpdatePlayToolbar()
+    {
+        _ = m_interactions.TryGetModule(out IEditorPlayMode? playMode);
+        (string action, string label, string icon) = playMode switch
         {
-            return;
-        }
-        if (m_hierarchy.SelectedItem is TreeViewItem { Tag: SceneObjectSnapshot selected })
+            { isPaused: true } => (C_PLAY_RESUME, "Resume", EditorIcons.C_PLAY),
+            { isPlaying: true } => (C_PLAY_PAUSE, "Pause", EditorIcons.C_PAUSE),
+            _ => (C_PLAY_ENTER, "Play", EditorIcons.C_PLAY)
+        };
+        if (m_playAction != action)
         {
-            m_pending.Enqueue(() =>
-            {
-                if (m_hierarchy.IsEnabled && m_items.ContainsKey(selected.reference))
-                {
-                    Execute(new EditorActionRequest(C_SELECT, [selected.reference]));
-                }
-            });
+            m_playAction = action;
+            PlayIcon.Text = icon;
+            ToolTip.SetTip(PlayButton, label);
+            AutomationProperties.SetName(PlayButton, label);
         }
-        else
-        {
-            EditorPlayModeState playState = m_hierarchyPlayState;
-            m_pending.Enqueue(() =>
-            {
-                if (m_hierarchy.IsEnabled && m_hierarchyPlayState == playState)
-                {
-                    Execute(new EditorActionRequest(C_CLEAR_SELECTION));
-                }
-            });
-        }
+        PlayButton.IsEnabled = m_interactions.Query(new EditorActionRequest(action)).canExecute;
+        StepButton.IsEnabled = m_interactions.Query(new EditorActionRequest(C_PLAY_STEP)).canExecute;
+        StopButton.IsEnabled = m_interactions.Query(new EditorActionRequest(C_PLAY_EXIT)).canExecute;
     }
 }

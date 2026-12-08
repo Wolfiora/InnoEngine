@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using Inno.Adapter.Platform;
 using Inno.Core.Events;
 using Inno.Platform;
@@ -10,6 +13,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSurface
 {
     private const double C_EXTENDED_TITLE_BAR_HEIGHT = 42;
+    private const double C_STARTUP_FRAME_INSET = 12;
 
     private readonly Action<Event> m_enqueue;
     private readonly IDisposable? m_surfaceOwner;
@@ -19,6 +23,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     private uint m_nextWindowID = 1;
     private int m_normalWidth;
     private int m_normalHeight;
+    private Size? m_savedNormalSize;
     private WindowState m_lastVisibleState;
     private bool m_closeRequested;
     private bool m_disposed;
@@ -43,17 +48,16 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             MinWidth = 640,
             MinHeight = 360,
             CanResize = options.resizable,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            WindowDecorations = WindowDecorations.BorderOnly,
             ExtendClientAreaToDecorationsHint = extendClientArea,
+            ExtendClientAreaTitleBarHeightHint = C_EXTENDED_TITLE_BAR_HEIGHT,
             // The Editor captures layout and retires its floating hosts before disposing this window.
             ClosingBehavior = WindowClosingBehavior.OwnerWindowOnly
         };
         if (useWindowIcon)
         {
             window.Icon = EditorBranding.LoadIcon();
-        }
-        if (window.ExtendClientAreaToDecorationsHint)
-        {
-            window.ExtendClientAreaTitleBarHeightHint = C_EXTENDED_TITLE_BAR_HEIGHT;
         }
         try
         {
@@ -67,6 +71,10 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
                 if (args.Property == Window.WindowStateProperty && window.WindowState != WindowState.Minimized)
                 {
                     m_lastVisibleState = window.WindowState;
+                    if (m_lastVisibleState == WindowState.Normal)
+                    {
+                        Dispatcher.UIThread.Post(() => FitNormalPlacement(), DispatcherPriority.Loaded);
+                    }
                 }
             };
             window.Activated += (
@@ -89,7 +97,9 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             (this.nativeHandles, m_surfaceOwner) = createSurface(window);
             if (options.visible)
             {
+                FitNormalPlacement(beforeShow: true);
                 window.Show();
+                FitNormalPlacement();
             }
         }
         catch
@@ -166,12 +176,21 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
 
     internal void RestorePlacement(AvaloniaWorkbenchLayout layout)
     {
-        int width = Math.Max(layout.width, (int)window.MinWidth);
-        int height = Math.Max(layout.height, (int)window.MinHeight);
-        window.Width = width;
-        window.Height = height;
-        m_normalWidth = width;
-        m_normalHeight = height;
+        m_normalWidth = Math.Max(layout.width, (int)window.MinWidth);
+        m_normalHeight = Math.Max(layout.height, (int)window.MinHeight);
+        m_savedNormalSize = new Size(m_normalWidth, m_normalHeight);
+        if (window.WindowState == WindowState.Normal)
+        {
+            window.Width = m_normalWidth;
+            window.Height = m_normalHeight;
+            FitNormalPlacement();
+            if (window.IsVisible && layout.windowState != WindowState.Normal)
+            {
+                // Let the platform record the fitted normal frame before maximizing the window.
+                window.UpdateLayout();
+                m_savedNormalSize = new Size(m_normalWidth, m_normalHeight);
+            }
+        }
         window.WindowState = layout.windowState;
     }
 
@@ -273,11 +292,62 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
     }
 
+    private void FitNormalPlacement(bool beforeShow = false)
+    {
+        if (m_disposed || (!beforeShow && !window.IsVisible) || window.WindowState != WindowState.Normal)
+        {
+            return;
+        }
+        Size requestedSize = m_savedNormalSize ?? new Size(window.Width, window.Height);
+        Screen? screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        PixelRect? workingArea = screen?.WorkingArea;
+        double scale = beforeShow ? screen?.Scaling ?? window.DesktopScaling : window.DesktopScaling;
+        Size clientSize = window.ClientSize;
+        Size frameSize = window.FrameSize ?? clientSize;
+        // Keep room for the frame while Avalonia is preparing the first native window.
+        double minimumFrameAllowance = beforeShow ? 2 * C_STARTUP_FRAME_INSET : 0;
+        double borderWidth = Math.Max(minimumFrameAllowance, frameSize.Width - clientSize.Width);
+        double borderHeight = Math.Max(minimumFrameAllowance, frameSize.Height - clientSize.Height);
+        double fittedWidth = requestedSize.Width;
+        double fittedHeight = requestedSize.Height;
+        if (workingArea is { Width: > 0, Height: > 0 } bounds)
+        {
+            fittedWidth = Math.Max(window.MinWidth, Math.Min(fittedWidth, Math.Floor(bounds.Width / scale - borderWidth)));
+            fittedHeight = Math.Max(window.MinHeight, Math.Min(fittedHeight, Math.Floor(bounds.Height / scale - borderHeight)));
+        }
+        window.Width = fittedWidth;
+        window.Height = fittedHeight;
+        if (m_savedNormalSize is not null)
+        {
+            m_normalWidth = (int)fittedWidth;
+            m_normalHeight = (int)fittedHeight;
+            m_savedNormalSize = null;
+            // A native restore can keep its zoomed frame even when Width and Height already match the saved size.
+            if (clientSize != new Size(fittedWidth, fittedHeight))
+            {
+                window.InvalidateMeasure();
+            }
+        }
+
+        if (beforeShow || workingArea is not { Width: > 0, Height: > 0 } area)
+        {
+            return;
+        }
+        PixelSize fittedFrame = PixelSize.FromSize(new Size(fittedWidth + borderWidth, fittedHeight + borderHeight), scale);
+        PixelPoint position = window.Position;
+        int x = Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - fittedFrame.Width));
+        int y = Math.Clamp(position.Y, area.Y, Math.Max(area.Y, area.Bottom - fittedFrame.Height));
+        if (x != position.X || y != position.Y)
+        {
+            window.Position = new PixelPoint(x, y);
+        }
+    }
+
     private void ReportResize(Action redraw)
     {
         if (!m_disposed)
         {
-            if (window.WindowState == WindowState.Normal)
+            if (window.WindowState == WindowState.Normal && m_savedNormalSize is null)
             {
                 m_normalWidth = width;
                 m_normalHeight = height;

@@ -20,7 +20,14 @@ internal sealed class AvaloniaWorkbenchMenuSource : EditorMenuSource
         builder.AddGroup("Tools", order: 500);
         builder.AddGroup("Help", order: 600);
         foreach (
-            EditorPanelAttribute panel in context.interactions.GetPanelDeclarations<AvaloniaStandardPanel>()
+            EditorPanelAttribute panel in context.interactions.GetPanelDeclarations<HierarchyPanel>()
+                .Concat(context.interactions.GetPanelDeclarations<InspectorPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<SceneViewPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<GameViewPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<ShaderGraphPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<FileBrowserPanel>())
+                .Concat(context.interactions.GetPanelDeclarations<ConsolePanel>())
+                .Concat(context.interactions.GetPanelDeclarations<StatisticsPanel>())
                 .Concat(context.interactions.GetPanelDeclarations<EditorContentPanel>())
                 .Concat(context.interactions.GetPanelDeclarations<AvaloniaEditorPanel>())
         ) {

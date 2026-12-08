@@ -65,7 +65,7 @@ internal sealed partial class AvaloniaViewport : Border
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
-        CancelNavigation();
+        CancelInteraction();
         ReleaseImage();
         base.OnDetachedFromVisualTree(args);
     }

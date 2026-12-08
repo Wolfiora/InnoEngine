@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -7,11 +8,13 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
+using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
 
@@ -22,7 +25,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
     private readonly EditorInteractions m_interactions;
     private readonly Action<Action> m_enqueue;
     private EditorDocumentContext[] m_documents = [];
-    private string[] m_nodeDefinitionIDs = [];
     private Guid m_document;
     private GraphNodeID[]? m_newSelection;
     private GraphNodeID? m_nodeToReveal;
@@ -33,6 +35,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
     private bool m_refresh = true;
     private long m_assetRevision = -1;
     private long m_typeVersion = -1;
+    private long m_restoreRevision = -1;
+    private string? m_restoreError;
 
     internal AvaloniaShaderGraphPanel(
         EditorInteractions interactions,
@@ -42,6 +46,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         m_interactions = interactions;
         m_enqueue = enqueue;
         InitializeComponent();
+        m_nodeTypeFlyout = NodeTypes.Flyout as Flyout ?? throw new InvalidOperationException("Missing node type picker Flyout.");
+        ConfigureNodeTypePicker();
         m_preview = new AvaloniaViewport(interactions, presentation, $"shader-graph-preview/{m_checkOwner:N}") { Height = 150 };
         m_previewReporter = m_previewDiagnostics.CreateReporter(new DiagnosticSource("shader-graph-preview", "Shader Graph Preview"));
         PreviewSurface.Content = m_preview;
@@ -93,9 +99,12 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         m_interactions.events.dispatched += OnEditorEvent;
     }
 
+    internal Guid activeAssetID { get; private set; }
+
     internal void Retire()
     {
         m_interactions.events.dispatched -= OnEditorEvent;
+        m_nodeTypeFlyout.Hide();
         ClearCheck();
         m_previewReporter.Dispose();
     }
@@ -105,6 +114,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         if (m_document != document)
         {
             ClearCheck();
+            m_restoreError = null;
             m_document = document;
             m_snapshot = null;
             m_inspection = null;
@@ -116,8 +126,12 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         }
     }
 
-    internal void Advance()
+    internal void Advance(Guid restoreAssetID)
     {
+        if (m_document == Guid.Empty && restoreAssetID != Guid.Empty)
+        {
+            TryRestoreDocument(restoreAssetID);
+        }
         UpdateDocuments();
         if (!TryResolve(m_document, out ShaderDocuments documents, out ShaderDocument source, out _, out long assetRevision)
             || !m_interactions.TryGetModule(out ShaderGraphDefinitions? definitions) || definitions is null
@@ -132,6 +146,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             Canvas.canEdit = false;
             SaveGraph.IsEnabled = false;
             ReloadGraph.IsEnabled = false;
+            NodeTypes.IsEnabled = false;
             AddNode.IsEnabled = false;
             AddOutput.IsEnabled = false;
             FormatGraph.IsEnabled = false;
@@ -139,7 +154,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             UngroupNodes.IsEnabled = false;
             AdvanceCheck();
             m_refresh = true;
-            GraphStatus.Text = "Shader source is unavailable.";
+            string emptyStatus = m_document == Guid.Empty && restoreAssetID == Guid.Empty
+                                 ? "Open a Shader asset from File."
+                                 : "Shader source is unavailable.";
+            GraphStatus.Text = m_restoreError ?? emptyStatus;
             return;
         }
         if (m_refresh || m_assetRevision != assetRevision || m_typeVersion != definitions.typeVersion)
@@ -152,13 +170,50 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         Canvas.canEdit = !source.readOnly && m_snapshot?.isAvailable == true;
         SaveGraph.IsEnabled = Canvas.canEdit;
         ReloadGraph.IsEnabled = m_snapshot?.isAvailable == true;
-        AddNode.IsEnabled = Canvas.canEdit && NodeTypes.SelectedIndex >= 0;
+        NodeTypes.IsEnabled = m_snapshot?.isAvailable == true && m_nodeTypes.Length != 0;
+        AddNode.IsEnabled = Canvas.canEdit && m_selectedNodeType is not null;
         AddOutput.IsEnabled = Canvas.canEdit && OutputStage.SelectedItem is ShaderStage;
         FormatGraph.IsEnabled = Canvas.canEdit;
         GroupNodes.IsEnabled = Canvas.canEdit && Canvas.selectedNodes.Count > 0;
         UngroupNodes.IsEnabled = GroupNodes.IsEnabled;
         AdvanceCheck(source.id);
         AdvancePreview();
+    }
+
+    private void TryRestoreDocument(Guid assetID)
+    {
+        if (!m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || !m_interactions.TryGetModule(out ShaderDocuments? documents) || documents is null
+            || m_restoreRevision == assets.pipeline.revision
+        ) {
+            return;
+        }
+
+        AssetPipeline pipeline = assets.pipeline;
+        m_restoreRevision = pipeline.revision;
+        if (!pipeline.TryGetInfo(assetID, out AssetInfo? info) || info is null
+            || info.status is AssetImportStatus.Missing or AssetImportStatus.Conflict
+            || !pipeline.TryGetFileSystemEntry(info.assetPath, out AssetFileEntry entry)
+            || !pipeline.TryGetAssetType(info.assetPath, out Type? assetType) || assetType != typeof(ShaderAsset)
+        ) {
+            return;
+        }
+
+        try
+        {
+            if (documents.TryOpen(entry, out ShaderDocument source))
+            {
+                Open(source.documentID);
+            }
+        }
+        catch (Exception failure) when ((failure is IOException
+                                         or UnauthorizedAccessException
+                                         or InvalidOperationException
+                                         or FormatException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            m_restoreError = "Could not restore the Shader: " + failure.Message;
+        }
     }
 
     private bool TryResolve(
@@ -192,6 +247,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             .Where(static document => document.providerID == "inno.shader.graph")
             .ToArray();
         int selected = Array.FindIndex(documents, document => document.documentID == m_document);
+        activeAssetID = selected >= 0 ? documents[selected].assetID : Guid.Empty;
         if (m_documents.SequenceEqual(documents) && Documents.SelectedIndex == selected)
         {
             return;
@@ -262,16 +318,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         {
             RefreshInspector();
         }
-        IReadOnlyList<string> types = definitions.nodes.definitionIDs;
-        if (!m_nodeDefinitionIDs.SequenceEqual(types))
-        {
-            string? selectedType = NodeTypes.SelectedIndex >= 0
-                                   ? m_nodeDefinitionIDs[NodeTypes.SelectedIndex]
-                                   : null;
-            m_nodeDefinitionIDs = types.ToArray();
-            NodeTypes.ItemsSource = m_nodeDefinitionIDs.Select(NodeTitle).ToArray();
-            NodeTypes.SelectedIndex = Array.IndexOf(m_nodeDefinitionIDs, selectedType);
-        }
+        RefreshNodeTypes(definitions.nodes.definitionIDs);
         GraphStatus.Text = !string.IsNullOrEmpty(source.error) ? source.error : snapshot.isDirty ? "Unsaved changes" : source.status;
     }
 
@@ -335,7 +382,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
 
     private void QueueNode()
     {
-        if (m_snapshot is not { } snapshot || NodeTypes.SelectedIndex < 0)
+        if (m_snapshot is not { } snapshot || m_selectedNodeType is not { } nodeType)
         {
             return;
         }
@@ -346,7 +393,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             documentID = document,
             revision = snapshot.token,
             nodeID = Guid.NewGuid().ToString("N"),
-            definitionID = m_nodeDefinitionIDs[NodeTypes.SelectedIndex],
+            definitionID = nodeType.id,
             stageID = ActiveStage(snapshot.document),
             x = position.x,
             y = position.y

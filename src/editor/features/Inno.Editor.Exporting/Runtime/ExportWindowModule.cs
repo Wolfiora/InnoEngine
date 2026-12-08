@@ -76,6 +76,11 @@ public sealed class ExportWindowModule(
     public string pluginOutputPath { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the installed Plugin IDs required by the draft package.
+    /// </summary>
+    public IReadOnlyList<string> pluginDependencyIDs { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether to include dependency packages in the export.
     /// </summary>
     public bool includePluginDependencies { get; set; }
@@ -173,6 +178,7 @@ public sealed class ExportWindowModule(
                 pluginID = pluginID,
                 displayName = pluginDisplayName,
                 outputPath = ResolveOutputPath(pluginOutputPath),
+                dependencies = [.. pluginDependencyIDs],
                 includeDependencies = includePluginDependencies
             }
         );
@@ -250,6 +256,7 @@ public sealed class ExportWindowModule(
         BuildSettings defaults = LoadBuildSettings();
         pluginDisplayName = defaults.pluginDisplayName;
         pluginOutputPath = defaults.pluginOutputPath;
+        pluginDependencyIDs = [];
         includePluginDependencies = defaults.includePluginDependencies;
         isPluginVisible = true;
     }

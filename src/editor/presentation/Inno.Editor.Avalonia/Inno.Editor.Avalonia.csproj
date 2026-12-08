@@ -70,6 +70,7 @@
     <AvaloniaResource Include="../../../../assets/branding/logo.png" Link="Branding/logo.png" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/FA-Solid-900.ttf" Link="Icons/FA-Solid-900.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/InnoEngine-Icons.ttf" Link="Icons/InnoEngine-Icons.ttf" />
+    <InnoValidationInput Include="@(AvaloniaXaml);@(AvaloniaResource)" />
     <None Include="../../../../assets/branding/LICENSE.txt" Link="Theme/LICENSE-InnoEngine-Branding.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="Theme/LICENSE-FontAwesome.txt"

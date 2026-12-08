@@ -67,7 +67,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task ConsolePresentationKeepsItsContractsWithoutSelectingBuildIntegration()
     {
         using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationPlanFixture).Assembly));
-        const string C_STYLE = "src/editor/presentation/Inno.Editor.Avalonia/Workbench/AvaloniaConsole.cs";
+        const string C_STYLE = "src/editor/presentation/Inno.Editor.Avalonia/Panels/Console/AvaloniaConsole.cs";
         string original = File.ReadAllText(repository.PathOf(C_STYLE));
         string changed = original.Replace("new Thickness(8, 4)", "new Thickness(9, 4)", StringComparison.Ordinal);
         Assert.NotEqual(original, changed);

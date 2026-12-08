@@ -225,6 +225,14 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "Inno.Player.BrowserWasm32"
         );
         CopyLinkTemplate(context.engineRoot, context.stagingDirectory, artifacts, project);
+        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+            context,
+            project,
+            Path.Combine(context.stagingDirectory, "PlayerLink"),
+            properties,
+            tools.environment,
+            cancellationToken
+        ).ConfigureAwait(false);
         await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,
@@ -250,7 +258,6 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         Directory.CreateDirectory(webRoot);
         string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(engineRoot);
         CopyRequired(Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml"), Path.Combine(template, "Player.csproj"));
-        PlayerSupportPackFiles.CopyCompositionInputs(engineRoot, template);
         foreach (string asset in new[] { "index.html", "main.js" })
         {
             CopyRequired(Path.Combine(Path.GetDirectoryName(productProject)!, "wwwroot", asset), Path.Combine(webRoot, asset));

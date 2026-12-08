@@ -86,11 +86,11 @@ internal readonly record struct AvaloniaWorkbenchLayout(
             List<string> closed = [];
             if (values.ContainsKey("HierarchyVisible") && !ReadVisibility("HierarchyVisible"))
             {
-                closed.Add(AvaloniaStandardPanel.C_HIERARCHY);
+                closed.Add(HierarchyPanel.C_ID);
             }
             if (values.ContainsKey("InspectorVisible") && !ReadVisibility("InspectorVisible"))
             {
-                closed.Add(AvaloniaStandardPanel.C_INSPECTOR);
+                closed.Add(InspectorPanel.C_ID);
             }
             return closed.ToArray();
         }
@@ -98,8 +98,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         string? ReadPreviousBottomPanel()
             => values.GetValueOrDefault("BottomTab") switch
         {
-            "Console" => AvaloniaStandardPanel.C_CONSOLE,
-            "Stats" => AvaloniaStandardPanel.C_STATS,
+            "Console" => ConsolePanel.C_ID,
+            "Stats" => StatisticsPanel.C_ID,
             _ => null
         };
 

@@ -95,7 +95,8 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
             {
                 Width = descriptor.width,
                 Height = descriptor.height,
-                Format = PlatformGraphicsExternalImageFormat.R8G8B8A8UNorm
+                Format = PlatformGraphicsExternalImageFormat.R8G8B8A8UNorm,
+                TopLeftOrigin = true
             }
         );
         m_producedImport ??= interop.ImportSemaphore(

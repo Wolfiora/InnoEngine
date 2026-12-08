@@ -18,9 +18,10 @@ namespace Inno.Editor.Exporting;
 /// Owns asynchronous export, progress, cancellation and retirement independently from presentation.
 /// </summary>
 [EditorModule("exporting", order: 300)]
-public sealed class EditorExportService : EditorModule
+public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 {
     private readonly BuildPipeline m_buildPipeline;
+    private readonly EditorReloadCoordinator m_reloads;
     private readonly Logger m_log;
     private readonly ConcurrentQueue<(long operation, BuildProgress value)> m_progress = new();
     private long m_operation;
@@ -32,15 +33,19 @@ public sealed class EditorExportService : EditorModule
     private Task<BuildResult>? m_gameExport;
     private Task<BuildResult>? m_pluginExport;
     private GameBuildRequest? m_pendingGameRequest;
+    private IDisposable? m_reloadGuard;
 
     internal EditorExportService(
         BuildPipeline buildPipeline,
-        LogRouter logs
+        LogRouter logs,
+        EditorReloadCoordinator reloads
     ) {
         ArgumentNullException.ThrowIfNull(buildPipeline);
         m_buildPipeline = buildPipeline;
         ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorExportService>();
+        ArgumentNullException.ThrowIfNull(reloads);
+        m_reloads = reloads;
     }
 
     /// <summary>
@@ -70,6 +75,12 @@ public sealed class EditorExportService : EditorModule
     /// Gets the targets registered by the active Build distribution.
     /// </summary>
     public IReadOnlyList<BuildTargetID> availableGameTargets => m_buildPipeline.availableGameTargets;
+
+    bool IEditorReloadGuard.canRequestReload => m_pluginExport is null && m_gameExport is null;
+    bool IEditorReloadGuard.canActivateReload => m_pluginExport is null && m_gameExport is null;
+
+    string? IEditorReloadGuard.blockingReason
+        => m_pluginExport is not null || m_gameExport is not null ? "Waiting for export to release the current generation." : null;
 
     /// <summary>
     /// Cancels the observed export only while that operation still owns this service.
@@ -162,6 +173,9 @@ public sealed class EditorExportService : EditorModule
         }
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context) => m_reloadGuard = m_reloads.RegisterGuard(this);
+
     /// <summary>
     /// Advances compilation tickets, build progress, and completed export tasks.
     /// </summary>
@@ -249,6 +263,8 @@ public sealed class EditorExportService : EditorModule
         }
 
         ReleaseCancellation();
+        m_reloadGuard?.Dispose();
+        m_reloadGuard = null;
     }
 
     private void CompletePluginExport()

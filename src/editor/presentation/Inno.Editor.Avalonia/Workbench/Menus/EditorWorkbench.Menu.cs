@@ -11,7 +11,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class EditorWorkbench
 {
     private const string C_MENU_AREA = "editor/main-menu";
-    private readonly NativeMenu? m_nativeMenu;
+    private readonly NativeMenu m_nativeMenu = new();
     private Guid m_menuGeneration;
     private bool m_menuNeedsRefresh = true;
     private bool m_nativeMenuOpen;
@@ -27,17 +27,11 @@ internal sealed partial class EditorWorkbench
 
         EditorInteraction interaction = m_interactions.For(C_MENU_AREA);
         IReadOnlyList<EditorMenuItem> items = interaction.BuildMenu().items;
-        if (m_nativeMenu is null)
-        {
-            MainMenu.ItemsSource = CreateMenuItems(interaction, items, generation);
-        }
-        else
-        {
-            // The macOS menu exporter retains the original root until its window closes.
-            m_nativeMenu.Items.Clear();
-            PopulateNativeMenu(m_nativeMenu, interaction, items, generation, topLevel: true);
-            AddNativeWindowCommands(m_nativeMenu);
-        }
+        MainMenuEntry.ItemsSource = CreateMenuItems(interaction, items, generation);
+        // Keep the same root for hosts that export the menu to the desktop.
+        m_nativeMenu.Items.Clear();
+        PopulateNativeMenu(m_nativeMenu, interaction, items, generation, topLevel: true);
+        AddNativeWindowCommands(m_nativeMenu);
         m_menuGeneration = generation;
         m_menuNeedsRefresh = false;
     }

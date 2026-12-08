@@ -21,21 +21,50 @@ using SceneTransform = Inno.Scene.Components.Transform;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class EditorWorkbench
+internal sealed partial class AvaloniaInspector : ScrollViewer
 {
+    private readonly EditorInteractions m_interactions;
+    private readonly Action<Action> m_enqueue;
+    private readonly Action<EditorActionRequest, string?> m_execute;
+    private readonly Action m_requestRefresh;
+    private readonly Func<string?> m_readStatus;
+    private readonly Action<string?> m_reportStatus;
+    private readonly StackPanel m_inspectorProperties = new();
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
-    private EditorObjectReference? m_inspectorTarget;
-    private bool m_inspectorEditable;
+    private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
 
-    private void RefreshInspector(SceneObjectSnapshot? target)
+    internal AvaloniaInspector(
+        EditorInteractions interactions,
+        Action<Action> enqueue,
+        Action<EditorActionRequest, string?> execute,
+        Action requestRefresh,
+        Func<string?> readStatus,
+        Action<string?> reportStatus
+    ) {
+        m_interactions = interactions;
+        m_enqueue = enqueue;
+        m_execute = execute;
+        m_requestRefresh = requestRefresh;
+        m_readStatus = readStatus;
+        m_reportStatus = reportStatus;
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        Content = m_inspectorProperties;
+    }
+
+    /// <inheritdoc/>
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
+    internal bool isEditing => m_inspectorGesture?.isActive == true;
+
+    internal void Refresh(SceneObjectSnapshot[] selection)
     {
         Guid generation = m_interactions.Describe(SceneActionIDs.C_SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
-        bool sameTarget = m_inspectorTarget == target?.reference;
-        if (sameTarget && m_inspectorEditable == target?.isEditable
-            && m_inspectorGeneration == generation && m_inspectorEditInput is not null
-        ) {
+        (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
+        bool sameSelection = m_inspectorSelection.SequenceEqual(current);
+        if (sameSelection && m_inspectorGeneration == generation && m_inspectorEditInput is not null)
+        {
             return;
         }
         FinishInspectorEdit();
@@ -43,7 +72,7 @@ internal sealed partial class EditorWorkbench
 
         (EditorObjectReference target, string property, string axis)? focus = null;
         int caret = 0;
-        if (sameTarget)
+        if (sameSelection)
         {
             foreach (var entry in m_inspectorInputs)
             {
@@ -60,12 +89,11 @@ internal sealed partial class EditorWorkbench
             m_collapsedInspectorSections.Clear();
         }
 
-        m_inspectorTarget = target?.reference;
-        m_inspectorEditable = target?.isEditable == true;
+        m_inspectorSelection = current;
         m_inspectorGeneration = generation;
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
-        if (target is null)
+        if (selection.Length == 0)
         {
             m_inspectorProperties.Children.Add(new TextBlock
             {
@@ -77,6 +105,48 @@ internal sealed partial class EditorWorkbench
             return;
         }
 
+        if (selection.Length > 1)
+        {
+            AddBatchInspector(selection);
+        }
+        else
+        {
+            AddSingleInspector(selection[0]);
+        }
+
+        if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
+        {
+            input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
+        }
+    }
+
+    internal void AdvancePropertyDrawers(bool selectionIsCurrent)
+    {
+        if (!selectionIsCurrent || !IsInspectorVisible())
+        {
+            ClearPropertyDrawers();
+            return;
+        }
+        foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
+        {
+            if (field.IsEffectivelyVisible && !m_interactions.AdvancePropertyDrawer(content))
+            {
+                m_requestRefresh();
+            }
+        }
+    }
+
+    internal void ClearPropertyDrawers()
+    {
+        foreach (EditorPanelContent content in m_propertyDrawers.Keys)
+        {
+            m_interactions.ClosePropertyDrawer(content);
+        }
+        m_propertyDrawers.Clear();
+    }
+
+    private void AddSingleInspector(SceneObjectSnapshot target)
+    {
         m_inspectorProperties.Children.Add(CreateInspectorHeader(target));
         var rows = new StackPanel { Classes = { "inspector-fields" } };
         AddPropertyRows(rows, target, isTransform: false);
@@ -95,11 +165,6 @@ internal sealed partial class EditorWorkbench
         else if (target.kind == SceneObjectKind.Scene)
         {
             AddInspectorSections("scene/systems", target.reference);
-        }
-
-        if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
-        {
-            input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
         }
     }
 
@@ -207,7 +272,13 @@ internal sealed partial class EditorWorkbench
         string query,
         EditorObjectReference owner
     ) {
-        foreach (SceneObjectSnapshot item in Capture<SceneObjectSnapshot>(query, [owner]))
+        List<SceneObjectSnapshot> sections = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
+            m_interactions,
+            m_reportStatus,
+            query,
+            [owner]
+        );
+        foreach (SceneObjectSnapshot item in sections)
         {
             bool isTransform = item.typeName == typeof(SceneTransform).FullName;
             string title = ShortTypeName(item.name);
@@ -295,7 +366,7 @@ internal sealed partial class EditorWorkbench
                 {
                     m_collapsedInspectorSections.Add(item.reference);
                 }
-                m_refreshPending = true;
+                m_requestRefresh();
             };
             section.Children.Add(header);
             section.Children.Add(rows);
@@ -312,7 +383,7 @@ internal sealed partial class EditorWorkbench
         item.Click += (
             _,
             _
-        ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(action, [target])));
+        ) => m_enqueue(() => m_execute(new EditorActionRequest(action, [target]), null));
         return item;
     }
 
@@ -362,7 +433,13 @@ internal sealed partial class EditorWorkbench
             _
         ) =>
         {
-            types = Capture<SceneTypeSnapshot>("scene/types", argumentJson: JsonSerializer.Serialize(nameof(SceneObjectKind.Component)))
+            List<SceneTypeSnapshot> availableTypes = AvaloniaPanelQuery.Capture<SceneTypeSnapshot>(
+                m_interactions,
+                m_reportStatus,
+                "scene/types",
+                argumentJson: JsonSerializer.Serialize(nameof(SceneObjectKind.Component))
+            );
+            types = availableTypes
                 .OrderBy(type => ShortTypeName(type.name), StringComparer.OrdinalIgnoreCase)
                 .ToList();
             search.Text = string.Empty;
@@ -391,7 +468,7 @@ internal sealed partial class EditorWorkbench
         bool isTransform,
         bool allowDrawers = true
     ) {
-        IEnumerable<ScenePropertySnapshot> properties = Capture<ScenePropertySnapshot>("scene/properties", [target.reference]);
+        IEnumerable<ScenePropertySnapshot> properties = CaptureInspectorProperties(target.reference);
         if (isTransform)
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
@@ -408,41 +485,21 @@ internal sealed partial class EditorWorkbench
                 continue;
             }
 
-            string title = isTransform
-                           ? TransformOrder(name) switch
-            {
-                0 => "Position",
-                1 => "Rotation",
-                2 => "Scale",
-                _ => property.inspection.label
-            }
-                           : property.inspection.label;
-            TextBlock label = InspectorLabel(title);
-            label.TextWrapping = TextWrapping.Wrap;
-            if (property.inspection.tooltip.Length != 0)
-            {
-                ToolTip.SetTip(label, property.inspection.tooltip);
-            }
-
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("32*,68*"), ColumnSpacing = 5 };
+            string title = InspectorPropertyTitle(property, isTransform);
             Control field = CreateInspectorDrawer(target, property, allowDrawers)
-                            ?? CreatePropertyField(target.reference, property, title, isTransform && name == "localRotation");
-            AddInspectorCell(row, label, 0);
-            AddInspectorCell(row, field, 1);
-            row.SizeChanged += (
-                _,
-                args
-            ) =>
-            {
-                bool narrow = args.NewSize.Width < 208;
-                row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(32, GridUnitType.Star);
-                Grid.SetColumn(label, narrow ? 1 : 0);
-                Grid.SetRow(field, narrow ? 1 : 0);
-            };
-            row.RowDefinitions = new RowDefinitions("Auto,Auto");
-            rows.Children.Add(row);
+                            ?? CreatePropertyField(
+                                [target.reference],
+                                property,
+                                title,
+                                isTransform && name == "localRotation",
+                                target.isEditable
+                            );
+            rows.Children.Add(CreateInspectorPropertyRow(property, title, field));
         }
     }
+
+    private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
+        => AvaloniaPanelQuery.Capture<ScenePropertySnapshot>(m_interactions, m_reportStatus, "scene/properties", [target]);
 
     private Control? CreateInspectorDrawer(
         SceneObjectSnapshot target,
@@ -459,38 +516,13 @@ internal sealed partial class EditorWorkbench
         {
             return null;
         }
-        StackPanel controls = CreateExtensionContent(content);
+        StackPanel controls = AvaloniaContentControls.Create(content);
         m_propertyDrawers.Add(content, controls);
         return controls;
     }
 
     private bool IsInspectorVisible()
         => m_inspectorProperties.IsEffectivelyVisible && TopLevel.GetTopLevel(m_inspectorProperties) is not null;
-
-    private void AdvancePropertyDrawers()
-    {
-        if (!m_hierarchy.IsEnabled || m_selectionVersion != m_interactions.selection.version || !IsInspectorVisible())
-        {
-            ClearPropertyDrawers();
-            return;
-        }
-        foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
-        {
-            if (field.IsEffectivelyVisible && !m_interactions.AdvancePropertyDrawer(content))
-            {
-                m_refreshPending = true;
-            }
-        }
-    }
-
-    private void ClearPropertyDrawers()
-    {
-        foreach (EditorPanelContent content in m_propertyDrawers.Keys)
-        {
-            m_interactions.ClosePropertyDrawer(content);
-        }
-        m_propertyDrawers.Clear();
-    }
 
     private CheckBox CreateInspectorToggle(
         SceneObjectSnapshot target,

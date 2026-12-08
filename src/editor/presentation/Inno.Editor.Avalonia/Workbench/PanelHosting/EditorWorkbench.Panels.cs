@@ -58,9 +58,9 @@ internal sealed partial class EditorWorkbench
             {
                 _ = m_closingPanels.Add(panel);
             }
-            if (panel.Supports<AvaloniaStandardPanel>())
+            if (panel.id == ShaderGraphPanel.C_ID || m_builtinPanelViews.ContainsKey(panel.id))
             {
-                AdvanceStandardPanel(panel);
+                AdvanceBuiltInPanel(panel);
                 continue;
             }
             if (!panel.isOpen || panel.isClosing
@@ -113,17 +113,21 @@ internal sealed partial class EditorWorkbench
         UpdateDockRegions();
     }
 
-    private void AdvanceStandardPanel(EditorPanelExtension panel)
+    private void AdvanceBuiltInPanel(EditorPanelExtension panel)
     {
         bool open = panel.isOpen && !panel.isClosing;
         if (open)
         {
-            Control content = panel.id == AvaloniaStandardPanel.C_SHADER ? ShowShaderGraph() : m_standardPanels[panel.id];
+            Control content = panel.id == ShaderGraphPanel.C_ID ? ShowShaderGraph() : m_builtinPanelViews[panel.id];
             m_dock.Show(panel.id, panel.title, content, icon: null, panel.TakeFocusRequest());
+            if (content is AvaloniaShaderGraphPanel graph)
+            {
+                _ = panel.TryPresent<ShaderGraphPanel>(shader => shader.Advance(graph));
+            }
         }
         else
         {
-            if (panel.id == AvaloniaStandardPanel.C_SHADER)
+            if (panel.id == ShaderGraphPanel.C_ID)
             {
                 CloseShaderGraph();
             }
@@ -222,26 +226,5 @@ internal sealed partial class EditorWorkbench
     }
 
     private static ScrollViewer CreatePanelContent(EditorPanelContent content)
-        => new() { Content = CreateExtensionContent(content), Padding = new Thickness(12) };
-
-    private static StackPanel CreateExtensionContent(EditorPanelContent content)
-    {
-        var items = new StackPanel { Spacing = 8 };
-        content.Present(
-            text => items.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
-            (
-                label,
-                activate
-            ) =>
-            {
-                var button = new Button { Content = label };
-                button.Click += (
-                    _,
-                    _
-                ) => activate();
-                items.Children.Add(button);
-            }
-        );
-        return items;
-    }
+        => new() { Content = AvaloniaContentControls.Create(content), Padding = new Thickness(12) };
 }

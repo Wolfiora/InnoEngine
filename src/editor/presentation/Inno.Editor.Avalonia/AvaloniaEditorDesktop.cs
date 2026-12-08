@@ -162,7 +162,7 @@ public static class AvaloniaEditorDesktop
     {
         var owner = new Window
         {
-            Title = "Inno Editor",
+            Title = "InnoEngine Editor",
             Width = 480,
             Height = 240,
             CanResize = false

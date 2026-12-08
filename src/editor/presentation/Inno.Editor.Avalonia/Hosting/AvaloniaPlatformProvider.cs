@@ -21,14 +21,14 @@ public sealed class AvaloniaPlatformProvider : PlatformBackendProvider
     /// Creates the native surface binding for the window and transfers any independent native owner.
     /// </param>
     /// <param name="extendClientArea">
-    /// Extends the workbench into the native title bar when supported by the host.
+    /// Enables platform hit testing for custom workbench decorations when supported by the host.
     /// </param>
     /// <param name="useWindowIcon">
     /// Supplies the workbench icon on hosts that display a per-window icon.
     /// </param>
     public AvaloniaPlatformProvider(
         Func<Window, (PlatformNativeHandles handles, IDisposable? owner)> createSurface,
-        bool extendClientArea = false,
+        bool extendClientArea = true,
         bool useWindowIcon = false
     ) : base(backendID)
     {

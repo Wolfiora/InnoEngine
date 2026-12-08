@@ -123,7 +123,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     {
         if (m_connected)
         {
-            m_sceneView.CancelNavigation();
+            m_sceneView.CancelInteraction();
             m_workbench.Disconnect();
             m_connected = false;
         }

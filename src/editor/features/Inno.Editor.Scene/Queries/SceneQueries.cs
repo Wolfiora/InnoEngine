@@ -273,7 +273,8 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
                 _ => null
             },
             (target as GameObject)?.tag,
-            (target as GameObject)?.layer.index
+            (target as GameObject)?.layer.index,
+            (target as GameObject)?.transform.siblingIndex
         );
     }
 

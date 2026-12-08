@@ -143,7 +143,7 @@ public static class WindowsX64EditorComposition
                 },
                 window = new PlatformWindowOptions
                 {
-                    title = "Inno Editor",
+                    title = "InnoEngine Editor",
                     width = 1600,
                     height = 900,
                     visible = command.windowVisible,

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -185,6 +186,16 @@ internal sealed class AvaloniaExportWindow : Window
         AddField("Plugin ID", new TextBlock { Text = m_form.pluginID, TextWrapping = TextWrapping.Wrap });
         AddField("Display Name", AvaloniaFormFields.Text(m_form.pluginDisplayName, value => m_form.pluginDisplayName = value));
         AddField("Destination", AvaloniaFormFields.Text(m_form.pluginOutputPath, value => m_form.pluginOutputPath = value));
+        TextBox dependencies = AvaloniaFormFields.Text(
+            string.Join(", ", m_form.pluginDependencyIDs),
+            value => m_form.pluginDependencyIDs = value.Split(
+                ',',
+                StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+            )
+        );
+        dependencies.PlaceholderText = "Comma-separated installed Plugin IDs";
+        AutomationProperties.SetName(dependencies, "Dependency Plugin IDs");
+        AddField("Dependency Plugin IDs", dependencies);
         AddField(
             "Include Dependency Packages",
             AvaloniaFormFields.Check(m_form.includePluginDependencies, value => m_form.includePluginDependencies = value)

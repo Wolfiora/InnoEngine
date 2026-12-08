@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:docksplit="using:Dock.Controls.ProportionalStackPanel">
+        xmlns:docksplit="using:Dock.Controls.ProportionalStackPanel"
+        xmlns:editor="using:Inno.Editor.Avalonia">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -23,7 +24,14 @@
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#9FA2A8</SolidColorBrush>
           <SolidColorBrush x:Key="EditorMutedTextBrush">#73767C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#42454D</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorSceneRowBrush">#3B3E46</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorSectionBrush">#33363E</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#4C4F56</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorToolbarIconBrush">#C3C5CB</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#5F6269</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorAssetZoomTrackBrush">#5A5D63</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorAssetZoomThumbBrush">#9DA0A8</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorAssetZoomThumbBorderBrush">#2B2D30</SolidColorBrush>
           <SolidColorBrush x:Key="EditorControlBrush">#191A1C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorRaisedBrush">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorControlBorderBrush">#40434A</SolidColorBrush>
@@ -44,6 +52,8 @@
           <SolidColorBrush x:Key="EditorPopupBrush">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#33353B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorErrorBrush">#F57E84</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorConsoleInfoBrush">#A5C98B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorConsoleWarningBrush">#E7BD67</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFeedbackBrush">#33353B</SolidColorBrush>
           <SolidColorBrush x:Key="ButtonBackground">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="ButtonForeground">#D1D3D9</SolidColorBrush>
@@ -154,7 +164,14 @@
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#5F6269</SolidColorBrush>
           <SolidColorBrush x:Key="EditorMutedTextBrush">#73767C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#C9CCD3</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorSceneRowBrush">#DFE2E9</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorSectionBrush">#E9EBF1</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#9FA2A8</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorToolbarIconBrush">#73767C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#C3C5CB</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorAssetZoomTrackBrush">#C9CCD6</SolidColorBrush>
+          <StaticResource x:Key="EditorAssetZoomThumbBrush" ResourceKey="EditorPanelBrush" />
+          <SolidColorBrush x:Key="EditorAssetZoomThumbBorderBrush">#818594</SolidColorBrush>
           <SolidColorBrush x:Key="EditorControlBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorRaisedBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorControlBorderBrush">#D1D3D9</SolidColorBrush>
@@ -175,6 +192,8 @@
           <SolidColorBrush x:Key="EditorPopupBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#E9EAEE</SolidColorBrush>
           <SolidColorBrush x:Key="EditorErrorBrush">#C54E58</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorConsoleInfoBrush">#346222</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorConsoleWarningBrush">#805711</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFeedbackBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="ButtonBackground">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="ButtonForeground">#000000</SolidColorBrush>
@@ -275,10 +294,26 @@
       <Thickness x:Key="ButtonPadding">12,3</Thickness>
       <Thickness x:Key="EditorDialogBodyPadding">16</Thickness>
       <FontFamily x:Key="EditorIconFont">avares://Inno.Editor.Avalonia/Icons#Font Awesome 6 Free</FontFamily>
-      <FontFamily x:Key="EditorBrandIconFont">avares://Inno.Editor.Avalonia/Icons#InnoEngine Icons</FontFamily>
+      <!-- Vector geometry and fills from assets/branding/logo.svg by xdzzyq. -->
+      <DrawingImage x:Key="EditorLogoDrawing">
+        <DrawingGroup>
+          <GeometryDrawing Brush="#000000"
+                           Geometry="M 406.73 180.04 356.49 208.3 306.24 236.57 256 264.83 256 264.83 306.24 236.57 356.49 208.3 406.73 180.04 456.98 151.77 406.73 123.5 356.49 151.77 306.24 123.5 256 151.77 205.75 123.5 155.51 151.77 105.26 123.5 55.02 151.77 55.02 151.77 55.02 208.3 105.27 236.57 105.27 293.1 155.51 321.37 155.51 377.9 205.76 406.16 205.76 462.7 256 490.96 256 490.96 256 490.96 256 490.96 256 490.96 306.24 462.7 306.24 406.16 356.49 377.9 356.49 321.37 406.73 293.1 406.73 236.57 456.98 208.3 456.98 151.77 406.73 180.04 Z" />
+          <GeometryDrawing Brush="#7F7F7F"
+                           Geometry="M 422.44 245.4 422.44 301.93 372.19 330.2 372.19 386.73 321.95 415 321.95 471.53 372.19 443.26 422.44 415 472.68 386.73 472.68 330.2 472.68 273.67 472.68 217.13 422.44 245.4 Z" />
+          <GeometryDrawing Brush="#BFBFBF"
+                           Geometry="M 139.81 386.73 139.81 330.2 89.57 301.93 89.57 245.4 39.32 217.14 39.32 273.67 39.32 330.2 39.32 386.73 89.57 415 139.81 443.26 190.06 471.53 190.06 415 139.81 386.73 Z" />
+          <GeometryDrawing Brush="#3F3F3F"
+                           Geometry="M 205.76 236.57 155.51 208.3 105.27 180.04 55.02 151.77 55.02 208.3 105.27 236.57 105.27 293.1 155.51 321.37 155.51 377.9 205.76 406.16 205.76 462.7 256 490.96 256 434.43 256 377.9 256 321.37 256 264.83 205.76 236.57 Z" />
+          <GeometryDrawing Brush="#BFBFBF"
+                           Geometry="M 356.49 77.57 306.24 49.3 256 21.04 205.75 49.3 155.51 77.57 105.26 105.84 155.51 134.1 205.75 105.84 256 134.1 306.24 105.84 356.49 134.1 406.73 105.84 356.49 77.57 Z" />
+          <GeometryDrawing Brush="#7F7F7F"
+                           Geometry="M 406.73 123.5 356.49 151.77 306.24 123.5 256 151.77 205.75 123.5 155.51 151.77 105.26 123.5 55.02 151.77 105.27 180.03 155.51 208.3 205.75 236.57 256 264.83 306.24 236.57 356.49 208.3 406.73 180.04 456.98 151.77 406.73 123.5 Z" />
+        </DrawingGroup>
+      </DrawingImage>
       <Thickness x:Key="TextControlThemePadding">8,3</Thickness>
       <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
-      <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+      <Thickness x:Key="TextControlBorderThemeThicknessFocused">2</Thickness>
       <x:Double x:Key="TextControlThemeMinHeight">28</x:Double>
       <x:Double x:Key="TextControlThemeMinWidth">49</x:Double>
       <x:Double x:Key="TreeViewItemMinHeight">24</x:Double>
@@ -287,6 +322,13 @@
       <x:Double x:Key="TabItemHeaderFontSize">13</x:Double>
       <FontWeight x:Key="TabItemHeaderThemeFontWeight">Normal</FontWeight>
       <Thickness x:Key="TabItemHeaderMargin">8,0</Thickness>
+      <ControlTheme x:Key="EditorAssetZoomTrackButtonTheme" TargetType="RepeatButton">
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Background="Transparent" />
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
     </ResourceDictionary>
   </Styles.Resources>
   <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTrees.axaml" />
@@ -309,11 +351,14 @@
     <Setter Property="ShowInTaskbar" Value="False" />
   </Style>
   <Style Selector="Grid#TitleToolbar">
-    <Setter Property="Margin" Value="8,2,8,6" />
-  </Style>
-  <Style Selector=":is(UserControl).mac-title-bar Grid#TitleToolbar">
-    <Setter Property="Margin" Value="86,0,8,0" />
     <Setter Property="MinHeight" Value="42" />
+  </Style>
+  <Style Selector="Path.window-control-icon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
+    <Setter Property="StrokeThickness" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
   <Style Selector="Border.editor-panel">
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
@@ -358,6 +403,16 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <Style Selector="ComboBox:focus-visible:not(:error) /template/ Border#HighlightBackground">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource TextControlBorderThemeThicknessFocused}" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
   <Style Selector="Border.dialog-navigation, Border.dialog-footer">
     <Setter Property="Background" Value="{DynamicResource EditorFrameBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
@@ -389,11 +444,6 @@
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
-  <Style Selector="TextBlock.editor-glyph.brand">
-    <Setter Property="FontFamily" Value="{StaticResource EditorBrandIconFont}" />
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="FontSize" Value="16" />
-  </Style>
   <Style Selector="TextBlock.editor-glyph.object-icon">
     <Setter Property="FontSize" Value="20" />
   </Style>
@@ -416,7 +466,7 @@
     <Setter Property="Margin" Value="8,3" />
   </Style>
   <Style Selector="Grid.inspector-section">
-    <Setter Property="Background" Value="{DynamicResource EditorRaisedBrush}" />
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
     <Setter Property="MinHeight" Value="24" />
   </Style>
   <Style Selector="StackPanel.inspector-fields">
@@ -438,6 +488,7 @@
   </Style>
   <Style Selector="TextBox.inspector-input.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorErrorBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource TextControlBorderThemeThickness}" />
   </Style>
   <Style Selector="TextBlock.inspector-validation">
     <Setter Property="FontSize" Value="11" />
@@ -466,12 +517,19 @@
     <Setter Property="Margin" Value="0,9,0,5" />
     <Setter Property="MinHeight" Value="24" />
   </Style>
-  <Style Selector="TextBox /template/ Border#PART_BorderElement">
-    <Setter Property="BorderThickness" Value="1" />
-  </Style>
   <Style Selector="CheckBox, RadioButton">
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="CheckBox /template/ Border#NormalRectangle">
+    <Setter Property="MaxWidth" Value="16" />
+    <Setter Property="MaxHeight" Value="16" />
+  </Style>
+  <Style Selector="CheckBox /template/ Viewbox">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="ListBox">
     <Setter Property="BorderThickness" Value="0" />
@@ -482,6 +540,34 @@
     <Setter Property="Padding" Value="8,2" />
     <Setter Property="Margin" Value="4,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="ListBox.console-records ListBoxItem">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Margin" Value="8,2" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.console-records ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
+  </Style>
+  <Style Selector="Border.console-divider, Border.console-rule">
+    <Setter Property="Background" Value="{DynamicResource EditorControlBorderBrush}" />
+  </Style>
+  <Style Selector="Border.console-rule">
+    <Setter Property="Height" Value="1" />
+  </Style>
+  <Style Selector="TextBlock.console-info">
+    <Setter Property="Foreground" Value="{DynamicResource EditorConsoleInfoBrush}" />
+  </Style>
+  <Style Selector="TextBlock.console-warning">
+    <Setter Property="Foreground" Value="{DynamicResource EditorConsoleWarningBrush}" />
+  </Style>
+  <Style Selector="TextBlock.console-error">
+    <Setter Property="Foreground" Value="{DynamicResource EditorErrorBrush}" />
+  </Style>
+  <Style Selector="SelectableTextBlock.console-stack">
+    <Setter Property="FontFamily" Value="Menlo, Consolas, monospace" />
+    <Setter Property="FontSize" Value="12" />
   </Style>
 
   <Style Selector="Button.toolbar, ToggleButton.tool-window">
@@ -510,6 +596,98 @@
   <Style Selector="Button.toolbar.icon">
     <Setter Property="Width" Value="30" />
     <Setter Property="Padding" Value="7" />
+  </Style>
+  <Style Selector="Button.asset-navigation">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Padding" Value="6" />
+  </Style>
+  <Style Selector="Path.asset-navigation-icon, MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
+    <Setter Property="StrokeThickness" Value="1.25" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+  </Style>
+  <Style Selector="Button.asset-navigation:disabled Path.asset-navigation-icon,
+                   MenuItem:disabled /template/ Path#PART_ChevronPath">
+    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
+  </Style>
+  <Style Selector="TextBox.asset-location">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Margin" Value="4,0,0,0" />
+    <Setter Property="Padding" Value="0,0,7,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.asset-location.invalid /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorErrorBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource TextControlBorderThemeThickness}" />
+  </Style>
+  <Style Selector="TextBlock.asset-location-error">
+    <Setter Property="Margin" Value="2,4,2,2" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorErrorBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Grid.asset-grid-pane">
+    <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+  </Style>
+  <Style Selector="Slider.asset-grid-zoom">
+    <Setter Property="Width" Value="56" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Margin" Value="8,0,8,2" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid>
+          <Border Height="2" Margin="5,0" VerticalAlignment="Center" CornerRadius="1"
+                  Background="{DynamicResource EditorAssetZoomTrackBrush}" IsHitTestVisible="False" />
+          <Track Name="PART_Track"
+                 Orientation="{TemplateBinding Orientation}"
+                 Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                 Value="{TemplateBinding Value, Mode=TwoWay}">
+            <Track.DecreaseButton>
+              <RepeatButton Name="PART_DecreaseButton" Focusable="False"
+                            Theme="{StaticResource EditorAssetZoomTrackButtonTheme}" />
+            </Track.DecreaseButton>
+            <Track.IncreaseButton>
+              <RepeatButton Name="PART_IncreaseButton" Focusable="False"
+                            Theme="{StaticResource EditorAssetZoomTrackButtonTheme}" />
+            </Track.IncreaseButton>
+            <Thumb Width="10" Background="{DynamicResource EditorAssetZoomThumbBrush}"
+                   BorderBrush="{DynamicResource EditorAssetZoomThumbBorderBrush}">
+              <Thumb.Template>
+                <ControlTemplate>
+                  <Border Background="Transparent">
+                    <Border Height="10" VerticalAlignment="Center" CornerRadius="5" BorderThickness="1"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" />
+                  </Border>
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Slider.asset-grid-zoom:pointerover /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource EditorToolbarIconBrush}" />
+  </Style>
+  <Style Selector="Slider.asset-grid-zoom:focus-visible /template/ Thumb">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
+  </Style>
+  <Style Selector="ListBox.asset-grid">
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="ListBox.asset-grid ListBoxItem">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="5,7" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="TextBlock.asset-tile-icon">
+    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
   <Style Selector="Button.tool-window.rail">
     <Setter Property="MinWidth" Value="30" />
@@ -555,6 +733,11 @@
   </Style>
   <Style Selector="MenuItem /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
+  </Style>
+  <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
+    <Setter Property="Data" Value="{x:Static editor:EditorIcons.FORWARD_CHEVRON}" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Fill" Value="Transparent" />
   </Style>
   <Style Selector="ToolTip">
     <Setter Property="FontSize" Value="12" />

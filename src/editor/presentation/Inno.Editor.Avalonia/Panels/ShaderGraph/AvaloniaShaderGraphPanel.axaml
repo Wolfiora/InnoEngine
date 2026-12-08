@@ -9,7 +9,26 @@
         <Button x:Name="SaveGraph" Content="Save" />
         <Button x:Name="ReloadGraph" Content="Reload" />
         <Button x:Name="CheckGraph" Content="Check Draft" IsEnabled="False" />
-        <ComboBox x:Name="NodeTypes" PlaceholderText="Node type" Width="188" />
+        <Button x:Name="NodeTypes" Width="188" HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="Node type">
+          <Grid Classes="editor-icon-label" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="NodeTypeLabel" Text="Node type" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
+          </Grid>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel x:Name="NodeTypePicker" Width="188" Spacing="4">
+                <TextBox x:Name="NodeTypeSearch" PlaceholderText="Search node types"
+                         AutomationProperties.Name="Search node types" />
+                <ListBox x:Name="NodeTypeResults" MaxHeight="240" Padding="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Matching node types" />
+                <TextBlock x:Name="NoNodeTypeResults" Classes="secondary" Margin="8,4"
+                           Text="No matching node types" IsVisible="False" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
         <Button x:Name="AddNode" Content="Add Node" />
         <ComboBox x:Name="OutputStage" PlaceholderText="Output stage" Width="132" />
         <Button x:Name="AddOutput" Content="Add Output" />

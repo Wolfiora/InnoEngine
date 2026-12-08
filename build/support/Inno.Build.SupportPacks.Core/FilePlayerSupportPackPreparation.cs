@@ -249,30 +249,23 @@ public sealed class FilePlayerSupportPackPreparation
                 ) => products[index].bindingGeneration is not null)
                 .ToDictionary(static step => step.component.nativeProject, static step => step.options.libraryKind, StringComparer.Ordinal)
         );
+        string[] properties =
+        [
+            "-p:Configuration=Release",
+            "-p:RuntimeIdentifier=" + m_runtimeIdentifier,
+            "-p:DebugType=None",
+            "-p:DebugSymbols=false",
+            "-p:InnoNativeTarget=" + m_target.value,
+            "-p:InnoPrepareProductNative=false",
+            "-p:InnoShaderToolSourceRoot=" + native.engineRoot,
+            "-p:InnoNativeBindingSelection=" + bindingSelection,
+            ..(identity.nativeDependencies is string selection
+               ? new[] { "-p:InnoNativeDependencyManifest=" + selection }
+               : Array.Empty<string>())
+        ];
         await ToolchainEnvironment.RunAsync(
             context.sdk.hostPath,
-            [
-                context.sdk.cliPath,
-                "build",
-                project,
-                "--disable-build-servers",
-                "-m:1",
-                "-nodeReuse:false",
-                "--configuration",
-                "Release",
-                "--runtime",
-                m_runtimeIdentifier,
-                "--nologo",
-                "-p:DebugType=None",
-                "-p:DebugSymbols=false",
-                "-p:InnoNativeTarget=" + m_target.value,
-                "-p:InnoPrepareProductNative=false",
-                "-p:InnoShaderToolSourceRoot=" + native.engineRoot,
-                "-p:InnoNativeBindingSelection=" + bindingSelection,
-                ..(identity.nativeDependencies is string selection
-                   ? new[] { "-p:InnoNativeDependencyManifest=" + selection }
-                   : Array.Empty<string>())
-            ],
+            [context.sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", .. properties],
             context.engineRoot,
             DotNetSdkEnvironment.Create(context.sdk.hostPath),
             cancellationToken
@@ -284,12 +277,9 @@ public sealed class FilePlayerSupportPackPreparation
                 "msbuild",
                 project,
                 "-getProperty:TargetDir",
-                "-p:Configuration=Release",
-                "-p:RuntimeIdentifier="
-                + m_runtimeIdentifier,
-                "-p:InnoNativeTarget=" + m_target.value,
                 "-p:DesignTimeBuild=true",
-                "-nologo"
+                "-nologo",
+                .. properties
             ],
             context.engineRoot,
             DotNetSdkEnvironment.Create(context.sdk.hostPath),
@@ -316,7 +306,13 @@ public sealed class FilePlayerSupportPackPreparation
             link,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        PlayerSupportPackFiles.CopyCompositionInputs(context.engineRoot, link);
+        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+            context,
+            project,
+            link,
+            properties,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
         string references = Path.Combine(link, "References");
         Directory.CreateDirectory(references);
         foreach (string reference in Directory.EnumerateFiles(Path.Combine(context.stagingDirectory, "References"), "*.dll"))

@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using Xunit;
@@ -17,6 +19,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Input.Runtime;
+using Inno.Plugins;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -129,6 +132,61 @@ public sealed partial class EditorHostTests
         Assert.Contains(nameof(EditorPlayModeState.Playing), transitions);
         Assert.Equal(nameof(EditorPlayModeState.Editing), transitions[^1]);
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
+    }
+
+    [Fact]
+    public void ContentPluginInstalledDuringPlayActivatesAfterStop()
+    {
+        EngineHost engine = null!;
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(observeEngine: value => engine = value),
+            (
+                product,
+                resources
+            ) => [routing, .. PlayServices(product, resources, gameInput, play)]
+        );
+        host.scenes.LoadNewSceneAdditive();
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        PumpPlayMode(host, play, EditorPlayModeState.Playing);
+
+        const string C_PLUGIN_ID = "tests.play-content";
+        const string C_PACKAGE = "play-content.iplugin";
+        string stagedPackage = Path.Combine(m_project, C_PACKAGE);
+        using (ZipArchive archive = ZipFile.Open(stagedPackage, ZipArchiveMode.Create))
+        {
+            byte[] manifest = engine.serialization.Serialize(new PluginManifest
+            {
+                pluginId = C_PLUGIN_ID,
+                displayName = "Play Content"
+            });
+            _ = archive.CreateEntry("Assets/");
+            using Stream output = archive.CreateEntry("Plugin.inno").Open();
+            output.Write(manifest);
+        }
+        File.Move(stagedPackage, Path.Combine(m_project, "Plugins", C_PACKAGE));
+
+        Stopwatch clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(2))
+        {
+            play.Tick(1f / 60f);
+            host.Update(1f / 60f);
+            Assert.Empty(host.project.plugins.activePlugins);
+            Thread.Sleep(10);
+        }
+        Assert.Equal(EditorPlayModeState.Playing, QueryPlayMode(host).state);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        PumpPlayMode(host, play, EditorPlayModeState.Editing);
+        clock.Restart();
+        while (host.project.plugins.activePlugins.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            host.Update(1f / 60f);
+            Thread.Sleep(10);
+        }
+        Assert.Equal(C_PLUGIN_ID, Assert.Single(host.project.plugins.activePlugins).manifest.pluginId);
     }
 
     [Fact]

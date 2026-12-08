@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
+using Inno.Editor.Scene;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class AvaloniaHierarchy
+{
+    private const double C_DRAG_DISTANCE = 4;
+    private const string C_DROP_INTO_CLASS = "drop-into";
+    private const string C_DROP_BEFORE_CLASS = "drop-before";
+    private const string C_DROP_AFTER_CLASS = "drop-after";
+    private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
+    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, EditorObjectReference[] targets)? m_hierarchyPress;
+    private (string token, EditorObjectReference[] targets, EditorPlayModeState playState)? m_hierarchyDrag;
+    private (TreeViewItem row, string style)? m_hierarchyDropTarget;
+
+    /// <summary>
+    /// Preserves a selected group while a plain press can start dragging it.
+    /// </summary>
+    /// <param name="selectable">
+    /// The row Avalonia is considering for selection.
+    /// </param>
+    /// <param name="eventArgs">
+    /// The pointer event offered to that row.
+    /// </param>
+    /// <returns>
+    /// True when this pointer event should select the row.
+    /// </returns>
+    protected override bool ShouldTriggerSelection(
+        Visual selectable,
+        PointerEventArgs eventArgs
+    ) {
+        if (m_hierarchyPress is { } press
+            && press.targets.Length > 1
+            && ReferenceEquals(press.row, selectable)
+            && ReferenceEquals(press.args.Pointer, eventArgs.Pointer)
+        ) {
+            return eventArgs is PointerReleasedEventArgs { InitialPressMouseButton: MouseButton.Left }
+                   && new Rect(selectable.Bounds.Size).Contains(eventArgs.GetPosition(selectable));
+        }
+        return base.ShouldTriggerSelection(selectable, eventArgs);
+    }
+
+    private void BindHierarchyDragDrop()
+    {
+        AddHandler(PointerPressedEvent, OnHierarchyDragPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnHierarchyDragMoved, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnHierarchyDragReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.AddDragEnterHandler(this, OnHierarchyDragOver);
+        DragDrop.AddDragOverHandler(this, OnHierarchyDragOver);
+        DragDrop.AddDragLeaveHandler(this, OnHierarchyDragLeave);
+        DragDrop.AddDropHandler(this, OnHierarchyDrop);
+    }
+
+    private void OnHierarchyDragPressed(
+        object? sender,
+        PointerPressedEventArgs args
+    ) {
+        m_hierarchyPress = null;
+        if (m_hierarchyDrag is not null
+            || args.Pointer.Type != PointerType.Mouse
+            || args.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed
+            || args.KeyModifiers != KeyModifiers.None
+            || args.Source is not Visual source
+            || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
+            || FindHierarchyRow(source) is not { } hit
+            || hit.row.Tag is not SceneObjectSnapshot { kind: SceneObjectKind.Object, isEditable: true } snapshot
+        ) {
+            return;
+        }
+
+        TreeViewItem row = hit.row;
+        SceneObjectSnapshot[] selection = SelectedItems.Contains(row)
+                                          ? SelectedItems.OfType<TreeViewItem>().Select(item => (SceneObjectSnapshot)item.Tag!).ToArray()
+                                          : [snapshot];
+        if (selection.All(item => item.kind == SceneObjectKind.Object && item.isEditable))
+        {
+            m_hierarchyPress = (args, row, args.GetPosition(this), selection.Select(item => item.reference).ToArray());
+        }
+    }
+
+    private async void OnHierarchyDragMoved(
+        object? sender,
+        PointerEventArgs args
+    ) {
+        if (m_hierarchyPress is not { } press || !ReferenceEquals(args.Pointer, press.args.Pointer))
+        {
+            return;
+        }
+        if (!args.Properties.IsLeftButtonPressed || !IsEnabled || TopLevel.GetTopLevel(press.row) is null)
+        {
+            m_hierarchyPress = null;
+            return;
+        }
+        Vector current = args.GetPosition(this);
+        Vector movement = current - (Vector)press.origin;
+        if (movement.Length < C_DRAG_DISTANCE)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        m_hierarchyPress = null;
+        string token = Guid.NewGuid().ToString("N");
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(HIERARCHY_DRAG_FORMAT, token));
+        m_hierarchyDrag = (token, press.targets, playState);
+        try
+        {
+            _ = await DragDrop.DoDragDropAsync(press.args, transfer, DragDropEffects.Move);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            m_reportStatus(error.Message);
+        }
+        finally
+        {
+            m_hierarchyDrag = null;
+            SetHierarchyDropTarget(null);
+        }
+    }
+
+    private void OnHierarchyDragReleased(
+        object? sender,
+        PointerReleasedEventArgs args
+    ) {
+        if (ReferenceEquals(m_hierarchyPress?.args.Pointer, args.Pointer))
+        {
+            m_hierarchyPress = null;
+        }
+    }
+
+    private void OnHierarchyDragOver(
+        object? sender,
+        DragEventArgs args
+    ) {
+        if (m_hierarchyDrag is null)
+        {
+            return;
+        }
+        (EditorActionRequest request, (TreeViewItem row, string style) target)? drop = QueryHierarchyDrop(args);
+        args.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        args.Handled = true;
+        SetHierarchyDropTarget(drop?.target);
+    }
+
+    private void OnHierarchyDragLeave(
+        object? sender,
+        DragEventArgs args
+    ) => SetHierarchyDropTarget(null);
+
+    private void OnHierarchyDrop(
+        object? sender,
+        DragEventArgs args
+    ) {
+        if (m_hierarchyDrag is not { } drag)
+        {
+            return;
+        }
+        (EditorActionRequest request, (TreeViewItem row, string style) target)? drop = QueryHierarchyDrop(args);
+        args.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        args.Handled = true;
+        SetHierarchyDropTarget(null);
+        if (drop is { } accepted)
+        {
+            m_enqueue(() =>
+            {
+                if (IsEnabled && playState == drag.playState)
+                {
+                    m_execute(accepted.request, false);
+                }
+            });
+        }
+    }
+
+    private (EditorActionRequest request, (TreeViewItem row, string style) target)? QueryHierarchyDrop(DragEventArgs args)
+    {
+        if (!IsEnabled
+            || m_hierarchyDrag is not { } drag
+            || playState != drag.playState
+            || FindHierarchyRow(args.Source as Visual) is not { } hit
+            || hit.row.Tag is not SceneObjectSnapshot { isEditable: true } destination
+            || args.DataTransfer.TryGetValue(HIERARCHY_DRAG_FORMAT) != drag.token
+        ) {
+            return null;
+        }
+
+        string style = C_DROP_INTO_CLASS;
+        var placement = new SceneObjectMove
+        {
+            scene = destination.scene.persistentID,
+            parent = destination.kind == SceneObjectKind.Object ? destination.reference.persistentID : Guid.Empty
+        };
+        if (destination.kind == SceneObjectKind.Object)
+        {
+            double y = args.GetPosition(hit.header).Y;
+            double edge = hit.header.Bounds.Height / 4;
+            if (y < edge || y > hit.header.Bounds.Height - edge)
+            {
+                bool after = y >= edge;
+                if (drag.targets.Contains(destination.reference))
+                {
+                    return null;
+                }
+                EditorObjectReference parentReference = destination.parent ?? destination.scene;
+                placement.parent = parentReference == destination.scene ? Guid.Empty : parentReference.persistentID;
+                TreeViewItem parent = m_items[parentReference];
+                int index = 0;
+                foreach (TreeViewItem sibling in parent.Items.OfType<TreeViewItem>())
+                {
+                    if (ReferenceEquals(sibling, hit.row))
+                    {
+                        break;
+                    }
+                    if (sibling.Tag is SceneObjectSnapshot snapshot && !drag.targets.Contains(snapshot.reference))
+                    {
+                        index++;
+                    }
+                }
+                placement.index = after ? index + 1 : index;
+                style = after ? C_DROP_AFTER_CLASS : C_DROP_BEFORE_CLASS;
+            }
+        }
+        EditorActionRequest request = m_interactions.CreateRequest(SceneActionIDs.C_MOVE_GAME_OBJECTS, placement, drag.targets);
+        return m_interactions.Query(request).canExecute ? (request, (hit.row, style)) : null;
+    }
+
+    private (TreeViewItem row, Border header)? FindHierarchyRow(Visual? source)
+    {
+        Border? row = source?.GetSelfAndVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Name == "PART_LayoutRoot");
+        return row?.TemplatedParent is TreeViewItem { Tag: SceneObjectSnapshot snapshot } item
+               && m_items.TryGetValue(snapshot.reference, out TreeViewItem? current)
+               && ReferenceEquals(current, item)
+               ? (item, row)
+               : null;
+    }
+
+    private void SetHierarchyDropTarget((TreeViewItem row, string style)? target)
+    {
+        if (m_hierarchyDropTarget != target)
+        {
+            if (m_hierarchyDropTarget is { } previous)
+            {
+                previous.row.Classes.Remove(previous.style);
+            }
+            m_hierarchyDropTarget = target;
+            if (target is { } next)
+            {
+                next.row.Classes.Add(next.style);
+            }
+        }
+    }
+}

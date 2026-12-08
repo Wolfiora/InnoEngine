@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace Inno.Editor.Avalonia;
@@ -14,6 +15,8 @@ internal sealed partial class App(
     bool showTemplateStatusIcon
 ) : Application
 {
+    private Window? m_aboutWindow;
+
     /// <inheritdoc/>
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -24,7 +27,7 @@ internal sealed partial class App(
         if (showTemplateStatusIcon && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var menu = new NativeMenu();
-            var showEditor = new NativeMenuItem("Show Inno Editor");
+            var showEditor = new NativeMenuItem("Show InnoEngine Editor");
             showEditor.Click += (
                 _,
                 _
@@ -48,12 +51,52 @@ internal sealed partial class App(
             {
                 Icon = EditorBranding.LoadIcon(),
                 Menu = menu,
-                ToolTipText = "Inno Editor",
+                ToolTipText = "InnoEngine Editor",
                 IsVisible = true
             };
             MacOSProperties.SetIsTemplateIcon(statusIcon, true);
             TrayIcon.SetIcons(this, new TrayIcons { statusIcon });
         }
         Dispatcher.UIThread.Post(async () => await start());
+    }
+
+    private void ShowAbout(
+        object? sender,
+        EventArgs args
+    ) {
+        if (m_aboutWindow is not null)
+        {
+            m_aboutWindow.Activate();
+            return;
+        }
+        if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop
+            || desktop.Windows.FirstOrDefault(static window => window.IsVisible) is not Window owner
+        ) {
+            return;
+        }
+
+        var about = new Window
+        {
+            Title = "About InnoEngine Editor",
+            Icon = EditorBranding.LoadIcon(),
+            Width = 320,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new TextBlock
+            {
+                Text = $"InnoEngine Editor\nVersion {typeof(App).Assembly.GetName().Version}",
+                Margin = new Thickness(24),
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        about.Classes.Add("editor-dialog");
+        about.Closed += (
+            _,
+            _
+        ) => m_aboutWindow = null;
+        m_aboutWindow = about;
+        about.Show(owner);
     }
 }

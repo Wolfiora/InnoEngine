@@ -18,7 +18,7 @@ internal sealed partial class EditorWorkbench
         ) {
             return;
         }
-        if (!m_interactions.For("editor/global").Execute("editor/open-panel", AvaloniaStandardPanel.C_SHADER).succeeded)
+        if (!m_interactions.For("editor/global").Execute("editor/open-panel", ShaderGraphPanel.C_ID).succeeded)
         {
             return;
         }
@@ -34,6 +34,4 @@ internal sealed partial class EditorWorkbench
         m_shaderGraph = null;
         graph?.Retire();
     }
-
-    private void AdvanceShaderGraphs() => m_shaderGraph?.Advance();
 }

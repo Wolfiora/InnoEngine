@@ -111,17 +111,22 @@ internal sealed partial class AvaloniaViewport
     protected override void OnLostFocus(FocusChangedEventArgs args)
     {
         base.OnLostFocus(args);
-        CancelNavigation();
+        CancelInteraction();
     }
 
-    internal void CancelNavigation()
+    internal void CancelInteraction()
+    {
+        ResetNavigationInput();
+        m_pick = null;
+    }
+
+    private void ResetNavigationInput()
     {
         ReleaseNavigationPointer();
         m_navigationKeys.Clear();
         m_dragDelta = default;
         m_wheel = 0f;
         m_frameSelection = false;
-        m_pick = null;
     }
 
     private void AdvanceNavigation(
@@ -134,9 +139,14 @@ internal sealed partial class AvaloniaViewport
         _ = rendering.TryConfigureNavigation(m_kind, m_viewportID, width, height, out EditorViewportNavigationProfile profile);
         EditorViewportNavigationState navigation = rendering.GetNavigationState(m_viewportID);
         m_capabilities = navigation.isInitialized ? profile.capabilities : EditorViewportNavigationCapabilities.None;
-        if (!active || m_capabilities == EditorViewportNavigationCapabilities.None)
+        if (!active)
         {
-            CancelNavigation();
+            CancelInteraction();
+            return;
+        }
+        if (m_capabilities == EditorViewportNavigationCapabilities.None)
+        {
+            ResetNavigationInput();
             return;
         }
         if (!profile.Supports(navigation.mode))

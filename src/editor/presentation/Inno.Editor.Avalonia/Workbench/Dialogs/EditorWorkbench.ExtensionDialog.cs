@@ -85,7 +85,7 @@ internal sealed partial class EditorWorkbench
             dialog.Height = policy.initialSize.Y;
         }
 
-        StackPanel items = CreateExtensionContent(content);
+        StackPanel items = AvaloniaContentControls.Create(content);
         Control body = policy.allowScrolling ? new ScrollViewer { Content = items } : items;
         body.Classes.Add("dialog-body");
         var close = new Button { Content = "Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };

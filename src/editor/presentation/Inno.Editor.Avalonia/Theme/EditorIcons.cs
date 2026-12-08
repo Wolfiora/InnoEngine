@@ -36,6 +36,16 @@ internal static class EditorIcons
     public const string C_PLAY = "\uf04b";
 
     /// <summary>
+    /// The pause glyph.
+    /// </summary>
+    public const string C_PAUSE = "\uf04c";
+
+    /// <summary>
+    /// The single-frame step glyph.
+    /// </summary>
+    public const string C_STEP_FORWARD = "\uf051";
+
+    /// <summary>
     /// The stop glyph.
     /// </summary>
     public const string C_STOP = "\uf04d";
@@ -85,6 +95,19 @@ internal static class EditorIcons
     internal const string C_SHADER = "\uf542";
     internal const string C_COMPONENT = "\uf12e";
     internal const string C_MORE = "\uf142";
+    internal const string C_BUG = "\uf188";
+    internal const string C_CIRCLE_INFO = "\uf05a";
+    internal const string C_TRIANGLE_EXCLAMATION = "\uf071";
+    internal const string C_CIRCLE_XMARK = "\uf057";
+    internal const string C_SKULL_CROSSBONES = "\uf714";
+    internal const string C_IMAGE = "\uf03e";
+    internal const string C_MATERIAL = "\uf5fd";
+    internal const string C_CODE_FILE = "\uf1c9";
+
+    /// <summary>
+    /// The forward chevron shared by navigation buttons and submenus.
+    /// </summary>
+    public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
     internal static TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };
 

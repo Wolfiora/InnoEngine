@@ -160,7 +160,7 @@ public sealed class EditorProductSession : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        project.Update();
+        project.Update(allowPluginRefresh: reloads.CanActivateReload(out _));
         EnsureActive();
         m_session.Tick(deltaTime);
     }

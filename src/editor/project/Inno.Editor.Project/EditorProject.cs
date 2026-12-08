@@ -88,10 +88,21 @@ public sealed class EditorProject : IDisposable
     /// <summary>
     /// Advances plugin discovery and asset reconciliation on the owning editor thread.
     /// </summary>
-    public void Update()
+    public void Update() => Update(allowPluginRefresh: true);
+
+    /// <summary>
+    /// Advances asset reconciliation and, when allowed, processes pending Plugin source changes.
+    /// </summary>
+    /// <param name="allowPluginRefresh">
+    /// Whether the Editor currently permits publishing a Plugin generation.
+    /// </param>
+    public void Update(bool allowPluginRefresh)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        plugins.Update();
+        if (allowPluginRefresh)
+        {
+            plugins.Update();
+        }
         assets.Update();
     }
 

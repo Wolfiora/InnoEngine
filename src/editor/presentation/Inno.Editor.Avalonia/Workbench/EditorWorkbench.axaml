@@ -5,31 +5,23 @@
              x:Class="Inno.Editor.Avalonia.EditorWorkbench"
              Focusable="True" IsTabStop="False">
   <Grid RowDefinitions="Auto,*,Auto">
-    <Grid RowDefinitions="Auto,Auto">
-      <Grid ColumnDefinitions="Auto,*">
-        <TextBlock Classes="editor-glyph brand" Text="{x:Static editor:EditorIcons.C_INNO}" Margin="8,0,2,0"
-                   IsVisible="{Binding #MainMenu.IsVisible}" AutomationProperties.Name="InnoEngine" />
-        <Menu x:Name="MainMenu" Grid.Column="1" Margin="4,0" PointerEntered="OnMenuPointerEntered" />
-      </Grid>
-      <Border Grid.Row="1" Background="{DynamicResource EditorTitleToolbarBrush}" IsHitTestVisible="False" />
-      <Grid x:Name="TitleToolbar" Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
-        <Border Grid.ColumnSpan="3" Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar"
-                PointerPressed="OnTitleToolbarPressed" />
-        <Button x:Name="OpenProjectButton" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
-                AutomationProperties.Name="Open Project" ToolTip.Tip="Open Project"
-                Click="OnOpenProject">
-          <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6" MaxWidth="184">
-            <Border Width="20" Height="20" VerticalAlignment="Center" CornerRadius="{DynamicResource ControlCornerRadius}"
-                    Background="{DynamicResource EditorProjectBadgeBrush}">
-              <TextBlock x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
-          </Grid>
-        </Button>
-        <WrapPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,12,0">
+    <Grid Background="{DynamicResource EditorTitleToolbarBrush}">
+      <Grid x:Name="TitleToolbar" ColumnDefinitions="*,Auto,*">
+        <Border Grid.ColumnSpan="3" Background="Transparent"
+                PointerPressed="OnTitleToolbarPressed" PointerMoved="OnTitleToolbarMoved"
+                PointerReleased="OnTitleToolbarReleased" PointerCaptureLost="OnTitleToolbarCaptureLost" />
+        <Grid ColumnDefinitions="Auto,Auto,*" HorizontalAlignment="Left" VerticalAlignment="Center"
+              ClipToBounds="True">
+          <Menu x:Name="MainMenu" Height="30" Padding="0" PointerEntered="OnMenuPointerEntered">
+            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={x:Static editor:EditorWorkbench.RAIL_WIDTH}}" Height="30"
+                      Margin="0" Padding="0" AutomationProperties.Name="Main menu" ToolTip.Tip="Main menu">
+              <MenuItem.Header>
+                <Image Source="{StaticResource EditorLogoDrawing}" Width="22" Height="22"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+              </MenuItem.Header>
+            </MenuItem>
+          </Menu>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
             <Button Classes="toolbar icon" ToolTip.Tip="Save" AutomationProperties.Name="Save" Click="OnSave">
               <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_SAVE}" />
             </Button>
@@ -42,29 +34,50 @@
               <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_REDO}" />
             </Button>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button Classes="toolbar" AutomationProperties.Name="New Scene" Click="OnNewScene">
-              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
-                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_SCENE}" />
-                <TextBlock Grid.Column="1" Text="New Scene" />
-              </Grid>
-            </Button>
-            <Button x:Name="NewObjectButton" Classes="toolbar" AutomationProperties.Name="Create Object" Click="OnCreateObject">
-              <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
-                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_OBJECT}" />
-                <TextBlock Grid.Column="1" Text="Create Object" />
-              </Grid>
-            </Button>
-          </StackPanel>
-        </WrapPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button x:Name="PlayButton" Classes="toolbar icon"
-                  ToolTip.Tip="Play" AutomationProperties.Name="Play" Click="OnPlay">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_PLAY}" />
+          <Button x:Name="OpenProjectButton" Grid.Column="2" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
+                  AutomationProperties.Name="Open Project"
+                  Click="OnOpenProject">
+            <ToolTip.Tip>
+              <TextBlock Text="{Binding #ProjectName.Text}" MaxWidth="360" TextWrapping="Wrap" />
+            </ToolTip.Tip>
+            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6" MaxWidth="184">
+              <Border Width="20" Height="20" VerticalAlignment="Center" CornerRadius="{DynamicResource ControlCornerRadius}"
+                      Background="{DynamicResource EditorProjectBadgeBrush}">
+                <TextBlock x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
+            </Grid>
           </Button>
-          <Button x:Name="StopButton" Classes="toolbar icon"
+        </Grid>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="StepButton" Classes="toolbar icon" IsEnabled="False"
+                  ToolTip.Tip="Step one frame" AutomationProperties.Name="Step one frame" Click="OnStep">
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STEP_FORWARD}" />
+          </Button>
+          <Button x:Name="PlayButton" Classes="toolbar icon"
+                  ToolTip.Tip="Play" AutomationProperties.Name="Play" Click="OnPlay" IsEnabled="False">
+            <TextBlock x:Name="PlayIcon" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_PLAY}" />
+          </Button>
+          <Button x:Name="StopButton" Classes="toolbar icon" IsEnabled="False"
                   ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Click="OnStop">
             <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STOP}" />
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="WindowMinimize" Classes="toolbar icon" AutomationProperties.Name="Minimize"
+                  ToolTip.Tip="Minimize" Click="OnWindowMinimize" chrome:WindowDecorationProperties.ElementRole="MinimizeButton">
+            <Path Classes="window-control-icon" Data="M 3 8 H 13" />
+          </Button>
+          <Button x:Name="WindowMaximize" Classes="toolbar icon" Click="OnWindowMaximize"
+                  chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
+            <Path x:Name="WindowMaximizeIcon" Classes="window-control-icon" />
+          </Button>
+          <Button Classes="toolbar icon" AutomationProperties.Name="Close" ToolTip.Tip="Close" Click="OnWindowClose"
+                  chrome:WindowDecorationProperties.ElementRole="CloseButton">
+            <Path Classes="window-control-icon" Data="M 3 3 L 13 13 M 13 3 L 3 13" />
           </Button>
         </StackPanel>
       </Grid>
@@ -85,13 +98,13 @@
         <RowDefinition Height="*" MinHeight="84" />
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="38" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
         <ColumnDefinition Width="256*" />
         <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
         <ColumnDefinition Width="640*" MinWidth="240" />
         <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
         <ColumnDefinition Width="304*" />
-        <ColumnDefinition Width="38" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
       </Grid.ColumnDefinitions>
       <StackPanel x:Name="LeftRail" Margin="4,2" Spacing="4" />
       <Border x:Name="LeftPane" Grid.Column="1" Classes="editor-panel">

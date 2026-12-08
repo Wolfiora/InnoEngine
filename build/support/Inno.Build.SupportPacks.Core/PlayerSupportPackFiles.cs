@@ -94,59 +94,81 @@ public static class PlayerSupportPackFiles
     }
 
     /// <summary>
-    /// Stages shared registration generators and the checkout's actual SDK selection.
+    /// Stages the Player link generators from the build's resolved project references and copies its SDK selection.
     /// </summary>
-    /// <param name="engineRoot">
-    /// The selected complete source checkout.
+    /// <param name="context">
+    /// The selected checkout, SDK and preparation lifetime.
+    /// </param>
+    /// <param name="project">
+    /// The Player project built in the preparation workspace.
     /// </param>
     /// <param name="playerDirectory">
     /// The isolated template input directory.
     /// </param>
+    /// <param name="buildProperties">
+    /// The MSBuild property arguments used by the Player build.
+    /// </param>
+    /// <param name="environment">
+    /// Optional explicitly selected SDK environment.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels analyzer path evaluation and staging.
+    /// </param>
+    /// <returns>
+    /// Completion after staging the generators and the SDK selection.
+    /// </returns>
     /// <exception cref="FileNotFoundException">
     /// A required built generator is absent.
     /// </exception>
-    public static void CopyCompositionInputs(
-        string engineRoot,
-        string playerDirectory
+    public static async Task CopyCompositionInputsAsync(
+        PlayerSupportPackBuildContext context,
+        string project,
+        string playerDirectory,
+        IReadOnlyList<string> buildProperties,
+        IReadOnlyDictionary<string, string>? environment = null,
+        CancellationToken cancellationToken = default
     ) {
+        string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
+            context.sdk.hostPath,
+            [
+                context.sdk.cliPath,
+                "msbuild",
+                project,
+                "-t:ResolveProjectReferences",
+                "-getItem:Analyzer",
+                "-p:DesignTimeBuild=true",
+                "-p:BuildProjectReferences=false",
+                "-nodeReuse:false",
+                "-nologo",
+                .. buildProperties
+            ],
+            context.engineRoot,
+            DotNetSdkEnvironment.Create(context.sdk.hostPath, environment),
+            cancellationToken
+        ).ConfigureAwait(false);
+        using JsonDocument document = JsonDocument.Parse(evaluated);
+        string[] analyzers = document.RootElement
+            .GetProperty("Items")
+            .GetProperty("Analyzer")
+            .EnumerateArray()
+            .Select(static analyzer => analyzer.GetProperty("FullPath").GetString()!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
         string analyzerDirectory = Path.Combine(playerDirectory, "Analyzers");
         Directory.CreateDirectory(analyzerDirectory);
-        string analyzer = Path.Combine(
-            engineRoot,
-            "src",
-            "runtime",
-            "generators",
-            "Inno.Runtime.Generators",
-            "bin",
-            "Release",
-            "netstandard2.0",
-            "Inno.Runtime.Generators.dll"
-        );
-        if (!File.Exists(analyzer))
+        foreach (string name in new[] { "Inno.Runtime.Generators.dll", "Inno.Core.Serialization.Generators.dll" })
         {
-            throw new FileNotFoundException("The runtime registration generator is absent from the prepared build.", analyzer);
+            cancellationToken.ThrowIfCancellationRequested();
+            string? analyzer = analyzers.SingleOrDefault(path => Path.GetFileName(path) == name);
+            if (!File.Exists(analyzer))
+            {
+                throw new FileNotFoundException($"Generator '{name}' is absent from the prepared build.", analyzer ?? name);
+            }
+            File.Copy(analyzer, Path.Combine(analyzerDirectory, name));
         }
-        File.Copy(analyzer, Path.Combine(analyzerDirectory, Path.GetFileName(analyzer)));
-        string serializationAnalyzer = Path.Combine(
-            engineRoot,
-            "src",
-            "foundation",
-            "core",
-            "Inno.Core.Serialization.Generators",
-            "bin",
-            "Release",
-            "netstandard2.0",
-            "Inno.Core.Serialization.Generators.dll"
-        );
-        if (!File.Exists(serializationAnalyzer))
-        {
-            throw new FileNotFoundException(
-                "The serialization metadata generator is absent from the prepared build.",
-                serializationAnalyzer
-            );
-        }
-        File.Copy(serializationAnalyzer, Path.Combine(analyzerDirectory, Path.GetFileName(serializationAnalyzer)));
-        string sdkSelection = Path.Combine(engineRoot, "global.json");
+        cancellationToken.ThrowIfCancellationRequested();
+        string sdkSelection = Path.Combine(context.engineRoot, "global.json");
         File.Copy(sdkSelection, Path.Combine(playerDirectory, "global.json"));
     }
 
