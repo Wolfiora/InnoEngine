@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Xunit;
+using Inno.Adapter.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -289,7 +290,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void TestsScriptsSeeFixturesWithoutExposingPanelsOrRuntimeReferences()
+    public void ProjectTestsSeeFixturesWhileNormalPlayAndPlayTestFramesSeeRuntimeAssets()
     {
         string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
         File.WriteAllText(Path.Combine(assets, "Content.txt"), "runtime");
@@ -361,7 +362,16 @@ public sealed partial class EditorHostTests
             }
             """);
 
-        using InteractionFixture host = OpenPreviews(PreviewComposition());
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(),
+            (
+                product,
+                resources
+            ) => [PreviewComposition(), routing, .. PlayServices(product, resources, gameInput, play)]
+        );
         Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
         IScriptCompilationTicket ticket = scripting!.RequestCompilation();
         bool completed = SpinWait.SpinUntil(() =>
@@ -392,6 +402,23 @@ public sealed partial class EditorHostTests
         Assert.True(result.succeeded, string.Join(Environment.NewLine, Results(host).Select(test => test.message)));
         Assert.Equal("2", result.values["passed"]);
         Assert.Equal(1L, Assert.Single(Results(host), test => test.id == "AssetScopeProbe.PlayChecksScope").frames);
+
+        EditorActionResult entered = host.interactions.Execute(new EditorActionRequest("play-mode/enter"));
+        Assert.True(entered.succeeded, entered.message);
+        EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        play.Tick(1f / 60f);
+        host.Update(1f / 60f);
+
+        EditorPlayModeSnapshot afterFrame = QueryPlayMode(host);
+        Assert.True(afterFrame.state == EditorPlayModeState.Playing, afterFrame.failure);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        SceneObjectSnapshot runtimeObject = Assert.Single(queries!.GetObjects(Assert.Single(playing.scenes)));
+        Assert.Equal("Runtime assets verified", runtimeObject.name);
+        Assert.Equal(owner.identity.persistentID, runtimeObject.reference.persistentID);
+        Assert.NotEqual(runtimeObject.name, owner.name);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
     }
 
     [Fact]

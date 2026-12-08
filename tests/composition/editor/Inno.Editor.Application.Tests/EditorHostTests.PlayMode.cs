@@ -7,6 +7,7 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
@@ -236,6 +237,7 @@ public sealed partial class EditorHostTests
         EditorPlayModeLoop play,
         Func<IAudioDevice>? createAudioDevice = null
     ) {
+        ScopedAssetLookup assets = product.project.assets.ForScope(AssetDeploymentScope.Runtime);
         EditorAudioHost audio = resources.Own(
             new EditorAudioHost(
                 product.engine.types,
@@ -266,7 +268,8 @@ public sealed partial class EditorHostTests
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
                     audio.BindRuntimeSubsystem(session)
                 ],
-                referenceResolvers = [product.project.assets]
+                assetLookup = assets,
+                referenceResolvers = [assets]
             }
         ];
     }
