@@ -7,9 +7,15 @@ namespace Inno.Editor.Assets;
 
 internal sealed class DataAssetReferences(
     AssetPipeline pipeline,
-    AssetPath owner
+    AssetDeploymentScope scope,
+    bool requireAvailable = false
 ) : IEditorValueReferences
 {
+    internal DataAssetReferences(
+        AssetPipeline pipeline,
+        AssetPath owner
+    ) : this(pipeline, AssetScopeRules.ReadPathScope(owner)) {}
+
     /// <inheritdoc/>
     public object Read(
         Type type,
@@ -21,8 +27,17 @@ internal sealed class DataAssetReferences(
         ) {
             throw new ArgumentException("An asset identity and stable type are required.", nameof(token));
         }
-        IAssetReferenceResolver scoped = pipeline.ForScope(AssetScopeRules.ReadPathScope(owner));
-        return scoped.Resolve(id, stableType, string.Empty, type, "$editor");
+        IAssetReferenceResolver scoped = pipeline.ForScope(scope);
+        AssetObject asset = scoped.Resolve(id, stableType, string.Empty, type, "$editor");
+        if (requireAvailable
+            && (asset.isMissing
+                || !pipeline.TryGetInfo(id, out AssetInfo? info)
+                || info is not { status: AssetImportStatus.Imported }
+                || info.stableAssetTypeID != stableType)
+        ) {
+            throw new InvalidOperationException("The selected asset is unavailable.");
+        }
+        return asset;
     }
 
     /// <inheritdoc/>

@@ -159,7 +159,7 @@ public sealed partial class EditorHostTests : IDisposable
 
         internal IdentityAllocator identities => product.identities;
 
-        internal EditorInteractions interactions => runtime.interactions;
+        internal IEditorInteractionHost interactions => runtime.interactions;
 
         internal void PrepareShutdown() => runtime.PrepareShutdown();
 

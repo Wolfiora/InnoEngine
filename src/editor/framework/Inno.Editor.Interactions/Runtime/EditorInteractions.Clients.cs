@@ -5,7 +5,7 @@ using Inno.Core.Execution;
 
 namespace Inno.Editor.Interactions;
 
-public sealed partial class EditorInteractions
+internal sealed partial class EditorInteractions
 {
     private readonly HashSet<Guid> m_actionClients = [];
     private readonly HashSet<Guid> m_retiringClients = [];

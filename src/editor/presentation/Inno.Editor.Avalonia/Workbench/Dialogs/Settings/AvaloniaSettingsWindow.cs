@@ -5,12 +5,12 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Core;
-using Inno.Editor.Icons;
 using Inno.Editor.Interactions;
 using Inno.Editor.SettingsEditing;
 
@@ -19,8 +19,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
-    private readonly EditorTypeIcons m_icons;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
@@ -31,21 +30,18 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     private readonly List<Button> m_resetButtons = [];
     private readonly List<EditorPanelContent> m_extensionFields = [];
     private SettingsPage? m_page;
-    private (long catalog, long assets) m_iconRevision;
     private bool m_closed;
+    private bool m_acceptedAssetDrop;
 
     internal AvaloniaSettingsWindow(
         SettingsEditSession session,
-        EditorTypeIcons icons,
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         Func<DragEventArgs, AssetPath?> resolveAssetDrag,
         Action<Action> enqueue
     ) {
         m_session = session;
-        m_icons = icons;
         m_interactions = interactions;
         m_resolveAssetDrag = resolveAssetDrag;
-        m_iconRevision = (icons.catalogVersion, icons.assetRevision);
         m_enqueue = enqueue;
         Classes.Add("editor-dialog");
         Title = "Settings";
@@ -108,6 +104,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         Grid.SetColumnSpan(footer, 2);
         Add(content, footer, row: 2, column: 0);
         Content = content;
+        AddHandler(DragDrop.DropEvent, OnAssetDrop, RoutingStrategies.Bubble, handledEventsToo: true);
         Closed += (
             _,
             _
@@ -119,6 +116,26 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         };
         BuildNavigation(string.Empty);
     }
+
+    internal void SetAssetDragActive(bool dragging)
+    {
+        if (!IsVisible)
+        {
+            return;
+        }
+        // macOS can put the active workbench above its modeless Settings window.
+        Topmost = dragging;
+        if (!dragging && m_acceptedAssetDrop)
+        {
+            m_acceptedAssetDrop = false;
+            Activate();
+        }
+    }
+
+    private void OnAssetDrop(
+        object? sender,
+        DragEventArgs args
+    ) => m_acceptedAssetDrop = Topmost && args.Handled && args.DragEffects == DragDropEffects.Copy;
 
     private void RenderPage()
     {
@@ -162,11 +179,6 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private void AddField(SettingsField field)
     {
-        if (field.editor is AssetIconSetting icons)
-        {
-            AddAssetIconFields(field, m_session.GetValue(icons));
-            return;
-        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"), ColumnSpacing = 8 };
         var label = new TextBlock
         {
@@ -325,7 +337,6 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         {
             if (field.label.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || field.description.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || field.editor is AssetIconSetting && MatchesAssetIconType(query)
             ) {
                 fieldMatches = true;
                 break;

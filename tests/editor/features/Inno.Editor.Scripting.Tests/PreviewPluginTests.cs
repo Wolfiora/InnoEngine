@@ -255,7 +255,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         string path,
         EditorActionArtifact artifact
     ) {
-        EditorInteractions actions = runtime.interactions;
+        IEditorInteractionHost actions = runtime.interactions;
         Assert.True(Render(client, scene, 4096, 4096).succeeded);
         EditorActionRequest capture = Capture(scene);
         Assert.Equal(EditorActionStatus.Unavailable, client.Execute(capture).status);
@@ -473,7 +473,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorActionClient client,
         IEditorPreviewSessions previews
     ) {
-        EditorInteractions actions = runtime.interactions;
+        IEditorInteractionHost actions = runtime.interactions;
         (EditorObjectReference running, _) = Start(fixture, actions, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
@@ -543,7 +543,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (EditorObjectReference scene, WeakReference previous) Start(
         ScriptingFixture fixture,
-        EditorInteractions actions,
+        IEditorInteractionHost actions,
         EditorActionClient client
     ) {
         using IDisposable execution = fixture.editorSession.EnterExecutionScope();
@@ -590,19 +590,20 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         }
 
         [EditorPanel("tests.preview-panel", "Preview", defaultOpen: false)]
-        public sealed class PreviewPanel(EditorInteractions actions) : EditorPanel
+        public sealed class PreviewPanel : EditorPanel
         {
             private EditorActionClient? m_client;
 
             protected override void OnOpen(EditorContext context)
             {
-                GameScene source = actions.selection.selectedTarget as GameScene
+                EditorObjectReference source = context.queries.GetSelection().primaryReference
                     ?? throw new InvalidOperationException("Select an explicit source scene before opening this tool.");
+                IEditorActions actions = context.actions;
                 m_client = actions.CreateClient();
                 EditorActionResult result = m_client.Execute(actions.CreateRequest(
                     EditorPreviewActionIDs.START,
                     new EditorPreviewStart { paused = true },
-                    new[] { EditorObjectReference.Capture(source) }
+                    new[] { source }
                 ));
                 if (!result.succeeded) throw new InvalidOperationException(result.message);
             }

@@ -2,126 +2,289 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Serialization;
 using Inno.Editor.Assets;
+using Inno.Editor.Core;
 using Inno.Editor.Icons;
 using Inno.Editor.Interactions;
 using Inno.Plugins;
-using Inno.Text.Assets;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptFontIconTests : ScriptingPipelineFixture
 {
     [Fact]
-    public void NamedGlyphsFollowTheirFontAcrossReimportAndPluginUnmount()
+    public void InstalledModuleRegistersFixedIconsAndFollowsItsFontAcrossReplacementAndUnmount()
     {
-        const string C_FILE = "QuestIcons.editor.ttf";
+        const string C_FONT = "QuestIcons.editor.ttf";
+        const string C_PACKAGE = "icons.iplugin";
         const string C_ICON = "fixture.icons:quest";
-        string source = Path.Combine(m_fixture.projectRoot, "Assets", C_FILE);
-        byte[] font = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "LatoLatin-Regular.ttf"));
-        File.WriteAllBytes(source, font);
+        const string C_PLUGIN = "fixture.icons";
+        const string C_MODULE = "fixture.icons.quest";
+        Guid assetTypeID = Guid.NewGuid();
+        Guid moduleScriptID = Guid.NewGuid();
+        Guid assetScriptID = Guid.NewGuid();
+        string fontFixtures = Path.Combine(AppContext.BaseDirectory, "TestData");
+        byte[] original = File.ReadAllBytes(Path.Combine(fontFixtures, "LatoLatin-Regular.ttf"));
+        byte[] replacement = File.ReadAllBytes(Path.Combine(fontFixtures, "LatoLatin-Bold.ttf"));
+        string source = Path.Combine(m_fixture.projectRoot, "Assets", C_FONT);
+        File.WriteAllBytes(source, original);
         m_fixture.Rescan();
-        AssetPath path = AssetPath.Project(C_FILE);
-        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
-        runtime.Start();
-        EditorInteractions interactions = runtime.interactions;
-        Assert.True(interactions.TryGetModule(out AssetImportSettingsEdits? edits));
-        Assert.NotNull(edits);
-        Assert.True(m_fixture.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
-        Assert.Empty(ReadIcons(m_fixture));
+        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project(C_FONT), out AssetInfo? info));
+        Assert.NotNull(info);
+        Guid fontID = info.persistentID;
+        byte[] fontMetadata = File.ReadAllBytes(source + ".imeta");
 
-        var settings = new FontImportSettings();
-        settings.namedGlyphs[C_ICON] = "A";
-        settings.namedGlyphs["fixture.icons:bad:id"] = "A";
-        settings.namedGlyphs["inno:reserved"] = "A";
-        settings.namedGlyphs["fixture.icons:empty"] = string.Empty;
-        Apply();
-        (string id, Guid fontID, AssetArtifactKey fontKey, string text) first = Assert.Single(ReadIcons(m_fixture));
-        Assert.Equal((C_ICON, "A"), (first.id, first.text));
-
-        using ArtifactLease oldFont = m_fixture.assets.AcquireArtifact(first.fontID, "font-data");
-        Assert.Equal(oldFont.info.key, first.fontKey);
-        settings.namedGlyphs[C_ICON] = "B";
-        Apply();
-        (string id, Guid fontID, AssetArtifactKey fontKey, string text) updated = Assert.Single(ReadIcons(m_fixture));
-        Assert.Equal((C_ICON, first.fontID, "B"), (updated.id, updated.fontID, updated.text));
-        using ArtifactLease currentFont = m_fixture.assets.AcquireArtifact(first.fontID, "font-data");
-        Assert.NotEqual(first.fontKey, updated.fontKey);
-        Assert.Equal(currentFont.info.key, updated.fontKey);
-        Assert.Equal(oldFont.info.contentHash, currentFont.info.contentHash);
-        Assert.True(interactions.history.Undo().succeeded);
-        Assert.Equal(first, Assert.Single(ReadIcons(m_fixture)));
-        Assert.True(interactions.history.Redo().succeeded);
-        Assert.Equal(updated, Assert.Single(ReadIcons(m_fixture)));
-        byte[] metadata = File.ReadAllBytes(source + ".imeta");
-
-        using var installed = new ScriptingFixture((
+        using var fixture = new ScriptingFixture((
             root,
             serialization
+        ) => Install(root, serialization, original));
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
+        reload.Start();
+        ScriptCompilationResult initial = fixture.CompilePending(reload);
+        Assert.True(initial.success, FormatDiagnostics(initial));
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(
+            reloads,
+            previews: null,
+            AssetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
+        );
+        runtime.Start();
+        Assert.True(runtime.interactions.TryGetModule(out EditorTypeIconCatalog? icons));
+        Assert.NotNull(icons);
+        Assert.Equal(C_ICON, icons.Get(assetTypeID));
+        Assert.Empty(ReadIcons(fixture, icons));
+        Assert.True(runtime.interactions.TryGetModule(out EditorModuleConfiguration? configuration));
+        Assert.NotNull(configuration);
+        Assert.DoesNotContain(configuration.Inspect(C_MODULE), value => value.field.name == "hidden");
+        Assert.False(configuration.Inspect(C_MODULE).Single(value => value.field.name == "version").field.canWrite);
+        var pluginFont = new AssetPath(new AssetSourceID(C_PLUGIN), C_FONT);
+        (DataAssetProperty field, string? revision) field = configuration.Inspect(C_MODULE).Single(value => value.field.name == "font");
+        (AssetPath path, string token) choice = Assert.Single(configuration.GetReferenceChoices(field.field.contracts[0].contract));
+        Assert.Equal(pluginFont, choice.path);
+        Assert.False(EditFont($"\"asset/{fontID:D}/{Guid.NewGuid():D}\"").succeeded);
+        Assert.Equal("null", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
+        EditorActionResult edit = EditFont($"\"{choice.token}\"");
+        Assert.True(edit.succeeded, edit.message);
+        Assert.True(runtime.interactions.history.Undo().succeeded);
+        Assert.Empty(ReadIcons(fixture, icons));
+        Assert.True(runtime.interactions.history.Redo().succeeded);
+        runtime.SaveState();
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) first = Assert.Single(ReadIcons(fixture, icons));
+        Assert.Equal((C_ICON, fontID, "A"), (first.id, first.fontID, first.text));
+        using (ArtifactLease font = fixture.assets.AcquireArtifact(fontID, EditorFontIcons.FONT_DATA_OUTPUT))
+        {
+            Assert.Equal(font.info.key, first.fontKey);
+        }
+        Assert.False(fixture.assets.ForScope(AssetDeploymentScope.Runtime).CanAccess(pluginFont));
+
+        Install(fixture.projectRoot, fixture.host.serialization, replacement);
+        ApplyPluginChange(reload);
+        Assert.Equal(C_ICON, icons.Get(assetTypeID));
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) updated = Assert.Single(ReadIcons(fixture, icons));
+        Assert.Equal((first.id, first.fontID, first.text), (updated.id, updated.fontID, updated.text));
+        Assert.NotEqual(first.fontKey, updated.fontKey);
+        using (ArtifactLease font = fixture.assets.AcquireArtifact(fontID, EditorFontIcons.FONT_DATA_OUTPUT))
+        {
+            Assert.Equal(font.info.key, updated.fontKey);
+            Assert.Equal(replacement, font.ReadAllBytes());
+        }
+
+        Install(fixture.projectRoot, fixture.host.serialization, original, failStart: true);
+        Assert.True(fixture.RefreshPlugins());
+        ScriptCompilationResult rejected = fixture.CompilePendingPluginReload(reload);
+        Assert.True(rejected.success, FormatDiagnostics(rejected));
+        RejectPluginCandidate(fixture, reload);
+        CompleteUnloadVerification(reload);
+        Assert.Equal(updated, Assert.Single(ReadIcons(fixture, icons)));
+        Assert.Equal($"\"{choice.token}\"", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
+
+        File.Delete(Path.Combine(fixture.projectRoot, "Plugins", C_PACKAGE));
+        ApplyPluginChange(reload);
+        Assert.Null(icons.Get(assetTypeID));
+        Assert.Empty(ReadIcons(fixture, icons));
+
+        Install(fixture.projectRoot, fixture.host.serialization, original);
+        ApplyPluginChange(reload);
+        Assert.True(fixture.assets.TryGetInfo(fontID, out AssetInfo? reinstalledFont));
+        Assert.Equal(AssetImportStatus.Imported, reinstalledFont!.status);
+        DataAssetProperty restoredField = configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field;
+        Assert.Equal($"\"{choice.token}\"", restoredField.json);
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) reinstalled = Assert.Single(ReadIcons(fixture, icons));
+        Assert.Equal((first.id, first.fontID, first.text), (reinstalled.id, reinstalled.fontID, reinstalled.text));
+
+        const string C_LOCAL_FONT = "Local.editor.ttf";
+        const string C_MOVED_FONT = "Renamed.editor.ttf";
+        const string C_TEST_FONT = "Hidden.tests.ttf";
+        string projectAssets = Path.Combine(fixture.projectRoot, "Assets");
+        File.WriteAllBytes(Path.Combine(projectAssets, C_LOCAL_FONT), original);
+        File.WriteAllBytes(Path.Combine(projectAssets, C_TEST_FONT), original);
+        fixture.Rescan();
+        AssetPath localPath = AssetPath.Project(C_LOCAL_FONT);
+        AssetPath movedPath = AssetPath.Project(C_MOVED_FONT);
+        Assert.True(fixture.assets.TryGetInfo(AssetPath.Project(C_TEST_FONT), out AssetInfo? testsFont));
+        Assert.NotNull(testsFont);
+        Assert.False(EditFont($"\"asset/{testsFont.persistentID:D}/{testsFont.stableAssetTypeID:D}\"").succeeded);
+        (AssetPath path, string token) local = configuration
+            .GetReferenceChoices(field.field.contracts[0].contract)
+            .Single(value => value.path == localPath);
+        EditorActionResult assignLocal = EditFont($"\"{local.token}\"");
+        Assert.True(assignLocal.succeeded, assignLocal.message);
+        Guid localFontID = Assert.Single(ReadIcons(fixture, icons)).fontID;
+
+        fixture.assets.Move(localPath, movedPath);
+        runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
+        Assert.Equal($"\"{local.token}\"", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
+        Assert.Equal(localFontID, Assert.Single(ReadIcons(fixture, icons)).fontID);
+
+        string movedFile = Path.Combine(projectAssets, C_MOVED_FONT);
+        string movedMetadata = movedFile + ".imeta";
+        byte[] movedIdentity = File.ReadAllBytes(movedMetadata);
+        File.Delete(movedFile);
+        fixture.Rescan();
+        runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
+        Assert.Equal(
+            $"\"missing/{localFontID:D}\"",
+            configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json
+        );
+        Assert.Empty(ReadIcons(fixture, icons));
+        runtime.SaveState();
+        File.WriteAllBytes(movedFile, original);
+        File.WriteAllBytes(movedMetadata, movedIdentity);
+        fixture.Rescan();
+        Assert.True(fixture.assets.TryGetInfo(movedPath, out AssetInfo? restoredFont));
+        Assert.NotNull(restoredFont);
+        Assert.Equal(localFontID, restoredFont.persistentID);
+        runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
+        Assert.Equal(localFontID, Assert.Single(ReadIcons(fixture, icons)).fontID);
+
+        EditorActionResult clear = EditFont("null");
+        Assert.True(clear.succeeded, clear.message);
+        Assert.Empty(ReadIcons(fixture, icons));
+        runtime.SaveState();
+        Install(fixture.projectRoot, fixture.host.serialization, replacement);
+        ApplyPluginChange(reload);
+        Assert.Empty(ReadIcons(fixture, icons));
+        Assert.Equal("null", configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").field.json);
+
+        EditorActionResult EditFont(string json)
+        {
+            string revision = configuration.Inspect(C_MODULE).Single(value => value.field.name == "font").revision!;
+            return runtime.interactions.Execute(
+                runtime.interactions.CreateRequest(
+                    EditorModulePropertyEdit.ACTION,
+                    new EditorModulePropertyEdit { module = C_MODULE, property = "font", revision = revision, json = json }
+                )
+            );
+        }
+
+        void ApplyPluginChange(ScriptReloadHost reload)
+        {
+            Assert.True(fixture.RefreshPlugins());
+            ScriptCompilationResult candidate = fixture.CompilePendingPluginReload(reload);
+            Assert.True(candidate.success, FormatDiagnostics(candidate));
+            Assert.True(reload.ApplyPendingReload());
+            runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
+            CompleteUnloadVerification(reload);
+        }
+
+        void Install(
+            string root,
+            SerializationRegistry serialization,
+            byte[] font,
+            bool failStart = false
         ) => WritePluginPackage(
             root,
-            "icons.iplugin",
+            C_PACKAGE,
             serialization,
-            new PluginManifest { pluginId = "fixture.icons", displayName = "Icon Font Fixture" },
+            new PluginManifest { pluginId = C_PLUGIN, displayName = "Icon Font Fixture" },
             new Dictionary<string, byte[]>
             {
-                [$"Assets/{C_FILE}"] = font,
-                [$"Assets/{C_FILE}.imeta"] = metadata
-            }
-        ));
-        (string id, Guid fontID, AssetArtifactKey fontKey, string text) packaged = Assert.Single(ReadIcons(installed));
-        Assert.Equal((C_ICON, first.fontID, "B"), (packaged.id, packaged.fontID, packaged.text));
-        using (ArtifactLease packagedFont = installed.assets.AcquireArtifact(packaged.fontID, "font-data"))
-        {
-            Assert.Equal(packagedFont.info.key, packaged.fontKey);
-        }
-        var pluginFont = new AssetPath(new AssetSourceID("fixture.icons"), C_FILE);
-        Assert.False(installed.assets.ForScope(AssetDeploymentScope.Runtime).CanAccess(pluginFont));
-        File.WriteAllBytes(Path.Combine(installed.projectRoot, "Assets", C_FILE), font);
-        installed.Rescan();
-        bool addedDuplicate = installed.assets.SaveImportSettings(
-            path,
-            settings,
-            installed.assets.GetImportSettings(path).fingerprint
-        );
-        Assert.True(addedDuplicate);
-        Assert.Empty(ReadIcons(installed));
-        settings.namedGlyphs.Clear();
-        bool removedDuplicate = installed.assets.SaveImportSettings(
-            path,
-            settings,
-            installed.assets.GetImportSettings(path).fingerprint
-        );
-        Assert.True(removedDuplicate);
-        Assert.Equal(packaged, Assert.Single(ReadIcons(installed)));
-        using AssetSourceMountTransaction unmount = installed.assets.PrepareSourceMounts(
-            installed.assets.sourceMounts.Where(static mount => mount.id == AssetSourceID.project).ToArray()
-        );
-        unmount.Activate();
-        unmount.Complete();
-        Assert.Empty(ReadIcons(installed));
+                [$"Assets/{C_FONT}"] = font,
+                [$"Assets/{C_FONT}.imeta"] = fontMetadata,
+                ["Assets/QuestAsset.cs"] = Encoding.UTF8.GetBytes($$"""
+                    using InnoEngine.Assets;
+                    using InnoEngine.Reflection;
 
-        void Apply()
-        {
-            AssetImportSettingsSnapshot snapshot = m_fixture.assets.GetImportSettings(path);
-            EditorActionRequest request = interactions.CreateRequest(
-                AssetActionIDs.IMPORT_SETTINGS,
-                edits.CaptureRequest(settings, snapshot.fingerprint),
-                [EditorObjectReference.Capture(entry)]
-            );
-            EditorActionResult result = interactions.Execute(request);
-            Assert.True(result.succeeded, result.message);
-        }
+                    [StableTypeID("{{assetTypeID:D}}")]
+                    public sealed class QuestAsset : AssetObject { }
+                    """),
+                ["Assets/QuestAsset.cs.imeta"] = CreateScriptSourceMeta(serialization, assetScriptID),
+                ["Assets/QuestIcons.editor.cs"] = Encoding.UTF8.GetBytes($$"""
+                    using System;
+                    using InnoEngine.Serialization;
+                    using InnoEngine.Text;
+                    using InnoEditor.Core;
+                    using InnoEditor.Interactions;
+                    using InnoEditor.Icons;
+
+                    [EditorModule("{{C_MODULE}}")]
+                    public sealed class QuestIcons : EditorModule
+                    {
+                        [SerializableProperty]
+                        public FontAsset? font { get; set; }
+
+                        [SerializableProperty(PropertyVisibility.Hide)]
+                        public int hidden { get; set; }
+
+                        [SerializableProperty(PropertyVisibility.Readonly)]
+                        public int version { get; set; } = 1;
+
+                        protected override void OnStart(EditorContext context)
+                        {
+                            var icons = context.modules.Get<EditorTypeIconCatalog>();
+                            icons.Register<QuestAsset>("{{C_ICON}}");
+                            RefreshGlyph(context);
+                            {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : string.Empty)}}
+                            if (icons.Get<QuestAsset>() != "{{C_ICON}}")
+                            {
+                                throw new InvalidOperationException("The active module could not read its icon.");
+                            }
+                        }
+
+                        protected override void OnConfigurationChanged(EditorContext context) => RefreshGlyph(context);
+
+                        private void RefreshGlyph(EditorContext context)
+                        {
+                            var icons = context.modules.Get<EditorTypeIconCatalog>();
+                            if (font is { isMissing: false })
+                            {
+                                icons.RegisterGlyph("{{C_ICON}}", font, "A");
+                            }
+                            else
+                            {
+                                icons.UnregisterGlyph("{{C_ICON}}");
+                            }
+                        }
+                    }
+                    """),
+                ["Assets/QuestIcons.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, moduleScriptID)
+            }
+        );
     }
 
-    private static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(ScriptingFixture fixture)
-        => EditorFontIcons.Read(
-            fixture.assets,
-            fixture.host.types.current,
-            fixture.host.serialization,
-            fixture.host.logs.CreateLogger<ScriptFontIconTests>()
-        );
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RejectPluginCandidate(
+        ScriptingFixture fixture,
+        ScriptReloadHost reload
+    ) {
+        Exception? failure = Record.Exception(() => reload.ApplyPendingReload());
+        Assert.NotNull(failure);
+        Assert.Contains("Rejected after registering a glyph.", failure.ToString());
+        fixture.RejectPluginCandidate();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(
+        ScriptingFixture fixture,
+        EditorTypeIconCatalog icons
+    ) => EditorFontIcons.Read(icons, fixture.assets, fixture.host.types.current);
 }

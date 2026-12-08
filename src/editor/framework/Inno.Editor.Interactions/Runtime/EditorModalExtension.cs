@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Inno.Core.Execution;
 using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
@@ -41,6 +42,41 @@ public sealed class EditorModalExtension
     /// Gets the stable modal ordering value.
     /// </summary>
     public int order { get; }
+
+    /// <summary>
+    /// Invokes a native presentation adapter within the active modal's failure boundary.
+    /// </summary>
+    /// <typeparam name="TModal">
+    /// The supported presentation contract.
+    /// </typeparam>
+    /// <param name="present">
+    /// The callback receiving the borrowed modal.
+    /// </param>
+    /// <returns>
+    /// True when this extension implements the contract and the callback succeeds.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The callback is null.
+    /// </exception>
+    public bool TryPresent<TModal>(Action<TModal> present)
+        where TModal : class
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        if (m_isQuarantined || m_modal is not TModal modal)
+        {
+            return false;
+        }
+        try
+        {
+            present(modal);
+            return true;
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            Quarantine(exception);
+            return false;
+        }
+    }
 
     /// <summary>
     /// Captures progress for a visible, active operation.

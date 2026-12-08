@@ -6,8 +6,21 @@ namespace Inno.Editor.PlayMode;
     PlayModeInteractionIDs.C_PAUSE,
     description = "Holds the frames of the playing session until play-mode/resume or play-mode/step."
 )]
+[EditorToolbarItem(
+    PlayModeInteractionIDs.C_PAUSE,
+    PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA,
+    EditorToolbarIcon.Pause,
+    "Pause",
+    order: -90
+)]
 internal sealed class PausePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext context)
+        => context.area == PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA && (!playMode.isPlaying || playMode.isPaused)
+           ? EditorActionPresentation.hidden
+           : base.Describe(context);
+
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => playMode.isPlaying && !playMode.isPaused

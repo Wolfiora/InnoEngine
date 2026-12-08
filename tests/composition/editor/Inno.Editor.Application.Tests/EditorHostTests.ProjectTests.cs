@@ -298,6 +298,7 @@ public sealed partial class EditorHostTests
         File.WriteAllText(Path.Combine(assets, "Content.tests.txt"), "fixture");
         File.WriteAllText(Path.Combine(assets, "EditorScopePanel.editor.cs"), """
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
 
             [EditorPanel("scope.editor-panel", "Editor Panel", defaultOpen: false)]
             public sealed class EditorScopePanel : EditorContentPanel
@@ -329,6 +330,7 @@ public sealed partial class EditorHostTests
             """);
         File.WriteAllText(Path.Combine(assets, "AssetScopeProbe.tests.cs"), """
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
             using InnoEditor.PlayMode;
             using InnoEngine.Assets;
 

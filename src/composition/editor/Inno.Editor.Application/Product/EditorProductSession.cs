@@ -7,6 +7,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
+using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -118,6 +119,7 @@ public sealed class EditorProductSession : IDisposable
             m_engine.diagnostics,
             m_engine.types,
             m_engine.serialization,
+            AssetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
             m_session,
             scenes,
             identities,

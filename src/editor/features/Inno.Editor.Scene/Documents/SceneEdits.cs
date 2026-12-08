@@ -19,7 +19,7 @@ namespace Inno.Editor.Scene;
 public sealed partial class SceneEdits : EditorModule
 {
     private readonly EditorSceneWorkspace m_workspace;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
 
     /// <summary>
     /// Creates the scene editing service used by editor actions and drag handlers.
@@ -32,7 +32,7 @@ public sealed partial class SceneEdits : EditorModule
     /// </param>
     internal SceneEdits(
         EditorSceneWorkspace workspace,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(interactions);

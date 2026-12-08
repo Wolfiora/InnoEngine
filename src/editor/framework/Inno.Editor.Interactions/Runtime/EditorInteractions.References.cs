@@ -4,7 +4,7 @@ using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
-public sealed partial class EditorInteractions
+internal sealed partial class EditorInteractions
 {
     /// <summary>
     /// Validates a transport address against this Editor's registered identity domains without creating a domain or rebinding a target.

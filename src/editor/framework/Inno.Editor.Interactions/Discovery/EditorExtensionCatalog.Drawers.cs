@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
@@ -14,29 +15,64 @@ internal sealed partial class EditorExtensionCatalog
         EditorObjectReference target,
         string property,
         string valueJson
+    ) => ResolveDrawerTarget(target) is { } resolved
+         ? OpenPropertyDrawer(
+             resolved.GetType(),
+             new EditorInspectorTarget(reference: target),
+             property,
+             valueJson,
+             null,
+             () => ResolveDrawerTarget(target) is not null
+         )
+         : null;
+
+    internal EditorPanelContent? OpenPropertyDrawer(
+        Type targetType,
+        EditorInspectorTarget target,
+        string property,
+        string valueJson,
+        Action<string>? setValue,
+        Func<bool> isCurrent
     ) {
         Snapshot snapshot = extensions;
-        Type? targetType = ResolveDrawerTarget(target)?.GetType();
-        if (targetType is null
-            || !snapshot.drawers.TryGetValue((targetType, property), out DrawerRegistration? registration)
-            || snapshot.quarantinedDrawers.Contains(registration.drawer)
-        ) {
+        if (!snapshot.drawers.TryGetValue((targetType, property), out DrawerRegistration? registration))
+        {
             return null;
         }
+        return OpenInspectorContent(
+            snapshot,
+            registration.drawer,
+            isCurrent,
+            content => registration.drawer.Build(
+                content,
+                target,
+                valueJson,
+                setValue is null ? null : value =>
+                {
+                    if (ReferenceEquals(m_active, snapshot) && snapshot.openDrawers.ContainsKey(content) && isCurrent())
+                    {
+                        setValue(value);
+                    }
+                }
+            )
+        );
+    }
 
-        var content = new EditorPanelContent();
-        snapshot.openDrawers.Add(content, (registration, target));
-        try
+    internal EditorPanelContent? OpenInspector(
+        Type targetType,
+        EditorInspectorTarget target,
+        Func<bool> isCurrent
+    ) {
+        Snapshot snapshot = extensions;
+        if (!TryFindInspector(snapshot, targetType, out InspectorRegistration? registration))
         {
-            registration.drawer.Build(content, target, valueJson);
-            content.Complete();
-            return content;
-        }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
-        {
-            QuarantineDrawer(snapshot, registration, exception);
             return null;
         }
+        return OpenInspectorContent(snapshot, registration.inspector, isCurrent, content =>
+        {
+            registration.inspector.Build(content, target, m_context);
+            return true;
+        });
     }
 
     internal bool AdvancePropertyDrawer(EditorPanelContent content)
@@ -46,7 +82,7 @@ internal sealed partial class EditorExtensionCatalog
         {
             return false;
         }
-        if (ResolveDrawerTarget(state.target) is null)
+        if (!state.isCurrent())
         {
             ClosePropertyDrawer(content);
             return false;
@@ -58,7 +94,7 @@ internal sealed partial class EditorExtensionCatalog
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
-            QuarantineDrawer(snapshot, state.registration, exception);
+            QuarantineInspectorContent(snapshot, state.extension, exception);
             return false;
         }
     }
@@ -73,21 +109,51 @@ internal sealed partial class EditorExtensionCatalog
         => m_interactions.TryResolveIdentity(target.runtimeIdentity, out IdentityObject? resolved)
            && resolved?.identity.persistentID == target.persistentID ? resolved : null;
 
-    private void QuarantineDrawer(
+    private EditorPanelContent? OpenInspectorContent(
         Snapshot snapshot,
-        DrawerRegistration registration,
+        object extension,
+        Func<bool> isCurrent,
+        Func<EditorPanelContent, bool> build
+    ) {
+        if (snapshot.quarantinedInspectors.Contains(extension) || !isCurrent())
+        {
+            return null;
+        }
+        var content = new EditorPanelContent();
+        try
+        {
+            if (!build(content))
+            {
+                content.Retire();
+                return null;
+            }
+            content.Complete();
+            snapshot.openDrawers.Add(content, (extension, isCurrent));
+            return content;
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            content.Retire();
+            QuarantineInspectorContent(snapshot, extension, exception);
+            return null;
+        }
+    }
+
+    private void QuarantineInspectorContent(
+        Snapshot snapshot,
+        object extension,
         Exception exception
     ) {
-        snapshot.quarantinedDrawers.Add(registration.drawer);
+        snapshot.quarantinedInspectors.Add(extension);
         foreach ((EditorPanelContent content, var state) in snapshot.openDrawers)
         {
-            if (ReferenceEquals(state.registration.drawer, registration.drawer))
+            if (ReferenceEquals(state.extension, extension))
             {
                 snapshot.openDrawers.Remove(content);
                 content.Retire();
             }
         }
-        LogError("Inspector drawer '{0}' failed and was quarantined: {1}", registration.type.FullName ?? registration.type.Name, exception);
+        LogError("Inspector extension '{0}' failed and was quarantined: {1}", extension.GetType().FullName!, exception);
     }
 
     private static void RetireDrawers(Snapshot? snapshot)
@@ -128,8 +194,55 @@ internal sealed partial class EditorExtensionCatalog
         return registrations;
     }
 
+    private static Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
+        TypeCacheSnapshot types,
+        EditorExtensionActivator activator
+    ) {
+        var registrations = new Dictionary<Type, InspectorRegistration>();
+        foreach (TypeRef typeRef in types.GetTypesWithAttribute<EditorInspectorAttribute>())
+        {
+            Type type = typeRef.Resolve(types);
+            if (!activator.CanCreate(type))
+            {
+                continue;
+            }
+            EditorInspectorAttribute declaration = type.GetCustomAttribute<EditorInspectorAttribute>(false)!;
+            if (registrations.ContainsKey(declaration.targetType))
+            {
+                throw new InvalidOperationException($"Two Inspectors declare '{declaration.targetType.FullName}'.");
+            }
+            registrations.Add(
+                declaration.targetType,
+                new InspectorRegistration(declaration.includeDerived, activator.CreateExtension<EditorInspector>(type))
+            );
+        }
+        return registrations;
+    }
+
+    private static bool TryFindInspector(
+        Snapshot snapshot,
+        Type targetType,
+        [NotNullWhen(true)] out InspectorRegistration? registration
+    ) {
+        for (Type? candidate = targetType; candidate is not null; candidate = candidate.BaseType)
+        {
+            if (snapshot.inspectors.TryGetValue(candidate, out registration)
+                && (candidate == targetType || registration.includeDerived)
+            ) {
+                return true;
+            }
+        }
+        registration = null;
+        return false;
+    }
+
     internal sealed record DrawerRegistration(
         Type type,
         EditorPropertyDrawer drawer
+    );
+
+    internal sealed record InspectorRegistration(
+        bool includeDerived,
+        EditorInspector inspector
     );
 }

@@ -12,7 +12,7 @@ namespace Inno.Editor.Scene;
 internal sealed class ScenePropertyReferences(
     GameScene scene,
     EditorSceneWorkspace workspace,
-    EditorInteractions interactions
+    IEditorInteractionHost interactions
 ) : IEditorValueReferences
 {
     /// <inheritdoc/>

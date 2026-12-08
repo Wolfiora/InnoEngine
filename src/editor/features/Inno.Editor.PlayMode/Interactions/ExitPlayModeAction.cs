@@ -6,6 +6,13 @@ namespace Inno.Editor.PlayMode;
     PlayModeInteractionIDs.C_EXIT,
     description = "Discards the Play world and its temporary History and restores Edit Mode; edits made while playing are not saved."
 )]
+[EditorToolbarItem(
+    PlayModeInteractionIDs.C_EXIT,
+    PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA,
+    EditorToolbarIcon.Stop,
+    "Stop",
+    order: -80
+)]
 internal sealed class ExitPlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
     /// <inheritdoc/>

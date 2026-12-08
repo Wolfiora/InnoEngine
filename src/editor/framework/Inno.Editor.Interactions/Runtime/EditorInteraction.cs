@@ -205,6 +205,14 @@ public readonly struct EditorInteraction
     public RuntimeIdentity BeginDrag(EditorDragData data) => m_interactions.BeginDrag(area, data);
 
     /// <summary>
+    /// Clears this native gesture if the matching managed drag is still active.
+    /// </summary>
+    /// <param name="identity">
+    /// The original identity returned by <see cref="BeginDrag"/>.
+    /// </param>
+    public void EndDrag(RuntimeIdentity identity) => m_interactions.EndDrag(identity);
+
+    /// <summary>
     /// Queries this handle as a drop target.
     /// </summary>
     /// <param name="identity">

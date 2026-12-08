@@ -38,7 +38,7 @@ public sealed class EditorRenderingModule : EditorModule
     private readonly Dictionary<string, RenderOutputInput> m_outputInputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderOutputRoute> m_outputRoutes = new(StringComparer.Ordinal);
     private readonly IEditorRenderingHost m_host;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorSelectionCoordinator m_selection;
     private readonly EditorViewportContributorRegistry m_contributors;
     private readonly EditorGizmoProviderRegistry m_gizmos;
     private EditorContext? m_context;
@@ -49,7 +49,7 @@ public sealed class EditorRenderingModule : EditorModule
     /// <param name="host">
     /// Host-owned target and opaque texture bridge.
     /// </param>
-    /// <param name="interactions">
+    /// <param name="selection">
     /// Shared Editor interaction and selection service.
     /// </param>
     /// <param name="types">
@@ -58,14 +58,14 @@ public sealed class EditorRenderingModule : EditorModule
     [ScriptingApiIgnore]
     public EditorRenderingModule(
         IEditorRenderingHost host,
-        EditorInteractions interactions,
+        IEditorSelectionCoordinator selection,
         TypeCatalog types
     ) {
         ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(types);
         m_host = host;
-        m_interactions = interactions;
+        m_selection = selection;
         m_contributors = new EditorViewportContributorRegistry(types);
         m_gizmos = new EditorGizmoProviderRegistry(types);
     }
@@ -114,7 +114,7 @@ public sealed class EditorRenderingModule : EditorModule
         {
             return frame;
         }
-        RuntimeIdentity? selected = (m_interactions.selection.selectedTarget as IdentityObject)?
+        RuntimeIdentity? selected = (m_selection.selectedTarget as IdentityObject)?
             .identity.runtimeIdentity;
         var context = new EditorGizmoContext(content, selected, pixelWidth, pixelHeight);
         foreach (EditorGizmoProviderRegistry.Registration provider in m_gizmos.providers.registrations)
@@ -803,7 +803,6 @@ public sealed class EditorRenderingModule : EditorModule
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         context = new EditorViewportContext(
             m_context,
-            m_interactions,
             kind,
             viewportID,
             pixelWidth,

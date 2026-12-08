@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Settings;

@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />
     <None Include="../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../services/text/fixtures/LatoLatin/LatoLatin-Regular.ttf" Link="TestData/LatoLatin-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../services/text/fixtures/LatoLatin/LatoLatin-Bold.ttf" Link="TestData/LatoLatin-Bold.ttf" CopyToOutputDirectory="PreserveNewest" />
     <InnoValidationSubject Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />

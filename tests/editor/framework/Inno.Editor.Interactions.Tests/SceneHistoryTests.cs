@@ -13,6 +13,7 @@ using Inno.Core.Logging;
 using Inno.Core.Mathematics;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;

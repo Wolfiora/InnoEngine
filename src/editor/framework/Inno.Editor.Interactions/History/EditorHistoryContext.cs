@@ -1,5 +1,5 @@
 using System;
-using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -26,5 +26,6 @@ public sealed class EditorHistoryContext
     /// <summary>
     /// Gets the active interaction entry point used for selection and feature coordination.
     /// </summary>
-    public EditorInteractions interactions { get; }
+    [ScriptingApiIgnore]
+    public IEditorInteractionHost interactions { get; }
 }

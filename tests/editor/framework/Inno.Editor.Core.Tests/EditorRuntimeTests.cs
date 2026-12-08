@@ -4,12 +4,14 @@ using System.IO;
 using System.Linq;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
+using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
@@ -112,6 +114,31 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_runtime.Update(new EditorFrame());
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
+        Assert.False(m_runtime.context.modules.TryGet<UpdateBarrierModule>(out _));
+    }
+
+    [Fact]
+    public void ModuleContextResolvesStartedDependenciesDuringStartupAndShutdown()
+    {
+        IEditorModules modules = m_runtime.context.modules;
+        ADisposeObserverModule consumer = modules.Get<ADisposeObserverModule>();
+        Assert.Same(modules.Get<TestModule>(), consumer.startedDependency);
+        Assert.False(consumer.foundSelfDuringStart);
+        Assert.False(modules.TryGet<IEditorModules>(out _));
+        m_runtime.Dispose();
+        Assert.True(consumer.foundDependencyDuringStop);
+        Assert.True(consumer.foundSelfDuringStop);
+        Assert.False(modules.TryGet<TestModule>(out _));
+    }
+
+    [Fact]
+    public void ContextExposesTheWorkspacesSharedCapabilities()
+    {
+        EditorContext context = m_runtime.context;
+        Assert.Same(m_runtime.interactions, context.actions);
+        Assert.Same(m_runtime.interactions, context.queries);
+        Assert.Same(m_runtime.interactions.documents, context.documents);
+        Assert.Same(m_runtime.interactions.history, context.history);
     }
 
     [Fact]
@@ -721,6 +748,37 @@ public sealed partial class EditorRuntimeTests : IDisposable
         restored.Start();
         Assert.Equal(42, TestModule.restoredStateValue);
         Assert.True(Assert.Single(restored.panels.Where(static value => value.id == "tests.panel")).isOpen);
+    }
+
+    [Fact]
+    public void ModulePropertiesAndManualStateRestoreAtTheirRespectiveLifecycleStages()
+    {
+        m_runtime.Dispose();
+        using var serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
+        var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        using (EditorInteractionRuntime first = CreateRuntime(context, serialization))
+        {
+            first.Start();
+            context.modules.Get<TestModule>().configuration = 73;
+            TestModule.stateValue = 42;
+            first.SaveState();
+        }
+        var reopened = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> values));
+        var previousValues = new Dictionary<string, string>(values) { ["@inno.property.removedProperty"] = "obsolete" };
+        reopened.SetLayoutSection("Module.tests.state", previousValues);
+        TestModule.configurationAtStart = 0;
+        TestModule.restoredStateValue = 0;
+        using EditorInteractionRuntime restored = CreateRuntime(reopened, serialization);
+
+        restored.Start();
+        restored.SaveState();
+
+        Assert.Equal(73, TestModule.configurationAtStart);
+        Assert.Equal(42, TestModule.restoredStateValue);
+        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> captured));
+        Assert.DoesNotContain("@inno.property.removedProperty", captured.Keys);
+        Assert.DoesNotContain("Module.tests.update-barrier", reopened.GetLayoutSectionNames());
     }
 
     [Fact]

@@ -20,11 +20,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench : UserControl
 {
-    private const string C_PLAY_ENTER = "play-mode/enter";
-    private const string C_PLAY_PAUSE = "play-mode/pause";
-    private const string C_PLAY_RESUME = "play-mode/resume";
-    private const string C_PLAY_STEP = "play-mode/step";
-    private const string C_PLAY_EXIT = "play-mode/exit";
     private const double C_TITLE_DRAG_THRESHOLD = 4;
     private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
     private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
@@ -39,7 +34,7 @@ internal sealed partial class EditorWorkbench : UserControl
     /// </summary>
     public static readonly GridLength RAIL_WIDTH = new(38);
 
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Queue<Action> m_pending = new();
     private readonly AvaloniaProjectPicker m_projects;
     private readonly AvaloniaPresentationContext m_presentation;
@@ -47,21 +42,20 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaFileBrowser m_fileBrowser;
     private readonly AvaloniaStatistics m_statistics = new();
     private readonly AvaloniaWorkbenchDock m_dock;
-    private readonly Dictionary<string, Control> m_builtinPanelViews;
     private readonly AvaloniaHierarchy m_hierarchy;
     private readonly AvaloniaInspector m_inspector;
+    private readonly AvaloniaEditorModules m_editorModules;
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
     private double m_bottomFraction = 0.25;
     private PointerPressedEventArgs? m_titlePress;
     private Point m_titlePressPosition;
-    private string m_playAction = C_PLAY_ENTER;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
-    private (Guid settings, long catalog, long assets)? m_typeIconRevision;
+    private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         AvaloniaViewport scene,
         AvaloniaViewport game,
         AvaloniaPresentationContext presentation,
@@ -79,6 +73,10 @@ internal sealed partial class EditorWorkbench : UserControl
             () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.CLEAR))
         ));
         m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request));
+        if (presentation.raiseSettingsDuringAssetDrag)
+        {
+            m_fileBrowser.assetDragChanged += UpdateSettingsDragOrder;
+        }
         m_hierarchy = new AvaloniaHierarchy(
             interactions,
             m_pending.Enqueue,
@@ -100,18 +98,27 @@ internal sealed partial class EditorWorkbench : UserControl
             message => Status.Text = message,
             m_fileBrowser.ResolveDraggedAsset
         );
-        m_builtinPanelViews = new()
-        {
-            [HierarchyPanel.C_ID] = m_hierarchy,
-            [InspectorPanel.C_ID] = m_inspector,
-            [SceneViewPanel.C_ID] = scene,
-            [GameViewPanel.C_ID] = game,
-            [FileBrowserPanel.C_ID] = m_fileBrowser,
-            [ConsolePanel.C_ID] = m_console,
-            [StatisticsPanel.C_ID] = m_statistics
-        };
+        m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
+        this.sceneView = scene;
+        this.gameView = game;
         m_dock = new AvaloniaWorkbenchDock(window, ViewportDock, LeftDock, RightDock, BottomDock);
     }
+
+    internal AvaloniaConsole console => m_console;
+
+    internal AvaloniaFileBrowser fileBrowser => m_fileBrowser;
+
+    internal AvaloniaHierarchy hierarchy => m_hierarchy;
+
+    internal AvaloniaInspector inspector => m_inspector;
+
+    internal AvaloniaEditorModules editorModules => m_editorModules;
+
+    internal AvaloniaStatistics statistics => m_statistics;
+
+    internal AvaloniaViewport sceneView { get; }
+
+    internal AvaloniaViewport gameView { get; }
 
     internal AvaloniaWorkbenchLayout CaptureLayout(
         int width,
@@ -184,14 +191,9 @@ internal sealed partial class EditorWorkbench : UserControl
         m_inspector.ClearPropertyDrawers();
         m_interactions.events.dispatched -= OnEditorEvent;
         m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
-        m_settingsWindow?.Close();
-        m_settingsWindow = null;
-        m_exportWindow?.Retire();
-        m_exportWindow = null;
-        m_exportForm = null;
+        CloseWorkspaceWindows();
         m_progressWindow?.Close();
         m_extensionDialog?.Close();
-        CloseShaderGraph();
         MainMenuEntry.ItemsSource = null;
         m_nativeMenu.Items.Clear();
         ClearPanels();
@@ -222,7 +224,7 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
-        UpdatePlayToolbar();
+        AdvanceWorkspaceToolbar();
         m_inspector.AdvancePropertyDrawers(m_hierarchy.IsEnabled && m_selectionVersion == m_interactions.selection.version);
         if (m_hierarchy.IsEnabled && m_refreshPending)
         {
@@ -233,10 +235,10 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             SyncSelection();
         }
-        AdvanceSettings();
-        AdvanceExport();
+        AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
+        m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
         {
@@ -249,12 +251,17 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         if (m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null)
         {
-            (Guid, long, long) revision = (icons.revision, icons.catalogVersion, icons.assetRevision);
+            (long, long, long) revision = (icons.revision, icons.catalogVersion, icons.assetRevision);
             if (m_typeIconRevision != revision)
             {
                 m_typeIconRevision = revision;
                 m_hierarchy.RefreshIcons(icons);
                 m_inspector.RefreshIcons(icons);
+                if (m_interactions.selection.selectedTarget is string target
+                    && target.StartsWith(EditorModulesPanel.C_SELECTION_PREFIX, StringComparison.Ordinal)
+                ) {
+                    m_refreshPending = true;
+                }
             }
             if (m_fileBrowser.IsEffectivelyVisible && TopLevel.GetTopLevel(m_fileBrowser) is not null
                 && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
@@ -329,11 +336,7 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        SceneObjectSnapshot[] selection = m_hierarchy.SyncSelection();
-        if (!m_inspector.TryRefreshFontAsset() && !m_inspector.TryRefreshDataAsset(m_fileBrowser.ResolveDraggedAsset))
-        {
-            m_inspector.Refresh(selection);
-        }
+        m_inspector.RefreshSelection(m_hierarchy.SyncSelection());
         UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_UNDO)).canExecute;
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_REDO)).canExecute;
     }
@@ -489,43 +492,4 @@ internal sealed partial class EditorWorkbench : UserControl
         object? sender,
         RoutedEventArgs args
     ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.C_REDO)));
-
-    private void OnPlay(
-        object? sender,
-        RoutedEventArgs args
-    ) {
-        var request = new EditorActionRequest(m_playAction);
-        m_pending.Enqueue(() => Execute(request));
-    }
-
-    private void OnStep(
-        object? sender,
-        RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_PLAY_STEP)));
-
-    private void OnStop(
-        object? sender,
-        RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(C_PLAY_EXIT)));
-
-    private void UpdatePlayToolbar()
-    {
-        _ = m_interactions.TryGetModule(out IEditorPlayMode? playMode);
-        (string action, string label, string icon) = playMode switch
-        {
-            { isPaused: true } => (C_PLAY_RESUME, "Resume", EditorIcons.PLAY),
-            { isPlaying: true } => (C_PLAY_PAUSE, "Pause", EditorIcons.PAUSE),
-            _ => (C_PLAY_ENTER, "Play", EditorIcons.PLAY)
-        };
-        if (m_playAction != action)
-        {
-            m_playAction = action;
-            PlayIcon.Text = icon;
-            ToolTip.SetTip(PlayButton, label);
-            AutomationProperties.SetName(PlayButton, label);
-        }
-        PlayButton.IsEnabled = m_interactions.Query(new EditorActionRequest(action)).canExecute;
-        StepButton.IsEnabled = m_interactions.Query(new EditorActionRequest(C_PLAY_STEP)).canExecute;
-        StopButton.IsEnabled = m_interactions.Query(new EditorActionRequest(C_PLAY_EXIT)).canExecute;
-    }
 }

@@ -28,12 +28,12 @@ public sealed partial class MaterialDocuments : EditorModule
     private readonly AssetDraftDocuments<MaterialAsset> m_documents;
     private readonly SerializationRegistry m_serialization;
     private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
-    internal readonly EditorInteractions interactions;
+    internal readonly IEditorInteractionHost interactions;
 
     internal MaterialDocuments(
         AssetPipeline assets,
         SerializationRegistry serialization,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         this.assets = assets;
         this.interactions = interactions;

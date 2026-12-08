@@ -5,6 +5,7 @@ using Inno.Build;
 using Inno.Build.Managed;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 

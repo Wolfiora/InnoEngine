@@ -15,7 +15,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Provides the single presentation-independent entry point for editor actions, menus, selection, focus, and drag-and-drop.
 /// </summary>
-public sealed partial class EditorInteractions : IEditorActions, IEditorQueries, IEditorSelectionCoordinator, IEditorHistoryIsolation
+internal sealed partial class EditorInteractions : IEditorInteractionHost
 {
     private readonly EditorContext m_editor;
     private readonly Dictionary<IdentityDomainID, IdentityAllocator> m_identityDomains;
@@ -133,6 +133,15 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         module = null;
         return false;
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<(string id, string name)> GetModuleDeclarations() => m_catalog?.GetModuleDeclarations() ?? [];
+
+    /// <inheritdoc/>
+    public EditorModule? FindModule(string id) => m_catalog?.FindModule(id);
+
+    /// <inheritdoc/>
+    public void NotifyModuleConfigurationChanged(EditorModule module) => module.ConfigurationChanged(m_editor);
 
     /// <summary>
     /// Starts an isolated temporary Undo and Redo branch while retaining the current editing branch.
@@ -741,7 +750,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         }
         return drops.Query(
             identity,
-            new EditorDropContext(m_editor, this, area, new EditorDragData(source, string.Empty), source, target, placement)
+            new EditorDropContext(m_editor, this, area, drops.activeDrag!, source, target, placement)
         );
     }
 
@@ -757,8 +766,16 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         }
         return drops.Drop(
             identity,
-            new EditorDropContext(m_editor, this, area, new EditorDragData(source, string.Empty), source, target, placement)
+            new EditorDropContext(m_editor, this, area, drops.activeDrag!, source, target, placement)
         );
+    }
+
+    internal void EndDrag(RuntimeIdentity identity)
+    {
+        if (drops.activeDrag?.sourceIdentity == identity)
+        {
+            drops.Cancel();
+        }
     }
 
     internal void EnsureOwnerThread()

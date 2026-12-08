@@ -33,7 +33,7 @@ internal sealed class EditorPreviewModule(
     AssetPipeline assets,
     EditorPreviewOptions options,
     EditorReloadCoordinator reloads,
-    EditorInteractions interactions,
+    IEditorInteractionHost interactions,
     ProjectSettingsStore settings
 ) : EditorModule, IEditorPreviewSessions, IEditorPlayTestScope, IEditorReloadParticipant
 {

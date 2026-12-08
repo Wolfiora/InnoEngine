@@ -17,6 +17,8 @@ internal sealed partial class AvaloniaFileBrowser
     private (PointerPressedEventArgs args, Point origin, EntryRow entry)? m_assetDragPress;
     private EditorObjectReference? m_draggedAsset;
 
+    internal event Action<bool>? assetDragChanged;
+
     internal AssetPath? ResolveDraggedAsset(DragEventArgs args)
         => m_draggedAsset is { } reference && args.DataTransfer.TryGetValue(ASSET_DRAG_FORMAT) == reference.runtimeIdentity.ToString()
            && m_interactions.TryResolveIdentity(reference.runtimeIdentity, out var target)
@@ -76,6 +78,7 @@ internal sealed partial class AvaloniaFileBrowser
         args.Handled = true;
         try
         {
+            assetDragChanged?.Invoke(true);
             _ = await DragDrop.DoDragDropAsync(press.args, data, DragDropEffects.Copy);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException)
@@ -86,6 +89,7 @@ internal sealed partial class AvaloniaFileBrowser
         {
             m_draggedAsset = null;
             m_refreshEntries = true;
+            assetDragChanged?.Invoke(false);
         }
     }
 

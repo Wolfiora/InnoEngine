@@ -70,8 +70,8 @@ public sealed class EditorSelectionSnapshot
     /// <typeparam name="TTarget">
     /// The target type accepted by the current presenter.
     /// </typeparam>
-    /// <param name="interactions">
-    /// The active session supplying the original identity domains.
+    /// <param name="context">
+    /// The active workspace supplying the original identity domains.
     /// </param>
     /// <param name="destination">
     /// A temporary caller-owned collection to clear and fill.
@@ -80,12 +80,13 @@ public sealed class EditorSelectionSnapshot
     /// The number of currently available compatible targets; missing members remain represented by this snapshot.
     /// </returns>
     public int CopyTargets<TTarget>(
-        EditorInteractions interactions,
+        EditorContext context,
         ICollection<TTarget> destination
     ) where TTarget : class
     {
-        ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(destination);
+        EditorInteractions interactions = context.RequireInteractions();
         destination.Clear();
         foreach (EditorTargetReference reference in m_targets)
         {

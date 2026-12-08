@@ -105,12 +105,17 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
             throw new ArgumentException("The workbench requires an Avalonia desktop presentation.", nameof(presentation));
         }
         var projects = new AvaloniaProjectPicker(context.window, switchProject);
-        EditorInteractionRuntime runtime = createRuntime([projects]);
+        AvaloniaEditorRuntime? editor = null;
+        Func<EditorWorkbench> workbench = () => (
+            editor?.m_workbench
+            ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
+        );
+        EditorInteractionRuntime runtime = createRuntime([projects, workbench]);
         try
         {
-            var workbench = new AvaloniaEditorRuntime(runtime, context, projects);
-            context.Mount(workbench.m_workbench);
-            return workbench;
+            editor = new AvaloniaEditorRuntime(runtime, context, projects);
+            context.Mount(editor.m_workbench);
+            return editor;
         }
         catch
         {

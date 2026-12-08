@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Settings;

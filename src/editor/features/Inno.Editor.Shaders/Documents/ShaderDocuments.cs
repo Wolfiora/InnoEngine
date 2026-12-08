@@ -36,7 +36,7 @@ public sealed partial class ShaderDocuments : EditorModule
     private readonly ShaderGraphDefinitions m_definitions;
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private long m_sourceRevision = long.MinValue;
     private IDisposable? m_registration;
 
@@ -45,7 +45,7 @@ public sealed partial class ShaderDocuments : EditorModule
         SerializationRegistry serialization,
         GraphEditorModule graphs,
         ShaderGraphDefinitions definitions,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_assets = assets;
         m_serialization = serialization;

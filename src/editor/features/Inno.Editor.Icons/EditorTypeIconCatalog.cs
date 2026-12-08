@@ -2,138 +2,276 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
-using Inno.Editor.Core;
-using Inno.Editor.Settings;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
+using Inno.Rendering.Assets;
 using Inno.Scene;
+using Inno.Scene.Components;
+using Inno.Scripting.Compiler;
+using Inno.Text;
 
 namespace Inno.Editor.Icons;
 
 /// <summary>
-/// Resolves type icon IDs for the current project and type catalog.
+/// Registers fixed Editor icons for types and Unicode glyphs from imported font assets.
 /// </summary>
-/// <param name="types">
-/// The editor's active type catalog.
-/// </param>
-/// <param name="settings">
-/// The project's editor settings.
-/// </param>
-[EditorModule("type-icons")]
-public sealed class EditorTypeIconCatalog(
-    TypeCatalog types,
-    EditorSettings settings
-) : EditorModule
+/// <remarks>
+/// Registers on the Editor thread. Contributions made from a module callback retire when that module stops.
+/// </remarks>
+[EditorModule("type-icons", order: int.MinValue)]
+public sealed class EditorTypeIconCatalog : EditorModule
 {
-    private Guid m_revision;
-    private long m_catalogVersion = -1;
-    private IReadOnlyDictionary<Guid, string> m_overrides = new Dictionary<Guid, string>();
-    private Dictionary<Guid, string> m_defaults = [];
-    private Dictionary<Guid, Guid> m_settingAliases = [];
-    private EditorIconType[] m_iconTypes = [];
+    private readonly TypeCatalog m_types;
+    private readonly EditorContext m_context;
+    private readonly Dictionary<Guid, Registration<string>> m_typeIcons = [];
+    private readonly Dictionary<string, Registration<(Guid fontID, string text)>> m_glyphs = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Gets the project settings revision that determines the active overrides.
-    /// </summary>
-    public Guid revision => settings.revision;
-
-    /// <summary>
-    /// Gets the current type generation.
-    /// </summary>
-    public long catalogVersion => types.current.version;
-
-    /// <summary>
-    /// Reads the configurable types from the current catalog.
-    /// </summary>
-    /// <returns>
-    /// The types in display order with stable settings identities.
-    /// </returns>
-    public IReadOnlyList<EditorIconType> ReadTypes()
-    {
-        RefreshTypes();
-        return m_iconTypes;
+    internal EditorTypeIconCatalog(
+        TypeCatalog types,
+        EditorContext context
+    ) {
+        m_types = types;
+        m_context = context;
     }
 
     /// <summary>
-    /// Resolves the first available icon ID for the type, starting with the project override.
+    /// Gets the revision of the active icon registrations.
+    /// </summary>
+    public long revision { get; private set; }
+
+    /// <summary>
+    /// Binds a type to its icon ID.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The registered Editor-visible type.
+    /// </typeparam>
+    /// <param name="id">
+    /// A built-in or explicitly registered icon ID.
+    /// </param>
+    /// <returns>
+    /// The binding lease. Dispose it on the Editor thread when the registering module stops.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The type is unavailable in the active generation or already has an icon binding.
+    /// </exception>
+    public IDisposable Register<T>(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        Guid typeID = types.GetTypeRef(typeof(T)).stableID;
+        if (m_typeIcons.ContainsKey(typeID))
+        {
+            throw new InvalidOperationException($"Type '{typeof(T).FullName}' already has an Editor icon.");
+        }
+        return Register(m_typeIcons, typeID, id);
+    }
+
+    /// <summary>
+    /// Removes the calling module's binding for a type.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The bound Editor-visible type.
+    /// </typeparam>
+    /// <returns>
+    /// Whether the calling module owned a binding that was removed.
+    /// </returns>
+    public bool Unregister<T>()
+        => types.TryGetTypeRef(typeof(T), out TypeRef type) && Unregister(m_typeIcons, type.stableID);
+
+    /// <summary>
+    /// Removes the calling module's glyph binding.
     /// </summary>
     /// <param name="id">
-    /// The stable identity of the displayed type.
-    /// </param>
-    /// <param name="isAvailable">
-    /// Checks whether an icon ID can be displayed by the caller.
+    /// The namespaced icon ID.
     /// </param>
     /// <returns>
-    /// The resolved icon ID, or null when the caller's generic fallback is needed.
+    /// Whether the calling module owned a glyph that was removed.
     /// </returns>
-    public string? Resolve(
-        Guid id,
-        Predicate<string> isAvailable
+    public bool UnregisterGlyph(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return Unregister(m_glyphs, id);
+    }
+
+    /// <summary>
+    /// Binds an icon ID to Unicode text in an imported Editor font.
+    /// </summary>
+    /// <param name="id">
+    /// The globally unique namespaced icon ID outside the reserved inno namespace.
+    /// </param>
+    /// <param name="font">
+    /// The imported authoring font asset. Only its persistent identity is retained.
+    /// </param>
+    /// <param name="text">
+    /// The Unicode text selecting the glyph in the font.
+    /// </param>
+    /// <returns>
+    /// The glyph lease. An update by the same module retains the existing lease.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The icon ID or glyph text is invalid, or the font has no persistent authoring identity.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A different module owns the icon ID.
+    /// </exception>
+    public IDisposable RegisterGlyph(
+        string id,
+        FontAsset font,
+        string text
     ) {
-        ArgumentNullException.ThrowIfNull(isAvailable);
-        RefreshTypes();
-        if (m_revision != settings.revision)
-        {
-            m_overrides = AssetIconSetting.Read(settings.Get(AssetIconSetting.C_PATH));
-            m_revision = settings.revision;
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        int separator = id.IndexOf(':');
+        if (separator <= 0 || separator == id.Length - 1 || separator != id.LastIndexOf(':')
+            || id.StartsWith("inno:", StringComparison.OrdinalIgnoreCase) || id.Any(char.IsWhiteSpace)
+        ) {
+            throw new ArgumentException("A non-reserved namespaced icon ID is required.", nameof(id));
         }
-        if (m_overrides.TryGetValue(m_settingAliases.GetValueOrDefault(id, id), out string? overrideID) && isAvailable(overrideID))
+        Guid fontID = font.identity.persistentID;
+        if (fontID == Guid.Empty || AssetScopeRules.ReadPathScope(font.assetPath) != AssetDeploymentScope.AuthoringOnly)
         {
-            return overrideID;
+            throw new ArgumentException("An authoring font with a persistent asset identity is required.", nameof(font));
         }
-        return m_defaults.TryGetValue(id, out string? defaultID) && isAvailable(defaultID) ? defaultID : null;
+        if (!m_glyphs.TryGetValue(id, out Registration<(Guid fontID, string text)>? existing))
+        {
+            return Register(m_glyphs, id, (fontID, text));
+        }
+        if (existing.owner is null || !ReferenceEquals(existing.owner, m_context.callbackModule))
+        {
+            throw new InvalidOperationException($"Editor icon '{id}' already has a glyph registration.");
+        }
+        if (existing.value != (fontID, text))
+        {
+            existing.value = (fontID, text);
+            revision++;
+        }
+        return existing;
     }
 
-    private void RefreshTypes()
-    {
-        if (m_catalogVersion == catalogVersion)
-        {
-            return;
-        }
-        using IDisposable operation = types.AcquireOperation("Read editor icon types");
-        TypeCacheSnapshot catalog = types.current;
-        var defaults = new Dictionary<Guid, string>();
-        var aliases = new Dictionary<Guid, Guid>();
-        List<EditorIconType> iconTypes = [];
-        foreach (TypeRef typeRef in catalog.GetSubTypesOf<AssetObject>().Concat(catalog.GetSubTypesOf<EngineObject>()))
-        {
-            Type type = typeRef.Resolve(catalog);
-            if (type.IsAbstract || type.ContainsGenericParameters
-                || type == typeof(MissingGameComponent) || type == typeof(MissingGameSystem)
-            ) {
-                continue;
-            }
+    /// <summary>
+    /// Gets the explicitly registered icon ID for an active type.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The type to look up.
+    /// </typeparam>
+    /// <returns>
+    /// The registered icon ID, or null when the type has no active binding.
+    /// </returns>
+    public string? Get<T>() => types.TryGetTypeRef(typeof(T), out TypeRef type) ? Get(type.stableID) : null;
 
-            string iconID = catalog.GetAttribute<IconAttribute>(typeRef, inherit: false)?.iconID ?? GetBuiltInDefault(type);
-            defaults.Add(typeRef.stableID, iconID);
-            if (BuiltInTypeIcons.SETTING_TYPES.TryGetValue(type, out Type? settingsType))
-            {
-                aliases.Add(typeRef.stableID, catalog.GetTypeRef(settingsType).stableID);
-            }
-            else
-            {
-                iconTypes.Add(new EditorIconType(typeRef.stableID, type.Name, type.FullName ?? type.Name, iconID));
-            }
-        }
-        m_iconTypes = iconTypes
-            .OrderBy(static type => type.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static type => type.fullName, StringComparer.Ordinal)
-            .ThenBy(static type => type.id)
-            .ToArray();
-        m_defaults = defaults;
-        m_settingAliases = aliases;
-        m_catalogVersion = catalog.version;
+    /// <summary>
+    /// Gets the explicitly registered icon ID for a stable type identity.
+    /// </summary>
+    /// <param name="typeID">
+    /// The displayed type's stable ID.
+    /// </param>
+    /// <returns>
+    /// The registered icon ID, or null when the type has no active binding.
+    /// </returns>
+    public string? Get(Guid typeID) => m_typeIcons.GetValueOrDefault(typeID)?.value;
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        context.moduleStopped += RemoveOwned;
+        _ = Register<SceneAsset>(IconIDs.SCENE);
+        _ = Register<GameScene>(IconIDs.SCENE);
+        _ = Register<GameObject>(IconIDs.OBJECT);
+        _ = Register<GameComponent>(IconIDs.COMPONENT);
+        _ = Register<GameSystem>(IconIDs.COMPONENT);
+        _ = Register<Transform>(IconIDs.TRANSFORM);
+        _ = Register<PrefabAsset>(IconIDs.OBJECT);
+        _ = Register<ShaderAsset>(IconIDs.SHADER);
+        _ = Register<TextureAsset>(IconIDs.IMAGE);
+        _ = Register<MaterialAsset>(IconIDs.MATERIAL);
+        _ = Register<FontAsset>(IconIDs.FONT);
+        _ = Register<ScriptAssemblyDefinitionAsset>(IconIDs.CODE);
     }
 
-    private static string GetBuiltInDefault(Type type)
+    /// <inheritdoc/>
+    protected override void OnStop(EditorContext context)
     {
-        for (Type? current = type; current is not null; current = current.BaseType)
+        context.moduleStopped -= RemoveOwned;
+        foreach (Registration<string> binding in m_typeIcons.Values.ToArray())
         {
-            if (BuiltInTypeIcons.DEFAULTS.TryGetValue(current, out string? iconID))
-            {
-                return iconID;
-            }
+            binding.Dispose();
         }
-        return typeof(AssetObject).IsAssignableFrom(type) ? IconIDs.FILE : IconIDs.OBJECT;
+        foreach (Registration<(Guid fontID, string text)> glyph in m_glyphs.Values.ToArray())
+        {
+            glyph.Dispose();
+        }
+    }
+
+    internal IEnumerable<(string id, Guid fontID, string text)> ReadGlyphs()
+        => m_glyphs.Select(static entry => (entry.Key, entry.Value.value.fontID, entry.Value.value.text));
+
+    private TypeCacheSnapshot types => m_context.callbackTypes ?? m_types.current;
+
+    private IDisposable Register<TKey, TValue>(
+        Dictionary<TKey, Registration<TValue>> registrations,
+        TKey key,
+        TValue value
+    ) where TKey : notnull
+    {
+        var registration = new Registration<TValue>(m_context.callbackModule, value, () =>
+        {
+            _ = registrations.Remove(key);
+            revision++;
+        });
+        registrations.Add(key, registration);
+        revision++;
+        return registration;
+    }
+
+    private bool Unregister<TKey, TValue>(
+        Dictionary<TKey, Registration<TValue>> registrations,
+        TKey key
+    ) where TKey : notnull
+    {
+        if (!registrations.TryGetValue(key, out Registration<TValue>? registration)
+            || !ReferenceEquals(registration.owner, m_context.callbackModule)
+        ) {
+            return false;
+        }
+        registration.Dispose();
+        return true;
+    }
+
+    private void RemoveOwned(EditorModule owner)
+    {
+        foreach (Registration<string> binding in m_typeIcons.Values.Where(item => ReferenceEquals(item.owner, owner)).ToArray())
+        {
+            binding.Dispose();
+        }
+        foreach (Registration<(Guid fontID, string text)> glyph in m_glyphs.Values
+            .Where(item => ReferenceEquals(item.owner, owner))
+            .ToArray()
+        ) {
+            glyph.Dispose();
+        }
+    }
+
+    private sealed class Registration<TValue>(
+        EditorModule? owner,
+        TValue initialValue,
+        Action release
+    ) : IDisposable
+    {
+        private Action? m_release = release;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            Action? action = m_release;
+            m_release = null;
+            owner = null;
+            action?.Invoke();
+        }
+
+        internal EditorModule? owner { get; private set; } = owner;
+
+        internal TValue value { get; set; } = initialValue;
     }
 }

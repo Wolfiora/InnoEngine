@@ -9,12 +9,12 @@ using Avalonia.Media.Fonts;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
+using Inno.Editor.Icons;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorIconFonts(Logger log) : IDisposable
 {
-    private const string C_FONT_DATA = "font-data";
     private readonly Dictionary<string, IconFont?> m_fonts = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_used = new(StringComparer.Ordinal);
 
@@ -70,7 +70,7 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
     ) {
         try
         {
-            using ArtifactLease artifact = pipeline.AcquireArtifact(fontAssetID, C_FONT_DATA);
+            using ArtifactLease artifact = pipeline.AcquireArtifact(fontAssetID, EditorFontIcons.FONT_DATA_OUTPUT);
             if (artifact.info.key != fontKey)
             {
                 return null;

@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Identity;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -20,10 +21,10 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser : Grid
 {
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest> m_execute;
-    private readonly ListBox m_entries = new();
+    private readonly ListBox m_entries = new() { SelectionMode = SelectionMode.Multiple };
     private readonly ComboBox m_source = new() { ItemsSource = new[] { "Assets", "Plugin" }, SelectedIndex = 0 };
     private readonly Button m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
     private readonly Button m_forward = CreateNavigationButton(EditorIcons.FORWARD_CHEVRON, "Forward");
@@ -40,11 +41,11 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private ulong m_selectionVersion;
     private bool m_refreshEntries = true;
     private bool m_updating;
-    private Guid m_iconSettingsRevision;
+    private long m_iconRegistrationRevision;
     private long m_iconCatalogVersion = -1;
 
     internal AvaloniaFileBrowser(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         Action<Action> enqueue,
         Action<EditorActionRequest> execute
     ) {
@@ -131,12 +132,12 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         BindAssetDrag();
         m_entries.SelectionChanged += (
             _,
-            _
+            args
         ) =>
         {
-            if (!m_updating && m_assetDragPress is null && m_entries.SelectedItem is EntryRow selected)
+            if (!m_updating && m_assetDragPress is null && ReferenceEquals(args.Source, m_entries))
             {
-                m_enqueue(() => m_execute(new EditorActionRequest("editor/select", [selected.reference])));
+                QueueEntrySelection(args.AddedItems.OfType<EntryRow>().LastOrDefault());
             }
         };
         AddBrowserPanes();
@@ -151,11 +152,11 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             return;
         }
-        if (m_assetRevision != pipeline.revision || m_iconSettingsRevision != icons.revision
+        if (m_assetRevision != pipeline.revision || m_iconRegistrationRevision != icons.revision
             || m_iconCatalogVersion != icons.catalogVersion
         ) {
             m_assetRevision = pipeline.revision;
-            m_iconSettingsRevision = icons.revision;
+            m_iconRegistrationRevision = icons.revision;
             m_iconCatalogVersion = icons.catalogVersion;
             m_refreshEntries = true;
             RefreshFolders(assets, icons);
@@ -215,10 +216,23 @@ internal sealed partial class AvaloniaFileBrowser : Grid
 
     private void ApplySelection(EntryRow[] entries)
     {
-        m_selectionVersion = m_interactions.selection.version;
-        EditorObjectReference? selected = m_interactions.GetSelection().primaryReference;
-        m_entries.SelectedItem = Array.Find(entries, entry => entry.reference == selected);
-        if (m_entries.SelectedItem is EntryRow { isDirectory: false } asset
+        EditorSelectionSnapshot selection = m_interactions.GetSelection();
+        m_selectionVersion = selection.version;
+        HashSet<EditorObjectReference> references = selection.references.ToHashSet();
+        EntryRow[] selected = entries.Where(entry => references.Contains(entry.reference)).ToArray();
+        if (m_entries.Selection.Count != selected.Length || selected.Any(entry => !m_entries.SelectedItems!.Contains(entry)))
+        {
+            EntryRow? anchor = Array.Find(selected, entry => entry.reference.runtimeIdentity == selection.anchor);
+            m_entries.SelectedItem = anchor;
+            foreach (EntryRow entry in selected)
+            {
+                if (entry != anchor)
+                {
+                    m_entries.SelectedItems!.Add(entry);
+                }
+            }
+        }
+        if (Array.Find(selected, entry => entry.reference == selection.primaryReference) is EntryRow { isDirectory: false } asset
             && asset.parent == m_directory && m_assetItems.TryGetValue(asset.path, out TreeViewItem? item)
         ) {
             m_folders.SelectedItem = item;
@@ -227,6 +241,47 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             SyncFolder();
         }
+    }
+
+    private void QueueEntrySelection(EntryRow? endpoint)
+    {
+        List<EditorObjectReference> selected = m_entries.SelectedItems!.OfType<EntryRow>().Select(entry => entry.reference).ToList();
+        if (endpoint is not null && selected.Remove(endpoint.reference))
+        {
+            selected.Add(endpoint.reference);
+        }
+        int anchorIndex = m_entries.Selection.AnchorIndex;
+        EditorObjectReference? anchor = anchorIndex >= 0 && anchorIndex < m_entries.ItemCount
+                                        && m_entries.Items[anchorIndex] is EntryRow row ? row.reference : null;
+        object? source = m_entries.ItemsSource;
+        m_enqueue(() =>
+        {
+            if (!ReferenceEquals(source, m_entries.ItemsSource))
+            {
+                return;
+            }
+            if (selected.Count <= 1)
+            {
+                m_execute(new EditorActionRequest(selected.Count == 0 ? "editor/clear-selection" : "editor/select", selected));
+                return;
+            }
+            var targets = new List<IdentityObject>(selected.Count);
+            IdentityObject? anchorTarget = null;
+            foreach (EditorObjectReference reference in selected)
+            {
+                if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
+                    || target?.identity.persistentID != reference.persistentID
+                ) {
+                    return;
+                }
+                targets.Add(target);
+                if (reference == anchor)
+                {
+                    anchorTarget = target;
+                }
+            }
+            m_interactions.SetSelection(targets, anchorTarget);
+        });
     }
 
     private void OpenEntry(EntryRow entry)
@@ -309,7 +364,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             }
             menu.Items.Add(CreateActionItem("New Folder", CreateFolderRequest(writable)));
             AddShaderMenu(menu, writable);
-            AddDataAssetMenu(menu, writable);
+            AddAssetCreationItems(menu, writable);
         }
         if (menu.Items.Count > 0)
         {
@@ -338,7 +393,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         }
     }
 
-    private void AddDataAssetMenu(
+    private void AddAssetCreationItems(
         ContextMenu menu,
         AssetPath destination
     ) {
@@ -346,18 +401,34 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             return;
         }
-        var data = new MenuItem { Header = "Data Asset" };
-        foreach (AssetCreationMenuAttribute template in assets.creationTemplates.Where(
-            static item => item.extension.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
-        )) {
-            var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
-            data.Items.Add(
-                CreateActionItem(template.menuPath.Split('/')[^1], m_interactions.CreateRequest(AssetActionIDs.CREATE_ASSET, creation))
-            );
-        }
-        if (data.Items.Count > 0)
+        var groups = new Dictionary<string, MenuItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (AssetCreationMenuAttribute template in assets.creationTemplates)
         {
-            menu.Items.Add(data);
+            string[] segments = template.menuPath.Split('/');
+            ItemsControl parent = menu;
+            string groupPath = string.Empty;
+            for (int index = 0; index < segments.Length - 1; index++)
+            {
+                string segment = segments[index];
+                groupPath = index == 0 ? segment : groupPath + "/" + segment;
+                if (!groups.TryGetValue(groupPath, out MenuItem? group))
+                {
+                    group = new MenuItem { Header = groupPath == "Data" ? "Data Asset" : segment };
+                    groups.Add(groupPath, group);
+                    if (index == 0 && template.separatorBeforeGroup)
+                    {
+                        menu.Items.Add(new Separator());
+                    }
+                    parent.Items.Add(group);
+                }
+                parent = group;
+            }
+            if (segments.Length == 1 && template.separatorBeforeGroup)
+            {
+                menu.Items.Add(new Separator());
+            }
+            var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
+            parent.Items.Add(CreateActionItem(segments[^1], m_interactions.CreateRequest(AssetActionIDs.CREATE_ASSET, creation)));
         }
     }
 

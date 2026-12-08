@@ -24,7 +24,7 @@ public sealed partial class AssetEditingModule : EditorModule
     private readonly AssetPipeline m_pipeline;
     private readonly AssetEditorRegistry m_editors;
     private readonly AssetCreationRegistry m_creations;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Logger m_log;
     private readonly PluginEnvironment m_plugins;
     private EditorContext? m_context;
@@ -51,7 +51,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Thrown when any required service is <see langword="null"/>.
     /// </exception>
     public AssetEditingModule(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         AssetPipeline pipeline,
         PluginEnvironment plugins,
         TypeCatalog types,
@@ -74,7 +74,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Gets the editor interaction owner used by source operations.
     /// </summary>
     [ScriptingApiIgnore]
-    public EditorInteractions interactions => m_interactions;
+    public IEditorInteractionHost interactions => m_interactions;
 
     /// <summary>
     /// Gets the authoritative authoring pipeline; mutations must use its existing ownership protocol.
@@ -265,7 +265,6 @@ public sealed partial class AssetEditingModule : EditorModule
         _ = m_pipeline.TryGetAssetType(AssetPath.Parse(relativePath), out Type? assetType);
         context = new AssetEditorContext(
             editor,
-            m_interactions,
             entry.assetPath.ToString(),
             entry.name,
             entry.isDirectory,

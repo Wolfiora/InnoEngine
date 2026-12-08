@@ -1,6 +1,7 @@
 using System;
 using Avalonia.Controls;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 

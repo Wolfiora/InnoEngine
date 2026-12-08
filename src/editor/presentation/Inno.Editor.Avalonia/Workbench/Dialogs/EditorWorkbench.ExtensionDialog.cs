@@ -105,7 +105,7 @@ internal sealed partial class EditorWorkbench
             _,
             _
         ) => RetireExtensionDialog(dialog);
-        _ = ShowDialogAsync(dialog, owner, () => RetireExtensionDialog(dialog));
+        ShowWorkspaceWindow(dialog, owner, policy.blocksInteraction, () => RetireExtensionDialog(dialog));
     }
 
     private void RetireExtensionDialog(Window dialog)

@@ -26,7 +26,7 @@ public sealed class DataAssetDocuments : EditorModule
     internal DataAssetDocuments(
         AssetPipeline assets,
         SerializationRegistry serialization,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_assets = assets;
         m_serialization = serialization;
@@ -64,7 +64,10 @@ public sealed class DataAssetDocuments : EditorModule
                 .Where(static property => IsVisible(property))
                 .Select(property => Capture(property, references))
                 .ToArray();
-            return new(draft.documentID, draft.revision, draft.path, draft.readOnly, draft.error, Array.AsReadOnly(properties));
+            return new(draft.documentID, draft.revision, draft.path, draft.readOnly, draft.error, Array.AsReadOnly(properties))
+            {
+                assetType = asset.GetType()
+            };
         }
         catch (Exception error) when (Recoverable(error))
         {
@@ -131,6 +134,20 @@ public sealed class DataAssetDocuments : EditorModule
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
            && RetirementPendingException.Find(error) is null;
 
+    internal static bool MatchesType(
+        Type? type,
+        string contract
+    ) {
+        for (Type? candidate = type; candidate is not null; candidate = candidate.BaseType)
+        {
+            if (EditorValueCodec.Describe(candidate, null)[0].contract == contract)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private DataAssetProperty Capture(
         SerializedProperty property,
         DataAssetReferences references
@@ -154,19 +171,5 @@ public sealed class DataAssetDocuments : EditorModule
     {
         const PropertyVisibility C_PERSISTENCE = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         return property.canWrite && (property.visibility & C_PERSISTENCE) == C_PERSISTENCE;
-    }
-
-    private static bool MatchesType(
-        Type? type,
-        string contract
-    ) {
-        for (Type? candidate = type; candidate is not null; candidate = candidate.BaseType)
-        {
-            if (EditorValueCodec.Describe(candidate, null)[0].contract == contract)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -1,5 +1,6 @@
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 

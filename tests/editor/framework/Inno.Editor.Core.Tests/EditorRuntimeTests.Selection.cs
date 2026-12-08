@@ -66,7 +66,7 @@ public sealed partial class EditorRuntimeTests
         Assert.False(reference.IsAlive);
         Assert.Null(m_runtime.interactions.selection.selectedTarget);
         Assert.Null(m_runtime.interactions.focusedTarget);
-        Assert.Equal(0, snapshot.CopyTargets(m_runtime.interactions, new List<object>()));
+        Assert.Equal(0, snapshot.CopyTargets(m_runtime.context, new List<object>()));
         GC.KeepAlive(snapshot);
     }
 

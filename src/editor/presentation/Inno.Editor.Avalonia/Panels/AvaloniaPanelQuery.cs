@@ -7,7 +7,7 @@ namespace Inno.Editor.Avalonia;
 internal static class AvaloniaPanelQuery
 {
     internal static List<T> Capture<T>(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         Action<string?> reportStatus,
         string query,
         EditorObjectReference[]? targets = null,

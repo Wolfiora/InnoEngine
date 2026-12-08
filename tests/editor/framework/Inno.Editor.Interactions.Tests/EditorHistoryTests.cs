@@ -5,6 +5,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 

@@ -11,7 +11,9 @@ internal sealed class EditorDropRouter(
     Logger log
 ) {
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
-    private RuntimeIdentity? m_activeIdentity;
+    private EditorDragData? m_activeDrag;
+
+    internal EditorDragData? activeDrag => m_activeDrag;
 
     internal RuntimeIdentity Begin(EditorDragContext context)
     {
@@ -21,7 +23,7 @@ internal sealed class EditorDropRouter(
         {
             throw new InvalidOperationException("The editor drag source is no longer registered.");
         }
-        m_activeIdentity = identity;
+        m_activeDrag = context.data;
         return identity;
     }
 
@@ -29,14 +31,14 @@ internal sealed class EditorDropRouter(
         RuntimeIdentity identity,
         out IdentityObject? source
     ) {
-        source = m_activeIdentity == identity
+        source = m_activeDrag?.sourceIdentity == identity
                  ? Resolve(identity)
                  : null;
         if (source is not null)
         {
             return true;
         }
-        if (m_activeIdentity == identity)
+        if (m_activeDrag?.sourceIdentity == identity)
         {
             Cancel();
         }
@@ -45,7 +47,7 @@ internal sealed class EditorDropRouter(
 
     internal bool TryGetActiveIdentity(out RuntimeIdentity identity)
     {
-        if (m_activeIdentity is not RuntimeIdentity active
+        if (m_activeDrag?.sourceIdentity is not RuntimeIdentity active
             || Resolve(active) is null
         ) {
             Cancel();
@@ -114,7 +116,7 @@ internal sealed class EditorDropRouter(
 
     internal void Cancel()
     {
-        m_activeIdentity = null;
+        m_activeDrag = null;
         m_queryFailures.Clear();
     }
 

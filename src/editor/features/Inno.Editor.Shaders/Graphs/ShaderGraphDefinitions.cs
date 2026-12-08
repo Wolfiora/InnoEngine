@@ -6,6 +6,7 @@ using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;

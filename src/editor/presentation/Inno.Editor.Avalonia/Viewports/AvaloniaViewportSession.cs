@@ -1,6 +1,7 @@
 using System;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;

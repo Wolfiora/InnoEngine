@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Identity;
 
 namespace Inno.Editor.Interactions;
@@ -26,13 +28,39 @@ public sealed class EditorDragData
     public EditorDragData(
         IdentityObject source,
         string label
+    ) : this(source, label, []) {}
+
+    /// <summary>
+    /// Creates drag data with the complete identity selection captured at pointer press.
+    /// </summary>
+    /// <param name="source">
+    /// The primary registered source object.
+    /// </param>
+    /// <param name="label">
+    /// The human-readable drag preview label.
+    /// </param>
+    /// <param name="targets">
+    /// Additional drag context as generation-safe target references.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// The source or target collection is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The primary source is not registered.
+    /// </exception>
+    public EditorDragData(
+        IdentityObject source,
+        string label,
+        IReadOnlyList<EditorObjectReference> targets
     ) {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(targets);
         this.sourceIdentity = source.identity.runtimeIdentity
                               ?? throw new InvalidOperationException(
                                   "An editor drag source must be registered in a live identity domain."
                               );
         this.label = label ?? string.Empty;
+        this.targets = Array.AsReadOnly(targets.ToArray());
     }
 
     /// <summary>
@@ -44,4 +72,9 @@ public sealed class EditorDragData
     /// Gets the drag preview label.
     /// </summary>
     public string label { get; }
+
+    /// <summary>
+    /// Gets the captured drag selection, or an empty collection for a source-only drag.
+    /// </summary>
+    public IReadOnlyList<EditorObjectReference> targets { get; }
 }

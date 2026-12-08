@@ -58,11 +58,6 @@ internal sealed partial class EditorWorkbench
             {
                 _ = m_closingPanels.Add(panel);
             }
-            if (panel.id == ShaderGraphPanel.C_ID || m_builtinPanelViews.ContainsKey(panel.id))
-            {
-                AdvanceBuiltInPanel(panel);
-                continue;
-            }
             if (!panel.isOpen || panel.isClosing
                 || (!panel.Supports<EditorContentPanel>() && !panel.Supports<AvaloniaEditorPanel>())
                 || !panel.Draw(context)
@@ -76,7 +71,7 @@ internal sealed partial class EditorWorkbench
                 {
                     if (view.host is { } host)
                     {
-                        PresentPanel(panel, host, () => host, view.panelIconPath);
+                        PresentPanel(panel, host, () => host, view.panelIconPath, view.panelGlyph, view.defaultRegion);
                     }
                 });
             }
@@ -111,28 +106,6 @@ internal sealed partial class EditorWorkbench
         m_menuNeedsRefresh |= m_retiredPanels.Count != 0;
         m_retiredPanels.Clear();
         UpdateDockRegions();
-    }
-
-    private void AdvanceBuiltInPanel(EditorPanelExtension panel)
-    {
-        bool open = panel.isOpen && !panel.isClosing;
-        if (open)
-        {
-            Control content = panel.id == ShaderGraphPanel.C_ID ? ShowShaderGraph() : m_builtinPanelViews[panel.id];
-            m_dock.Show(panel.id, panel.title, content, icon: null, panel.TakeFocusRequest());
-            if (content is AvaloniaShaderGraphPanel graph)
-            {
-                _ = panel.TryPresent<ShaderGraphPanel>(shader => shader.Advance(graph));
-            }
-        }
-        else
-        {
-            if (panel.id == ShaderGraphPanel.C_ID)
-            {
-                CloseShaderGraph();
-            }
-            m_dock.Hide(panel.id);
-        }
     }
 
     private void UpdateRail(
@@ -214,7 +187,9 @@ internal sealed partial class EditorWorkbench
         EditorPanelExtension panel,
         object content,
         Func<Control> createContent,
-        string? iconPath = null
+        string? iconPath = null,
+        string glyph = EditorIcons.INNO,
+        AvaloniaDockRegion home = AvaloniaDockRegion.Right
     ) {
         if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
@@ -222,7 +197,7 @@ internal sealed partial class EditorWorkbench
             m_panelTabs[panel] = mounted;
         }
         _ = m_visiblePanels.Add(panel);
-        m_dock.Show(panel.id, panel.title, mounted.control, mounted.icon, panel.TakeFocusRequest());
+        m_dock.Show(panel.id, panel.title, mounted.control, mounted.icon, glyph, home, panel.TakeFocusRequest());
     }
 
     private ScrollViewer CreatePanelContent(EditorPanelContent content)

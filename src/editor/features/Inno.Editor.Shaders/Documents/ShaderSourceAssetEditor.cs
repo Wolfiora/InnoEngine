@@ -18,6 +18,6 @@ internal sealed class ShaderSourceAssetEditor : AssetEditor
         {
             throw new InvalidOperationException("The shader source is unavailable.");
         }
-        _ = context.interactions.documents.Open(context.relativePath, id);
+        _ = context.editorContext.documents.Open(context.relativePath, id);
     }
 }

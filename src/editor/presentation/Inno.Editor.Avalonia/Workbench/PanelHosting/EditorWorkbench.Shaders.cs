@@ -1,3 +1,4 @@
+using System;
 using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
 using Inno.Editor.Interactions;
@@ -7,7 +8,16 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private AvaloniaShaderGraphPanel? m_shaderGraph;
+    private Guid m_shaderDocumentToOpen;
+
+    internal AvaloniaShaderGraphPanel CreateShaderGraph() => new(m_interactions, m_presentation, m_pending.Enqueue);
+
+    internal Guid TakeShaderDocumentToOpen()
+    {
+        Guid document = m_shaderDocumentToOpen;
+        m_shaderDocumentToOpen = Guid.Empty;
+        return document;
+    }
 
     private void OpenShaderGraph(EditorObjectReference reference)
     {
@@ -22,16 +32,6 @@ internal sealed partial class EditorWorkbench
         {
             return;
         }
-        ShowShaderGraph().Open(source.documentID);
-    }
-
-    private AvaloniaShaderGraphPanel ShowShaderGraph()
-        => m_shaderGraph ??= new AvaloniaShaderGraphPanel(m_interactions, m_presentation, m_pending.Enqueue);
-
-    private void CloseShaderGraph()
-    {
-        AvaloniaShaderGraphPanel? graph = m_shaderGraph;
-        m_shaderGraph = null;
-        graph?.Retire();
+        m_shaderDocumentToOpen = source.documentID;
     }
 }

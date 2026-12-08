@@ -1,14 +1,19 @@
 using System;
-using Inno.Editor.Core;
+using Avalonia.Controls;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
 [EditorPanel(ShaderGraphPanel.C_ID, "Shader Editor", order: 230, defaultOpen: false, menuPath: "Authoring")]
-internal sealed class ShaderGraphPanel : EditorPanel
+internal sealed class ShaderGraphPanel(Func<EditorWorkbench> workbench) : AvaloniaViewPanel<AvaloniaShaderGraphPanel>
 {
     internal const string C_ID = "rendering.shader-editor";
 
     private Guid m_activeAssetID;
+
+    internal override AvaloniaDockRegion defaultRegion => AvaloniaDockRegion.Center;
+
+    internal override string panelGlyph => EditorIcons.C_SHADER;
 
     /// <summary>
     /// Records the persistent identity of the active Shader source for the current project.
@@ -27,14 +32,20 @@ internal sealed class ShaderGraphPanel : EditorPanel
     protected override void Restore(EditorState state) => m_activeAssetID = state.Get("activeShader", Guid.Empty);
 
     /// <inheritdoc/>
-    protected override void OnDraw(EditorContext context) {}
+    protected override AvaloniaShaderGraphPanel CreateView(EditorContext context) => workbench().CreateShaderGraph();
 
-    internal void Advance(AvaloniaShaderGraphPanel view)
+    internal override void DrawControl(Control view)
     {
-        view.Advance(m_activeAssetID);
-        if (view.activeAssetID != Guid.Empty)
+        AvaloniaShaderGraphPanel graph = (AvaloniaShaderGraphPanel)view;
+        Guid document = workbench().TakeShaderDocumentToOpen();
+        if (document != Guid.Empty)
         {
-            m_activeAssetID = view.activeAssetID;
+            graph.Open(document);
+        }
+        graph.Advance(m_activeAssetID);
+        if (graph.activeAssetID != Guid.Empty)
+        {
+            m_activeAssetID = graph.activeAssetID;
         }
     }
 }

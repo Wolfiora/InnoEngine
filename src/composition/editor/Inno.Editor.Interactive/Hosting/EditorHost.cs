@@ -27,6 +27,7 @@ using Inno.Editor.Audio;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;

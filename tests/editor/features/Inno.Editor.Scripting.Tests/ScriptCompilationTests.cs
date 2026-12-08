@@ -94,9 +94,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         string source = "using InnoEditor.Annotations;\n"
                         + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PluginContracts", "Controller.cs.txt")) + """
 
-            [Icon("fixture.controller:custom-asset")]
-            public sealed class PluginIconAsset : AssetObject
+            public sealed class PluginAnnotatedAsset : AssetObject
             {
+                [Header("Custom asset")]
+                public int value { get; set; }
             }
             """;
         Guid controllerID = Guid.NewGuid();
@@ -128,7 +129,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 deployment.runtimeAssemblyPaths,
                 static path => Path.GetFileName(path).StartsWith("Inno.Plugin.", StringComparison.Ordinal)
             );
-            Assert.False(ContainsCustomAttribute(pluginAssembly, nameof(IconAttribute)));
+            Assert.False(ContainsCustomAttribute(pluginAssembly, nameof(HeaderAttribute)));
             return;
         }
         fixture.Write("InputConsumer.cs", """
@@ -154,7 +155,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult result = fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
-        Assert.Equal("fixture.controller:custom-asset", ReadPluginIcon(fixture));
         Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
         InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
         Inno.Input.InputDeviceState Device(string typeID) => Assert.Single(input.snapshot.devices, device => device.typeID == typeID);
@@ -702,6 +702,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             """);
         m_fixture.Write("ProjectTools.editor.cs", """
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
 
             public sealed class ProjectTools
             {
@@ -736,6 +737,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             """);
         m_fixture.Write("TestedBehavior.test.cs", """
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
 
             public sealed class TestedBehaviorTests
             {
@@ -830,7 +832,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
             }
 
-            [Icon(IconIDs.OBJECT)]
             public sealed class AttributedBehavior : GameBehavior
             {
                 [SerializableProperty]
@@ -848,7 +849,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(authoring.success, FormatDiagnostics(authoring));
         Assert.True(reload.ApplyPendingReload());
         string authoringAssembly = Path.Combine(authoring.outputDirectory!, "Inno.GameScripts.dll");
-        Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(IconAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(HeaderAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TextAttribute)));
         Assert.True(ContainsCustomAttribute(authoringAssembly, nameof(TooltipAttribute)));
@@ -858,7 +858,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
         string playerAssembly = Path.Combine(player.outputDirectory!, "Inno.GameScripts.dll");
-        Assert.False(ContainsCustomAttribute(playerAssembly, nameof(IconAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(HeaderAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TextAttribute)));
         Assert.False(ContainsCustomAttribute(playerAssembly, nameof(TooltipAttribute)));
@@ -932,6 +931,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     {
         const string C_SOURCE = """
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
 
             public sealed class EditorApiProbe
             {
@@ -1159,17 +1159,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Empty(result.runtimeAssemblyPaths);
         Assert.Empty(result.compiledAssemblyNames);
         Assert.Empty(result.reusedAssemblyNames);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string? ReadPluginIcon(ScriptingFixture fixture)
-    {
-        TypeCacheSnapshot catalog = fixture.host.types.current;
-        TypeRef assetType = Assert.Single(
-            catalog.GetSubTypesOf<AssetObject>(),
-            type => type.Resolve(catalog).Name == "PluginIconAsset"
-        );
-        return catalog.GetAttribute<IconAttribute>(assetType)?.iconID;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

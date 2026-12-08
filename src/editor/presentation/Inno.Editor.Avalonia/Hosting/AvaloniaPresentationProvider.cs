@@ -12,6 +12,7 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
     private readonly Func<IRenderDevice, Func<PersistentTextureHandle, RenderTextureDescriptor>> m_describe;
     private readonly Func<IRenderDevice, Func<RenderTextureDescriptor, AvaloniaSharedImage>> m_allocate;
     private readonly Action<IRenderDevice> m_flushRetirements;
+    private readonly bool m_raiseSettingsDuringAssetDrag;
 
     /// <summary>
     /// Creates the registration used by Editor composition.
@@ -25,10 +26,14 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
     /// <param name="flushRetirements">
     /// Completes pending destruction of shareable textures between frames.
     /// </param>
+    /// <param name="raiseSettingsDuringAssetDrag">
+    /// Whether native asset dragging needs temporary modeless Settings window elevation.
+    /// </param>
     public AvaloniaPresentationProvider(
         Func<IRenderDevice, Func<PersistentTextureHandle, RenderTextureDescriptor>> describe,
         Func<IRenderDevice, Func<RenderTextureDescriptor, AvaloniaSharedImage>> allocate,
-        Action<IRenderDevice> flushRetirements
+        Action<IRenderDevice> flushRetirements,
+        bool raiseSettingsDuringAssetDrag = false
     ) : base(backendID)
     {
         ArgumentNullException.ThrowIfNull(describe);
@@ -37,6 +42,7 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
         m_describe = describe;
         m_allocate = allocate;
         m_flushRetirements = flushRetirements;
+        m_raiseSettingsDuringAssetDrag = raiseSettingsDuringAssetDrag;
     }
 
     /// <summary>
@@ -59,7 +65,8 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
                 m_describe(options.renderDevice),
                 m_allocate(options.renderDevice),
                 () => m_flushRetirements(options.renderDevice)
-            )
+            ),
+            m_raiseSettingsDuringAssetDrag
         );
     }
 }

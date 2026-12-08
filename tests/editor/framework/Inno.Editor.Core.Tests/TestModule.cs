@@ -1,6 +1,8 @@
 using System;
 using Inno.Core.Execution;
+using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Core.Tests;
@@ -12,6 +14,7 @@ public sealed class TestModule : EditorModule
     public static int stopCount;
     public static int stateValue;
     public static int restoredStateValue;
+    public static int configurationAtStart;
     public static bool rebuildDuringRestore;
     public static bool captureFailure;
     public static bool throwOnStart;
@@ -24,6 +27,9 @@ public sealed class TestModule : EditorModule
     {
         m_types = types;
     }
+
+    [SerializableProperty(PropertyVisibility.Hide)]
+    public int configuration { get; set; }
 
     protected override void Capture(EditorState state)
     {
@@ -47,6 +53,7 @@ public sealed class TestModule : EditorModule
 
     protected override void OnStart(EditorContext context)
     {
+        configurationAtStart = configuration;
         startCount++;
         if (throwOnStart)
         {

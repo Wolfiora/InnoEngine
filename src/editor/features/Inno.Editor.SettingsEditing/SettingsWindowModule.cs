@@ -34,7 +34,7 @@ public sealed class SettingsWindowModule(
     ProjectSettingsEditor projectSettings,
     BuildPipeline buildPipeline,
     BuildSettingsEdits buildSettings,
-    EditorInteractions interactions,
+    IEditorInteractionHost interactions,
     EditorReloadCoordinator reloads
 ) : EditorModule, IEditorReloadGuard
 {

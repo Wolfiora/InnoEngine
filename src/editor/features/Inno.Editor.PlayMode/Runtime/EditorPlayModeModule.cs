@@ -17,7 +17,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly EditorViewportInputs m_viewportInputs;
     private EventHub? m_clientRetirementEvents;
     private IDisposable? m_reloadRegistration;
@@ -29,7 +29,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         RuntimeSessionOptions runtimeOptions,
         IEditorScenePlayMode scenes,
         IEditorScriptCompilation scripting,
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         EditorViewportInputs viewportInputs,
         EditorReloadCoordinator reloads,
         IEditorAudioHost audio

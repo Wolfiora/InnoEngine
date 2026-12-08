@@ -7,6 +7,7 @@ using Xunit;
 using Inno.Core.IO;
 using Inno.Core.Input;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 

@@ -4,7 +4,7 @@ using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
-public sealed partial class EditorInteractions
+internal sealed partial class EditorInteractions
 {
     /// <summary>
     /// Builds the registered Inspector controls for a visible and editable property on the Editor owner thread.
@@ -32,6 +32,29 @@ public sealed partial class EditorInteractions
     ) {
         using ActionInvocation invocation = EnterActionScope();
         return m_catalog?.OpenPropertyDrawer(target, property, valueJson);
+    }
+
+    /// <inheritdoc/>
+    public EditorPanelContent? OpenPropertyDrawer(
+        Type targetType,
+        EditorInspectorTarget target,
+        string property,
+        string valueJson,
+        Action<string> setValue,
+        Func<bool> isCurrent
+    ) {
+        using ActionInvocation invocation = EnterActionScope();
+        return m_catalog?.OpenPropertyDrawer(targetType, target, property, valueJson, setValue, isCurrent);
+    }
+
+    /// <inheritdoc/>
+    public EditorPanelContent? OpenInspector(
+        Type targetType,
+        EditorInspectorTarget target,
+        Func<bool> isCurrent
+    ) {
+        using ActionInvocation invocation = EnterActionScope();
+        return m_catalog?.OpenInspector(targetType, target, isCurrent);
     }
 
     /// <summary>

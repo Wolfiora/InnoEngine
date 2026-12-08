@@ -35,7 +35,7 @@ internal sealed class AvaloniaWorkbenchDock
     private readonly WorkbenchFactory m_factory = new();
     private readonly DockSerializer m_serializer = new();
     private readonly Dictionary<string, ContentControl> m_panelSlots = [];
-    private readonly Dictionary<string, Geometry> m_panelIcons = [];
+    private readonly Dictionary<string, (Geometry? icon, string glyph, AvaloniaDockRegion region)> m_panelPresentation = [];
     private readonly Region[] m_regions;
     private string m_saved = string.Empty;
     private long m_lastCapture;
@@ -103,13 +103,12 @@ internal sealed class AvaloniaWorkbenchDock
         string title,
         Control content,
         Geometry? icon,
+        string glyph,
+        AvaloniaDockRegion home,
         bool focus
     ) {
         GetSlot(id).Content = content;
-        if (icon is not null)
-        {
-            m_panelIcons[id] = icon;
-        }
+        m_panelPresentation[id] = (icon, glyph, home);
         Document? document = Find(id);
         if (document is null)
         {
@@ -176,7 +175,13 @@ internal sealed class AvaloniaWorkbenchDock
         => m_regions.SelectMany(static region => region.root.HiddenDockables ?? []).Select(static item => item.Id);
 
     internal Control CreateIcon(string id)
-        => m_panelIcons.TryGetValue(id, out Geometry? icon) ? new PathIcon { Data = icon, Width = 14, Height = 14 } : StandardIcon(id);
+    {
+        if (m_panelPresentation.TryGetValue(id, out var presentation) && presentation.icon is { } icon)
+        {
+            return new PathIcon { Data = icon, Width = 14, Height = 14 };
+        }
+        return EditorIcons.Create(presentation.glyph ?? EditorIcons.INNO);
+    }
 
     internal void Restore(string? saved)
     {
@@ -308,13 +313,9 @@ internal sealed class AvaloniaWorkbenchDock
     }
 
     private Region Home(string id)
-        => id switch
-    {
-        SceneViewPanel.C_ID or GameViewPanel.C_ID or ShaderGraphPanel.C_ID => m_regions[0],
-        HierarchyPanel.C_ID => m_regions[1],
-        FileBrowserPanel.C_ID or ConsolePanel.C_ID or StatisticsPanel.C_ID => m_regions[3],
-        _ => m_regions[2]
-    };
+        => m_regions[(int)(m_panelPresentation.TryGetValue(id, out var presentation)
+                           ? presentation.region
+                           : AvaloniaDockRegion.Right)];
 
     private IRootDock DeserializeRoot(string saved)
         => m_serializer.Deserialize<IRootDock>(saved)
@@ -400,25 +401,6 @@ internal sealed class AvaloniaWorkbenchDock
         {
             host.SetPosition(x, y);
         }
-    }
-
-    private static Control StandardIcon(string id)
-    {
-        string glyph = id switch
-        {
-            HierarchyPanel.C_ID => EditorIcons.HIERARCHY,
-            InspectorPanel.C_ID => EditorIcons.INSPECTOR,
-            SceneViewPanel.C_ID => EditorIcons.SCENE,
-            GameViewPanel.C_ID => EditorIcons.GAMEPAD,
-            FileBrowserPanel.C_ID => EditorIcons.FOLDER,
-            ConsolePanel.C_ID => EditorIcons.CONSOLE,
-            StatisticsPanel.C_ID => EditorIcons.STATS,
-            ShaderGraphPanel.C_ID => EditorIcons.C_SHADER,
-            _ => EditorIcons.INNO
-        };
-        var icon = new TextBlock { Text = glyph };
-        icon.Classes.Add("editor-glyph");
-        return icon;
     }
 
     private static void SetRoot(

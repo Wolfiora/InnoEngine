@@ -4,23 +4,21 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
-
-using LayoutOrientation = Avalonia.Layout.Orientation;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    internal bool TryRefreshDataAsset(Func<DragEventArgs, AssetPath?> resolveDrag)
+    private bool TryRefreshDataAsset()
     {
         object? selected = m_interactions.selection.selectedTarget;
         AssetPath path = selected switch
@@ -29,7 +27,8 @@ internal sealed partial class AvaloniaInspector
             AssetObject asset => asset.assetPath,
             _ => default
         };
-        if (!path.isValid || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
+        if (m_interactions.selection.count != 1 || !path.isValid
+            || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
             || AssetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
             || !m_interactions.TryGetModule(out DataAssetDocuments? documents) || documents is null
         ) {
@@ -46,10 +45,11 @@ internal sealed partial class AvaloniaInspector
         {
             Guid assetID = documents.Open(path);
             DataAssetInspection data = documents.Inspect(assetID);
-            RenderDataAsset(documents, assetID, data, resolveDrag);
+            RenderDataAsset(documents, assetID, data);
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
+            m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(path, "Data Asset"));
             m_inspectorProperties.Children.Add(InspectorLabel(error.Message));
         }
         return true;
@@ -58,45 +58,48 @@ internal sealed partial class AvaloniaInspector
     private void RenderDataAsset(
         DataAssetDocuments documents,
         Guid assetID,
-        DataAssetInspection data,
-        Func<DragEventArgs, AssetPath?> resolveDrag
+        DataAssetInspection data
     ) {
-        var content = new StackPanel { Margin = new Thickness(8), Spacing = 5 };
+        m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(data.path, data.readOnly ? "Data Asset (Read-only)" : "Data Asset"));
+        var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
-        AssetPath path = data.path;
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
-        header.Children.Add(CreateTrackedIcon(icons => icons.GetAssetIcon(path), IconIDs.FILE));
-        TextBlock title = InspectorLabel(Path.GetFileName(path.localPath));
-        Grid.SetColumn(title, 1);
-        header.Children.Add(title);
-        content.Children.Add(header);
-        if (!data.readOnly)
-        {
-            var actions = new StackPanel { Orientation = LayoutOrientation.Horizontal, Spacing = 5 };
-            var save = new Button { Content = "Save" };
-            var revert = new Button { Content = "Revert" };
-            save.Click += (
-                _,
-                _
-            ) => ExecuteDataAssetRequest(m_interactions.CreateRequest(EditorDocumentActionIDs.SAVE, data.documentID));
-            revert.Click += (
-                _,
-                _
-            ) => ExecuteDataAssetRequest(
-                m_interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { data.documentID })
-            );
-            actions.Children.Add(save);
-            actions.Children.Add(revert);
-            content.Children.Add(actions);
-        }
         if (data.error.Length > 0)
         {
-            content.Children.Add(InspectorLabel(data.error));
+            content.Children.Add(new TextBlock
+            {
+                Classes = { "inspector-validation" },
+                Text = data.error,
+                TextWrapping = TextWrapping.Wrap
+            });
         }
+        var target = new EditorInspectorTarget(
+            assetPath: data.path,
+            documentID: data.documentID,
+            assetID: assetID,
+            revision: data.revision
+        );
+        if (!data.readOnly && CreateRegisteredInspector(data.assetType, target) is { } custom)
+        {
+            content.Children.Add(custom);
+        }
+        else
+        {
+            AddDataAssetFields(content, documents, data, target);
+        }
+        if (!data.readOnly)
+        {
+            content.Children.Add(CreateDataAssetActions(data.documentID));
+        }
+    }
+
+    private void AddDataAssetFields(
+        StackPanel content,
+        DataAssetDocuments documents,
+        DataAssetInspection data,
+        EditorInspectorTarget target
+    ) {
         foreach (DataAssetProperty property in data.properties)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5 };
-            row.Children.Add(InspectorLabel(property.name));
             Control field;
             if (property.json is not { } json || property.contracts.Count == 0)
             {
@@ -105,36 +108,72 @@ internal sealed partial class AvaloniaInspector
             }
             else if (data.readOnly || !property.canWrite)
             {
-                field = InspectorLabel(json);
+                field = new TextBlock { Text = json, TextWrapping = TextWrapping.Wrap };
             }
             else
             {
                 Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);
-                field = CreateDataField(
-                    property.name,
-                    JsonNode.Parse(json),
-                    property.contracts[0],
-                    contracts,
-                    contract => documents.GetReferenceChoices(data.path, contract),
-                    resolveDrag,
-                    value => ExecuteDataAssetRequest(
+                field = CreateRegisteredField(data.assetType, target, property.name, json, Submit)
+                        ?? CreateDataField(
+                            property.name,
+                            JsonNode.Parse(json),
+                            property.contracts[0],
+                            contracts,
+                            contract => documents.GetReferenceChoices(data.path, contract),
+                            m_resolveAssetDrag,
+                            value => Submit(value?.ToJsonString() ?? "null")
+                        );
+
+                void Submit(string value)
+                    => ExecuteDataAssetRequest(
                         m_interactions.CreateRequest(
                             AssetActionIDs.EDIT_DATA_PROPERTY,
                             new DataAssetPropertyEdit
                             {
-                                assetID = assetID,
+                                assetID = target.assetID,
                                 revision = data.revision,
                                 property = property.name,
-                                json = value?.ToJsonString() ?? "null"
+                                json = value
                             }
                         )
-                    )
-                );
+                    );
             }
-            Grid.SetColumn(field, 1);
-            row.Children.Add(field);
-            content.Children.Add(row);
+            content.Children.Add(CreateInspectorPropertyRow(property.name, field));
         }
+    }
+
+    private Control CreateDataAssetActions(Guid documentID)
+    {
+        bool isDirty = m_interactions.documents.documents.Any(document => document.documentID == documentID && document.isDirty);
+        EditorActionRequest revertRequest = m_interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { documentID });
+        EditorActionRequest applyRequest = m_interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentID);
+        var revert = new Button
+        {
+            Classes = { "inspector-asset-action" },
+            Content = "Revert",
+            IsEnabled = isDirty && m_interactions.Query(revertRequest).canExecute
+        };
+        var apply = new Button
+        {
+            Classes = { "inspector-asset-action" },
+            Content = "Apply",
+            IsEnabled = isDirty && m_interactions.Query(applyRequest).canExecute
+        };
+        revert.Click += (
+            _,
+            _
+        ) => ExecuteDataAssetRequest(revertRequest);
+        apply.Click += (
+            _,
+            _
+        ) => ExecuteDataAssetRequest(applyRequest);
+        return new StackPanel
+        {
+            Classes = { "inspector-asset-actions" },
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { revert, apply }
+        };
     }
 
     private void ExecuteDataAssetRequest(EditorActionRequest request)
@@ -419,8 +458,21 @@ internal sealed partial class AvaloniaInspector
         Action<JsonNode?> commit
     ) {
         string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
-        var input = new TextBox { Text = original };
+        var input = new TextBox { Classes = { "inspector-input" }, Text = original };
+        var validation = new TextBlock
+        {
+            Classes = { "inspector-validation" },
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap
+        };
         AutomationProperties.SetName(input, label);
+        void SetValidation(string? error)
+        {
+            input.Classes.Set("invalid", error is not null);
+            validation.Text = error;
+            validation.IsVisible = error is not null;
+        }
+
         void Submit()
         {
             string candidate = input.Text ?? string.Empty;
@@ -432,13 +484,18 @@ internal sealed partial class AvaloniaInspector
             {
                 JsonNode? parsed = text ? JsonValue.Create(candidate) : JsonNode.Parse(candidate);
                 original = candidate;
+                SetValidation(null);
                 commit(parsed);
             }
-            catch (JsonException error)
+            catch (JsonException)
             {
-                ToolTip.SetTip(input, error.Message);
+                SetValidation("Enter a valid value.");
             }
         }
+        input.TextChanged += (
+            _,
+            _
+        ) => SetValidation(null);
         input.LostFocus += (
             _,
             _
@@ -453,7 +510,13 @@ internal sealed partial class AvaloniaInspector
                 Submit();
                 args.Handled = true;
             }
+            else if (args.Key == Key.Escape && input.Text != original)
+            {
+                input.Text = original;
+                SetValidation(null);
+                args.Handled = true;
+            }
         };
-        return input;
+        return new StackPanel { Spacing = 2, Children = { input, validation } };
     }
 }

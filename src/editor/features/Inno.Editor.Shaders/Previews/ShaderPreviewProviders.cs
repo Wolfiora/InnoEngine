@@ -7,6 +7,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Extensibility.Types;
 using Inno.Rendering;

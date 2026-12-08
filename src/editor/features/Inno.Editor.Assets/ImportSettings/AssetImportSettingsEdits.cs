@@ -21,7 +21,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly TypeCatalog m_types;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
 
     /// <summary>
     /// Uses the authoring owners responsible for source identity, converter generations and shared undo.
@@ -43,7 +43,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         AssetPipeline assets,
         SerializationRegistry serialization,
         TypeCatalog types,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(serialization);

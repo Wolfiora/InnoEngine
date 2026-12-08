@@ -21,7 +21,7 @@ internal sealed partial class AvaloniaViewport : Border
     private static readonly EditorViewportKindID SCENE = new("inno.editor.viewport.scene");
     private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
     private static readonly EngineColor BACKGROUND = new(0.026f, 0.03f, 0.037f, 1f);
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly AvaloniaPresentationContext m_presentation;
     private readonly string m_viewportID;
     private readonly EditorViewportKindID m_kind;
@@ -30,7 +30,7 @@ internal sealed partial class AvaloniaViewport : Border
     private Point m_pointer;
 
     internal AvaloniaViewport(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         AvaloniaPresentationContext presentation,
         string viewportID
     ) {

@@ -13,7 +13,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaPresentationContext(
     AvaloniaPlatformWindow window,
-    AvaloniaViewportPresenter presenter
+    AvaloniaViewportPresenter presenter,
+    bool raiseSettingsDuringAssetDrag
 ) : IPresentationContext
 {
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
@@ -178,6 +179,8 @@ internal sealed class AvaloniaPresentationContext(
     }
 
     internal AvaloniaPlatformWindow window { get; } = window;
+
+    internal bool raiseSettingsDuringAssetDrag { get; } = raiseSettingsDuringAssetDrag;
 
     internal void Mount(EditorWorkbench workbench)
     {

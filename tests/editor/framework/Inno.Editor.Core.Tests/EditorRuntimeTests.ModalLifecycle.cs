@@ -1,6 +1,7 @@
 using System;
 using Xunit;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 

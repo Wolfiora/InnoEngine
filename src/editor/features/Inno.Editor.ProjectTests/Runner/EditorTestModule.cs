@@ -23,7 +23,7 @@ namespace Inno.Editor.ProjectTests;
 internal sealed class EditorTestModule(
     TypeCatalog types,
     IEditorSceneWorkspace scenes,
-    EditorInteractions interactions,
+    IEditorInteractionHost interactions,
     AssetPipeline assets
 ) : EditorModule
 {

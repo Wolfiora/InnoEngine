@@ -6,6 +6,7 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Plugins.Authoring;
 using Inno.Scripting.Compiler;

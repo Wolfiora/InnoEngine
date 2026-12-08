@@ -21,7 +21,7 @@ public sealed class BuildSettingsEdits : EditorModule
 
     internal BuildSettingsEdits(
         BuildSettingsStore settings,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_settings = settings;
         m_history = interactions.history;

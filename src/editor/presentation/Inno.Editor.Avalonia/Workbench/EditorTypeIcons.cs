@@ -4,10 +4,10 @@ using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
-using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Icons;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Avalonia;
@@ -17,7 +17,6 @@ internal sealed class EditorTypeIcons(
     TypeCatalog types,
     EditorTypeIconCatalog typeIcons,
     AssetPipeline pipeline,
-    SerializationRegistry serialization,
     LogRouter logs
 ) : EditorModule
 {
@@ -26,24 +25,17 @@ internal sealed class EditorTypeIcons(
     private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
     private long m_catalogVersion = -1;
     private long m_assetRevision = -1;
+    private long m_registrationRevision = -1;
     private Dictionary<string, EditorIcon> m_custom = new(StringComparer.Ordinal);
 
-    internal Guid revision => typeIcons.revision;
+    internal long revision => typeIcons.revision;
 
-    internal long catalogVersion => typeIcons.catalogVersion;
+    internal long catalogVersion => types.current.version;
 
     internal long assetRevision => pipeline.revision;
 
     /// <inheritdoc/>
     protected override void OnDispose() => m_fonts.Dispose();
-
-    internal IReadOnlyList<EditorIcon> ReadIcons()
-    {
-        RefreshCatalog();
-        return [..EditorIcons.builtInIcons, ..m_custom.Values.OrderBy(static icon => icon.id, StringComparer.Ordinal)];
-    }
-
-    internal IReadOnlyList<EditorIconType> ReadTypes() => typeIcons.ReadTypes();
 
     internal EditorIcon Resolve(
         string? iconID,
@@ -72,15 +64,12 @@ internal sealed class EditorTypeIcons(
     internal EditorIcon GetTypeIcon(
         Guid id,
         string fallbackID = IconIDs.FILE
-    ) {
-        string? iconID = typeIcons.Resolve(id, candidate => Resolve(candidate).id == candidate);
-        return Resolve(iconID, fallbackID);
-    }
+    ) => Resolve(typeIcons.Get(id), fallbackID);
 
     private void RefreshCatalog()
     {
         long currentAssetRevision = assetRevision;
-        if (m_catalogVersion == catalogVersion && m_assetRevision == currentAssetRevision)
+        if (m_catalogVersion == catalogVersion && m_assetRevision == currentAssetRevision && m_registrationRevision == revision)
         {
             return;
         }
@@ -90,12 +79,14 @@ internal sealed class EditorTypeIcons(
         m_fonts.RetireUnused();
         m_catalogVersion = catalog.version;
         m_assetRevision = currentAssetRevision;
+        m_registrationRevision = revision;
+        m_missing.Clear();
     }
 
     private Dictionary<string, EditorIcon> ReadCustomIcons(TypeCacheSnapshot catalog)
     {
         var icons = new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
-        foreach (var glyph in EditorFontIcons.Read(pipeline, catalog, serialization, m_log))
+        foreach (var glyph in EditorFontIcons.Read(typeIcons, pipeline, catalog))
         {
             if (m_fonts.Read(pipeline, glyph.fontID, glyph.fontKey, glyph.id, glyph.text) is { } icon)
             {

@@ -18,7 +18,9 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
     {
         m_fixture.Write("QuestSettings.editor.cs", """
             using System.Collections.Generic;
+            using InnoEditor.Assets;
             using InnoEditor.Core;
+            using InnoEditor.Interactions;
             using InnoEditor.Settings;
             using InnoEngine.Assets;
             using InnoEngine.Reflection;
@@ -35,6 +37,34 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
 
                 [SerializableProperty]
                 public TextAsset? description { get; set; }
+            }
+
+            [EditorInspector(typeof(QuestSettings))]
+            public sealed class QuestInspector : EditorInspector
+            {
+                protected override void BuildContent(
+                    EditorPanelContent content,
+                    EditorInspectorTarget target,
+                    EditorContext context
+                ) {
+                    DataAssetInspection draft = context.modules.Get<DataAssetDocuments>().Inspect(target.assetID);
+                    foreach (DataAssetProperty property in draft.properties)
+                    {
+                        if (property.name == "rewards")
+                        {
+                            content.AddLabel(property.json ?? "Unavailable");
+                        }
+                    }
+                    content.AddButton("Reset Rewards", () => context.actions.Execute(
+                        context.actions.CreateRequest(AssetActionIDs.EDIT_DATA_PROPERTY, new DataAssetPropertyEdit
+                        {
+                            assetID = target.assetID,
+                            revision = draft.revision,
+                            property = "rewards",
+                            json = "[]"
+                        })
+                    ));
+                }
             }
 
             [EditorSettingPath("Editor/Quest/Description")]
@@ -71,7 +101,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
             timeoutMilliseconds: 60_000
         );
         Assert.True(scripting.state == EditorScriptCompilationState.Ready, scripting.progress.status);
-        EditorInteractions interactions = runtime.interactions;
+        IEditorInteractionHost interactions = runtime.interactions;
         Assert.True(interactions.TryGetModule(out AssetEditingModule? assets));
         AssetCreationMenuAttribute template = Assert.Single(assets!.creationTemplates, item => item.menuPath == "Data/QuestSettings");
         Assert.Equal(".editor.iasset", template.extension);
@@ -186,7 +216,27 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         Guid documentID = documents.Inspect(assetID).documentID;
         EditorActionResult saved = interactions.Execute(interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentID));
         Assert.True(saved.succeeded, saved.message);
-        Assert.True(Edit("rewards", "[]").succeeded);
+        DataAssetInspection inspected = documents.Inspect(assetID);
+        var target = new EditorInspectorTarget(assetPath: path, documentID: documentID, assetID: assetID, revision: inspected.revision);
+        Type assetType = Assert.IsAssignableFrom<Type>(inspected.assetType);
+        EditorPanelContent inspector = Assert.IsType<EditorPanelContent>(interactions.OpenInspector(assetType, target, () => true));
+        Action? resetRewards = null;
+        inspector.Present(
+            text => Assert.Equal("[10,20]", text),
+            (
+                label,
+                activate
+            ) =>
+            {
+                Assert.Equal("Reset Rewards", label);
+                resetRewards = activate;
+            }
+        );
+        Assert.NotNull(resetRewards);
+        resetRewards();
+        Assert.True(interactions.AdvancePropertyDrawer(inspector));
+        interactions.ClosePropertyDrawer(inspector);
+        Assert.Equal("[]", Read("rewards"));
         EditorActionResult reverted = interactions.Execute(
             interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { documentID })
         );

@@ -1,6 +1,7 @@
 using System;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
+using Inno.Editor.Interactions;
 using Inno.Editor.Settings;
 
 namespace Inno.Editor.SettingsEditing;

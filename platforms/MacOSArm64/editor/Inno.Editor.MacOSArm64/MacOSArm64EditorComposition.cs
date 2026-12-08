@@ -171,7 +171,8 @@ public static class MacOSArm64EditorComposition
                 new AvaloniaPresentationProvider(
                     static device => ((BgfxDevice)device).DescribeTexture,
                     static device => descriptor => new MacOSArm64EditorSharedImage((BgfxDevice)device, descriptor),
-                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements()
+                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
+                    raiseSettingsDuringAssetDrag: true
                 )
             ]
         );

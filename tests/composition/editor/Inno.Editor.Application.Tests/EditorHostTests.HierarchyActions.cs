@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Xunit;
+using Inno.Core.Identity;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -10,6 +11,30 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void HierarchyDropUsesTheCapturedSelectionAndSharedUndo()
+    {
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
+        GameObject parent = edits!.CreateGameObject(scene);
+        GameObject first = edits.CreateGameObject(scene);
+        GameObject second = edits.CreateGameObject(scene);
+        EditorInteraction hierarchy = host.interactions.For("Hierarchy");
+        RuntimeIdentity drag = hierarchy.BeginDrag(
+            new EditorDragData(first, "Selection", [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)])
+        );
+        EditorInteraction destination = host.interactions.For("Hierarchy", parent);
+        Assert.True(destination.QueryDrop(drag).canDrop);
+        Assert.True(destination.Drop(drag).accepted);
+        Assert.False(destination.QueryDrop(drag).canDrop);
+        Assert.Same(parent.transform, first.transform.parent);
+        Assert.Same(parent.transform, second.transform.parent);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
+        Assert.Null(first.transform.parent);
+        Assert.Null(second.transform.parent);
+    }
+
     [Fact]
     public void HierarchyMovesUseDecodedPlacementsAndUndoAsOneEdit()
     {

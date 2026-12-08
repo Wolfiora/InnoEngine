@@ -20,9 +20,9 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderGraphPanel : UserControl
+internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposable
 {
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private EditorDocumentContext[] m_documents = [];
     private Guid m_document;
@@ -39,7 +39,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
     private string? m_restoreError;
 
     internal AvaloniaShaderGraphPanel(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         AvaloniaPresentationContext presentation,
         Action<Action> enqueue
     ) {
@@ -99,15 +99,15 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         m_interactions.events.dispatched += OnEditorEvent;
     }
 
-    internal Guid activeAssetID { get; private set; }
-
-    internal void Retire()
+    void IDisposable.Dispose()
     {
         m_interactions.events.dispatched -= OnEditorEvent;
         m_nodeTypeFlyout.Hide();
         ClearCheck();
         m_previewReporter.Dispose();
     }
+
+    internal Guid activeAssetID { get; private set; }
 
     internal void Open(Guid document)
     {

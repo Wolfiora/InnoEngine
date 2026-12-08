@@ -26,13 +26,13 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 
     private readonly List<RuntimeSession> m_worlds = [];
     private readonly EditorSceneWorkspace m_workspace;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_active;
 
     internal SceneQueries(
         EditorSceneWorkspace workspace,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_workspace = workspace;
         m_interactions = interactions;

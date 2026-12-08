@@ -21,7 +21,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     internal const string C_SELECT = "editor/select";
     internal const string C_CLEAR_SELECTION = "editor/clear-selection";
 
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest, bool> m_execute;
     private readonly Action<string?> m_reportStatus;
@@ -30,7 +30,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     private bool m_syncingSelection;
 
     internal AvaloniaHierarchy(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         Action<Action> enqueue,
         Action<EditorActionRequest, bool> execute,
         Action<string?> reportStatus

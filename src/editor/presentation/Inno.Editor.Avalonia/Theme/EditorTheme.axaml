@@ -473,6 +473,16 @@
     <Setter Property="Margin" Value="10,5,8,6" />
     <Setter Property="Spacing" Value="3" />
   </Style>
+  <Style Selector="StackPanel.inspector-asset-actions">
+    <Setter Property="Margin" Value="0,8,0,2" />
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+  <Style Selector="Button.inspector-asset-action">
+    <Setter Property="MinWidth" Value="64" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="8,0" />
+  </Style>
   <Style Selector="TextBox.inspector-input, ComboBox.inspector-input">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="22" />

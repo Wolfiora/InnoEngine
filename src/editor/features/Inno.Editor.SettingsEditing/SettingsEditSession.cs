@@ -33,7 +33,7 @@ public sealed class SettingsEditSession : IDisposable
     private readonly BuildSettingsEdits m_buildSettings;
     private readonly BuildPipeline m_buildPipeline;
     private readonly IEditorHistory m_history;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Guid m_projectOwnerID;
     private Guid m_editorRevision;
     private long m_projectRevision;
@@ -49,7 +49,7 @@ public sealed class SettingsEditSession : IDisposable
         ProjectSettingsEditor projectSettings,
         BuildPipeline buildPipeline,
         BuildSettingsEdits buildSettings,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(editorSettings);
         ArgumentNullException.ThrowIfNull(projectSettings);

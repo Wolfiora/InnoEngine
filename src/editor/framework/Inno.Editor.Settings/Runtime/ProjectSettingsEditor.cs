@@ -38,7 +38,7 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// Thrown when <paramref name="interactions"/> is <see langword="null"/>.
     /// </exception>
     internal ProjectSettingsEditor(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         TypeCatalog types,
         ProjectSettingsStore settings,
         SerializationRegistry serialization

@@ -51,20 +51,7 @@
             </Grid>
           </Button>
         </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button x:Name="StepButton" Classes="toolbar icon" IsEnabled="False"
-                  ToolTip.Tip="Step one frame" AutomationProperties.Name="Step one frame" Click="OnStep">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.STEP_FORWARD}" />
-          </Button>
-          <Button x:Name="PlayButton" Classes="toolbar icon"
-                  ToolTip.Tip="Play" AutomationProperties.Name="Play" Click="OnPlay" IsEnabled="False">
-            <TextBlock x:Name="PlayIcon" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.PLAY}" />
-          </Button>
-          <Button x:Name="StopButton" Classes="toolbar icon" IsEnabled="False"
-                  ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Click="OnStop">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.STOP}" />
-          </Button>
-        </StackPanel>
+        <StackPanel x:Name="WorkspaceToolbar" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"
                     HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button x:Name="WindowMinimize" Classes="toolbar icon" AutomationProperties.Name="Minimize"

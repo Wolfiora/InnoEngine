@@ -95,15 +95,20 @@ internal sealed class AssetCreationRegistry : TypeRegistry<AssetCreationRegistry
             );
             var registration = new Registration(type, new DataAssetCreationTemplate(type), declaration);
             byID.Add(declaration.id, registration);
+            if (!byMenuPath.TryAdd(declaration.menuPath, registration))
+            {
+                throw new InvalidOperationException(
+                    $"Asset creation menu path '{declaration.menuPath}' is registered by both "
+                    + $"'{byMenuPath[declaration.menuPath].implementationType.FullName}' and '{type.FullName}'."
+                );
+            }
             registrations.Add(registration);
         }
-        Registration[] ordered = registrations.OrderBy(static value => value.declaration.groupOrder).ThenBy(
-            static value => value.declaration.menuPath,
-            StringComparer.Ordinal
-        ).ThenBy(static value => value.declaration.itemOrder).ThenBy(
-            static value => value.declaration.id,
-            StringComparer.Ordinal
-        ).ToArray();
+        Registration[] ordered = registrations
+            .OrderBy(static value => value.declaration.groupOrder)
+            .ThenBy(static value => value.declaration.itemOrder)
+            .ThenBy(static value => value.declaration.menuPath, StringComparer.Ordinal)
+            .ToArray();
         return new Snapshot(ordered, byID);
     }
 

@@ -11,6 +11,7 @@ using Inno.Core.Execution;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 

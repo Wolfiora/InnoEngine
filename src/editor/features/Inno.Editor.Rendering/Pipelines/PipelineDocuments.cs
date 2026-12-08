@@ -26,7 +26,7 @@ public sealed partial class PipelineDocuments : EditorModule
         AssetPipeline assets,
         SerializationRegistry serialization,
         TypeCatalog types,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         this.assets = assets;
         this.serialization = serialization;

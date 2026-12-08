@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -14,8 +15,11 @@ internal sealed partial class AvaloniaInspector
 {
     private void AddBatchInspector(SceneObjectSnapshot[] selection)
     {
+        string fallback = selection[0].kind == SceneObjectKind.Scene ? IconIDs.SCENE : IconIDs.OBJECT;
+        m_inspectorProperties.Children.Add(
+            CreateInspectorTitleHeader(CreateTypeIcon(selection[0].typeID, fallback), $"{selection.Length} selected")
+        );
         var header = new StackPanel { Classes = { "inspector-fields" } };
-        header.Children.Add(InspectorLabel($"{selection.Length} selected"));
         m_inspectorProperties.Children.Add(header);
         if (selection.Any(item => item.kind != selection[0].kind))
         {
@@ -50,10 +54,7 @@ internal sealed partial class AvaloniaInspector
             AddBatchPropertyRows(section, peers, isTransform);
             if (section.Children.Count != 0)
             {
-                TextBlock title = InspectorLabel(ShortTypeName(peers[0].name));
-                title.FontWeight = FontWeight.SemiBold;
-                section.Children.Insert(0, title);
-                m_inspectorProperties.Children.Add(section);
+                m_inspectorProperties.Children.Add(CreateInspectorSection(peers[0], section));
             }
         }
     }
@@ -126,16 +127,22 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot property,
         string title,
         Control field
+    ) => CreateInspectorPropertyRow(title, field, property.inspection.tooltip);
+
+    private static Grid CreateInspectorPropertyRow(
+        string title,
+        Control field,
+        string tooltip = ""
     ) {
         TextBlock label = InspectorLabel(title);
         label.TextWrapping = TextWrapping.Wrap;
-        if (property.inspection.tooltip.Length != 0)
+        if (tooltip.Length != 0)
         {
-            ToolTip.SetTip(label, property.inspection.tooltip);
+            ToolTip.SetTip(label, tooltip);
         }
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("32*,68*"),
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
             ColumnSpacing = 5,
             RowDefinitions = new RowDefinitions("Auto,Auto")
         };
@@ -147,7 +154,7 @@ internal sealed partial class AvaloniaInspector
         ) =>
         {
             bool narrow = args.NewSize.Width < 208;
-            row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(32, GridUnitType.Star);
+            row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
             Grid.SetColumn(label, narrow ? 1 : 0);
             Grid.SetRow(field, narrow ? 1 : 0);
         };

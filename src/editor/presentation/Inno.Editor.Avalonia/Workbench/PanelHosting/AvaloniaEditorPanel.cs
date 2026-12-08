@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
@@ -36,6 +37,10 @@ public abstract class AvaloniaEditorPanel : EditorPanel
 
     internal string? panelIconPath => iconPath;
 
+    internal virtual AvaloniaDockRegion defaultRegion => AvaloniaDockRegion.Right;
+
+    internal virtual string panelGlyph => EditorIcons.INNO;
+
     internal Decorator? host => m_host;
 
     /// <inheritdoc/>
@@ -48,7 +53,13 @@ public abstract class AvaloniaEditorPanel : EditorPanel
     }
 
     /// <inheritdoc/>
-    protected sealed override void OnDraw(EditorContext context) {}
+    protected sealed override void OnDraw(EditorContext context)
+    {
+        if (m_host?.Child is { } view)
+        {
+            DrawControl(view);
+        }
+    }
 
     /// <inheritdoc/>
     protected sealed override void OnClose(EditorContext context)
@@ -73,6 +84,8 @@ public abstract class AvaloniaEditorPanel : EditorPanel
     }
 
     internal abstract Control CreateControl(EditorContext context);
+
+    internal virtual void DrawControl(Control view) {}
 
     private static void TrackRetirement(Assembly assembly)
     {

@@ -23,7 +23,7 @@ internal sealed partial class EditorWorkbench
             m_compilationState = state;
             m_menuNeedsRefresh = true;
         }
-        if (m_exportWindow is null && m_settingsWindow is null)
+        if (m_workspaceWindows.Count == 0)
         {
             foreach (EditorModalExtension modal in modals)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
@@ -88,7 +89,7 @@ internal sealed class EditorExtensionActivator
         ConstructorInfo[] constructors = type.GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
         );
-        if (constructors.Length != 1 || !visiting.Add(type))
+        if (RequiresParameterlessModule(type) || constructors.Length != 1 || !visiting.Add(type))
         {
             return true;
         }
@@ -100,6 +101,7 @@ internal sealed class EditorExtensionActivator
             if (parameterType == typeof(EditorContext)
                 || IsInteractionContract(parameterType)
                 || parameterType == typeof(IEditorDocumentService)
+                || parameterType == typeof(IEditorHistory)
             ) {
                 continue;
             }
@@ -199,6 +201,10 @@ internal sealed class EditorExtensionActivator
         {
             return m_interactions.documents;
         }
+        if (parameterType == typeof(IEditorHistory))
+        {
+            return m_interactions.history;
+        }
 
         object[] services = m_hostServices
             .Where(parameterType.IsInstanceOfType)
@@ -226,7 +232,7 @@ internal sealed class EditorExtensionActivator
         {
             throw new InvalidOperationException(
                 $"Editor extension '{ownerType.FullName}' requests unsupported constructor dependency "
-                + $"'{parameterType.FullName}'. Only EditorContext, EditorInteractions, and discovered "
+                + $"'{parameterType.FullName}'. Only Editor context and capability interfaces, discovered "
                 + "EditorModule types or explicit host services are injectable."
             );
         }
@@ -241,6 +247,14 @@ internal sealed class EditorExtensionActivator
         ConstructorInfo[] constructors = type.GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
         );
+        if (RequiresParameterlessModule(type))
+        {
+            return constructors.SingleOrDefault(static constructor => constructor.GetParameters().Length == 0)
+                   ?? throw new InvalidOperationException(
+                       $"Editor module '{type.FullName}' must declare a parameterless constructor. "
+                       + "Resolve workspace capabilities from EditorContext during OnStart."
+                   );
+        }
         if (constructors.Length == 0)
         {
             throw new InvalidOperationException($"Editor extension '{type.FullName}' has no instance constructor.");
@@ -254,7 +268,17 @@ internal sealed class EditorExtensionActivator
         return constructors[0];
     }
 
-    private static bool IsInteractionContract(Type type) => type != typeof(object) && type.IsAssignableFrom(typeof(EditorInteractions));
+    private static bool RequiresParameterlessModule(Type type)
+        => typeof(EditorModule).IsAssignableFrom(type)
+           && type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(
+               static metadata => (
+                   metadata.Key == "Inno.AssemblyDomain"
+                   && metadata.Value is nameof(AssemblyDomain.InnoPlugin) or nameof(AssemblyDomain.InnoScripting)
+               )
+           );
+
+    private static bool IsInteractionContract(Type type)
+        => type.IsInterface && type.IsAssignableFrom(typeof(EditorInteractions));
 
     private static InvalidOperationException CreateContractException(
         Type type,

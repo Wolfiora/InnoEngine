@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Inno.Core.Graphs;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Assets;

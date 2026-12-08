@@ -22,11 +22,6 @@ public sealed class FontImporter : AssetImporter<FontAsset>
     public const string IMPORTER_ID = "inno.text.font";
 
     /// <summary>
-    /// The authoring artifact containing the font's configured named glyphs.
-    /// </summary>
-    public const string NAMED_GLYPHS_OUTPUT = "named-glyphs";
-
-    /// <summary>
     /// Gets the supported OpenType source extensions.
     /// </summary>
     public override IReadOnlyList<string> supportedExtensions { get; } = [".ttf", ".otf", ".ttc", ".otc"];
@@ -35,7 +30,7 @@ public sealed class FontImporter : AssetImporter<FontAsset>
     public override ISerializable CreateImportSettings() => new FontImportSettings();
 
     /// <summary>
-    /// Validates the source container and emits font data, runtime metadata and optional authoring glyph names.
+    /// Validates the source container and emits font data and runtime metadata.
     /// </summary>
     /// <param name="context">
     /// The source import context.
@@ -62,16 +57,6 @@ public sealed class FontImporter : AssetImporter<FontAsset>
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         await output.WriteArtifactAsync("font-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (context.importSettings is FontImportSettings { namedGlyphs.Count: > 0 } settings
-            && AssetScopeRules.ReadPathScope(context.assetPath) == AssetDeploymentScope.AuthoringOnly
-        ) {
-            await output.WriteArtifactAsync(
-                NAMED_GLYPHS_OUTPUT,
-                context.serialization.Serialize(settings),
-                AssetDeploymentScope.AuthoringOnly,
-                cancellationToken
-            ).ConfigureAwait(false);
-        }
     }
 
     private static FontMetadata ReadMetadata(ReadOnlySpan<byte> source)

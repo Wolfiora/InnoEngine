@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -9,6 +9,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorMenuContext
 {
+    private readonly EditorInteractions m_interactions;
+
     /// <summary>
     /// Creates a contextual menu request.
     /// </summary>
@@ -33,7 +35,7 @@ public sealed class EditorMenuContext
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="area"/> is empty.
     /// </exception>
-    public EditorMenuContext(
+    internal EditorMenuContext(
         EditorContext editor,
         EditorInteractions interactions,
         string area,
@@ -43,7 +45,7 @@ public sealed class EditorMenuContext
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(interactions);
         this.editor = editor;
-        this.interactions = interactions;
+        m_interactions = interactions;
         ArgumentException.ThrowIfNullOrWhiteSpace(area);
         this.area = area;
         this.target = target;
@@ -58,7 +60,8 @@ public sealed class EditorMenuContext
     /// <summary>
     /// Gets the active interaction entry point.
     /// </summary>
-    public EditorInteractions interactions { get; }
+    [ScriptingApiIgnore]
+    public IEditorInteractionHost interactions => m_interactions;
 
     /// <summary>
     /// Gets the requested menu area.
@@ -75,5 +78,6 @@ public sealed class EditorMenuContext
     /// </summary>
     public IReadOnlyList<object> targets { get; }
 
-    internal EditorActionContext CreateActionContext(object? argument = null) => new(editor, interactions, area, target, argument, targets);
+    internal EditorActionContext CreateActionContext(object? argument = null)
+        => new(editor, m_interactions, area, target, argument, targets);
 }

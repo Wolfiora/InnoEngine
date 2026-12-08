@@ -23,7 +23,7 @@ namespace Inno.Editor.Automation;
 public sealed partial class EditorAutomationServer : IDisposable
 {
     private readonly EditorAutomationServerOptions m_options;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly EditorAutomationRequestLedger m_requests;
     private readonly CancellationTokenSource m_stopping = new();
     private readonly ConcurrentDictionary<Guid, Connection> m_connections = [];
@@ -46,7 +46,7 @@ public sealed partial class EditorAutomationServer : IDisposable
     /// </param>
     public EditorAutomationServer(
         EditorAutomationServerOptions options,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(interactions);
