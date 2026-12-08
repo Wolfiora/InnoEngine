@@ -120,7 +120,7 @@ internal sealed class InjectRuntimeInputAction(
         RuntimeSession? play = playMode.session;
         if (play is not null && play.scenes.loadedScenes.Contains(context.target))
         {
-            viewportID = EditorViewportInputs.C_GAME_VIEW;
+            viewportID = EditorViewportInputs.GAME_VIEW;
             return null;
         }
         return previews.FindViewport(context.target, context.clientID, out viewportID);

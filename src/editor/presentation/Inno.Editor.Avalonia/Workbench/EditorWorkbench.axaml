@@ -23,15 +23,15 @@
           </Menu>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
             <Button Classes="toolbar icon" ToolTip.Tip="Save" AutomationProperties.Name="Save" Click="OnSave">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_SAVE}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.SAVE}" />
             </Button>
             <Button x:Name="UndoButton" Classes="toolbar icon" ToolTip.Tip="Undo"
                     AutomationProperties.Name="Undo" Click="OnUndo">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_UNDO}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.UNDO}" />
             </Button>
             <Button x:Name="RedoButton" Classes="toolbar icon" ToolTip.Tip="Redo"
                     AutomationProperties.Name="Redo" Click="OnRedo">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_REDO}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.REDO}" />
             </Button>
           </StackPanel>
           <Button x:Name="OpenProjectButton" Grid.Column="2" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
@@ -47,22 +47,22 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
+              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.CHEVRON_DOWN}" />
             </Grid>
           </Button>
         </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button x:Name="StepButton" Classes="toolbar icon" IsEnabled="False"
                   ToolTip.Tip="Step one frame" AutomationProperties.Name="Step one frame" Click="OnStep">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STEP_FORWARD}" />
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.STEP_FORWARD}" />
           </Button>
           <Button x:Name="PlayButton" Classes="toolbar icon"
                   ToolTip.Tip="Play" AutomationProperties.Name="Play" Click="OnPlay" IsEnabled="False">
-            <TextBlock x:Name="PlayIcon" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_PLAY}" />
+            <TextBlock x:Name="PlayIcon" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.PLAY}" />
           </Button>
           <Button x:Name="StopButton" Classes="toolbar icon" IsEnabled="False"
                   ToolTip.Tip="Stop" AutomationProperties.Name="Stop" Click="OnStop">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_STOP}" />
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.STOP}" />
           </Button>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"

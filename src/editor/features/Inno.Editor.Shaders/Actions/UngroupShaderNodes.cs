@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_UNGROUP,
+    ShaderActionIDs.UNGROUP,
     transactional = true,
     description = "Removes the selected shader groups while keeping their nodes."
 )]

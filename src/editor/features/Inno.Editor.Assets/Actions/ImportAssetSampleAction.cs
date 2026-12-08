@@ -6,11 +6,11 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_IMPORT_SAMPLE,
+    AssetActionIDs.IMPORT_SAMPLE,
     "panel/asset.file-browser",
     description = "Imports the target asset sample into the project source."
 )]
-[EditorMenu(AssetActionIDs.C_IMPORT_SAMPLE, "panel/asset.file-browser", "Import Sample", order: 120)]
+[EditorMenu(AssetActionIDs.IMPORT_SAMPLE, "panel/asset.file-browser", "Import Sample", order: 120)]
 internal sealed class ImportAssetSampleAction(
     AssetEditingModule assets,
     AssetSampleImportModule imports

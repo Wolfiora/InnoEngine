@@ -24,12 +24,12 @@ public static class EditorAutomationProtocol
     /// An inline receipt on the pipe has a null base64 field. Raw continuation frames follow it in order before the
     /// next receipt. Each frame carries exactly 256 KiB except the last, which carries the remaining byte count.
     /// </remarks>
-    public const int C_PROTOCOL_VERSION = 3;
+    public const int PROTOCOL_VERSION = 3;
 
     /// <summary>
     /// Maximum UTF-8 control message size, independent of artifact continuations.
     /// </summary>
-    public const int C_MAX_MESSAGE_BYTES = 4_194_304;
+    public const int MAX_MESSAGE_BYTES = 4_194_304;
 
     internal const int C_MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
     internal const int C_ARTIFACT_CHUNK_BYTES = 256 * 1024;
@@ -102,7 +102,7 @@ public static class EditorAutomationProtocol
         ValidateLength(utf8.Length, C_MAX_INLINE_RESPONSE_BYTES);
         EditorAutomationResponse response = JsonSerializer.Deserialize(utf8, JSON.EditorAutomationResponse)
                                             ?? throw new JsonException("An automation response cannot be null.");
-        if (utf8.Length > C_MAX_MESSAGE_BYTES
+        if (utf8.Length > MAX_MESSAGE_BYTES
             && (response.artifact is not { base64: string encoded } artifact || !IsInlineArtifact(artifact, encoded))
         ) {
             throw new JsonException("Only a bounded inline artifact can exceed the control message limit.");
@@ -266,7 +266,7 @@ public static class EditorAutomationProtocol
 
     private static void ValidateLength(
         int length,
-        int maximum = C_MAX_MESSAGE_BYTES
+        int maximum = MAX_MESSAGE_BYTES
     ) {
         if (length <= 0 || length > maximum)
         {

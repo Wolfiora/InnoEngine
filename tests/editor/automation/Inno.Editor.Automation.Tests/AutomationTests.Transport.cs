@@ -76,7 +76,7 @@ public sealed partial class AutomationTests
         EditorActionArtifact payload = EditorActionArtifact.FromOwnedBytes("image/png", [1, 2, 3]);
         AutomationDeferredCompletionAction.Complete(
             EditorActionResult.SuccessWithArtifact(
-                new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.C_MAX_MESSAGE_BYTES) },
+                new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.MAX_MESSAGE_BYTES) },
                 payload
             )
         );
@@ -771,7 +771,7 @@ public sealed partial class AutomationTests
         var header = new byte[4];
         await stream.ReadExactlyAsync(header, cancellationToken);
         int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        Assert.InRange(length, 1, EditorAutomationProtocol.C_MAX_MESSAGE_BYTES);
+        Assert.InRange(length, 1, EditorAutomationProtocol.MAX_MESSAGE_BYTES);
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken);
         EditorAutomationResponse receipt = EditorAutomationProtocol.ReadResponse(payload);

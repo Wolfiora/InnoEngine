@@ -28,7 +28,7 @@ internal sealed class RunUntilAction(
     {
         EditorRunUntil request = context.argument;
         if (string.IsNullOrWhiteSpace(request.property)
-            || request.maxFrames is < 1 or > EditorFrameStep.C_MAX_FRAMES
+            || request.maxFrames is < 1 or > EditorFrameStep.MAX_FRAMES
             || !float.IsFinite(request.timeoutSeconds)
             || request.timeoutSeconds <= 0f
             || !TryParse(request.value, out JsonNode? expected)
@@ -36,7 +36,7 @@ internal sealed class RunUntilAction(
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
                 "Run-until requires a property, JSON value, 1.."
-                + EditorFrameStep.C_MAX_FRAMES
+                + EditorFrameStep.MAX_FRAMES
                 + " frames and a positive timeout."
             );
         }
@@ -56,7 +56,7 @@ internal sealed class RunUntilAction(
         }
         if (!play)
         {
-            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.C_PAUSE);
+            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.PAUSE);
             if (!paused.succeeded) return paused;
         }
         string[] path = request.property.Split('.');

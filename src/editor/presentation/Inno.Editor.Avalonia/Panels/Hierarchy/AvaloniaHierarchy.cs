@@ -185,7 +185,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     {
         foreach ((Guid typeID, TextBlock label) in m_typeIcons)
         {
-            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.C_OBJECT));
+            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
         }
     }
 
@@ -194,7 +194,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         EditorTypeIcons? icons
     ) {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.C_OBJECT) ?? EditorIcons.Resolve(IconIDs.C_OBJECT);
+        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcons.Resolve(IconIDs.OBJECT);
         Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
@@ -281,10 +281,10 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         TreeViewItem? item = (args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(this, out _);
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
-        AddCreation("New Scene", new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        AddCreation("New Scene", new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         AddCreation(
             "Create Object",
-            new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, item?.Tag is SceneObjectSnapshot target ? [target.scene] : null)
+            new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, item?.Tag is SceneObjectSnapshot target ? [target.scene] : null)
         );
         args.Handled = true;
         menu.Open(pointer || item is null ? this : item);

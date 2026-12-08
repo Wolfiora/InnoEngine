@@ -22,7 +22,7 @@ public sealed partial class EditorHostTests
         using var routing = new EditorViewportInputs(static _ => null);
         using var gameInput = new EventInputSource(0);
         using IDisposable gameView = routing.Register(
-            EditorViewportInputs.C_GAME_VIEW,
+            EditorViewportInputs.GAME_VIEW,
             gameInput.ProcessEvent,
             () => gameInput.textInputRequest,
             () => gameInput.connectedGamepads
@@ -56,18 +56,18 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorActionStatus.Conflict, foreign.status);
         Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.FocusAcquire, first, 11)).succeeded);
         Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyDown, first, 11)).succeeded);
-        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
-        Assert.True(other.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, second.objects)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
+        Assert.True(other.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, second.objects)).succeeded);
         Assert.True(firstSystem.keyDown);
         Assert.False(secondSystem.keyDown);
         Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyUp, first, 11)).succeeded);
-        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
         Assert.False(firstSystem.keyDown);
         Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.KeyDown, first, 11)).succeeded);
-        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
         Assert.True(firstSystem.keyDown);
         Assert.True(owner.Execute(InputRequest(host, EditorRuntimeInputKind.FocusRelease, first, 11)).succeeded);
-        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, first.objects)).succeeded);
+        Assert.True(owner.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
         Assert.False(firstSystem.keyDown);
         owner.Dispose();
         other.Dispose();
@@ -75,7 +75,7 @@ public sealed partial class EditorHostTests
         _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         const ulong C_INITIAL_PLAY_GENERATION = 19;
         const ulong C_RESIZED_PLAY_GENERATION = 20;
-        routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, C_INITIAL_PLAY_GENERATION, 640, 360);
+        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, C_INITIAL_PLAY_GENERATION, 640, 360);
         EditorPlayModeSnapshot playing = QueryPlayMode(host);
         Assert.Equal(C_INITIAL_PLAY_GENERATION, playing.outputGeneration);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
@@ -156,7 +156,7 @@ public sealed partial class EditorHostTests
         Assert.Empty(gameInput.connectedGamepads);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         Assert.False(playSystem.keyDown);
-        routing.ReportOutput(EditorViewportInputs.C_GAME_VIEW, C_RESIZED_PLAY_GENERATION, 640, 360);
+        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, C_RESIZED_PLAY_GENERATION, 640, 360);
         EditorPlayModeSnapshot resized = QueryPlayMode(host);
         Assert.Equal(C_RESIZED_PLAY_GENERATION, resized.outputGeneration);
         EditorActionResult staleFocus = playOther.Execute(

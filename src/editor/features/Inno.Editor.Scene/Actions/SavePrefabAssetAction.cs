@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SAVE_PREFAB_ASSET,
+    SceneActionIDs.SAVE_PREFAB_ASSET,
     description = "Saves the target game object as a new prefab asset in a project folder."
 )]
 internal sealed class SavePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
@@ -20,6 +20,6 @@ internal sealed class SavePrefabAssetAction(IEditorSceneWorkspace workspace) : E
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
     {
         string path = workspace.SavePrefab(context.target, context.argument);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.C_PATH_VALUE] = path });
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
     }
 }

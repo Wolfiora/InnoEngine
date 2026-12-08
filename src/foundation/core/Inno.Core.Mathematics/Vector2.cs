@@ -144,7 +144,7 @@ public struct Vector2 : IEquatable<Vector2>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector2 NormalizeSafe(
         Vector2 value,
-        float epsilon = MathHelper.C_TOLERANCE
+        float epsilon = MathHelper.TOLERANCE
     ) {
         float len = value.Length();
         return len > epsilon ? value / len : ZERO;
@@ -186,7 +186,7 @@ public struct Vector2 : IEquatable<Vector2>
         Vector2 to
     ) {
         float denom = from.Length() * to.Length();
-        if (denom <= MathHelper.C_TOLERANCE)
+        if (denom <= MathHelper.TOLERANCE)
         {
             return 0f;
         }
@@ -236,7 +236,7 @@ public struct Vector2 : IEquatable<Vector2>
         Vector2 onto
     ) {
         float denom = Dot(onto, onto);
-        if (denom <= MathHelper.C_TOLERANCE)
+        if (denom <= MathHelper.TOLERANCE)
         {
             return ZERO;
         }

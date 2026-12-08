@@ -167,7 +167,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     ) {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(request);
-        if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+        if (request.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
             || request.sessionID != m_sessionID || request.requestID == Guid.Empty
         ) {
             return Reply(request, "InvalidRequest", "The protocol version, session or request identity is invalid.");

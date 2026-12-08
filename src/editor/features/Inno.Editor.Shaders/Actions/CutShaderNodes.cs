@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_CUT,
+    ShaderActionIDs.CUT,
     transactional = true,
     description = "Copies the selected shader nodes to the shader clipboard and removes them from the graph."
 )]

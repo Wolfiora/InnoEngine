@@ -61,7 +61,7 @@ public sealed partial class ShaderDocuments
             List<ShaderNodePort> ports = [];
             try
             {
-                if (node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+                if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 {
                     ShaderGraphStageSettings settings = ShaderGraphDocument.Read(
                         node,

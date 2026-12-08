@@ -49,7 +49,7 @@ public sealed partial class ProjectSettingsEditor
     /// Effective revision captured before staging began; execution rejects intervening changes.
     /// </param>
     /// <returns>
-    /// A caller-owned argument for SettingsActionIDs.C_APPLY_PROJECT.
+    /// A caller-owned argument for SettingsActionIDs.APPLY_PROJECT.
     /// </returns>
     public ProjectSettingsEdit CaptureEdit(
         IReadOnlyDictionary<ProjectSettingID, ISerializable> values,

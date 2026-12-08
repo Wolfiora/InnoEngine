@@ -5,7 +5,7 @@ using Inno.Rendering;
 
 namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 
-[Collection(BgfxDeviceCollection.C_NAME)]
+[Collection(BgfxDeviceCollection.NAME)]
 [Trait("ProcessIsolation", "Required")]
 public sealed class BgfxDeviceTests
 {

@@ -65,7 +65,7 @@ public static class StandardNativeDeployment
             AddLibraryAliases(libraries, stem, portable);
         }
         var index = new NativeDeploymentIndex(target, libraries, files);
-        return new Dictionary<string, byte[]> { [NativeDeploymentIndex.C_FILE_NAME] = index.Encode() };
+        return new Dictionary<string, byte[]> { [NativeDeploymentIndex.FILE_NAME] = index.Encode() };
     }
 
     private static void Add(
@@ -102,7 +102,7 @@ public static class StandardNativeDeployment
         {
             string root = PathBoundary.Resolve(directory, "native");
             NativeDeploymentIndex index = NativeDeploymentIndex.Decode(
-                File.ReadAllBytes(Path.Combine(root, NativeDeploymentIndex.C_FILE_NAME))
+                File.ReadAllBytes(Path.Combine(root, NativeDeploymentIndex.FILE_NAME))
             );
             if (index.targetID != target.value)
             {
@@ -110,7 +110,7 @@ public static class StandardNativeDeployment
             }
             var actual = new HashSet<string>(
                 PathBoundary.EnumerateFiles(root)
-                    .Where(path => Path.GetFileName(path) != NativeDeploymentIndex.C_FILE_NAME)
+                    .Where(path => Path.GetFileName(path) != NativeDeploymentIndex.FILE_NAME)
                     .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')),
                 StringComparer.Ordinal
             );

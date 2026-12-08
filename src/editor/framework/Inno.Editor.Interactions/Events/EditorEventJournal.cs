@@ -95,6 +95,6 @@ internal sealed class EditorEventJournal : IEditorEvents
             ["area"] = completed.area,
             ["message"] = completed.result.message
         };
-        Append(EditorEventKinds.C_ACTION, completed.action, completed.result.status.ToString(), values);
+        Append(EditorEventKinds.ACTION, completed.action, completed.result.status.ToString(), values);
     }
 }

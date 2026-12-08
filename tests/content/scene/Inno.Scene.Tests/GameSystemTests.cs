@@ -5,7 +5,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.C_NAME)]
+[Collection(SceneTestsCollection.NAME)]
 public sealed class GameSystemTests : IDisposable
 {
     private readonly SerializationRegistry m_serialization;

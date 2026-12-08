@@ -83,7 +83,7 @@ public sealed partial class ShaderGraphProgramTests
             m_serialization,
             SerializationContext.empty
         );
-        GraphNodeRecord stage = Node("compute", ShaderGraphDocument.C_OUTPUT_DEFINITION_ID);
+        GraphNodeRecord stage = Node("compute", ShaderGraphDocument.OUTPUT_DEFINITION_ID);
         Set(stage, "settings", new ShaderGraphStageSettings { stage = ShaderStage.Compute });
         var resourceType = new ShaderGraphType
         {

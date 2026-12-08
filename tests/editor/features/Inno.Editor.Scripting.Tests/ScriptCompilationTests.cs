@@ -468,7 +468,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 )
                 {
                     InnoEditor.Scene.ScenePropertySnapshot property = queries.GetProperties(target)[0];
-                    return actions.CreateRequest(InnoEditor.Scene.SceneActionIDs.C_SET_PROPERTY,
+                    return actions.CreateRequest(InnoEditor.Scene.SceneActionIDs.SET_PROPERTY,
                         new InnoEditor.Scene.ScenePropertyAssignment
                         {
                             property = property.inspection.name,
@@ -493,17 +493,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     IEditorActions actions,
                     EditorObjectReference target,
                     ShaderNodeCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_CREATE_NODE, creation, new[] { target }));
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.CREATE_NODE, creation, new[] { target }));
 
                 public static EditorActionResult ApplyEditorSettings(
                     IEditorActions actions,
                     InnoEditor.Settings.EditorSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.C_APPLY_EDITOR, edit));
+                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_EDITOR, edit));
 
                 public static EditorActionResult ApplyProjectSettings(
                     IEditorActions actions,
                     InnoEditor.Settings.ProjectSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.C_APPLY_PROJECT, edit));
+                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_PROJECT, edit));
 
                 public static EditorActionResult ApplyBuildSettings(
                     IEditorActions actions,
@@ -514,7 +514,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     edit.value.gameProductName = "Probe";
                     edit.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
                     edit.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
-                    return actions.Execute(actions.CreateRequest(InnoEditor.Exporting.BuildSettingsActionIDs.C_APPLY, edit));
+                    return actions.Execute(actions.CreateRequest(InnoEditor.Exporting.BuildSettingsActionIDs.APPLY, edit));
                 }
 
                 public static AssetImportSettingsRequest CaptureImporter(
@@ -527,19 +527,19 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     IEditorActions actions,
                     EditorObjectReference target,
                     ShaderRerouteCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_REROUTE, creation, new[] { target }));
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.REROUTE, creation, new[] { target }));
 
                 public static EditorActionResult CopyNodes(
                     IEditorActions actions,
                     EditorObjectReference target,
                     ShaderGraphSelection selection
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_COPY, selection, new[] { target }));
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.COPY, selection, new[] { target }));
 
                 public static EditorActionResult PasteNodes(
                     IEditorActions actions,
                     EditorObjectReference target,
                     ShaderGraphPaste paste
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.C_PASTE, paste, new[] { target }));
+                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.PASTE, paste, new[] { target }));
 
                 public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
                     => definitions.Describe(node);
@@ -555,7 +555,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                         assignment = documents.CaptureAssignment(source, snapshot.document, snapshot.token),
                         name = "Edit Shader source"
                     };
-                    return actions.Execute(actions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, edit));
+                    return actions.Execute(actions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit));
                 }
                 public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
                     => new(EditorAssets.CaptureProperties(settings));
@@ -574,7 +574,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     {
                         entries = [documents.CaptureAssignment(id, candidate, revision)]
                     };
-                    return actions.Execute(actions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit));
+                    return actions.Execute(actions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, edit));
                 }
             }
 
@@ -830,7 +830,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
             }
 
-            [Icon(IconIDs.C_OBJECT)]
+            [Icon(IconIDs.OBJECT)]
             public sealed class AttributedBehavior : GameBehavior
             {
                 [SerializableProperty]

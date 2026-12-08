@@ -43,7 +43,7 @@ internal sealed partial class AvaloniaSettingsWindow
         var control = new NumericUpDown
         {
             Minimum = 0,
-            Maximum = MaximumFrameRateSetting.C_LIMIT,
+            Maximum = MaximumFrameRateSetting.LIMIT,
             Value = MaximumFrameRateSetting.Get(value),
             Increment = 1,
             FormatString = "0"

@@ -24,7 +24,7 @@ public sealed partial class EditorHostTests
                 product,
                 _
             ) => [new BuildSettingsStore(
-                Path.Combine(product.project.projectDirectory, SettingsFileNames.C_BUILD),
+                Path.Combine(product.project.projectDirectory, SettingsFileNames.BUILD),
                 product.engine.serialization,
                 defaults
             )]
@@ -32,7 +32,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out BuildSettingsEdits? edits));
         BuildSettingsEdit edit = edits!.Capture();
         edit.value.gameProductName = "Changed";
-        EditorActionRequest request = host.interactions.CreateRequest(BuildSettingsActionIDs.C_APPLY, edit);
+        EditorActionRequest request = host.interactions.CreateRequest(BuildSettingsActionIDs.APPLY, edit);
         edit.value.gameProductName = "Uncaptured";
         Assert.True(host.interactions.Execute(request).succeeded);
         Assert.Equal("Changed", edits.Capture().value.gameProductName);
@@ -46,20 +46,20 @@ public sealed partial class EditorHostTests
         Guid operation = client.BeginEdit("Change defaults").operationID;
         edit = edits.Capture();
         edit.value.gameWindowWidth = 800;
-        Assert.True(client.Update(operation, host.interactions.CreateRequest(BuildSettingsActionIDs.C_APPLY, edit)).succeeded);
+        Assert.True(client.Update(operation, host.interactions.CreateRequest(BuildSettingsActionIDs.APPLY, edit)).succeeded);
         Assert.True(client.Cancel(operation).succeeded);
         Assert.Equal(defaults.gameWindowWidth, edits.Capture().value.gameWindowWidth);
 
         edit = edits.Capture();
         edit.value.gameWindowWidth = 0;
-        Assert.False(host.interactions.Execute(host.interactions.CreateRequest(BuildSettingsActionIDs.C_APPLY, edit)).succeeded);
+        Assert.False(host.interactions.Execute(host.interactions.CreateRequest(BuildSettingsActionIDs.APPLY, edit)).succeeded);
         Assert.Equal(defaults.gameWindowWidth, edits.Capture().value.gameWindowWidth);
         edit = edits.Capture();
         edit.value.gameWindowWidth = 640;
         Assert.Equal(
             EditorActionStatus.Canceled,
             host.interactions.Execute(
-                host.interactions.CreateRequest(BuildSettingsActionIDs.C_APPLY, edit),
+                host.interactions.CreateRequest(BuildSettingsActionIDs.APPLY, edit),
                 new CancellationToken(true)
             ).status
         );
@@ -67,13 +67,13 @@ public sealed partial class EditorHostTests
         BuildSettings changed = edits.Capture().value;
         changed.gameProductName = "External";
         new BuildSettingsStore(
-            Path.Combine(m_project, SettingsFileNames.C_BUILD),
+            Path.Combine(m_project, SettingsFileNames.BUILD),
             engine!.serialization,
             defaults
         ).Save(changed);
         Assert.Equal(
             EditorActionStatus.Conflict,
-            host.interactions.Execute(host.interactions.CreateRequest(BuildSettingsActionIDs.C_APPLY, edit)).status
+            host.interactions.Execute(host.interactions.CreateRequest(BuildSettingsActionIDs.APPLY, edit)).status
         );
         Assert.Equal("External", edits.Capture().value.gameProductName);
     }

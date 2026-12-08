@@ -31,9 +31,9 @@ public sealed partial class ShaderDocuments
         if (selected.Length != selection.nodeIDs.Length
             || selected.Any(
                 static node => (
-                    node.definitionID is ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
-                    or ShaderGraphNodes.C_INPUT_DEFINITION_ID
-                    or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
+                    node.definitionID is ShaderGraphDocument.OUTPUT_DEFINITION_ID
+                    or ShaderGraphNodes.INPUT_DEFINITION_ID
+                    or ShaderGraphNodes.OUTPUT_DEFINITION_ID
                 )
             )
         ) {
@@ -43,7 +43,7 @@ public sealed partial class ShaderDocuments
             .Select(
                 node => ShaderGraphDocument.Read(
                     node,
-                    ShaderGraphDocument.C_STAGE_KEY,
+                    ShaderGraphDocument.STAGE_KEY,
                     string.Empty,
                     m_serialization,
                     context
@@ -78,7 +78,7 @@ public sealed partial class ShaderDocuments
             .Select(
                 node => ShaderGraphDocument.Read(
                     node,
-                    ShaderGraphDocument.C_STAGE_KEY,
+                    ShaderGraphDocument.STAGE_KEY,
                     string.Empty,
                     m_serialization,
                     context
@@ -120,7 +120,7 @@ public sealed partial class ShaderDocuments
             .Select(
                 node => ShaderGraphDocument.Read(
                     node,
-                    ShaderGraphDocument.C_SETTINGS_KEY,
+                    ShaderGraphDocument.SETTINGS_KEY,
                     new ShaderGraphInputSettings(),
                     m_serialization,
                     context
@@ -155,7 +155,7 @@ public sealed partial class ShaderDocuments
             };
             foreach ((string key, GraphSerializedValue value)in source.values)
             {
-                if (key != ShaderGraphDocument.C_STAGE_KEY)
+                if (key != ShaderGraphDocument.STAGE_KEY)
                 {
                     copy.SetValue(key, value.Clone());
                 }
@@ -177,12 +177,12 @@ public sealed partial class ShaderDocuments
         }
         if (inputs.Length != 0)
         {
-            var boundary = new GraphNodeRecord(new GraphNodeID("function-inputs"), ShaderGraphNodes.C_INPUT_DEFINITION_ID)
+            var boundary = new GraphNodeRecord(new GraphNodeID("function-inputs"), ShaderGraphNodes.INPUT_DEFINITION_ID)
             {
                 position = new(20, 80)
             };
             boundary.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings { ports = inputs }, m_serialization, context)
             );
             child.AddNode(boundary);
@@ -203,12 +203,12 @@ public sealed partial class ShaderDocuments
 
         if (outputs.Length != 0)
         {
-            var boundary = new GraphNodeRecord(new GraphNodeID("function-outputs"), ShaderGraphNodes.C_OUTPUT_DEFINITION_ID)
+            var boundary = new GraphNodeRecord(new GraphNodeID("function-outputs"), ShaderGraphNodes.OUTPUT_DEFINITION_ID)
             {
                 position = new(nodes.Max(static node => node.position.x) - minX + 600, 80)
             };
             boundary.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 ShaderGraphDocument.Encode(
                     new ShaderGraphNodeOutputSettings { ports = outputs },
                     m_serialization,
@@ -238,15 +238,15 @@ public sealed partial class ShaderDocuments
         {
             candidate.RemoveNode(id);
         }
-        var call = new GraphNodeRecord(new GraphNodeID(Guid.NewGuid().ToString("N")), ShaderGraphNodes.C_CALL_DEFINITION_ID)
+        var call = new GraphNodeRecord(new GraphNodeID(Guid.NewGuid().ToString("N")), ShaderGraphNodes.CALL_DEFINITION_ID)
         {
             position = new(nodes.Average(static node => node.position.x), nodes.Average(static node => node.position.y))
         };
-        call.SetValue(ShaderGraphDocument.C_STAGE_KEY, ShaderGraphDocument.Encode(stage, m_serialization, context));
+        call.SetValue(ShaderGraphDocument.STAGE_KEY, ShaderGraphDocument.Encode(stage, m_serialization, context));
         call.SetValue("sourceId", ShaderGraphDocument.Encode(sourceID, m_serialization, context));
         call.SetValue("sourcePath", ShaderGraphDocument.Encode(path.ToString(), m_serialization, context));
         call.SetValue(
-            ShaderGraphNodes.C_INTERFACE_KEY,
+            ShaderGraphNodes.INTERFACE_KEY,
             ShaderGraphDocument.Encode(nodeInterface, m_serialization, context)
         );
         candidate.AddNode(call);
@@ -279,7 +279,7 @@ public sealed partial class ShaderDocuments
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
         candidate.SetMetadata(
-            ShaderGraphGroup.C_METADATA_KEY,
+            ShaderGraphGroup.METADATA_KEY,
             ShaderGraphDocument.Encode(groups, m_serialization, context)
         );
         EditorActionResult result = CompleteSelection(

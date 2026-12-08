@@ -14,7 +14,7 @@ public sealed class EditorAutomationSession
     /// <summary>
     /// Gets or initializes the protocol required by this endpoint.
     /// </summary>
-    public int protocolVersion { get; init; } = EditorAutomationProtocol.C_PROTOCOL_VERSION;
+    public int protocolVersion { get; init; } = EditorAutomationProtocol.PROTOCOL_VERSION;
 
     /// <summary>
     /// Gets or initializes this host lifetime's unique identity.

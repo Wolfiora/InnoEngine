@@ -79,6 +79,9 @@ public sealed class StyleCommandTests
     [InlineData("NM-06", "internal sealed class Probe\n{\n    private int count;\n}")]
     [InlineData("NM-06", "internal sealed class Probe\n{\n    internal int m_count;\n}")]
     [InlineData("NM-06", "internal sealed class Probe\n{\n    private int m_first, m_second;\n}")]
+    [InlineData("NM-07", "public sealed class Probe\n{\n    public const int C_MAX_COUNT = 1;\n}")]
+    [InlineData("NM-07", "public sealed class Probe\n{\n    public const int MaxCount = 1;\n}")]
+    [InlineData("NM-07", "public interface IProbe\n{\n    const int C_MAX_COUNT = 1;\n}")]
     [InlineData("NM-07", "internal sealed class Probe\n{\n    private const int LIMIT = 1;\n}")]
     [InlineData("NM-07", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        const int limit = 1;\n    }\n}")]
     [InlineData("NM-08", "internal sealed class Probe\n{\n    private static readonly int[] S_SIZES = [];\n}")]
@@ -1960,6 +1963,29 @@ public sealed class StyleCommandTests
                 #if DEBUG
                     private const int C_LIMIT = 1;
                 #endif
+                }
+                """
+            )
+        },
+        {
+            "NM-07",
+            Source(
+                """
+                public interface IConstants
+                {
+                    const int MAX_COUNT = 1;
+                }
+
+                internal sealed class Constants
+                {
+                    public const int BUFFER_SIZE = 4;
+                    internal const int C_MIN_COUNT = 1;
+
+                    internal int Read()
+                    {
+                        const int C_ITEM_COUNT = 2;
+                        return BUFFER_SIZE + C_MIN_COUNT + C_ITEM_COUNT;
+                    }
                 }
                 """
             )

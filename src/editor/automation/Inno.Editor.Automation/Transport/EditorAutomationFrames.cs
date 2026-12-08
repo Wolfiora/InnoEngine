@@ -18,7 +18,7 @@ internal static class EditorAutomationFrames
         {
             return null;
         }
-        if (length is <= 0 or > EditorAutomationProtocol.C_MAX_MESSAGE_BYTES)
+        if (length is <= 0 or > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
         {
             throw new InvalidDataException("The automation frame exceeds protocol bounds.");
         }
@@ -56,7 +56,7 @@ internal static class EditorAutomationFrames
         ReadOnlyMemory<byte> bytes,
         CancellationToken cancellationToken
     ) {
-        if (bytes.Length <= 0 || bytes.Length > EditorAutomationProtocol.C_MAX_MESSAGE_BYTES)
+        if (bytes.Length <= 0 || bytes.Length > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
         {
             throw new InvalidDataException("The automation frame exceeds protocol bounds.");
         }

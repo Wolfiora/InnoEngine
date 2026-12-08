@@ -26,11 +26,11 @@ public sealed partial class AutomationTests : IDisposable
     public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
     {
         EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
-        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, request.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.PROTOCOL_VERSION, request.protocolVersion);
         Assert.Equal(100, request.count);
         Assert.Equal("editor/global", request.area);
         EditorAutomationRequest bound = request with { sessionID = m_session, requestID = Guid.NewGuid() };
-        Assert.Equal(EditorAutomationProtocol.C_PROTOCOL_VERSION, bound.protocolVersion);
+        Assert.Equal(EditorAutomationProtocol.PROTOCOL_VERSION, bound.protocolVersion);
         Assert.Equal("actions", bound.operation);
         Assert.NotEqual(Guid.Empty, bound.requestID);
         Assert.Equal(m_session, bound.sessionID);
@@ -63,7 +63,7 @@ public sealed partial class AutomationTests : IDisposable
             requestID = Guid.NewGuid(),
             operation = "execute",
             operationID = operation,
-            action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+            action = SceneActionIDs.CREATE_GAME_OBJECT,
             targets = [address]
         };
         Assert.Equal("Succeeded", first.Dispatch(update).status);
@@ -73,7 +73,7 @@ public sealed partial class AutomationTests : IDisposable
             sessionID = m_session,
             requestID = Guid.NewGuid(),
             operation = "execute",
-            action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+            action = SceneActionIDs.CREATE_GAME_OBJECT,
             targets = [address]
         };
         Assert.Equal("Conflict", other.Dispatch(competing).status);
@@ -109,7 +109,7 @@ public sealed partial class AutomationTests : IDisposable
             Assert.Throws<JsonException>(() => EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(json)));
         }
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => EditorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.C_MAX_MESSAGE_BYTES + 1])
+            () => EditorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.MAX_MESSAGE_BYTES + 1])
         );
     }
 
@@ -120,7 +120,7 @@ public sealed partial class AutomationTests : IDisposable
         EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        EditorActionDescriptor rename = Assert.Single(host.interactions.Describe(SceneActionIDs.C_RENAME));
+        EditorActionDescriptor rename = Assert.Single(host.interactions.Describe(SceneActionIDs.RENAME));
         var batch = new EditorAutomationRequest
         {
             sessionID = m_session,
@@ -133,7 +133,7 @@ public sealed partial class AutomationTests : IDisposable
                 {
                     operation = "execute",
                     name = "created",
-                    action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                    action = SceneActionIDs.CREATE_GAME_OBJECT,
                     targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
@@ -171,7 +171,7 @@ public sealed partial class AutomationTests : IDisposable
         EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        EditorActionDescriptor save = Assert.Single(host.interactions.Describe(EditorDocumentActionIDs.C_SAVE));
+        EditorActionDescriptor save = Assert.Single(host.interactions.Describe(EditorDocumentActionIDs.SAVE));
         var request = new EditorAutomationRequest
         {
             sessionID = m_session,
@@ -184,7 +184,7 @@ public sealed partial class AutomationTests : IDisposable
                 {
                     operation = "execute",
                     name = "created",
-                    action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                    action = SceneActionIDs.CREATE_GAME_OBJECT,
                     targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
@@ -218,7 +218,7 @@ public sealed partial class AutomationTests : IDisposable
             requestID = Guid.NewGuid(),
             operation = "execute",
             operationID = operation,
-            action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+            action = SceneActionIDs.CREATE_GAME_OBJECT,
             targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
         };
         Assert.Equal("Succeeded", dispatcher.Dispatch(create).status);
@@ -229,7 +229,7 @@ public sealed partial class AutomationTests : IDisposable
             requestID = Guid.NewGuid(),
             operation = "execute",
             operationID = operation,
-            action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+            action = SceneActionIDs.CREATE_GAME_OBJECT,
             targets =
             [
                 new EditorAutomationTarget
@@ -249,7 +249,7 @@ public sealed partial class AutomationTests : IDisposable
             sessionID = Guid.NewGuid(),
             requestID = Guid.NewGuid(),
             operation = "execute",
-            action = SceneActionIDs.C_CREATE_SCENE
+            action = SceneActionIDs.CREATE_SCENE
         };
         Assert.Equal("InvalidRequest", dispatcher.Dispatch(foreign).status);
         Assert.Single(product.scenes.loadedScenes);
@@ -272,7 +272,7 @@ public sealed partial class AutomationTests : IDisposable
         EditorAutomationResponse response = dispatcher.Dispatch(
             Request("execute") with
             {
-                action = SceneActionIDs.C_CREATE_GAME_OBJECT,
+                action = SceneActionIDs.CREATE_GAME_OBJECT,
                 targets = [foreignAddress]
             }
         );

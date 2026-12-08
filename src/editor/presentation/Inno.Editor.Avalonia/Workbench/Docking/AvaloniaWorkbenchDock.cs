@@ -406,15 +406,15 @@ internal sealed class AvaloniaWorkbenchDock
     {
         string glyph = id switch
         {
-            HierarchyPanel.C_ID => EditorIcons.C_HIERARCHY,
-            InspectorPanel.C_ID => EditorIcons.C_INSPECTOR,
-            SceneViewPanel.C_ID => EditorIcons.C_SCENE,
-            GameViewPanel.C_ID => EditorIcons.C_GAMEPAD,
-            FileBrowserPanel.C_ID => EditorIcons.C_FOLDER,
-            ConsolePanel.C_ID => EditorIcons.C_CONSOLE,
-            StatisticsPanel.C_ID => EditorIcons.C_STATS,
+            HierarchyPanel.C_ID => EditorIcons.HIERARCHY,
+            InspectorPanel.C_ID => EditorIcons.INSPECTOR,
+            SceneViewPanel.C_ID => EditorIcons.SCENE,
+            GameViewPanel.C_ID => EditorIcons.GAMEPAD,
+            FileBrowserPanel.C_ID => EditorIcons.FOLDER,
+            ConsolePanel.C_ID => EditorIcons.CONSOLE,
+            StatisticsPanel.C_ID => EditorIcons.STATS,
             ShaderGraphPanel.C_ID => EditorIcons.C_SHADER,
-            _ => EditorIcons.C_INNO
+            _ => EditorIcons.INNO
         };
         var icon = new TextBlock { Text = glyph };
         icon.Classes.Add("editor-glyph");

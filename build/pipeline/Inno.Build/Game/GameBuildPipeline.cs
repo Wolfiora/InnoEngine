@@ -178,7 +178,7 @@ internal sealed class GameBuildPipeline
                 .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
-            await File.WriteAllBytesAsync(Path.Combine(rawContent, SettingsFileNames.C_PROJECT), settings, stagingToken)
+            await File.WriteAllBytesAsync(Path.Combine(rawContent, SettingsFileNames.PROJECT), settings, stagingToken)
                 .ConfigureAwait(false);
             string managed = Path.Combine(staging, "CodeInputs");
             Directory.CreateDirectory(managed);

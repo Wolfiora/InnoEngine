@@ -7,7 +7,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_LOAD_SCENE_ASSET,
+    SceneActionIDs.LOAD_SCENE_ASSET,
     priority: 200,
     description = "Loads the target scene asset into the Editor workspace."
 )]

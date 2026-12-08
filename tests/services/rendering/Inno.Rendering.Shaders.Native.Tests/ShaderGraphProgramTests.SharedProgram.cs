@@ -70,7 +70,7 @@ public sealed partial class ShaderGraphProgramTests
             definition.passes.Select(pass => new ShaderTechniquePass(new ShaderPassRoleID(pass.name.ToLowerInvariant()), pass.name))
         )];
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         byte[] original = GraphDocumentCodec.Encode(graph, m_serialization);
@@ -137,7 +137,7 @@ public sealed partial class ShaderGraphProgramTests
             return pass;
         }).ToArray();
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         foreach (ShaderPassDefinition pass in definition.passes)

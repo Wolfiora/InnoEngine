@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_COMPONENT_INDEX,
+    SceneActionIDs.SET_COMPONENT_INDEX,
     transactional = true,
     description = "Moves the target component to another position on its game object."
 )]

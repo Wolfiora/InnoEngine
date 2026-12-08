@@ -95,7 +95,7 @@ public sealed class NativeBuildContext
     ) {
         ToolchainEnvironment.ValidateConfiguration(configuration);
         this.engineRoot = engineRoot;
-        if (!File.Exists(Path.Combine(this.engineRoot, ToolchainLayout.C_REPOSITORY_MARKER_FILE)))
+        if (!File.Exists(Path.Combine(this.engineRoot, ToolchainLayout.REPOSITORY_MARKER_FILE)))
         {
             throw new DirectoryNotFoundException($"Engine checkout is unavailable at '{this.engineRoot}'.");
         }
@@ -449,7 +449,7 @@ public sealed class NativeBuildContext
         ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
         ToolchainEnvironment.ValidateConfiguration(configuration);
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(engineRoot));
-        if (!File.Exists(Path.Combine(root, ToolchainLayout.C_REPOSITORY_MARKER_FILE)))
+        if (!File.Exists(Path.Combine(root, ToolchainLayout.REPOSITORY_MARKER_FILE)))
         {
             throw new DirectoryNotFoundException($"Engine checkout is unavailable at '{root}'.");
         }

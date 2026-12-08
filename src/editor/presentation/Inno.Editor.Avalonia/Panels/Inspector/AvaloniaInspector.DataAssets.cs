@@ -71,12 +71,12 @@ internal sealed partial class AvaloniaInspector
             save.Click += (
                 _,
                 _
-            ) => ExecuteDataAssetRequest(m_interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, data.documentID));
+            ) => ExecuteDataAssetRequest(m_interactions.CreateRequest(EditorDocumentActionIDs.SAVE, data.documentID));
             revert.Click += (
                 _,
                 _
             ) => ExecuteDataAssetRequest(
-                m_interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, new[] { data.documentID })
+                m_interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { data.documentID })
             );
             actions.Children.Add(save);
             actions.Children.Add(revert);
@@ -112,7 +112,7 @@ internal sealed partial class AvaloniaInspector
                     resolveDrag,
                     value => ExecuteDataAssetRequest(
                         m_interactions.CreateRequest(
-                            AssetActionIDs.C_EDIT_DATA_PROPERTY,
+                            AssetActionIDs.EDIT_DATA_PROPERTY,
                             new DataAssetPropertyEdit
                             {
                                 assetID = assetID,

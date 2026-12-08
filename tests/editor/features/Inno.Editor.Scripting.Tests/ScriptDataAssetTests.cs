@@ -55,7 +55,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         using IDisposable execution = m_fixture.editorSession.EnterExecutionScope();
         EditorActionResult creation = interactions.Execute(
             interactions.CreateRequest(
-                AssetActionIDs.C_CREATE_ASSET,
+                AssetActionIDs.CREATE_ASSET,
                 new AssetCreationRequest { directory = AssetPath.Project(string.Empty).ToString(), template = template.id }
             )
         );
@@ -84,11 +84,11 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         Assert.True(interactions.history.Redo().succeeded);
         Assert.Equal("{\"daily\":3}", Read("limits"));
         Guid documentID = documents.Inspect(assetID).documentID;
-        EditorActionResult saved = interactions.Execute(interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, documentID));
+        EditorActionResult saved = interactions.Execute(interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentID));
         Assert.True(saved.succeeded, saved.message);
         Assert.True(Edit("rewards", "[]").succeeded);
         EditorActionResult reverted = interactions.Execute(
-            interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, new[] { documentID })
+            interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { documentID })
         );
         Assert.True(reverted.succeeded, reverted.message);
         Assert.Equal("[10,20]", Read("rewards"));
@@ -101,7 +101,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
             string json
         ) => interactions.Execute(
             interactions.CreateRequest(
-                AssetActionIDs.C_EDIT_DATA_PROPERTY,
+                AssetActionIDs.EDIT_DATA_PROPERTY,
                 new DataAssetPropertyEdit
                 {
                     assetID = assetID,

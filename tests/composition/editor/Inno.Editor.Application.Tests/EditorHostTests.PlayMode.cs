@@ -72,7 +72,7 @@ public sealed partial class EditorHostTests
         engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, C_ORDINARY);
         engine.logs.Flush();
         Assert.Contains(ReadMessages(), value => value == C_ORDINARY);
-        Assert.True(host.interactions.Execute(new EditorActionRequest(EditorConsoleActionIDs.C_CLEAR)).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(EditorConsoleActionIDs.CLEAR)).succeeded);
         string[] afterClear = ReadMessages();
         Assert.DoesNotContain(afterClear, value => value == C_ORDINARY);
         Assert.Contains(afterClear, value => value == C_DIAGNOSTIC);
@@ -127,7 +127,7 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, original.count);
         string[] transitions =
         [
-            .. host.interactions.eventJournal.Read(0, [EditorEventKinds.C_PLAY_MODE], 1000).events.Select(static record => record.status)
+            .. host.interactions.eventJournal.Read(0, [EditorEventKinds.PLAY_MODE], 1000).events.Select(static record => record.status)
         ];
         Assert.Contains(nameof(EditorPlayModeState.Playing), transitions);
         Assert.Equal(nameof(EditorPlayModeState.Editing), transitions[^1]);

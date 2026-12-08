@@ -29,8 +29,8 @@ public sealed partial class EditorHostTests
         using (InteractionFixture first = OpenInteractions(CreateOptions()))
         {
             projectID = first.project.settings.projectID;
-            Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
-            Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).succeeded);
+            Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
             Assert.True(first.interactions.TryGetModule(out SceneQueries? queries));
             SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
             Assert.Equal(projectID, asset.projectID);
@@ -50,11 +50,11 @@ public sealed partial class EditorHostTests
         Assert.NotEqual(retiredTarget.runtimeIdentity, target.runtimeIdentity);
         Assert.False(
             reopened.interactions.Execute(
-                new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [retiredTarget])
+                new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [retiredTarget])
             ).succeeded
         );
         EditorActionResult opened = reopened.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [target])
+            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [target])
         );
         Assert.True(opened.succeeded, opened.message);
         Assert.Single(discovered.GetScenes());
@@ -64,8 +64,8 @@ public sealed partial class EditorHostTests
     public void SceneAssetDiscoveryUsesTheAppliedProjectIdentityWithoutReopening()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
-        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         Assert.True(host.interactions.TryGetModule(out ProjectSettingsEditor? settings));
         ProjectID original = host.project.settings.projectID;
@@ -83,7 +83,7 @@ public sealed partial class EditorHostTests
             settings.revision
         );
         EditorActionResult applied = host.interactions.Execute(
-            host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, edit)
+            host.interactions.CreateRequest(SettingsActionIDs.APPLY_PROJECT, edit)
         );
         Assert.True(applied.succeeded, applied.message);
         Assert.Equal(renamed, host.project.settings.projectID);
@@ -103,14 +103,14 @@ public sealed partial class EditorHostTests
     public void SceneAssetOpenRejectsAnEntryRemovedFromTheCurrentCatalog()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         EditorObjectReference scene = Assert.Single(created.objects);
-        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
         EditorObjectReference target = asset.openTarget!.Value;
-        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene])).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [scene])).succeeded);
         Assert.Empty(queries.GetScenes());
 
         File.Delete(Path.Combine(m_project, "Assets", asset.path));
@@ -118,7 +118,7 @@ public sealed partial class EditorHostTests
 
         Assert.DoesNotContain(queries.GetAssets(), value => value.persistentID == asset.persistentID);
         Assert.False(
-            host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [target])).succeeded
+            host.interactions.Execute(new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [target])).succeeded
         );
         Assert.Empty(queries.GetScenes());
     }
@@ -136,20 +136,20 @@ public sealed partial class EditorHostTests
             using InteractionFixture mountSource = OpenInteractions(CreateOptions(projectDirectory: mountSourceProject));
             Assert.NotEqual(host.project.settings.projectID, replacement.project.settings.projectID);
 
-            EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+            EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
             Assert.True(created.succeeded, created.message);
             EditorObjectReference scene = Assert.Single(created.objects);
-            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
             Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
             SceneAssetSnapshot originalAsset = Assert.Single(queries!.GetAssets().Where(value => value.openTarget.HasValue));
             EditorObjectReference oldTarget = originalAsset.openTarget!.Value;
-            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene])).succeeded);
+            Assert.True(host.interactions.Execute(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [scene])).succeeded);
 
             EditorActionResult replacementCreated = replacement.interactions.Execute(
-                new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)
+                new EditorActionRequest(SceneActionIDs.CREATE_SCENE)
             );
             Assert.True(replacementCreated.succeeded, replacementCreated.message);
-            Assert.True(replacement.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(replacement.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
             Assert.True(replacement.interactions.TryGetModule(out SceneQueries? replacementQueries));
             SceneAssetSnapshot replacementAsset = Assert.Single(
                 replacementQueries!.GetAssets().Where(value => value.openTarget.HasValue)
@@ -157,7 +157,7 @@ public sealed partial class EditorHostTests
             Assert.NotEqual(originalAsset.persistentID, replacementAsset.persistentID);
             Assert.False(
                 host.interactions.Execute(
-                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [replacementAsset.openTarget!.Value])
+                    new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [replacementAsset.openTarget!.Value])
                 ).succeeded
             );
 
@@ -178,16 +178,16 @@ public sealed partial class EditorHostTests
             Assert.NotEqual(oldTarget.runtimeIdentity, currentAsset.openTarget!.Value.runtimeIdentity);
             Assert.False(
                 host.interactions.Execute(
-                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [oldTarget])
+                    new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [oldTarget])
                 ).succeeded
             );
             Assert.Empty(queries.GetScenes());
 
             EditorActionResult mountSourceCreated = mountSource.interactions.Execute(
-                new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)
+                new EditorActionRequest(SceneActionIDs.CREATE_SCENE)
             );
             Assert.True(mountSourceCreated.succeeded, mountSourceCreated.message);
-            Assert.True(mountSource.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE)).succeeded);
+            Assert.True(mountSource.interactions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).succeeded);
             Assert.True(mountSource.interactions.TryGetModule(out SceneQueries? mountSourceQueries));
             SceneAssetSnapshot mountSourceAsset = Assert.Single(
                 mountSourceQueries!.GetAssets().Where(value => value.openTarget.HasValue)
@@ -231,7 +231,7 @@ public sealed partial class EditorHostTests
             Assert.NotEqual(currentAsset.openTarget!.Value.runtimeIdentity, mountedEntry.identity.runtimeIdentity);
             Assert.False(
                 host.interactions.Execute(
-                    new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [currentAsset.openTarget!.Value])
+                    new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [currentAsset.openTarget!.Value])
                 ).succeeded
             );
             Assert.Empty(queries.GetScenes());
@@ -260,14 +260,14 @@ public sealed partial class EditorHostTests
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("pending"), out AssetFileEntry pending));
         EditorObjectReference pendingTarget = EditorObjectReference.Capture(pending);
         EditorActionResult notIndexed = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [pendingTarget])
+            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [pendingTarget])
         );
         Assert.False(notIndexed.succeeded);
         Assert.Contains("not yet been indexed", notIndexed.message, StringComparison.OrdinalIgnoreCase);
         Directory.Delete(pendingPath);
         host.project.assets.Rescan();
         EditorActionResult deleted = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [pendingTarget])
+            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [pendingTarget])
         );
         Assert.False(deleted.succeeded);
         Assert.NotEqual(notIndexed.message, deleted.message);
@@ -279,7 +279,7 @@ public sealed partial class EditorHostTests
             host.project.assets.TryGetFileSystemEntry(AssetPath.Project("not-a-scene.txt"), out AssetFileEntry otherType)
         );
         EditorActionResult typeMismatch = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [EditorObjectReference.Capture(otherType)])
+            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [EditorObjectReference.Capture(otherType)])
         );
         Assert.False(typeMismatch.succeeded);
         Assert.Contains("Only current scene assets", typeMismatch.message);
@@ -290,22 +290,22 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         IEditorActions actions = host.interactions;
-        EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         EditorObjectReference scene = Assert.Single(created.objects);
-        EditorActionResult child = actions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene]));
+        EditorActionResult child = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [scene]));
         Assert.True(child.succeeded, child.message);
         Guid objectID = Assert.Single(child.objects).persistentID;
-        EditorActionRequest rename = actions.CreateRequest(SceneActionIDs.C_RENAME, "Persisted Object", child.objects);
+        EditorActionRequest rename = actions.CreateRequest(SceneActionIDs.RENAME, "Persisted Object", child.objects);
         Assert.True(actions.Execute(rename).succeeded);
-        EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.C_SAVE));
+        EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE));
         Assert.True(saved.succeeded, saved.message);
         string path = Assert.Single(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project(Path.GetFileName(path)), out AssetFileEntry entry));
-        EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.C_UNLOAD_SCENE, [scene]));
+        EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [scene]));
         Assert.True(closed.succeeded, closed.message);
         Assert.Null(host.identities.Get<GameObject>(objectID));
-        var load = new EditorActionRequest(SceneActionIDs.C_LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
+        var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
         EditorActionResult opened = actions.Execute(load);
         Assert.True(opened.succeeded, opened.message);
         EditorObjectReference reopened = Assert.Single(opened.objects);
@@ -328,7 +328,7 @@ public sealed partial class EditorHostTests
         GameObject owner = edits!.CreateGameObject(scene);
         ActionWorkflowComponent component = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(component, nameof(component.amount), 37);
-        host.interactions.For("tests/scene", component).Enqueue(SceneActionIDs.C_SET_PROPERTY, assignment);
+        host.interactions.For("tests/scene", component).Enqueue(SceneActionIDs.SET_PROPERTY, assignment);
         Array.Fill<byte>(assignment.data, 0);
         assignment.property = "not-a-property";
         host.Update(0);
@@ -348,12 +348,12 @@ public sealed partial class EditorHostTests
             observed = completed;
             throw new InvalidOperationException("Rejected UI observer");
         });
-        EditorActionResult result = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult result = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(result.succeeded, result.message);
         Assert.NotNull(observed);
         Assert.False(observed.isPresentation);
         Assert.NotNull(host.identities.Get<GameScene>(Assert.Single(result.objects).persistentID));
-        EditorActionResult presented = host.interactions.For("tests/presentation", null).Execute(SceneActionIDs.C_CREATE_SCENE);
+        EditorActionResult presented = host.interactions.For("tests/presentation", null).Execute(SceneActionIDs.CREATE_SCENE);
         Assert.True(presented.succeeded, presented.message);
         Assert.True(observed.isPresentation);
     }
@@ -367,8 +367,8 @@ public sealed partial class EditorHostTests
         GameObject first = edits!.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
         host.interactions.SetSelection([first, second], first);
-        host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.C_DELETE_GAME_OBJECT);
-        var request = new EditorActionRequest(SceneActionIDs.C_DELETE_GAME_OBJECT, [EditorObjectReference.Capture(second)]);
+        host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.DELETE_GAME_OBJECT);
+        var request = new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(second)]);
         EditorActionResult removed = host.interactions.Execute(request);
         Assert.True(removed.succeeded, removed.message);
         host.Update(0);
@@ -382,7 +382,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         IEditorActions actions = host.interactions;
-        EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(sceneResult.succeeded, sceneResult.message);
         EditorObjectReference scene = Assert.Single(sceneResult.objects);
         int historyCount = host.interactions.GetHistory().undoCount;
@@ -395,23 +395,23 @@ public sealed partial class EditorHostTests
             Guid operation = pending.operationID;
             EditorActionResult objectResult = client.Update(
                 operation,
-                new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene])
+                new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [scene])
             );
             Assert.True(objectResult.succeeded, objectResult.message);
             created = Assert.Single(objectResult.objects);
             var type = new TypeRef(new Guid("c6b77335-ec60-4317-9a6a-d6556746a7a3"));
             EditorActionResult componentResult = client.Update(
                 operation,
-                actions.CreateRequest(SceneActionIDs.C_ADD_COMPONENT, type, [created])
+                actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, type, [created])
             );
             Assert.True(componentResult.succeeded, componentResult.message);
             component = Assert.Single(componentResult.objects);
             ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
             ScenePropertyAssignment amount = edits!.CreatePropertyAssignment(live, nameof(live.amount), 42);
-            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, amount, [component])).succeeded);
+            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, amount, [component])).succeeded);
             GameObject owner = host.identities.Get<GameObject>(created.persistentID)!;
             ScenePropertyAssignment link = edits.CreatePropertyAssignment(live, nameof(live.linked), owner);
-            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, link, [component])).succeeded);
+            Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, link, [component])).succeeded);
             Assert.True(client.Commit(operation).succeeded);
         }
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
@@ -442,13 +442,13 @@ public sealed partial class EditorHostTests
         Guid createdID;
         using (EditorHistoryTransaction transaction = host.interactions.history.BeginTransaction("Rejected creation"))
         {
-            var creation = new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]);
+            var creation = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]);
             EditorActionResult result = host.interactions.Execute(creation);
             Assert.True(result.succeeded, result.message);
             EditorObjectReference created = Assert.Single(result.objects);
             createdID = created.persistentID;
             EditorActionRequest addition = host.interactions.CreateRequest(
-                SceneActionIDs.C_ADD_COMPONENT,
+                SceneActionIDs.ADD_COMPONENT,
                 new TypeRef(new Guid("c6b77335-ec60-4317-9a6a-d6556746a7a3")),
                 [created]
             );
@@ -460,7 +460,7 @@ public sealed partial class EditorHostTests
             Assert.Throws<ArgumentOutOfRangeException>(() => edits!.CreatePropertyAssignment(live, nameof(live.amount), 101));
             ScenePropertyAssignment invalid = edits!.CreatePropertyAssignment(live, nameof(live.amount), 4);
             invalid.data = invalid.data[..(invalid.data.Length / 2)];
-            EditorActionRequest assignment = host.interactions.CreateRequest(SceneActionIDs.C_SET_PROPERTY, invalid, [component]);
+            EditorActionRequest assignment = host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, invalid, [component]);
             EditorActionResult rejected = host.interactions.Execute(assignment);
             Assert.False(rejected.succeeded);
             Assert.Equal(0, live.amount);
@@ -480,7 +480,7 @@ public sealed partial class EditorHostTests
         GameObject second = edits.CreateGameObject(scene);
         GameObject unrelated = edits.CreateGameObject(scene);
         host.interactions.SetSelection([first, second], first);
-        host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.C_DELETE_GAME_OBJECT);
+        host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.DELETE_GAME_OBJECT);
         host.interactions.SetSelection(unrelated);
         host.Update(0);
         Assert.True(first.isDestroyed);

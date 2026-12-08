@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_REROUTE,
+    ShaderActionIDs.REROUTE,
     transactional = true,
     description = "Inserts a reroute node on the selected shader connection."
 )]

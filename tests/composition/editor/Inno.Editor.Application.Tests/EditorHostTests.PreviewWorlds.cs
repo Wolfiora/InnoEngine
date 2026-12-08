@@ -31,7 +31,7 @@ public sealed partial class EditorHostTests
         Assert.True(client.Execute(new EditorActionRequest("preview/step", started.objects)).succeeded);
         ScenePropertySnapshot[] properties = queries.GetProperties(system.reference).ToArray();
         Assert.Equal("6", properties.Single(property => property.inspection.name == "count").json);
-        EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [preview]));
+        EditorActionResult created = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [preview]));
         Assert.False(created.succeeded);
         Assert.Empty(ResolvePreview(host, started).GetObjects());
         Assert.Equal(0, host.interactions.GetHistory().undoCount);

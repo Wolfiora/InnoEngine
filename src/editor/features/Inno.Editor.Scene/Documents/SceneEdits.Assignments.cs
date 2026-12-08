@@ -76,7 +76,7 @@ public sealed partial class SceneEdits
     /// Optional public scalar component or Euler axis; null assigns the complete value.
     /// </param>
     /// <returns>
-    /// Caller-owned neutral arguments for <see cref="SceneActionIDs.C_SET_PROPERTY"/>.
+    /// Caller-owned neutral arguments for <see cref="SceneActionIDs.SET_PROPERTY"/>.
     /// </returns>
     /// <remarks>
     /// Invoke on the scene owner thread. Read-only or hidden properties, incompatible values and cross-scene references are rejected.

@@ -19,7 +19,7 @@ public sealed partial class AssetImportSettingsEdits
     /// Sidecar fingerprint observed before the caller began editing; intervening changes reject execution.
     /// </param>
     /// <returns>
-    /// A caller-owned argument for AssetActionIDs.C_IMPORT_SETTINGS, with an explicit asset entry target.
+    /// A caller-owned argument for AssetActionIDs.IMPORT_SETTINGS, with an explicit asset entry target.
     /// </returns>
     public AssetImportSettingsRequest CaptureRequest(
         ISerializable settings,

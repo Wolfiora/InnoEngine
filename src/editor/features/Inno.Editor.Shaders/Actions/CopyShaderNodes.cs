@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_COPY,
+    ShaderActionIDs.COPY,
     transactional = true,
     description = "Copies the selected shader nodes to the shader clipboard."
 )]

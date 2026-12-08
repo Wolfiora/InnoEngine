@@ -54,11 +54,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         SaveGraph.Click += (
             _,
             _
-        ) => QueueTargetAction(ShaderActionIDs.C_SAVE);
+        ) => QueueTargetAction(ShaderActionIDs.SAVE);
         ReloadGraph.Click += (
             _,
             _
-        ) => QueueTargetAction(ShaderActionIDs.C_RELOAD);
+        ) => QueueTargetAction(ShaderActionIDs.RELOAD);
         CheckGraph.Click += (
             _,
             _
@@ -79,15 +79,15 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         FormatGraph.Click += (
             _,
             _
-        ) => QueueSelectionAction(ShaderActionIDs.C_FORMAT);
+        ) => QueueSelectionAction(ShaderActionIDs.FORMAT);
         GroupNodes.Click += (
             _,
             _
-        ) => QueueSelectionAction(ShaderActionIDs.C_GROUP);
+        ) => QueueSelectionAction(ShaderActionIDs.GROUP);
         UngroupNodes.Click += (
             _,
             _
-        ) => QueueSelectionAction(ShaderActionIDs.C_UNGROUP);
+        ) => QueueSelectionAction(ShaderActionIDs.UNGROUP);
         Documents.SelectionChanged += (
             _,
             _
@@ -398,7 +398,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             x = position.x,
             y = position.y
         };
-        QueueDocumentCommand(document, ShaderActionIDs.C_CREATE_NODE, creation);
+        QueueDocumentCommand(document, ShaderActionIDs.CREATE_NODE, creation);
     }
 
     private void QueueOutput()
@@ -417,7 +417,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             x = position.x,
             y = position.y
         };
-        QueueDocumentCommand(m_document, ShaderActionIDs.C_CREATE_OUTPUT, creation);
+        QueueDocumentCommand(m_document, ShaderActionIDs.CREATE_OUTPUT, creation);
     }
 
     private void QueuePaste()
@@ -435,7 +435,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             data = clipboard.data,
             sourceAssetID = clipboard.asset
         };
-        QueueDocumentCommand(document, ShaderActionIDs.C_PASTE, paste);
+        QueueDocumentCommand(document, ShaderActionIDs.PASTE, paste);
     }
 
     private void QueueDocumentCommand(
@@ -513,7 +513,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
                 GraphDocument graph = snapshot.document.Clone();
                 change(documents, graph);
                 var edit = new ShaderGraphEdit { name = name, assignment = documents.CaptureAssignment(source, graph, snapshot.token) };
-                Execute(m_interactions.CreateRequest(ShaderActionIDs.C_EDIT_DRAFT, edit));
+                Execute(m_interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit));
             }
         });
     }
@@ -539,7 +539,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
             m_newSelection = [nodeID];
             m_nodeToReveal = nodeID;
         }
-        if (request.action is ShaderActionIDs.C_PASTE or ShaderActionIDs.C_DUPLICATE)
+        if (request.action is ShaderActionIDs.PASTE or ShaderActionIDs.DUPLICATE)
         {
             m_newSelection = result.values.Where(static value => value.Key.StartsWith("node/", StringComparison.Ordinal))
                 .OrderBy(static value => value.Key, StringComparer.Ordinal)
@@ -558,7 +558,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
         switch (e.Key)
         {
             case Key.S when command:
-                QueueTargetAction(ShaderActionIDs.C_SAVE);
+                QueueTargetAction(ShaderActionIDs.SAVE);
                 break;
             case Key.Z when command:
                 m_enqueue(() => Execute(new EditorActionRequest(shift ? "editor/redo" : "editor/undo")));
@@ -567,20 +567,20 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
                 m_enqueue(() => Execute(new EditorActionRequest("editor/redo")));
                 break;
             case Key.C when command:
-                QueueSelectionAction(ShaderActionIDs.C_COPY);
+                QueueSelectionAction(ShaderActionIDs.COPY);
                 break;
             case Key.X when command:
-                QueueSelectionAction(ShaderActionIDs.C_CUT);
+                QueueSelectionAction(ShaderActionIDs.CUT);
                 break;
             case Key.V when command:
                 QueuePaste();
                 break;
             case Key.D when command:
-                QueueSelectionAction(ShaderActionIDs.C_DUPLICATE);
+                QueueSelectionAction(ShaderActionIDs.DUPLICATE);
                 break;
             case Key.Back:
             case Key.Delete:
-                QueueSelectionAction(ShaderActionIDs.C_DELETE);
+                QueueSelectionAction(ShaderActionIDs.DELETE);
                 break;
             case Key.F when !command:
                 Canvas.FrameAll();
@@ -593,7 +593,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl
 
     private static string ActiveStage(GraphDocument graph)
         => graph.nodes
-            .FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)?.id.value ?? string.Empty;
+            .FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)?.id.value ?? string.Empty;
 
     private static string NodeTitle(string definition)
         => string.Join(

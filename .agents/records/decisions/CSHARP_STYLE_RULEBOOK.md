@@ -25,6 +25,8 @@ These clauses of the existing coding rules contradicted the approved rulebook. E
 
 All other clauses of those units remain in force. Where a general clause and a rulebook rule cover the same subject, the rulebook rule is the detailed form.
 
+The T04 amendment changes NM-07 for public constants. They use UPPER_SNAKE without the `C_` prefix. Non-public and local constants retain their prefix.
+
 ## Interpretations
 
 The rulebook resolves these points where the approved revisions allowed more than one reading:

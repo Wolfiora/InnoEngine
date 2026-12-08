@@ -139,7 +139,7 @@ public sealed class PackContentStoreTests
             {
                 using Stream extra = archive.CreateEntry(fault == "extra" ? "other" : "A").Open();
             }
-            using Stream index = archive.CreateEntry(ContentPackIndex.C_INDEX_KEY).Open();
+            using Stream index = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
             index.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
         }
         byte[] bytes = output.ToArray();

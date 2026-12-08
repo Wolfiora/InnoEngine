@@ -39,7 +39,7 @@ public static class ShaderGraphClipboard
         GraphDocument fragment = graph.Clone();
         HashSet<GraphNodeID> selected = [.. nodes];
         HashSet<string> stages = fragment.nodes
-            .Where(node => selected.Contains(node.id) && node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(node => selected.Contains(node.id) && node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Select(static node => node.id.value)
             .ToHashSet(StringComparer.Ordinal);
         foreach (GraphNodeRecord node in fragment.nodes.ToArray())
@@ -86,10 +86,10 @@ public static class ShaderGraphClipboard
         SerializationContext context
     ) {
         GraphDocument candidate = graph.Clone();
-        ShaderDefinition? definition = candidate.metadata.ContainsKey(ShaderGraphDocument.C_DEFINITION_KEY)
+        ShaderDefinition? definition = candidate.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY)
                                        ? ShaderGraphDocument.ReadDefinition(candidate, serialization, context)
                                        : null;
-        ShaderDefinition? source = fragment.metadata.ContainsKey(ShaderGraphDocument.C_DEFINITION_KEY)
+        ShaderDefinition? source = fragment.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY)
                                    ? ShaderGraphDocument.ReadDefinition(fragment, serialization, context)
                                    : null;
         Dictionary<GraphNodeID, GraphNodeID> remap = fragment.nodes.ToDictionary(
@@ -97,7 +97,7 @@ public static class ShaderGraphClipboard
             static _ => new GraphNodeID(Guid.NewGuid().ToString("N"))
         );
         var passes = new Dictionary<string, string>(StringComparer.Ordinal);
-        List<ShaderGraphPassProgram> programs = candidate.metadata.ContainsKey(ShaderGraphPrograms.C_BINDINGS_KEY)
+        List<ShaderGraphPassProgram> programs = candidate.metadata.ContainsKey(ShaderGraphPrograms.BINDINGS_KEY)
                                                 ? ShaderGraphPrograms.Read(candidate, serialization, context).ToList()
                                                 : [];
         if (definition is not null && source is not null)
@@ -152,7 +152,7 @@ public static class ShaderGraphClipboard
             }
         }
         GraphNodeID? targetStage = activeStage
-            ?? candidate.nodes.FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)?.id;
+            ?? candidate.nodes.FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)?.id;
         foreach (GraphNodeRecord node in fragment.nodes)
         {
             var clone = new GraphNodeRecord(remap[node.id], node.definitionID)
@@ -192,7 +192,7 @@ public static class ShaderGraphClipboard
         if (definition is not null)
         {
             candidate.SetMetadata(
-                ShaderGraphPrograms.C_BINDINGS_KEY,
+                ShaderGraphPrograms.BINDINGS_KEY,
                 ShaderGraphDocument.Encode(programs.ToArray(), serialization, context)
             );
             // Preserve copied defaults. Reject incompatible destination bindings before publishing any edit.
@@ -211,7 +211,7 @@ public static class ShaderGraphClipboard
                 ];
             }
             candidate.SetMetadata(
-                ShaderGraphDocument.C_DEFINITION_KEY,
+                ShaderGraphDocument.DEFINITION_KEY,
                 ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
             );
             foreach (GraphNodeRecord node in candidate.nodes

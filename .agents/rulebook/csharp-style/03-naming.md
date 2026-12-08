@@ -15,7 +15,8 @@ tags: [csharp-style, naming]
 | Method, local function | PascalCase | `TryResolve`, `CreateBuffer` |
 | Property, indexer | camelCase | `transform`, `isMissing` |
 | Event | camelCase | `redrawRequested` |
-| Constant (`const`, including local constants) | `C_` + UPPER_SNAKE | `C_MAX_COUNT` |
+| Public constant | UPPER_SNAKE without `C_` | `MAX_COUNT` |
+| Non-public and local constant | `C_` + UPPER_SNAKE | `C_BATCH_SIZE` |
 | `static readonly` field (any accessibility) | UPPER_SNAKE | `DEFAULT_OPTIONS`, `RED` |
 | Private static mutable field | `s_` + camelCase | `s_nextID` |
 | Private or protected instance field | `m_` + camelCase | `m_generation` |
@@ -176,12 +177,12 @@ public sealed class RenderQueue
 
 ## NM-07 Constants
 
-Every `const` is `C_` + UPPER_SNAKE: private, internal and public constants, and constants local to a method.
+Name public constants in UPPER_SNAKE without a `C_` prefix. Use `C_` + UPPER_SNAKE for non-public fields and local constants.
 
 ```csharp
 public sealed class SceneFile
 {
-    public const string C_DEFAULT_EXTENSION = ".iscene";
+    public const string DEFAULT_EXTENSION = ".iscene";
     private const int C_MAX_COUNT = 64;
 
     public void Flush()
@@ -197,7 +198,7 @@ Avoid:
 ```csharp
 public sealed class SceneFile
 {
-    public const string DefaultExtension = ".iscene";
+    public const string C_DEFAULT_EXTENSION = ".iscene";
     private const int MAX_COUNT = 64;
 
     public void Flush()
@@ -210,7 +211,7 @@ public sealed class SceneFile
 
 ## NM-08 `static readonly` fields
 
-Every `static readonly` field is UPPER_SNAKE without any prefix, whatever its accessibility. The `C_` prefix is reserved for `const`.
+Every `static readonly` field is UPPER_SNAKE without any prefix, whatever its accessibility. The `C_` prefix is reserved for non-public and local constants.
 
 ```csharp
 public readonly struct Color

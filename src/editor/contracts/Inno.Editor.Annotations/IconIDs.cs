@@ -8,85 +8,85 @@ public static class IconIDs
     /// <summary>
     /// The generic file icon ID.
     /// </summary>
-    public const string C_FILE = "inno:file";
+    public const string FILE = "inno:file";
 
     /// <summary>
     /// The scene icon ID.
     /// </summary>
-    public const string C_SCENE = "inno:scene";
+    public const string SCENE = "inno:scene";
 
     /// <summary>
     /// The shader icon ID.
     /// </summary>
-    public const string C_SHADER = "inno:shader";
+    public const string SHADER = "inno:shader";
 
     /// <summary>
     /// The image icon ID.
     /// </summary>
-    public const string C_IMAGE = "inno:image";
+    public const string IMAGE = "inno:image";
 
     /// <summary>
     /// The material icon ID.
     /// </summary>
-    public const string C_MATERIAL = "inno:material";
+    public const string MATERIAL = "inno:material";
 
     /// <summary>
     /// The object icon ID.
     /// </summary>
-    public const string C_OBJECT = "inno:object";
+    public const string OBJECT = "inno:object";
 
     /// <summary>
     /// The source code icon ID.
     /// </summary>
-    public const string C_CODE = "inno:code";
+    public const string CODE = "inno:code";
 
     /// <summary>
     /// The component icon ID.
     /// </summary>
-    public const string C_COMPONENT = "inno:component";
+    public const string COMPONENT = "inno:component";
 
     /// <summary>
     /// The transform icon ID.
     /// </summary>
-    public const string C_TRANSFORM = "inno:transform";
+    public const string TRANSFORM = "inno:transform";
 
     /// <summary>
     /// The audio icon ID.
     /// </summary>
-    public const string C_AUDIO = "inno:audio";
+    public const string AUDIO = "inno:audio";
 
     /// <summary>
     /// The camera icon ID.
     /// </summary>
-    public const string C_CAMERA = "inno:camera";
+    public const string CAMERA = "inno:camera";
 
     /// <summary>
     /// The light icon ID.
     /// </summary>
-    public const string C_LIGHT = "inno:light";
+    public const string LIGHT = "inno:light";
 
     /// <summary>
     /// The animation icon ID.
     /// </summary>
-    public const string C_ANIMATION = "inno:animation";
+    public const string ANIMATION = "inno:animation";
 
     /// <summary>
     /// The font icon ID.
     /// </summary>
-    public const string C_FONT = "inno:font";
+    public const string FONT = "inno:font";
 
     /// <summary>
     /// The video icon ID.
     /// </summary>
-    public const string C_VIDEO = "inno:video";
+    public const string VIDEO = "inno:video";
 
     /// <summary>
     /// The archive icon ID.
     /// </summary>
-    public const string C_ARCHIVE = "inno:archive";
+    public const string ARCHIVE = "inno:archive";
 
     /// <summary>
     /// The data icon ID.
     /// </summary>
-    public const string C_DATA = "inno:data";
+    public const string DATA = "inno:data";
 }

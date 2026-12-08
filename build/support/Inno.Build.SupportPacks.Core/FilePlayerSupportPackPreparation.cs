@@ -156,7 +156,7 @@ public sealed class FilePlayerSupportPackPreparation
         {
             throw new FileNotFoundException("The Player publication template is absent.", template);
         }
-        NativeBuildContext native = new NativeBuildContext(context.engineRoot, ToolchainLayout.C_RELEASE_CONFIGURATION)
+        NativeBuildContext native = new NativeBuildContext(context.engineRoot, ToolchainLayout.RELEASE_CONFIGURATION)
             .WithBindingGenerator(m_bindingGenerator);
         if (context.nativeDependencies is null)
         {

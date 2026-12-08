@@ -40,7 +40,7 @@ public sealed partial class ShaderDocuments
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         definition.name = name;
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
     }

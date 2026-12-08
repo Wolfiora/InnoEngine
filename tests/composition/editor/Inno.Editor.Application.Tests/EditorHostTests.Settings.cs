@@ -21,7 +21,7 @@ public sealed partial class EditorHostTests
         HostSettingValue value = Assert.IsType<HostSettingValue>(settings.Get(id));
         value.number = 42;
         ProjectSettingsEdit edit = Capture(value);
-        EditorActionRequest request = host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, edit);
+        EditorActionRequest request = host.interactions.CreateRequest(SettingsActionIDs.APPLY_PROJECT, edit);
         value.number = 99;
         EditorActionResult result = host.interactions.Execute(request);
         Assert.True(result.succeeded, result.message);
@@ -34,7 +34,7 @@ public sealed partial class EditorHostTests
         ProjectSettingsEdit damaged = Capture(value);
         damaged.values["tests.unavailable.settings"] = [1, 2, 3];
         int undoCount = host.interactions.GetHistory().undoCount;
-        Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, damaged)).succeeded);
+        Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SettingsActionIDs.APPLY_PROJECT, damaged)).succeeded);
         Assert.Equal(42, Current());
         Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
         using (EditorActionClient client = host.interactions.CreateClient())
@@ -43,7 +43,7 @@ public sealed partial class EditorHostTests
             Assert.True(
                 client.Update(
                     operation,
-                    host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, Capture(value))
+                    host.interactions.CreateRequest(SettingsActionIDs.APPLY_PROJECT, Capture(value))
                 ).succeeded
             );
             Assert.Equal(99, Current());
@@ -57,7 +57,7 @@ public sealed partial class EditorHostTests
             settings.ownerID,
             settings.revision
         );
-        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(SettingsActionIDs.C_APPLY_PROJECT, reset)).succeeded);
+        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(SettingsActionIDs.APPLY_PROJECT, reset)).succeeded);
         Assert.Equal(0, Current());
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Equal(42, Current());

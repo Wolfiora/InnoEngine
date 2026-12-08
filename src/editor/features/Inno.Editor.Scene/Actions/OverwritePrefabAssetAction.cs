@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+    SceneActionIDs.OVERWRITE_PREFAB_ASSET,
     description = "Overwrites an existing prefab asset with the target game object while keeping the asset identity."
 )]
 internal sealed class OverwritePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
@@ -26,6 +26,6 @@ internal sealed class OverwritePrefabAssetAction(IEditorSceneWorkspace workspace
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
     {
         string path = workspace.OverwritePrefab(context.target, context.argument);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.C_PATH_VALUE] = path });
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
     }
 }

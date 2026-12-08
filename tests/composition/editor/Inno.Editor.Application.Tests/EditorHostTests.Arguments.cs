@@ -45,7 +45,7 @@ public sealed partial class EditorHostTests
     public void BuiltInAssetArgumentsDescribeTheirExplicitFields()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        EditorActionDescriptor create = Assert.Single(host.interactions.Describe(AssetActionIDs.C_CREATE_ASSET));
+        EditorActionDescriptor create = Assert.Single(host.interactions.Describe(AssetActionIDs.CREATE_ASSET));
         EditorActionValueContract argument = Assert.Single(
             create.parameterContracts.Where(value => value.contract == create.argumentContract)
         );

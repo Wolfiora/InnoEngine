@@ -88,7 +88,7 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
             {
                 entries = [documents.CaptureAssignment(id, candidate, documents.GetRevision(id))]
             };
-            EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit);
+            EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, edit);
             Assert.True(m_runtime.interactions.Execute(request).succeeded);
         }
 
@@ -121,7 +121,7 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
         {
             entries = [documents.CaptureAssignment(id, draft, documents.GetRevision(id))]
         };
-        EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, edit);
+        EditorActionRequest request = m_runtime.interactions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, edit);
         Assert.True(m_runtime.interactions.Execute(request).succeeded);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Empty(documents.Read(id).features);

@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        EditorActionResult createdScene = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult createdScene = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(createdScene.succeeded, createdScene.message);
         SceneObjectSnapshot scene = Assert.Single(queries!.GetScenes());
         Assert.Equal(Assert.Single(createdScene.objects), scene.reference);
@@ -24,7 +24,7 @@ public sealed partial class EditorHostTests
         Assert.Null(scene.parent);
         Assert.Equal(SceneObjectKind.Scene, scene.kind);
         EditorActionResult createdObject = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, [scene.reference])
+            new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [scene.reference])
         );
         Assert.True(createdObject.succeeded, createdObject.message);
         SceneObjectSnapshot owner = Assert.Single(queries.GetObjects(scene.reference));
@@ -32,7 +32,7 @@ public sealed partial class EditorHostTests
         SceneTypeSnapshot type = Assert.Single(
             queries.GetTypes(SceneObjectKind.Component).Where(value => value.name == typeof(ActionWorkflowComponent).FullName)
         );
-        EditorActionDescriptor add = Assert.Single(host.interactions.Describe(SceneActionIDs.C_ADD_COMPONENT));
+        EditorActionDescriptor add = Assert.Single(host.interactions.Describe(SceneActionIDs.ADD_COMPONENT));
         var request = new EditorActionRequest(add.action, add.argumentContract, "\"" + type.typeID + "\"", [owner.reference]);
         EditorActionResult added = host.interactions.Execute(request);
         Assert.True(added.succeeded, added.message);

@@ -243,7 +243,12 @@ internal sealed partial class NamingStyleRule : StyleRule
             string name = identifier.ValueText;
             if (modifiers.Any(SyntaxKind.ConstKeyword))
             {
-                CheckConstant(source, findings, identifier);
+                bool isPublic = modifiers.Any(SyntaxKind.PublicKeyword)
+                                || (field.Parent is InterfaceDeclarationSyntax
+                                    && !modifiers.Any(SyntaxKind.InternalKeyword)
+                                    && !modifiers.Any(SyntaxKind.ProtectedKeyword)
+                                    && !modifiers.Any(SyntaxKind.PrivateKeyword));
+                CheckConstant(source, findings, identifier, isPublic);
             }
             else if (modifiers.Any(SyntaxKind.StaticKeyword) && modifiers.Any(SyntaxKind.ReadOnlyKeyword))
             {
@@ -312,9 +317,18 @@ internal sealed partial class NamingStyleRule : StyleRule
     private static void CheckConstant(
         StyleSource source,
         ICollection<StyleFinding> findings,
-        SyntaxToken identifier
+        SyntaxToken identifier,
+        bool isPublic = false
     ) {
-        if (!ConstantName().IsMatch(identifier.ValueText))
+        string name = identifier.ValueText;
+        if (isPublic)
+        {
+            if (!SnakeName().IsMatch(name) || name.StartsWith("C_", StringComparison.Ordinal))
+            {
+                Add(source, findings, "NM-07", identifier, "Name a public constant in UPPER_SNAKE without a C_ prefix.");
+            }
+        }
+        else if (!ConstantName().IsMatch(name))
         {
             Add(source, findings, "NM-07", identifier, "Name a constant `C_` plus UPPER_SNAKE.");
         }

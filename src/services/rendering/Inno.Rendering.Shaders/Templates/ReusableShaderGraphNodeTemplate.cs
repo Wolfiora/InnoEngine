@@ -25,23 +25,23 @@ internal sealed class ReusableShaderGraphNodeTemplate : ShaderGraphTemplate
     ) {
         GraphDocument graph = ShaderGraphDocument.Create(new ShaderDefinition("Graph Node", [], [], []), serialization, context);
         ShaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), serialization, context);
-        var input = new GraphNodeRecord(new GraphNodeID("node-inputs"), ShaderGraphNodes.C_INPUT_DEFINITION_ID)
+        var input = new GraphNodeRecord(new GraphNodeID("node-inputs"), ShaderGraphNodes.INPUT_DEFINITION_ID)
         {
             position = new(40, 120)
         };
         input.SetValue(
-            ShaderGraphDocument.C_SETTINGS_KEY,
+            ShaderGraphDocument.SETTINGS_KEY,
             ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings
             {
                 ports = [new ShaderGraphNodePortDefinition() { id = "value", type = new() { id = "float" } }]
             }, serialization, context)
         );
-        var output = new GraphNodeRecord(new GraphNodeID("node-outputs"), ShaderGraphNodes.C_OUTPUT_DEFINITION_ID)
+        var output = new GraphNodeRecord(new GraphNodeID("node-outputs"), ShaderGraphNodes.OUTPUT_DEFINITION_ID)
         {
             position = new(620, 120)
         };
         output.SetValue(
-            ShaderGraphDocument.C_SETTINGS_KEY,
+            ShaderGraphDocument.SETTINGS_KEY,
             ShaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings
             {
                 ports = [new ShaderGraphNodePortDefinition() { id = "value", type = new() { id = "float" } }]

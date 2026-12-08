@@ -5,7 +5,7 @@ using System.Linq;
 namespace Inno.Editor.Interactions;
 
 [EditorAction(
-    EditorDocumentActionIDs.C_REVERT,
+    EditorDocumentActionIDs.REVERT,
     transactional = true,
     description = "Discards unsaved changes in the target Editor documents."
 )]

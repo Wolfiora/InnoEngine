@@ -6,7 +6,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.C_NAME)]
+[Collection(SceneTestsCollection.NAME)]
 public sealed class SceneFacadeTests : IDisposable
 {
     private readonly IDisposable m_sceneScope;
@@ -118,7 +118,7 @@ public sealed class SceneFacadeTests : IDisposable
 
         Assert.True(gameObject.isRuntimeValid);
         Assert.Equal("Cube", gameObject.name);
-        Assert.Equal(GameObject.C_DEFAULT_TAG, gameObject.tag);
+        Assert.Equal(GameObject.DEFAULT_TAG, gameObject.tag);
         Assert.True(gameObject.activeSelf);
         Assert.True(gameObject.HasComponent<Transform>());
         Assert.Single(scene.GetObjects());

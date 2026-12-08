@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_DUPLICATE,
+    ShaderActionIDs.DUPLICATE,
     transactional = true,
     description = "Duplicates the selected shader nodes in place."
 )]

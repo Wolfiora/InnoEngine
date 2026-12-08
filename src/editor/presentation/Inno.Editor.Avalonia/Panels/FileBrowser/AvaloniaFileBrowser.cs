@@ -236,11 +236,11 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             Navigate(entry.path);
             return;
         }
-        Enqueue(new EditorActionRequest(AssetActionIDs.C_OPEN, [entry.reference]));
+        Enqueue(new EditorActionRequest(AssetActionIDs.OPEN, [entry.reference]));
     }
 
     private EditorActionRequest CreateFolderRequest(AssetPath directory)
-        => m_interactions.CreateRequest(AssetActionIDs.C_CREATE_FOLDER, directory.ToString());
+        => m_interactions.CreateRequest(AssetActionIDs.CREATE_FOLDER, directory.ToString());
 
     private void Enqueue(EditorActionRequest request) => m_enqueue(() => m_execute(request));
 
@@ -279,7 +279,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         if (entry is not null)
         {
-            var openRequest = new EditorActionRequest(AssetActionIDs.C_OPEN, [entry.reference]);
+            var openRequest = new EditorActionRequest(AssetActionIDs.OPEN, [entry.reference]);
             var open = new MenuItem
             {
                 Header = "Open",
@@ -293,7 +293,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             if (entry.isSample)
             {
                 var importRequest = new EditorActionRequest(
-                    AssetActionIDs.C_IMPORT_SAMPLE,
+                    AssetActionIDs.IMPORT_SAMPLE,
                     [entry.reference],
                     "panel/" + FileBrowserPanel.C_ID
                 );
@@ -329,7 +329,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         foreach (ShaderGraphTemplateInfo template in definitions.templates.templates)
         {
             var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
-            EditorActionRequest request = m_interactions.CreateRequest(ShaderActionIDs.C_CREATE_ASSET, creation);
+            EditorActionRequest request = m_interactions.CreateRequest(ShaderActionIDs.CREATE_ASSET, creation);
             shaders.Items.Add(CreateActionItem(template.displayName, request));
         }
         if (shaders.Items.Count > 0)
@@ -352,7 +352,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         )) {
             var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
             data.Items.Add(
-                CreateActionItem(template.menuPath.Split('/')[^1], m_interactions.CreateRequest(AssetActionIDs.C_CREATE_ASSET, creation))
+                CreateActionItem(template.menuPath.Split('/')[^1], m_interactions.CreateRequest(AssetActionIDs.CREATE_ASSET, creation))
             );
         }
         if (data.Items.Count > 0)
@@ -418,7 +418,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         entry.name,
         entry.isDirectory,
         entry.isSample,
-        entry.isDirectory ? new EditorIcon(string.Empty, "Folder", EditorIcons.C_FOLDER) : icons.GetAssetIcon(entry.assetPath),
+        entry.isDirectory ? new EditorIcon(string.Empty, "Folder", EditorIcons.FOLDER) : icons.GetAssetIcon(entry.assetPath),
         searchFolder
     );
 

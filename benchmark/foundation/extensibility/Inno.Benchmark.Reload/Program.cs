@@ -10,9 +10,9 @@ internal static class Program
     private static int Main(string[] args)
     {
         string modules = Path.Combine(AppContext.BaseDirectory, "Modules");
-        if (Environment.GetEnvironmentVariable(ReloadFixture.C_MODULE_DIRECTORY_VARIABLE) is null)
+        if (Environment.GetEnvironmentVariable(ReloadFixture.MODULE_DIRECTORY_VARIABLE) is null)
         {
-            Environment.SetEnvironmentVariable(ReloadFixture.C_MODULE_DIRECTORY_VARIABLE, modules);
+            Environment.SetEnvironmentVariable(ReloadFixture.MODULE_DIRECTORY_VARIABLE, modules);
         }
 
         return BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>

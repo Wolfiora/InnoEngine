@@ -6,7 +6,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_MOVE,
+    AssetActionIDs.MOVE,
     transactional = true,
     description = "Moves the target assets or folders to another project folder."
 )]

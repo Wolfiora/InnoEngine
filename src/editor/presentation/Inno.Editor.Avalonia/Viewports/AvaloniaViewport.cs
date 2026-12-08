@@ -120,7 +120,7 @@ internal sealed partial class AvaloniaViewport : Border
         int height = checked((int)Math.Ceiling(Bounds.Height * scale));
         _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);
         using IDisposable? presentation = session?.EnterPresentationScope();
-        bool game = m_viewportID == EditorViewportInputs.C_GAME_VIEW;
+        bool game = m_viewportID == EditorViewportInputs.GAME_VIEW;
         GamePresentationViewport region = game && session is not null
                                           ? session.GetGameViewport(width, height)
                                           : new GamePresentationViewport(0, 0, width, height);

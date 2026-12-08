@@ -26,7 +26,7 @@ public interface IEditorPlayTestWorld
     /// Advances the isolated world by fixed frames.
     /// </summary>
     /// <param name="frames">
-    /// The frame count, between one and <see cref="EditorFrameStep.C_MAX_FRAMES"/>.
+    /// The frame count, between one and <see cref="EditorFrameStep.MAX_FRAMES"/>.
     /// </param>
     void Step(int frames);
 

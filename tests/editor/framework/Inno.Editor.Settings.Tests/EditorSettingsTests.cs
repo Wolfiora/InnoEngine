@@ -100,7 +100,7 @@ public sealed class EditorSettingsTests : IDisposable
 
         EditorActionRequest Request(EditorSettingObject candidate)
             => m_runtime.interactions.CreateRequest(
-                SettingsActionIDs.C_APPLY_EDITOR,
+                SettingsActionIDs.APPLY_EDITOR,
                 new EditorSettingsEdit
                 {
                     revision = m_settings.revision,
@@ -319,7 +319,7 @@ public sealed class EditorSettingsTests : IDisposable
             resets = resets?.ToArray() ?? []
         };
         EditorActionResult result = m_runtime.interactions.Execute(
-            m_runtime.interactions.CreateRequest(SettingsActionIDs.C_APPLY_EDITOR, edit)
+            m_runtime.interactions.CreateRequest(SettingsActionIDs.APPLY_EDITOR, edit)
         );
         Assert.True(result.succeeded, result.message);
         return result.values["changed"] == "true";

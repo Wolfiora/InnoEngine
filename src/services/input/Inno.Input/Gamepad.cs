@@ -11,7 +11,7 @@ public static class Gamepad
     /// <summary>
     /// The stable standard gamepad protocol identity.
     /// </summary>
-    public const string C_TYPE_ID = "inno.input.gamepad";
+    public const string TYPE_ID = "inno.input.gamepad";
 
     /// <summary>
     /// Gets a control's stable identifier in device snapshots and ordered changes.
@@ -50,7 +50,7 @@ public static class Gamepad
         double deadZone = 0.15
     ) {
         ArgumentNullException.ThrowIfNull(device);
-        if (device.typeID != C_TYPE_ID)
+        if (device.typeID != TYPE_ID)
         {
             throw new ArgumentException("The device does not implement the standard gamepad protocol.", nameof(device));
         }

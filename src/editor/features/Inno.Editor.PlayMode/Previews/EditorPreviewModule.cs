@@ -365,7 +365,7 @@ internal sealed class EditorPreviewModule(
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "This preview belongs to another action client.");
         }
         context.cancellationToken.ThrowIfCancellationRequested();
-        if (action == EditorPreviewActionIDs.C_STOP)
+        if (action == EditorPreviewActionIDs.STOP)
         {
             BeginRetire(preview);
             return EditorActionResult.Success();
@@ -376,13 +376,13 @@ internal sealed class EditorPreviewModule(
         }
         switch (action)
         {
-            case EditorPreviewActionIDs.C_PAUSE:
+            case EditorPreviewActionIDs.PAUSE:
                 preview.paused = true;
                 break;
-            case EditorPreviewActionIDs.C_RESUME:
+            case EditorPreviewActionIDs.RESUME:
                 preview.paused = false;
                 break;
-            case EditorPreviewActionIDs.C_STEP:
+            case EditorPreviewActionIDs.STEP:
                 if (!preview.paused)
                 {
                     return EditorActionResult.Failure(EditorActionStatus.Conflict, "Pause the preview before requesting a single step.");
@@ -787,7 +787,7 @@ internal sealed class EditorPreviewModule(
         public void Step(int frames)
         {
             RequireActive();
-            if (frames is < 1 or > EditorFrameStep.C_MAX_FRAMES)
+            if (frames is < 1 or > EditorFrameStep.MAX_FRAMES)
             {
                 throw new ArgumentOutOfRangeException(nameof(frames));
             }

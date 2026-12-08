@@ -483,7 +483,7 @@ internal sealed class EditorHost : ShellHost
             m_launch.defaultBuildTarget
         );
         var buildSettings = new BuildSettingsStore(
-            Path.Combine(projectDirectory, SettingsFileNames.C_BUILD),
+            Path.Combine(projectDirectory, SettingsFileNames.BUILD),
             engineHost.serialization,
             defaultBuildSettings
         );
@@ -562,7 +562,7 @@ internal sealed class EditorHost : ShellHost
             gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         }
         IDisposable gameInputRegistration = viewportInputs.Register(
-            EditorViewportInputs.C_GAME_VIEW,
+            EditorViewportInputs.GAME_VIEW,
             gameInputSource.ProcessEvent,
             () => gameInputSource.textInputRequest,
             () => gameInputSource.connectedGamepads
@@ -603,7 +603,7 @@ internal sealed class EditorHost : ShellHost
             jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
             createSubsystems = owner =>
             {
-                viewportInputs.ReleaseFocus(EditorViewportInputs.C_GAME_VIEW);
+                viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
             assetLookup = playAssets,

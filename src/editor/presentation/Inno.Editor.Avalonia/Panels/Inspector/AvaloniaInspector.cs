@@ -70,7 +70,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal void Refresh(SceneObjectSnapshot[] selection)
     {
-        Guid generation = m_interactions.Describe(SceneActionIDs.C_SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
+        Guid generation = m_interactions.Describe(SceneActionIDs.SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
         (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
         if (sameSelection && m_inspectorGeneration == generation && m_inspectorEditInput is not null)
@@ -195,12 +195,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     {
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("32,Auto,*"), ColumnSpacing = 4 };
-        TextBlock icon = CreateTypeIcon(target.typeID, IconIDs.C_OBJECT);
+        TextBlock icon = CreateTypeIcon(target.typeID, IconIDs.OBJECT);
         icon.Classes.Add("object-icon");
         nameRow.Children.Add(icon);
         if (target.isEnabled is { } active)
         {
-            CheckBox toggle = CreateInspectorToggle(target, SceneActionIDs.C_SET_OBJECT_ACTIVE, active, "Active");
+            CheckBox toggle = CreateInspectorToggle(target, SceneActionIDs.SET_OBJECT_ACTIVE, active, "Active");
             Grid.SetColumn(toggle, 1);
             nameRow.Children.Add(toggle);
         }
@@ -213,7 +213,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 SetInspectorError(name, "Enter a name.");
                 return;
             }
-            UpdateInspectorEdit(name, SceneActionIDs.C_RENAME, text, target.reference);
+            UpdateInspectorEdit(name, SceneActionIDs.RENAME, text, target.reference);
         });
         Grid.SetColumn(name, 2);
         nameRow.Children.Add(name);
@@ -242,7 +242,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             {
                 if (tagField.SelectedItem is string selected)
                 {
-                    QueueInspectorAction(SceneActionIDs.C_SET_OBJECT_TAG, selected, target.reference);
+                    QueueInspectorAction(SceneActionIDs.SET_OBJECT_TAG, selected, target.reference);
                 }
             };
             ComboBox layerField = CreateInspectorChoice(
@@ -258,7 +258,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             {
                 if (layerField.SelectedIndex >= 0)
                 {
-                    QueueInspectorAction(SceneActionIDs.C_SET_OBJECT_LAYER, layerOptions[layerField.SelectedIndex].index, target.reference);
+                    QueueInspectorAction(SceneActionIDs.SET_OBJECT_LAYER, layerOptions[layerField.SelectedIndex].index, target.reference);
                 }
             };
             var classification = new Grid
@@ -326,7 +326,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             disclosure.Content = arrow;
             AutomationProperties.SetName(disclosure, title);
             AddInspectorCell(header, disclosure, 0);
-            AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.C_COMPONENT), 1);
+            AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.COMPONENT), 1);
 
             TextBlock label = InspectorLabel(title);
             label.FontWeight = FontWeight.SemiBold;
@@ -340,7 +340,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             };
             if (item.isEnabled is { } enabled)
             {
-                titleRow.Children.Add(CreateInspectorToggle(item, SceneActionIDs.C_SET_ENABLED, enabled, $"Enable {title}"));
+                titleRow.Children.Add(CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}"));
             }
             AddInspectorCell(titleRow, label, 1);
             label.PointerPressed += (
@@ -354,7 +354,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 var menu = new MenuFlyout();
                 if (!item.isMissing)
                 {
-                    menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.C_RESET_COMPONENT, item.reference));
+                    menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.RESET_COMPONENT, item.reference));
                 }
                 if (!isTransform)
                 {
@@ -362,7 +362,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     {
                         menu.Items.Add(new Separator());
                     }
-                    menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.C_REMOVE_COMPONENT, item.reference));
+                    menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.REMOVE_COMPONENT, item.reference));
                 }
                 var more = new Button
                 {
@@ -441,7 +441,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     _
                 ) =>
                 {
-                    QueueInspectorAction(SceneActionIDs.C_ADD_COMPONENT, new TypeRef(type.typeID), target);
+                    QueueInspectorAction(SceneActionIDs.ADD_COMPONENT, new TypeRef(type.typeID), target);
                     flyout.Hide();
                 };
                 options.Children.Add(add);

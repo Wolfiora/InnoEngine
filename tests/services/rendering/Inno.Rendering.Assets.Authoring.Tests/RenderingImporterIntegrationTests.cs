@@ -92,7 +92,7 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
             [new ShaderTechniquePass(new ShaderPassRoleID("draw"), "Main")]
         )];
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         WriteBytes("Shaders/basic.ishader", GraphDocumentCodec.Encode(graph, m_serialization));
@@ -247,8 +247,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         Assert.Equal(shader.identity.persistentID, deployed.identity.persistentID);
         Assert.Equal(shader.definition!.name, deployed.definition!.name);
         Assert.True(deployed.runtimePayload.IsEmpty);
-        Assert.False(runtime.TryGetArtifact(shader.identity.persistentID, ShaderGraphArtifact.C_OUTPUT_NAME, out _));
-        Assert.False(runtime.TryGetArtifact(function.identity.persistentID, ShaderSourceBundle.C_OUTPUT_NAME, out _));
+        Assert.False(runtime.TryGetArtifact(shader.identity.persistentID, ShaderGraphArtifact.OUTPUT_NAME, out _));
+        Assert.False(runtime.TryGetArtifact(function.identity.persistentID, ShaderSourceBundle.OUTPUT_NAME, out _));
         foreach (string file in Directory.EnumerateFiles(Path.Combine(destination, "Artifacts"), "*", SearchOption.AllDirectories))
         {
             string bytes = Encoding.UTF8.GetString(File.ReadAllBytes(file));

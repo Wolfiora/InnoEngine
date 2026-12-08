@@ -14,7 +14,7 @@ namespace Inno.Benchmark.Reload;
 /// </summary>
 public sealed class ReloadFixture : IDisposable
 {
-    public const string C_MODULE_DIRECTORY_VARIABLE = "INNO_BENCHMARK_MODULES";
+    public const string MODULE_DIRECTORY_VARIABLE = "INNO_BENCHMARK_MODULES";
 
     private AssemblyModuleHandle m_handle;
     private bool m_isV2;
@@ -107,7 +107,7 @@ public sealed class ReloadFixture : IDisposable
     }
 
     private static string ModuleDirectory()
-        => Environment.GetEnvironmentVariable(C_MODULE_DIRECTORY_VARIABLE) is { Length: > 0 } configured
+        => Environment.GetEnvironmentVariable(MODULE_DIRECTORY_VARIABLE) is { Length: > 0 } configured
            ? configured
            : Path.Combine(AppContext.BaseDirectory, "Modules");
 }

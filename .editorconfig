@@ -162,11 +162,20 @@ dotnet_naming_rule.properties_are_camel_case.style = camel_case
 dotnet_naming_rule.properties_are_camel_case.severity = warning
 dotnet_naming_symbols.properties.applicable_kinds = property, event
 
-# NM-07: constants, including local constants.
+# NM-07: public constants. 'InnoEngine.Build style' also rejects their C_ prefix.
+dotnet_naming_rule.public_constants_are_upper_snake.symbols = public_constants
+dotnet_naming_rule.public_constants_are_upper_snake.style = upper_snake
+dotnet_naming_rule.public_constants_are_upper_snake.severity = warning
+dotnet_naming_symbols.public_constants.applicable_kinds = field
+dotnet_naming_symbols.public_constants.applicable_accessibilities = public
+dotnet_naming_symbols.public_constants.required_modifiers = const
+
+# NM-07: non-public and local constants.
 dotnet_naming_rule.constants_have_constant_prefix.symbols = constants
 dotnet_naming_rule.constants_have_constant_prefix.style = constant_name
 dotnet_naming_rule.constants_have_constant_prefix.severity = warning
 dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.applicable_accessibilities = internal, private, protected, protected_internal, private_protected, local
 dotnet_naming_symbols.constants.required_modifiers = const
 
 # NM-08: static readonly fields.

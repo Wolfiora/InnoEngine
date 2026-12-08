@@ -28,7 +28,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     {
         m_runtime = runtime;
         m_sceneView = new AvaloniaViewport(runtime.interactions, presentation, AvaloniaViewport.C_SCENE);
-        m_gameView = new AvaloniaViewport(runtime.interactions, presentation, EditorViewportInputs.C_GAME_VIEW);
+        m_gameView = new AvaloniaViewport(runtime.interactions, presentation, EditorViewportInputs.GAME_VIEW);
         m_workbench = new EditorWorkbench(runtime.interactions, m_sceneView, m_gameView, presentation, projects);
     }
 

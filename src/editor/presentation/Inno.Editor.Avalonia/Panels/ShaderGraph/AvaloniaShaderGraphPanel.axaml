@@ -13,7 +13,7 @@
                 AutomationProperties.Name="Node type">
           <Grid Classes="editor-icon-label" ColumnDefinitions="*,Auto">
             <TextBlock x:Name="NodeTypeLabel" Text="Node type" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_CHEVRON_DOWN}" />
+            <TextBlock Grid.Column="1" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.CHEVRON_DOWN}" />
           </Grid>
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft">
@@ -39,7 +39,7 @@
         <ToggleButton x:Name="ShowGraphInspector" IsChecked="True"
                       AutomationProperties.Name="Graph Inspector">
           <Grid Classes="editor-icon-label" ColumnDefinitions="Auto,*">
-            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.C_INSPECTOR}" />
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.INSPECTOR}" />
             <TextBlock Grid.Column="1" Text="Graph Inspector" />
           </Grid>
         </ToggleButton>

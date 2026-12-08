@@ -36,12 +36,12 @@ internal sealed class AvaloniaViewportSession(
         int width,
         int height
     ) => playMode.isPlaying
-         ? inputs.GetOutputInput(EditorViewportInputs.C_GAME_VIEW, loop.inputSnapshot, width, height)
+         ? inputs.GetOutputInput(EditorViewportInputs.GAME_VIEW, loop.inputSnapshot, width, height)
          : RenderOutputInput.suspended;
 
     internal void ReportGameOutput(
         ulong generation,
         int width,
         int height
-    ) => inputs.ReportOutput(EditorViewportInputs.C_GAME_VIEW, generation, width, height);
+    ) => inputs.ReportOutput(EditorViewportInputs.GAME_VIEW, generation, width, height);
 }

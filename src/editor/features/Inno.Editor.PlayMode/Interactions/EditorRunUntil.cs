@@ -28,7 +28,7 @@ public sealed class EditorRunUntil : ISerializable
     public string value { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the largest number of frames to simulate, from 1 to <see cref="EditorFrameStep.C_MAX_FRAMES"/>.
+    /// Gets or sets the largest number of frames to simulate, from 1 to <see cref="EditorFrameStep.MAX_FRAMES"/>.
     /// </summary>
     [SerializableProperty]
     public int maxFrames { get; set; } = 600;

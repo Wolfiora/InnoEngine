@@ -6,7 +6,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_DELETE,
+    AssetActionIDs.DELETE,
     priority: 100,
     transactional = true,
     description = "Deletes the target assets or folders from the project."

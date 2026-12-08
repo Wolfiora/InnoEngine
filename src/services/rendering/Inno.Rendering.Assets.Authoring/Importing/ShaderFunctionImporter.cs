@@ -86,7 +86,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
                     );
                 }
                 context.DependsOnArtifact(implementation.identity.persistentID);
-                using ArtifactLease lease = context.AcquireArtifact(implementation.identity.persistentID, ShaderSourceBundle.C_OUTPUT_NAME);
+                using ArtifactLease lease = context.AcquireArtifact(implementation.identity.persistentID, ShaderSourceBundle.OUTPUT_NAME);
                 requests.AddRange(ShaderSourceBundle.Decode(lease.ReadAllBytes(), export, context.serialization));
             }
             ShaderSourceModuleAnalysis module = frontends.AnalyzeModule(requests);
@@ -111,7 +111,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
             catalogOrder = settings.catalogOrder
         });
         await output.WriteArtifactAsync(
-            ShaderSourceBundle.C_OUTPUT_NAME,
+            ShaderSourceBundle.OUTPUT_NAME,
             ShaderSourceBundle.Encode(modules, context.serialization),
             AssetDeploymentScope.AuthoringOnly,
             cancellationToken

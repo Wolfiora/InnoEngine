@@ -14,7 +14,7 @@ public sealed class MaximumFrameRateSetting : EditorSetting
     /// <summary>
     /// The highest configurable Editor frame rate.
     /// </summary>
-    public const int C_LIMIT = 1000;
+    public const int LIMIT = 1000;
 
     /// <summary>
     /// Gets a new value initialized to this setting's canonical default state.
@@ -48,7 +48,7 @@ public sealed class MaximumFrameRateSetting : EditorSetting
     /// <returns>
     /// The limit in frames per second, or zero for unlimited.
     /// </returns>
-    public static int Get(EditorSettingObject setting) => Math.Clamp(setting.GetAsInt32("value", 0), 0, C_LIMIT);
+    public static int Get(EditorSettingObject setting) => Math.Clamp(setting.GetAsInt32("value", 0), 0, LIMIT);
 
     /// <summary>
     /// Sets the frame-rate limit in a staged settings value.
@@ -62,5 +62,5 @@ public sealed class MaximumFrameRateSetting : EditorSetting
     public static void Set(
         EditorSettingObject setting,
         int rate
-    ) => setting.SetAsInt32("value", Math.Clamp(rate, 0, C_LIMIT));
+    ) => setting.SetAsInt32("value", Math.Clamp(rate, 0, LIMIT));
 }

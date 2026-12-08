@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_OBJECT_TAG,
+    SceneActionIDs.SET_OBJECT_TAG,
     transactional = true,
     description = "Assigns a tag to the target game objects."
 )]

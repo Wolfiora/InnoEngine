@@ -392,7 +392,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         BitConverter.GetBytes(32).CopyTo(bytes, sizeof(int));
         m_runtime.interactions.history.RecordApplied(
             "Large Neutral Change",
-            new EditorHistoryChange(NeutralHistoryHandler.C_KIND, EditorHistoryPayload.FromBytes(bytes))
+            new EditorHistoryChange(NeutralHistoryHandler.KIND, EditorHistoryPayload.FromBytes(bytes))
         );
         Assert.Equal(0, m_runtime.interactions.history.residentBytes);
         Assert.Equal(bytes.LongLength, m_runtime.interactions.history.diskBytes);

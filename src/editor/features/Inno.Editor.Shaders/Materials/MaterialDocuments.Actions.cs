@@ -32,7 +32,7 @@ public sealed partial class MaterialDocuments
     /// Revision observed before reading and editing this candidate.
     /// </param>
     /// <returns>
-    /// Independently owned data for <see cref="MaterialActionIDs.C_EDIT_DRAFT"/>. Capture does not publish or save.
+    /// Independently owned data for <see cref="MaterialActionIDs.EDIT_DRAFT"/>. Capture does not publish or save.
     /// </returns>
     public AssetDraftAssignment CaptureAssignment(
         Guid assetID,

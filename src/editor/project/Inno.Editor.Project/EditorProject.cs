@@ -216,7 +216,7 @@ public sealed class EditorProject : IDisposable
             );
             ProjectSettingsStore settings = resources.Own(
                 new ProjectSettingsStore(
-                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.C_PROJECT))),
+                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                     engineHost.types,
                     engineHost.serialization,
                     ProjectID.FromName(new DirectoryInfo(projectRoot).Name),

@@ -197,7 +197,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
                 entries = candidates.Select(pair => documents.CaptureAssignment(pair.Key, pair.Value, documents.GetRevision(pair.Key)))
                     .ToArray()
             };
-            EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+            EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.EDIT_DRAFT, edit);
             Assert.True(gesture.Execute(request).succeeded);
         }
 
@@ -262,7 +262,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         {
             entries = [documents.CaptureAssignment(id, candidate, documents.GetRevision(id))]
         };
-        EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, edit);
+        EditorActionRequest request = m_runtime.interactions.CreateRequest(MaterialActionIDs.EDIT_DRAFT, edit);
         EditorActionResult result = gesture is null ? m_runtime.interactions.Execute(request) : gesture.Execute(request);
         Assert.True(result.succeeded, result.message);
     }

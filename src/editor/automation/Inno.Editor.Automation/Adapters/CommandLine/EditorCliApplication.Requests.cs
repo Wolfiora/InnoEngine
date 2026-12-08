@@ -112,7 +112,7 @@ public static partial class EditorCliApplication
     private static EditorAutomationRequest ReadFile(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length is <= 0 or > EditorAutomationProtocol.C_MAX_MESSAGE_BYTES)
+        if (stream.Length is <= 0 or > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
         {
             throw new ArgumentException("The request file exceeds the protocol size limit or is empty.");
         }

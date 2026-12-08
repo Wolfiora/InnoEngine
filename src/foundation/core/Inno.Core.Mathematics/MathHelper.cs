@@ -11,7 +11,7 @@ public static class MathHelper
   /// <summary>
   /// The c tolerance value used as part of this type's public representation.
   /// </summary>
-  public const float C_TOLERANCE = 1e-6f;
+  public const float TOLERANCE = 1e-6f;
 
     /// <summary>
     /// Determines whether two floating-point numbers are approximately equal,
@@ -38,7 +38,7 @@ public static class MathHelper
     public static bool AlmostEquals(
         float a,
         float b,
-        float relTolerance = C_TOLERANCE
+        float relTolerance = TOLERANCE
     ) => MathF.Abs(a - b) <= relTolerance * MathF.Max(MathF.Abs(a), MathF.Abs(b));
 
     /// <summary>

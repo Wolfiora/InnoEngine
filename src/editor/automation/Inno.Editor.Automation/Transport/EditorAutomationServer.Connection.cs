@@ -177,7 +177,7 @@ public sealed partial class EditorAutomationServer
         {
             if (request.operation == "cancel-request")
             {
-                if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+                if (request.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
                     || request.sessionID != m_session.sessionID || request.resultRequestID == Guid.Empty
                 ) {
                     Close();
@@ -193,7 +193,7 @@ public sealed partial class EditorAutomationServer
                 return;
             }
 
-            if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+            if (request.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
                 || request.sessionID != m_session.sessionID || request.requestID == Guid.Empty
             ) {
                 Reply(Refuse(request, "InvalidRequest", "The endpoint, protocol or request identity does not match."));

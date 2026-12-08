@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions.Tests;
 
-[EditorHistoryHandler(NeutralValueHistoryHandler.C_KIND)]
+[EditorHistoryHandler(NeutralValueHistoryHandler.KIND)]
 public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
 {
-    public const string C_KIND = "tests/neutral-values";
+    public const string KIND = "tests/neutral-values";
     private static readonly HashSet<(int slot, EditorHistoryDirection direction)> BLOCKED = [];
     private static readonly Dictionary<int, int> VALUES = [];
     public static int applicationCount { get; private set; }
@@ -21,7 +21,7 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         BitConverter.GetBytes(slot).CopyTo(bytes, 0);
         BitConverter.GetBytes(before).CopyTo(bytes, sizeof(int));
         BitConverter.GetBytes(after).CopyTo(bytes, sizeof(int) * 2);
-        return new EditorHistoryChange(C_KIND, EditorHistoryPayload.FromBytes(bytes), mergeKey);
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(bytes), mergeKey);
     }
 
     public static int GetValue(int slot) => VALUES.TryGetValue(slot, out int value) ? value : 0;

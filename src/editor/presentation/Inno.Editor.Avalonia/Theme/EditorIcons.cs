@@ -12,87 +12,87 @@ internal static class EditorIcons
     /// <summary>
     /// The InnoEngine brand glyph.
     /// </summary>
-    public const string C_INNO = "\ue000";
+    public const string INNO = "\ue000";
 
     /// <summary>
     /// The downward disclosure glyph.
     /// </summary>
-    public const string C_CHEVRON_DOWN = "\uf078";
+    public const string CHEVRON_DOWN = "\uf078";
 
     /// <summary>
     /// The save glyph.
     /// </summary>
-    public const string C_SAVE = "\uf0c7";
+    public const string SAVE = "\uf0c7";
 
     /// <summary>
     /// The undo glyph.
     /// </summary>
-    public const string C_UNDO = "\uf2ea";
+    public const string UNDO = "\uf2ea";
 
     /// <summary>
     /// The redo glyph.
     /// </summary>
-    public const string C_REDO = "\uf2f9";
+    public const string REDO = "\uf2f9";
 
     /// <summary>
     /// The play glyph.
     /// </summary>
-    public const string C_PLAY = "\uf04b";
+    public const string PLAY = "\uf04b";
 
     /// <summary>
     /// The pause glyph.
     /// </summary>
-    public const string C_PAUSE = "\uf04c";
+    public const string PAUSE = "\uf04c";
 
     /// <summary>
     /// The single-frame step glyph.
     /// </summary>
-    public const string C_STEP_FORWARD = "\uf051";
+    public const string STEP_FORWARD = "\uf051";
 
     /// <summary>
     /// The stop glyph.
     /// </summary>
-    public const string C_STOP = "\uf04d";
+    public const string STOP = "\uf04d";
 
     /// <summary>
     /// The Hierarchy panel glyph.
     /// </summary>
-    public const string C_HIERARCHY = "\uf0e8";
+    public const string HIERARCHY = "\uf0e8";
 
     /// <summary>
     /// The Inspector panel glyph.
     /// </summary>
-    public const string C_INSPECTOR = "\uf1de";
+    public const string INSPECTOR = "\uf1de";
 
     /// <summary>
     /// The folder glyph.
     /// </summary>
-    public const string C_FOLDER = "\uf07b";
+    public const string FOLDER = "\uf07b";
 
     /// <summary>
     /// The Console panel glyph.
     /// </summary>
-    public const string C_CONSOLE = "\uf120";
+    public const string CONSOLE = "\uf120";
 
     /// <summary>
     /// The Stats panel glyph.
     /// </summary>
-    public const string C_STATS = "\uf201";
+    public const string STATS = "\uf201";
 
     /// <summary>
     /// The Scene glyph.
     /// </summary>
-    public const string C_SCENE = "\uf1b3";
+    public const string SCENE = "\uf1b3";
 
     /// <summary>
     /// The Game panel glyph.
     /// </summary>
-    public const string C_GAMEPAD = "\uf11b";
+    public const string GAMEPAD = "\uf11b";
 
     /// <summary>
     /// The GameObject glyph.
     /// </summary>
-    public const string C_OBJECT = "\uf1b2";
+    public const string OBJECT = "\uf1b2";
 
     internal const string C_FILE = "\uf15b";
     internal const string C_TRANSFORM = "\uf047";
@@ -114,23 +114,23 @@ internal static class EditorIcons
     public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
     private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
-        new EditorIcon(IconIDs.C_FILE, "File", C_FILE),
-        new EditorIcon(IconIDs.C_SCENE, "Scene", C_SCENE),
-        new EditorIcon(IconIDs.C_SHADER, "Shader", C_SHADER),
-        new EditorIcon(IconIDs.C_IMAGE, "Image", C_IMAGE),
-        new EditorIcon(IconIDs.C_MATERIAL, "Material", C_MATERIAL),
-        new EditorIcon(IconIDs.C_OBJECT, "Object", C_OBJECT),
-        new EditorIcon(IconIDs.C_CODE, "Code", C_CODE_FILE),
-        new EditorIcon(IconIDs.C_COMPONENT, "Component", C_COMPONENT),
-        new EditorIcon(IconIDs.C_TRANSFORM, "Transform", C_TRANSFORM),
-        new EditorIcon(IconIDs.C_AUDIO, "Audio", "\uf028"),
-        new EditorIcon(IconIDs.C_CAMERA, "Camera", "\uf030"),
-        new EditorIcon(IconIDs.C_LIGHT, "Light", "\uf0eb"),
-        new EditorIcon(IconIDs.C_ANIMATION, "Animation", "\uf008"),
-        new EditorIcon(IconIDs.C_FONT, "Font", "\uf031"),
-        new EditorIcon(IconIDs.C_VIDEO, "Video", "\uf03d"),
-        new EditorIcon(IconIDs.C_ARCHIVE, "Archive", "\uf187"),
-        new EditorIcon(IconIDs.C_DATA, "Data", "\uf1c0")
+        new EditorIcon(IconIDs.FILE, "File", C_FILE),
+        new EditorIcon(IconIDs.SCENE, "Scene", SCENE),
+        new EditorIcon(IconIDs.SHADER, "Shader", C_SHADER),
+        new EditorIcon(IconIDs.IMAGE, "Image", C_IMAGE),
+        new EditorIcon(IconIDs.MATERIAL, "Material", C_MATERIAL),
+        new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
+        new EditorIcon(IconIDs.CODE, "Code", C_CODE_FILE),
+        new EditorIcon(IconIDs.COMPONENT, "Component", C_COMPONENT),
+        new EditorIcon(IconIDs.TRANSFORM, "Transform", C_TRANSFORM),
+        new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
+        new EditorIcon(IconIDs.CAMERA, "Camera", "\uf030"),
+        new EditorIcon(IconIDs.LIGHT, "Light", "\uf0eb"),
+        new EditorIcon(IconIDs.ANIMATION, "Animation", "\uf008"),
+        new EditorIcon(IconIDs.FONT, "Font", "\uf031"),
+        new EditorIcon(IconIDs.VIDEO, "Video", "\uf03d"),
+        new EditorIcon(IconIDs.ARCHIVE, "Archive", "\uf187"),
+        new EditorIcon(IconIDs.DATA, "Data", "\uf1c0")
     ]);
 
     private static readonly Dictionary<string, EditorIcon> ICONS_BY_ID = BUILT_IN_ICONS
@@ -140,7 +140,7 @@ internal static class EditorIcons
 
     internal static EditorIcon Resolve(
         string? id,
-        string fallbackID = IconIDs.C_FILE
+        string fallbackID = IconIDs.FILE
     ) => id is not null && ICONS_BY_ID.TryGetValue(id, out EditorIcon icon) ? icon : ICONS_BY_ID[fallbackID];
 
     internal static TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };

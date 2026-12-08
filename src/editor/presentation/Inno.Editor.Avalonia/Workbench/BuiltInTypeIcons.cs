@@ -7,16 +7,16 @@ using Inno.Text;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorTypeIcon(typeof(SceneAsset), IconIDs.C_SCENE)]
-[EditorTypeIcon(typeof(GameScene), IconIDs.C_SCENE, typeof(SceneAsset))]
-[EditorTypeIcon(typeof(GameObject), IconIDs.C_OBJECT)]
-[EditorTypeIcon(typeof(GameComponent), IconIDs.C_COMPONENT)]
-[EditorTypeIcon(typeof(GameSystem), IconIDs.C_COMPONENT)]
-[EditorTypeIcon(typeof(Transform), IconIDs.C_TRANSFORM)]
-[EditorTypeIcon(typeof(PrefabAsset), IconIDs.C_OBJECT)]
-[EditorTypeIcon(typeof(ShaderAsset), IconIDs.C_SHADER)]
-[EditorTypeIcon(typeof(TextureAsset), IconIDs.C_IMAGE)]
-[EditorTypeIcon(typeof(MaterialAsset), IconIDs.C_MATERIAL)]
-[EditorTypeIcon(typeof(FontAsset), IconIDs.C_FONT)]
-[EditorTypeIcon(typeof(ScriptAssemblyDefinitionAsset), IconIDs.C_CODE)]
+[EditorTypeIcon(typeof(SceneAsset), IconIDs.SCENE)]
+[EditorTypeIcon(typeof(GameScene), IconIDs.SCENE, typeof(SceneAsset))]
+[EditorTypeIcon(typeof(GameObject), IconIDs.OBJECT)]
+[EditorTypeIcon(typeof(GameComponent), IconIDs.COMPONENT)]
+[EditorTypeIcon(typeof(GameSystem), IconIDs.COMPONENT)]
+[EditorTypeIcon(typeof(Transform), IconIDs.TRANSFORM)]
+[EditorTypeIcon(typeof(PrefabAsset), IconIDs.OBJECT)]
+[EditorTypeIcon(typeof(ShaderAsset), IconIDs.SHADER)]
+[EditorTypeIcon(typeof(TextureAsset), IconIDs.IMAGE)]
+[EditorTypeIcon(typeof(MaterialAsset), IconIDs.MATERIAL)]
+[EditorTypeIcon(typeof(FontAsset), IconIDs.FONT)]
+[EditorTypeIcon(typeof(ScriptAssemblyDefinitionAsset), IconIDs.CODE)]
 internal static class BuiltInTypeIcons;

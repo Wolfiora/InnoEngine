@@ -96,7 +96,7 @@ internal sealed partial class AvaloniaSettingsWindow
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new TextBlock { Text = tag, VerticalAlignment = VerticalAlignment.Center });
-            if (!string.Equals(tag, GameObject.C_DEFAULT_TAG, StringComparison.Ordinal))
+            if (!string.Equals(tag, GameObject.DEFAULT_TAG, StringComparison.Ordinal))
             {
                 row.Children.Add(
                     RemoveButton($"Remove tag {tag}", () =>
@@ -116,7 +116,7 @@ internal sealed partial class AvaloniaSettingsWindow
         Action changed
     ) {
         var content = new StackPanel { Spacing = 8 };
-        GameLayer[] available = Enumerable.Range(1, GameLayer.C_MAX_COUNT - 1)
+        GameLayer[] available = Enumerable.Range(1, GameLayer.MAX_COUNT - 1)
             .Select(static index => new GameLayer(index))
             .Where(layer => !layers.IsDefined(layer))
             .ToArray();

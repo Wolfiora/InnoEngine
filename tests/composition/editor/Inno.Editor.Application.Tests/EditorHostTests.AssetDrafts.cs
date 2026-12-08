@@ -46,8 +46,8 @@ public sealed partial class EditorHostTests
         {
             entries = [pipelines.CaptureAssignment(pipelineID, pipeline, pipelines.GetRevision(pipelineID))]
         };
-        Assert.True(client.Update(operation, host.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, materialEdit)).succeeded);
-        Assert.True(client.Update(operation, host.interactions.CreateRequest(PipelineActionIDs.C_EDIT_DRAFT, pipelineEdit)).succeeded);
+        Assert.True(client.Update(operation, host.interactions.CreateRequest(MaterialActionIDs.EDIT_DRAFT, materialEdit)).succeeded);
+        Assert.True(client.Update(operation, host.interactions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, pipelineEdit)).succeeded);
         Assert.True(client.Commit(operation).succeeded);
         Assert.Equal(1, host.interactions.GetHistory().undoCount);
         Assert.Contains("fixture", materials.Read(materialID).keywords);
@@ -60,7 +60,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.history.Redo().succeeded);
         foreach (EditorDocumentSnapshot document in host.interactions.GetDocuments())
         {
-            EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, document.documentID);
+            EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, document.documentID);
             Assert.True(host.interactions.Execute(save).succeeded);
         }
         Assert.Contains("fixture", sources.Decode<MaterialAsset>(sources.Read(materialPath).bytes).keywords);

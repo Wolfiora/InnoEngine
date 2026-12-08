@@ -12,7 +12,7 @@ using Inno.Scene.Layers;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.C_NAME)]
+[Collection(SceneTestsCollection.NAME)]
 public sealed partial class EngineAssetIntegrationTests : IDisposable
 {
     private readonly string m_root = Path.Combine(

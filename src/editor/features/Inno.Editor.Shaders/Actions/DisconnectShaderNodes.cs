@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_DISCONNECT,
+    ShaderActionIDs.DISCONNECT,
     transactional = true,
     description = "Removes the connections of the selected shader nodes."
 )]

@@ -22,7 +22,7 @@ public sealed partial class ShaderDocuments
     public ShaderGraphGroup[] ReadGroups(GraphDocument graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return graph.metadata.TryGetValue(ShaderGraphGroup.C_METADATA_KEY, out GraphSerializedValue? value)
+        return graph.metadata.TryGetValue(ShaderGraphGroup.METADATA_KEY, out GraphSerializedValue? value)
                ? ShaderGraphDocument.Decode<ShaderGraphGroup[]>(value, m_serialization, context)
                : [];
     }
@@ -45,7 +45,7 @@ public sealed partial class ShaderDocuments
             return EditorActionAvailability.Unavailable(invalid);
         }
         if (!allowsOutputs && selection.nodeIDs.Any(id => (
-            graph.FindNode(new GraphNodeID(id))!.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            graph.FindNode(new GraphNodeID(id))!.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ))) {
             return EditorActionAvailability.Unavailable("A Shader stage output cannot be duplicated.");
         }
@@ -77,7 +77,7 @@ public sealed partial class ShaderDocuments
             group.nodes = group.nodes.Where(id => graph.FindNode(new GraphNodeID(id)) is not null).ToArray();
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.C_METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, copy ? "Cut Shader Nodes" : "Delete Shader Nodes", values);
     }
 
@@ -130,7 +130,7 @@ public sealed partial class ShaderDocuments
             nodes = (string[])action.argument.nodeIDs.Clone()
         };
         groups = [..groups, group];
-        graph.SetMetadata(ShaderGraphGroup.C_METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(
             action,
             source,
@@ -155,7 +155,7 @@ public sealed partial class ShaderDocuments
             ? group.id != action.argument.groupID
             : !group.nodes.All(selected.Contains)
         )).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.C_METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, "Ungroup Shader Nodes");
     }
 
@@ -242,7 +242,7 @@ public sealed partial class ShaderDocuments
             return "The selected Shader edge no longer exists.";
         }
         if (selection.stageID.Length != 0
-            && graph.FindNode(new GraphNodeID(selection.stageID))?.definitionID != ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            && graph.FindNode(new GraphNodeID(selection.stageID))?.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ) {
             return "The explicitly selected Shader stage is unavailable.";
         }

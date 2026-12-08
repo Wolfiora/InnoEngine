@@ -51,7 +51,7 @@ public sealed partial class EventInputBackend
                 case GamepadEventKind.Connected:
                     if (!m_gamepads.ContainsKey(change.connection))
                     {
-                        m_gamepads.Add(change.connection, source.ConnectDevice(Gamepad.C_TYPE_ID));
+                        m_gamepads.Add(change.connection, source.ConnectDevice(Gamepad.TYPE_ID));
                     }
                     break;
                 case GamepadEventKind.ValueChanged:

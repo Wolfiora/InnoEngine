@@ -119,7 +119,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
             documents.CaptureAssignment(second, candidate, documents.GetRevision(second))
         );
         Assert.True(m_runtime.interactions.Execute(edit).succeeded);
-        EditorActionRequest revert = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, documentIDs);
+        EditorActionRequest revert = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.REVERT, documentIDs);
         Assert.True(m_runtime.interactions.Query(revert).canExecute);
         Assert.True(m_runtime.interactions.Execute(revert).succeeded);
         Assert.False(documents.Read(first).TryGet(property, out _));
@@ -134,7 +134,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         Assert.True(documents.Read(second).TryGet(property, out _));
         Assert.True(documents.OpenDraft(path).isDirty);
         Assert.True(m_runtime.interactions.history.canRedo);
-        EditorActionRequest save = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, documentIDs[0]);
+        EditorActionRequest save = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentIDs[0]);
         Assert.True(m_runtime.interactions.Execute(save).succeeded);
         Assert.True(sources.Decode<MaterialAsset>(sources.Read(path).bytes).TryGet(property, out _));
     }
@@ -155,7 +155,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         int preparations = 0;
         events.Listen<EditorOperationPreparingEvent>(_ => preparations++);
         Guid[] ids = [documents.OpenDraft(path).documentID];
-        EditorActionRequest revert = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, ids);
+        EditorActionRequest revert = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.REVERT, ids);
         Assert.True(client.Update(operation, revert).succeeded);
         Assert.Equal(0, preparations);
         Assert.Equal(EditorActionStatus.Running, client.GetOperation(operation).status);
@@ -164,10 +164,10 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         Assert.True(documents.Read(id).TryGet(property, out _));
         Assert.Equal(0, preparations);
         operation = client.BeginEdit("Do not save an unfinished edit").operationID;
-        EditorActionRequest save = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, ids[0]);
+        EditorActionRequest save = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, ids[0]);
         Assert.Equal(EditorActionStatus.Unavailable, client.Update(operation, save).status);
     }
 
     private EditorActionRequest Request(params AssetDraftAssignment[] entries)
-        => m_runtime.interactions.CreateRequest(MaterialActionIDs.C_EDIT_DRAFT, new AssetDraftEdit { entries = entries });
+        => m_runtime.interactions.CreateRequest(MaterialActionIDs.EDIT_DRAFT, new AssetDraftEdit { entries = entries });
 }

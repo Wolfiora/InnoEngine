@@ -56,10 +56,10 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
         settings.exports = ["MissingFunction"];
         AssetImportSettingsRequest request = edits!.CaptureRequest(settings, before.fingerprint);
-        EditorActionResult result = interaction.Execute(AssetActionIDs.C_IMPORT_SETTINGS, request);
+        EditorActionResult result = interaction.Execute(AssetActionIDs.IMPORT_SETTINGS, request);
         Assert.True(result.succeeded, result.message);
         Assert.Equal("false", result.values["imported"]);
-        Assert.Equal(EditorActionStatus.Conflict, interaction.Execute(AssetActionIDs.C_IMPORT_SETTINGS, request).status);
+        Assert.Equal(EditorActionStatus.Conflict, interaction.Execute(AssetActionIDs.IMPORT_SETTINGS, request).status);
         Assert.Equal(
             "MissingFunction",
             Assert.Single(Assert.IsType<ShaderSourceImportSettings>(m_assets.GetImportSettings(path).value).exports)
@@ -86,7 +86,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
         settings.exports = ["MissingFunction"];
         EditorActionResult result = interaction.Execute(
-            AssetActionIDs.C_IMPORT_SETTINGS,
+            AssetActionIDs.IMPORT_SETTINGS,
             edits!.CaptureRequest(settings, before.fingerprint)
         );
         Assert.True(result.succeeded, result.message);
@@ -208,7 +208,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         );
         definition.name = "Saved Change";
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(
                 m_serialization.Serialize(definition, AssetSerializationContext.Create(m_assets)),
                 m_serialization,
@@ -219,7 +219,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Tick();
         Assert.Equal(before, asset.contentVersion);
         EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute(ShaderActionIDs.C_SAVE).succeeded);
+        Assert.True(interaction.Execute(ShaderActionIDs.SAVE).succeeded);
         Tick();
         Assert.True(m_assets.TryLoad(AssetID(entry), out ShaderAsset? saved));
         Assert.Equal("Saved Change", saved!.definition!.name);
@@ -308,7 +308,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         property.defaultValue = MaterialValue.FromColor(new EngineColor(0.23f, 1, 1, 1));
         definition.properties[0] = property;
         draft.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         Guid previewID = Guid.NewGuid();
@@ -330,7 +330,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Assert.NotEqual(canonical!.contentHash, preview.artifact!.contentHash);
         draft.nodes[0].position = new(123, 456);
         Assert.Same(preview.artifact, Poll(2).artifact);
-        GraphNodeRecord output = draft.nodes.First(value => value.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID);
+        GraphNodeRecord output = draft.nodes.First(value => value.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID);
         draft.RemoveNode(output.id);
         EditorShaderDraftCompilationSnapshot failed = Poll(3);
         Assert.Equal(EditorShaderCompilationState.Failed, failed.state);

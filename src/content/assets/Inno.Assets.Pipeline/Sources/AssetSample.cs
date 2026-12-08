@@ -12,7 +12,7 @@ public static class AssetSample
     /// <summary>
     /// Gets the logical File Browser type used for a sample directory.
     /// </summary>
-    public const string C_FILE_TYPE = ".isample";
+    public const string FILE_TYPE = ".isample";
 
     /// <summary>
     /// Determines whether the final path segment uses the sample-directory naming convention.

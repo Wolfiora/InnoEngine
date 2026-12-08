@@ -232,7 +232,7 @@ internal sealed partial class AvaloniaHierarchy
                 style = after ? C_DROP_AFTER_CLASS : C_DROP_BEFORE_CLASS;
             }
         }
-        EditorActionRequest request = m_interactions.CreateRequest(SceneActionIDs.C_MOVE_GAME_OBJECTS, placement, drag.targets);
+        EditorActionRequest request = m_interactions.CreateRequest(SceneActionIDs.MOVE_GAME_OBJECTS, placement, drag.targets);
         return m_interactions.Query(request).canExecute ? (request, (hit.row, style)) : null;
     }
 

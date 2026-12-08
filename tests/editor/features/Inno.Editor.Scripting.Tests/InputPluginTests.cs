@@ -38,7 +38,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
                     || frame.changes[1].kind != InputChangeKind.TextCommitted || frame.WasKeyPressed(KeyCode.Enter))
                     throw new InvalidOperationException("Text ownership or ordering was lost.");
                 InputDeviceState controller = frame.devices[0];
-                if (controller.typeID != Gamepad.C_TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
+                if (controller.typeID != Gamepad.TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
                     || frame.deviceChanges[1].controlID != Gamepad.GetControlID(GamepadControl.South))
                     throw new InvalidOperationException("The standard device did not reach the plugin.");
                 m_text = Input.BeginTextInput(new TextInputArea(4f, 8f, 1f, 18f));

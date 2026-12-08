@@ -66,7 +66,7 @@ public sealed class ShaderPreviewProviders : EditorModule
         )];
         GraphDocument candidate = graph.Clone();
         candidate.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         return candidate;

@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_RENAME,
+    AssetActionIDs.RENAME,
     transactional = true,
     description = "Renames the target asset or folder and keeps its asset identity."
 )]

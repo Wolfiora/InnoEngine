@@ -54,7 +54,7 @@ public sealed partial class AutomationTests
         EditorAutomationResponse actions = dispatcher.Dispatch(Request("actions"));
         JsonElement rename = System.Linq.Enumerable.Single(
             actions.data!.Value.EnumerateArray(),
-            static value => value.GetProperty("action").GetString() == SceneActionIDs.C_RENAME
+            static value => value.GetProperty("action").GetString() == SceneActionIDs.RENAME
         );
         Assert.Equal("Renames the target scene or game object.", rename.GetProperty("description").GetString());
         EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("tests.automation-query"));

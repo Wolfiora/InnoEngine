@@ -282,7 +282,7 @@ public sealed class LoggingBehaviorTests : IDisposable
         m_router.UnregisterSink(sink);
         sink.Dispose();
 
-        string[] files = Directory.GetFiles(dir, FileLogSink.C_LOG_FILE_PREFIX + "*.log");
+        string[] files = Directory.GetFiles(dir, FileLogSink.LOG_FILE_PREFIX + "*.log");
         string combined = string.Join(Environment.NewLine, files.Select(File.ReadAllText));
         Assert.Contains("line-79", combined);
         Assert.True(files.Length <= 3);

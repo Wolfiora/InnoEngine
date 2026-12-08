@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Rendering;
 
 [EditorAction(
-    PipelineActionIDs.C_EDIT_DRAFT,
+    PipelineActionIDs.EDIT_DRAFT,
     transactional = true,
     description = "Applies an edit to the open render pipeline draft."
 )]

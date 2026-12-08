@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_DELETE_GAME_OBJECT,
+    SceneActionIDs.DELETE_GAME_OBJECT,
     priority: 100,
     transactional = true,
     description = "Deletes the target game objects and their children."

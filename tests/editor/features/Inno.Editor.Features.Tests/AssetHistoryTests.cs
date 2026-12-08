@@ -171,7 +171,7 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(m_assets.Save(AssetPath.Project("From/Value.txt"), new TextAsset("value")));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out AssetFileEntry file));
         EditorInteraction moveFile = m_runtime.interactions.For("panel/asset.file-browser", file);
-        Assert.True(moveFile.Execute(AssetActionIDs.C_MOVE, "To").accepted);
+        Assert.True(moveFile.Execute(AssetActionIDs.MOVE, "To").accepted);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
         Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -180,7 +180,7 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder"), out AssetFileEntry folder));
         EditorInteraction moveFolder = m_runtime.interactions.For("panel/asset.file-browser", folder);
-        Assert.True(moveFolder.Execute(AssetActionIDs.C_MOVE, "To").accepted);
+        Assert.True(moveFolder.Execute(AssetActionIDs.MOVE, "To").accepted);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Folder/Child"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder/Child"), out _));
@@ -195,7 +195,7 @@ public sealed class AssetHistoryTests : IDisposable
         m_assets.CreateDirectory(AssetPath.Project("Target/Source"));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Source"), out AssetFileEntry source));
         EditorInteraction move = m_runtime.interactions.For("panel/asset.file-browser", source);
-        Assert.False(move.Execute(AssetActionIDs.C_MOVE, "Source/Child").accepted);
-        Assert.False(move.Execute(AssetActionIDs.C_MOVE, "Target").accepted);
+        Assert.False(move.Execute(AssetActionIDs.MOVE, "Source/Child").accepted);
+        Assert.False(move.Execute(AssetActionIDs.MOVE, "Target").accepted);
     }
 }

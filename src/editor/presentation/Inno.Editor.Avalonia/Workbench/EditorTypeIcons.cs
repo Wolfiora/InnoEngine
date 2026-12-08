@@ -64,7 +64,7 @@ internal sealed class EditorTypeIcons(
 
     internal EditorIcon Resolve(
         string? iconID,
-        string fallbackID = IconIDs.C_FILE
+        string fallbackID = IconIDs.FILE
     ) {
         RefreshCatalog();
         if (iconID is not null)
@@ -88,7 +88,7 @@ internal sealed class EditorTypeIcons(
 
     internal EditorIcon GetTypeIcon(
         Guid id,
-        string fallbackID = IconIDs.C_FILE
+        string fallbackID = IconIDs.FILE
     ) {
         RefreshCatalog();
         if (m_revision != settings.revision)
@@ -209,6 +209,6 @@ internal sealed class EditorTypeIcons(
                 return declaration.iconID;
             }
         }
-        return typeof(AssetObject).IsAssignableFrom(type) ? IconIDs.C_FILE : IconIDs.C_OBJECT;
+        return typeof(AssetObject).IsAssignableFrom(type) ? IconIDs.FILE : IconIDs.OBJECT;
     }
 }

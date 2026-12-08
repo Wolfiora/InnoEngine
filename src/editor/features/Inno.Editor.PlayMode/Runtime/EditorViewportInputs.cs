@@ -23,7 +23,7 @@ public sealed class EditorViewportInputs : IDisposable
     /// <summary>
     /// The rendering identity of the Play Mode game view.
     /// </summary>
-    public const string C_GAME_VIEW = "game-view";
+    public const string GAME_VIEW = "game-view";
 
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<uint, uint?> m_resolveWindow;

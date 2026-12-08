@@ -18,7 +18,7 @@ public static partial class ShaderSourceBundle
     /// <summary>
     /// Identifies the authoring-only frozen function module output.
     /// </summary>
-    public const string C_OUTPUT_NAME = "shader-function";
+    public const string OUTPUT_NAME = "shader-function";
 
     /// <summary>
     /// Reads an immutable function snapshot through its explicit artifact owner.
@@ -38,7 +38,7 @@ public static partial class ShaderSourceBundle
     ) {
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(artifacts);
-        using ArtifactLease lease = artifacts.AcquireArtifact(function.identity.persistentID, C_OUTPUT_NAME);
+        using ArtifactLease lease = artifacts.AcquireArtifact(function.identity.persistentID, OUTPUT_NAME);
         return lease.ReadAllBytes();
     }
 

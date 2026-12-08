@@ -7,9 +7,9 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SAVE, description = "Saves the modified scenes and prefabs in the Editor workspace.")]
-[EditorMenu(SceneActionIDs.C_SAVE, "editor/main-menu", "File/Save", order: 100)]
-[EditorShortcut(SceneActionIDs.C_SAVE, KeyCode.S, primary: true)]
+[EditorAction(SceneActionIDs.SAVE, description = "Saves the modified scenes and prefabs in the Editor workspace.")]
+[EditorMenu(SceneActionIDs.SAVE, "editor/main-menu", "File/Save", order: 100)]
+[EditorShortcut(SceneActionIDs.SAVE, KeyCode.S, primary: true)]
 internal sealed class SaveCommand(
     IEditorSceneWorkspace workspace,
     LogRouter logs

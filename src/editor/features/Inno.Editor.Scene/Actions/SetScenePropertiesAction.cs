@@ -6,7 +6,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_PROPERTIES,
+    SceneActionIDs.SET_PROPERTIES,
     transactional = true,
     description = "Applies ordered property assignments to every target as one History entry; "
                   + "an earlier assignment can reveal a conditional property, and any failure leaves every target unchanged."
@@ -22,10 +22,10 @@ internal sealed class SetScenePropertiesAction(SceneEdits edits) : EditorAction<
             return EditorActionAvailability.Unavailable("Every target must be an editable scene object.");
         }
         ScenePropertyAssignment[]? assignments = context.argument.assignments;
-        return assignments is null || assignments.Length is 0 or > ScenePropertyAssignments.C_MAX_ASSIGNMENTS
+        return assignments is null || assignments.Length is 0 or > ScenePropertyAssignments.MAX_ASSIGNMENTS
                || assignments.Any(static assignment => string.IsNullOrWhiteSpace(assignment.property))
                ? EditorActionAvailability.Unavailable(
-                   $"Between 1 and {ScenePropertyAssignments.C_MAX_ASSIGNMENTS} named property assignments are required."
+                   $"Between 1 and {ScenePropertyAssignments.MAX_ASSIGNMENTS} named property assignments are required."
                )
                : EditorActionAvailability.available;
     }

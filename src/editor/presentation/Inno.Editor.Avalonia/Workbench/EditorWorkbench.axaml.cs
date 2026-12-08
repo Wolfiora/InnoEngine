@@ -76,7 +76,7 @@ internal sealed partial class EditorWorkbench : UserControl
         WindowMinimize.IsEnabled = window.window.CanMinimize;
         UpdateWindowButtons();
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
-            () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.C_CLEAR))
+            () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.CLEAR))
         ));
         m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request));
         m_hierarchy = new AvaloniaHierarchy(
@@ -345,7 +345,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_inspector.FinishInspectorEdit();
         EditorActionResult result = m_interactions.Execute(request);
         Status.Text = result.succeeded ? confirmation : result.message;
-        if (result.succeeded && request.action == AssetActionIDs.C_OPEN && result.objects.Count == 1)
+        if (result.succeeded && request.action == AssetActionIDs.OPEN && result.objects.Count == 1)
         {
             OpenShaderGraph(result.objects[0]);
         }
@@ -477,7 +477,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private void OnSave(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(SceneActionIDs.C_SAVE), "Saved"));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(SceneActionIDs.SAVE), "Saved"));
 
     private void OnUndo(
         object? sender,
@@ -512,9 +512,9 @@ internal sealed partial class EditorWorkbench : UserControl
         _ = m_interactions.TryGetModule(out IEditorPlayMode? playMode);
         (string action, string label, string icon) = playMode switch
         {
-            { isPaused: true } => (C_PLAY_RESUME, "Resume", EditorIcons.C_PLAY),
-            { isPlaying: true } => (C_PLAY_PAUSE, "Pause", EditorIcons.C_PAUSE),
-            _ => (C_PLAY_ENTER, "Play", EditorIcons.C_PLAY)
+            { isPaused: true } => (C_PLAY_RESUME, "Resume", EditorIcons.PLAY),
+            { isPlaying: true } => (C_PLAY_PAUSE, "Pause", EditorIcons.PAUSE),
+            _ => (C_PLAY_ENTER, "Play", EditorIcons.PLAY)
         };
         if (m_playAction != action)
         {

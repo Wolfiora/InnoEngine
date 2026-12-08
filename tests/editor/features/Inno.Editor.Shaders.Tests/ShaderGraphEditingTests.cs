@@ -119,7 +119,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         GraphDocument reversed = controller.document.Clone();
         foreach (GraphNodeRecord node in reversed.nodes)
         {
-            node.position = node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            node.position = node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                             ? new GraphPosition(0, node.position.y)
                             : new GraphPosition(900, node.position.y);
         }
@@ -131,12 +131,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         Assert.True(
             m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
-                ShaderActionIDs.C_FORMAT,
+                ShaderActionIDs.FORMAT,
                 CaptureGraphSelection(entry)
             ).accepted
         );
         GraphNodeRecord[] outputs = controller.document.nodes
-            .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .ToArray();
         Assert.All(
             outputs,
@@ -174,8 +174,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         AssetFileEntry entry = Create("Delete.ishader");
         SelectAndOpen(entry);
         EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
-        Assert.False(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        Assert.True(interaction.Execute(ShaderActionIDs.CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        Assert.False(interaction.Execute(ShaderActionIDs.CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
         GraphDocumentController controller = Controller(entry);
         GraphNodeRecord output = controller.document.nodes.Last();
         var input = new GraphNodeRecord(new GraphNodeID("compute-parameter"), "inno.shader.stage-input");
@@ -192,9 +192,9 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         controller.ReplaceDocument(graph, "Add Compute Parameter");
         byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
         ShaderGraphSelection selection = CaptureGraphSelection(entry, output.id);
-        Assert.True(interaction.Query(ShaderActionIDs.C_DELETE, selection).canExecute);
-        Assert.True(interaction.Query(ShaderActionIDs.C_CUT, selection).canExecute);
-        Assert.True(interaction.Execute(ShaderActionIDs.C_DELETE, selection).succeeded);
+        Assert.True(interaction.Query(ShaderActionIDs.DELETE, selection).canExecute);
+        Assert.True(interaction.Query(ShaderActionIDs.CUT, selection).canExecute);
+        Assert.True(interaction.Execute(ShaderActionIDs.DELETE, selection).succeeded);
         Assert.Null(controller.document.FindNode(output.id));
         Assert.Null(controller.document.FindNode(input.id));
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
@@ -227,7 +227,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         AssetFileEntry entry = Create("Clipboard.ishader");
         SelectAndOpen(entry);
         EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
+        Assert.True(interaction.Execute(ShaderActionIDs.CREATE_OUTPUT, CaptureOutput(entry, ShaderStage.Compute)).accepted);
         GraphDocumentController controller = Controller(entry);
         GraphNodeID stage = controller.document.nodes.Last().id;
         GraphNodeID child = controller.AddNode(
@@ -238,7 +238,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 ["stage"] = ShaderGraphDocument.Encode(stage.value, m_serialization, AssetSerializationContext.Create(m_assets))
             }
         );
-        EditorActionResult cut = interaction.Execute(ShaderActionIDs.C_CUT, CaptureGraphSelection(entry, stage));
+        EditorActionResult cut = interaction.Execute(ShaderActionIDs.CUT, CaptureGraphSelection(entry, stage));
         Assert.True(cut.succeeded, cut.message);
         Assert.Null(controller.document.FindNode(child));
         ShaderGraphSelection destination = CaptureGraphSelection(entry);
@@ -249,7 +249,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             data = Convert.FromBase64String(cut.values["clipboard"]),
             sourceAssetID = Guid.Parse(cut.values["sourceAssetID"])
         };
-        Assert.True(interaction.Execute(ShaderActionIDs.C_PASTE, paste).succeeded);
+        Assert.True(interaction.Execute(ShaderActionIDs.PASTE, paste).succeeded);
         Assert.Null(controller.document.FindNode(child));
         Assert.Equal(
             2,
@@ -272,7 +272,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 ) == pasted.id.value
             )
         );
-        Assert.False(interaction.Execute(ShaderActionIDs.C_DUPLICATE, CaptureGraphSelection(entry, pasted.id)).accepted);
+        Assert.False(interaction.Execute(ShaderActionIDs.DUPLICATE, CaptureGraphSelection(entry, pasted.id)).accepted);
         ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
             controller.document,
             m_serialization,
@@ -312,7 +312,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             sourceID = info!.persistentID,
             function = "Evaluate"
         };
-        Assert.True(interaction.Execute(ShaderActionIDs.C_CREATE_NODE, creation).succeeded);
+        Assert.True(interaction.Execute(ShaderActionIDs.CREATE_NODE, creation).succeeded);
         GraphDocumentController controller = Controller(entry);
         GraphNodeRecord node = controller.document.nodes.Single(node => node.definitionID == "inno.shader.source");
         Assert.Equal(
@@ -349,7 +349,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         candidate.AddEdge(edge);
         controller.ReplaceDocument(candidate, "Connect Source");
-        Assert.True(interaction.Execute(ShaderActionIDs.C_DISCONNECT, CaptureGraphSelection(entry, node.id)).succeeded);
+        Assert.True(interaction.Execute(ShaderActionIDs.DISCONNECT, CaptureGraphSelection(entry, node.id)).succeeded);
         Assert.DoesNotContain(controller.document.edges, value => value.id == edge.id);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Contains(controller.document.edges, value => value.id == edge.id);
@@ -441,7 +441,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         controller.ReplaceDocument(graph, "Prepare crossing layout");
         Assert.True(
             m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(
-                ShaderActionIDs.C_FORMAT,
+                ShaderActionIDs.FORMAT,
                 CaptureGraphSelection(entry)
             ).accepted
         );

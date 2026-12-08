@@ -28,7 +28,7 @@ public sealed partial class EditorHostTests
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(target, "details", candidate);
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_PROPERTY,
+            SceneActionIDs.SET_PROPERTY,
             assignment,
             [EditorObjectReference.Capture(target)]
         );
@@ -75,7 +75,7 @@ public sealed partial class EditorHostTests
         // The supplied Y/Z deliberately differ even from the primary target: only X is authorized.
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(first, "localPosition", new Vector3(9, 80, 90), "x");
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_PROPERTY,
+            SceneActionIDs.SET_PROPERTY,
             assignment,
             [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
         );
@@ -105,7 +105,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(component, "amount", 42);
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_PROPERTY,
+            SceneActionIDs.SET_PROPERTY,
             assignment,
             [EditorObjectReference.Capture(component), EditorObjectReference.Capture(owner.transform)]
         );
@@ -134,7 +134,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(first, "amount", 42);
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_PROPERTY,
+            SceneActionIDs.SET_PROPERTY,
             assignment,
             [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
         );
@@ -160,7 +160,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(first, "linked", firstOwner);
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_PROPERTY,
+            SceneActionIDs.SET_PROPERTY,
             assignment,
             [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
         );

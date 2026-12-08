@@ -375,7 +375,7 @@ internal sealed partial class AvaloniaInspector
             }
             else if (args.Key == Key.S && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
             {
-                m_enqueue(() => m_execute(new EditorActionRequest(SceneActionIDs.C_SAVE), "Saved"));
+                m_enqueue(() => m_execute(new EditorActionRequest(SceneActionIDs.SAVE), "Saved"));
                 args.Handled = true;
             }
             else if (args.Key == Key.Z && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
@@ -405,12 +405,12 @@ internal sealed partial class AvaloniaInspector
         string? componentName = null
     ) {
         ScenePropertyAssignment assignment = PropertyAssignment(property, json);
-        string action = SceneActionIDs.C_SET_PROPERTY;
+        string action = SceneActionIDs.SET_PROPERTY;
         object value = assignment;
         if (targets.Length > 1)
         {
             assignment.componentName = componentName;
-            action = SceneActionIDs.C_SET_PROPERTIES;
+            action = SceneActionIDs.SET_PROPERTIES;
             value = new ScenePropertyAssignments { assignments = [assignment] };
         }
         if (input is null)

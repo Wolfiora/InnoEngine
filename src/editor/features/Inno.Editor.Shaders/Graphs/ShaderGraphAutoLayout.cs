@@ -29,7 +29,7 @@ internal static class ShaderGraphAutoLayout
         GraphDocument graph = source.Clone();
         var placed = new HashSet<GraphNodeID>();
         float laneY = 70f;
-        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .OrderBy(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, context).stage)
             .ThenBy(static node => node.id.value, StringComparer.Ordinal)
             .ToArray();
@@ -37,7 +37,7 @@ internal static class ShaderGraphAutoLayout
         {
             outputs = graph.nodes
                 .Where(static node => (
-                    node.definitionID == ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
+                    node.definitionID == ShaderGraphNodes.OUTPUT_DEFINITION_ID
                     || node.definitionID.EndsWith("-output", StringComparison.Ordinal)
                 ))
                 .OrderBy(static node => node.id.value, StringComparer.Ordinal)
@@ -45,7 +45,7 @@ internal static class ShaderGraphAutoLayout
         }
         foreach (GraphNodeRecord output in outputs)
         {
-            GraphNodeRecord[] members = output.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            GraphNodeRecord[] members = output.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                                         ? graph.nodes.Where(node => (
                                             node.id == output.id
                                             || ShaderGraphDocument.Read(

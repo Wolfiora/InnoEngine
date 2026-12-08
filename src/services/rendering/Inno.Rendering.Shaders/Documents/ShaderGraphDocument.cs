@@ -13,32 +13,32 @@ public static class ShaderGraphDocument
     /// <summary>
     /// Identifies the graph metadata containing the source-free material and pass contract.
     /// </summary>
-    public const string C_DEFINITION_KEY = "inno.shader.definition";
+    public const string DEFINITION_KEY = "inno.shader.definition";
 
     /// <summary>
     /// Identifies the optional domain target; absent means explicitly authored generic stages.
     /// </summary>
-    public const string C_TARGET_KEY = "inno.shader.target";
+    public const string TARGET_KEY = "inno.shader.target";
 
     /// <summary>
     /// Identifies a stage output node; its incoming edges name the stage's GPU outputs.
     /// </summary>
-    public const string C_OUTPUT_DEFINITION_ID = "inno.shader.stage-output";
+    public const string OUTPUT_DEFINITION_ID = "inno.shader.stage-output";
 
     /// <summary>
     /// Identifies a node property containing its owning stage output node identity.
     /// </summary>
-    public const string C_STAGE_KEY = "stage";
+    public const string STAGE_KEY = "stage";
 
     /// <summary>
     /// Identifies the structured settings stored on a stage output node.
     /// </summary>
-    public const string C_SETTINGS_KEY = "settings";
+    public const string SETTINGS_KEY = "settings";
 
     /// <summary>
     /// Prefixes stable port IDs storing explicit typed defaults for unconnected inputs.
     /// </summary>
-    public const string C_INPUT_DEFAULT_PREFIX = "input-default.";
+    public const string INPUT_DEFAULT_PREFIX = "input-default.";
 
     /// <summary>
     /// Reads the stable domain target assignment without resolving extension instances.
@@ -59,7 +59,7 @@ public static class ShaderGraphDocument
         GraphDocument graph,
         SerializationRegistry serialization,
         SerializationContext context
-    ) => graph.metadata.TryGetValue(C_TARGET_KEY, out GraphSerializedValue? value)
+    ) => graph.metadata.TryGetValue(TARGET_KEY, out GraphSerializedValue? value)
          ? Decode<string>(value, serialization, context)
          : string.Empty;
 
@@ -87,11 +87,11 @@ public static class ShaderGraphDocument
         ArgumentNullException.ThrowIfNull(targetID);
         if (targetID.Length == 0)
         {
-            graph.RemoveMetadata(C_TARGET_KEY);
+            graph.RemoveMetadata(TARGET_KEY);
         }
         else
         {
-            graph.SetMetadata(C_TARGET_KEY, Encode(targetID, serialization, context));
+            graph.SetMetadata(TARGET_KEY, Encode(targetID, serialization, context));
         }
     }
 
@@ -117,7 +117,7 @@ public static class ShaderGraphDocument
     ) {
         ArgumentNullException.ThrowIfNull(definition);
         var graph = new GraphDocument();
-        graph.SetMetadata(C_DEFINITION_KEY, Encode(serialization.Serialize(definition, context), serialization, context));
+        graph.SetMetadata(DEFINITION_KEY, Encode(serialization.Serialize(definition, context), serialization, context));
         ShaderGraphPrograms.Write(graph, [], serialization, context);
         return graph;
     }
@@ -143,7 +143,7 @@ public static class ShaderGraphDocument
         SerializationContext context
     ) {
         ArgumentNullException.ThrowIfNull(graph);
-        if (!graph.metadata.TryGetValue(C_DEFINITION_KEY, out GraphSerializedValue? value))
+        if (!graph.metadata.TryGetValue(DEFINITION_KEY, out GraphSerializedValue? value))
         {
             throw new InvalidOperationException("The shader graph has no program definition.");
         }

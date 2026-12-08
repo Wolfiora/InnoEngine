@@ -31,7 +31,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         List<int> upsertSlots = [];
         List<string> upsertLocalIDs = [];
         List<string> upsertNames = [];
-        for (int index = 0; index < GameLayer.C_MAX_COUNT; index++)
+        for (int index = 0; index < GameLayer.MAX_COUNT; index++)
         {
             var layer = new GameLayer(index);
             ProjectLocalID? baselineID = baseline.GetLocalID(layer);
@@ -56,9 +56,9 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         List<int> interactionFirstSlots = [];
         List<int> interactionSecondSlots = [];
         List<bool> interactionValues = [];
-        for (int first = 0; first < GameLayer.C_MAX_COUNT; first++)
+        for (int first = 0; first < GameLayer.MAX_COUNT; first++)
         {
-            for (int second = first; second < GameLayer.C_MAX_COUNT; second++)
+            for (int second = first; second < GameLayer.MAX_COUNT; second++)
             {
                 var firstLayer = new GameLayer(first);
                 var secondLayer = new GameLayer(second);
@@ -117,10 +117,10 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         GameLayerCatalog target,
         IReadOnlyList<ProjectSettingContribution<GameLayerSettingContribution>> contributions
     ) {
-        var slotOwners = new string?[GameLayer.C_MAX_COUNT];
+        var slotOwners = new string?[GameLayer.MAX_COUNT];
         var localIDOwners = new Dictionary<ProjectLocalID, string>();
-        var interactionOwners = new string[GameLayer.C_MAX_COUNT, GameLayer.C_MAX_COUNT];
-        for (int index = 0; index < GameLayer.C_MAX_COUNT; index++)
+        var interactionOwners = new string[GameLayer.MAX_COUNT, GameLayer.MAX_COUNT];
+        for (int index = 0; index < GameLayer.MAX_COUNT; index++)
         {
             var layer = new GameLayer(index);
             if (target.GetLocalID(layer) is ProjectLocalID localID)
@@ -128,7 +128,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
                 slotOwners[index] = "host";
                 localIDOwners.Add(localID, "host");
             }
-            for (int second = 0; second < GameLayer.C_MAX_COUNT; second++)
+            for (int second = 0; second < GameLayer.MAX_COUNT; second++)
             {
                 interactionOwners[index, second] = "host";
             }

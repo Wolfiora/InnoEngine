@@ -22,7 +22,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaFileBrowser
 {
     private readonly TreeView m_folders = new();
-    private readonly TreeViewItem m_plugins = new() { Header = EditorIcons.Label(EditorIcons.C_FOLDER, "Plugin"), IsExpanded = true };
+    private readonly TreeViewItem m_plugins = new() { Header = EditorIcons.Label(EditorIcons.FOLDER, "Plugin"), IsExpanded = true };
     private readonly Dictionary<AssetPath, TreeViewItem> m_folderItems = [];
     private readonly Dictionary<AssetPath, TreeViewItem> m_assetItems = [];
     private readonly Dictionary<AssetSourceID, AssetSourceMount> m_fileMounts = [];
@@ -212,7 +212,7 @@ internal sealed partial class AvaloniaFileBrowser
         var item = new TreeViewItem
         {
             Tag = path,
-            Header = EditorIcons.Label(EditorIcons.C_FOLDER, label),
+            Header = EditorIcons.Label(EditorIcons.FOLDER, label),
             IsExpanded = expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path))
         };
         AutomationProperties.SetName(item, label);

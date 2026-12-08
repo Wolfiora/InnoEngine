@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    MaterialActionIDs.C_EDIT_DRAFT,
+    MaterialActionIDs.EDIT_DRAFT,
     transactional = true,
     description = "Applies an edit to the open material draft."
 )]

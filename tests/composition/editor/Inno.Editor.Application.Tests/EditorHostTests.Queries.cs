@@ -87,11 +87,11 @@ public sealed partial class EditorHostTests
         using IDisposable registration = host.interactions.documents.RegisterProvider(new QueryDocumentProvider());
         EditorDocumentContext document = host.interactions.documents.Open("Assets/First.query", Guid.NewGuid());
         Guid[] ids = [document.documentID];
-        EditorActionRequest revert = host.interactions.CreateRequest(EditorDocumentActionIDs.C_REVERT, ids);
+        EditorActionRequest revert = host.interactions.CreateRequest(EditorDocumentActionIDs.REVERT, ids);
         Assert.False(host.interactions.Query(revert).canExecute);
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(revert).status);
         Assert.True(host.interactions.documents.Close(document.documentID, EditorDocumentCloseMode.Discard));
-        EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.C_SAVE, document.documentID);
+        EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, document.documentID);
         Assert.False(host.interactions.Query(save).canExecute);
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(save).status);
         Assert.Empty(host.interactions.GetDocuments());

@@ -8,165 +8,165 @@ public static class SceneActionIDs
     /// <summary>
     /// Identifies changing the lifecycle enabled state of a behavior or system.
     /// </summary>
-    public const string C_SET_ENABLED = "scene/set-enabled";
+    public const string SET_ENABLED = "scene/set-enabled";
 
     /// <summary>
     /// Identifies explicit local or world transform assignment through the scene's history owner.
     /// </summary>
-    public const string C_SET_TRANSFORM = "scene/set-transform";
+    public const string SET_TRANSFORM = "scene/set-transform";
 
     /// <summary>
     /// Identifies setting the explicit active state of all addressed objects.
     /// </summary>
-    public const string C_SET_OBJECT_ACTIVE = "scene/set-object-active";
+    public const string SET_OBJECT_ACTIVE = "scene/set-object-active";
 
     /// <summary>
     /// Identifies assigning the tag of all addressed objects.
     /// </summary>
-    public const string C_SET_OBJECT_TAG = "scene/set-object-tag";
+    public const string SET_OBJECT_TAG = "scene/set-object-tag";
 
     /// <summary>
     /// Identifies assigning a numeric layer slot to all addressed objects.
     /// </summary>
-    public const string C_SET_OBJECT_LAYER = "scene/set-object-layer";
+    public const string SET_OBJECT_LAYER = "scene/set-object-layer";
 
     /// <summary>
     /// Identifies reordering one component within its owning object.
     /// </summary>
-    public const string C_SET_COMPONENT_INDEX = "scene/set-component-index";
+    public const string SET_COMPONENT_INDEX = "scene/set-component-index";
 
     /// <summary>
     /// Identifies reordering one system within its owning scene.
     /// </summary>
-    public const string C_SET_SYSTEM_INDEX = "scene/set-system-index";
+    public const string SET_SYSTEM_INDEX = "scene/set-system-index";
 
     /// <summary>
     /// Identifies opening a scene from an explicit asset entry.
     /// </summary>
-    public const string C_LOAD_SCENE_ASSET = "scene/load-scene-asset";
+    public const string LOAD_SCENE_ASSET = "scene/load-scene-asset";
 
     /// <summary>
     /// Identifies instantiation from an explicit prefab asset entry.
     /// </summary>
-    public const string C_INSTANTIATE_PREFAB_ASSET = "scene/instantiate-prefab-asset";
+    public const string INSTANTIATE_PREFAB_ASSET = "scene/instantiate-prefab-asset";
 
     /// <summary>
     /// Identifies assignment of a serialized property through the scene's authoring contract.
     /// </summary>
-    public const string C_SET_PROPERTY = "scene/set-property";
+    public const string SET_PROPERTY = "scene/set-property";
 
     /// <summary>
     /// Identifies the rename action; business execution requires the new name argument.
     /// </summary>
-    public const string C_RENAME = "scene/rename";
+    public const string RENAME = "scene/rename";
 
     /// <summary>
     /// Identifies the create scene action.
     /// </summary>
-    public const string C_CREATE_SCENE = "scene/create-scene";
+    public const string CREATE_SCENE = "scene/create-scene";
 
     /// <summary>
     /// Identifies the create game object action.
     /// </summary>
-    public const string C_CREATE_GAME_OBJECT = "scene/create-game-object";
+    public const string CREATE_GAME_OBJECT = "scene/create-game-object";
 
     /// <summary>
     /// Identifies the create child action.
     /// </summary>
-    public const string C_CREATE_CHILD = "scene/create-child-game-object";
+    public const string CREATE_CHILD = "scene/create-child-game-object";
 
     /// <summary>
     /// Identifies the delete game object action.
     /// </summary>
-    public const string C_DELETE_GAME_OBJECT = "scene/delete-game-object";
+    public const string DELETE_GAME_OBJECT = "scene/delete-game-object";
 
     /// <summary>
     /// Identifies the set active scene action.
     /// </summary>
-    public const string C_SET_ACTIVE_SCENE = "scene/set-active-scene";
+    public const string SET_ACTIVE_SCENE = "scene/set-active-scene";
 
     /// <summary>
     /// Identifies the unload scene action.
     /// </summary>
-    public const string C_UNLOAD_SCENE = "scene/unload-scene";
+    public const string UNLOAD_SCENE = "scene/unload-scene";
 
     /// <summary>
     /// Identifies the save action.
     /// </summary>
-    public const string C_SAVE = "editor/save";
+    public const string SAVE = "editor/save";
 
     /// <summary>
     /// Identifies the add component action.
     /// </summary>
-    public const string C_ADD_COMPONENT = "inspector/add-component";
+    public const string ADD_COMPONENT = "inspector/add-component";
 
     /// <summary>
     /// Identifies the add system action.
     /// </summary>
-    public const string C_ADD_SYSTEM = "inspector/add-system";
+    public const string ADD_SYSTEM = "inspector/add-system";
 
     /// <summary>
     /// Identifies the remove component action.
     /// </summary>
-    public const string C_REMOVE_COMPONENT = "inspector/remove-component";
+    public const string REMOVE_COMPONENT = "inspector/remove-component";
 
     /// <summary>
     /// Identifies the remove system action.
     /// </summary>
-    public const string C_REMOVE_SYSTEM = "inspector/remove-system";
+    public const string REMOVE_SYSTEM = "inspector/remove-system";
 
     /// <summary>
     /// Identifies the reset component action.
     /// </summary>
-    public const string C_RESET_COMPONENT = "inspector/reset-component";
+    public const string RESET_COMPONENT = "inspector/reset-component";
 
     /// <summary>
     /// Identifies the reset system action.
     /// </summary>
-    public const string C_RESET_SYSTEM = "inspector/reset-system";
+    public const string RESET_SYSTEM = "inspector/reset-system";
 
     /// <summary>
     /// Identifies moving addressed objects beneath an explicit scene or parent through one history entry.
     /// </summary>
-    public const string C_MOVE_GAME_OBJECTS = "scene/move-game-objects";
+    public const string MOVE_GAME_OBJECTS = "scene/move-game-objects";
 
     /// <summary>
     /// Identifies moving one loaded scene to an explicit hierarchy index.
     /// </summary>
-    public const string C_SET_SCENE_INDEX = "scene/set-scene-index";
+    public const string SET_SCENE_INDEX = "scene/set-scene-index";
 
     /// <summary>
     /// Identifies capturing one object subtree as a new prefab asset in an explicit asset directory.
     /// </summary>
-    public const string C_SAVE_PREFAB_ASSET = "scene/save-prefab-asset";
+    public const string SAVE_PREFAB_ASSET = "scene/save-prefab-asset";
 
     /// <summary>
     /// Identifies replacing an existing prefab asset with one object subtree while preserving its persistent identity.
     /// </summary>
-    public const string C_OVERWRITE_PREFAB_ASSET = "scene/overwrite-prefab-asset";
+    public const string OVERWRITE_PREFAB_ASSET = "scene/overwrite-prefab-asset";
 
     /// <summary>
     /// Identifies saving one loaded scene into an explicit asset directory and adopting that document path.
     /// </summary>
-    public const string C_SAVE_SCENE_TO_DIRECTORY = "scene/save-scene-to-directory";
+    public const string SAVE_SCENE_TO_DIRECTORY = "scene/save-scene-to-directory";
 
     /// <summary>
     /// Identifies duplicating GameObject subtrees with new identities.
     /// </summary>
-    public const string C_DUPLICATE_GAME_OBJECT = "scene/duplicate-game-object";
+    public const string DUPLICATE_GAME_OBJECT = "scene/duplicate-game-object";
 
     /// <summary>
     /// Identifies copying serialized component values onto components of the same type.
     /// </summary>
-    public const string C_COPY_COMPONENT_VALUES = "scene/copy-component-values";
+    public const string COPY_COMPONENT_VALUES = "scene/copy-component-values";
 
     /// <summary>
     /// Identifies applying ordered property assignments as one History entry.
     /// </summary>
-    public const string C_SET_PROPERTIES = "scene/set-properties";
+    public const string SET_PROPERTIES = "scene/set-properties";
 
     /// <summary>
     /// Names the result value that reports the source-relative path written by a save action.
     /// </summary>
-    public const string C_PATH_VALUE = "path";
+    public const string PATH_VALUE = "path";
 }

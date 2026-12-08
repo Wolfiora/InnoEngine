@@ -60,7 +60,7 @@ public sealed class EditorPlayModeTests : IDisposable
             )with { enableFileSystemWatcher = false }
         );
         m_projectSettings = new ProjectSettingsStore(
-            new FileByteDocumentStore(Path.Combine(m_projectRoot, SettingsFileNames.C_PROJECT)),
+            new FileByteDocumentStore(Path.Combine(m_projectRoot, SettingsFileNames.PROJECT)),
             m_engineHost.types,
             m_engineHost.serialization,
             ProjectID.FromName(Path.GetFileName(m_projectRoot)),

@@ -2,8 +2,8 @@ using Xunit;
 
 namespace Inno.Scene.Tests;
 
-[CollectionDefinition(C_NAME)]
+[CollectionDefinition(NAME)]
 public sealed class SceneTestsCollection : ICollectionFixture<SceneTestsFixture>
 {
-    public const string C_NAME = nameof(SceneTestsCollection);
+    public const string NAME = nameof(SceneTestsCollection);
 }

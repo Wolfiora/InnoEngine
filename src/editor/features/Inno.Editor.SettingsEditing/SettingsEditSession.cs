@@ -491,7 +491,7 @@ public sealed class SettingsEditSession : IDisposable
             values = values,
             resets = m_editorResets.ToArray()
         };
-        EditorActionResult result = ApplyAction(SettingsActionIDs.C_APPLY_EDITOR, edit);
+        EditorActionResult result = ApplyAction(SettingsActionIDs.APPLY_EDITOR, edit);
         if (!result.succeeded)
         {
             throw new InvalidOperationException(result.message);
@@ -523,7 +523,7 @@ public sealed class SettingsEditSession : IDisposable
     {
         Dictionary<ProjectSettingID, ISerializable> values = m_projectModified.ToDictionary(id => id, id => m_projectValues[id]);
         ProjectSettingsEdit edit = m_projectSettings.CaptureEdit(values, m_projectResets, m_projectOwnerID, m_projectRevision);
-        EditorActionResult result = ApplyAction(SettingsActionIDs.C_APPLY_PROJECT, edit);
+        EditorActionResult result = ApplyAction(SettingsActionIDs.APPLY_PROJECT, edit);
         if (!result.succeeded)
         {
             throw new InvalidOperationException(result.message);
@@ -557,7 +557,7 @@ public sealed class SettingsEditSession : IDisposable
     private bool ApplyBuild()
     {
         var edit = new BuildSettingsEdit { expectedDocument = m_buildBaseline, value = m_buildValue };
-        EditorActionResult result = ApplyAction(BuildSettingsActionIDs.C_APPLY, edit);
+        EditorActionResult result = ApplyAction(BuildSettingsActionIDs.APPLY, edit);
         return result.values["changed"] == "true";
     }
 

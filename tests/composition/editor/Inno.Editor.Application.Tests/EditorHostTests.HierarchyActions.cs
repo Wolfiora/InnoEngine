@@ -20,7 +20,7 @@ public sealed partial class EditorHostTests
         GameObject parent = edits!.CreateGameObject(scene);
         GameObject first = edits.CreateGameObject(scene);
         GameObject second = edits.CreateGameObject(scene);
-        EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe(SceneActionIDs.C_MOVE_GAME_OBJECTS));
+        EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe(SceneActionIDs.MOVE_GAME_OBJECTS));
         Assert.True(descriptor.transactional);
 
         var move = new EditorActionRequest(
@@ -41,7 +41,7 @@ public sealed partial class EditorHostTests
         Assert.Same(parent.transform, second.transform.parent);
 
         EditorActionRequest cycle = host.interactions.CreateRequest(
-            SceneActionIDs.C_MOVE_GAME_OBJECTS,
+            SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = scene.identity.persistentID, parent = first.identity.persistentID },
             [EditorObjectReference.Capture(parent)]
         );
@@ -50,14 +50,14 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(cycle).status);
 
         EditorActionRequest stale = host.interactions.CreateRequest(
-            SceneActionIDs.C_MOVE_GAME_OBJECTS,
+            SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = Guid.NewGuid() },
             [EditorObjectReference.Capture(parent)]
         );
         Assert.False(host.interactions.Query(stale).canExecute);
 
         EditorActionRequest transfer = host.interactions.CreateRequest(
-            SceneActionIDs.C_MOVE_GAME_OBJECTS,
+            SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = other.identity.persistentID },
             [EditorObjectReference.Capture(parent)]
         );
@@ -81,7 +81,7 @@ public sealed partial class EditorHostTests
         Assert.True(before > 0);
 
         EditorActionRequest reorder = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_SCENE_INDEX,
+            SceneActionIDs.SET_SCENE_INDEX,
             0,
             [EditorObjectReference.Capture(second)]
         );
@@ -91,7 +91,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(before, host.scenes.GetSceneIndex(second));
         EditorActionRequest outside = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_SCENE_INDEX,
+            SceneActionIDs.SET_SCENE_INDEX,
             host.scenes.loadedScenes.Count,
             [EditorObjectReference.Capture(second)]
         );
@@ -99,28 +99,28 @@ public sealed partial class EditorHostTests
 
         GameObject root = edits!.CreateGameObject(first);
         EditorActionResult prefab = host.interactions.Execute(
-            host.interactions.CreateRequest(SceneActionIDs.C_SAVE_PREFAB_ASSET, string.Empty, [EditorObjectReference.Capture(root)])
+            host.interactions.CreateRequest(SceneActionIDs.SAVE_PREFAB_ASSET, string.Empty, [EditorObjectReference.Capture(root)])
         );
         Assert.True(prefab.succeeded, prefab.message);
-        string prefabPath = prefab.values[SceneActionIDs.C_PATH_VALUE];
+        string prefabPath = prefab.values[SceneActionIDs.PATH_VALUE];
         string prefabFile = Path.Combine(m_project, "Assets", prefabPath);
         Assert.True(File.Exists(prefabFile));
         byte[] original = File.ReadAllBytes(prefabFile);
         edits.RenameGameObject(root, "OverwrittenRoot");
         EditorActionRequest overwrite = host.interactions.CreateRequest(
-            SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+            SceneActionIDs.OVERWRITE_PREFAB_ASSET,
             prefabPath,
             [EditorObjectReference.Capture(root)]
         );
         EditorActionResult overwritten = host.interactions.Execute(overwrite);
         Assert.True(overwritten.succeeded, overwritten.message);
-        Assert.Equal(prefabPath, overwritten.values[SceneActionIDs.C_PATH_VALUE]);
+        Assert.Equal(prefabPath, overwritten.values[SceneActionIDs.PATH_VALUE]);
         Assert.NotEqual(original, File.ReadAllBytes(prefabFile));
         Assert.Single(Directory.GetFiles(Path.GetDirectoryName(prefabFile)!, "*.iprefab"));
         Assert.False(
             host.interactions.Query(
                 host.interactions.CreateRequest(
-                    SceneActionIDs.C_OVERWRITE_PREFAB_ASSET,
+                    SceneActionIDs.OVERWRITE_PREFAB_ASSET,
                     "Missing.iprefab",
                     [EditorObjectReference.Capture(root)]
                 )
@@ -128,9 +128,9 @@ public sealed partial class EditorHostTests
         );
 
         EditorActionResult saved = host.interactions.Execute(
-            host.interactions.CreateRequest(SceneActionIDs.C_SAVE_SCENE_TO_DIRECTORY, string.Empty, [EditorObjectReference.Capture(first)])
+            host.interactions.CreateRequest(SceneActionIDs.SAVE_SCENE_TO_DIRECTORY, string.Empty, [EditorObjectReference.Capture(first)])
         );
         Assert.True(saved.succeeded, saved.message);
-        Assert.True(File.Exists(Path.Combine(m_project, "Assets", saved.values[SceneActionIDs.C_PATH_VALUE])));
+        Assert.True(File.Exists(Path.Combine(m_project, "Assets", saved.values[SceneActionIDs.PATH_VALUE])));
     }
 }
