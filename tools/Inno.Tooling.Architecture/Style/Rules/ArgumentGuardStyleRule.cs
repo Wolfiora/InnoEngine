@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // hand-written `if`. A position that cannot hold a statement (an expression body, an initializer) is not reported.
 internal sealed class ArgumentGuardStyleRule : StyleRule
 {
-    private const string C_ID = "E-05";
+    private const string ID = "E-05";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -30,7 +30,7 @@ internal sealed class ArgumentGuardStyleRule : StyleRule
                                                           && IsParameterOfBlockBody(coalesce, name.Identifier.ValueText):
                     findings.Add(
                         source.Finding(
-                            C_ID,
+                            ID,
                             coalesce.Right.SpanStart,
                             "Validate the parameter first with `ArgumentNullException.ThrowIfNull`."
                         )
@@ -41,7 +41,7 @@ internal sealed class ArgumentGuardStyleRule : StyleRule
                 && IsNullArgumentThrow(thrown, tested):
                     findings.Add(
                         source.Finding(
-                            C_ID,
+                            ID,
                             check.SpanStart,
                             "Write `ArgumentNullException.ThrowIfNull` instead of a hand-written null check."
                         )

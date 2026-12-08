@@ -23,8 +23,8 @@ internal static class FrameworkReferenceResolver
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (string identity in new[]
                  {
-                     ScriptCompilationEnvironment.C_TARGET_FRAMEWORK,
-                     ScriptCompilationEnvironment.C_LANGUAGE_VERSION,
+                     ScriptCompilationEnvironment.TARGET_FRAMEWORK,
+                     ScriptCompilationEnvironment.LANGUAGE_VERSION,
                      typeof(CSharpCompilation).Module.ModuleVersionId.ToString("N"),
                      typeof(FrameworkReferenceResolver).Module.ModuleVersionId.ToString("N"),
                      inputs.sdkIdentity,

@@ -20,7 +20,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench : UserControl
 {
-    private const double C_TITLE_DRAG_THRESHOLD = 4;
+    private const double TITLE_DRAG_THRESHOLD = 4;
     private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
     private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
@@ -258,7 +258,7 @@ internal sealed partial class EditorWorkbench : UserControl
                 m_hierarchy.RefreshIcons(icons);
                 m_inspector.RefreshIcons(icons);
                 if (m_interactions.selection.selectedTarget is string target
-                    && target.StartsWith(EditorModulesPanel.C_SELECTION_PREFIX, StringComparison.Ordinal)
+                    && target.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
                 ) {
                     m_refreshPending = true;
                 }
@@ -318,7 +318,7 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         if (evnt is EditorActionCompletedEvent completed)
         {
-            if (completed.action is not (AvaloniaHierarchy.C_SELECT or AvaloniaHierarchy.C_CLEAR_SELECTION))
+            if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
             {
                 m_refreshPending = true;
             }
@@ -337,8 +337,8 @@ internal sealed partial class EditorWorkbench : UserControl
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
         m_inspector.RefreshSelection(m_hierarchy.SyncSelection());
-        UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_UNDO)).canExecute;
-        RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.C_REDO)).canExecute;
+        UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.UNDO)).canExecute;
+        RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.REDO)).canExecute;
     }
 
     private void Execute(
@@ -355,7 +355,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         if (selectResult && result.succeeded && result.objects.Count != 0)
         {
-            _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.C_SELECT, [result.objects[0]]));
+            _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.SELECT, [result.objects[0]]));
         }
     }
 
@@ -393,7 +393,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         Window window = m_presentation.window.window;
         Point delta = args.GetPosition(window) - m_titlePressPosition;
-        if (Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) >= C_TITLE_DRAG_THRESHOLD)
+        if (Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) >= TITLE_DRAG_THRESHOLD)
         {
             m_titlePress = null;
             args.Pointer.Capture(null);
@@ -476,7 +476,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private void OnOpenProject(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaOpenProjectAction.C_ID)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaOpenProjectAction.ID)));
 
     private void OnSave(
         object? sender,
@@ -486,10 +486,10 @@ internal sealed partial class EditorWorkbench : UserControl
     private void OnUndo(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.C_UNDO)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.UNDO)));
 
     private void OnRedo(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.C_REDO)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.REDO)));
 }

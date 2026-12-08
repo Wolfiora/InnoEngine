@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorHistoryHandler(DataAssetDocuments.C_HISTORY)]
+[EditorHistoryHandler(DataAssetDocuments.HISTORY)]
 internal sealed class DataAssetDraftHistory(DataAssetDocuments documents) : EditorHistoryHandler
 {
     /// <inheritdoc/>

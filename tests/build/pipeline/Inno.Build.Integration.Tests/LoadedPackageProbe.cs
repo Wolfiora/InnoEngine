@@ -12,7 +12,7 @@ namespace Inno.Build.Integration.Tests;
 
 internal static class LoadedPackageProbe
 {
-    internal const string C_VERIFIED = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
+    internal const string VERIFIED = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
 
     internal static void AssertLoadedContent(
         string expected,
@@ -34,7 +34,7 @@ internal static class LoadedPackageProbe
         GC.Collect();
         Assert.False(retired.IsAlive);
         Assert.False(retiredAssembly.IsAlive);
-        Console.WriteLine(C_VERIFIED);
+        Console.WriteLine(VERIFIED);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

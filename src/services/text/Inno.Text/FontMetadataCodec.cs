@@ -8,8 +8,8 @@ namespace Inno.Text;
 /// </summary>
 public static class FontMetadataCodec
 {
-    private const uint C_MAGIC = 0x544E_4649;
-    private const int C_SIZE = 16;
+    private const uint MAGIC = 0x544E_4649;
+    private const int SIZE = 16;
 
     /// <summary>
     /// Encodes validated metadata into a deterministic runtime payload.
@@ -22,8 +22,8 @@ public static class FontMetadataCodec
     /// </returns>
     public static byte[] Encode(FontMetadata metadata)
     {
-        var output = new byte[C_SIZE];
-        BinaryPrimitives.WriteUInt32LittleEndian(output, C_MAGIC);
+        var output = new byte[SIZE];
+        BinaryPrimitives.WriteUInt32LittleEndian(output, MAGIC);
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(4), metadata.faceCount);
         BinaryPrimitives.WriteInt64LittleEndian(output.AsSpan(8), metadata.encodedByteLength);
         return output;
@@ -40,7 +40,7 @@ public static class FontMetadataCodec
     /// </returns>
     public static FontMetadata Decode(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length != C_SIZE || BinaryPrimitives.ReadUInt32LittleEndian(payload) != C_MAGIC)
+        if (payload.Length != SIZE || BinaryPrimitives.ReadUInt32LittleEndian(payload) != MAGIC)
         {
             throw new InvalidOperationException("The font runtime payload is invalid.");
         }

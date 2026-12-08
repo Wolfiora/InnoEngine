@@ -59,7 +59,7 @@ public readonly struct EditorInteraction
     /// <see langword="true"/> when the built-in selection action executed; otherwise, <see langword="false"/>.
     /// </returns>
     public bool Select()
-        => Execute(target is null ? EditorBuiltInInteractionIDs.C_CLEAR_SELECTION : EditorBuiltInInteractionIDs.C_SELECT).accepted;
+        => Execute(target is null ? EditorBuiltInInteractionIDs.CLEAR_SELECTION : EditorBuiltInInteractionIDs.SELECT).accepted;
 
     /// <summary>
     /// Queries an action for this area and target.

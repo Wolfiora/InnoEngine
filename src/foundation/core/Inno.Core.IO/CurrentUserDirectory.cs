@@ -59,9 +59,9 @@ public static class CurrentUserDirectory
         }
         else
         {
-            const UnixFileMode C_ACCESS = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-            Directory.CreateDirectory(root, C_ACCESS);
-            File.SetUnixFileMode(root, C_ACCESS);
+            const UnixFileMode ACCESS = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            Directory.CreateDirectory(root, ACCESS);
+            File.SetUnixFileMode(root, ACCESS);
         }
         return root;
     }

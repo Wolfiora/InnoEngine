@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // When alignment would pass the hard line limit, the lines are indented four spaces from the statement.
 internal sealed class OperatorAlignmentStyleRule : StyleRule
 {
-    private const string C_ID = "F-05";
+    private const string ID = "F-05";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -24,7 +24,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
     ) {
         foreach ((int position, List<StyleEdit> _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, position, "Align the operator continuation lines with the first operand."));
+            findings.Add(source.Finding(ID, position, "Align the operator continuation lines with the first operand."));
         }
     }
 
@@ -65,7 +65,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
                     static node => node is StatementSyntax or MemberDeclarationSyntax
                 );
                 if (owner is null) continue;
-                target = source.Indentation(owner.GetFirstToken().SpanStart) + StyleLayout.C_INDENT;
+                target = source.Indentation(owner.GetFirstToken().SpanStart) + StyleLayout.INDENT;
             }
 
             List<StyleEdit> edits = [];
@@ -97,7 +97,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
             for (int line = lines[index]; line <= end; line++)
             {
                 TextLine textLine = source.text.Lines[line];
-                if (textLine.End - textLine.Start + delta > StyleLayout.C_HARD_WIDTH) return true;
+                if (textLine.End - textLine.Start + delta > StyleLayout.HARD_WIDTH) return true;
             }
         }
 

@@ -18,8 +18,8 @@ public sealed class ValidationDocumentationCompilationTests
     public async Task SuccessfulSourceComparisonRetainsSeparateOwnerAndPackageInputs()
     {
         using var repository = new ValidationRepository();
-        const string C_EXAMPLE = "src/Example/Example.csproj";
-        const string C_OTHER = "src/Other/Other.csproj";
+        const string EXAMPLE = "src/Example/Example.csproj";
+        const string OTHER = "src/Other/Other.csproj";
         string feed = repository.PathOf("artifacts/package-feed");
         string packages = repository.PathOf("artifacts/packages");
         Directory.CreateDirectory(feed);
@@ -36,7 +36,7 @@ public sealed class ValidationDocumentationCompilationTests
             content.Write("first");
         }
         repository.Write(
-            C_EXAMPLE,
+            EXAMPLE,
             ValidationRepository.Project(
                 new XElement(
                     "PropertyGroup",
@@ -67,9 +67,9 @@ public sealed class ValidationDocumentationCompilationTests
         using JsonDocument first = await ExecuteAsync();
         JsonElement[] initial = Proofs(first);
         Assert.Equal(2, initial.Length);
-        JsonElement example = initial.Single(proof => proof.GetProperty("project").GetString() == C_EXAMPLE);
-        Assert.Equal(C_EXAMPLE, Assert.Single(example.GetProperty("owners").EnumerateArray()).GetString());
-        Assert.DoesNotContain(C_OTHER, example.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString()));
+        JsonElement example = initial.Single(proof => proof.GetProperty("project").GetString() == EXAMPLE);
+        Assert.Equal(EXAMPLE, Assert.Single(example.GetProperty("owners").EnumerateArray()).GetString());
+        Assert.DoesNotContain(OTHER, example.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString()));
         Assert.Matches("^[a-f0-9]{64}$", example.GetProperty("sourceIdentity").GetString()!);
         Assert.Matches("^[a-f0-9]{64}$", example.GetProperty("packages").GetProperty("inno.prooffixture/1.0.0").GetString()!);
         Assert.Equal("Debug", example.GetProperty("configuration").GetString());
@@ -79,7 +79,7 @@ public sealed class ValidationDocumentationCompilationTests
             .Single(result => result.GetProperty("id").GetString() == "documentation-examples:managed");
         Assert.Equal("Passed", exampleExecution.GetProperty("status").GetString());
         JsonElement exampleInputs = Assert.Single(exampleExecution.GetProperty("documentationInputs").EnumerateArray());
-        Assert.Equal(C_EXAMPLE, exampleInputs.GetProperty("project").GetString());
+        Assert.Equal(EXAMPLE, exampleInputs.GetProperty("project").GetString());
         Assert.Equal(example.GetProperty("packages").GetRawText(), exampleInputs.GetProperty("packages").GetRawText());
         Assert.Equal(example.GetProperty("sources").GetRawText(), exampleInputs.GetProperty("sources").GetRawText());
 
@@ -88,11 +88,11 @@ public sealed class ValidationDocumentationCompilationTests
         JsonElement[] changed = Proofs(next);
         Assert.Equal(
             example.GetProperty("sourceIdentity").GetString(),
-            changed.Single(proof => proof.GetProperty("project").GetString() == C_EXAMPLE).GetProperty("sourceIdentity").GetString()
+            changed.Single(proof => proof.GetProperty("project").GetString() == EXAMPLE).GetProperty("sourceIdentity").GetString()
         );
         Assert.NotEqual(
-            initial.Single(proof => proof.GetProperty("project").GetString() == C_OTHER).GetProperty("sourceIdentity").GetString(),
-            changed.Single(proof => proof.GetProperty("project").GetString() == C_OTHER).GetProperty("sourceIdentity").GetString()
+            initial.Single(proof => proof.GetProperty("project").GetString() == OTHER).GetProperty("sourceIdentity").GetString(),
+            changed.Single(proof => proof.GetProperty("project").GetString() == OTHER).GetProperty("sourceIdentity").GetString()
         );
         string evidence = repository.PathOf("artifacts/source-input-run-2/results.json");
         Assert.Equal(0, await repository.EvidenceAsync(evidence));
@@ -111,7 +111,7 @@ public sealed class ValidationDocumentationCompilationTests
             {
                 string kind = check.GetProperty("kind").GetString()!;
                 if (kind is not ("instructions" or "architecture" or "documentation" or "documentation-api" or "documentation-examples")
-                    && !(kind == "build" && check.GetProperty("owner").GetString() is C_EXAMPLE or C_OTHER)
+                    && !(kind == "build" && check.GetProperty("owner").GetString() is EXAMPLE or OTHER)
                 ) {
                     continue;
                 }

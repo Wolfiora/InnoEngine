@@ -32,7 +32,7 @@ internal static class EditorAutomationFrames
         int byteCount,
         CancellationToken cancellationToken
     ) {
-        if (byteCount is < 0 or > EditorAutomationProtocol.C_MAX_ARTIFACT_BYTES)
+        if (byteCount is < 0 or > EditorAutomationProtocol.MAX_ARTIFACT_BYTES)
         {
             throw new InvalidDataException("The automation artifact exceeds protocol bounds.");
         }
@@ -40,7 +40,7 @@ internal static class EditorAutomationFrames
         int offset = 0;
         while (offset < byteCount)
         {
-            int count = Math.Min(EditorAutomationProtocol.C_ARTIFACT_CHUNK_BYTES, byteCount - offset);
+            int count = Math.Min(EditorAutomationProtocol.ARTIFACT_CHUNK_BYTES, byteCount - offset);
             if (await ReadLengthAsync(stream, cancellationToken).ConfigureAwait(false) != count)
             {
                 throw new InvalidDataException("The automation artifact has a missing or invalid continuation length.");
@@ -72,7 +72,7 @@ internal static class EditorAutomationFrames
         EditorActionArtifact artifact,
         CancellationToken cancellationToken
     ) {
-        var chunk = new byte[Math.Min(EditorAutomationProtocol.C_ARTIFACT_CHUNK_BYTES, artifact.byteCount)];
+        var chunk = new byte[Math.Min(EditorAutomationProtocol.ARTIFACT_CHUNK_BYTES, artifact.byteCount)];
         int offset = 0;
         while (offset < artifact.byteCount)
         {

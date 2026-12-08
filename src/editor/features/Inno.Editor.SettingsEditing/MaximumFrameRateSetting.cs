@@ -6,10 +6,10 @@ namespace Inno.Editor.SettingsEditing;
 /// <summary>
 /// Defines the optional Editor frame-rate limit.
 /// </summary>
-[EditorSettingPath(C_PATH, order: 20)]
+[EditorSettingPath(PATH, order: 20)]
 public sealed class MaximumFrameRateSetting : EditorSetting
 {
-    internal const string C_PATH = "Editor/Rendering/Maximum Frame Rate";
+    internal const string PATH = "Editor/Rendering/Maximum Frame Rate";
 
     /// <summary>
     /// The highest configurable Editor frame rate.

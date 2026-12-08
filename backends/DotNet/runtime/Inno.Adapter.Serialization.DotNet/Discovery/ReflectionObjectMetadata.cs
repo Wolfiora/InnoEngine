@@ -9,10 +9,10 @@ namespace Inno.Adapter.Serialization.DotNet;
 
 internal static class ReflectionObjectMetadata
 {
-    private const BindingFlags C_DECLARED_MEMBERS = BindingFlags.Instance
-                                                    | BindingFlags.Public
-                                                    | BindingFlags.NonPublic
-                                                    | BindingFlags.DeclaredOnly;
+    private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance
+                                                  | BindingFlags.Public
+                                                  | BindingFlags.NonPublic
+                                                  | BindingFlags.DeclaredOnly;
 
     private static readonly ConditionalWeakTable<Type, MembersBox> MEMBERS = new();
     private static readonly ConditionalWeakTable<Type, RestoreHooksBox> RESTORE_HOOKS = new();
@@ -57,7 +57,7 @@ internal static class ReflectionObjectMetadata
         {
             Type declaringType = hierarchy[depth];
             MemberInfo[] declaredMembers = declaringType
-                .GetMembers(C_DECLARED_MEMBERS)
+                .GetMembers(DECLARED_MEMBERS)
                 .OrderBy(GetSerializableOrder)
                 .ThenBy(static member => member.MetadataToken)
                 .ToArray();
@@ -171,7 +171,7 @@ internal static class ReflectionObjectMetadata
         for (int i = 0; i < hierarchy.Count; i++)
         {
             MethodInfo[] declaredHooks = hierarchy[i]
-                .GetMethods(C_DECLARED_MEMBERS)
+                .GetMethods(DECLARED_MEMBERS)
                 .Where(static method => method.IsDefined(typeof(OnSerializableRestored), inherit: false))
                 .ToArray();
             if (declaredHooks.Length > 1)

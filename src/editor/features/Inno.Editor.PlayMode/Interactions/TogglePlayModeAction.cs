@@ -4,17 +4,17 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE,
+    PlayModeInteractionIDs.TOGGLE_PLAY_MODE,
     description = "Enters Play Mode from editing, or exits Play Mode while compiling, preparing or playing."
 )]
 [EditorToolbarItem(
-    PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE,
-    PlayModeInteractionIDs.C_MAIN_MENU_AREA,
+    PlayModeInteractionIDs.TOGGLE_PLAY_MODE,
+    PlayModeInteractionIDs.MAIN_MENU_AREA,
     EditorToolbarIcon.Play,
     "Enter Play Mode",
     activeIcon: EditorToolbarIcon.Stop
 )]
-[EditorShortcut(PlayModeInteractionIDs.C_TOGGLE_PLAY_MODE, KeyCode.P, primary: true)]
+[EditorShortcut(PlayModeInteractionIDs.TOGGLE_PLAY_MODE, KeyCode.P, primary: true)]
 internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
     /// <summary>

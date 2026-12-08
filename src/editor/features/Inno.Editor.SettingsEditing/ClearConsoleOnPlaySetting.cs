@@ -5,10 +5,10 @@ namespace Inno.Editor.SettingsEditing;
 /// <summary>
 /// Defines whether starting Play Mode clears ordinary Editor Console logs.
 /// </summary>
-[EditorSettingPath(C_PATH)]
+[EditorSettingPath(PATH)]
 public sealed class ClearConsoleOnPlaySetting : EditorSetting
 {
-    internal const string C_PATH = "Editor/Diagnostics/Console/Clear on Play";
+    internal const string PATH = "Editor/Diagnostics/Console/Clear on Play";
 
     /// <summary>
     /// Gets a new value initialized to the canonical Console retention policy.

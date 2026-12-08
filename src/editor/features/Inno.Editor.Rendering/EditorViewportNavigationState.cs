@@ -8,9 +8,9 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public sealed class EditorViewportNavigationState
 {
-    private const float C_MINIMUM_ORTHOGRAPHIC_SIZE = 0.001f;
-    private const float C_MINIMUM_FIELD_OF_VIEW = 1f;
-    private const float C_MAXIMUM_FIELD_OF_VIEW = 179f;
+    private const float MINIMUM_ORTHOGRAPHIC_SIZE = 0.001f;
+    private const float MINIMUM_FIELD_OF_VIEW = 1f;
+    private const float MAXIMUM_FIELD_OF_VIEW = 179f;
 
     private Vector3 m_position;
     private Quaternion m_rotation = Quaternion.identity;
@@ -117,7 +117,7 @@ public sealed class EditorViewportNavigationState
         get => m_orthographicSize;
         set
         {
-            if (!float.IsFinite(value) || value < C_MINIMUM_ORTHOGRAPHIC_SIZE)
+            if (!float.IsFinite(value) || value < MINIMUM_ORTHOGRAPHIC_SIZE)
             {
                 throw new ArgumentOutOfRangeException(nameof(value));
             }
@@ -134,7 +134,7 @@ public sealed class EditorViewportNavigationState
         get => m_fieldOfView;
         set
         {
-            if (!float.IsFinite(value) || value < C_MINIMUM_FIELD_OF_VIEW || value > C_MAXIMUM_FIELD_OF_VIEW)
+            if (!float.IsFinite(value) || value < MINIMUM_FIELD_OF_VIEW || value > MAXIMUM_FIELD_OF_VIEW)
             {
                 throw new ArgumentOutOfRangeException(nameof(value));
             }
@@ -230,7 +230,7 @@ public sealed class EditorViewportNavigationState
         ValidateFinite(position, nameof(position));
         ValidateRotation(rotation, nameof(rotation));
         if (!float.IsFinite(orthographicSize)
-            || orthographicSize < C_MINIMUM_ORTHOGRAPHIC_SIZE
+            || orthographicSize < MINIMUM_ORTHOGRAPHIC_SIZE
         ) {
             throw new ArgumentOutOfRangeException(nameof(orthographicSize));
         }
@@ -269,8 +269,8 @@ public sealed class EditorViewportNavigationState
         ValidateFinite(position, nameof(position));
         ValidateRotation(rotation, nameof(rotation));
         if (!float.IsFinite(fieldOfView)
-            || fieldOfView < C_MINIMUM_FIELD_OF_VIEW
-            || fieldOfView > C_MAXIMUM_FIELD_OF_VIEW
+            || fieldOfView < MINIMUM_FIELD_OF_VIEW
+            || fieldOfView > MAXIMUM_FIELD_OF_VIEW
         ) {
             throw new ArgumentOutOfRangeException(nameof(fieldOfView));
         }

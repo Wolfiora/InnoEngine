@@ -32,10 +32,10 @@ public sealed class NativeProcessTestHostTests
             NativeProcessTestHost.Run(typeof(NativeProcessHostFixture).Assembly.Location, "timeout", 3_000));
         Assert.Contains("Fixture stdout: timeout", failure.Message);
         Assert.Contains("Fixture stderr: timeout", failure.Message);
-        const string C_CHILD_PREFIX = "Child PID: ";
-        int start = failure.Message.IndexOf(C_CHILD_PREFIX, StringComparison.Ordinal);
+        const string CHILD_PREFIX = "Child PID: ";
+        int start = failure.Message.IndexOf(CHILD_PREFIX, StringComparison.Ordinal);
         Assert.True(start >= 0, failure.Message);
-        ReadOnlySpan<char> identifier = failure.Message.AsSpan(start + C_CHILD_PREFIX.Length);
+        ReadOnlySpan<char> identifier = failure.Message.AsSpan(start + CHILD_PREFIX.Length);
         int end = identifier.IndexOfAny('\r', '\n');
         int childID = int.Parse(end < 0 ? identifier : identifier[..end], CultureInfo.InvariantCulture);
         Assert.True(SpinWait.SpinUntil(() => HasExited(childID), TimeSpan.FromSeconds(5)), failure.Message);

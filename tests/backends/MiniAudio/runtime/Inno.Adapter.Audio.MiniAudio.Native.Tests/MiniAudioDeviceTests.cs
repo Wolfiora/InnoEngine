@@ -435,10 +435,10 @@ public sealed class MiniAudioDeviceTests
     private static string CreateWaveFile(int frameCount)
     {
         string path = Path.Combine(Path.GetTempPath(), $"inno-miniaudio-{Guid.NewGuid():N}.wav");
-        const int C_SAMPLE_RATE = 48_000;
-        const short C_CHANNELS = 1;
-        const short C_BITS_PER_SAMPLE = 16;
-        int dataLength = frameCount * C_CHANNELS * (C_BITS_PER_SAMPLE / 8);
+        const int SAMPLE_RATE = 48_000;
+        const short CHANNELS = 1;
+        const short BITS_PER_SAMPLE = 16;
+        int dataLength = frameCount * CHANNELS * (BITS_PER_SAMPLE / 8);
         using FileStream stream = File.Create(path);
         using var writer = new BinaryWriter(stream);
         writer.Write("RIFF"u8);
@@ -447,16 +447,16 @@ public sealed class MiniAudioDeviceTests
         writer.Write("fmt "u8);
         writer.Write(16);
         writer.Write((short)1);
-        writer.Write(C_CHANNELS);
-        writer.Write(C_SAMPLE_RATE);
-        writer.Write(C_SAMPLE_RATE * C_CHANNELS * (C_BITS_PER_SAMPLE / 8));
-        writer.Write((short)(C_CHANNELS * (C_BITS_PER_SAMPLE / 8)));
-        writer.Write(C_BITS_PER_SAMPLE);
+        writer.Write(CHANNELS);
+        writer.Write(SAMPLE_RATE);
+        writer.Write(SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8));
+        writer.Write((short)(CHANNELS * (BITS_PER_SAMPLE / 8)));
+        writer.Write(BITS_PER_SAMPLE);
         writer.Write("data"u8);
         writer.Write(dataLength);
         for (int frame = 0; frame < frameCount; frame++)
         {
-            double phase = 2d * Math.PI * 440d * frame / C_SAMPLE_RATE;
+            double phase = 2d * Math.PI * 440d * frame / SAMPLE_RATE;
             writer.Write((short)(Math.Sin(phase) * short.MaxValue * 0.1d));
         }
         return path;

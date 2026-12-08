@@ -17,8 +17,8 @@ public sealed class ArchitectureSymbolTests
     public void SourceOnlyDefersInheritedXmlButCompiledAcceptanceStillRejectsAnUnrelatedMethod()
     {
         using var fixture = new SymbolFixture();
-        const string C_PROJECT = "src/foundation/core/Inno.Core.Probe";
-        const string C_SOURCE = """
+        const string PROJECT = "src/foundation/core/Inno.Core.Probe";
+        const string SOURCE = """
             namespace Inno.Core.Probe;
             public sealed class Probe
             {
@@ -26,8 +26,8 @@ public sealed class ArchitectureSymbolTests
                 public int Read() => 1;
             }
             """;
-        fixture.Compile(C_PROJECT, "Inno.Core.Probe", C_SOURCE);
-        fixture.WriteSource(C_PROJECT, C_SOURCE);
+        fixture.Compile(PROJECT, "Inno.Core.Probe", SOURCE);
+        fixture.WriteSource(PROJECT, SOURCE);
         Assert.DoesNotContain(
             "inheritdoc requires a documented overridden or implemented contract",
             fixture.Run("--source-only"),
@@ -35,7 +35,7 @@ public sealed class ArchitectureSymbolTests
         );
         Assert.Contains(
             "inheritdoc requires a documented overridden or implemented contract",
-            fixture.Run("--metadata-only", "--api-project", C_PROJECT + "/Inno.Core.Probe.csproj"),
+            fixture.Run("--metadata-only", "--api-project", PROJECT + "/Inno.Core.Probe.csproj"),
             StringComparison.Ordinal
         );
     }
@@ -44,8 +44,8 @@ public sealed class ArchitectureSymbolTests
     public void AdditionalFileOfAPartialTypeDoesNotRepeatTheTypeDocumentation()
     {
         using var fixture = new SymbolFixture();
-        const string C_PROJECT = "src/foundation/core/Inno.Core.Probe";
-        const string C_PART = """
+        const string PROJECT = "src/foundation/core/Inno.Core.Probe";
+        const string PART = """
             namespace Inno.Core.Probe;
 
             public sealed partial class Probe
@@ -54,41 +54,41 @@ public sealed class ArchitectureSymbolTests
             }
 
             """;
-        Directory.CreateDirectory(fixture.PathFor(C_PROJECT));
-        File.WriteAllText(Path.Combine(fixture.PathFor(C_PROJECT), "Probe.Reading.cs"), C_PART);
-        fixture.WriteSource(C_PROJECT, C_PART);
+        Directory.CreateDirectory(fixture.PathFor(PROJECT));
+        File.WriteAllText(Path.Combine(fixture.PathFor(PROJECT), "Probe.Reading.cs"), PART);
+        fixture.WriteSource(PROJECT, PART);
         string output = fixture.Run("--source-only");
         Assert.Contains(
-            C_PROJECT + "/Probe.cs:3: public or protected declaration is missing explicit XML documentation.",
+            PROJECT + "/Probe.cs:3: public or protected declaration is missing explicit XML documentation.",
             output,
             StringComparison.Ordinal
         );
-        Assert.DoesNotContain(C_PROJECT + "/Probe.Reading.cs:3: public or protected declaration", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(PROJECT + "/Probe.Reading.cs:3: public or protected declaration", output, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ChangedSourceSelectionLimitsStyleAndDocumentationRulesToTheListedSources()
     {
         using var fixture = new SymbolFixture();
-        const string C_PROJECT = "src/foundation/core/Inno.Core.Probe";
-        Directory.CreateDirectory(fixture.PathFor(C_PROJECT));
-        fixture.WriteSource(C_PROJECT, "namespace Inno.Core.Probe;\n\npublic sealed class Probe { }\n");
+        const string PROJECT = "src/foundation/core/Inno.Core.Probe";
+        Directory.CreateDirectory(fixture.PathFor(PROJECT));
+        fixture.WriteSource(PROJECT, "namespace Inno.Core.Probe;\n\npublic sealed class Probe { }\n");
         File.WriteAllText(
-            Path.Combine(fixture.PathFor(C_PROJECT), "Other.cs"),
+            Path.Combine(fixture.PathFor(PROJECT), "Other.cs"),
             "namespace Inno.Core.Probe;\n\npublic sealed class Other { }\n"
         );
         string paths = fixture.PathFor("changed.txt");
-        File.WriteAllText(paths, C_PROJECT + "/Probe.cs\n");
+        File.WriteAllText(paths, PROJECT + "/Probe.cs\n");
 
         string selected = fixture.Run("--source-only", "--paths-from", paths);
-        Assert.Contains(C_PROJECT + "/Probe.cs:3: B-07:", selected, StringComparison.Ordinal);
-        Assert.Contains(C_PROJECT + "/Probe.cs:3: public or protected declaration", selected, StringComparison.Ordinal);
-        Assert.DoesNotContain(C_PROJECT + "/Other.cs", selected, StringComparison.Ordinal);
+        Assert.Contains(PROJECT + "/Probe.cs:3: B-07:", selected, StringComparison.Ordinal);
+        Assert.Contains(PROJECT + "/Probe.cs:3: public or protected declaration", selected, StringComparison.Ordinal);
+        Assert.DoesNotContain(PROJECT + "/Other.cs", selected, StringComparison.Ordinal);
         Assert.Contains("covered 1 changed source(s)", selected, StringComparison.Ordinal);
 
         string complete = fixture.Run("--source-only");
-        Assert.Contains(C_PROJECT + "/Other.cs:3: B-07:", complete, StringComparison.Ordinal);
-        Assert.Contains(C_PROJECT + "/Other.cs:3: public or protected declaration", complete, StringComparison.Ordinal);
+        Assert.Contains(PROJECT + "/Other.cs:3: B-07:", complete, StringComparison.Ordinal);
+        Assert.Contains(PROJECT + "/Other.cs:3: public or protected declaration", complete, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => fixture.Run("--paths-from", paths));
     }
 
@@ -96,9 +96,9 @@ public sealed class ArchitectureSymbolTests
     public void InheritedDocumentationUsesTheOwningProjectInsteadOfACopiedDependency()
     {
         using var fixture = new SymbolFixture();
-        const string C_CONTRACT_PROJECT = "src/foundation/core/Inno.Core.Contract";
-        const string C_CONSUMER_PROJECT = "src/editor/framework/Inno.Editor.Probe";
-        string contract = fixture.Compile(C_CONTRACT_PROJECT, "Inno.Core.Contract", """
+        const string CONTRACT_PROJECT = "src/foundation/core/Inno.Core.Contract";
+        const string CONSUMER_PROJECT = "src/editor/framework/Inno.Editor.Probe";
+        string contract = fixture.Compile(CONTRACT_PROJECT, "Inno.Core.Contract", """
             namespace Inno.Core.Contract;
             public interface IContract
             {
@@ -119,8 +119,8 @@ public sealed class ArchitectureSymbolTests
                 public int Read() => 1;
             }
             """;
-        string consumer = fixture.Compile(C_CONSUMER_PROJECT, "Inno.Editor.Probe", source, contract);
-        fixture.WriteSource(C_CONSUMER_PROJECT, source);
+        string consumer = fixture.Compile(CONSUMER_PROJECT, "Inno.Editor.Probe", source, contract);
+        fixture.WriteSource(CONSUMER_PROJECT, source);
         string copied = Path.Combine(Path.GetDirectoryName(consumer)!, Path.GetFileName(contract));
         File.Copy(contract, copied);
         File.WriteAllText(Path.ChangeExtension(copied, ".xml"), "<doc><members /></doc>");
@@ -475,10 +475,10 @@ public sealed class ArchitectureSymbolTests
         bool rejected
     ) {
         using var fixture = new SymbolFixture();
-        const string C_RELATIVE = "src/content/deployment/Inno.Content";
+        const string RELATIVE = "src/content/deployment/Inno.Content";
         string source = "internal class Probe { void Read() { " + operation + " } }";
-        fixture.Compile(C_RELATIVE, "Inno.Content", source);
-        fixture.WriteSource(C_RELATIVE, source);
+        fixture.Compile(RELATIVE, "Inno.Content", source);
+        fixture.WriteSource(RELATIVE, source);
         string output = fixture.Run();
         Assert.Equal(rejected, output.Contains("shared content owners must receive reading contracts", StringComparison.Ordinal));
     }

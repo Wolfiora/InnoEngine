@@ -4,8 +4,8 @@ namespace Inno.Integration.WindowsX64.Build;
 
 internal static class WindowsX64NativeProducts
 {
-    private const string C_INPUT = "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs";
+    private const string INPUT = "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs";
 
     internal static NativeComponentBuildOptions Options(string component)
-        => new(NativeLibraryKind.Shared, inputPaths: [C_INPUT]);
+        => new(NativeLibraryKind.Shared, inputPaths: [INPUT]);
 }

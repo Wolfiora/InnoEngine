@@ -17,7 +17,7 @@ namespace Inno.Tooling.Documentation;
 /// </summary>
 public sealed class DocumentationSnapshot : IDisposable
 {
-    private const int C_MAX_CONTENT = 16_000;
+    private const int MAX_CONTENT = 16_000;
     private readonly string m_cache;
     private readonly DocumentationManifest m_manifest;
     private readonly FileLease m_reading;
@@ -333,7 +333,7 @@ public sealed class DocumentationSnapshot : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(request), "Continuation offset exceeds the selected content.");
         }
-        int end = Math.Min(text.Length, request.offset + C_MAX_CONTENT);
+        int end = Math.Min(text.Length, request.offset + MAX_CONTENT);
         if (end < text.Length)
         {
             int newline = text.LastIndexOf('\n', end - 1, end - request.offset);
@@ -538,7 +538,7 @@ public sealed class DocumentationSnapshot : IDisposable
         List<DocumentationContinuation> continuations = Contracts(owner);
         bool independentPage = m_origins.ContainsKey(owner.path + "\0" + selected.id) && owner.symbols.Count == 1;
         string text = independentPage ? owner.text : selected.declaration;
-        if (text.Length > C_MAX_CONTENT)
+        if (text.Length > MAX_CONTENT)
         {
             continuations.Insert(
                 0,

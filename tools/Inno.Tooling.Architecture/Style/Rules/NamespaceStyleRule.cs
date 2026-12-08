@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // N-01: namespaces are file-scoped.
 internal sealed class NamespaceStyleRule : StyleRule
 {
-    private const string C_ID = "N-01";
+    private const string ID = "N-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -21,7 +21,7 @@ internal sealed class NamespaceStyleRule : StyleRule
     ) {
         foreach (NamespaceDeclarationSyntax block in source.root.DescendantNodes().OfType<NamespaceDeclarationSyntax>())
         {
-            findings.Add(source.Finding(C_ID, block.SpanStart, "Use a file-scoped namespace."));
+            findings.Add(source.Finding(ID, block.SpanStart, "Use a file-scoped namespace."));
         }
     }
 }

@@ -16,7 +16,7 @@ namespace Inno.Adapter.Rendering.Bgfx;
 /// </summary>
 public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRenderGraphBackend
 {
-    private const uint C_TRANSIENT_CACHE_RETENTION_FRAMES = 8;
+    private const uint TRANSIENT_CACHE_RETENTION_FRAMES = 8;
 
     private static int s_nextGeneration;
 

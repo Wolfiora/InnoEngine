@@ -8,8 +8,8 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 internal sealed class ScriptCompilationEnvironment
 {
-    internal const string C_TARGET_FRAMEWORK = "net10.0";
-    internal const string C_LANGUAGE_VERSION = "14.0";
+    internal const string TARGET_FRAMEWORK = "net10.0";
+    internal const string LANGUAGE_VERSION = "14.0";
 
     internal ScriptCompilationEnvironment(
         IReadOnlyList<MetadataReference> frameworkReferences,

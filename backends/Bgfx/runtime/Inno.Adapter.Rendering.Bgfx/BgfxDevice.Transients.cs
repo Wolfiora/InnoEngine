@@ -116,7 +116,7 @@ public sealed unsafe partial class BgfxDevice
     }
 
     private bool CacheEntryExpired(ulong lastUsedSubmission)
-        => m_submissionSequence - lastUsedSubmission > C_TRANSIENT_CACHE_RETENTION_FRAMES;
+        => m_submissionSequence - lastUsedSubmission > TRANSIENT_CACHE_RETENTION_FRAMES;
 
     private readonly record struct PooledTransientTexture(
         RenderTextureDescriptor descriptor,

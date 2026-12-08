@@ -301,6 +301,26 @@ public static class IconIDs
     public const string PLUGIN = "inno:plugin";
 
     /// <summary>
+    /// The Hierarchy panel icon ID.
+    /// </summary>
+    public const string HIERARCHY = "inno:hierarchy";
+
+    /// <summary>
+    /// The Inspector panel icon ID.
+    /// </summary>
+    public const string INSPECTOR = "inno:inspector";
+
+    /// <summary>
+    /// The statistics icon ID.
+    /// </summary>
+    public const string STATISTICS = "inno:statistics";
+
+    /// <summary>
+    /// The default Editor panel icon ID.
+    /// </summary>
+    public const string INNO = "inno:inno";
+
+    /// <summary>
     /// The icon for node graphs.
     /// </summary>
     public const string GRAPH = "inno:graph";

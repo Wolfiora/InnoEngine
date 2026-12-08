@@ -75,11 +75,11 @@ public sealed class NuGetLoadedIdentityTests
                 )
             ).Save(project);
             string defaultAssets = Path.Combine(root, "obj", "project.assets.json");
-            const string C_STALE = "unrelated stale default assets must never be consumed";
+            const string STALE = "unrelated stale default assets must never be consumed";
             if (staleDefault)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(defaultAssets)!);
-                File.WriteAllText(defaultAssets, C_STALE);
+                File.WriteAllText(defaultAssets, STALE);
             }
             string[] owner = isolated ? ["-p:ArtifactsPath=" + Path.Combine(root, "owned-output")] : [];
             string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
@@ -96,7 +96,7 @@ public sealed class NuGetLoadedIdentityTests
                 Assert.StartsWith(Path.Combine(root, "owned-output"), assetsPath, StringComparison.OrdinalIgnoreCase);
                 if (staleDefault)
                 {
-                    Assert.Equal(C_STALE, File.ReadAllText(defaultAssets));
+                    Assert.Equal(STALE, File.ReadAllText(defaultAssets));
                 }
                 else
                 {
@@ -152,6 +152,6 @@ public sealed class NuGetLoadedIdentityTests
             DotNetSdkEnvironment.Create(sdk),
             cancellationToken
         );
-        Assert.Equal(LoadedPackageProbe.C_VERIFIED, output.Trim());
+        Assert.Equal(LoadedPackageProbe.VERIFIED, output.Trim());
     }
 }

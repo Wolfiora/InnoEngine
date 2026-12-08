@@ -19,9 +19,9 @@ internal sealed record ScriptSourceSet(
     IReadOnlyList<ScriptAssemblyInput> assemblies,
     bool includesEditor
 ) {
-    private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
-    private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
-    private const string C_TEST_ASSEMBLY_NAME = "Inno.TestScripts";
+    private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
+    private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
+    private const string TEST_ASSEMBLY_NAME = "Inno.TestScripts";
 
     internal IEnumerable<ScriptManagedReference> GetCompilationReferences(ScriptAssemblyInput assembly)
         => GetManagedReferences(assembly).Concat(assembly.packageCompileReferences);
@@ -94,11 +94,11 @@ internal sealed record ScriptSourceSet(
         {
             AddBuilder(builders, definition);
         }
-        if (builders.ContainsKey(C_GAME_ASSEMBLY_NAME) || builders.ContainsKey(C_EDITOR_ASSEMBLY_NAME)
-            || builders.ContainsKey(C_TEST_ASSEMBLY_NAME)
+        if (builders.ContainsKey(GAME_ASSEMBLY_NAME) || builders.ContainsKey(EDITOR_ASSEMBLY_NAME)
+            || builders.ContainsKey(TEST_ASSEMBLY_NAME)
         ) {
             throw new InvalidDataException(
-                $"Assembly definitions cannot use the reserved {C_GAME_ASSEMBLY_NAME}, {C_EDITOR_ASSEMBLY_NAME} or {C_TEST_ASSEMBLY_NAME} names."
+                $"Assembly definitions cannot use the reserved {GAME_ASSEMBLY_NAME}, {EDITOR_ASSEMBLY_NAME} or {TEST_ASSEMBLY_NAME} names."
             );
         }
 
@@ -174,7 +174,7 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_GAME_ASSEMBLY_NAME,
+                GAME_ASSEMBLY_NAME,
                 AssetSourceID.project,
                 ScriptAssemblyScope.Runtime,
                 AssemblyDomain.InnoScripting,
@@ -185,7 +185,7 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_EDITOR_ASSEMBLY_NAME,
+                EDITOR_ASSEMBLY_NAME,
                 AssetSourceID.project,
                 ScriptAssemblyScope.Editor,
                 AssemblyDomain.InnoScripting,
@@ -196,7 +196,7 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_TEST_ASSEMBLY_NAME,
+                TEST_ASSEMBLY_NAME,
                 AssetSourceID.project,
                 ScriptAssemblyScope.Tests,
                 AssemblyDomain.InnoScripting,
@@ -268,9 +268,9 @@ internal sealed record ScriptSourceSet(
             {
                 builder = builders[scope switch
                 {
-                    ScriptAssemblyScope.Tests => C_TEST_ASSEMBLY_NAME,
-                    ScriptAssemblyScope.Editor => C_EDITOR_ASSEMBLY_NAME,
-                    _ => C_GAME_ASSEMBLY_NAME
+                    ScriptAssemblyScope.Tests => TEST_ASSEMBLY_NAME,
+                    ScriptAssemblyScope.Editor => EDITOR_ASSEMBLY_NAME,
+                    _ => GAME_ASSEMBLY_NAME
                 }];
             }
             else
@@ -301,9 +301,9 @@ internal sealed record ScriptSourceSet(
         ScriptAssemblyInput[] assemblies = ValidateAndOrderAssemblies(compilationBuilders, plugins);
         ValidateManagedReferenceOwners(assemblies);
         return new ScriptSourceSet(
-            builders[C_GAME_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray(),
+            builders[GAME_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray(),
             includeEditor
-            ? builders[C_EDITOR_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray()
+            ? builders[EDITOR_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray()
             : [],
             includeEditor
             ? activeDefinitions
@@ -505,9 +505,9 @@ internal sealed record ScriptSourceSet(
         IReadOnlyList<PluginCandidate> plugins,
         IReadOnlyDictionary<string, PluginDefaultNames> defaultNames
     ) {
-        AssemblyBuilder game = builders[C_GAME_ASSEMBLY_NAME];
-        AssemblyBuilder editor = builders[C_EDITOR_ASSEMBLY_NAME];
-        AssemblyBuilder tests = builders[C_TEST_ASSEMBLY_NAME];
+        AssemblyBuilder game = builders[GAME_ASSEMBLY_NAME];
+        AssemblyBuilder editor = builders[EDITOR_ASSEMBLY_NAME];
+        AssemblyBuilder tests = builders[TEST_ASSEMBLY_NAME];
         foreach (PluginCandidate plugin in plugins)
         {
             PluginDefaultNames names = defaultNames[plugin.manifest.pluginId];
@@ -571,9 +571,9 @@ internal sealed record ScriptSourceSet(
                 tests.references.Add(definition.name);
             }
         }
-        editor.references.Add(C_GAME_ASSEMBLY_NAME);
-        tests.references.Add(C_GAME_ASSEMBLY_NAME);
-        tests.references.Add(C_EDITOR_ASSEMBLY_NAME);
+        editor.references.Add(GAME_ASSEMBLY_NAME);
+        tests.references.Add(GAME_ASSEMBLY_NAME);
+        tests.references.Add(EDITOR_ASSEMBLY_NAME);
     }
 
     private static ScriptAssemblyDefinition? FindNearestDefinition(

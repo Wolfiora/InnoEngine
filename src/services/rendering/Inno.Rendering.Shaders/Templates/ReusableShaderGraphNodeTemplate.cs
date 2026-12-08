@@ -4,7 +4,7 @@ using Inno.Rendering.Assets;
 
 namespace Inno.Rendering.Shaders;
 
-[ShaderGraphTemplate(ShaderBuiltInIDs.C_NODE_TEMPLATE, "Reusable Node")]
+[ShaderGraphTemplate(ShaderBuiltInIDs.NODE_TEMPLATE, "Reusable Node")]
 internal sealed class ReusableShaderGraphNodeTemplate : ShaderGraphTemplate
 {
     /// <summary>

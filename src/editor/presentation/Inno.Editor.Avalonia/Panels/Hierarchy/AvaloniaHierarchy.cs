@@ -18,8 +18,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaHierarchy : TreeView
 {
-    internal const string C_SELECT = "editor/select";
-    internal const string C_CLEAR_SELECTION = "editor/clear-selection";
+    internal const string SELECT = "editor/select";
+    internal const string CLEAR_SELECTION = "editor/clear-selection";
 
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
@@ -235,11 +235,11 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             {
                 if (selected.Length == 0)
                 {
-                    m_execute(new EditorActionRequest(C_CLEAR_SELECTION), false);
+                    m_execute(new EditorActionRequest(CLEAR_SELECTION), false);
                 }
                 else if (m_items.ContainsKey(selected[0]))
                 {
-                    m_execute(new EditorActionRequest(C_SELECT, selected), false);
+                    m_execute(new EditorActionRequest(SELECT, selected), false);
                 }
                 return;
             }

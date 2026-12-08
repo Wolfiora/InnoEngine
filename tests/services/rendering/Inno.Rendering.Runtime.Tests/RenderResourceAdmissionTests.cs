@@ -196,7 +196,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
             new RenderResourceLimits { uploadPages = 1, uploadResidentBytes = 4096, uploadBytesPerFrame = 36 });
         for (int frame = 0; frame < 256; frame++)
         {
-            runtime.Submit(CreateRequest("Upload budget", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.C_EXTENSION_ID }));
+            runtime.Submit(CreateRequest("Upload budget", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
             BeginRenderFrame(runtime, 0f);
             runtime.AfterRender(default);
             runtime.EndFrame(default);
@@ -213,7 +213,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void FrameUploadsReusePagesAndResetSliceOffsetsBetweenFrames()
     {
         var device = new RecordingRenderDevice();
-        var asset = new RenderPipelineAsset { pipelineTypeId = UploadPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
 
         runtime.Submit(CreateRequest("Upload A", asset));
@@ -248,7 +248,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
 
         var compiler = new DelayedTextureArtifactSource();
         var device = new RecordingRenderDevice();
-        var asset = new RenderPipelineAsset { pipelineTypeId = TexturePrewarmPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = TexturePrewarmPipeline.EXTENSION_ID };
         var artifacts = new DelayedArtifactProvider(compiler);
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: artifacts);
         runtime.Submit(CreateRequest("Prewarm", asset));
@@ -269,7 +269,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
-        var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         runtime.Submit(CreateRequest("Readback", asset));
 
@@ -304,8 +304,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        runtime.Submit(CreateRequest("Upload", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.C_EXTENSION_ID }));
-        runtime.Submit(CreateRequest("Readback", new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.C_EXTENSION_ID }));
+        runtime.Submit(CreateRequest("Upload", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
+        runtime.Submit(CreateRequest("Readback", new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID }));
         BeginRenderFrame(runtime, 0f);
         runtime.AfterRender(default);
         runtime.EndFrame(default);
@@ -332,7 +332,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         using var cancellation = new CancellationTokenSource();
         ReadbackPipeline.texture = device.textureHandle;
         ReadbackPipeline.cancellationToken = cancellation.Token;
-        var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         runtime.Submit(CreateRequest("Canceled Readback", asset));
 

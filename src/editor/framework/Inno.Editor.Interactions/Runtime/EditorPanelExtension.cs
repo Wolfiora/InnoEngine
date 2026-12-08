@@ -18,6 +18,7 @@ public sealed class EditorPanelExtension
         string id,
         string title,
         int order,
+        string? iconID,
         EditorPanel panel,
         Func<bool> takeFocusRequest,
         Action<Exception> quarantine
@@ -26,6 +27,7 @@ public sealed class EditorPanelExtension
         this.id = id;
         this.title = title;
         this.order = order;
+        this.iconID = iconID;
         m_panel = panel;
         m_takeFocusRequest = takeFocusRequest;
         m_quarantine = quarantine;
@@ -45,6 +47,11 @@ public sealed class EditorPanelExtension
     /// Gets the stable panel ordering value.
     /// </summary>
     public int order { get; }
+
+    /// <summary>
+    /// Gets the declared Editor icon identifier, or null when the panel uses the host default.
+    /// </summary>
+    public string? iconID { get; }
 
     /// <summary>
     /// Gets whether this panel is open in the current extension generation.

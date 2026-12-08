@@ -27,6 +27,8 @@ All other clauses of those units remain in force. Where a general clause and a r
 
 The T04 amendment changes NM-07 for public constants. They use UPPER_SNAKE without the `C_` prefix. Non-public and local constants retain their prefix.
 
+The repository-wide constant naming amendment supersedes that distinction. NM-07 now requires UPPER_SNAKE without the `C_` prefix for every constant field and local constant.
+
 ## Interpretations
 
 The rulebook resolves these points where the approved revisions allowed more than one reading:

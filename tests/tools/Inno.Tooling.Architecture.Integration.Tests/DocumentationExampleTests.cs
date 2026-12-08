@@ -439,7 +439,7 @@ public sealed class DocumentationExampleTests : IDisposable
             "Inno.ScriptApi.Editor",
             "namespace Logical; public static class Tools { public static int Inspect() => 1; }"
         );
-        const string C_XML = """
+        const string XML = """
             <doc><assembly><name>ASSEMBLY</name></assembly>
             <provenance format="inno-script-documentation/2"><type id="T:Logical.Renamed" source="T:Inno.Probe.Probe" assembly="Inno.Probe" /></provenance>
             <members><member name="T:Logical.Renamed"><summary>Uses the logical caller contract.</summary></member>
@@ -449,7 +449,7 @@ public sealed class DocumentationExampleTests : IDisposable
             """;
         File.WriteAllText(
             Path.ChangeExtension(runtime, ".xml"),
-            C_XML.Replace("ASSEMBLY", "Inno.ScriptApi.Runtime", StringComparison.Ordinal)
+            XML.Replace("ASSEMBLY", "Inno.ScriptApi.Runtime", StringComparison.Ordinal)
                 .Replace(
                     "</provenance>",
                     "<type id=\"T:Logical.Owned\" source=\"T:Inno.Probe.Owned\" assembly=\"Inno.Probe\" /></provenance>",
@@ -458,7 +458,7 @@ public sealed class DocumentationExampleTests : IDisposable
         );
         File.WriteAllText(
             Path.ChangeExtension(editor, ".xml"),
-            C_XML.Replace("ASSEMBLY", "Inno.ScriptApi.Editor", StringComparison.Ordinal)
+            XML.Replace("ASSEMBLY", "Inno.ScriptApi.Editor", StringComparison.Ordinal)
                 .Replace("Logical.Renamed", "Logical.Tools", StringComparison.Ordinal)
                 .Replace("T:Inno.Probe.Probe", "T:Inno.Probe.EditorProbe", StringComparison.Ordinal)
         );
@@ -557,7 +557,7 @@ public sealed class DocumentationExampleTests : IDisposable
         Assert.Equal(previous, File.ReadAllBytes(output));
         File.WriteAllText(
             Path.ChangeExtension(runtime, ".xml"),
-            C_XML.Replace("T:Inno.Probe.Probe", "T:Missing.Owner", StringComparison.Ordinal)
+            XML.Replace("T:Inno.Probe.Probe", "T:Missing.Owner", StringComparison.Ordinal)
         );
         Assert.Throws<InvalidDataException>(() => DocumentationReferences.ExportApi([..arguments, "--surface", "runtime-script"]));
         Assert.Equal(previous, File.ReadAllBytes(output));
@@ -639,15 +639,15 @@ public sealed class DocumentationExampleTests : IDisposable
         File.Copy(reportPath, Path.Combine(m_root, "receipt/managed-documentation-examples.json"), overwrite: true);
         string directory = Path.Combine(m_root, "receipt");
         var hash = new string('a', 64);
-        const string C_OWNER = "src/Inno.Probe/Inno.Probe.csproj";
-        const string C_ID = "documentation-examples:managed";
+        const string OWNER = "src/Inno.Probe/Inno.Probe.csproj";
+        const string ID = "documentation-examples:managed";
         var context = new { catalog.sourceTree, catalog.snapshot, catalog.contentIdentity };
         var check = new
         {
-            id = C_ID,
+            id = ID,
             kind = "documentation-examples",
             context = "managed",
-            projects = new[] { C_OWNER },
+            projects = new[] { OWNER },
             documentation = new { pages = new[] { pageID }, configuration = "Debug", target = (string?)null }
         };
         var policy = new { id = "documentation", kind = "documentation", documentation = context };
@@ -655,13 +655,13 @@ public sealed class DocumentationExampleTests : IDisposable
             "receipt/plan.json",
             JsonSerializer.Serialize(new { environment = hash, documentation = context, checks = new object[] { check, policy } })
         );
-        using FileStream owner = File.OpenRead(Path.Combine(m_root, C_OWNER));
+        using FileStream owner = File.OpenRead(Path.Combine(m_root, OWNER));
         var proof = new
         {
-            project = C_OWNER,
+            project = OWNER,
             owners = new[]
             {
-                C_OWNER
+                OWNER
             },
             sourceIdentity = hash,
             environment = hash,
@@ -670,13 +670,13 @@ public sealed class DocumentationExampleTests : IDisposable
             packages = new Dictionary<string, string>(),
             sources = new Dictionary<string, string>
             {
-                [C_OWNER] = Convert.ToHexStringLower(SHA256.HashData(owner))
+                [OWNER] = Convert.ToHexStringLower(SHA256.HashData(owner))
             }
         };
         Write(
             "receipt/results.json",
             JsonSerializer.Serialize(
-                new { results = new[] { new { id = C_ID, status = "Passed", documentationInputs = new[] { proof } } } }
+                new { results = new[] { new { id = ID, status = "Passed", documentationInputs = new[] { proof } } } }
             )
         );
         string receipt = Path.Combine(directory, "receipt.json");

@@ -12,9 +12,9 @@ namespace Inno.Tooling.Architecture;
 // bracket of a collection that is the value of a declaration or assignment, open on their own line.
 internal sealed class BraceListStyleRule : StyleRule
 {
-    private const string C_ID = "I-01";
+    private const string ID = "I-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -28,7 +28,7 @@ internal sealed class BraceListStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     list.open.SpanStart,
                     "Lay out the initializer or collection: one line when it fits, otherwise one item per line with the delimiters on their own lines."
                 )
@@ -78,7 +78,7 @@ internal sealed class BraceListStyleRule : StyleRule
                 TextLine ownerLine = source.Line(owner.Span.End);
                 TextLine braceLine = source.Line(list.open.SpanStart);
                 if (owner.Span.End == ownerLine.End
-                    && ownerLine.End - ownerLine.Start + 1 + braceLine.End - list.open.SpanStart <= StyleLayout.C_WIDTH
+                    && ownerLine.End - ownerLine.Start + 1 + braceLine.End - list.open.SpanStart <= StyleLayout.WIDTH
                 ) {
                     yield return (list, [new StyleEdit(owner.Span.End, list.open.SpanStart, " ")]);
                     continue;
@@ -97,7 +97,7 @@ internal sealed class BraceListStyleRule : StyleRule
                     source.LineNumber(list.open.SpanStart),
                     source.LineNumber(list.close.SpanStart) - source.LineNumber(list.open.SpanStart) + 1
                 )
-                .Any(line => source.text.Lines[line].End - source.text.Lines[line].Start > StyleLayout.C_HARD_WIDTH);
+                .Any(line => source.text.Lines[line].End - source.text.Lines[line].Start > StyleLayout.HARD_WIDTH);
             if (list.items.Count > 1 && !isWide && list.items.All(static item => IsLiteral(item))) continue;
             SyntaxToken previous = list.open.GetPreviousToken();
             bool opensLine = node is not CollectionExpressionSyntax || node.Parent is EqualsValueClauseSyntax or AssignmentExpressionSyntax;
@@ -110,7 +110,7 @@ internal sealed class BraceListStyleRule : StyleRule
                 if (lineStart.IsKind(SyntaxKind.EqualsGreaterThanToken)
                     && lineStart.Parent is ArrowExpressionClauseSyntax
                 ) {
-                    indentation -= StyleLayout.C_INDENT;
+                    indentation -= StyleLayout.INDENT;
                 }
                 yield return (list, [new StyleEdit(previous.Span.End, list.open.SpanStart, "\n" + new string(' ', indentation))]);
                 continue;

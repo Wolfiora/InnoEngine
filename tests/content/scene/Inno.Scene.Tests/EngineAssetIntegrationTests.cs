@@ -286,14 +286,14 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject sourceRoot = sourceScene.CreateObject("Root");
         sourceScene.CreateObject("Child").transform.SetParent(sourceRoot.transform);
         PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
-        const string C_RELATIVE_PATH = "Prefabs/missing.iprefab";
-        AssetPath assetPath = AssetPath.Project(C_RELATIVE_PATH);
+        const string RELATIVE_PATH = "Prefabs/missing.iprefab";
+        AssetPath assetPath = AssetPath.Project(RELATIVE_PATH);
         Assert.True(m_assets.Save(assetPath, captured));
         PrefabAsset prefab = m_assets.Load<PrefabAsset>(assetPath);
         var targetScene = new GameScene("Target");
         _ = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
         byte[] sceneBytes = m_fixture.serialization.Serialize(targetScene, m_assetSerializationContext);
-        string sourcePath = Path.Combine(m_root, "Assets", C_RELATIVE_PATH);
+        string sourcePath = Path.Combine(m_root, "Assets", RELATIVE_PATH);
         string metaPath = sourcePath + ".imeta";
         byte[] sourceBytes = File.ReadAllBytes(sourcePath);
         byte[] metaBytes = File.ReadAllBytes(metaPath);

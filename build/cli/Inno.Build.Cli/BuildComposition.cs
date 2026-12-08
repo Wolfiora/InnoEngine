@@ -17,9 +17,9 @@ namespace Inno.Build.Cli;
 internal static class BuildComposition
 {
 #if DEBUG
-    private const string C_HOST_CONFIGURATION = "debug";
+    private const string HOST_CONFIGURATION = "debug";
 #else
-    private const string C_HOST_CONFIGURATION = "release";
+    private const string HOST_CONFIGURATION = "release";
 #endif
 
     internal static async Task<ProductNativeBuildResult> PrepareNativeAsync(
@@ -36,12 +36,12 @@ internal static class BuildComposition
                 engineRoot,
                 nativeDependencies,
                 context.toolsTarget.value,
-                C_HOST_CONFIGURATION,
+                HOST_CONFIGURATION,
                 contribution.plan,
                 cancellationToken
             ).ConfigureAwait(false);
         }
-        NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, C_HOST_CONFIGURATION).WithBindingGenerator(
+        NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, HOST_CONFIGURATION).WithBindingGenerator(
             StandardBuildDistribution.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
         );
         INativeToolchainProvider provider = StandardBuildDistribution.Create(context).build

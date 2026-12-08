@@ -530,8 +530,8 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     [Fact]
     public async Task PluginBuildPreservesEditorMarkupAndCodeBehind()
     {
-        const string C_MARKUP = "<UserControl xmlns=\"https://github.com/avaloniaui\" />";
-        const string C_CODE = "internal sealed partial class ExampleView : Avalonia.Controls.UserControl {}";
+        const string MARKUP = "<UserControl xmlns=\"https://github.com/avaloniaui\" />";
+        const string CODE = "internal sealed partial class ExampleView : Avalonia.Controls.UserControl {}";
         m_assets.CreateDirectory(AssetPath.Project("Editor"));
         Assert.True(
             m_assets.Save(
@@ -539,8 +539,8 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
                 new ScriptAssemblyDefinitionAsset("Views", ScriptAssemblyScope.Editor, editorPresentation: true)
             )
         );
-        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml"), C_MARKUP);
-        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml.cs"), C_CODE);
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml"), MARKUP);
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml.cs"), CODE);
         m_assets.Rescan();
 
         string package = Path.Combine(m_root, "views.iplugin");
@@ -563,8 +563,8 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         Assert.Empty(scan.diagnostics);
         PluginCandidate candidate = Assert.Single(scan.candidates);
         Assert.Equal("Assets/Editor/Views.iasmdef", Assert.Single(candidate.manifest.assemblyDefinitions));
-        Assert.Equal(C_MARKUP, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml")));
-        Assert.Equal(C_CODE, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml.cs")));
+        Assert.Equal(MARKUP, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml")));
+        Assert.Equal(CODE, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml.cs")));
     }
 
     [Fact]

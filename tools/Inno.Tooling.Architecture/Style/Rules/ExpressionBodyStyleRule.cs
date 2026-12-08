@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // and a constructor always uses a block body.
 internal sealed class ExpressionBodyStyleRule : StyleRule
 {
-    private const string C_ID = "M-02";
+    private const string ID = "M-02";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -25,7 +25,7 @@ internal sealed class ExpressionBodyStyleRule : StyleRule
             switch (node)
             {
                 case ConstructorDeclarationSyntax { ExpressionBody: not null } constructor:
-                    findings.Add(source.Finding(C_ID, constructor.Identifier.SpanStart, "Give the constructor a block body."));
+                    findings.Add(source.Finding(ID, constructor.Identifier.SpanStart, "Give the constructor a block body."));
                     break;
                 case MethodDeclarationSyntax
                      or OperatorDeclarationSyntax
@@ -42,7 +42,7 @@ internal sealed class ExpressionBodyStyleRule : StyleRule
                     if (body is not null && IsOneExpression(body))
                     {
                         findings.Add(
-                            source.Finding(C_ID, body.OpenBraceToken.SpanStart, "Write the single expression as an expression body.")
+                            source.Finding(ID, body.OpenBraceToken.SpanStart, "Write the single expression as an expression body.")
                         );
                     }
 

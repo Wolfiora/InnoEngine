@@ -4,17 +4,17 @@ using Inno.Rendering.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
-[RenderPipelineExtension(C_ID)]
+[RenderPipelineExtension(ID)]
 public sealed class CaptureRetirementPipeline : RenderPipeline
 {
-    internal const string C_ID = "tests.editor.capture-retirement";
-    internal const string C_CONTRIBUTOR_ID = "tests.editor.capture-retirement";
+    internal const string ID = "tests.editor.capture-retirement";
+    internal const string CONTRIBUTOR_ID = "tests.editor.capture-retirement";
 
     public override void Build(RenderPipelineContext context)
     {
         RasterPassBuilder pass = context.graph.AddRasterPass(
             "Preview capture fixture",
-            new RenderPhaseID(C_ID),
+            new RenderPhaseID(ID),
             0,
             static (
                 _,

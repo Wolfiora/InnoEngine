@@ -10,11 +10,11 @@ namespace Inno.Tooling.Architecture;
 // suffix and without empty parentheses. An attribute on a parameter stays on the line of the parameter.
 internal sealed class AttributeStyleRule : StyleRule
 {
-    private const string C_ID = "M-05";
+    private const string ID = "M-05";
 
-    private const string C_SUFFIX = "Attribute";
+    private const string SUFFIX = "Attribute";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,7 +26,7 @@ internal sealed class AttributeStyleRule : StyleRule
     ) {
         foreach ((int position, string message, StyleEdit _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, position, message));
+            findings.Add(source.Finding(ID, position, message));
         }
     }
 
@@ -65,12 +65,12 @@ internal sealed class AttributeStyleRule : StyleRule
                     _ => throw new InvalidOperationException($"The attribute name '{attribute.Name}' has an unknown form.")
                 };
                 string identifier = name.Identifier.Text;
-                if (identifier.Length > C_SUFFIX.Length && identifier.EndsWith(C_SUFFIX, StringComparison.Ordinal))
+                if (identifier.Length > SUFFIX.Length && identifier.EndsWith(SUFFIX, StringComparison.Ordinal))
                 {
                     yield return (
                         attribute.SpanStart,
                         "Omit the 'Attribute' suffix.",
-                        new StyleEdit(name.Identifier.Span.End - C_SUFFIX.Length, name.Identifier.Span.End, string.Empty)
+                        new StyleEdit(name.Identifier.Span.End - SUFFIX.Length, name.Identifier.Span.End, string.Empty)
                     );
                 }
 

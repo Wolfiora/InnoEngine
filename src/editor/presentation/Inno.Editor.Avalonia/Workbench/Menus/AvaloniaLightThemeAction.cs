@@ -4,11 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(C_ID, description = "Switches the Editor presentation between light and dark themes.")]
-[EditorMenu(C_ID, "editor/main-menu", "View/Appearance/Light")]
+[EditorAction(ID, description = "Switches the Editor presentation between light and dark themes.")]
+[EditorMenu(ID, "editor/main-menu", "View/Appearance/Light")]
 internal sealed class AvaloniaLightThemeAction : EditorAction
 {
-    internal const string C_ID = "editor/appearance/light-theme";
+    internal const string ID = "editor/appearance/light-theme";
 
     internal static bool isLight => Application.Current?.RequestedThemeVariant == ThemeVariant.Light;
 

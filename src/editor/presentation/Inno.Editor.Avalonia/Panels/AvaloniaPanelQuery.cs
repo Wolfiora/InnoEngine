@@ -13,12 +13,12 @@ internal static class AvaloniaPanelQuery
         EditorObjectReference[]? targets = null,
         string? argumentJson = null
     ) {
-        const int C_PAGE_SIZE = 250;
+        const int PAGE_SIZE = 250;
         List<T> snapshots = [];
         while (true)
         {
             EditorQueryResult result = interactions.CaptureQuery(
-                new EditorQueryRequest(query, targets, argumentJson, offset: snapshots.Count, count: C_PAGE_SIZE)
+                new EditorQueryRequest(query, targets, argumentJson, offset: snapshots.Count, count: PAGE_SIZE)
             );
             if (result.value is not IReadOnlyList<T> page)
             {
@@ -26,7 +26,7 @@ internal static class AvaloniaPanelQuery
                 return snapshots;
             }
             snapshots.AddRange(page);
-            if (page.Count < C_PAGE_SIZE)
+            if (page.Count < PAGE_SIZE)
             {
                 return snapshots;
             }

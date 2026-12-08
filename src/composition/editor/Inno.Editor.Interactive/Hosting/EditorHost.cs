@@ -56,8 +56,8 @@ namespace Inno.Editor.Interactive;
 /// </summary>
 internal sealed class EditorHost : ShellHost
 {
-    private const string C_LOG_DIRECTORY_NAME = "Logs";
-    private const string C_BOOT_LOG_FILE_NAME = "EditorBoot.log";
+    private const string LOG_DIRECTORY_NAME = "Logs";
+    private const string BOOT_LOG_FILE_NAME = "EditorBoot.log";
 
     private readonly EditorLaunchOptions m_launch;
     private readonly IAuthoringAdapterCatalog m_authoringAdapters;
@@ -346,9 +346,9 @@ internal sealed class EditorHost : ShellHost
             );
         }
         string normalizedProject = PrepareProjectDirectory(launch.projectDirectory);
-        string logDirectory = Path.Combine(normalizedProject, C_LOG_DIRECTORY_NAME);
+        string logDirectory = Path.Combine(normalizedProject, LOG_DIRECTORY_NAME);
         Directory.CreateDirectory(logDirectory);
-        string bootLogPath = Path.Combine(logDirectory, C_BOOT_LOG_FILE_NAME);
+        string bootLogPath = Path.Combine(logDirectory, BOOT_LOG_FILE_NAME);
         var host = new EditorHost(launch, normalizedProject, bootLogPath);
         try
         {

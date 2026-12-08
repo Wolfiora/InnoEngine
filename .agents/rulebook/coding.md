@@ -11,7 +11,7 @@ tags: [naming, members, xml, errors, formatting, identity-naming, csharp-standar
 - Prefix interfaces with I.
 - Use meaningful camelCase for member parameters.
 - Prefix private fields with m_.
-- Public constants and static readonly fields use UPPER_SNAKE names, such as MAX_COUNT and DEFAULT_OPTIONS. Non-public and local constants use a C_ prefix, such as C_BATCH_SIZE.
+- All constants and static readonly fields use UPPER_SNAKE names, such as MAX_COUNT, BATCH_SIZE and DEFAULT_OPTIONS.
 - Keep existing Unity-style API names, such as transform, scene, active and name, consistent with surrounding code.
 
 ## 3. Member organization
@@ -81,8 +81,7 @@ These requirements apply to handwritten C# source. Generated code and third-part
 | Interfaces | I prefix | IOutputTransaction |
 | Properties, parameters, locals | camelCase | targetID, outputDirectory |
 | Private fields | m_ prefix | m_generation |
-| Public constants | UPPER_SNAKE without `C_` | MAX_COUNT |
-| Non-public and local constants | `C_` + UPPER_SNAKE | C_BATCH_SIZE |
+| Constants at every accessibility and local constants | UPPER_SNAKE without a prefix | BATCH_SIZE |
 | Static readonly fields | UPPER_SNAKE without a prefix | DEFAULT_OPTIONS |
 
 - External interface implementations, overrides, special CLR members and external protocol signatures follow their contracts.

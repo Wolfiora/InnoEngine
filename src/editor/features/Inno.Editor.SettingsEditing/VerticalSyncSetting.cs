@@ -5,10 +5,10 @@ namespace Inno.Editor.SettingsEditing;
 /// <summary>
 /// Defines the Editor vertical synchronization preference.
 /// </summary>
-[EditorSettingPath(C_PATH, order: 10)]
+[EditorSettingPath(PATH, order: 10)]
 public sealed class VerticalSyncSetting : EditorSetting
 {
-    internal const string C_PATH = "Editor/Rendering/Vertical Sync";
+    internal const string PATH = "Editor/Rendering/Vertical Sync";
 
     /// <summary>
     /// Gets a new value initialized to this setting's canonical default state.

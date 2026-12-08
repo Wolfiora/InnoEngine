@@ -18,7 +18,7 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class InputPluginTests : ScriptingPipelineFixture
 {
-    private const string C_SOURCE = """
+    private const string SOURCE = """
         using System;
         using InnoEngine.Input;
         using InnoEngine.Reflection;
@@ -61,7 +61,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
             new PluginManifest { pluginId = "tests.input", displayName = "Input contracts" },
             new Dictionary<string, byte[]>
             {
-                ["Assets/InputSystem.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
+                ["Assets/InputSystem.cs"] = Encoding.UTF8.GetBytes(SOURCE),
                 ["Assets/InputSystem.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }
         ));

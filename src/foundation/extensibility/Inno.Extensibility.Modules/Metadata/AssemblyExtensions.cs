@@ -9,8 +9,8 @@ namespace Inno.Extensibility.Modules;
 /// </summary>
 public static class AssemblyExtensions
 {
-    private const string C_ASSEMBLY_DOMAIN_KEY = "Inno.AssemblyDomain";
-    private const string C_ASSEMBLY_SCOPE_KEY = "Inno.AssemblyScope";
+    private const string ASSEMBLY_DOMAIN_KEY = "Inno.AssemblyDomain";
+    private const string ASSEMBLY_SCOPE_KEY = "Inno.AssemblyScope";
 
     private static readonly ConditionalWeakTable<Assembly, AssemblyClassification> CACHE = new();
 
@@ -34,7 +34,7 @@ public static class AssemblyExtensions
         ArgumentNullException.ThrowIfNull(assembly);
         AssemblyClassification classification = GetClassification(assembly);
         return classification.domain ?? throw new InvalidOperationException(
-            $"Assembly '{assembly.GetName().Name}' has no valid {C_ASSEMBLY_DOMAIN_KEY} metadata."
+            $"Assembly '{assembly.GetName().Name}' has no valid {ASSEMBLY_DOMAIN_KEY} metadata."
         );
     }
 
@@ -58,7 +58,7 @@ public static class AssemblyExtensions
         ArgumentNullException.ThrowIfNull(assembly);
         AssemblyClassification classification = GetClassification(assembly);
         return classification.scope ?? throw new InvalidOperationException(
-            $"Assembly '{assembly.GetName().Name}' has no valid {C_ASSEMBLY_SCOPE_KEY} metadata."
+            $"Assembly '{assembly.GetName().Name}' has no valid {ASSEMBLY_SCOPE_KEY} metadata."
         );
     }
 
@@ -107,7 +107,7 @@ public static class AssemblyExtensions
         AssemblyScope? scope = null;
         foreach (AssemblyMetadataAttribute metadata in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
-            if (string.Equals(metadata.Key, C_ASSEMBLY_DOMAIN_KEY, StringComparison.Ordinal))
+            if (string.Equals(metadata.Key, ASSEMBLY_DOMAIN_KEY, StringComparison.Ordinal))
             {
                 if (Enum.TryParse(metadata.Value, ignoreCase: false, out AssemblyDomain parsedDomain))
                 {
@@ -115,7 +115,7 @@ public static class AssemblyExtensions
                 }
                 continue;
             }
-            if (string.Equals(metadata.Key, C_ASSEMBLY_SCOPE_KEY, StringComparison.Ordinal)
+            if (string.Equals(metadata.Key, ASSEMBLY_SCOPE_KEY, StringComparison.Ordinal)
                 && Enum.TryParse(metadata.Value, ignoreCase: false, out AssemblyScope parsedScope)
             ) {
                 scope = parsedScope;

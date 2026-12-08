@@ -94,8 +94,8 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
     [Fact]
     public async Task InterruptedInventoryResumesCompletedShardsBeforeRetiringAnyArtifact()
     {
-        const int C_COUNT = 64;
-        for (int index = 0; index < C_COUNT; index++)
+        const int COUNT = 64;
+        for (int index = 0; index < COUNT; index++)
         {
             await PrepareAsync("shard-" + index.ToString("D3"), new string('x', 4096));
         }
@@ -140,16 +140,16 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
         string[] completed = Directory.GetFiles(directory, "*.inventory");
         Assert.NotEmpty(completed);
         Assert.True(
-            completed.Length < C_COUNT,
+            completed.Length < COUNT,
             "The first checkpoint must interrupt discovery before the complete protection graph exists."
         );
         Dictionary<string, (string, DateTime)> snapshots = completed.ToDictionary(
             static path => path,
             static path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path))
         );
-        Assert.Equal(C_COUNT, Directory.GetDirectories(Path.Combine(m_root, "cache")).Length);
+        Assert.Equal(COUNT, Directory.GetDirectories(Path.Combine(m_root, "cache")).Length);
         await MaintainAsync();
-        Assert.Equal(C_COUNT, Directory.GetFiles(directory, "*.inventory").Length);
+        Assert.Equal(COUNT, Directory.GetFiles(directory, "*.inventory").Length);
         foreach (KeyValuePair<string, (string, DateTime)> snapshot in snapshots)
         {
             Assert.Equal(snapshot.Value.Item1, File.ReadAllText(snapshot.Key));

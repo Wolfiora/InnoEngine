@@ -244,7 +244,7 @@ internal static partial class NativeBindingsVerification
 
     private static void AuditNativeImports(string repositoryRoot)
     {
-        const int C_MAX_REPORTED_VIOLATIONS = 50;
+        const int MAX_REPORTED_VIOLATIONS = 50;
         string nativeRoot = Path.Combine(repositoryRoot, "backends");
         List<string> violations = [];
         foreach (string path in Directory.EnumerateFiles(nativeRoot, "*.cs", SearchOption.AllDirectories))
@@ -270,7 +270,7 @@ internal static partial class NativeBindingsVerification
 
         if (violations.Count != 0)
         {
-            string[] reported = violations.Take(C_MAX_REPORTED_VIOLATIONS).ToArray();
+            string[] reported = violations.Take(MAX_REPORTED_VIOLATIONS).ToArray();
             string remainder = violations.Count > reported.Length
                                ? $"{Environment.NewLine}... and {violations.Count - reported.Length} more violation(s)."
                                : string.Empty;

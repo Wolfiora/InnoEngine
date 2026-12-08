@@ -43,18 +43,18 @@ public sealed class ValidationExecutionTests
     public async Task ToolSourceInputsFollowEvaluatedReferencesAndPolicyIncludesRuleFiles()
     {
         using var repository = new ValidationRepository();
-        const string C_TOOL = "tools/Inno.Tooling.Validation/Inno.Tooling.Validation.csproj";
-        const string C_DEPENDENCY = "src/Example/ToolDependency.cs";
-        const string C_UNRELATED = "tools/Inno.Unrelated/Unrelated.cs";
-        const string C_RULE = ".agents/rulebook/domains/example.md";
+        const string TOOL = "tools/Inno.Tooling.Validation/Inno.Tooling.Validation.csproj";
+        const string DEPENDENCY = "src/Example/ToolDependency.cs";
+        const string UNRELATED = "tools/Inno.Unrelated/Unrelated.cs";
+        const string RULE = ".agents/rulebook/domains/example.md";
         repository.Write(
-            C_TOOL,
+            TOOL,
             ValidationRepository.Project("<ItemGroup><ProjectReference Include=\"../../src/Example/Example.csproj\" /></ItemGroup>")
         );
-        repository.Write(C_DEPENDENCY, "namespace Example; internal class ToolDependency { }");
+        repository.Write(DEPENDENCY, "namespace Example; internal class ToolDependency { }");
         repository.Write("tools/Inno.Unrelated/Inno.Unrelated.csproj", ValidationRepository.Project());
-        repository.Write(C_UNRELATED, "namespace Unrelated; internal class Unrelated { }");
-        repository.Write(C_RULE, "---\ntags: [example]\n---\n# Example\n");
+        repository.Write(UNRELATED, "namespace Unrelated; internal class Unrelated { }");
+        repository.Write(RULE, "---\ntags: [example]\n---\n# Example\n");
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Declare actual tooling dependencies");
         using JsonDocument plan = await repository.PlanAsync();
@@ -63,15 +63,15 @@ public sealed class ValidationExecutionTests
             .EnumerateArray()
             .Select(static value => value.GetString())
             .ToArray();
-        Assert.Contains(C_TOOL, inputs);
-        Assert.Contains(C_DEPENDENCY, inputs);
-        Assert.DoesNotContain(C_UNRELATED, inputs);
-        Assert.DoesNotContain(C_RULE, inputs);
+        Assert.Contains(TOOL, inputs);
+        Assert.Contains(DEPENDENCY, inputs);
+        Assert.DoesNotContain(UNRELATED, inputs);
+        Assert.DoesNotContain(RULE, inputs);
         JsonElement policy = plan.RootElement
             .GetProperty("checks")
             .EnumerateArray()
             .Single(check => check.GetProperty("id").GetString() == "instructions");
-        Assert.Contains(C_RULE, policy.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Contains(RULE, policy.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString()));
     }
 
     [Fact]

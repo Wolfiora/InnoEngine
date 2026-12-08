@@ -16,13 +16,13 @@ public sealed class ValidationProductInputTests
     {
         using var repository = new ValidationRepository();
         // Stop at the external product boundary: this regression certifies the project the Editor receives, not a journey.
-        const string C_DIRECTORY = "tests/product/Inno.Testing.EditorJourney/";
+        const string DIRECTORY = "tests/product/Inno.Testing.EditorJourney/";
         repository.Write(
-            C_DIRECTORY + "Inno.Testing.EditorJourney.csproj",
+            DIRECTORY + "Inno.Testing.EditorJourney.csproj",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
         );
         repository.Write(
-            C_DIRECTORY + "Program.cs",
+            DIRECTORY + "Program.cs",
             """
             using System;
             using System.IO;

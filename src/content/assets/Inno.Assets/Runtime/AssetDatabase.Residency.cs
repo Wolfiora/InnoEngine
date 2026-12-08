@@ -14,7 +14,7 @@ namespace Inno.Assets;
 /// </summary>
 public sealed partial class AssetDatabase
 {
-    private const int C_MAX_PENDING_LOADS = 32;
+    private const int MAX_PENDING_LOADS = 32;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<PendingAcquisition> m_pendingLoads = [];
     private readonly Dictionary<Guid, SharedPreparation> m_preparations = [];
@@ -116,7 +116,7 @@ public sealed partial class AssetDatabase
             record.leaseCount++;
             return ValueTask.FromResult(CreateResidencyLease(record, loaded));
         }
-        if (m_pendingLoads.Count >= C_MAX_PENDING_LOADS)
+        if (m_pendingLoads.Count >= MAX_PENDING_LOADS)
         {
             m_rejectedLoads++;
             throw new InvalidOperationException("Runtime asset preparation is at capacity; retry after the next completion safety point.");

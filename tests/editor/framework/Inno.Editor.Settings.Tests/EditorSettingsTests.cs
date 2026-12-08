@@ -77,25 +77,25 @@ public sealed class EditorSettingsTests : IDisposable
     [Fact]
     public void ActionCaptureRejectsStaleValuesAndCancellationRestoresTheOwner()
     {
-        const string C_PATH = "Editor/Tests/Values/Project Count";
-        EditorSettingObject value = m_settings.Get(C_PATH);
+        const string PATH = "Editor/Tests/Values/Project Count";
+        EditorSettingObject value = m_settings.Get(PATH);
         value.SetAsInt32("value", 17);
         EditorActionRequest request = Request(value);
         value.SetAsInt32("value", 99);
         Assert.True(m_runtime.interactions.Execute(request).succeeded);
-        Assert.Equal(17, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(17, m_settings.Get(PATH).GetAsInt32("value"));
         Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(request).status);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(3, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(3, m_settings.Get(PATH).GetAsInt32("value"));
         Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(request).status);
         using (EditorActionClient client = m_runtime.interactions.CreateClient())
         {
             Guid operation = client.BeginEdit("Stage Editor settings").operationID;
             Assert.True(client.Update(operation, Request(value)).succeeded);
-            Assert.Equal(99, m_settings.Get(C_PATH).GetAsInt32("value"));
+            Assert.Equal(99, m_settings.Get(PATH).GetAsInt32("value"));
             Assert.True(client.Cancel(operation).succeeded);
         }
-        Assert.Equal(3, m_settings.Get(C_PATH).GetAsInt32("value"));
+        Assert.Equal(3, m_settings.Get(PATH).GetAsInt32("value"));
         Assert.Equal(0, m_runtime.interactions.GetHistory().undoCount);
 
         EditorActionRequest Request(EditorSettingObject candidate)
@@ -105,7 +105,7 @@ public sealed class EditorSettingsTests : IDisposable
                 {
                     revision = m_settings.revision,
                     catalogRevision = m_settings.catalogRevision,
-                    values = new Dictionary<string, EditorSettingObject> { [C_PATH] = candidate }
+                    values = new Dictionary<string, EditorSettingObject> { [PATH] = candidate }
                 }
             );
     }
@@ -218,12 +218,12 @@ public sealed class EditorSettingsTests : IDisposable
     [Fact]
     public void ClearOnPlaySettingDefaultsToTrueAndImmediatelyControlsTheConsole()
     {
-        const string C_PATH = "Editor/Diagnostics/Console/Clear on Play";
-        Assert.True(m_settings.Get(C_PATH).GetAsBoolean("value"));
+        const string PATH = "Editor/Diagnostics/Console/Clear on Play";
+        Assert.True(m_settings.Get(PATH).GetAsBoolean("value"));
         Assert.True(m_console.clearOnPlay);
         var disabled = new EditorSettingObject();
         disabled.SetAsBoolean("value", false);
-        Assert.True(Apply(new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { [C_PATH] = disabled }));
+        Assert.True(Apply(new Dictionary<string, EditorSettingObject>(StringComparer.Ordinal) { [PATH] = disabled }));
         Assert.False(m_console.clearOnPlay);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.True(m_console.clearOnPlay);

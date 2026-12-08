@@ -80,8 +80,8 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using var repository = new ValidationRepository();
         using var external = new ValidationRepository();
         string path = external.PathOf("Linked.cs");
-        const string C_ORIGINAL = "namespace Example; public class Linked { public const int Value = 1; }";
-        external.Write("Linked.cs", C_ORIGINAL);
+        const string ORIGINAL = "namespace Example; public class Linked { public const int Value = 1; }";
+        external.Write("Linked.cs", ORIGINAL);
         repository.Write(
             "src/Example/Example.csproj",
             ValidationRepository.Project(
@@ -92,9 +92,9 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         repository.Git("commit", "-m", "Declare external source input");
         using JsonDocument plan = await repository.PlanAsync();
         DateTime timestamp = File.GetLastWriteTimeUtc(path);
-        external.Write("Linked.cs", C_ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
+        external.Write("Linked.cs", ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(path, timestamp);
-        Assert.Equal(C_ORIGINAL.Length, new FileInfo(path).Length);
+        Assert.Equal(ORIGINAL.Length, new FileInfo(path).Length);
         InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(
             () => repository.EvidenceAsync(repository.PathOf("artifacts/unread-evidence.json"))
         );
@@ -107,8 +107,8 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using var repository = new ValidationRepository();
         using var external = new ValidationRepository();
         string path = external.PathOf("Shared.props");
-        const string C_ORIGINAL = "<Project><PropertyGroup><WarningLevel>4</WarningLevel></PropertyGroup></Project>";
-        external.Write("Shared.props", C_ORIGINAL);
+        const string ORIGINAL = "<Project><PropertyGroup><WarningLevel>4</WarningLevel></PropertyGroup></Project>";
+        external.Write("Shared.props", ORIGINAL);
         repository.Write(
             "src/Example/Example.csproj",
             ValidationRepository.Project("<Import Project=\"" + SecurityElement.Escape(path) + "\" />")
@@ -117,9 +117,9 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         repository.Git("commit", "-m", "Declare external SDK import");
         using JsonDocument plan = await repository.PlanAsync();
         DateTime timestamp = File.GetLastWriteTimeUtc(path);
-        external.Write("Shared.props", C_ORIGINAL.Replace(">4<", ">3<", StringComparison.Ordinal));
+        external.Write("Shared.props", ORIGINAL.Replace(">4<", ">3<", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(path, timestamp);
-        Assert.Equal(C_ORIGINAL.Length, new FileInfo(path).Length);
+        Assert.Equal(ORIGINAL.Length, new FileInfo(path).Length);
         InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(
             () => repository.EvidenceAsync(repository.PathOf("artifacts/unread-evidence.json"))
         );
@@ -131,9 +131,9 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
     {
         using var repository = new ValidationRepository();
         using var external = new ValidationRepository();
-        const string C_ORIGINAL = "<Project><PropertyGroup><WarningLevel>4</WarningLevel></PropertyGroup></Project>";
-        external.Write("Shared.props", C_ORIGINAL);
-        repository.Write("Shared.props", C_ORIGINAL);
+        const string ORIGINAL = "<Project><PropertyGroup><WarningLevel>4</WarningLevel></PropertyGroup></Project>";
+        external.Write("Shared.props", ORIGINAL);
+        repository.Write("Shared.props", ORIGINAL);
         string dependency = external.PathOf("Shared.props");
         repository.Write(
             "src/Example/Example.csproj",

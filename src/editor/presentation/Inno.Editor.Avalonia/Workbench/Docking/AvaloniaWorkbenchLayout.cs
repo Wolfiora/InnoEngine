@@ -17,8 +17,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
     string? dockLayout = null,
     WindowState windowState = WindowState.Normal
 ) {
-    private const string C_HEADER = "[AvaloniaWorkbench]";
-    private const string C_SINGLE_DOCK_HEADER = "[Avalonia]";
+    private const string HEADER = "[AvaloniaWorkbench]";
+    private const string SINGLE_DOCK_HEADER = "[Avalonia]";
 
     internal string? previousCenterLayout { get; init; }
     internal string[]? previousClosedPanels { get; init; }
@@ -26,7 +26,7 @@ internal readonly record struct AvaloniaWorkbenchLayout(
 
     internal string Capture()
         => FormattableString.Invariant($"""
-        {C_HEADER}
+        {HEADER}
         Width={width}
         Height={height}
         Hierarchy={hierarchy:R}
@@ -46,7 +46,7 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         }
         using var reader = new StringReader(document);
         string? header = reader.ReadLine();
-        if (header is not (C_HEADER or C_SINGLE_DOCK_HEADER))
+        if (header is not (HEADER or SINGLE_DOCK_HEADER))
         {
             return null;
         }
@@ -77,8 +77,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         )
         {
             previousCenterLayout = values.GetValueOrDefault("ViewportDockLayout"),
-            previousClosedPanels = header == C_SINGLE_DOCK_HEADER ? ReadPreviousClosedPanels() : null,
-            previousBottomPanel = header == C_SINGLE_DOCK_HEADER ? ReadPreviousBottomPanel() : null
+            previousClosedPanels = header == SINGLE_DOCK_HEADER ? ReadPreviousClosedPanels() : null,
+            previousBottomPanel = header == SINGLE_DOCK_HEADER ? ReadPreviousBottomPanel() : null
         };
 
         string[] ReadPreviousClosedPanels()
@@ -86,11 +86,11 @@ internal readonly record struct AvaloniaWorkbenchLayout(
             List<string> closed = [];
             if (values.ContainsKey("HierarchyVisible") && !ReadVisibility("HierarchyVisible"))
             {
-                closed.Add(HierarchyPanel.C_ID);
+                closed.Add(HierarchyPanel.ID);
             }
             if (values.ContainsKey("InspectorVisible") && !ReadVisibility("InspectorVisible"))
             {
-                closed.Add(InspectorPanel.C_ID);
+                closed.Add(InspectorPanel.ID);
             }
             return closed.ToArray();
         }
@@ -98,8 +98,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         string? ReadPreviousBottomPanel()
             => values.GetValueOrDefault("BottomTab") switch
         {
-            "Console" => ConsolePanel.C_ID,
-            "Stats" => StatisticsPanel.C_ID,
+            "Console" => ConsolePanel.ID,
+            "Stats" => StatisticsPanel.ID,
             _ => null
         };
 

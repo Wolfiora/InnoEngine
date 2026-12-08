@@ -12,8 +12,8 @@ namespace Inno.Tooling.Documentation.Indexing;
 
 internal static class DocumentationApiPackage
 {
-    private const string C_BINDING = "reference/engine.lock.json";
-    private const string C_RECEIPT = "reference/api/export.json";
+    private const string BINDING = "reference/engine.lock.json";
+    private const string RECEIPT = "reference/api/export.json";
 
     internal static async Task<int> ExecuteAsync(
         string operation,
@@ -48,7 +48,7 @@ internal static class DocumentationApiPackage
         cancellationToken.ThrowIfCancellationRequested();
         if (operation == "api-package")
         {
-            DocumentationBinding binding = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, C_BINDING)));
+            DocumentationBinding binding = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, BINDING)));
             // This verifies the complete eligible owner set and every capture before making a transferable package.
             _ = DocumentationApiFacts.Read(root, binding);
             string[] paths = RequiredPaths(binding);
@@ -75,14 +75,14 @@ internal static class DocumentationApiPackage
         DocumentationApiPackageData incoming = JsonSerializer.Deserialize<DocumentationApiPackageData>(File.ReadAllBytes(packagePath))
                                                ?? throw new InvalidDataException("Missing API package.");
         DocumentationBinding candidate = Validate(incoming);
-        string receiptPath = DocumentationApiFacts.Resolve(root, C_RECEIPT);
+        string receiptPath = DocumentationApiFacts.Resolve(root, RECEIPT);
         if (File.Exists(receiptPath))
         {
             using JsonDocument receipt = JsonDocument.Parse(File.ReadAllBytes(receiptPath));
             if (receipt.RootElement.GetProperty("contentIdentity").GetString() == incoming.contentIdentity)
             {
                 // Validate the retained facts, too: a digest is not a substitute for checking local data.
-                DocumentationBinding retained = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, C_BINDING)));
+                DocumentationBinding retained = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, BINDING)));
                 _ = DocumentationApiFacts.Read(root, retained);
                 DocumentationApiPackageFile[] retainedFiles = RequiredPaths(retained).Select(path =>
                 {
@@ -102,7 +102,7 @@ internal static class DocumentationApiPackage
             file => (string?)file.text,
             StringComparer.Ordinal
         );
-        string oldBindingPath = DocumentationApiFacts.Resolve(root, C_BINDING);
+        string oldBindingPath = DocumentationApiFacts.Resolve(root, BINDING);
         if (File.Exists(oldBindingPath))
         {
             DocumentationBinding previous = ReadBinding(File.ReadAllText(oldBindingPath));
@@ -112,7 +112,7 @@ internal static class DocumentationApiPackage
             }
         }
         updates.Add(
-            C_RECEIPT,
+            RECEIPT,
             JsonSerializer.Serialize(new
             {
                 schema = "inno-api-import/1",
@@ -184,7 +184,7 @@ internal static class DocumentationApiPackage
                 throw new InvalidDataException("Repeated or corrupt API package file: " + file.path);
             }
         }
-        if (!files.TryGetValue(C_BINDING, out DocumentationApiPackageFile? bindingFile))
+        if (!files.TryGetValue(BINDING, out DocumentationApiPackageFile? bindingFile))
         {
             throw new InvalidDataException("API package has no binding.");
         }
@@ -214,7 +214,7 @@ internal static class DocumentationApiPackage
 
     private static string[] RequiredPaths(DocumentationBinding binding)
     {
-        string[] paths = new[] { C_BINDING, binding.projectManifest }.Concat((binding.apiManifests ?? []).Select(capture => capture.path))
+        string[] paths = new[] { BINDING, binding.projectManifest }.Concat((binding.apiManifests ?? []).Select(capture => capture.path))
             .Order(StringComparer.Ordinal)
             .ToArray();
         foreach (string path in paths)
@@ -230,11 +230,11 @@ internal static class DocumentationApiPackage
 
     private static void RequireFactPath(string path)
     {
-        if (path == C_BINDING) return;
+        if (path == BINDING) return;
         if (!(path.StartsWith("reference/api/", StringComparison.Ordinal)
               || path.StartsWith("reference/projects/", StringComparison.Ordinal))
             || !path.EndsWith(".json", StringComparison.Ordinal) || path.Contains('\\')
-            || path.Split('/').Any(part => part is "" or "." or "..") || path is DocumentationApiContent.C_REGISTRY or C_RECEIPT
+            || path.Split('/').Any(part => part is "" or "." or "..") || path is DocumentationApiContent.REGISTRY or RECEIPT
         ) {
             throw new InvalidDataException("API packages can only replace registered JSON facts: " + path);
         }
@@ -245,7 +245,7 @@ internal static class DocumentationApiPackage
         => DocumentationMarkdown.Hash(
             string.Join(
                 '\n',
-                files.Where(file => file.path != C_BINDING)
+                files.Where(file => file.path != BINDING)
                     .OrderBy(file => file.path, StringComparer.Ordinal)
                     .Select(file => file.path + "\0" + file.sha256)
             )

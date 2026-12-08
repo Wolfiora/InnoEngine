@@ -40,7 +40,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
                                    : null;
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         using IDisposable executionScope = runtime.EnterExecutionScope();
-        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
         runtime.Attach();
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
         runtime.Submit(
@@ -85,7 +85,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         secondProxy.frameCounters = new RenderDeviceFrameCounters(7, 1);
         using var first = new RenderRuntime(m_types, firstDevice, new TestDiagnosticSink());
         using var second = new RenderRuntime(m_types, secondDevice, new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
 
         using (first.EnterExecutionScope())
         {
@@ -121,7 +121,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void RequestProviderProducesCurrentFrameWorkThroughPublicPluginApi()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         TestRequestProvider.pipeline = asset;
         TestRequestProvider.enabled = true;
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
@@ -265,8 +265,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         runtime.SetPrimaryRoute(
             new RenderOutputRoute(
                 [
-                    new RenderOutputLayer(SecondTestRenderModel.C_EXTENSION_ID, []),
-                    new RenderOutputLayer(FirstTestRenderModel.C_EXTENSION_ID, [])
+                    new RenderOutputLayer(SecondTestRenderModel.EXTENSION_ID, []),
+                    new RenderOutputLayer(FirstTestRenderModel.EXTENSION_ID, [])
                 ]
             )
         );
@@ -328,8 +328,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         runtime.SetPrimaryRoute(
             new RenderOutputRoute(
                 [
-                    new RenderOutputLayer(FirstTestRenderModel.C_EXTENSION_ID, []),
-                    new RenderOutputLayer(SecondTestRenderModel.C_EXTENSION_ID, [])
+                    new RenderOutputLayer(FirstTestRenderModel.EXTENSION_ID, []),
+                    new RenderOutputLayer(SecondTestRenderModel.EXTENSION_ID, [])
                 ]
             )
         );
@@ -414,7 +414,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void MultipleRequestsAndContributorsCompileAndExecuteAsOneFrameGraph()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         var contributor = new SideEffectContributor();
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), [contributor]);
         runtime.Submit(CreateRequest("Second", asset, priority: 10));
@@ -442,7 +442,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void OverlappingRequestsPreserveEarlierPresentationLayersInSchedulingOrder()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         runtime.Submit(CreateRequest("Overlay", asset, priority: 100));
         runtime.Submit(CreateRequest("Base", asset, priority: 0));
@@ -467,7 +467,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void DisjointViewportsCanInitializeTheSamePresentationTargetIndependently()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
-        var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         runtime.Submit(new RenderRequest("Left", RenderTarget.backbuffer, new RenderViewport(0, 0, 32, 64), asset));
         runtime.Submit(new RenderRequest("Right", RenderTarget.backbuffer, new RenderViewport(32, 0, 32, 64), asset));
@@ -491,8 +491,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void FailedRequestDoesNotClaimThePresentationTarget()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
-        var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.C_EXTENSION_ID };
-        var valid = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.C_EXTENSION_ID };
+        var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.EXTENSION_ID };
+        var valid = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         runtime.Submit(CreateRequest("Failed", failed, priority: 0));
         runtime.Submit(CreateRequest("Recovery", valid, priority: 100));
@@ -510,8 +510,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var diagnostics = new TestDiagnosticSink();
-        var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.C_EXTENSION_ID };
-        var valid = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID };
+        var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.EXTENSION_ID };
+        var valid = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         var runtime = new RenderRuntime(m_types, device, diagnostics);
         runtime.Submit(CreateRequest("A Failed", failed));
         runtime.Submit(CreateRequest("B Valid", valid));
@@ -567,8 +567,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = null;
         var artifacts = new DelayedArtifactProvider(compiler) { shaderStatus = shaderStatus };
         using var runtime = new RenderRuntime(m_types, device, diagnostics, targetArtifacts: artifacts);
-        var shaderPipeline = new RenderPipelineAsset { pipelineTypeId = PendingShaderPipeline.C_EXTENSION_ID };
-        var clearPipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        var shaderPipeline = new RenderPipelineAsset { pipelineTypeId = PendingShaderPipeline.EXTENSION_ID };
+        var clearPipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
         var descriptor = new RenderTextureDescriptor(64, 64, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment);
         var dependent = new RenderTexture("Dependent", descriptor);
         var independent = new RenderTexture("Independent", descriptor);
@@ -606,7 +606,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             new TestDiagnosticSink(),
             primaryInputSurfaceSizeProvider: static () => throw new InvalidOperationException("There is no primary input surface.")
         );
-        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
         var target = new RenderTexture(
             "Offscreen",
             new RenderTextureDescriptor(
@@ -639,16 +639,16 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
         using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
-        const RenderTextureUsage C_USAGE = RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled;
-        var target = new RenderTexture("Offscreen", new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, C_USAGE));
+        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
+        const RenderTextureUsage USAGE = RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled;
+        var target = new RenderTexture("Offscreen", new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, USAGE));
         runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), asset));
         BeginRenderFrame(runtime, 0f);
         runtime.AfterRender(default);
         runtime.EndFrame(default);
         Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle previous));
 
-        target.Resize(new RenderTextureDescriptor(64, 48, RenderTextureFormat.RGBA8, C_USAGE));
+        target.Resize(new RenderTextureDescriptor(64, 48, RenderTextureFormat.RGBA8, USAGE));
 
         Assert.False(runtime.targets.TryGetTexture(target, out _));
 
@@ -669,7 +669,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = null;
         proxy.failNextEndFrame = true;
         using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        var pipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID };
+        var pipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
         var descriptor = new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment);
         var target = new RenderTexture("Offscreen", descriptor);
         runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), pipeline));
@@ -740,10 +740,10 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
     private sealed class TestContent : IdentityObject;
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     private sealed class StatisticsPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.statistics";
+        internal const string EXTENSION_ID = "tests.runtime.statistics";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -770,10 +770,10 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     private sealed class ThrowingPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.throwing";
+        internal const string EXTENSION_ID = "tests.runtime.throwing";
 
         public override void Build(RenderPipelineContext context)
         {

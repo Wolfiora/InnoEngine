@@ -7,10 +7,10 @@ namespace Inno.Editor.Application;
 /// <summary>
 /// Copies a completed viewport target into a host-owned readback texture; the host starts the readback at the next frame safety point.
 /// </summary>
-[RenderPipelineExtension(C_ID)]
+[RenderPipelineExtension(ID)]
 internal sealed class EditorViewportCapturePipeline : RenderPipeline
 {
-    internal const string C_ID = "inno.editor.viewport-capture";
+    internal const string ID = "inno.editor.viewport-capture";
     internal static readonly RenderDataChannelID CHANNEL = new("inno.editor.viewport-capture");
     private static readonly RenderPhaseID PHASE = new("inno.editor.viewport-capture");
 

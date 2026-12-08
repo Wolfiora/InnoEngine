@@ -268,10 +268,10 @@ internal sealed partial class EditorExtensionCatalog
         object owner,
         Type baseType
     ) {
-        const BindingFlags C_FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
         MethodInfo capture = type.GetMethod(
             "Capture",
-            C_FLAGS,
+            FLAGS,
             binder: null,
             [typeof(EditorState)],
             modifiers: null
@@ -282,7 +282,7 @@ internal sealed partial class EditorExtensionCatalog
         }
         MethodInfo restore = type.GetMethod(
             "Restore",
-            C_FLAGS,
+            FLAGS,
             binder: null,
             [typeof(EditorState)],
             modifiers: null

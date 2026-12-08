@@ -36,7 +36,7 @@ internal sealed class EditorFramePacingModule(
 
     private void Apply(EditorSettings current)
     {
-        pacing.verticalSync = VerticalSyncSetting.Get(current.Get(VerticalSyncSetting.C_PATH));
-        pacing.maximumFrameRate = MaximumFrameRateSetting.Get(current.Get(MaximumFrameRateSetting.C_PATH));
+        pacing.verticalSync = VerticalSyncSetting.Get(current.Get(VerticalSyncSetting.PATH));
+        pacing.maximumFrameRate = MaximumFrameRateSetting.Get(current.Get(MaximumFrameRateSetting.PATH));
     }
 }

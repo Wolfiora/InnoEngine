@@ -3,12 +3,12 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Exporting;
 
 [EditorAction(
-    ExportInteractionIDs.C_EXPORT_PLUGIN,
+    ExportInteractionIDs.EXPORT_PLUGIN,
     description = "Opens the plugin export dialog for packaging a plugin."
 )]
 [EditorMenu(
-    ExportInteractionIDs.C_EXPORT_PLUGIN,
-    ExportInteractionIDs.C_MAIN_MENU_AREA,
+    ExportInteractionIDs.EXPORT_PLUGIN,
+    ExportInteractionIDs.MAIN_MENU_AREA,
     "File/Export as Plugin...",
     order: 800,
     separatorBefore: true

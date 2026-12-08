@@ -16,11 +16,11 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaHierarchy
 {
-    private const double C_DRAG_DISTANCE = 4;
-    private const string C_HIERARCHY_DROP_AREA = "Hierarchy";
-    private const string C_DROP_INTO_CLASS = "drop-into";
-    private const string C_DROP_BEFORE_CLASS = "drop-before";
-    private const string C_DROP_AFTER_CLASS = "drop-after";
+    private const double DRAG_DISTANCE = 4;
+    private const string HIERARCHY_DROP_AREA = "Hierarchy";
+    private const string DROP_INTO_CLASS = "drop-into";
+    private const string DROP_BEFORE_CLASS = "drop-before";
+    private const string DROP_AFTER_CLASS = "drop-after";
     private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
     private (PointerPressedEventArgs args, TreeViewItem row, Point origin, EditorObjectReference[] targets)? m_hierarchyPress;
     private (string token, RuntimeIdentity identity, EditorPlayModeState playState)? m_hierarchyDrag;
@@ -108,7 +108,7 @@ internal sealed partial class AvaloniaHierarchy
         }
         Vector current = args.GetPosition(this);
         Vector movement = current - (Vector)press.origin;
-        if (movement.Length < C_DRAG_DISTANCE)
+        if (movement.Length < DRAG_DISTANCE)
         {
             return;
         }
@@ -123,7 +123,7 @@ internal sealed partial class AvaloniaHierarchy
         string token = Guid.NewGuid().ToString("N");
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(HIERARCHY_DRAG_FORMAT, token));
-        EditorInteraction gesture = m_interactions.For(C_HIERARCHY_DROP_AREA);
+        EditorInteraction gesture = m_interactions.For(HIERARCHY_DROP_AREA);
         try
         {
             RuntimeIdentity identity = gesture.BeginDrag(new EditorDragData(source, snapshot.name, press.targets));
@@ -192,7 +192,7 @@ internal sealed partial class AvaloniaHierarchy
             m_enqueue(() =>
             {
                 EditorInteraction gesture = m_interactions.For(
-                    C_HIERARCHY_DROP_AREA,
+                    HIERARCHY_DROP_AREA,
                     ResolveHierarchyDropTarget(accepted.destination)
                 );
                 try
@@ -235,12 +235,12 @@ internal sealed partial class AvaloniaHierarchy
                 placement = y < edge ? EditorDropPlacement.Before : EditorDropPlacement.After;
             }
         }
-        EditorDropStatus status = m_interactions.For(C_HIERARCHY_DROP_AREA, target).QueryDrop(drag.identity, placement);
+        EditorDropStatus status = m_interactions.For(HIERARCHY_DROP_AREA, target).QueryDrop(drag.identity, placement);
         string style = status.visual switch
         {
-            EditorDropVisual.InsertBefore => C_DROP_BEFORE_CLASS,
-            EditorDropVisual.InsertAfter => C_DROP_AFTER_CLASS,
-            _ => C_DROP_INTO_CLASS
+            EditorDropVisual.InsertBefore => DROP_BEFORE_CLASS,
+            EditorDropVisual.InsertAfter => DROP_AFTER_CLASS,
+            _ => DROP_INTO_CLASS
         };
         return status.canDrop ? new HierarchyDropHit(destination.reference, placement, (hit.row, style)) : null;
     }

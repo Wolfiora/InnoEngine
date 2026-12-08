@@ -30,7 +30,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     private EditorMenuCatalog? m_menus;
     private EditorToolbarCatalog? m_toolbars;
     private EditorDropRouter? m_drops;
-    private string m_focusedArea = EditorBuiltInInteractionIDs.C_GLOBAL_AREA;
+    private string m_focusedArea = EditorBuiltInInteractionIDs.GLOBAL_AREA;
     private EditorTargetReference? m_focus;
     private EditorTargetReference[]? m_previousGenerationSelection;
     private EditorTargetReference? m_previousGenerationFocus;
@@ -135,7 +135,8 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<(string id, string name)> GetModuleDeclarations() => m_catalog?.GetModuleDeclarations() ?? [];
+    public IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
+        => m_catalog?.GetModuleDeclarations() ?? [];
 
     /// <inheritdoc/>
     public EditorModule? FindModule(string id) => m_catalog?.FindModule(id);
@@ -299,7 +300,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     public EditorActionResult ToggleSelection(IdentityObject target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return For(EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target).Execute(EditorBuiltInInteractionIDs.C_TOGGLE_SELECTION);
+        return For(EditorBuiltInInteractionIDs.GLOBAL_AREA, target).Execute(EditorBuiltInInteractionIDs.TOGGLE_SELECTION);
     }
 
     /// <summary>
@@ -366,8 +367,8 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
             additive = additive,
             selectionVersion = snapshot.version
         };
-        return new EditorInteraction(this, EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target, values)
-            .Execute(EditorBuiltInInteractionIDs.C_SELECT_RANGE, range);
+        return new EditorInteraction(this, EditorBuiltInInteractionIDs.GLOBAL_AREA, target, values)
+            .Execute(EditorBuiltInInteractionIDs.SELECT_RANGE, range);
     }
 
     /// <summary>
@@ -627,7 +628,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         drops.Cancel();
         m_catalog = null;
         selection.Clear();
-        m_focusedArea = EditorBuiltInInteractionIDs.C_GLOBAL_AREA;
+        m_focusedArea = EditorBuiltInInteractionIDs.GLOBAL_AREA;
         m_focus = null;
         m_previousGenerationSelection = null;
         m_previousGenerationAnchor = null;

@@ -9,9 +9,9 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
 {
-    private const string C_ATTRIBUTE_NAME = "SerializableProperty";
-    private const string C_ATTRIBUTE_TYPE_NAME = "SerializablePropertyAttribute";
-    private const string C_ORDER_PROPERTY_NAME = "order";
+    private const string ATTRIBUTE_NAME = "SerializableProperty";
+    private const string ATTRIBUTE_TYPE_NAME = "SerializablePropertyAttribute";
+    private const string ORDER_PROPERTY_NAME = "order";
 
     private readonly Stack<int> m_nextOrders = [];
 
@@ -84,7 +84,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
         }
 
         AttributeArgumentSyntax orderArgument = SyntaxFactory.AttributeArgument(
-            SyntaxFactory.NameEquals(C_ORDER_PROPERTY_NAME),
+            SyntaxFactory.NameEquals(ORDER_PROPERTY_NAME),
             nameColon: null,
             SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(order))
         );
@@ -100,7 +100,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
         foreach (AttributeSyntax attribute in attributeLists.SelectMany(static list => list.Attributes))
         {
             string name = GetRightmostName(attribute.Name);
-            if (name is C_ATTRIBUTE_NAME or C_ATTRIBUTE_TYPE_NAME)
+            if (name is ATTRIBUTE_NAME or ATTRIBUTE_TYPE_NAME)
             {
                 result = attribute;
                 return true;
@@ -115,7 +115,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
         => attribute.ArgumentList?.Arguments.Any(static argument =>
                                                                                     string.Equals(
                                                                                         argument.NameEquals?.Name.Identifier.ValueText,
-                                                                                        C_ORDER_PROPERTY_NAME,
+                                                                                        ORDER_PROPERTY_NAME,
                                                                                         StringComparison.Ordinal
                                                                                     )) == true;
 

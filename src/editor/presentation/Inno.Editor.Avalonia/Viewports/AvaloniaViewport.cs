@@ -17,7 +17,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaViewport : Border
 {
-    internal const string C_SCENE = "scene-view";
+    internal const string SCENE_VIEW_ID = "scene-view";
     private static readonly EditorViewportKindID SCENE = new("inno.editor.viewport.scene");
     private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
     private static readonly EngineColor BACKGROUND = new(0.026f, 0.03f, 0.037f, 1f);
@@ -37,7 +37,7 @@ internal sealed partial class AvaloniaViewport : Border
         m_interactions = interactions;
         m_presentation = presentation;
         m_viewportID = viewportID;
-        bool isScene = viewportID == C_SCENE;
+        bool isScene = viewportID == SCENE_VIEW_ID;
         m_kind = isScene ? SCENE : GAME;
         Background = isScene ? Brushes.Transparent : Brushes.Black;
         ClipToBounds = true;
@@ -75,12 +75,12 @@ internal sealed partial class AvaloniaViewport : Border
     {
         base.OnPointerPressed(args);
         m_pointer = args.GetPosition(this);
-        if (m_viewportID != C_SCENE && !isImageHovered)
+        if (m_viewportID != SCENE_VIEW_ID && !isImageHovered)
         {
             return;
         }
         Focus();
-        if (m_viewportID != C_SCENE)
+        if (m_viewportID != SCENE_VIEW_ID)
         {
             return;
         }

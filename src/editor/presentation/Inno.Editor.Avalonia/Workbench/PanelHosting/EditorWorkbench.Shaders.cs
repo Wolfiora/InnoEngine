@@ -28,7 +28,7 @@ internal sealed partial class EditorWorkbench
         ) {
             return;
         }
-        if (!m_interactions.For("editor/global").Execute("editor/open-panel", ShaderGraphPanel.C_ID).succeeded)
+        if (!m_interactions.For("editor/global").Execute("editor/open-panel", ShaderGraphPanel.ID).succeeded)
         {
             return;
         }

@@ -75,8 +75,8 @@ public sealed class AssetFileSystemChangeTests
         string root = CreateRoot();
         try
         {
-            const string C_SOURCE = "shader.ishader";
-            string path = Path.Combine(root, C_SOURCE);
+            const string SOURCE = "shader.ishader";
+            string path = Path.Combine(root, SOURCE);
             string candidate = path + ".staging-" + Guid.NewGuid().ToString("N");
             string backup = path + ".staging-" + Guid.NewGuid().ToString("N");
             File.WriteAllText(path, "original");
@@ -87,15 +87,15 @@ public sealed class AssetFileSystemChangeTests
             File.Move(candidate, path);
 
             IReadOnlyList<AssetChangedEvent> observed = fileSystem.WaitForIdle();
-            Assert.Contains(observed, static change => change.relativePath == C_SOURCE);
+            Assert.Contains(observed, static change => change.relativePath == SOURCE);
             Assert.All(observed, static change =>
             {
-                Assert.Equal(C_SOURCE, change.relativePath);
+                Assert.Equal(SOURCE, change.relativePath);
                 Assert.Empty(change.oldRelativePath);
                 Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Deleted));
                 Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Renamed));
             });
-            Assert.True(fileSystem.Exists(AssetPath.Project(C_SOURCE)));
+            Assert.True(fileSystem.Exists(AssetPath.Project(SOURCE)));
             Assert.False(fileSystem.Exists(AssetPath.Project(Path.GetFileName(backup))));
             Assert.Equal("replacement", File.ReadAllText(path));
         }

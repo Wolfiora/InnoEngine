@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // the base list of a type stays on the line of the type name.
 internal sealed class ClauseStyleRule : StyleRule
 {
-    private const string C_ID = "B-03";
+    private const string ID = "B-03";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -25,7 +25,7 @@ internal sealed class ClauseStyleRule : StyleRule
     ) {
         foreach ((StyleEdit edit, string message) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, edit.end, message));
+            findings.Add(source.Finding(ID, edit.end, message));
         }
     }
 
@@ -55,7 +55,7 @@ internal sealed class ClauseStyleRule : StyleRule
             if (StyleLayout.IsBlank(source.content, previous.Span.End, first.SpanStart))
             {
                 // After a multi-line parameter list the clause follows ')' (P-02); otherwise it starts a line.
-                string expected = "\n" + new string(' ', declaration + StyleLayout.C_INDENT);
+                string expected = "\n" + new string(' ', declaration + StyleLayout.INDENT);
                 if (!follows && source.content[previous.Span.End..first.SpanStart] != expected)
                 {
                     yield return (new StyleEdit(
@@ -90,7 +90,7 @@ internal sealed class ClauseStyleRule : StyleRule
             if (!StyleLayout.IsBlank(source.content, previous.Span.End, bases.ColonToken.SpanStart)) continue;
             if (StyleLayout.ClosesMultiLineHeader(source, previous)) continue;
             int joined = source.Column(previous.Span.End) + 1 + source.Line(bases.ColonToken.SpanStart).End - bases.ColonToken.SpanStart;
-            if (joined > StyleLayout.C_HARD_WIDTH) continue;
+            if (joined > StyleLayout.HARD_WIDTH) continue;
             yield return (new StyleEdit(
                 previous.Span.End,
                 bases.ColonToken.SpanStart,

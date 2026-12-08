@@ -15,7 +15,7 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetArtifactStore
 {
-    private const int C_SHA256_HEX_LENGTH = 64;
+    private const int SHA256_HEX_LENGTH = 64;
 
     private readonly string m_root;
     private readonly string m_stagingRoot;
@@ -305,7 +305,7 @@ internal sealed class AssetArtifactStore
                 foreach (string bundlePath in Directory.EnumerateDirectories(secondLevel))
                 {
                     string key = Path.GetFileName(bundlePath).ToUpperInvariant();
-                    if (key.Length != C_SHA256_HEX_LENGTH)
+                    if (key.Length != SHA256_HEX_LENGTH)
                     {
                         continue;
                     }
@@ -368,7 +368,7 @@ internal sealed class AssetArtifactStore
 
     private static bool IsContentHash(string value)
     {
-        if (string.IsNullOrEmpty(value) || value.Length != C_SHA256_HEX_LENGTH)
+        if (string.IsNullOrEmpty(value) || value.Length != SHA256_HEX_LENGTH)
         {
             return false;
         }

@@ -10,8 +10,8 @@ namespace Inno.Testing.Source;
 /// </summary>
 public static class TestRepository
 {
-    private const string C_ROOT_METADATA = "Inno.Testing.RepositoryRoot";
-    private const string C_ARTIFACTS_METADATA = "Inno.Testing.ArtifactsPath";
+    private const string ROOT_METADATA = "Inno.Testing.RepositoryRoot";
+    private const string ARTIFACTS_METADATA = "Inno.Testing.ArtifactsPath";
 
     /// <summary>
     /// Reads the SDK output owner. Assemblies inside the executor's declared output owner use its process binding
@@ -33,7 +33,7 @@ public static class TestRepository
     {
         ArgumentNullException.ThrowIfNull(testAssembly);
         AssemblyMetadataAttribute? declaration = testAssembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(static attribute => attribute.Key == C_ARTIFACTS_METADATA);
+            .SingleOrDefault(static attribute => attribute.Key == ARTIFACTS_METADATA);
         if (declaration is null)
         {
             return null;
@@ -72,7 +72,7 @@ public static class TestRepository
     {
         ArgumentNullException.ThrowIfNull(testAssembly);
         string? directory = testAssembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(static attribute => attribute.Key == C_ROOT_METADATA)?.Value;
+            .SingleOrDefault(static attribute => attribute.Key == ROOT_METADATA)?.Value;
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
         {
             throw new InvalidOperationException("Tests require the source checkout declared by their SDK project.");

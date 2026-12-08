@@ -9,13 +9,13 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private const string C_WORKSPACE_TOOLBAR_AREA = "editor/workspace-toolbar";
+    private const string WORKSPACE_TOOLBAR_AREA = "editor/workspace-toolbar";
     private (string action, EditorToolbarIcon icon, string tooltip, bool enabled, bool isChecked)[] m_toolbarState = [];
     private Guid m_toolbarGeneration;
 
     private void AdvanceWorkspaceToolbar()
     {
-        EditorInteraction interaction = m_interactions.For(C_WORKSPACE_TOOLBAR_AREA);
+        EditorInteraction interaction = m_interactions.For(WORKSPACE_TOOLBAR_AREA);
         EditorToolbarModel toolbar = interaction.BuildToolbar();
         IReadOnlyList<EditorToolbarItem> items = toolbar.items;
         (string action, EditorToolbarIcon icon, string tooltip, bool enabled, bool isChecked)[] state = items.Select(item => (

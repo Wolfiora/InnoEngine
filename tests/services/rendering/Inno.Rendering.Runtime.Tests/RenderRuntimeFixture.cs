@@ -95,7 +95,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected static void RunResourceFrame(RenderRuntime runtime)
     {
         runtime.Submit(
-            CreateRequest("Resource ownership", new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.C_EXTENSION_ID })
+            CreateRequest("Resource ownership", new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.EXTENSION_ID })
         );
         BeginRenderFrame(runtime, 0f);
         runtime.AfterRender(default);
@@ -149,10 +149,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         runtime.BeforeRender(frame);
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class ResourceProbePipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.resource-owner";
+        internal const string EXTENSION_ID = "tests.runtime.resource-owner";
         internal static Action<IRenderResourceService>? action;
 
         public override void Build(RenderPipelineContext context)
@@ -165,10 +165,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderModelExtension(C_EXTENSION_ID)]
+    [RenderModelExtension(EXTENSION_ID)]
     protected sealed class FirstTestRenderModel : IRenderModel
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.model.first";
+        internal const string EXTENSION_ID = "tests.runtime.model.first";
         internal static bool enabled;
         internal static int buildCount;
 
@@ -179,7 +179,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             buildCount++;
             return new RenderModelOutput(
                 "First Model",
-                new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID },
+                new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID },
                 new RenderFrameData()
             );
         }
@@ -193,10 +193,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderModelExtension(C_EXTENSION_ID)]
+    [RenderModelExtension(EXTENSION_ID)]
     protected sealed class SecondTestRenderModel : IRenderModel
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.model.second";
+        internal const string EXTENSION_ID = "tests.runtime.model.second";
         internal static bool enabled;
         internal static int buildCount;
 
@@ -207,7 +207,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             buildCount++;
             return new RenderModelOutput(
                 "Second Model",
-                new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.C_EXTENSION_ID },
+                new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID },
                 new RenderFrameData()
             );
         }
@@ -221,10 +221,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class DisposablePipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.disposable";
+        internal const string EXTENSION_ID = "tests.runtime.disposable";
 
         public DisposablePipeline()
         {
@@ -278,10 +278,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderFeatureExtension(C_EXTENSION_ID)]
+    [RenderFeatureExtension(EXTENSION_ID)]
     protected sealed class PendingFeature : RenderPipelineFeature, IDisposable
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.pending-feature";
+        internal const string EXTENSION_ID = "tests.runtime.pending-feature";
 
         public override void AddRenderPasses(RenderFeatureContext context) {}
 
@@ -306,10 +306,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class CompositionLayerPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.composition-layer";
+        internal const string EXTENSION_ID = "tests.runtime.composition-layer";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -342,10 +342,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal static List<RenderViewport> viewports { get; } = [];
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class SideEffectPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.side-effect";
+        internal const string EXTENSION_ID = "tests.runtime.side-effect";
 
         public override void Build(RenderPipelineContext context)
             => context.graph
@@ -361,10 +361,10 @@ public abstract class RenderRuntimeFixture : IDisposable
                 .HasSideEffect();
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class PresentationPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.presentation";
+        internal const string EXTENSION_ID = "tests.runtime.presentation";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -392,10 +392,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         bool preserveTarget
     );
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class UploadPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.upload";
+        internal const string EXTENSION_ID = "tests.runtime.upload";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -424,10 +424,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class TexturePrewarmPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.texture-prewarm";
+        internal const string EXTENSION_ID = "tests.runtime.texture-prewarm";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -450,10 +450,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal static TextureAsset? texture { get; set; }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class PendingShaderPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.pending-shader";
+        internal const string EXTENSION_ID = "tests.runtime.pending-shader";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -492,10 +492,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderPipelineExtension(C_EXTENSION_ID)]
+    [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class ReadbackPipeline : RenderPipeline
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.readback";
+        internal const string EXTENSION_ID = "tests.runtime.readback";
 
         public override void Build(RenderPipelineContext context)
         {
@@ -529,10 +529,10 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
-    [RenderRequestProviderExtension(C_EXTENSION_ID)]
+    [RenderRequestProviderExtension(EXTENSION_ID)]
     protected sealed class TestRequestProvider : RenderRequestProvider
     {
-        internal const string C_EXTENSION_ID = "tests.runtime.request-provider";
+        internal const string EXTENSION_ID = "tests.runtime.request-provider";
 
         public override void Submit(RenderRequestProviderContext context)
         {

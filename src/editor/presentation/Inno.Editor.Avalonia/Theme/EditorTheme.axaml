@@ -39,6 +39,8 @@
           <SolidColorBrush x:Key="EditorHoverBrush">#17FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPressedBrush">#29FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#52303B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleSelectionBrush">#2A4371</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleIconBrush">#57965C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#402833</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
           <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
@@ -179,6 +181,8 @@
           <SolidColorBrush x:Key="EditorHoverBrush">#12000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPressedBrush">#20000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#F8D4E3</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleSelectionBrush">#D0DFFE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleIconBrush">#208A3C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#FCE5EF</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
           <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
@@ -457,6 +461,9 @@
   <Style Selector="Grid.editor-icon-label > TextBlock.editor-glyph">
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
+  <Style Selector="Grid.editor-icon-label > TextBlock.editor-module-icon">
+    <Setter Property="Foreground" Value="{DynamicResource EditorModuleIconBrush}" />
+  </Style>
 
   <Style Selector="StackPanel.inspector-header">
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
@@ -551,14 +558,24 @@
     <Setter Property="Margin" Value="4,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
-  <Style Selector="ListBox.editor-module-list">
+  <Style Selector="TreeView.editor-module-tree">
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+    <Setter Property="Padding" Value="8,4,9,4" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
   </Style>
-  <Style Selector="ListBox.editor-module-list ListBoxItem">
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="8,4" />
-    <Setter Property="Margin" Value="4,1" />
+  <Style Selector="TreeView.editor-module-tree TreeViewItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource EditorModuleSelectionBrush}" />
+    </Style>
+  </Style>
+  <Style Selector="TreeView.editor-module-tree TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="TreeView.editor-module-tree TreeViewItem /template/ Panel#PART_ExpandCollapseChevronContainer">
+    <Setter Property="Margin" Value="4,0" />
   </Style>
   <Style Selector="ListBox.console-records ListBoxItem">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />

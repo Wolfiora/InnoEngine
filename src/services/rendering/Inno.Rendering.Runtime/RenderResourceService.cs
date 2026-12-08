@@ -13,7 +13,7 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderResourceService : RenderResourceProvider, IRenderResourceService, IDisposable
 {
-    private const ulong C_UNUSED_FRAME_LIMIT = 240;
+    private const ulong UNUSED_FRAME_LIMIT = 240;
 
     private readonly IRenderDevice m_device;
     private readonly IDiagnosticReporter m_diagnostics;
@@ -891,11 +891,11 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
     internal void SweepUnused()
     {
         ThrowIfDisposed();
-        if (m_frameIndex < C_UNUSED_FRAME_LIMIT)
+        if (m_frameIndex < UNUSED_FRAME_LIMIT)
         {
             return;
         }
-        ulong oldest = m_frameIndex - C_UNUSED_FRAME_LIMIT;
+        ulong oldest = m_frameIndex - UNUSED_FRAME_LIMIT;
         m_materials.Sweep(oldest);
         m_geometry.Sweep(oldest);
         m_graphicsPipelines.Sweep(entry => entry.lastUsedFrame < oldest);

@@ -15,7 +15,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
     /// </summary>
     public const string LOG_FILE_PREFIX = "log_";
 
-    private const string C_LOG_FILE_EXTENSION = ".log";
+    private const string LOG_FILE_EXTENSION = ".log";
     private static readonly UTF8Encoding ENCODING = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly int NEWLINE_BYTES = ENCODING.GetByteCount(Environment.NewLine);
 
@@ -147,7 +147,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
     {
         string currentName = Path.GetFileName(m_currentFile);
         FileInfo[] expired = new DirectoryInfo(m_logDirectory)
-            .GetFiles(LOG_FILE_PREFIX + "*" + C_LOG_FILE_EXTENSION)
+            .GetFiles(LOG_FILE_PREFIX + "*" + LOG_FILE_EXTENSION)
             .Where(file => !string.Equals(file.Name, currentName, StringComparison.Ordinal))
             .OrderByDescending(static file => file.LastWriteTimeUtc)
             .ThenByDescending(static file => file.Name, StringComparer.Ordinal)
@@ -181,7 +181,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
     private void OpenWriter()
     {
         string timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmssfffffff");
-        m_currentFile = Path.Combine(m_logDirectory, $"{LOG_FILE_PREFIX}{timestamp}_{Guid.NewGuid():N}{C_LOG_FILE_EXTENSION}");
+        m_currentFile = Path.Combine(m_logDirectory, $"{LOG_FILE_PREFIX}{timestamp}_{Guid.NewGuid():N}{LOG_FILE_EXTENSION}");
         var stream = new FileStream(
             m_currentFile,
             FileMode.CreateNew,

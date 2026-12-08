@@ -38,7 +38,7 @@ public sealed class SettingsWindowModule(
     EditorReloadCoordinator reloads
 ) : EditorModule, IEditorReloadGuard
 {
-    private const string C_PRESENTATION_FAILURE = "Settings presentation failed. Reload extensions or restart the Editor.";
+    private const string PRESENTATION_FAILURE = "Settings presentation failed. Reload extensions or restart the Editor.";
 
     private SettingsEditSession? m_session;
     private IDisposable? m_reloadGuard;
@@ -107,7 +107,7 @@ public sealed class SettingsWindowModule(
     }
 
     internal bool canOpen => m_failedCatalogRevision != editorSettings.catalogRevision;
-    internal string? unavailableReason => canOpen ? null : C_PRESENTATION_FAILURE;
+    internal string? unavailableReason => canOpen ? null : PRESENTATION_FAILURE;
 
     /// <summary>
     /// Registers the admission boundary for generation-bound Settings editing.
@@ -129,7 +129,7 @@ public sealed class SettingsWindowModule(
     {
         if (!canOpen)
         {
-            throw new InvalidOperationException(C_PRESENTATION_FAILURE);
+            throw new InvalidOperationException(PRESENTATION_FAILURE);
         }
         if (!isVisible)
         {

@@ -15,8 +15,7 @@ tags: [csharp-style, naming]
 | Method, local function | PascalCase | `TryResolve`, `CreateBuffer` |
 | Property, indexer | camelCase | `transform`, `isMissing` |
 | Event | camelCase | `redrawRequested` |
-| Public constant | UPPER_SNAKE without `C_` | `MAX_COUNT` |
-| Non-public and local constant | `C_` + UPPER_SNAKE | `C_BATCH_SIZE` |
+| Constant field or local constant | UPPER_SNAKE without a prefix | `MAX_COUNT`, `BATCH_SIZE` |
 | `static readonly` field (any accessibility) | UPPER_SNAKE | `DEFAULT_OPTIONS`, `RED` |
 | Private static mutable field | `s_` + camelCase | `s_nextID` |
 | Private or protected instance field | `m_` + camelCase | `m_generation` |
@@ -177,18 +176,18 @@ public sealed class RenderQueue
 
 ## NM-07 Constants
 
-Name public constants in UPPER_SNAKE without a `C_` prefix. Use `C_` + UPPER_SNAKE for non-public fields and local constants.
+Name all constant fields and local constants in UPPER_SNAKE. The old `C_` prefix is invalid at every accessibility.
 
 ```csharp
 public sealed class SceneFile
 {
     public const string DEFAULT_EXTENSION = ".iscene";
-    private const int C_MAX_COUNT = 64;
+    private const int MAX_COUNT = 64;
 
     public void Flush()
     {
-        const int C_BATCH_SIZE = 256;
-        Write(C_BATCH_SIZE);
+        const int BATCH_SIZE = 256;
+        Write(BATCH_SIZE);
     }
 }
 ```
@@ -199,7 +198,7 @@ Avoid:
 public sealed class SceneFile
 {
     public const string C_DEFAULT_EXTENSION = ".iscene";
-    private const int MAX_COUNT = 64;
+    private const int C_MAX_COUNT = 64;
 
     public void Flush()
     {
@@ -211,7 +210,7 @@ public sealed class SceneFile
 
 ## NM-08 `static readonly` fields
 
-Every `static readonly` field is UPPER_SNAKE without any prefix, whatever its accessibility. The `C_` prefix is reserved for non-public and local constants.
+Every `static readonly` field is UPPER_SNAKE without a prefix, whatever its accessibility.
 
 ```csharp
 public readonly struct Color
@@ -357,7 +356,7 @@ public async Task SaveAsync(
 - A plural keeps the acronym upper case and adds a lower-case `s`: `sourceIDs`, `GetAssetIDs`.
 - An acronym of three or more letters is written as an ordinary word: `Json`, `Http`, `Ktx`, `Sdl`.
 - When an acronym starts a camelCase identifier, the whole acronym is lower case: `id`, `ioStatus`, `uiScale`.
-- In UPPER_SNAKE names every word is upper case: `C_MAX_ID`.
+- In UPPER_SNAKE names every word is upper case: `MAX_ID`.
 
 ```csharp
 public sealed class JsonAssetWriter

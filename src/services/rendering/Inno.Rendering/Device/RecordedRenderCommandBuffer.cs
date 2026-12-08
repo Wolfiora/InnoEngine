@@ -7,8 +7,8 @@ namespace Inno.Rendering;
 
 internal sealed class RecordedRenderCommandBuffer : IDisposable
 {
-    private const int C_INITIAL_BYTE_CAPACITY = 256;
-    private const int C_INITIAL_REFERENCE_CAPACITY = 16;
+    private const int INITIAL_BYTE_CAPACITY = 256;
+    private const int INITIAL_REFERENCE_CAPACITY = 16;
 
     private byte[] m_bytes = [];
     private object?[] m_references = [];
@@ -76,7 +76,7 @@ internal sealed class RecordedRenderCommandBuffer : IDisposable
         if (m_referenceCount == m_references.Length)
         {
             object?[] next = ArrayPool<object?>.Shared.Rent(
-                m_references.Length == 0 ? C_INITIAL_REFERENCE_CAPACITY : checked(m_references.Length * 2)
+                m_references.Length == 0 ? INITIAL_REFERENCE_CAPACITY : checked(m_references.Length * 2)
             );
             m_references.AsSpan(0, m_referenceCount).CopyTo(next);
             if (m_references.Length != 0)
@@ -112,7 +112,7 @@ internal sealed class RecordedRenderCommandBuffer : IDisposable
 
     private void Grow(int required)
     {
-        int capacity = m_bytes.Length == 0 ? C_INITIAL_BYTE_CAPACITY : checked(m_bytes.Length * 2);
+        int capacity = m_bytes.Length == 0 ? INITIAL_BYTE_CAPACITY : checked(m_bytes.Length * 2);
         byte[] next = ArrayPool<byte>.Shared.Rent(Math.Max(required, capacity));
         m_bytes.AsSpan(0, m_length).CopyTo(next);
         if (m_bytes.Length != 0)

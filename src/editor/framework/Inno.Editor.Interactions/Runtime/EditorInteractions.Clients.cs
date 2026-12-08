@@ -209,7 +209,7 @@ internal sealed partial class EditorInteractions
     {
         if (m_restoringClientEdit)
         {
-            return declaration.action is EditorBuiltInInteractionIDs.C_SELECT or EditorBuiltInInteractionIDs.C_CLEAR_SELECTION
+            return declaration.action is EditorBuiltInInteractionIDs.SELECT or EditorBuiltInInteractionIDs.CLEAR_SELECTION
                    ? null
                    : EditorActionResult.Failure(EditorActionStatus.Conflict, "An edit rollback is restoring workspace state.");
         }

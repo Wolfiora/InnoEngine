@@ -35,7 +35,7 @@ public sealed partial class SceneEdits
         );
         m_interactions.history.RecordApplied(
             name,
-            new EditorHistoryChange(SceneHistoryKinds.C_DOCUMENT, EditorHistoryPayload.FromBytes(data.Encode()))
+            new EditorHistoryChange(SceneHistoryKinds.DOCUMENT, EditorHistoryPayload.FromBytes(data.Encode()))
         );
     }
 
@@ -61,7 +61,7 @@ public sealed partial class SceneEdits
             selectedBefore,
             selectedAfter
         );
-        Record(name, SceneHistoryKinds.C_SUBTREE, data.Encode());
+        Record(name, SceneHistoryKinds.SUBTREE, data.Encode());
     }
 
     private void Record(
@@ -77,7 +77,7 @@ public sealed partial class SceneEdits
     private void RecordElement(
         string name,
         SceneElementHistoryData data
-    ) => Record(name, SceneHistoryKinds.C_ELEMENT, data.Encode());
+    ) => Record(name, SceneHistoryKinds.ELEMENT, data.Encode());
 
     private Guid? GetActiveSceneID()
         => m_workspace.activeScene is { isDestroyed: false } scene

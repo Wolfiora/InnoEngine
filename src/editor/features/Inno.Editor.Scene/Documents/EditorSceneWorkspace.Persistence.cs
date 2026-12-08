@@ -76,7 +76,7 @@ internal sealed partial class EditorSceneWorkspace
             return document.isDirty;
         }
 
-        document.nextRefreshTimestamp = now + (long)(Stopwatch.Frequency * C_DIRTY_REFRESH_SECONDS);
+        document.nextRefreshTimestamp = now + (long)(Stopwatch.Frequency * DIRTY_REFRESH_SECONDS);
         try
         {
             document.isDirty = HasSerializedChanges(scene, document);
@@ -116,7 +116,7 @@ internal sealed partial class EditorSceneWorkspace
         string relativePath;
         if (string.IsNullOrEmpty(document.sourcePath))
         {
-            relativePath = CreateUniquePath(currentDirectory, scene.name, C_SCENE_EXTENSION);
+            relativePath = CreateUniquePath(currentDirectory, scene.name, SCENE_EXTENSION);
         }
         else
         {
@@ -157,7 +157,7 @@ internal sealed partial class EditorSceneWorkspace
         }
         else
         {
-            relativePath = CreateUniquePath(targetDirectory, scene.name, C_SCENE_EXTENSION);
+            relativePath = CreateUniquePath(targetDirectory, scene.name, SCENE_EXTENSION);
         }
         SaveSceneAtPath(scene, relativePath);
         return relativePath;
@@ -182,7 +182,7 @@ internal sealed partial class EditorSceneWorkspace
         ArgumentNullException.ThrowIfNull(gameObject);
         EnsureCanPersist();
         EnsureEditable(gameObject.scene);
-        string relativePath = CreateUniquePath(currentDirectory, gameObject.name, C_PREFAB_EXTENSION);
+        string relativePath = CreateUniquePath(currentDirectory, gameObject.name, PREFAB_EXTENSION);
         if (!m_assets.Save(AssetPath.Project(relativePath), PrefabAsset.Capture(gameObject, m_serialization, m_assets)))
         {
             throw new InvalidOperationException($"No asset importer could save prefab '{relativePath}'.");
@@ -206,7 +206,7 @@ internal sealed partial class EditorSceneWorkspace
             return false;
         }
         string relativePath = NormalizePath(prefabPath);
-        return relativePath.EndsWith(C_PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase)
+        return relativePath.EndsWith(PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase)
                && m_assets.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry)
                && !entry.isDirectory
                && !entry.isReadOnly;
@@ -352,7 +352,7 @@ internal sealed partial class EditorSceneWorkspace
         document.savedHash = savedHash;
         document.isDirty = false;
         document.nextRefreshTimestamp = Stopwatch.GetTimestamp()
-                                        + (long)(Stopwatch.Frequency * C_DIRTY_REFRESH_SECONDS);
+                                        + (long)(Stopwatch.Frequency * DIRTY_REFRESH_SECONDS);
     }
 
     private SceneDocument GetOrCreateDocument(GameScene scene)
@@ -426,15 +426,15 @@ internal sealed partial class EditorSceneWorkspace
 
     private static string CreateUniqueSceneName(IReadOnlyList<GameScene> scenes)
     {
-        const string C_BASE_NAME = "Untitled Scene";
+        const string BASE_NAME = "Untitled Scene";
         HashSet<string> names = scenes.Select(static scene => scene.name).ToHashSet(StringComparer.Ordinal);
-        if (!names.Contains(C_BASE_NAME))
+        if (!names.Contains(BASE_NAME))
         {
-            return C_BASE_NAME;
+            return BASE_NAME;
         }
         for (int suffix = 1; ; suffix++)
         {
-            string candidate = $"{C_BASE_NAME} {suffix}";
+            string candidate = $"{BASE_NAME} {suffix}";
             if (!names.Contains(candidate))
             {
                 return candidate;

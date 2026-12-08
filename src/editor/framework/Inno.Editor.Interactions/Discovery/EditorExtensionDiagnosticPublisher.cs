@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class EditorExtensionDiagnosticPublisher : IDisposable
 {
-    private const string C_PANEL_ACTIVATION_GROUP = "Panel Activation";
+    private const string PANEL_ACTIVATION_GROUP = "Panel Activation";
 
     private readonly Dictionary<string, string> m_panelFailures = new(StringComparer.Ordinal);
     private string m_publishedState = string.Empty;
@@ -20,7 +20,7 @@ internal sealed class EditorExtensionDiagnosticPublisher : IDisposable
         m_panelFailures.Clear();
         if (!string.IsNullOrEmpty(m_publishedState))
         {
-            Diagnostics.Clear(C_PANEL_ACTIVATION_GROUP);
+            Diagnostics.Clear(PANEL_ACTIVATION_GROUP);
         }
         m_publishedState = string.Empty;
     }
@@ -58,7 +58,7 @@ internal sealed class EditorExtensionDiagnosticPublisher : IDisposable
         {
             if (!string.IsNullOrEmpty(m_publishedState))
             {
-                Diagnostics.Clear(C_PANEL_ACTIVATION_GROUP);
+                Diagnostics.Clear(PANEL_ACTIVATION_GROUP);
             }
             m_publishedState = string.Empty;
             return;
@@ -73,7 +73,7 @@ internal sealed class EditorExtensionDiagnosticPublisher : IDisposable
             return;
         }
         Diagnostics.Set(
-            C_PANEL_ACTIVATION_GROUP,
+            PANEL_ACTIVATION_GROUP,
             failures.Select(static pair => Diagnostic.Error(
                 "EDITOR-PANEL",
                 $"Panel '{pair.Key}' failed to attach: {pair.Value}"

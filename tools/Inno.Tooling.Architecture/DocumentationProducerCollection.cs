@@ -16,7 +16,7 @@ namespace Inno.Tooling.Architecture;
 
 internal static class DocumentationProducerCollection
 {
-    private const string C_REPOSITORY = "https://github.com/Wolfiora/InnoEngine";
+    private const string REPOSITORY = "https://github.com/Wolfiora/InnoEngine";
 
     internal static async Task<int> ExecuteAsync(
         string[] arguments,
@@ -54,7 +54,7 @@ internal static class DocumentationProducerCollection
             JsonObject receipt = JsonNode.Parse(File.ReadAllBytes(receiptPath))!.AsObject();
             string host = Required(receipt, "hostTarget");
             string configuration = Required(receipt, "configuration");
-            if (Required(receipt, "schema") != "inno-api-producer/1" || Required(receipt, "repository") != C_REPOSITORY
+            if (Required(receipt, "schema") != "inno-api-producer/1" || Required(receipt, "repository") != REPOSITORY
                 || Required(receipt, "revision") != revision || Required(receipt, "toolingRevision") != revision
                 || Required(receipt, "sourceTree") != tree || !configurations.Contains(configuration)
                 || !Regex.IsMatch(host, "^[a-z0-9-]+$") || Required(receipt, "projectManifestIdentity") != inventoryDigest
@@ -161,18 +161,18 @@ internal static class DocumentationProducerCollection
             }
             project["surfaces"] = JsonSerializer.SerializeToNode(surfaces.Order(StringComparer.Ordinal));
         }
-        const string C_PROJECT_MANIFEST = "reference/projects/catalog.json";
+        const string PROJECT_MANIFEST = "reference/projects/catalog.json";
         byte[] catalog = JsonSerializer.SerializeToUtf8Bytes(inventory);
-        AtomicFile.WriteAllBytes(Path.Combine(output, C_PROJECT_MANIFEST), catalog);
+        AtomicFile.WriteAllBytes(Path.Combine(output, PROJECT_MANIFEST), catalog);
         AtomicFile.WriteAllBytes(
             Path.Combine(output, "reference/engine.lock.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
-                repository = C_REPOSITORY,
+                repository = REPOSITORY,
                 revision,
                 sourceTree = tree,
                 toolingRevision = revision,
-                projectManifest = C_PROJECT_MANIFEST,
+                projectManifest = PROJECT_MANIFEST,
                 projectManifestIdentity = Digest(catalog),
                 apiManifests = manifests
             })

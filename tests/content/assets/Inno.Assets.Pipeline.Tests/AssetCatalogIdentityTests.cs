@@ -26,8 +26,8 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
     public void ReplacingAssetMetadataIdentityAtTheSamePathReplacesTheLiveFileEntry()
     {
         using var workspace = new TestWorkspace();
-        const string C_PATH = "Text/identity.txt";
-        workspace.WriteText(C_PATH, "value");
+        const string PATH = "Text/identity.txt";
+        workspace.WriteText(PATH, "value");
         using var pipeline = new AssetPipeline(
             m_modules,
             m_types,
@@ -37,13 +37,13 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        AssetPath path = AssetPath.Project(C_PATH);
+        AssetPath path = AssetPath.Project(PATH);
         Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry original));
         RuntimeIdentity originalRuntime = original.identity.runtimeIdentity!.Value;
         Assert.True(pipeline.TryGetPersistentID(path, out Guid originalAssetID));
         Assert.NotEqual(originalAssetID, original.identity.persistentID);
 
-        string sidecarPath = workspace.SourcePath(C_PATH + ".imeta");
+        string sidecarPath = workspace.SourcePath(PATH + ".imeta");
         MountedSourceMetadata metadata = m_serialization.Deserialize<MountedSourceMetadata>(
             File.ReadAllBytes(sidecarPath)
         );
@@ -169,8 +169,8 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
     public void CatalogRestartPrefersCurrentSourceIdentityOverHistoricalPathRecord()
     {
         using var workspace = new TestWorkspace();
-        const string C_PATH = "Text/identity.txt";
-        workspace.WriteText(C_PATH, "value");
+        const string PATH = "Text/identity.txt";
+        workspace.WriteText(PATH, "value");
         Guid historicalID;
         using (AssetLoader first = workspace.CreateLoader(
             m_types,
@@ -180,10 +180,10 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetPersistentID(AssetPath.Project(C_PATH), out historicalID));
+            Assert.True(first.TryGetPersistentID(AssetPath.Project(PATH), out historicalID));
         }
 
-        string sidecarPath = workspace.SourcePath(C_PATH + ".imeta");
+        string sidecarPath = workspace.SourcePath(PATH + ".imeta");
         MountedSourceMetadata metadata = m_serialization.Deserialize<MountedSourceMetadata>(
             File.ReadAllBytes(sidecarPath)
         );
@@ -199,7 +199,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             recovered.Rescan();
-            Assert.True(recovered.TryGetPersistentID(AssetPath.Project(C_PATH), out Guid indexedID));
+            Assert.True(recovered.TryGetPersistentID(AssetPath.Project(PATH), out Guid indexedID));
             Assert.Equal(currentID, indexedID);
             Assert.True(recovered.TryGetInfo(historicalID, out AssetInfo? historical));
             Assert.Equal(AssetImportStatus.Missing, historical!.status);
@@ -213,7 +213,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         );
         restarted.Rescan();
-        Assert.True(restarted.TryGetPersistentID(AssetPath.Project(C_PATH), out Guid stableID));
+        Assert.True(restarted.TryGetPersistentID(AssetPath.Project(PATH), out Guid stableID));
         Assert.Equal(currentID, stableID);
         MountedSourceMetadata stableMetadata = m_serialization.Deserialize<MountedSourceMetadata>(
             File.ReadAllBytes(sidecarPath)
@@ -400,8 +400,8 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
     public void RescanRecoversAnonymousCatalogEntryFromSourceIdentityWithoutFalseMissingWarning()
     {
         using var workspace = new TestWorkspace();
-        const string C_PATH = "Deferred/value.unavailable";
-        workspace.WriteText(C_PATH, "source awaiting its module generation");
+        const string PATH = "Deferred/value.unavailable";
+        workspace.WriteText(PATH, "source awaiting its module generation");
         using (AssetLoader first = workspace.CreateLoader(
             m_types,
             m_serialization,
@@ -410,14 +410,14 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetInfo(AssetPath.Project(C_PATH), out AssetInfo? unsupported));
+            Assert.True(first.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? unsupported));
             Assert.Equal(Guid.Empty, unsupported!.persistentID);
         }
 
         Guid persistentID = Guid.NewGuid();
         Guid expectedStableTypeID = Guid.NewGuid();
         File.WriteAllBytes(
-            workspace.SourcePath(C_PATH + ".imeta"),
+            workspace.SourcePath(PATH + ".imeta"),
             m_serialization.Serialize(new MountedSourceMetadata
             {
                 persistentId = persistentID,
@@ -438,14 +438,14 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             )) {
                 recovered.Rescan();
                 Assert.True(recovered.TryGetInfo(persistentID, out AssetInfo? pending));
-                Assert.Equal(C_PATH, pending!.assetPath.ToString());
+                Assert.Equal(PATH, pending!.assetPath.ToString());
                 Assert.Equal("tests.unavailable-generation", pending.importerID);
                 Assert.Equal(AssetImportStatus.Pending, pending.status);
 
                 AssetObject placeholder = recovered.ResolveReference(
                     persistentID,
                     expectedStableTypeID,
-                    C_PATH,
+                    PATH,
                     typeof(AssetObject)
                 );
                 Assert.True(placeholder.isMissing);
@@ -476,8 +476,8 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
     public void RescanPreservesLastGoodCatalogWhileItsPathImporterIsUnavailable()
     {
         using var workspace = new TestWorkspace();
-        const string C_PATH = "Deferred/value.deferredasset";
-        workspace.WriteText(C_PATH, "last-good source");
+        const string PATH = "Deferred/value.deferredasset";
+        workspace.WriteText(PATH, "last-good source");
         Guid persistentID;
         Guid stableTypeID;
         AssetArtifactKey artifactKey;
@@ -489,7 +489,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetInfo(AssetPath.Project(C_PATH), out AssetInfo? imported));
+            Assert.True(first.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? imported));
             persistentID = imported!.persistentID;
             stableTypeID = imported.stableAssetTypeID;
             artifactKey = imported.artifactKey;
@@ -511,12 +511,12 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             );
             restarted.Rescan();
 
-            Assert.True(restarted.TryGetInfo(AssetPath.Project(C_PATH), out AssetInfo? preserved));
+            Assert.True(restarted.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? preserved));
             Assert.Equal(persistentID, preserved!.persistentID);
             Assert.Equal(stableTypeID, preserved.stableAssetTypeID);
             Assert.Equal(AssetImportStatus.Imported, preserved.status);
             Assert.Equal(artifactKey, preserved.artifactKey);
-            AssetObject resolved = restarted.ResolveReference(persistentID, stableTypeID, C_PATH, typeof(AssetObject));
+            AssetObject resolved = restarted.ResolveReference(persistentID, stableTypeID, PATH, typeof(AssetObject));
             Assert.False(resolved.isMissing);
             Assert.DoesNotContain(
                 sink.reports.Values.SelectMany(static report => report.diagnostics),

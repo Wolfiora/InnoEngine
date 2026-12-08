@@ -29,11 +29,11 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptCompilerEngine
 {
-    private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
-    private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
-    private const string C_RUNTIME_MODULE_NAME = "RuntimeScripts";
-    private const string C_EDITOR_MODULE_NAME = "EditorScripts";
-    private const string C_EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
+    private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
+    private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
+    private const string RUNTIME_MODULE_NAME = "RuntimeScripts";
+    private const string EDITOR_MODULE_NAME = "EditorScripts";
+    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
     private static readonly object CACHE_SYNC = new();
 
     internal static async ValueTask<ScriptCompilationResult> CompileAsync(
@@ -520,7 +520,7 @@ internal static class ScriptCompilerEngine
             )
         );
         var apiMapFile = new InMemoryAdditionalText(
-            assemblyName + ScriptApiMapBuilder.C_FILE_EXTENSION,
+            assemblyName + ScriptApiMapBuilder.FILE_EXTENSION,
             ScriptApiMapBuilder.Build(api)
         );
         var analyzerOptions = new AnalyzerOptions([apiMapFile]);
@@ -790,7 +790,7 @@ internal static class ScriptCompilerEngine
         ArgumentNullException.ThrowIfNull(assembly);
         return includeEditor
                ? assembly.defines.Concat(predefinedSymbols)
-                   .Append(C_EDITOR_COMPILATION_SYMBOL)
+                   .Append(EDITOR_COMPILATION_SYMBOL)
                    .Distinct(StringComparer.Ordinal)
                    .OrderBy(static value => value, StringComparer.Ordinal)
                    .ToArray()
@@ -1158,12 +1158,12 @@ internal static class ScriptCompilerEngine
         string[] runtimeDependencies = GetManagedDependencyScopes(runtimeAssemblies).Keys.ToArray();
         requests.Add(
             new ScriptModuleDeployment(
-                C_RUNTIME_MODULE_NAME,
-                AssemblyPath(C_GAME_ASSEMBLY_NAME),
+                RUNTIME_MODULE_NAME,
+                AssemblyPath(GAME_ASSEMBLY_NAME),
                 AssemblyDomain.InnoScripting,
                 AssemblyScope.Runtime,
                 runtimeAssemblies
-                    .Where(static assembly => assembly.name != C_GAME_ASSEMBLY_NAME)
+                    .Where(static assembly => assembly.name != GAME_ASSEMBLY_NAME)
                     .Select(assembly => AssemblyPath(assembly.name))
                     .Concat(runtimeDependencies.Select(AssemblyPath))
                     .ToArray(),
@@ -1176,16 +1176,16 @@ internal static class ScriptCompilerEngine
             string[] editorDependencies = GetManagedDependencyScopes(editorAssemblies).Keys.ToArray();
             requests.Add(
                 new ScriptModuleDeployment(
-                    C_EDITOR_MODULE_NAME,
-                    AssemblyPath(C_EDITOR_ASSEMBLY_NAME),
+                    EDITOR_MODULE_NAME,
+                    AssemblyPath(EDITOR_ASSEMBLY_NAME),
                     AssemblyDomain.InnoScripting,
                     AssemblyScope.Editor,
                     editorAssemblies
-                        .Where(static assembly => assembly.name != C_EDITOR_ASSEMBLY_NAME)
+                        .Where(static assembly => assembly.name != EDITOR_ASSEMBLY_NAME)
                         .Select(assembly => AssemblyPath(assembly.name))
                         .Concat(editorDependencies.Select(AssemblyPath))
                         .ToArray(),
-                    pluginModuleNames.Concat([C_RUNTIME_MODULE_NAME]).ToArray(),
+                    pluginModuleNames.Concat([RUNTIME_MODULE_NAME]).ToArray(),
                     editorAssemblies.ToDictionary(
                         static assembly => assembly.name,
                         static _ => AssemblyScope.Editor,

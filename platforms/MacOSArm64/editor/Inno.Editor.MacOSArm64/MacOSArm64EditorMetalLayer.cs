@@ -7,8 +7,8 @@ namespace Inno.Editor.MacOSArm64;
 
 internal sealed class MacOSArm64EditorMetalLayer : SafeHandleZeroOrMinusOneIsInvalid
 {
-    private const string C_OBJECTIVE_C = "/usr/lib/libobjc.A.dylib";
-    private const string C_QUARTZ_CORE = "/System/Library/Frameworks/QuartzCore.framework/QuartzCore";
+    private const string OBJECTIVE_C = "/usr/lib/libobjc.A.dylib";
+    private const string QUARTZ_CORE = "/System/Library/Frameworks/QuartzCore.framework/QuartzCore";
 
     private MacOSArm64EditorMetalLayer(nint layer)
         : base(ownsHandle: true)
@@ -26,7 +26,7 @@ internal sealed class MacOSArm64EditorMetalLayer : SafeHandleZeroOrMinusOneIsInv
     internal static (PlatformNativeHandles handles, IDisposable owner) Create()
     {
         // The renderer owns a separate layer. Avalonia retains control of the window's layer tree.
-        nint framework = NativeLibrary.Load(C_QUARTZ_CORE);
+        nint framework = NativeLibrary.Load(QUARTZ_CORE);
         try
         {
             nint allocation = Send(GetClass("CAMetalLayer"), GetSelector("alloc"));
@@ -43,19 +43,19 @@ internal sealed class MacOSArm64EditorMetalLayer : SafeHandleZeroOrMinusOneIsInv
         }
     }
 
-    [DllImport(C_OBJECTIVE_C, EntryPoint = "objc_getClass")]
+    [DllImport(OBJECTIVE_C, EntryPoint = "objc_getClass")]
     private static extern nint GetClass([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-    [DllImport(C_OBJECTIVE_C, EntryPoint = "sel_registerName")]
+    [DllImport(OBJECTIVE_C, EntryPoint = "sel_registerName")]
     private static extern nint GetSelector([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-    [DllImport(C_OBJECTIVE_C, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJECTIVE_C, EntryPoint = "objc_msgSend")]
     private static extern nint Send(
         nint receiver,
         nint selector
     );
 
-    [DllImport(C_OBJECTIVE_C, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJECTIVE_C, EntryPoint = "objc_msgSend")]
     private static extern void Release(
         nint receiver,
         nint selector

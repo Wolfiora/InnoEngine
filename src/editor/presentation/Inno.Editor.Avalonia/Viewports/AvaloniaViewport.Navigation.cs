@@ -83,7 +83,7 @@ internal sealed partial class AvaloniaViewport
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
-        if (m_viewportID != C_SCENE)
+        if (m_viewportID != SCENE_VIEW_ID)
         {
             return;
         }

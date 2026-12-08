@@ -2,10 +2,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(PlayModeInteractionIDs.C_RESUME, description = "Resumes frame simulation of a paused Play session.")]
+[EditorAction(PlayModeInteractionIDs.RESUME, description = "Resumes frame simulation of a paused Play session.")]
 [EditorToolbarItem(
-    PlayModeInteractionIDs.C_RESUME,
-    PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA,
+    PlayModeInteractionIDs.RESUME,
+    PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
     EditorToolbarIcon.Play,
     "Resume",
     order: -90
@@ -14,7 +14,7 @@ internal sealed class ResumePlayModeAction(IEditorPlayMode playMode) : EditorAct
 {
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
-        => context.area == PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA && !playMode.isPaused
+        => context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA && !playMode.isPaused
            ? EditorActionPresentation.hidden
            : base.Describe(context);
 

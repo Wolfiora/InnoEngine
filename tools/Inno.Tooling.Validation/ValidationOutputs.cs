@@ -34,9 +34,9 @@ internal static class ValidationOutputs
         );
         if (check.kind == "support-pack")
         {
-            const string C_ARCHIVE = "deliverables/PlayerSupportPack.zip";
-            using FileStream stream = File.OpenRead(Path.Combine(plan.artifacts, C_ARCHIVE));
-            outputs[C_ARCHIVE] = Convert.ToHexStringLower(SHA256.HashData(stream));
+            const string ARCHIVE = "deliverables/PlayerSupportPack.zip";
+            using FileStream stream = File.OpenRead(Path.Combine(plan.artifacts, ARCHIVE));
+            outputs[ARCHIVE] = Convert.ToHexStringLower(SHA256.HashData(stream));
         }
         foreach (string target in ValidationCompiledGraph.Select(plan, check)
             .Select(static instance => instance.GetProperty("TargetPath").GetString()!)

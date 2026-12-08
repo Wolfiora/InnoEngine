@@ -14,9 +14,9 @@ namespace Inno.Core.Serialization.Generators;
 [Generator(LanguageNames.CSharp)]
 public sealed class SerializationMetadataGenerator : IIncrementalGenerator
 {
-    private const string C_SERIALIZABLE = "Inno.Core.Serialization.ISerializable";
-    private const string C_PROPERTY = "Inno.Core.Serialization.SerializablePropertyAttribute";
-    private const string C_RESTORED = "Inno.Core.Serialization.OnSerializableRestored";
+    private const string SERIALIZABLE = "Inno.Core.Serialization.ISerializable";
+    private const string PROPERTY = "Inno.Core.Serialization.SerializablePropertyAttribute";
+    private const string RESTORED = "Inno.Core.Serialization.OnSerializableRestored";
 
     private static readonly DiagnosticDescriptor INVALID_MEMBER = new(
         "INNOSER010",
@@ -56,7 +56,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         SourceProductionContext output,
         Compilation compilation
     ) {
-        if (compilation.AssemblyName is null || compilation.GetTypeByMetadataName(C_SERIALIZABLE) is null)
+        if (compilation.AssemblyName is null || compilation.GetTypeByMetadataName(SERIALIZABLE) is null)
         {
             return;
         }
@@ -360,7 +360,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
                 .OrderBy(GetOrder)
                 .ThenBy(static member => member.Locations.FirstOrDefault()?.SourceSpan.Start ?? int.MaxValue)
             ) {
-                bool annotated = member.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == C_PROPERTY);
+                bool annotated = member.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == PROPERTY);
                 bool defaultStructMember = type.TypeKind == TypeKind.Struct && (member is IFieldSymbol
                     { DeclaredAccessibility: Accessibility.Public, IsReadOnly: false, IsConst: false }
                     || member is IPropertySymbol { GetMethod.DeclaredAccessibility: Accessibility.Public,
@@ -375,12 +375,12 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
 
     private static int GetOrder(ISymbol member)
         => member.GetAttributes()
-            .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == C_PROPERTY)
+            .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == PROPERTY)
             ?.NamedArguments.FirstOrDefault(static argument => argument.Key == "order").Value.Value as int? ?? int.MaxValue;
 
     private static int GetVisibility(ISymbol member)
         => member.GetAttributes()
-            .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == C_PROPERTY)
+            .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == PROPERTY)
             ?.ConstructorArguments.FirstOrDefault().Value as int? ?? 15;
 
     private static string? CreateAccessor(
@@ -501,7 +501,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         foreach (INamedTypeSymbol ancestor in hierarchy.Reverse())
         {
             IMethodSymbol[] hooks = ancestor.GetMembers().OfType<IMethodSymbol>().Where(static method =>
-                method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == C_RESTORED)).ToArray();
+                method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == RESTORED)).ToArray();
             if (hooks.Length > 1)
             {
                 output.ReportDiagnostic(Diagnostic.Create(INVALID_HOOK, ancestor.Locations.FirstOrDefault(), ancestor.ToDisplayString()));
@@ -567,7 +567,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
     }
 
     private static bool IsSerializable(ITypeSymbol type)
-        => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == C_SERIALIZABLE);
+        => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == SERIALIZABLE);
 
     private static bool ContainsParameters(ITypeSymbol type)
         => type.TypeKind == TypeKind.TypeParameter || type is INamedTypeSymbol named && (named.TypeArguments.Any(ContainsParameters)

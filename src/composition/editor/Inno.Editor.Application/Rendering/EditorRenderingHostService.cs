@@ -31,7 +31,7 @@ public sealed class EditorRenderingHostService :
     IEditorShutdownParticipant,
     IDisposable
 {
-    private const int C_CAPTURE_COPY_FRAMES = 3;
+    private const int CAPTURE_COPY_FRAMES = 3;
 
     private readonly RenderRuntime m_runtime;
     private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
@@ -236,7 +236,7 @@ public sealed class EditorRenderingHostService :
             m_previewsByID.Remove(preview.handle.value);
         }
         m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
-        m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX));
+        m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
         if (!m_viewports.Remove(viewportID, out ViewportState? state))
         {
             return;
@@ -676,7 +676,7 @@ public sealed class EditorRenderingHostService :
         foreach (string viewportID in m_viewports.Keys)
         {
             m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
-            m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX));
+            m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
         }
         foreach (PreviewState preview in m_renderedPreviews.Values)
         {
@@ -772,7 +772,7 @@ public sealed class EditorRenderingHostService :
                 m_submittedCaptures.RemoveAt(index);
                 continue;
             }
-            if (capture.copiedFrame is null && ++capture.waitedFrames < C_CAPTURE_COPY_FRAMES)
+            if (capture.copiedFrame is null && ++capture.waitedFrames < CAPTURE_COPY_FRAMES)
             {
                 continue;
             }
@@ -883,7 +883,7 @@ public sealed class EditorRenderingHostService :
                     $"Editor:{composition.viewportID}:capture",
                     target,
                     viewport,
-                    new RenderPipelineAsset { pipelineTypeId = EditorViewportCapturePipeline.C_ID },
+                    new RenderPipelineAsset { pipelineTypeId = EditorViewportCapturePipeline.ID },
                     data,
                     int.MaxValue
                 )
@@ -908,7 +908,7 @@ public sealed class EditorRenderingHostService :
             {
                 int bytes = checked(descriptor.width * descriptor.height * 4);
                 capture.texture = m_runtime.resources.AcquireTexture(
-                    new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.C_RESOURCE_SUFFIX),
+                    new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.RESOURCE_SUFFIX),
                     0,
                     descriptor,
                     [new RenderTextureSubresourceData(0, 0, new byte[bytes])],

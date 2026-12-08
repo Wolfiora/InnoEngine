@@ -13,10 +13,10 @@ internal static class SerializedPropertyValueCodec
     ) {
         ArgumentNullException.ThrowIfNull(componentType);
         ArgumentNullException.ThrowIfNull(context);
-        const PropertyVisibility C_PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         return context.GetRequired<SerializationRegistry>()
             .GetMetadata(componentType).members
-            .Where(static member => (member.visibility & C_PERSISTENT) == C_PERSISTENT)
+            .Where(static member => (member.visibility & PERSISTENT) == PERSISTENT)
             .ToArray();
     }
 

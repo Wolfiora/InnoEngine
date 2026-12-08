@@ -25,8 +25,8 @@ public sealed partial class EditorAutomationServer
 
     private sealed class Connection
     {
-        private const int C_MAX_ACTIVE_REQUESTS = 32;
-        private const int C_MAX_REPLIES = 16;
+        private const int MAX_ACTIVE_REQUESTS = 32;
+        private const int MAX_REPLIES = 16;
         private static readonly TimeSpan REPLY_LIFETIME = TimeSpan.FromSeconds(5);
         private readonly NamedPipeServerStream m_pipe;
         private readonly EditorAutomationSession m_session;
@@ -35,7 +35,7 @@ public sealed partial class EditorAutomationServer
         private readonly CancellationTokenSource m_stopping;
         private readonly Dictionary<Guid, CancellationTokenSource> m_active = [];
 
-        private readonly Channel<QueuedReply> m_responses = Channel.CreateBounded<QueuedReply>(new BoundedChannelOptions(C_MAX_REPLIES)
+        private readonly Channel<QueuedReply> m_responses = Channel.CreateBounded<QueuedReply>(new BoundedChannelOptions(MAX_REPLIES)
         {
             SingleReader = true,
             SingleWriter = false,
@@ -74,7 +74,7 @@ public sealed partial class EditorAutomationServer
             {
                 return;
             }
-            if (Interlocked.Increment(ref m_stagedReplies) > C_MAX_REPLIES)
+            if (Interlocked.Increment(ref m_stagedReplies) > MAX_REPLIES)
             {
                 _ = Interlocked.Decrement(ref m_stagedReplies);
                 Close();
@@ -212,7 +212,7 @@ public sealed partial class EditorAutomationServer
                 {
                     response = Refuse(request, "Conflict", "A request with this identity is already active on this connection.");
                 }
-                else if (m_active.Count >= C_MAX_ACTIVE_REQUESTS)
+                else if (m_active.Count >= MAX_ACTIVE_REQUESTS)
                 {
                     response = Refuse(
                         request,

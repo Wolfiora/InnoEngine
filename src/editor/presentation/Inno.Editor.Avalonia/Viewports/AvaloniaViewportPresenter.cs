@@ -15,7 +15,7 @@ internal sealed class AvaloniaViewportPresenter(
     Action flushRetirements
 ) : IDisposable
 {
-    private const int C_SLOT_COUNT = 3;
+    private const int SLOT_COUNT = 3;
 
     private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.avalonia.viewport-copy");
 
@@ -125,7 +125,7 @@ internal sealed class AvaloniaViewportPresenter(
                 continue;
             }
             Slot? slot = view.slots.Find(static slot => slot.isAvailable);
-            if (slot is null && view.slots.Count < C_SLOT_COUNT)
+            if (slot is null && view.slots.Count < SLOT_COUNT)
             {
                 slot = new Slot(allocate(descriptor));
                 view.slots.Add(slot);

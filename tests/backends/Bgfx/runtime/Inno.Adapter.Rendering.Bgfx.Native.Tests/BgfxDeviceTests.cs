@@ -294,12 +294,12 @@ public sealed class BgfxDeviceTests
     [Fact]
     public void NoopDeviceRetiresSupersededNamedFramebuffersDuringResizeChurn()
     {
-        const int C_PASS_COUNT = 16;
+        const int PASS_COUNT = 16;
         for (uint frame = 0; frame < 32; frame++)
         {
             var builder = new RenderGraphBuilder(1000 + frame, m_device.capabilities);
             int extent = 64 + checked((int)frame);
-            for (int passIndex = 0; passIndex < C_PASS_COUNT; passIndex++)
+            for (int passIndex = 0; passIndex < PASS_COUNT; passIndex++)
             {
                 RenderTextureHandle texture = builder.CreateTexture(
                     $"Resize Target {passIndex}",

@@ -11,7 +11,7 @@ namespace Inno.Scene;
 
 internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneSubtreeState>
 {
-    private const string C_ROOT_ID_KEY = "rootId";
+    private const string ROOT_ID_KEY = "rootId";
 
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -55,7 +55,7 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         }
         var references = new SceneGraphReferenceMap(scene, sourceIDs, root);
 
-        writer.Write(C_ROOT_ID_KEY, sourceIDs[root]);
+        writer.Write(ROOT_ID_KEY, sourceIDs[root]);
         using (references.Enter())
         {
             SceneGraphSerialization.WriteObjects(
@@ -81,8 +81,8 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
     {
         ArgumentNullException.ThrowIfNull(reader);
         GameScene scene = reader.context.GetRequired<GameScene>();
-        Guid rootID = reader.Read<Guid>(C_ROOT_ID_KEY);
-        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.C_OBJECTS_KEY);
+        Guid rootID = reader.Read<Guid>(ROOT_ID_KEY);
+        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
         SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
         SceneGraphSerialization.ValidateObjects(objectReaders);
         var existing = new HashSet<GameObject>(scene.GetObjects(), ReferenceEqualityComparer.Instance);

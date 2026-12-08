@@ -45,29 +45,29 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     [Fact]
     public async Task GenericParameterRenamesPreserveAddressesAndManualProseWithReadableDisambiguation()
     {
-        const string C_ONE = "T:Inno.Probe.Value`1";
-        const string C_TWO = "T:Inno.Probe.Value`2";
-        const string C_OTHER = "T:Other.Value`1";
+        const string ONE = "T:Inno.Probe.Value`1";
+        const string TWO = "T:Inno.Probe.Value`2";
+        const string OTHER = "T:Other.Value`1";
         SetTypes(
-            (C_TYPE, "public class Inno.Probe.Value"),
-            (C_ONE, "public class Inno.Probe.Value<TValue>"),
-            (C_TWO, "public class Inno.Probe.Value<TTarget, TArgument>"),
-            (C_OTHER, "public class Other.Value<TValue>")
+            (TYPE, "public class Inno.Probe.Value"),
+            (ONE, "public class Inno.Probe.Value<TValue>"),
+            (TWO, "public class Inno.Probe.Value<TTarget, TArgument>"),
+            (OTHER, "public class Other.Value<TValue>")
         );
         await SyncAsync();
-        string[] paths = new[] { C_TYPE, C_ONE, C_TWO, C_OTHER }.Select(Fragment).ToArray();
+        string[] paths = new[] { TYPE, ONE, TWO, OTHER }.Select(Fragment).ToArray();
         Assert.Equal(4, paths.Distinct().Count());
         string manual = File.ReadAllText(paths[2]).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
                         + "\nKeep the target alive while the operation runs.\n";
         File.WriteAllText(paths[2], manual);
         SetTypes(
-            (C_TYPE, "public class Inno.Probe.Value"),
-            (C_ONE, "public class Inno.Probe.Value<TValue>"),
-            (C_TWO, "public class Inno.Probe.Value<TOwner, TArgument>"),
-            (C_OTHER, "public class Other.Value<TValue>")
+            (TYPE, "public class Inno.Probe.Value"),
+            (ONE, "public class Inno.Probe.Value<TValue>"),
+            (TWO, "public class Inno.Probe.Value<TOwner, TArgument>"),
+            (OTHER, "public class Other.Value<TValue>")
         );
         await SyncAsync();
-        Assert.Equal(paths, new[] { C_TYPE, C_ONE, C_TWO, C_OTHER }.Select(Fragment));
+        Assert.Equal(paths, new[] { TYPE, ONE, TWO, OTHER }.Select(Fragment));
         Assert.Equal(Body(manual), Body(File.ReadAllText(paths[2])));
         Assert.Contains("outdatedFor:", File.ReadAllText(paths[2]));
         string navigation = File.ReadAllText(Path.Combine(m_root, "content/en/api/engine/probe/index.md"));
@@ -79,7 +79,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         string cache = Path.Combine(m_root, "artifacts/query");
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
-        DocumentationPageInfo page = (await snapshot.ExportCatalogAsync()).pages.Single(page => page.symbols.ContainsKey(C_TWO));
+        DocumentationPageInfo page = (await snapshot.ExportCatalogAsync()).pages.Single(page => page.symbols.ContainsKey(TWO));
         Assert.Equal("Value<TOwner, TArgument>", page.title);
         Assert.Contains("Keep the target alive", page.markdown);
         Assert.Equal(Body(manual), Body(File.ReadAllText(paths[2])));
@@ -122,7 +122,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
         DocumentationPageInfo script = Assert.Single(
-            catalog.pages.Where(page => page.kind == "api" && page.scope == scope && page.symbols.ContainsKey(C_MEMBER))
+            catalog.pages.Where(page => page.kind == "api" && page.scope == scope && page.symbols.ContainsKey(MEMBER))
         );
         Assert.Contains("scripting/" + scope.ToLowerInvariant(), script.path);
         string scopeDirectory = "content/en/api/scripting/" + scope.ToLowerInvariant();
@@ -132,7 +132,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         Assert.Contains("## Types", projectPage.markdown);
         Assert.Contains("| [Value]", projectPage.markdown);
         DocumentationPageInfo typePage = Assert.Single(
-            catalog.pages.Where(page => page.kind == "api" && page.scope == scope && page.symbols.ContainsKey(C_TYPE))
+            catalog.pages.Where(page => page.kind == "api" && page.scope == scope && page.symbols.ContainsKey(TYPE))
         );
         string typeLink = Path.GetRelativePath(Path.GetDirectoryName(projectPage.path)!, typePage.path).Replace('\\', '/');
         Assert.Contains("](" + typeLink + ")", projectPage.markdown);
@@ -140,7 +140,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         foreach (string surface in new[] { "runtime-script", "editor-script" })
         {
             DocumentationHit hit = Assert.Single(
-                (await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe", surface, scope: scope))).hits
+                (await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe", surface, scope: scope))).hits
             );
             Assert.Equal(script.id, hit.pageId);
             Assert.Equal(scope, hit.scope);
@@ -148,7 +148,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         }
         Assert.Empty(
             (await snapshot.QueryAsync(
-                new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe", scope: scope == "Editor" ? "Runtime" : "Editor")
+                new DocumentationRequest("symbol", MEMBER, "Inno.Probe", scope: scope == "Editor" ? "Runtime" : "Editor")
             )).hits
         );
     }
@@ -157,7 +157,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     public async Task WebsiteCatalogAndSymbolReadsShareComposedDeclarationsAndManualProse()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string manual = File.ReadAllText(member).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
                         + "\nRead the count only after publication.\n";
         File.WriteAllText(member, manual);
@@ -167,7 +167,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
             "content/en/manual/ownership.md",
             "---\nuid: manual.ownership\ntitle: Ownership and retirement\nkind: explanation\n---\n\n# Ownership and retirement\n\n## Release\n\nKeep the owner alive until all borrows end.\n"
         );
-        string typePath = Fragment(C_TYPE);
+        string typePath = Fragment(TYPE);
         File.WriteAllText(
             typePath,
             File.ReadAllText(typePath)
@@ -181,7 +181,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
-        DocumentationPageInfo page = Assert.Single(catalog.pages.Where(page => page.kind == "api" && page.symbols.ContainsKey(C_MEMBER)));
+        DocumentationPageInfo page = Assert.Single(catalog.pages.Where(page => page.kind == "api" && page.symbols.ContainsKey(MEMBER)));
         Assert.Contains("public long Inno.Probe.Value.count", page.markdown);
         Assert.NotNull(page.examples);
         Assert.Equal("host", page.examples.mode);
@@ -192,7 +192,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         Assert.DoesNotContain("Edit this explanation", page.markdown);
         Assert.Contains("reference/api/content.json", catalog.sourceFiles.Keys);
         Assert.Contains(Path.GetRelativePath(m_root, member).Replace('\\', '/'), catalog.sourceFiles.Keys);
-        DocumentationResult result = await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe", "source-clr"));
+        DocumentationResult result = await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe", "source-clr"));
         DocumentationHit hit = Assert.Single(result.hits);
         Assert.Equal("Ada Example", hit.contentSourceKind);
         Assert.Contains("public long Inno.Probe.Value.count", hit.text);
@@ -206,7 +206,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         Directory.Move(Path.Combine(m_root, "content"), Path.Combine(m_root, "unavailable-content"));
         Assert.Equal(
             hit.text,
-            Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe"))).hits).text
+            Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe"))).hits).text
         );
     }
 
@@ -216,9 +216,9 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         JsonNode binding = JsonNode.Parse(File.ReadAllText(Path.Combine(m_root, "reference/engine.lock.json")))!;
         JsonNode variant = JsonNode.Parse(File.ReadAllText(Path.Combine(m_root, "reference/api/probe.json")))!;
         variant["target"] = "other-target";
-        const string C_VARIANT = "public long Inno.Probe.Value.count { get; }";
-        variant["projects"]![0]!["symbols"]![1]!["signature"] = C_VARIANT;
-        variant["projects"]![0]!["symbols"]![1]!["signatureHash"] = Hash(C_VARIANT);
+        const string VARIANT = "public long Inno.Probe.Value.count { get; }";
+        variant["projects"]![0]!["symbols"]![1]!["signature"] = VARIANT;
+        variant["projects"]![0]!["symbols"]![1]!["signatureHash"] = Hash(VARIANT);
         string text = variant.ToJsonString();
         Write("reference/api/variant.json", text);
         JsonNode capture = binding["apiManifests"]![0]!.DeepClone();
@@ -228,7 +228,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         binding["apiManifests"]!.AsArray().Add(capture);
         Write("reference/engine.lock.json", binding.ToJsonString());
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         File.WriteAllText(
             member,
             File.ReadAllText(member).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
@@ -238,11 +238,11 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo page = Assert.Single(
-            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.kind == "api" && page.symbols.ContainsKey(C_MEMBER))
+            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.kind == "api" && page.symbols.ContainsKey(MEMBER))
         );
         Assert.Equal(2, page.codeBlocks.Count(block => block.declarationSymbols.Count != 0));
         Assert.Equal("var count = value.count;", Assert.Single(page.codeBlocks.Where(block => block.declarationSymbols.Count == 0)).text);
-        Assert.Contains(C_VARIANT, page.symbols[C_MEMBER].code);
+        Assert.Contains(VARIANT, page.symbols[MEMBER].code);
     }
 
     [Theory]
@@ -254,7 +254,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         bool notice
     ) {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string original = File.ReadAllText(member);
         File.WriteAllText(
             member,
@@ -264,7 +264,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo page = Assert.Single(
-            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(C_MEMBER))
+            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(MEMBER))
         );
         Assert.Equal(notice, page.markdown.Contains("> [!SYNCED]", StringComparison.Ordinal));
         if (notice)
@@ -288,13 +288,13 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     {
         JsonNode facts = JsonNode.Parse(File.ReadAllText(Path.Combine(m_root, "reference/api/probe.json")))!;
         JsonArray symbols = facts["projects"]![0]!["symbols"]!.AsArray();
-        const string C_NESTED = "T:Inno.Probe.Value.Child`1";
-        const string C_DEEP = "T:Inno.Probe.Value.Child`1.State";
-        Add(C_NESTED, "NamedType", "public struct Inno.Probe.Value.Child<TItem>", C_TYPE);
-        Add(C_DEEP, "NamedType", "public enum Inno.Probe.Value.Child<TItem>.State", C_NESTED);
-        Add("F:Inno.Probe.Value.Child`1.State.Ready", "Field", "public const Inno.Probe.Value.Child<TItem>.State Ready = 0", C_DEEP);
-        Add("M:Inno.Probe.Value.Read(System.Int32)", "Method", "public void Inno.Probe.Value.Read(int value)", C_TYPE);
-        Add("M:Inno.Probe.Value.Read(System.String)", "Method", "public void Inno.Probe.Value.Read(string value)", C_TYPE);
+        const string NESTED = "T:Inno.Probe.Value.Child`1";
+        const string DEEP = "T:Inno.Probe.Value.Child`1.State";
+        Add(NESTED, "NamedType", "public struct Inno.Probe.Value.Child<TItem>", TYPE);
+        Add(DEEP, "NamedType", "public enum Inno.Probe.Value.Child<TItem>.State", NESTED);
+        Add("F:Inno.Probe.Value.Child`1.State.Ready", "Field", "public const Inno.Probe.Value.Child<TItem>.State Ready = 0", DEEP);
+        Add("M:Inno.Probe.Value.Read(System.Int32)", "Method", "public void Inno.Probe.Value.Read(int value)", TYPE);
+        Add("M:Inno.Probe.Value.Read(System.String)", "Method", "public void Inno.Probe.Value.Read(string value)", TYPE);
         SaveFacts(facts);
         await SyncAsync();
         string cache = Path.Combine(m_root, "artifacts/query");
@@ -303,18 +303,18 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationPageInfo[] pages = (await snapshot.ExportCatalogAsync()).pages.Where(page => page.kind == "api").ToArray();
         Assert.Equal(7, pages.Length);
         Assert.All(pages, page => Assert.Single(page.symbols));
-        DocumentationPageInfo outer = pages.Single(page => page.symbols.ContainsKey(C_TYPE));
+        DocumentationPageInfo outer = pages.Single(page => page.symbols.ContainsKey(TYPE));
         Assert.Contains("| Kind | Element | Description |", outer.markdown);
         Assert.Contains("| Nested types |", outer.markdown);
         Assert.Contains("Value.Child&lt;TItem&gt;", outer.markdown);
         Assert.Contains("Value.Read(System.Int32)", outer.markdown);
         Assert.Contains("Value.Read(System.String)", outer.markdown);
-        DocumentationPageInfo nested = pages.Single(page => page.symbols.ContainsKey(C_NESTED));
+        DocumentationPageInfo nested = pages.Single(page => page.symbols.ContainsKey(NESTED));
         Assert.Equal("Value.Child<TItem>", nested.title);
         Assert.Contains("Value.Child&lt;TItem&gt;.State", nested.markdown);
         DocumentationPageInfo field = pages.Single(page => page.title.EndsWith(".Ready", StringComparison.Ordinal));
         Assert.Equal("Value.Child<TItem>.State.Ready", field.title);
-        Assert.Contains(pages.Single(page => page.symbols.ContainsKey(C_DEEP)).id, field.contracts);
+        Assert.Contains(pages.Single(page => page.symbols.ContainsKey(DEEP)).id, field.contracts);
         Assert.DoesNotContain("_members", field.path);
 
         void Add(
@@ -337,7 +337,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     public async Task MovingLegacyMembersRepairsIncomingAnchorsAndManualRelativeLinks()
     {
         await SyncAsync();
-        string current = Fragment(C_MEMBER);
+        string current = Fragment(MEMBER);
         string legacy = Path.Combine(Path.GetDirectoryName(current)!, "_members/count.md");
         Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
         string text = File.ReadAllText(current).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
@@ -349,14 +349,14 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         registry["entries"]!
             .AsArray()
             .Single(
-                entry => entry!["symbol"]!.GetValue<string>().EndsWith(C_MEMBER, StringComparison.Ordinal)
+                entry => entry!["symbol"]!.GetValue<string>().EndsWith(MEMBER, StringComparison.Ordinal)
             )!["path"] = Path.GetRelativePath(m_root, legacy).Replace('\\', '/');
         File.WriteAllText(registryPath, registry.ToJsonString());
         Write(
             "content/en/manual/count.md",
             "---\nuid: manual.count\ntitle: Count\nkind: how-to\n---\n\n# Count\n\n"
             + "[Old member](../api/engine/probe/value/_members/count.md) and [exact member](../api/engine/probe/value/index.md#api-"
-            + Hash(C_MEMBER)[..16]
+            + Hash(MEMBER)[..16]
             + ").\n"
         );
         await SyncAsync();
@@ -377,7 +377,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     public async Task XmlRefreshPreservesAuthoredContractAndExampleAssociations()
     {
         await SyncAsync();
-        string type = Fragment(C_TYPE);
+        string type = Fragment(TYPE);
         string text = File.ReadAllText(type)
             .Replace(
                 "contracts: []",
@@ -418,7 +418,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         binding["apiManifests"]![0]!["sha256"] = Hash(text);
         Write("reference/engine.lock.json", binding.ToJsonString());
         await SyncAsync();
-        string prose = File.ReadAllText(Fragment(C_TYPE));
+        string prose = File.ReadAllText(Fragment(TYPE));
         Assert.Contains("`left + (right - left) * amount`", prose);
         Assert.Contains("- Retain the owner.", prose);
         Assert.Contains("- Release the lease.", prose);
@@ -471,7 +471,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationHit hit = Assert.Single(
-            (await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe", "editor-script", scope: "Runtime"))).hits
+            (await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe", "editor-script", scope: "Runtime"))).hits
         );
         Assert.Equal(new[] { "editor-script", "runtime-script" }, hit.surfaces);
     }
@@ -488,7 +488,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         facts["projects"]![0]!["symbols"]![0]!["baseType"] = "System.Object";
         SaveFacts(facts);
         await SyncAsync();
-        string prose = File.ReadAllText(Fragment(C_TYPE));
+        string prose = File.ReadAllText(Fragment(TYPE));
         Assert.DoesNotContain("Owns a value.", prose);
         Assert.DoesNotContain("Release it when finished.", prose);
         Assert.Contains("## Remarks\n\nKeep the owner alive.", prose);
@@ -499,7 +499,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo page = Assert.Single(
-            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(C_TYPE))
+            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(TYPE))
         );
         Assert.Contains("# Value\n\n> - Owns a value.\n>   \n>   Release it when finished.", page.markdown);
         Assert.Contains("> - Owns", page.markdown);
@@ -514,7 +514,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
             ) < page.markdown.IndexOf("## Remarks", StringComparison.Ordinal)
         );
         Assert.DoesNotContain("#### Remarks", page.markdown);
-        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", C_TYPE, "Inno.Probe"))).hits);
+        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", TYPE, "Inno.Probe"))).hits);
         Assert.Contains("Owns a value.", hit.text);
         Assert.Contains("Keep the owner alive.", hit.text);
         Assert.Equal(1, page.markdown.Split("Owns a value.", StringSplitOptions.None).Length - 1);
@@ -532,7 +532,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo page = Assert.Single(
-            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(C_TYPE))
+            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(TYPE))
         );
         Assert.Contains(
             "> - First declaration.\n>   \n>   Still the first summary.\n> \n> - Second declaration with `Value`.",
@@ -543,9 +543,9 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
         summaryHtml = summaryHtml[..summaryHtml.IndexOf("</blockquote>", StringComparison.Ordinal)];
         Assert.Equal(2, summaryHtml.Split("<li>", StringSplitOptions.None).Length - 1);
         Assert.Contains("<blockquote>\n<ul>", html);
-        Assert.Contains("## Remarks\n\nShared lifetime.", File.ReadAllText(Fragment(C_TYPE)));
-        Assert.DoesNotContain("First declaration.", File.ReadAllText(Fragment(C_TYPE)));
-        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", C_TYPE, "Inno.Probe"))).hits);
+        Assert.Contains("## Remarks\n\nShared lifetime.", File.ReadAllText(Fragment(TYPE)));
+        Assert.DoesNotContain("First declaration.", File.ReadAllText(Fragment(TYPE)));
+        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", TYPE, "Inno.Probe"))).hits);
         Assert.Contains("> - Second declaration with `Value`.", hit.text);
     }
 
@@ -562,7 +562,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
             <para>After the list, observe failure.</para></remarks></member>
             """);
         await SyncAsync();
-        string prose = File.ReadAllText(Fragment(C_TYPE));
+        string prose = File.ReadAllText(Fragment(TYPE));
         Assert.Contains("- **Borrow** the value.", prose);
         Assert.Contains("  Do not release it.", prose);
         Assert.Contains("  1. Check `IsAlive`.", prose);
@@ -577,12 +577,12 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
     public async Task InvalidXmlCannotDiscardConstraintsOrReplaceLastGoodProse(string xml)
     {
         await SyncAsync();
-        string previous = File.ReadAllText(Fragment(C_TYPE));
+        string previous = File.ReadAllText(Fragment(TYPE));
         SetTypeDocumentation(xml);
         Exception? failure = await Record.ExceptionAsync(SyncAsync);
         Assert.NotNull(failure);
         Assert.True(failure is InvalidDataException or XmlException);
-        Assert.Equal(previous, File.ReadAllText(Fragment(C_TYPE)));
+        Assert.Equal(previous, File.ReadAllText(Fragment(TYPE)));
     }
 
     [Fact]
@@ -597,7 +597,7 @@ public sealed class ApiPageCompositionTests : DocumentationApiFixture
             </code><para>Observe failure after this example.</para></example></member>
             """);
         await SyncAsync();
-        string prose = File.ReadAllText(Fragment(C_TYPE));
+        string prose = File.ReadAllText(Fragment(TYPE));
         Assert.Contains("````csharp\nif (ready)\n{\n    string marker = \"``` <script>\";\n}\n````", prose);
         Assert.Contains("Observe failure after this example.", prose);
     }

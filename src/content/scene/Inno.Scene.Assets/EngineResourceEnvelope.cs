@@ -6,8 +6,8 @@ namespace Inno.Scene.Assets;
 
 internal sealed class EngineResourceEnvelope : ISerializable
 {
-    internal const string C_SCENE_KIND = "scene";
-    internal const string C_PREFAB_KIND = "prefab";
+    internal const string SCENE_KIND = "scene";
+    internal const string PREFAB_KIND = "prefab";
 
     [SerializableProperty]
     internal string resourceKind { get; set; } = string.Empty;

@@ -17,7 +17,7 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.module-configuration")]
 public sealed class EditorModuleConfiguration : EditorModule
 {
-    internal const string C_HISTORY = "inno.editor-module/configuration";
+    internal const string HISTORY = "inno.editor-module/configuration";
 
     private readonly AssetPipeline m_pipeline;
     private readonly SerializationRegistry m_serialization;
@@ -81,7 +81,7 @@ public sealed class EditorModuleConfiguration : EditorModule
             return;
         }
         m_assetRevision = revision;
-        foreach ((string id, _) in m_interactions.GetModuleDeclarations())
+        foreach ((string id, _, _, _) in m_interactions.GetModuleDeclarations())
         {
             if (m_interactions.FindModule(id) is not { } module)
             {
@@ -130,7 +130,7 @@ public sealed class EditorModuleConfiguration : EditorModule
             byte[] after = Capture(module, property.name);
             m_interactions.NotifyModuleConfigurationChanged(module);
             var change = new EditorHistoryChange(
-                C_HISTORY,
+                HISTORY,
                 EditorHistoryPayload.FromBytes(JsonSerializer.SerializeToUtf8Bytes(data with { after = after }))
             );
             try

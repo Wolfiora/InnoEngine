@@ -7,9 +7,9 @@ namespace Inno.Tooling.Architecture;
 // namespace, and the namespace from the types.
 internal sealed class FileStructureStyleRule : StyleRule
 {
-    private const string C_ID = "F-03";
+    private const string ID = "F-03";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -22,7 +22,7 @@ internal sealed class FileStructureStyleRule : StyleRule
         foreach (StyleEdit edit in Fix(source))
         {
             findings.Add(
-                source.Finding(C_ID, edit.start, "Use no leading blank line and exactly one blank line around the namespace declaration.")
+                source.Finding(ID, edit.start, "Use no leading blank line and exactly one blank line around the namespace declaration.")
             );
         }
     }

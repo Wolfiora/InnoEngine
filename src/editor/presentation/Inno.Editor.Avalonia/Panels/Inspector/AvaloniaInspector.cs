@@ -407,7 +407,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             var more = new Button
             {
                 Classes = { "inspector-more" },
-                Content = EditorIcons.Create(EditorIcons.C_MORE),
+                Content = EditorIcons.Create(EditorIcons.MORE),
                 Flyout = menu
             };
             AutomationProperties.SetName(more, $"{title} menu");

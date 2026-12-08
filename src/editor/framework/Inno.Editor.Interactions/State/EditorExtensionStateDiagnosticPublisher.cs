@@ -7,9 +7,9 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class EditorExtensionStateDiagnosticPublisher : IDisposable
 {
-    private const string C_CAPTURE_GROUP = "Editor State Capture";
-    private const string C_RESTORE_GROUP = "Editor State Restore";
-    private const string C_SAVE_GROUP = "Editor State Save";
+    private const string CAPTURE_GROUP = "Editor State Capture";
+    private const string RESTORE_GROUP = "Editor State Restore";
+    private const string SAVE_GROUP = "Editor State Save";
 
     private readonly Dictionary<string, string> m_states = new(StringComparer.Ordinal);
 
@@ -24,17 +24,17 @@ internal sealed class EditorExtensionStateDiagnosticPublisher : IDisposable
         }
     }
 
-    internal bool PublishCapture(IReadOnlyList<string> messages) => Publish(C_CAPTURE_GROUP, "EDITOR-STATE-CAPTURE", messages);
+    internal bool PublishCapture(IReadOnlyList<string> messages) => Publish(CAPTURE_GROUP, "EDITOR-STATE-CAPTURE", messages);
 
-    internal bool PublishRestore(IReadOnlyList<string> messages) => Publish(C_RESTORE_GROUP, "EDITOR-STATE-RESTORE", messages);
+    internal bool PublishRestore(IReadOnlyList<string> messages) => Publish(RESTORE_GROUP, "EDITOR-STATE-RESTORE", messages);
 
     internal bool PublishSave(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        return Publish(C_SAVE_GROUP, "EDITOR-STATE-SAVE", [exception.Message]);
+        return Publish(SAVE_GROUP, "EDITOR-STATE-SAVE", [exception.Message]);
     }
 
-    internal void ResolveSave() => Resolve(C_SAVE_GROUP);
+    internal void ResolveSave() => Resolve(SAVE_GROUP);
 
     private bool Publish(
         string group,

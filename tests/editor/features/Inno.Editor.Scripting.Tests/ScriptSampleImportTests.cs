@@ -630,10 +630,10 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         string projectRoot,
         SerializationRegistry serialization
     ) {
-        const string C_SOURCE = "using InnoEngine.Reflection; using InnoEngine.Scene; "
-                                + "[StableTypeID(\"ce3b52c6-2a07-42ea-b632-a307a0ef7407\")] "
-                                + "public sealed class StarterBehavior : GameBehavior { }";
-        WriteSamplePlugin(projectRoot, serialization, C_SOURCE);
+        const string SOURCE = "using InnoEngine.Reflection; using InnoEngine.Scene; "
+                              + "[StableTypeID(\"ce3b52c6-2a07-42ea-b632-a307a0ef7407\")] "
+                              + "public sealed class StarterBehavior : GameBehavior { }";
+        WriteSamplePlugin(projectRoot, serialization, SOURCE);
     }
 
     private static void WriteSamplePlugin(

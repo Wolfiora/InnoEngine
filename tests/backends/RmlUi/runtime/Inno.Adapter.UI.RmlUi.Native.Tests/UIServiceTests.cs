@@ -61,15 +61,15 @@ public sealed class UIServiceTests : IDisposable
     [Fact]
     public void ImporterPublishesValidatedUtf8Document()
     {
-        const string C_MARKUP = "<rml><head/><body><div>Hello</div></body></rml>";
-        File.WriteAllText(Path.Combine(m_assets, "Hud.rml"), C_MARKUP);
+        const string MARKUP = "<rml><head/><body><div>Hello</div></body></rml>";
+        File.WriteAllText(Path.Combine(m_assets, "Hud.rml"), MARKUP);
         using AssetLoader loader = CreateLoader();
 
         UIDocumentAsset document = Assert.IsType<UIDocumentAsset>(
             loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
 
-        Assert.Equal(C_MARKUP, Assert.IsType<UIDocumentSource>(document.source).text);
+        Assert.Equal(MARKUP, Assert.IsType<UIDocumentSource>(document.source).text);
         Assert.Equal(RmlUiIdentifiers.documentLanguage, document.source.language);
         Assert.Equal(RmlUiIdentifiers.backend.value, document.implementationID);
     }

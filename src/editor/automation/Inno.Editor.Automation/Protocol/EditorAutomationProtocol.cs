@@ -31,9 +31,9 @@ public static class EditorAutomationProtocol
     /// </summary>
     public const int MAX_MESSAGE_BYTES = 4_194_304;
 
-    internal const int C_MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
-    internal const int C_ARTIFACT_CHUNK_BYTES = 256 * 1024;
-    internal const int C_MAX_INLINE_RESPONSE_BYTES = ((C_MAX_ARTIFACT_BYTES + 2) / 3 * 4) + C_ARTIFACT_CHUNK_BYTES;
+    internal const int MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
+    internal const int ARTIFACT_CHUNK_BYTES = 256 * 1024;
+    internal const int MAX_INLINE_RESPONSE_BYTES = ((MAX_ARTIFACT_BYTES + 2) / 3 * 4) + ARTIFACT_CHUNK_BYTES;
 
     private static readonly SearchValues<char> BASE64_ALPHABET = SearchValues.Create(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
@@ -99,7 +99,7 @@ public static class EditorAutomationProtocol
     /// </returns>
     public static EditorAutomationResponse ReadResponse(ReadOnlySpan<byte> utf8)
     {
-        ValidateLength(utf8.Length, C_MAX_INLINE_RESPONSE_BYTES);
+        ValidateLength(utf8.Length, MAX_INLINE_RESPONSE_BYTES);
         EditorAutomationResponse response = JsonSerializer.Deserialize(utf8, JSON.EditorAutomationResponse)
                                             ?? throw new JsonException("An automation response cannot be null.");
         if (utf8.Length > MAX_MESSAGE_BYTES
@@ -135,8 +135,8 @@ public static class EditorAutomationProtocol
     internal static bool FitsInlineResponse(
         int receiptLength,
         int byteCount
-    ) => byteCount is >= 0 and <= C_MAX_ARTIFACT_BYTES
-         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= C_MAX_INLINE_RESPONSE_BYTES;
+    ) => byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
+         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= MAX_INLINE_RESPONSE_BYTES;
 
     internal static EditorAutomationResponse ToInlineResponse(EditorAutomationReply reply)
     {
@@ -217,7 +217,7 @@ public static class EditorAutomationProtocol
         EditorAutomationArtifact artifact,
         string encoded
     ) => artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable
-         && artifact.byteCount is >= 0 and <= C_MAX_ARTIFACT_BYTES
+         && artifact.byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
          && encoded.Length == Base64.GetMaxEncodedToUtf8Length(artifact.byteCount)
          && !encoded.AsSpan().ContainsAnyExcept(BASE64_ALPHABET);
 
@@ -227,7 +227,7 @@ public static class EditorAutomationProtocol
         out int contentOffset
     ) {
         int frameLength = checked(receipt.Length - "null"u8.Length + 2 + encodedLength);
-        ValidateLength(frameLength, C_MAX_INLINE_RESPONSE_BYTES);
+        ValidateLength(frameLength, MAX_INLINE_RESPONSE_BYTES);
         // Find the generated receipt's artifact slot, not a similarly named property in the action data.
         var reader = new Utf8JsonReader(receipt);
         while (reader.Read())

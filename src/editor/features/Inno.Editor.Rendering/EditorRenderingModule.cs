@@ -23,8 +23,8 @@ namespace Inno.Editor.Rendering;
 [EditorModule("rendering.viewports", order: 175)]
 public sealed class EditorRenderingModule : EditorModule
 {
-    private const int C_RENDERING_STATISTICS_ORDER = 100;
-    private const int C_VIEWPORT_STATISTICS_ORDER = 200;
+    private const int RENDERING_STATISTICS_ORDER = 100;
+    private const int VIEWPORT_STATISTICS_ORDER = 200;
 
     private readonly Dictionary<string, EditorViewportNavigationState> m_navigationStates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentReadScope> m_contentScopes = new(StringComparer.Ordinal);
@@ -733,7 +733,7 @@ public sealed class EditorRenderingModule : EditorModule
             "Rendering",
             label,
             value,
-            C_RENDERING_STATISTICS_ORDER,
+            RENDERING_STATISTICS_ORDER,
             order
         );
     }
@@ -881,7 +881,7 @@ public sealed class EditorRenderingModule : EditorModule
             groupName,
             label,
             value,
-            C_VIEWPORT_STATISTICS_ORDER,
+            VIEWPORT_STATISTICS_ORDER,
             order
         );
     }

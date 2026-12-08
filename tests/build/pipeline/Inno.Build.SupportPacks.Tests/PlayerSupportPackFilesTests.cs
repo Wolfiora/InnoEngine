@@ -16,11 +16,11 @@ public sealed class PlayerSupportPackFilesTests
         Directory.CreateDirectory(root);
         try
         {
-            const string C_SDK_SELECTION = "{ \"sdk\": { \"allowPrerelease\": false } }";
+            const string SDK_SELECTION = "{ \"sdk\": { \"allowPrerelease\": false } }";
             string project = Path.Combine(root, "Player", "Player.csproj");
             string staging = Path.Combine(root, "Staging");
             Directory.CreateDirectory(Path.GetDirectoryName(project)!);
-            File.WriteAllText(Path.Combine(root, "global.json"), C_SDK_SELECTION);
+            File.WriteAllText(Path.Combine(root, "global.json"), SDK_SELECTION);
             File.WriteAllText(
                 project,
                 """
@@ -80,7 +80,7 @@ public sealed class PlayerSupportPackFilesTests
             {
                 Assert.Equal("x64 " + name, File.ReadAllText(Path.Combine(staging, "Analyzers", name + ".dll")));
             }
-            Assert.Equal(C_SDK_SELECTION, File.ReadAllText(Path.Combine(staging, "global.json")));
+            Assert.Equal(SDK_SELECTION, File.ReadAllText(Path.Combine(staging, "global.json")));
         }
         finally
         {

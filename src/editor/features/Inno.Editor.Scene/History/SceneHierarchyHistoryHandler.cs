@@ -8,7 +8,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_HIERARCHY)]
+[EditorHistoryHandler(SceneHistoryKinds.HIERARCHY)]
 internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
 {
     private readonly EditorSceneWorkspace m_workspace;

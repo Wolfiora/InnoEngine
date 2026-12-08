@@ -221,14 +221,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
         IEditorDocumentService documents = m_runtime.interactions.documents;
         var provider = new TestDocumentProvider();
         using IDisposable lease = documents.RegisterProvider(provider);
-        const string C_PATH = "Assets/Shared.ispriteatlas2d";
-        EditorDocumentContext first = documents.Open(C_PATH, Guid.NewGuid());
-        EditorDocumentContext replacement = documents.Open(C_PATH, Guid.NewGuid());
+        const string PATH = "Assets/Shared.ispriteatlas2d";
+        EditorDocumentContext first = documents.Open(PATH, Guid.NewGuid());
+        EditorDocumentContext replacement = documents.Open(PATH, Guid.NewGuid());
         Assert.NotSame(first, replacement);
         Assert.Single(documents.documents);
         Assert.Equal(1, provider.closeCount);
         documents.SetDirty(replacement.documentID);
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => documents.Open(C_PATH, Guid.NewGuid()));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => documents.Open(PATH, Guid.NewGuid()));
         Assert.Contains("unsaved changes", failure.Message, StringComparison.Ordinal);
         Assert.Same(replacement, Assert.Single(documents.documents));
     }
@@ -821,17 +821,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void UnifiedEditorIniPreservesLayoutAndExtensionStateSectionsTogether()
     {
-        const string C_LAYOUT = "[AvaloniaWorkbench]\nLeftWeight=0.2";
+        const string LAYOUT = "[AvaloniaWorkbench]\nLeftWeight=0.2";
         var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        context.SetPresentationLayout(C_LAYOUT);
+        context.SetPresentationLayout(LAYOUT);
         context.SetLayoutSection("Module.tests", new Dictionary<string, string> { ["openScenes"] = "[\"Scenes/Test.iscene\"]" });
         Assert.True(context.SaveLayoutIfChanged());
         var restored = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        Assert.Equal(C_LAYOUT, restored.presentationLayout);
+        Assert.Equal(LAYOUT, restored.presentationLayout);
         Assert.True(restored.TryGetLayoutSection("Module.tests", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("[\"Scenes/Test.iscene\"]", values["openScenes"]);
         string document = File.ReadAllText(restored.layoutPath);
-        Assert.Contains(C_LAYOUT, document);
+        Assert.Contains(LAYOUT, document);
         Assert.Contains("[InnoEditor][Module.tests]", document);
         Assert.Contains("openScenes=[\"Scenes/Test.iscene\"]", document);
         Assert.DoesNotContain("Payload=", document);

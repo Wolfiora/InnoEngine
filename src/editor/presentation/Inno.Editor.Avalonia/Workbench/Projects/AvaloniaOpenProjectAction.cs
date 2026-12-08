@@ -4,15 +4,15 @@ using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(C_ID, description = "Prompts for a project to open in this Editor process.")]
-[EditorMenu(C_ID, "editor/main-menu", "File/Open Project...", order: 20)]
+[EditorAction(ID, description = "Prompts for a project to open in this Editor process.")]
+[EditorMenu(ID, "editor/main-menu", "File/Open Project...", order: 20)]
 internal sealed class AvaloniaOpenProjectAction(
     AvaloniaProjectPicker projects,
     IEditorSceneWorkspace scenes,
     IEditorDocumentService documents
 ) : EditorAction
 {
-    internal const string C_ID = "editor/open-project-picker";
+    internal const string ID = "editor/open-project-picker";
 
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)

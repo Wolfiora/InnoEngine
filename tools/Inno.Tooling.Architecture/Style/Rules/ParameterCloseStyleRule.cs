@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // closing parenthesis of a multi-line parameter list starts on the line of that parenthesis.
 internal sealed class ParameterCloseStyleRule : StyleRule
 {
-    private const string C_ID = "P-02";
+    private const string ID = "P-02";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -25,7 +25,7 @@ internal sealed class ParameterCloseStyleRule : StyleRule
         foreach ((SyntaxToken close, SyntaxToken next, string _) in Violations(source))
         {
             findings.Add(
-                source.Finding(C_ID, close.SpanStart, $"Write '{next.Text}' on the line of the closing parenthesis of the parameter list.")
+                source.Finding(ID, close.SpanStart, $"Write '{next.Text}' on the line of the closing parenthesis of the parameter list.")
             );
         }
     }

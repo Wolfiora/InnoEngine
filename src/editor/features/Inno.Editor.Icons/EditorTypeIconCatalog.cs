@@ -58,17 +58,19 @@ public sealed class EditorTypeIconCatalog : EditorModule
     public bool UnregisterGlyph(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        if (!m_glyphs.TryGetValue(id, out Registration? registration)
+        if (!m_glyphs.TryGetValue(id, out Registration registration)
             || !ReferenceEquals(registration.owner, m_context.callbackModule)
         ) {
             return false;
         }
-        registration.Dispose();
+        m_glyphs.Remove(id);
+        revision++;
         return true;
     }
 
     /// <summary>
     /// Binds an icon ID to Unicode text in an imported Editor font.
+    /// Re-registering the ID from the same module updates its glyph.
     /// </summary>
     /// <param name="id">
     /// The globally unique namespaced icon ID outside the reserved inno namespace.
@@ -79,16 +81,16 @@ public sealed class EditorTypeIconCatalog : EditorModule
     /// <param name="text">
     /// The Unicode text selecting the glyph in the font.
     /// </param>
-    /// <returns>
-    /// The glyph lease. An update by the same module retains the existing lease.
-    /// </returns>
     /// <exception cref="ArgumentException">
     /// The icon ID or glyph text is invalid, or the font has no persistent authoring identity.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A different module owns the icon ID.
     /// </exception>
-    public IDisposable RegisterGlyph(
+    /// <remarks>
+    /// Use <see cref="UnregisterGlyph"/> to remove a glyph before its owning module stops.
+    /// </remarks>
+    public void RegisterGlyph(
         string id,
         FontAsset font,
         string text
@@ -107,27 +109,20 @@ public sealed class EditorTypeIconCatalog : EditorModule
         {
             throw new ArgumentException("An authoring font with a persistent asset identity is required.", nameof(font));
         }
-        if (!m_glyphs.TryGetValue(id, out Registration? existing))
+        EditorModule? owner = m_context.callbackModule;
+        if (m_glyphs.TryGetValue(id, out Registration existing))
         {
-            var registration = new Registration(m_context.callbackModule, (fontID, text), () =>
+            if (existing.owner is null || !ReferenceEquals(existing.owner, owner))
             {
-                _ = m_glyphs.Remove(id);
-                revision++;
-            });
-            m_glyphs.Add(id, registration);
-            revision++;
-            return registration;
+                throw new InvalidOperationException($"Editor icon '{id}' already has a glyph registration.");
+            }
+            if (existing.fontID == fontID && existing.text == text)
+            {
+                return;
+            }
         }
-        if (existing.owner is null || !ReferenceEquals(existing.owner, m_context.callbackModule))
-        {
-            throw new InvalidOperationException($"Editor icon '{id}' already has a glyph registration.");
-        }
-        if (existing.value != (fontID, text))
-        {
-            existing.value = (fontID, text);
-            revision++;
-        }
-        return existing;
+        m_glyphs[id] = new Registration(owner, fontID, text);
+        revision++;
     }
 
     /// <summary>
@@ -163,14 +158,12 @@ public sealed class EditorTypeIconCatalog : EditorModule
     protected override void OnStop(EditorContext context)
     {
         context.moduleStopped -= RemoveOwned;
-        foreach (Registration glyph in m_glyphs.Values.ToArray())
-        {
-            glyph.Dispose();
-        }
+        revision += m_glyphs.Count;
+        m_glyphs.Clear();
     }
 
     internal IEnumerable<(string id, Guid fontID, string text)> ReadGlyphs()
-        => m_glyphs.Select(static entry => (entry.Key, entry.Value.value.fontID, entry.Value.value.text));
+        => m_glyphs.Select(static entry => (entry.Key, entry.Value.fontID, entry.Value.text));
 
     private TypeCacheSnapshot types => m_context.callbackTypes ?? m_types.current;
 
@@ -188,9 +181,13 @@ public sealed class EditorTypeIconCatalog : EditorModule
 
     private void RemoveOwned(EditorModule owner)
     {
-        foreach (Registration glyph in m_glyphs.Values.Where(item => ReferenceEquals(item.owner, owner)).ToArray())
+        string[] ids = m_glyphs.Where(entry => ReferenceEquals(entry.Value.owner, owner))
+            .Select(static entry => entry.Key)
+            .ToArray();
+        foreach (string id in ids)
         {
-            glyph.Dispose();
+            m_glyphs.Remove(id);
+            revision++;
         }
     }
 
@@ -237,25 +234,9 @@ public sealed class EditorTypeIconCatalog : EditorModule
         }
     }
 
-    private sealed class Registration(
+    private readonly record struct Registration(
         EditorModule? owner,
-        (Guid fontID, string text) initialValue,
-        Action release
-    ) : IDisposable
-    {
-        private Action? m_release = release;
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            Action? action = m_release;
-            m_release = null;
-            owner = null;
-            action?.Invoke();
-        }
-
-        internal EditorModule? owner { get; private set; } = owner;
-
-        internal (Guid fontID, string text) value { get; set; } = initialValue;
-    }
+        Guid fontID,
+        string text
+    );
 }

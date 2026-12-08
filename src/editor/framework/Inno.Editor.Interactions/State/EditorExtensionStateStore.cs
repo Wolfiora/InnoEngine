@@ -11,11 +11,11 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class EditorExtensionStateStore
 {
-    private const double C_SAVE_INTERVAL_SECONDS = 2.0;
-    private const string C_MODULE_SECTION_PREFIX = "Module.";
-    private const string C_PANEL_SECTION_PREFIX = "Panel.";
-    private const string C_PANELS_SECTION = "Panels";
-    private const string C_PROPERTY_PREFIX = "@inno.property.";
+    private const double SAVE_INTERVAL_SECONDS = 2.0;
+    private const string MODULE_SECTION_PREFIX = "Module.";
+    private const string PANEL_SECTION_PREFIX = "Panel.";
+    private const string PANELS_SECTION = "Panels";
+    private const string PROPERTY_PREFIX = "@inno.property.";
 
     private readonly EditorContext m_context;
     private readonly EditorExtensionStateDiagnosticPublisher m_diagnostics = new();
@@ -45,7 +45,7 @@ internal sealed class EditorExtensionStateStore
         out bool isOpen
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(panelID);
-        if (m_context.TryGetLayoutSection(C_PANELS_SECTION, out IReadOnlyDictionary<string, string> values)
+        if (m_context.TryGetLayoutSection(PANELS_SECTION, out IReadOnlyDictionary<string, string> values)
             && values.TryGetValue(panelID, out string? stored)
             && bool.TryParse(stored, out isOpen)
         ) {
@@ -94,7 +94,7 @@ internal sealed class EditorExtensionStateStore
         {
             panelValues[panels[i].attribute.id] = panels[i].panel.isOpen ? "true" : "false";
         }
-        m_context.SetLayoutSection(C_PANELS_SECTION, panelValues);
+        m_context.SetLayoutSection(PANELS_SECTION, panelValues);
     }
 
     internal void RestoreModuleProperties(
@@ -102,7 +102,7 @@ internal sealed class EditorExtensionStateStore
         EditorModule module
     ) {
         if (m_serialization is null
-            || !m_context.TryGetLayoutSection(C_MODULE_SECTION_PREFIX + id, out IReadOnlyDictionary<string, string> values)
+            || !m_context.TryGetLayoutSection(MODULE_SECTION_PREFIX + id, out IReadOnlyDictionary<string, string> values)
         ) {
             return;
         }
@@ -113,7 +113,7 @@ internal sealed class EditorExtensionStateStore
             foreach (SerializationMemberMetadata member in m_serialization.GetMetadata(module.GetType()).members)
             {
                 if ((member.visibility & PropertyVisibility.Deserialize) != 0
-                    && values.TryGetValue(C_PROPERTY_PREFIX + member.name, out string? data)
+                    && values.TryGetValue(PROPERTY_PREFIX + member.name, out string? data)
                 ) {
                     SerializationPropertyRestoreResult result = m_serialization.RestorePropertiesData(
                         module,
@@ -194,7 +194,7 @@ internal sealed class EditorExtensionStateStore
         {
             return;
         }
-        m_nextSaveTime = elapsedSeconds + C_SAVE_INTERVAL_SECONDS;
+        m_nextSaveTime = elapsedSeconds + SAVE_INTERVAL_SECONDS;
         Capture(registrations, panels);
         SaveIfChanged();
     }
@@ -255,7 +255,7 @@ internal sealed class EditorExtensionStateStore
         {
             foreach ((string key, string value) in previous)
             {
-                bool automatic = key.StartsWith(C_PROPERTY_PREFIX, StringComparison.Ordinal);
+                bool automatic = key.StartsWith(PROPERTY_PREFIX, StringComparison.Ordinal);
                 if (automatic ? m_serialization is null : registration.capture is null)
                 {
                     values.TryAdd(key, value);
@@ -271,7 +271,7 @@ internal sealed class EditorExtensionStateStore
             foreach (SerializationPropertySnapshot snapshot in snapshots)
             {
                 values.Add(
-                    C_PROPERTY_PREFIX + snapshot.name,
+                    PROPERTY_PREFIX + snapshot.name,
                     Convert.ToBase64String(m_serialization.EncodePropertySnapshots([snapshot]))
                 );
             }
@@ -308,8 +308,8 @@ internal sealed class EditorExtensionStateStore
     {
         string prefix = registration.kind switch
         {
-            EditorExtensionCatalog.StateOwnerKind.Module => C_MODULE_SECTION_PREFIX,
-            EditorExtensionCatalog.StateOwnerKind.Panel => C_PANEL_SECTION_PREFIX,
+            EditorExtensionCatalog.StateOwnerKind.Module => MODULE_SECTION_PREFIX,
+            EditorExtensionCatalog.StateOwnerKind.Panel => PANEL_SECTION_PREFIX,
             _ => throw new ArgumentOutOfRangeException(nameof(registration))
         };
         return prefix + registration.id;

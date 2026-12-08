@@ -10,11 +10,11 @@ namespace Inno.Tooling.Architecture;
 // Applies the `SuppressMessage("InnoStyle", ...)` attributes of one source to its findings (EX-01).
 internal static class StyleSuppressions
 {
-    internal const string C_ID = "EX-01";
+    internal const string ID = "EX-01";
 
-    private const string C_CATEGORY = "InnoStyle";
+    private const string CATEGORY = "InnoStyle";
 
-    private const string C_JUSTIFICATION = "Justification";
+    private const string JUSTIFICATION = "Justification";
 
     // Removes the suppressed findings and reports every suppression that breaks EX-01. Only a rule in `rules` ran, so
     // only its suppressions can be unused.
@@ -32,7 +32,7 @@ internal static class StyleSuppressions
             string? problem = Problem(attribute, out string ruleID, out string justification);
             if (problem is not null)
             {
-                result.Add(source.Finding(C_ID, attribute.SpanStart, problem));
+                result.Add(source.Finding(ID, attribute.SpanStart, problem));
                 continue;
             }
 
@@ -70,7 +70,7 @@ internal static class StyleSuppressions
             if (!used.Contains(scope) && rules.Any(rule => rule.Covers(scope.rule)))
             {
                 result.Add(
-                    source.Finding(C_ID, scope.position, $"The suppression of `{scope.rule}` hides no finding. Remove it.")
+                    source.Finding(ID, scope.position, $"The suppression of `{scope.rule}` hides no finding. Remove it.")
                 );
             }
         }
@@ -80,7 +80,7 @@ internal static class StyleSuppressions
 
     private static bool IsStyleSuppression(AttributeSyntax attribute)
         => attribute.Name.ToString().Split('.')[^1] is "SuppressMessage" or "SuppressMessageAttribute"
-           && Literal(Positional(attribute, 0)) == C_CATEGORY;
+           && Literal(Positional(attribute, 0)) == CATEGORY;
 
     private static string? Problem(
         AttributeSyntax attribute,
@@ -90,7 +90,7 @@ internal static class StyleSuppressions
         ruleID = Literal(Positional(attribute, 1)) ?? string.Empty;
         justification = Literal(
             attribute.ArgumentList?.Arguments
-                .FirstOrDefault(static argument => argument.NameEquals?.Name.Identifier.ValueText == C_JUSTIFICATION)
+                .FirstOrDefault(static argument => argument.NameEquals?.Name.Identifier.ValueText == JUSTIFICATION)
         ) ?? string.Empty;
         if (ruleID.Length == 0) return "Name one rule ID as the second argument of the suppression.";
 
@@ -108,7 +108,7 @@ internal static class StyleSuppressions
         }
 
         return string.IsNullOrWhiteSpace(justification)
-               ? $"State the reason for the suppression of `{ruleID}` in `{C_JUSTIFICATION}`."
+               ? $"State the reason for the suppression of `{ruleID}` in `{JUSTIFICATION}`."
                : null;
     }
 

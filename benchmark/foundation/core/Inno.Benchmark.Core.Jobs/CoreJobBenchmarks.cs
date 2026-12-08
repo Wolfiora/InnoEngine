@@ -10,9 +10,9 @@ namespace Inno.Benchmark.Core.Jobs;
 [MemoryDiagnoser]
 public class CoreJobBenchmarks
 {
-    private const int C_JOBS = 256;
+    private const int JOBS = 256;
 
-    private readonly JobHandle[] m_handles = new JobHandle[C_JOBS];
+    private readonly JobHandle[] m_handles = new JobHandle[JOBS];
     private JobScheduler m_scheduler = null!;
     private float[] m_data = [];
 
@@ -34,11 +34,11 @@ public class CoreJobBenchmarks
     [GlobalCleanup]
     public void Cleanup() => m_scheduler.Dispose();
 
-    [Benchmark(Description = "Schedule+CompleteAll 256 empty jobs", OperationsPerInvoke = C_JOBS)]
+    [Benchmark(Description = "Schedule+CompleteAll 256 empty jobs", OperationsPerInvoke = JOBS)]
     public void ScheduleEmpty()
     {
         m_scheduler.BeginFrame();
-        for (int index = 0; index < C_JOBS; index++)
+        for (int index = 0; index < JOBS; index++)
         {
             m_handles[index] = m_scheduler.Schedule(static () => {});
         }
@@ -46,12 +46,12 @@ public class CoreJobBenchmarks
         m_scheduler.EndFrame();
     }
 
-    [Benchmark(Description = "Dependency chain 256 jobs", OperationsPerInvoke = C_JOBS)]
+    [Benchmark(Description = "Dependency chain 256 jobs", OperationsPerInvoke = JOBS)]
     public void DependencyChain()
     {
         m_scheduler.BeginFrame();
         JobHandle previous = default;
-        for (int index = 0; index < C_JOBS; index++)
+        for (int index = 0; index < JOBS; index++)
         {
             previous = previous.isValid
                        ? m_scheduler.Schedule(static _ => {}, null, [previous])
@@ -87,10 +87,10 @@ public class CoreJobBenchmarks
         m_scheduler.EndFrame();
     }
 
-    [Benchmark(Description = "Main-thread queue 256 actions", OperationsPerInvoke = C_JOBS)]
+    [Benchmark(Description = "Main-thread queue 256 actions", OperationsPerInvoke = JOBS)]
     public void MainThreadQueue()
     {
-        for (int index = 0; index < C_JOBS; index++)
+        for (int index = 0; index < JOBS; index++)
         {
             m_scheduler.EnqueueMainThread(static () => {});
         }

@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // B-09: a line holds one statement, and the statement after a 'case' label starts on the next line.
 internal sealed class StatementLineStyleRule : StyleRule
 {
-    private const string C_ID = "B-09";
+    private const string ID = "B-09";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -24,7 +24,7 @@ internal sealed class StatementLineStyleRule : StyleRule
     ) {
         foreach ((StatementSyntax statement, int _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, statement.SpanStart, "Start the statement on its own line."));
+            findings.Add(source.Finding(ID, statement.SpanStart, "Start the statement on its own line."));
         }
     }
 
@@ -80,7 +80,7 @@ internal sealed class StatementLineStyleRule : StyleRule
             }
 
             if (anchor.IsMissing || StyleLayout.IsInInterpolation(node) || IsGrid(source, statements)) continue;
-            int indentation = source.Indentation(anchor.SpanStart) + StyleLayout.C_INDENT;
+            int indentation = source.Indentation(anchor.SpanStart) + StyleLayout.INDENT;
             for (int index = first; index < statements.Count; index++)
             {
                 StatementSyntax statement = statements[index];

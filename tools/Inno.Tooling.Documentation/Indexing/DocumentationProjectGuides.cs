@@ -13,15 +13,15 @@ namespace Inno.Tooling.Documentation.Indexing;
 
 internal static class DocumentationProjectGuides
 {
-    internal const string C_REGISTRY = "reference/projects/content.json";
+    internal const string REGISTRY = "reference/projects/content.json";
 
-    private const string C_GUIDES = "content/en/architecture/projects/";
-    private const string C_BACKEND_GUIDES = "content/en/backends/projects/";
-    private const string C_TEST_GUIDES = "content/en/contributing/testing/projects/";
+    private const string GUIDES = "content/en/architecture/projects/";
+    private const string BACKEND_GUIDES = "content/en/backends/projects/";
+    private const string TEST_GUIDES = "content/en/contributing/testing/projects/";
 
     internal static DocumentationProjectGuide[] Entries(string root)
     {
-        string path = DocumentationApiFacts.Resolve(root, C_REGISTRY);
+        string path = DocumentationApiFacts.Resolve(root, REGISTRY);
         if (!File.Exists(path)) return [];
         DocumentationProjectGuideRegistry registry = JsonSerializer.Deserialize<DocumentationProjectGuideRegistry>(File.ReadAllText(path))
                                                      ?? throw new InvalidDataException("Missing project guide registry.");
@@ -58,7 +58,7 @@ internal static class DocumentationProjectGuides
             )!
             .ToDictionary(project => project.name, StringComparer.Ordinal);
         DocumentationProjectGuide[] registered = Entries(root);
-        string registryPath = DocumentationApiFacts.Resolve(root, C_REGISTRY);
+        string registryPath = DocumentationApiFacts.Resolve(root, REGISTRY);
         // A checkout without the registry does not manage project guides.
         DocumentationProjectGuide[] created = File.Exists(registryPath) ? NewGuides(root, projects.Values, registered) : [];
         List<DocumentationProjectGuide> entries = [];
@@ -136,7 +136,7 @@ internal static class DocumentationProjectGuides
             var options = new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" };
             edits.Add(
                 new DocumentationApiEdit(
-                    C_REGISTRY,
+                    REGISTRY,
                     DocumentationMarkdown.Hash(File.ReadAllText(registryPath)),
                     JsonSerializer.Serialize(registry, options) + "\n"
                 )
@@ -156,7 +156,7 @@ internal static class DocumentationProjectGuides
     ) {
         DocumentationProjectGuide[] entries = Entries(root);
         if (entries.Length == 0) return;
-        inputs[C_REGISTRY] = DocumentationMarkdown.Hash(File.ReadAllText(DocumentationApiFacts.Resolve(root, C_REGISTRY)));
+        inputs[REGISTRY] = DocumentationMarkdown.Hash(File.ReadAllText(DocumentationApiFacts.Resolve(root, REGISTRY)));
         Dictionary<string, DocumentationProject> projects = JsonSerializer
             .Deserialize<DocumentationProject[]>(
                 File.ReadAllText(DocumentationApiFacts.Resolve(root, binding.projectManifest))
@@ -235,9 +235,9 @@ internal static class DocumentationProjectGuides
     }
 
     private static bool IsGuidePath(string path)
-        => path.StartsWith(C_GUIDES, StringComparison.Ordinal)
-           || path.StartsWith(C_BACKEND_GUIDES, StringComparison.Ordinal)
-           || path.StartsWith(C_TEST_GUIDES, StringComparison.Ordinal);
+        => path.StartsWith(GUIDES, StringComparison.Ordinal)
+           || path.StartsWith(BACKEND_GUIDES, StringComparison.Ordinal)
+           || path.StartsWith(TEST_GUIDES, StringComparison.Ordinal);
 
     // Plans a synchronized guide for each reader-facing project that no project page owns yet.
     // Authored project pages own their projects without a registry entry; synchronization never claims them.
@@ -257,8 +257,8 @@ internal static class DocumentationProjectGuides
             }
             string slug = project.name.ToLowerInvariant().Replace('.', '-');
             string directory = project.path.StartsWith("tests/", StringComparison.Ordinal)
-                               ? C_TEST_GUIDES
-                               : project.path.StartsWith("backends/", StringComparison.Ordinal) ? C_BACKEND_GUIDES : C_GUIDES;
+                               ? TEST_GUIDES
+                               : project.path.StartsWith("backends/", StringComparison.Ordinal) ? BACKEND_GUIDES : GUIDES;
             guides.Add(new DocumentationProjectGuide(directory + slug + ".md", "project." + slug, project.name));
         }
         return guides.ToArray();

@@ -252,14 +252,14 @@ internal static class MSBuildProjectGraphValidator
         IReadOnlyDictionary<string, string> owners,
         ICollection<string> failures
     ) {
-        const string C_TESTS = ".Tests";
+        const string TESTS = ".Tests";
         string name = Path.GetFileNameWithoutExtension(project.path);
-        if (!name.EndsWith(C_TESTS, StringComparison.Ordinal))
+        if (!name.EndsWith(TESTS, StringComparison.Ordinal))
         {
-            failures.Add($"{project.path}: test project name must end with {C_TESTS}.");
+            failures.Add($"{project.path}: test project name must end with {TESTS}.");
             return;
         }
-        string subject = name[..^C_TESTS.Length];
+        string subject = name[..^TESTS.Length];
         // A binding project already names the native layer.
         string named = subject.StartsWith("Inno.Native.", StringComparison.Ordinal) ? "native" : string.Empty;
         foreach (string layer in new[] { "integration", "native", "product" })
@@ -309,8 +309,8 @@ internal static class MSBuildProjectGraphValidator
         IReadOnlyList<EvaluatedProject> projects,
         ICollection<string> failures
     ) {
-        const string C_SUPPORT = "tests/support";
-        const string C_SHARED = "Inno.Testing.";
+        const string SUPPORT = "tests/support";
+        const string SHARED = "Inno.Testing.";
         foreach (EvaluatedProject project in projects)
         {
             if (project.isTest || !RepositorySourceInventory.IsTestPath(project.path))
@@ -323,25 +323,25 @@ internal static class MSBuildProjectGraphValidator
             {
                 continue;
             }
-            if (directory == C_SUPPORT)
+            if (directory == SUPPORT)
             {
-                if (!name.StartsWith(C_SHARED, StringComparison.Ordinal))
+                if (!name.StartsWith(SHARED, StringComparison.Ordinal))
                 {
-                    failures.Add($"{project.path}: shared test support in {C_SUPPORT} must be named {C_SHARED}*.");
+                    failures.Add($"{project.path}: shared test support in {SUPPORT} must be named {SHARED}*.");
                 }
                 continue;
             }
             if (!directory.EndsWith("/fixtures", StringComparison.Ordinal))
             {
                 failures.Add(
-                    $"{project.path}: test support belongs to {C_SUPPORT} when several test directories share it, "
+                    $"{project.path}: test support belongs to {SUPPORT} when several test directories share it, "
                     + "or to the fixtures directory of the one test directory that owns it."
                 );
                 continue;
             }
             // A module fixture is loaded as test input and stays with its owner; a helper library has one owning directory.
             string owner = directory[..^"fixtures".Length];
-            if (name.StartsWith(C_SHARED, StringComparison.Ordinal))
+            if (name.StartsWith(SHARED, StringComparison.Ordinal))
             {
                 foreach (EvaluatedProject consumer in projects.Where(consumer => (
                     !consumer.path.StartsWith(owner, StringComparison.Ordinal)
@@ -349,7 +349,7 @@ internal static class MSBuildProjectGraphValidator
                 ))) {
                     failures.Add(
                         $"{project.path}: test support used from {consumer.path} is shared by several test directories "
-                        + $"and belongs to {C_SUPPORT}."
+                        + $"and belongs to {SUPPORT}."
                     );
                 }
             }

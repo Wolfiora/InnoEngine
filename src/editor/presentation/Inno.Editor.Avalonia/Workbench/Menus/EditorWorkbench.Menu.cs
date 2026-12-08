@@ -10,7 +10,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private const string C_MENU_AREA = "editor/main-menu";
+    private const string MENU_AREA = "editor/main-menu";
     private readonly NativeMenu m_nativeMenu = new();
     private Guid m_menuGeneration;
     private bool m_menuNeedsRefresh = true;
@@ -25,7 +25,7 @@ internal sealed partial class EditorWorkbench
             return;
         }
 
-        EditorInteraction interaction = m_interactions.For(C_MENU_AREA);
+        EditorInteraction interaction = m_interactions.For(MENU_AREA);
         IReadOnlyList<EditorMenuItem> items = interaction.BuildMenu().items;
         MainMenuEntry.ItemsSource = CreateMenuItems(interaction, items, generation);
         // Keep the same root for hosts that export the menu to the desktop.
@@ -74,7 +74,7 @@ internal sealed partial class EditorWorkbench
             }
             else
             {
-                bool themeToggle = item.actionID == AvaloniaLightThemeAction.C_ID;
+                bool themeToggle = item.actionID == AvaloniaLightThemeAction.ID;
                 entry.IsChecked = item.presentation.isChecked;
                 entry.ToggleType = themeToggle || item.presentation.isChecked ? MenuItemToggleType.CheckBox : MenuItemToggleType.None;
                 if (themeToggle)

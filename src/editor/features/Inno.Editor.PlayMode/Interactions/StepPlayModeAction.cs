@@ -2,10 +2,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorAction(PlayModeInteractionIDs.C_STEP, description = "Simulates one fixed-delta frame of a paused Play session.")]
+[EditorAction(PlayModeInteractionIDs.STEP, description = "Simulates one fixed-delta frame of a paused Play session.")]
 [EditorToolbarItem(
-    PlayModeInteractionIDs.C_STEP,
-    PlayModeInteractionIDs.C_WORKSPACE_TOOLBAR_AREA,
+    PlayModeInteractionIDs.STEP,
+    PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
     EditorToolbarIcon.Step,
     "Step one frame",
     order: -100

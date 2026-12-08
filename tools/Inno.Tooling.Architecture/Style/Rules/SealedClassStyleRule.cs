@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // T-03: a class or record is static, abstract or sealed unless its documentation states a derivation contract.
 internal sealed class SealedClassStyleRule : StyleRule
 {
-    private const string C_ID = "T-03";
+    private const string ID = "T-03";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,7 +26,7 @@ internal sealed class SealedClassStyleRule : StyleRule
             {
                 findings.Add(
                     source.Finding(
-                        C_ID,
+                        ID,
                         type.Identifier.SpanStart,
                         "Seal this class, or document its derivation contract in its XML documentation."
                     )

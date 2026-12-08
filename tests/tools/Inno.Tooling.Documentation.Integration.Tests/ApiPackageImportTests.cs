@@ -20,7 +20,7 @@ public sealed class ApiPackageImportTests : DocumentationApiFixture
     public async Task PackageImportPreservesManualProseAndSkipsRevisionOnlyChanges()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string manual = File.ReadAllText(member).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
                         + "\nRead this value only after publication.\n";
         File.WriteAllText(member, manual);
@@ -70,12 +70,12 @@ public sealed class ApiPackageImportTests : DocumentationApiFixture
         if (corruption == "mixed-revisions") packet["revision"] = new string('d', 40);
         File.WriteAllText(package, packet.ToJsonString());
         byte[] binding = File.ReadAllBytes(Path.Combine(m_root, "reference/engine.lock.json"));
-        string before = File.ReadAllText(Fragment(C_TYPE));
+        string before = File.ReadAllText(Fragment(TYPE));
         await Assert.ThrowsAsync<InvalidDataException>(
             () => DocumentationCommand.ExecuteAsync(["api-import", "--docs-root", m_root, "--package", package])
         );
         Assert.Equal(binding, File.ReadAllBytes(Path.Combine(m_root, "reference/engine.lock.json")));
-        Assert.Equal(before, File.ReadAllText(Fragment(C_TYPE)));
+        Assert.Equal(before, File.ReadAllText(Fragment(TYPE)));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class ApiPackageImportTests : DocumentationApiFixture
         string package = Path.Combine(m_root, "artifacts/api-package.json");
         await DocumentationCommand.ExecuteAsync(["api-package", "--docs-root", m_root, "--package", package]);
         Bind();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string invalid = File.ReadAllText(member).Replace("source: xml", "source: \"\"", StringComparison.Ordinal);
         File.WriteAllText(member, invalid);
         byte[] binding = File.ReadAllBytes(Path.Combine(m_root, "reference/engine.lock.json"));

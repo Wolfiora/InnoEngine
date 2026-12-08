@@ -14,7 +14,7 @@ internal sealed partial class AvaloniaInspector
     private bool TryRefreshModule()
     {
         if (m_interactions.selection.selectedTarget is not string selection
-            || !selection.StartsWith(EditorModulesPanel.C_SELECTION_PREFIX, StringComparison.Ordinal)
+            || !selection.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
             || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
             || configuration is null
         ) {
@@ -28,7 +28,7 @@ internal sealed partial class AvaloniaInspector
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
 
-        string id = selection[EditorModulesPanel.C_SELECTION_PREFIX.Length..];
+        string id = selection[EditorModulesPanel.SELECTION_PREFIX.Length..];
         if (m_interactions.FindModule(id) is not { } module)
         {
             m_inspectorProperties.Children.Add(InspectorLabel("Editor module is unavailable"));

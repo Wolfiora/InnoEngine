@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // T-04: a record struct is readonly.
 internal sealed class RecordStructStyleRule : StyleRule
 {
-    private const string C_ID = "T-04";
+    private const string ID = "T-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -23,7 +23,7 @@ internal sealed class RecordStructStyleRule : StyleRule
         {
             if (IsMutableRecordStruct(type))
             {
-                findings.Add(source.Finding(C_ID, type.Identifier.SpanStart, "Declare a record struct as `readonly record struct`."));
+                findings.Add(source.Finding(ID, type.Identifier.SpanStart, "Declare a record struct as `readonly record struct`."));
             }
         }
     }

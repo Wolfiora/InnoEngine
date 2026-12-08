@@ -95,7 +95,7 @@ internal sealed partial class EditorSceneWorkspace
                 document.savedHash = workspace.ComputeSceneHash(document.scene);
                 document.isDirty = false;
                 document.nextRefreshTimestamp = Stopwatch.GetTimestamp()
-                                                + (long)(Stopwatch.Frequency * C_DIRTY_REFRESH_SECONDS);
+                                                + (long)(Stopwatch.Frequency * DIRTY_REFRESH_SECONDS);
             }
         }
 

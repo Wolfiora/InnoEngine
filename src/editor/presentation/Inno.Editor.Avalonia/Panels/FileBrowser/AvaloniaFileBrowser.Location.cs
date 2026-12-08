@@ -55,12 +55,12 @@ internal sealed partial class AvaloniaFileBrowser
 
     private void ResetLocation()
     {
-        const string C_ROOT_LABEL = @"\~";
+        const string ROOT_LABEL = @"\~";
         bool editing = m_location.IsFocused;
         string suffix = m_directory is { } path ? FormatLocation(path, editing) : string.Empty;
         m_locationPrefix.Text = m_directory?.source == AssetSourceID.project ? @"Assets:\" : @"Plugins:\";
-        m_location.PlaceholderText = suffix.Length == 0 ? C_ROOT_LABEL : null;
-        m_location.Text = suffix.Length == 0 && !editing ? C_ROOT_LABEL : suffix;
+        m_location.PlaceholderText = suffix.Length == 0 ? ROOT_LABEL : null;
+        m_location.Text = suffix.Length == 0 && !editing ? ROOT_LABEL : suffix;
         SetLocationError(null);
     }
 

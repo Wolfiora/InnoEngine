@@ -8,7 +8,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -21,21 +20,33 @@ using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
 using Dock.Serializer.SystemTextJson;
 using Dock.Settings;
+using Inno.Editor.Annotations;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaWorkbenchDock
 {
-    private const double C_FLOATING_FRAME_WIDTH_ALLOWANCE = 24;
-    private const double C_FLOATING_FRAME_HEIGHT_ALLOWANCE = 48;
+    private const double FLOATING_FRAME_WIDTH_ALLOWANCE = 24;
+    private const double FLOATING_FRAME_HEIGHT_ALLOWANCE = 48;
 
     private static readonly AttachedProperty<IDataTemplate?> BODY_TEMPLATE_PROPERTY = AvaloniaProperty
         .RegisterAttached<AvaloniaWorkbenchDock, DeferredContentControl, IDataTemplate?>("BodyTemplate");
 
+    private static readonly AttachedProperty<EditorIcon> PANEL_ICON_PROPERTY = AvaloniaProperty
+        .RegisterAttached<AvaloniaWorkbenchDock, ContentControl, EditorIcon>(
+            "PanelIcon",
+            EditorIcons.Resolve(IconIDs.INNO)
+        );
+
+    private static readonly FuncDataTemplate<EditorIcon> PANEL_ICON_TEMPLATE = new((
+        icon,
+        _
+    ) => EditorIcons.Create(icon));
+
     private readonly WorkbenchFactory m_factory = new();
     private readonly DockSerializer m_serializer = new();
     private readonly Dictionary<string, ContentControl> m_panelSlots = [];
-    private readonly Dictionary<string, (Geometry? icon, string glyph, AvaloniaDockRegion region)> m_panelPresentation = [];
+    private readonly Dictionary<string, AvaloniaDockRegion> m_panelRegions = [];
     private readonly Region[] m_regions;
     private string m_saved = string.Empty;
     private long m_lastCapture;
@@ -102,13 +113,11 @@ internal sealed class AvaloniaWorkbenchDock
         string id,
         string title,
         Control content,
-        Geometry? icon,
-        string glyph,
         AvaloniaDockRegion home,
         bool focus
     ) {
         GetSlot(id).Content = content;
-        m_panelPresentation[id] = (icon, glyph, home);
+        m_panelRegions[id] = home;
         Document? document = Find(id);
         if (document is null)
         {
@@ -174,13 +183,16 @@ internal sealed class AvaloniaWorkbenchDock
     internal IEnumerable<string> HiddenPanelIDs()
         => m_regions.SelectMany(static region => region.root.HiddenDockables ?? []).Select(static item => item.Id);
 
+    internal void SetIcon(
+        string id,
+        EditorIcon icon
+    ) => GetSlot(id).SetValue(PANEL_ICON_PROPERTY, icon);
+
     internal Control CreateIcon(string id)
     {
-        if (m_panelPresentation.TryGetValue(id, out var presentation) && presentation.icon is { } icon)
-        {
-            return new PathIcon { Data = icon, Width = 14, Height = 14 };
-        }
-        return EditorIcons.Create(presentation.glyph ?? EditorIcons.INNO);
+        var view = new ContentControl { ContentTemplate = PANEL_ICON_TEMPLATE };
+        _ = view.Bind(ContentControl.ContentProperty, GetSlot(id).GetObservable((AvaloniaProperty)PANEL_ICON_PROPERTY));
+        return view;
     }
 
     internal void Restore(string? saved)
@@ -312,10 +324,7 @@ internal sealed class AvaloniaWorkbenchDock
         return slot;
     }
 
-    private Region Home(string id)
-        => m_regions[(int)(m_panelPresentation.TryGetValue(id, out var presentation)
-                           ? presentation.region
-                           : AvaloniaDockRegion.Right)];
+    private Region Home(string id) => m_regions[(int)m_panelRegions.GetValueOrDefault(id, AvaloniaDockRegion.Right)];
 
     private IRootDock DeserializeRoot(string saved)
         => m_serializer.Deserialize<IRootDock>(saved)
@@ -384,11 +393,11 @@ internal sealed class AvaloniaWorkbenchDock
 
         // The native frame is measured during Show. Budget room for it before the first visible frame.
         double scale = screen.Scaling;
-        double maxWidth = Math.Floor(area.Width / scale - C_FLOATING_FRAME_WIDTH_ALLOWANCE);
+        double maxWidth = Math.Floor(area.Width / scale - FLOATING_FRAME_WIDTH_ALLOWANCE);
         double width = Math.Max(host.MinWidth, Math.Min(host.Width, maxWidth));
-        double maxHeight = Math.Floor(area.Height / scale - C_FLOATING_FRAME_HEIGHT_ALLOWANCE);
+        double maxHeight = Math.Floor(area.Height / scale - FLOATING_FRAME_HEIGHT_ALLOWANCE);
         double height = Math.Max(host.MinHeight, Math.Min(host.Height, maxHeight));
-        var frameSize = new Size(width + C_FLOATING_FRAME_WIDTH_ALLOWANCE, height + C_FLOATING_FRAME_HEIGHT_ALLOWANCE);
+        var frameSize = new Size(width + FLOATING_FRAME_WIDTH_ALLOWANCE, height + FLOATING_FRAME_HEIGHT_ALLOWANCE);
         PixelSize frame = PixelSize.FromSize(frameSize, scale);
         int x = Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - frame.Width));
         int y = Math.Clamp(position.Y, area.Y, Math.Max(area.Y, area.Bottom - frame.Height));

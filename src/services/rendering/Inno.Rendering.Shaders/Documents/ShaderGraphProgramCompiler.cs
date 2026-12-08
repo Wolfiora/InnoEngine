@@ -427,7 +427,7 @@ public sealed class ShaderGraphProgramCompiler
                     );
                 }
                 string portID = "bridge_" + token;
-                const string C_SEMANTIC = "texcoord";
+                const string SEMANTIC = "texcoord";
                 HashSet<int> occupied = occupiedLocations[sourceOwner];
                 int location = Enumerable.Range(0, 16).FirstOrDefault(value => !occupied.Contains(value), -1);
                 if (location < 0)
@@ -453,7 +453,7 @@ public sealed class ShaderGraphProgramCompiler
                     {
                         id = portID,
                         kind = ShaderIrOutputKind.Varying,
-                        semantic = C_SEMANTIC,
+                        semantic = SEMANTIC,
                         location = location
                     }
                 ];

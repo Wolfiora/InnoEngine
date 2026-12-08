@@ -37,15 +37,15 @@ internal sealed class EditorPreviewModule(
     ProjectSettingsStore settings
 ) : EditorModule, IEditorPreviewSessions, IEditorPlayTestScope, IEditorReloadParticipant
 {
-    private const int C_CAPTURE_MAX_DIMENSION = 4096;
-    private const int C_CAPTURE_PIXEL_STAGING_BYTES = 4 * 7;
-    private const int C_CAPTURE_FIXED_STAGING_BYTES = 256 * 1024;
+    private const int CAPTURE_MAX_DIMENSION = 4096;
+    private const int CAPTURE_PIXEL_STAGING_BYTES = 4 * 7;
+    private const int CAPTURE_FIXED_STAGING_BYTES = 256 * 1024;
 
-    private const long C_CLIENT_CAPTURE_BYTES = (long)C_CAPTURE_MAX_DIMENSION * C_CAPTURE_MAX_DIMENSION * C_CAPTURE_PIXEL_STAGING_BYTES
-                                                + C_CAPTURE_FIXED_STAGING_BYTES;
+    private const long CLIENT_CAPTURE_BYTES = (long)CAPTURE_MAX_DIMENSION * CAPTURE_MAX_DIMENSION * CAPTURE_PIXEL_STAGING_BYTES
+                                              + CAPTURE_FIXED_STAGING_BYTES;
 
     // A maximum-size capture needs just over 448 MiB; smaller captures can share the remaining headroom.
-    private const long C_CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
+    private const long CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
     private readonly Dictionary<Guid, Preview> m_previews = [];
     private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -487,10 +487,10 @@ internal sealed class EditorPreviewModule(
             );
         }
         // Budget the readback copies, PNG compression buffers and final encoded array at worst-case RGBA8 size.
-        long stagingBytes = (long)preview.pixelWidth * preview.pixelHeight * C_CAPTURE_PIXEL_STAGING_BYTES + C_CAPTURE_FIXED_STAGING_BYTES;
+        long stagingBytes = (long)preview.pixelWidth * preview.pixelHeight * CAPTURE_PIXEL_STAGING_BYTES + CAPTURE_FIXED_STAGING_BYTES;
         (long hostBytes, long clientBytes) = CaptureHandoffUsage(context.clientID);
-        if (stagingBytes > C_CAPTURE_STAGING_BYTES - m_captureStagingBytes - hostBytes
-            || stagingBytes > C_CLIENT_CAPTURE_BYTES - clientBytes
+        if (stagingBytes > CAPTURE_STAGING_BYTES - m_captureStagingBytes - hostBytes
+            || stagingBytes > CLIENT_CAPTURE_BYTES - clientBytes
         ) {
             return EditorActionResult.Failure(
                 EditorActionStatus.Unavailable,
@@ -667,7 +667,7 @@ internal sealed class EditorPreviewModule(
         GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
         int pixelWidth = requestedWidth == 0 ? presentation.referenceWidth : requestedWidth;
         int pixelHeight = requestedHeight == 0 ? presentation.referenceHeight : requestedHeight;
-        if (pixelWidth is < 1 or > C_CAPTURE_MAX_DIMENSION || pixelHeight is < 1 or > C_CAPTURE_MAX_DIMENSION)
+        if (pixelWidth is < 1 or > CAPTURE_MAX_DIMENSION || pixelHeight is < 1 or > CAPTURE_MAX_DIMENSION)
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,

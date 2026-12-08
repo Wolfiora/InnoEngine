@@ -17,10 +17,10 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    internal const string C_UNDO = "editor/undo";
-    internal const string C_REDO = "editor/redo";
+    internal const string UNDO = "editor/undo";
+    internal const string REDO = "editor/redo";
 
-    private const string C_MIXED_VALUE = "Mixed";
+    private const string MIXED_VALUE = "Mixed";
 
     private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
     private EditorEditGesture? m_inspectorGesture;
@@ -99,7 +99,7 @@ internal sealed partial class AvaloniaInspector
                     AutomationProperties.SetName(checkBox, label);
                     if (mixed)
                     {
-                        ToolTip.SetTip(checkBox, C_MIXED_VALUE);
+                        ToolTip.SetTip(checkBox, MIXED_VALUE);
                     }
                     checkBox.IsCheckedChanged += (
                         _,
@@ -114,7 +114,7 @@ internal sealed partial class AvaloniaInspector
                         options.Insert(0, current);
                     }
                     ComboBox choice = CreateInspectorChoice(options, mixed ? -1 : options.IndexOf(current), label);
-                    choice.PlaceholderText = mixed ? C_MIXED_VALUE : null;
+                    choice.PlaceholderText = mixed ? MIXED_VALUE : null;
                     choice.SelectionChanged += (
                         _,
                         _
@@ -156,7 +156,7 @@ internal sealed partial class AvaloniaInspector
 
         return new TextBlock
         {
-            Text = mixed ? C_MIXED_VALUE : InspectorValueText(value),
+            Text = mixed ? MIXED_VALUE : InspectorValueText(value),
             TextWrapping = TextWrapping.Wrap
         };
     }
@@ -380,7 +380,7 @@ internal sealed partial class AvaloniaInspector
             }
             else if (args.Key == Key.Z && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
             {
-                string action = args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? C_REDO : C_UNDO;
+                string action = args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? REDO : UNDO;
                 m_enqueue(() => m_execute(new EditorActionRequest(action), null));
                 args.Handled = true;
             }
@@ -611,7 +611,7 @@ internal sealed partial class AvaloniaInspector
         if (mixed)
         {
             input.Text = string.Empty;
-            input.PlaceholderText = C_MIXED_VALUE;
+            input.PlaceholderText = MIXED_VALUE;
         }
     }
 

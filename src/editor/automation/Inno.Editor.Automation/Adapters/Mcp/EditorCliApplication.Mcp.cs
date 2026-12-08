@@ -15,12 +15,12 @@ namespace Inno.Editor.Automation;
 
 public static partial class EditorCliApplication
 {
-    private const string C_MCP_PROTOCOL_VERSION = "2025-06-18";
+    private const string MCP_PROTOCOL_VERSION = "2025-06-18";
 
-    private const string C_MCP_INSTRUCTIONS = "Each tool is one Editor automation operation. "
-                                              + "Call actions and queries first, choose actions by their description and contracts, "
-                                              + "execute them, save explicitly and verify by querying again. "
-                                              + "Never edit engine asset files directly.";
+    private const string MCP_INSTRUCTIONS = "Each tool is one Editor automation operation. "
+                                            + "Call actions and queries first, choose actions by their description and contracts, "
+                                            + "execute them, save explicitly and verify by querying again. "
+                                            + "Never edit engine asset files directly.";
 
     private static readonly JsonSerializerOptions MCP_OUTPUT = new()
     {
@@ -132,10 +132,10 @@ public static partial class EditorCliApplication
                 {
                     "initialize" when validInitialize => McpResult(id, new JsonObject
                     {
-                        ["protocolVersion"] = C_MCP_PROTOCOL_VERSION,
+                        ["protocolVersion"] = MCP_PROTOCOL_VERSION,
                         ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
                         ["serverInfo"] = new JsonObject { ["name"] = "inno-editor", ["version"] = "1" },
-                        ["instructions"] = C_MCP_INSTRUCTIONS
+                        ["instructions"] = MCP_INSTRUCTIONS
                     }),
                     "initialize" => McpError(id, -32_602, "Expected an initial initialize request with a protocolVersion."),
                     "ping" => McpResult(id, []),
@@ -320,22 +320,22 @@ public static partial class EditorCliApplication
                 JsonObject envelope = McpResult(id.DeepClone(), result);
                 int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
                 envelope.Remove("result");
-                if (bytes.Length <= EditorAutomationProtocol.C_MAX_INLINE_RESPONSE_BYTES - overhead)
+                if (bytes.Length <= EditorAutomationProtocol.MAX_INLINE_RESPONSE_BYTES - overhead)
                 {
                     content["data"] = bytes;
                 }
                 else
                 {
-                    const EditorAutomationArtifactOmissionReason C_REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
+                    const EditorAutomationArtifactOmissionReason REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
                     contents[0]!["text"] = Encoding.UTF8.GetString(
                         EditorAutomationProtocol.WriteResponse(
                             textResponse with
                             {
-                                artifact = EditorAutomationProtocol.Omit(artifact, C_REASON)
+                                artifact = EditorAutomationProtocol.Omit(artifact, REASON)
                             }
                         )
                     );
-                    contents[1] = new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(C_REASON) };
+                    contents[1] = new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(REASON) };
                 }
             }
         }

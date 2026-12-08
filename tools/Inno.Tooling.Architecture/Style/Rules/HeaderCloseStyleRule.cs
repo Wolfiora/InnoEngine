@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // aligned with the keyword, and the opening brace follows it: ') {'.
 internal sealed class HeaderCloseStyleRule : StyleRule
 {
-    private const string C_ID = "W-05";
+    private const string ID = "W-05";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -24,7 +24,7 @@ internal sealed class HeaderCloseStyleRule : StyleRule
         foreach (StyleEdit edit in Fix(source))
         {
             findings.Add(
-                source.Finding(C_ID, edit.end, "Close a multi-line statement header with ') {' on its own line, aligned with the keyword.")
+                source.Finding(ID, edit.end, "Close a multi-line statement header with ') {' on its own line, aligned with the keyword.")
             );
         }
     }

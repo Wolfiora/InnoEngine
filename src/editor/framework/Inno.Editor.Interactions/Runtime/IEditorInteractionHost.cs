@@ -73,12 +73,12 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
         where TModule : class;
 
     /// <summary>
-    /// Lists the stable identifiers and names of started modules.
+    /// Lists declarations of started Editor modules.
     /// </summary>
     /// <returns>
-    /// The identifiers and names of currently available modules.
+    /// Each available module's stable identifier, type name, engine ownership and package ID when supplied by a plugin.
     /// </returns>
-    IReadOnlyList<(string id, string name)> GetModuleDeclarations();
+    IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations();
 
     /// <summary>
     /// Borrows a started module by its stable identifier for the current host callback.

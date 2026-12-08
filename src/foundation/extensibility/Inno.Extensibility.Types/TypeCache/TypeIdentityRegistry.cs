@@ -14,7 +14,7 @@ namespace Inno.Extensibility.Types;
 /// </summary>
 internal sealed class TypeIdentityRegistry
 {
-    private const string C_GENERATED_STABLE_TYPE_METADATA_KEY = "Inno.StableTypeId";
+    private const string GENERATED_STABLE_TYPE_METADATA_KEY = "Inno.StableTypeId";
 
     // RFC 4122 DNS namespace UUID, used to build deterministic UUIDv5 for auto stable ids.
     private static readonly Guid STABLE_NAMESPACE_GUID = Guid.Parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
@@ -447,7 +447,7 @@ internal sealed class TypeIdentityRegistry
                 .GetCustomAttributes<AssemblyMetadataAttribute>()
                 .Where(static attribute => string.Equals(
                     attribute.Key,
-                    C_GENERATED_STABLE_TYPE_METADATA_KEY,
+                    GENERATED_STABLE_TYPE_METADATA_KEY,
                     StringComparison.Ordinal
                 ))
                 .ToArray();

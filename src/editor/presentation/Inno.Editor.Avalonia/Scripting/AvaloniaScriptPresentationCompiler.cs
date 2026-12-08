@@ -92,12 +92,12 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
             );
         }
         string resourcePath = Path.Combine(stagingDirectory, "resources.bin");
-        const string C_TASK = "GenerateAvaloniaResourcesTask";
+        const string TASK = "GenerateAvaloniaResourcesTask";
         await RunTaskAsync(
             stagingDirectory,
             items,
             new XElement(
-                C_TASK,
+                TASK,
                 new XAttribute("Output", EscapeMsBuild(resourcePath)),
                 new XAttribute("Root", EscapeMsBuild(sourceRoot)),
                 new XAttribute("Resources", "@(Markup)"),

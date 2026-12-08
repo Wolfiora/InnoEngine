@@ -19,21 +19,21 @@ public sealed class BackendPackageInventoryTests
         DirectoryInfo root = Directory.CreateTempSubdirectory("InnoPackageInventory-");
         try
         {
-            const string C_OWNER = "backends/Fixture/Fixture.csproj";
-            const string C_TARGET = "fixture-target";
-            const string C_LIBRARY = "managed/tool/lib/tool.dll";
+            const string OWNER = "backends/Fixture/Fixture.csproj";
+            const string TARGET = "fixture-target";
+            const string LIBRARY = "managed/tool/lib/tool.dll";
             Directory.CreateDirectory(Path.Combine(root.FullName, "receipts"));
             Directory.CreateDirectory(Path.Combine(root.FullName, "managed/tool/lib"));
             byte[] managed = [1, 2, 3];
             byte[] component = [4, 5, 6];
             string digest = Convert.ToHexStringLower(SHA256.HashData(component));
             string compiler = Convert.ToHexStringLower(SHA256.HashData(managed));
-            File.WriteAllBytes(Path.Combine(root.FullName, C_LIBRARY), managed);
-            File.WriteAllText(Path.Combine(root.FullName, "receipts/files.txt"), $"{C_OWNER}|Debug|{C_LIBRARY}|{compiler}");
+            File.WriteAllBytes(Path.Combine(root.FullName, LIBRARY), managed);
+            File.WriteAllText(Path.Combine(root.FullName, "receipts/files.txt"), $"{OWNER}|Debug|{LIBRARY}|{compiler}");
             File.WriteAllBytes(Path.Combine(root.FullName, "tool.zip"), component);
             string plan = Write(
                 "plan.json",
-                new { target = C_TARGET, configuration = "Debug", projects = new Dictionary<string, string> { [C_OWNER] = compiler } }
+                new { target = TARGET, configuration = "Debug", projects = new Dictionary<string, string> { [OWNER] = compiler } }
             );
             string plans = Write("plan-list.json", new[] { plan });
             string selection = Write("selection.json", new
@@ -44,7 +44,7 @@ public sealed class BackendPackageInventoryTests
                     {
                         product = "compiler",
                         component = "tool",
-                        target = C_TARGET,
+                        target = TARGET,
                         configuration = "release",
                         asset = "tool.zip",
                         sha256 = digest,
@@ -56,7 +56,7 @@ public sealed class BackendPackageInventoryTests
                 {
                     new
                     {
-                        target = C_TARGET,
+                        target = TARGET,
                         product = "compiler",
                         configuration = "Debug",
                         digests = missing ? new[] { digest, compiler } : new[] { digest }
@@ -73,7 +73,7 @@ public sealed class BackendPackageInventoryTests
                 "--selection",
                 selection,
                 "--target",
-                C_TARGET,
+                TARGET,
                 "--output",
                 archive
             ]);
@@ -87,7 +87,7 @@ public sealed class BackendPackageInventoryTests
             Assert.Equal(0, await assemble);
             using ZipArchive zip = ZipFile.OpenRead(archive);
             Assert.NotNull(zip.GetEntry("native/" + digest + ".zip"));
-            Assert.NotNull(zip.GetEntry(C_LIBRARY));
+            Assert.NotNull(zip.GetEntry(LIBRARY));
             Assert.NotNull(zip.GetEntry("native/selection.json"));
         }
         finally

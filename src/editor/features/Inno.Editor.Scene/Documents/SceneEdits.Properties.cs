@@ -291,7 +291,7 @@ public sealed partial class SceneEdits
             () => m_interactions.history.RecordApplied(
                 historyName,
                 new EditorHistoryChange(
-                    SceneHistoryKinds.C_PROPERTY,
+                    SceneHistoryKinds.PROPERTY,
                     EditorHistoryPayload.FromBytes(data.Encode()),
                     mergeKey
                 )
@@ -345,7 +345,7 @@ public sealed partial class SceneEdits
                     before,
                     after
                 );
-                Record(historyName, SceneHistoryKinds.C_SCALAR, data.Encode(), mergeKey);
+                Record(historyName, SceneHistoryKinds.SCALAR, data.Encode(), mergeKey);
             },
             () => setter(before)
         );

@@ -9,16 +9,16 @@ namespace Inno.Tooling.Architecture;
 // E-10: numeric literals use one spelling for suffixes, hexadecimal digits, digit groups and 'float' values.
 internal sealed class NumericLiteralStyleRule : StyleRule
 {
-    private const string C_ID = "E-10";
+    private const string ID = "E-10";
 
-    private const int C_DECIMAL_GROUP = 3;
+    private const int DECIMAL_GROUP = 3;
 
-    private const int C_HEX_GROUP = 4;
+    private const int HEX_GROUP = 4;
 
     // A decimal value is grouped from this many digits on.
-    private const int C_MIN_GROUPED_DIGITS = 5;
+    private const int MIN_GROUPED_DIGITS = 5;
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -30,7 +30,7 @@ internal sealed class NumericLiteralStyleRule : StyleRule
     ) {
         foreach ((SyntaxToken token, string normal) in Violations(source.root))
         {
-            findings.Add(source.Finding(C_ID, token.SpanStart, $"Write the numeric literal as '{normal}'."));
+            findings.Add(source.Finding(ID, token.SpanStart, $"Write the numeric literal as '{normal}'."));
         }
     }
 
@@ -52,7 +52,7 @@ internal sealed class NumericLiteralStyleRule : StyleRule
             if (isHex)
             {
                 digits = digits.ToUpperInvariant();
-                if (!digits.Contains('_') && digits.Length > C_HEX_GROUP) digits = Group(digits, C_HEX_GROUP);
+                if (!digits.Contains('_') && digits.Length > HEX_GROUP) digits = Group(digits, HEX_GROUP);
             }
 
             return (isHex ? "0x" : "0b") + digits + IntegerSuffix(text[end..]);
@@ -81,7 +81,7 @@ internal sealed class NumericLiteralStyleRule : StyleRule
             suffixStart--;
         }
         string integer = text[..suffixStart];
-        if (!integer.Contains('_') && integer.Length >= C_MIN_GROUPED_DIGITS) integer = Group(integer, C_DECIMAL_GROUP);
+        if (!integer.Contains('_') && integer.Length >= MIN_GROUPED_DIGITS) integer = Group(integer, DECIMAL_GROUP);
         return integer + IntegerSuffix(text[suffixStart..]);
     }
 

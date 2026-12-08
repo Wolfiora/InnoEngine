@@ -20,7 +20,7 @@ namespace Inno.Rendering.Runtime;
 [RuntimeSubsystem("inno.runtime.rendering", order = 1000, lifetime = RuntimeSubsystemLifetime.Host)]
 public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink, IViewContentCollector
 {
-    private const int C_MAX_QUEUED_REQUESTS = 4096;
+    private const int MAX_QUEUED_REQUESTS = 4096;
 
     private static readonly RenderPhaseID PRESENTATION_BACKGROUND_PHASE = new("inno.runtime.presentation-background");
 

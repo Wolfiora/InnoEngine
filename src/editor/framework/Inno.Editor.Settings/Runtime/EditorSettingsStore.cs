@@ -9,7 +9,7 @@ namespace Inno.Editor.Settings;
 
 internal sealed class EditorSettingsStore
 {
-    internal const string C_FILE_NAME = SettingsFileNames.EDITOR;
+    internal const string FILE_NAME = SettingsFileNames.EDITOR;
 
     private readonly SettingsDocumentStore<EditorSettingsDocument> m_documents;
     private Dictionary<string, EditorSettingObject> m_values;
@@ -20,7 +20,7 @@ internal sealed class EditorSettingsStore
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         ArgumentNullException.ThrowIfNull(serialization);
-        string path = Path.Combine(Path.GetFullPath(projectDirectory), C_FILE_NAME);
+        string path = Path.Combine(Path.GetFullPath(projectDirectory), FILE_NAME);
         m_documents = new SettingsDocumentStore<EditorSettingsDocument>(
             new FileByteDocumentStore(path),
             serialization,

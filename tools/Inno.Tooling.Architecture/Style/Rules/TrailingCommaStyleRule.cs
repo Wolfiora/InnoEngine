@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // is not followed by a comma.
 internal sealed class TrailingCommaStyleRule : StyleRule
 {
-    private const string C_ID = "I-05";
+    private const string ID = "I-05";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -22,7 +22,7 @@ internal sealed class TrailingCommaStyleRule : StyleRule
     ) {
         foreach (SyntaxToken comma in TrailingCommas(source.root))
         {
-            findings.Add(source.Finding(C_ID, comma.SpanStart, "Remove the comma after the last item."));
+            findings.Add(source.Finding(ID, comma.SpanStart, "Remove the comma after the last item."));
         }
     }
 

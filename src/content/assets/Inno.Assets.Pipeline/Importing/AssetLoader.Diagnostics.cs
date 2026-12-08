@@ -200,7 +200,7 @@ public sealed partial class AssetLoader
             {
                 kind = (int)dependency.kind,
                 key = dependency.key,
-                fingerprint = C_REJECTED_SOURCE_REFERENCE + exception.Message
+                fingerprint = REJECTED_SOURCE_REFERENCE + exception.Message
             };
         }
     }

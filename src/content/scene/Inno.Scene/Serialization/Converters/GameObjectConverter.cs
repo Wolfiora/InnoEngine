@@ -12,7 +12,7 @@ namespace Inno.Scene;
 
 internal sealed class GameObjectConverter : SerializationConverter<GameObject>
 {
-    private const string C_SOURCE_ROOT_ID_KEY = "sourceRootId";
+    private const string SOURCE_ROOT_ID_KEY = "sourceRootId";
 
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -75,7 +75,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         }
 
         var references = new SceneGraphReferenceMap(value.scene, sourceIDs, value);
-        writer.Write(C_SOURCE_ROOT_ID_KEY, sourceIDs[value]);
+        writer.Write(SOURCE_ROOT_ID_KEY, sourceIDs[value]);
         using (references.Enter())
         {
             SceneGraphSerialization.WriteObjects(
@@ -123,13 +123,13 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
             var references = new SceneGraphReferenceMap(scene);
             RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
                 scene,
-                reader.ReadObjectArray(SceneGraphSerialization.C_OBJECTS_KEY),
+                reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY),
                 preservePersistentIDs: false,
                 references,
                 SceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
-            Guid sourceRootID = reader.Read<Guid>(C_SOURCE_ROOT_ID_KEY);
+            Guid sourceRootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
             if (!restored.objects.TryGetValue(sourceRootID, out GameObject? root))
             {
                 throw new InvalidDataException($"Prefab root '{sourceRootID}' is missing at '{reader.path}'.");
@@ -252,15 +252,15 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
     private static void ValidatePrefab(SerializationReader reader)
     {
         SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
-        Guid rootID = reader.Read<Guid>(C_SOURCE_ROOT_ID_KEY);
+        Guid rootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
         if (rootID == Guid.Empty)
         {
             throw new InvalidDataException($"Prefab source root identity at '{reader.path}' cannot be empty.");
         }
-        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.C_OBJECTS_KEY);
+        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
         SceneGraphSerialization.ValidateObjects(objectReaders);
         if (!objectReaders.Any(objectReader => (
-            objectReader.Read<Guid>(SceneGraphSerialization.C_OBJECT_ID_KEY) == rootID
+            objectReader.Read<Guid>(SceneGraphSerialization.OBJECT_ID_KEY) == rootID
         ))
         ) {
             throw new InvalidDataException($"Prefab root '{rootID}' is missing at '{reader.path}'.");

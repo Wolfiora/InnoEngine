@@ -6,7 +6,9 @@ using System.Reflection;
 using Inno.Core.Execution;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
@@ -106,9 +108,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
         ModuleRegistration[] modules = moduleTypes
             .Where(activator.CanCreate)
-            .Select(
-                type => new ModuleRegistration(type.GetCustomAttribute<EditorModuleAttribute>(false)!, type, activator.CreateModule(type))
-            )
+            .Select(type => CreateModuleRegistration(type, activator))
             .OrderBy(static value => value.attribute.order)
             .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
             .ToArray();
@@ -214,10 +214,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         where TModule : class
             => TryFindModule(m_active, out module);
 
-    internal IReadOnlyList<(string id, string name)> GetModuleDeclarations()
+    internal IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
         => m_active is { } snapshot
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
-               .Select(static registration => (registration.attribute.id, registration.type.Name))
+               .Select(static registration => (
+                   registration.attribute.id,
+                   registration.type.Name,
+                   registration.isBuiltIn,
+                   registration.pluginID
+               ))
                .ToArray()
            : [];
 
@@ -402,7 +407,29 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             panel.SetOpen(m_state.TryGetPanelOpen(attribute.id, out bool isOpen) ? isOpen : attribute.defaultOpen);
         }
 
-        return new PanelRegistration(attribute, type, panel);
+        return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
+    }
+
+    private static ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        Assembly assembly = type.Assembly;
+        bool classified = assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            classified && domain == AssemblyDomain.InnoInternal,
+            pluginID
+        );
     }
 
     private static bool IsModuleAvailable(

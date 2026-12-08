@@ -8,9 +8,9 @@ namespace Inno.Assets;
 
 internal sealed class AssetObjectConverter : SerializationConverter<AssetObject>
 {
-    private const string C_PERSISTENT_ID = "persistentId";
-    private const string C_STABLE_TYPE_ID = "stableTypeId";
-    private const string C_LAST_KNOWN_PATH = "lastKnownPath";
+    private const string PERSISTENT_ID = "persistentId";
+    private const string STABLE_TYPE_ID = "stableTypeId";
+    private const string LAST_KNOWN_PATH = "lastKnownPath";
 
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -45,9 +45,9 @@ internal sealed class AssetObjectConverter : SerializationConverter<AssetObject>
         string lastKnownPath = !hasDependencies || dependencies!.includeLastKnownPaths
                                ? value.assetPath.ToString()
                                : string.Empty;
-        writer.Write(C_PERSISTENT_ID, persistentID);
-        writer.Write(C_STABLE_TYPE_ID, typeRef.stableID);
-        writer.Write(C_LAST_KNOWN_PATH, lastKnownPath);
+        writer.Write(PERSISTENT_ID, persistentID);
+        writer.Write(STABLE_TYPE_ID, typeRef.stableID);
+        writer.Write(LAST_KNOWN_PATH, lastKnownPath);
         if (hasDependencies)
         {
             dependencies!.Add(new AssetDependency(persistentID, typeRef, lastKnownPath));
@@ -67,9 +67,9 @@ internal sealed class AssetObjectConverter : SerializationConverter<AssetObject>
     {
         ArgumentNullException.ThrowIfNull(reader);
         return reader.context.GetRequired<IAssetReferenceResolver>().Resolve(
-            reader.Read<Guid>(C_PERSISTENT_ID),
-            reader.Read<Guid>(C_STABLE_TYPE_ID),
-            reader.Read<string>(C_LAST_KNOWN_PATH),
+            reader.Read<Guid>(PERSISTENT_ID),
+            reader.Read<Guid>(STABLE_TYPE_ID),
+            reader.Read<string>(LAST_KNOWN_PATH),
             reader.valueType,
             reader.path
         );

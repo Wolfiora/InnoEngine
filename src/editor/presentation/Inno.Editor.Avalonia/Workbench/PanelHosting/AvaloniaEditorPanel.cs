@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -17,7 +18,8 @@ namespace Inno.Editor.Avalonia;
 /// Hosts one Avalonia view per visible interval of an interactive Editor panel.
 /// </summary>
 /// <remarks>
-/// Declare <see cref="EditorPanelAttribute"/> on the panel. Own external subscriptions in the view
+/// Declare <see cref="EditorPanelAttribute"/> on the panel and optionally use <see cref="IconAttribute"/> for its icon.
+/// Own external subscriptions in the view
 /// and release them in <see cref="IDisposable.Dispose"/>. Views cannot register plugin-owned
 /// Avalonia properties or routed events because those registrations can retain a retired assembly.
 /// </remarks>
@@ -30,16 +32,7 @@ public abstract class AvaloniaEditorPanel : EditorPanel
     /// </summary>
     protected AvaloniaEditorPanel() {}
 
-    /// <summary>
-    /// Gets the optional Avalonia path data used for the panel tab and tool window button.
-    /// </summary>
-    protected virtual string? iconPath => null;
-
-    internal string? panelIconPath => iconPath;
-
     internal virtual AvaloniaDockRegion defaultRegion => AvaloniaDockRegion.Right;
-
-    internal virtual string panelGlyph => EditorIcons.INNO;
 
     internal Decorator? host => m_host;
 

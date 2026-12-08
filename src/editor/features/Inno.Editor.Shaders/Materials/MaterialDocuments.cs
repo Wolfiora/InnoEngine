@@ -24,7 +24,7 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.material-documents", order: 170)]
 public sealed partial class MaterialDocuments : EditorModule
 {
-    internal const string C_HISTORY = "inno.material/draft";
+    internal const string HISTORY = "inno.material/draft";
     private readonly AssetDraftDocuments<MaterialAsset> m_documents;
     private readonly SerializationRegistry m_serialization;
     private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
@@ -38,7 +38,7 @@ public sealed partial class MaterialDocuments : EditorModule
         this.assets = assets;
         this.interactions = interactions;
         m_serialization = serialization;
-        m_documents = new(assets, serialization, interactions, "inno.material", C_HISTORY, ".imaterial", "Material");
+        m_documents = new(assets, serialization, interactions, "inno.material", HISTORY, ".imaterial", "Material");
     }
 
     /// <summary>

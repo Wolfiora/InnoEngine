@@ -15,7 +15,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptProjectGenerator
 {
-    private const string C_EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
+    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
 
     private static readonly IReadOnlyList<string> IDE_CONTENT_FILE_EXTENSIONS =
     [
@@ -67,7 +67,7 @@ internal static class ScriptProjectGenerator
             bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor ? editorApi : runtimeApi;
             ScriptApiReferenceSet references = editor ? editorApiReferences : runtimeApiReferences;
-            string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.C_FILE_EXTENSION);
+            string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.FILE_EXTENSION);
             File.WriteAllText(apiMapPath, ScriptApiMapBuilder.Build(api));
             CreateProject(
                 assembly.name,
@@ -89,7 +89,7 @@ internal static class ScriptProjectGenerator
                     .Select(static reference => reference + ".csproj")
                     .ToArray(),
                 assembly.defines
-                    .Concat(editor ? [C_EDITOR_COMPILATION_SYMBOL] : [])
+                    .Concat(editor ? [EDITOR_COMPILATION_SYMBOL] : [])
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(static value => value, StringComparer.Ordinal)
                     .ToArray(),
@@ -161,7 +161,7 @@ internal static class ScriptProjectGenerator
         }
         foreach (string path in Directory.EnumerateFiles(
             apiMapDirectory,
-            "Inno.Plugin.*" + ScriptApiMapBuilder.C_FILE_EXTENSION,
+            "Inno.Plugin.*" + ScriptApiMapBuilder.FILE_EXTENSION,
             SearchOption.TopDirectoryOnly
         )) {
             File.Delete(path);
@@ -208,7 +208,7 @@ internal static class ScriptProjectGenerator
         );
         var propertyGroup = new XElement(
             "PropertyGroup",
-            new XElement("TargetFramework", ScriptCompilationEnvironment.C_TARGET_FRAMEWORK),
+            new XElement("TargetFramework", ScriptCompilationEnvironment.TARGET_FRAMEWORK),
             new XElement("AssemblyName", assemblyName),
             new XElement("DefaultItemExcludes", "$(DefaultItemExcludes);Library/**"),
             new XElement("EnableDefaultItems", "false"),
@@ -222,7 +222,7 @@ internal static class ScriptProjectGenerator
             new XElement("NoStdLib", "true"),
             new XElement("DefineConstants", frozenDefines),
             new XElement("PathMap", sourcePathMap),
-            new XElement("LangVersion", ScriptCompilationEnvironment.C_LANGUAGE_VERSION)
+            new XElement("LangVersion", ScriptCompilationEnvironment.LANGUAGE_VERSION)
         );
         var compileGroup = new XElement(
             "ItemGroup",
@@ -292,8 +292,8 @@ internal static class ScriptProjectGenerator
         XElement validation = project.Elements("Target").Single();
         foreach ((string property, string expected) in new[]
         {
-            ("TargetFramework", ScriptCompilationEnvironment.C_TARGET_FRAMEWORK),
-            ("LangVersion", ScriptCompilationEnvironment.C_LANGUAGE_VERSION),
+            ("TargetFramework", ScriptCompilationEnvironment.TARGET_FRAMEWORK),
+            ("LangVersion", ScriptCompilationEnvironment.LANGUAGE_VERSION),
             ("ImplicitUsings", "disable"),
             ("DisableImplicitFrameworkReferences", "true"),
             ("DisableImplicitFrameworkDefines", "true"),

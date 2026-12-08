@@ -46,9 +46,9 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         bool example
     ) {
         using var repository = new ValidationRepository();
-        const string C_OWNER = "tests/fixtures/Support/Support.csproj";
+        const string OWNER = "tests/fixtures/Support/Support.csproj";
         repository.Write(
-            C_OWNER,
+            OWNER,
             ValidationRepository.Project(
                 "<PropertyGroup>"
                 + (test ? "<IsTestProject>true</IsTestProject><InnoValidationLayer>contract</InnoValidationLayer>" : string.Empty)
@@ -82,7 +82,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         using JsonDocument plan = await docs.PlanAsync(current, baseline);
         JsonElement[] checks = plan.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         bool compilation = example;
-        Assert.Equal(compilation, checks.Any(check => check.GetProperty("id").GetString() == "build:" + C_OWNER));
+        Assert.Equal(compilation, checks.Any(check => check.GetProperty("id").GetString() == "build:" + OWNER));
         Assert.Equal(compilation && native, plan.RootElement.GetProperty("contexts").TryGetProperty("native", out _));
         JsonElement[] examples = checks.Where(check => check.GetProperty("kind").GetString() == "documentation-examples").ToArray();
         Assert.Equal(example ? 1 : 0, examples.Length);
@@ -97,7 +97,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         if (!test && example)
         {
             JsonElement api = Assert.Single(checks.Where(check => check.GetProperty("kind").GetString() == "api"));
-            Assert.Contains(C_OWNER, api.GetProperty("projects").EnumerateArray().Select(static project => project.GetString()));
+            Assert.Contains(OWNER, api.GetProperty("projects").EnumerateArray().Select(static project => project.GetString()));
         }
     }
 
@@ -138,13 +138,13 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
                 + repository.PathOf("Product.props") + "</InnoDevelopmentEditorBuildProperties></PropertyGroup>"
             )
         );
-        const string C_OWNER = "backends/Example/runtime/Adapter/Adapter.csproj";
+        const string OWNER = "backends/Example/runtime/Adapter/Adapter.csproj";
         repository.Write(
             "backends/Example/native/Native/Native.csproj",
             ValidationRepository.Project("<PropertyGroup><BindGenGeneratedBindings>true</BindGenGeneratedBindings></PropertyGroup>")
         );
         repository.Write(
-            C_OWNER,
+            OWNER,
             ValidationRepository.Project(
                 "<PropertyGroup><InnoProductId>editor</InnoProductId><InnoProductTarget>fixture-target</InnoProductTarget></PropertyGroup>"
                 + "<ItemGroup><ProjectReference Include=\"../../native/Native/Native.csproj\" /></ItemGroup>"
@@ -168,7 +168,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
             "task-adapter",
             Assert.Single(examples.GetProperty("documentation").GetProperty("pages").EnumerateArray()).GetString()
         );
-        Assert.Contains("build:" + C_OWNER, examples.GetProperty("prerequisites").EnumerateArray().Select(item => item.GetString()));
+        Assert.Contains("build:" + OWNER, examples.GetProperty("prerequisites").EnumerateArray().Select(item => item.GetString()));
     }
 
     [Theory]
@@ -185,9 +185,9 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
                 + repository.PathOf("Product.props") + "</InnoDevelopmentEditorBuildProperties></PropertyGroup>"
             )
         );
-        const string C_OWNER = "src/Fixture/Product/Product.csproj";
+        const string OWNER = "src/Fixture/Product/Product.csproj";
         repository.Write(
-            C_OWNER,
+            OWNER,
             ValidationRepository.Project(
                 "<PropertyGroup><InnoProductId>editor</InnoProductId><InnoProductTarget>"
                 + (matchingTarget ? "fixture-target" : "foreign-target") + "</InnoProductTarget></PropertyGroup>"
@@ -211,7 +211,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         if (matchingTarget)
         {
             Assert.Equal(JsonValueKind.Null, example.GetProperty("exclusion").ValueKind);
-            Assert.Contains("build:" + C_OWNER, example.GetProperty("prerequisites").EnumerateArray().Select(item => item.GetString()));
+            Assert.Contains("build:" + OWNER, example.GetProperty("prerequisites").EnumerateArray().Select(item => item.GetString()));
         }
         else
         {

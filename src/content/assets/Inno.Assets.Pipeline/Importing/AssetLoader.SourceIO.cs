@@ -105,7 +105,7 @@ public sealed partial class AssetLoader
         {
             AssetImportDependencyData dependency = record.meta.importDependencies[i];
             if (record.meta.importStatus == (int)AssetImportStatus.Failed
-                && dependency.fingerprint.StartsWith(C_REJECTED_SOURCE_REFERENCE, StringComparison.Ordinal)
+                && dependency.fingerprint.StartsWith(REJECTED_SOURCE_REFERENCE, StringComparison.Ordinal)
             ) {
                 try
                 {
@@ -171,7 +171,7 @@ public sealed partial class AssetLoader
                     if (mount.isReadOnly)
                     {
                         throw new InvalidDataException(
-                            $"Read-only source directory '{relativePath}' requires a valid '{C_META_POSTFIX}' sidecar."
+                            $"Read-only source directory '{relativePath}' requires a valid '{META_POSTFIX}' sidecar."
                         );
                     }
                     sourceMeta = new AssetSourceMeta
@@ -331,7 +331,7 @@ public sealed partial class AssetLoader
            ? mount
            : throw new ArgumentException($"Asset source mount '{path.source}' is not active.", nameof(path));
 
-    private string GetMetaPath(string relativePath) => GetSourcePath(relativePath) + C_META_POSTFIX;
+    private string GetMetaPath(string relativePath) => GetSourcePath(relativePath) + META_POSTFIX;
 
     private bool IsInternalGeneratedPath(string relativePath) => AssetSourcePolicy.IsGeneratedPath(relativePath);
 
@@ -341,7 +341,7 @@ public sealed partial class AssetLoader
            : IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
 
     private bool IsStagedMetadata(string path)
-        => m_sourceMetadataStage is not null && path.EndsWith(C_META_POSTFIX, StringComparison.Ordinal);
+        => m_sourceMetadataStage is not null && path.EndsWith(META_POSTFIX, StringComparison.Ordinal);
 
     private void WriteAtomic(
         string targetPath,
@@ -428,8 +428,8 @@ public sealed partial class AssetLoader
         string sourcePath,
         out AssetSourceFileStamp sourceStamp
     ) {
-        const int C_MAX_ATTEMPTS = 3;
-        for (int attempt = 0; attempt < C_MAX_ATTEMPTS; attempt++)
+        const int MAX_ATTEMPTS = 3;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
         {
             if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp before))
             {
@@ -451,8 +451,8 @@ public sealed partial class AssetLoader
         string sourcePath,
         out AssetSourceFileStamp sourceStamp
     ) {
-        const int C_MAX_ATTEMPTS = 3;
-        for (int attempt = 0; attempt < C_MAX_ATTEMPTS; attempt++)
+        const int MAX_ATTEMPTS = 3;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
         {
             if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp before))
             {

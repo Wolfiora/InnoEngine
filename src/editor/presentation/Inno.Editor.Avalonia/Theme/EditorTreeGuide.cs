@@ -7,8 +7,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorTreeGuide : Control
 {
-    private const double C_DISCLOSURE_OFFSET = 5;
-    private const double C_DISCLOSURE_CLEARANCE = 2;
+    private const double DISCLOSURE_OFFSET = 5;
+    private const double DISCLOSURE_CLEARANCE = 2;
     private static readonly Geometry COLLAPSED_DISCLOSURE = Geometry.Parse("M 0,-3.5 L 6,0 L 0,3.5 Z");
     private static readonly Geometry EXPANDED_DISCLOSURE = Geometry.Parse("M -3.5,-6 L 3.5,-6 L 0,0 Z");
 
@@ -44,7 +44,7 @@ internal sealed class EditorTreeGuide : Control
         var disclosureCenter = new Point(row.Level * unit + unit / 2, center);
         if (row.IsExpanded && row.ItemCount > 0)
         {
-            Point start = disclosureCenter.WithY(center + C_DISCLOSURE_OFFSET + C_DISCLOSURE_CLEARANCE);
+            Point start = disclosureCenter.WithY(center + DISCLOSURE_OFFSET + DISCLOSURE_CLEARANCE);
             context.DrawLine(pen, start, start.WithY(Bounds.Height));
         }
         TreeViewItem child = row;
@@ -61,7 +61,7 @@ internal sealed class EditorTreeGuide : Control
             {
                 double end = row.ItemCount == 0
                              ? (row.Level + 1) * unit - 2
-                             : disclosureCenter.X - C_DISCLOSURE_OFFSET - (row.IsExpanded ? 0 : C_DISCLOSURE_CLEARANCE);
+                             : disclosureCenter.X - DISCLOSURE_OFFSET - (row.IsExpanded ? 0 : DISCLOSURE_CLEARANCE);
                 context.DrawLine(pen, new Point(x, center), new Point(end, center));
             }
             child = parent;
@@ -70,8 +70,8 @@ internal sealed class EditorTreeGuide : Control
         {
             // Render the disclosure and guides in the same coordinate space before pixel scaling.
             Point origin = row.IsExpanded
-                           ? disclosureCenter.WithY(center + C_DISCLOSURE_OFFSET)
-                           : disclosureCenter.WithX(disclosureCenter.X - C_DISCLOSURE_OFFSET);
+                           ? disclosureCenter.WithY(center + DISCLOSURE_OFFSET)
+                           : disclosureCenter.WithX(disclosureCenter.X - DISCLOSURE_OFFSET);
             using (context.PushTransform(Matrix.CreateTranslation(origin.X, origin.Y)))
             {
                 context.DrawGeometry(fill, null, row.IsExpanded ? EXPANDED_DISCLOSURE : COLLAPSED_DISCLOSURE);

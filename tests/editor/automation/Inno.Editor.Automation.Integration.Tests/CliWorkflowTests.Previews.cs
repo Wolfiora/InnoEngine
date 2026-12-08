@@ -23,7 +23,7 @@ public sealed partial class CliWorkflowTests
             [EditorViewportContributorExtension("tests.cli.playtest-game-output", "inno.editor.viewport.game")]
             public sealed class PlayTestViewportContributor : EditorViewportContributor
             {
-                private const string C_PIPELINE_ID = "tests.cli.playtest-game-output";
+                private const string PIPELINE_ID = "tests.cli.playtest-game-output";
 
                 public override bool CanContribute(EditorViewportContext context)
                     => context.kind.value == "inno.editor.viewport.game"
@@ -35,7 +35,7 @@ public sealed partial class CliWorkflowTests
                     _ = context;
                     return new EditorViewportContribution(
                         new RenderFrameData(),
-                        new RenderPipelineAsset { pipelineTypeId = C_PIPELINE_ID }
+                        new RenderPipelineAsset { pipelineTypeId = PIPELINE_ID }
                     );
                 }
             }

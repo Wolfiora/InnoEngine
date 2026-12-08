@@ -13,8 +13,8 @@ namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
 {
-    private const int C_BLOCK_FRAMES = 256;
-    private const uint C_CAPACITY = 4096;
+    private const int BLOCK_FRAMES = 256;
+    private const uint CAPACITY = 4096;
     private readonly AudioStreamReader m_reader;
     private readonly AudioClipDescriptor m_descriptor;
     private readonly float[] m_block;
@@ -38,12 +38,12 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
             {
                 throw new NotSupportedException("The decoder cannot seek to the requested frame.");
             }
-            m_block = new float[checked(C_BLOCK_FRAMES * descriptor.channels)];
+            m_block = new float[checked(BLOCK_FRAMES * descriptor.channels)];
             m_ring = (MaPcmRb*)NativeMemory.AllocZeroed((nuint)sizeof(MaPcmRb));
-            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)descriptor.channels, C_CAPACITY, null, null, m_ring));
+            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)descriptor.channels, CAPACITY, null, null, m_ring));
             m_initialized = true;
             NativeApi.Raw.PcmRbSetSampleRate(m_ring, (uint)descriptor.sampleRate);
-            Fill(C_BLOCK_FRAMES, false);
+            Fill(BLOCK_FRAMES, false);
         }
         catch
         {
@@ -89,7 +89,7 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
                 m_end = false;
                 justRewound = true;
             }
-            uint count = Math.Min(remaining, C_BLOCK_FRAMES);
+            uint count = Math.Min(remaining, BLOCK_FRAMES);
             void* output = null;
             Check(NativeApi.Raw.PcmRbAcquireWrite(m_ring, &count, &output));
             if (count == 0) return;

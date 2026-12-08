@@ -11,10 +11,10 @@ namespace Inno.Tooling.Architecture;
 // A required token that precedes optional or `params` parameters is not reported: it cannot move without a default.
 internal sealed class CancellationParameterStyleRule : StyleRule
 {
-    private const string C_ID = "P-03";
-    private const string C_NAME = "cancellationToken";
+    private const string ID = "P-03";
+    private const string NAME = "cancellationToken";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -29,13 +29,13 @@ internal sealed class CancellationParameterStyleRule : StyleRule
             {
                 continue;
             }
-            if (parameter.Identifier.ValueText != C_NAME)
+            if (parameter.Identifier.ValueText != NAME)
             {
                 findings.Add(
                     source.Finding(
-                        C_ID,
+                        ID,
                         parameter.Identifier.SpanStart,
-                        $"Name the parameter `{C_NAME}`. Found `{parameter.Identifier.ValueText}`."
+                        $"Name the parameter `{NAME}`. Found `{parameter.Identifier.ValueText}`."
                     )
                 );
             }
@@ -44,7 +44,7 @@ internal sealed class CancellationParameterStyleRule : StyleRule
             {
                 findings.Add(
                     source.Finding(
-                        C_ID,
+                        ID,
                         parameter.SpanStart,
                         $"Make `{parameter.Identifier.ValueText}` the last parameter."
                     )

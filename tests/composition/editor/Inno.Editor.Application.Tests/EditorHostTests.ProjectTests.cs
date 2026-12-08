@@ -28,17 +28,17 @@ public sealed partial class EditorHostTests
         source.name = "Unsaved Edit Scene";
         PreviewCounterSystem authored = source.AddSystem<PreviewCounterSystem>();
         int authoredCount = authored.count;
-        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
 
         IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
         );
-        EditorTestSnapshot play = Assert.Single(listed, test => test.id == C_FIXTURE + "PlayStepsAPreviewCopy");
+        EditorTestSnapshot play = Assert.Single(listed, test => test.id == FIXTURE + "PlayStepsAPreviewCopy");
         Assert.Equal("Play", play.kind);
-        Assert.Equal("Editor", Assert.Single(listed, test => test.id == C_FIXTURE + "EditorSeesOpenScenes").kind);
+        Assert.Equal("Editor", Assert.Single(listed, test => test.id == FIXTURE + "EditorSeesOpenScenes").kind);
 
         EditorActionResult passed = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "PlayStepsAPreviewCopy" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "PlayStepsAPreviewCopy" })
         );
         Assert.True(passed.succeeded, passed.message);
         Assert.Equal("1", passed.values["passed"]);
@@ -55,11 +55,11 @@ public sealed partial class EditorHostTests
         );
         Assert.Contains(
             host.interactions.eventJournal.Read(0, ["test"], 10).events,
-            entry => entry.name == C_FIXTURE + "PlayStepsAPreviewCopy" && entry.status == "Passed"
+            entry => entry.name == FIXTURE + "PlayStepsAPreviewCopy" && entry.status == "Passed"
         );
 
         EditorActionResult replaced = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "PlayReplacesOnlyItsOwnScene" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "PlayReplacesOnlyItsOwnScene" })
         );
         Assert.True(replaced.succeeded, Assert.Single(Results(host)).message);
         Assert.Same(source, host.scenes.activeScene);
@@ -77,7 +77,7 @@ public sealed partial class EditorHostTests
 
         int playPreviews = previewStarts;
         EditorActionResult failed = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "Editor" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "Editor" })
         );
         Assert.Equal(playPreviews, previewStarts);
         Assert.Equal(EditorActionStatus.Failed, failed.status);
@@ -180,11 +180,11 @@ public sealed partial class EditorHostTests
         using var routing = new EditorViewportInputs(static _ => null);
         using InteractionFixture host = OpenPreviews(PreviewComposition(routing: routing));
         host.scenes.LoadNewSceneAdditive();
-        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
 
         ProjectTestFixtures.staticEditorInvocationCount = 0;
         EditorActionResult editor = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticPasses" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticPasses" })
         );
         Assert.True(editor.succeeded, editor.message);
         Assert.Equal("1", editor.values["total"]);
@@ -195,7 +195,7 @@ public sealed partial class EditorHostTests
 
         ProjectTestFixtures.staticPlayInvocationCount = 0;
         EditorActionResult play = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticPlayRuns" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticPlayRuns" })
         );
         Assert.True(play.succeeded, play.message);
         Assert.Equal(1, ProjectTestFixtures.staticPlayInvocationCount);
@@ -203,7 +203,7 @@ public sealed partial class EditorHostTests
 
         ProjectTestFixtures.staticInvalidInvocationCount = 0;
         EditorActionResult invalid = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticInvalidReturn" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticInvalidReturn" })
         );
         Assert.Equal(EditorActionStatus.Failed, invalid.status);
         Assert.Contains("1 of 1 tests failed", invalid.message);
@@ -218,11 +218,11 @@ public sealed partial class EditorHostTests
     public void AsyncStateMachineProjectTestMethodsAreRejectedWithoutInvocation()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
         ProjectTestFixtures.staticAsyncVoidInvocationCount = 0;
 
         EditorActionResult result = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = C_FIXTURE + "StaticAsyncVoid" })
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticAsyncVoid" })
         );
 
         Assert.Equal(EditorActionStatus.Failed, result.status);
@@ -248,8 +248,8 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         host.interactions.TryGetModule(out IEditorScriptCompilation? scripting);
         Assert.NotNull(scripting);
-        const string C_NAME = "CatalogProbe.Check";
-        Assert.Equal(C_NAME, Assert.Single(Discover()));
+        const string NAME = "CatalogProbe.Check";
+        Assert.Equal(NAME, Assert.Single(Discover()));
 
         File.AppendAllText(source, """
 
@@ -261,7 +261,7 @@ public sealed partial class EditorHostTests
         host.project.assets.Rescan();
         string[] ids = Discover();
         Assert.Equal(2, ids.Length);
-        Assert.DoesNotContain(C_NAME, ids);
+        Assert.DoesNotContain(NAME, ids);
         foreach (string id in ids)
         {
             EditorActionResult result = host.interactions.Execute(
@@ -284,7 +284,7 @@ public sealed partial class EditorHostTests
                 host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
             );
             return listed.Select(static test => test.id)
-                .Where(static id => id.StartsWith(C_NAME, StringComparison.Ordinal))
+                .Where(static id => id.StartsWith(NAME, StringComparison.Ordinal))
                 .ToArray();
         }
     }
@@ -427,14 +427,14 @@ public sealed partial class EditorHostTests
     public void OverloadedProjectTestsKeepDistinctListedResultAndEventIdentities()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        const string C_FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
-        const string C_OVERLOAD = C_FIXTURE + nameof(ProjectTestFixtures.OverloadedCheck);
+        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
+        const string OVERLOAD = FIXTURE + nameof(ProjectTestFixtures.OverloadedCheck);
         IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
             host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
         );
-        EditorTestSnapshot[] overloads = listed.Where(test => test.id.StartsWith(C_OVERLOAD, StringComparison.Ordinal)).ToArray();
+        EditorTestSnapshot[] overloads = listed.Where(test => test.id.StartsWith(OVERLOAD, StringComparison.Ordinal)).ToArray();
         Assert.Equal(3, overloads.Length);
-        Assert.Contains(listed, test => test.id == C_FIXTURE + nameof(ProjectTestFixtures.StaticPasses));
+        Assert.Contains(listed, test => test.id == FIXTURE + nameof(ProjectTestFixtures.StaticPasses));
 
         foreach ((string parameters, string invocation) in new[]
                  {
@@ -443,7 +443,7 @@ public sealed partial class EditorHostTests
                      ("(Int32)", string.Empty)
                  }
         ) {
-            string id = Assert.Single(overloads, test => test.id.StartsWith(C_OVERLOAD + parameters, StringComparison.Ordinal)).id;
+            string id = Assert.Single(overloads, test => test.id.StartsWith(OVERLOAD + parameters, StringComparison.Ordinal)).id;
             ProjectTestFixtures.overloadedInvocation = string.Empty;
             EditorActionResult reply = host.interactions.Execute(
                 host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id.ToUpperInvariant() })

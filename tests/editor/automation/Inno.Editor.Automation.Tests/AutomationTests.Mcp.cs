@@ -74,11 +74,11 @@ public sealed partial class AutomationTests
             {
                 Assert.InRange(Encoding.UTF8.GetByteCount(inlineReply.GetRawText()), 22_369_624, 22_369_624 + 256 * 1024);
                 byte[] bytes = Convert.FromBase64String(inlineContent[1].GetProperty("data").GetString()!);
-                Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, bytes.Length);
+                Assert.Equal(AutomationLargeArtifactAction.BYTE_COUNT, bytes.Length);
                 Assert.Equal(-1, bytes.AsSpan().IndexOfAnyExcept((byte)0xFB));
                 return;
             }
-            Assert.Equal(AutomationPngArtifactAction.C_BASE64, inlineContent[1].GetProperty("data").GetString());
+            Assert.Equal(AutomationPngArtifactAction.BASE64, inlineContent[1].GetProperty("data").GetString());
 
             Guid omittedRequest = Guid.NewGuid();
             input.Send(

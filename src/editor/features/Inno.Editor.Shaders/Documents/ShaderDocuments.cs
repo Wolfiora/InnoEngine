@@ -27,8 +27,8 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.shader-documents", order: 170)]
 public sealed partial class ShaderDocuments : EditorModule
 {
-    internal const string C_PORT_SNAPSHOT = "inno.editor.ports";
-    private const string C_NODE_DIAGNOSTIC_GROUP = "Shader Nodes";
+    internal const string PORT_SNAPSHOT = "inno.editor.ports";
+    private const string NODE_DIAGNOSTIC_GROUP = "Shader Nodes";
     private readonly Dictionary<Guid, ShaderDocument> m_drafts = [];
     private readonly HashSet<AssetPath> m_pendingImports = [];
     private readonly GraphEditorModule m_graphs;
@@ -422,7 +422,7 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             if (draft.portSnapshots.TryGetValue(node.id, out ShaderPortSnapshot[]? ports))
             {
-                node.SetValue(C_PORT_SNAPSHOT, ShaderGraphDocument.Encode(ports, m_serialization, context));
+                node.SetValue(PORT_SNAPSHOT, ShaderGraphDocument.Encode(ports, m_serialization, context));
             }
         }
         return snapshot;
@@ -496,7 +496,7 @@ public sealed partial class ShaderDocuments : EditorModule
         }
     }
 
-    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, C_NODE_DIAGNOSTIC_GROUP);
+    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 
     private static string ArchiveStaleRecovery(
         Guid id,

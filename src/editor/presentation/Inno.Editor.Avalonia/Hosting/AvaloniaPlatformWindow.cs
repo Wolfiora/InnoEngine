@@ -12,8 +12,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSurface
 {
-    private const double C_EXTENDED_TITLE_BAR_HEIGHT = 42;
-    private const double C_STARTUP_FRAME_INSET = 12;
+    private const double EXTENDED_TITLE_BAR_HEIGHT = 42;
+    private const double STARTUP_FRAME_INSET = 12;
 
     private readonly Action<Event> m_enqueue;
     private readonly IDisposable? m_surfaceOwner;
@@ -51,7 +51,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             WindowDecorations = WindowDecorations.BorderOnly,
             ExtendClientAreaToDecorationsHint = extendClientArea,
-            ExtendClientAreaTitleBarHeightHint = C_EXTENDED_TITLE_BAR_HEIGHT,
+            ExtendClientAreaTitleBarHeightHint = EXTENDED_TITLE_BAR_HEIGHT,
             // The Editor captures layout and retires its floating hosts before disposing this window.
             ClosingBehavior = WindowClosingBehavior.OwnerWindowOnly
         };
@@ -305,7 +305,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         Size clientSize = window.ClientSize;
         Size frameSize = window.FrameSize ?? clientSize;
         // Keep room for the frame while Avalonia is preparing the first native window.
-        double minimumFrameAllowance = beforeShow ? 2 * C_STARTUP_FRAME_INSET : 0;
+        double minimumFrameAllowance = beforeShow ? 2 * STARTUP_FRAME_INSET : 0;
         double borderWidth = Math.Max(minimumFrameAllowance, frameSize.Width - clientSize.Width);
         double borderHeight = Math.Max(minimumFrameAllowance, frameSize.Height - clientSize.Height);
         double fittedWidth = requestedSize.Width;

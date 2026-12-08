@@ -368,10 +368,10 @@ public sealed class IntegrationBoundaryTests
                 "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include=\""
                 + include + "\" /></ItemGroup></Project>"
             );
-            const string C_EXPORT_DECLARATION = "[assembly: Inno.Scripting.Api.ScriptingApiExport(typeof(System.String), Inno.Scripting.Api.ScriptingApiScope.Editor)]";
+            const string EXPORT_DECLARATION = "[assembly: Inno.Scripting.Api.ScriptingApiExport(typeof(System.String), Inno.Scripting.Api.ScriptingApiScope.Editor)]";
             File.WriteAllText(
                 Path.Combine(panel, "Properties/ScriptingApi.cs"),
-                exportsContract ? C_EXPORT_DECLARATION : "// " + C_EXPORT_DECLARATION
+                exportsContract ? EXPORT_DECLARATION : "// " + EXPORT_DECLARATION
             );
             (_, string report) = ArchitectureCommandFixture.Run(root);
             Assert.Equal(!exportsContract, report.Contains("script SDK host must reference API owners", StringComparison.Ordinal));

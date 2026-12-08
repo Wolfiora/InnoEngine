@@ -36,7 +36,7 @@ public sealed partial class RenderRuntime
         {
             EnsureActive();
             if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= C_MAX_QUEUED_REQUESTS
+                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
             ) {
                 throw new InvalidOperationException("The rendering request queue is at capacity.");
             }
@@ -99,7 +99,7 @@ public sealed partial class RenderRuntime
         {
             EnsureActive();
             if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= C_MAX_QUEUED_REQUESTS
+                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
             ) {
                 throw new InvalidOperationException("The rendering request queue is at capacity.");
             }

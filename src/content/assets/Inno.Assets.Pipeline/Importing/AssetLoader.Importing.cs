@@ -126,7 +126,7 @@ public sealed partial class AssetLoader
         if (sourceMount.isReadOnly && !IOFile.Exists(GetMetaPath(relativePath)))
         {
             throw new InvalidDataException(
-                $"Read-only source '{relativePath}' requires a valid '{C_META_POSTFIX}' sidecar."
+                $"Read-only source '{relativePath}' requires a valid '{META_POSTFIX}' sidecar."
             );
         }
         Guid persistentID = existingRecord?.persistentID

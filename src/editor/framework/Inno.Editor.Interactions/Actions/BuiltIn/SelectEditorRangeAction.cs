@@ -6,7 +6,7 @@ using Inno.Core.Identity;
 namespace Inno.Editor.Interactions;
 
 [EditorAction(
-    EditorBuiltInInteractionIDs.C_SELECT_RANGE,
+    EditorBuiltInInteractionIDs.SELECT_RANGE,
     description = "Extends the Editor selection to a contiguous range ending at the target."
 )]
 internal sealed class SelectEditorRangeAction : EditorAction<IdentityObject, EditorSelectionRange>

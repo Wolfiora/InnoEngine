@@ -25,10 +25,10 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptReloadHost : IDisposable
 {
-    private const float C_COMPILATION_PROGRESS_SHARE = 0.8f;
-    private const float C_STAGING_PROGRESS = 0.86f;
-    private const float C_MIGRATION_PROGRESS = 0.94f;
-    private const float C_UNLOAD_VERIFICATION_PROGRESS = 0.97f;
+    private const float COMPILATION_PROGRESS_SHARE = 0.8f;
+    private const float STAGING_PROGRESS = 0.86f;
+    private const float MIGRATION_PROGRESS = 0.94f;
+    private const float UNLOAD_VERIFICATION_PROGRESS = 0.97f;
 
     private readonly object m_sync = new();
     private readonly AssetPipeline m_assets;
@@ -483,12 +483,12 @@ public sealed class ScriptReloadHost : IDisposable
                 return false;
             }
 
-            SetCompilationProgress(C_STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
+            SetCompilationProgress(STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
             using AssemblyReloadSession reload = m_modules.BeginReload(
                 plan.requests.Select(m_moduleSourceFactory).ToArray(),
                 plan.removedModuleNames
             );
-            SetCompilationProgress(C_MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
+            SetCompilationProgress(MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
             IAssemblyUnloadProbe unload = PublishGeneration(reload);
             m_modules.generations.TrackRetirement(unload);
             m_retiringProgressOperation = pending.operationID;
@@ -503,7 +503,7 @@ public sealed class ScriptReloadHost : IDisposable
                                      : "Plugin availability change committed. Unavailable scene types are preserved as Missing until their "
                                        + "Stable IDs return.";
             SetCompilationProgress(
-                !isUnloadVerificationPending ? 1f : C_UNLOAD_VERIFICATION_PROGRESS,
+                !isUnloadVerificationPending ? 1f : UNLOAD_VERIFICATION_PROGRESS,
                 !isUnloadVerificationPending
                 ? completedStatus
                 : completedStatus + " Verifying retired assembly unload...",
@@ -642,7 +642,7 @@ public sealed class ScriptReloadHost : IDisposable
             if (!m_modules.generations.Advance())
             {
                 SetCompilationProgress(
-                    C_UNLOAD_VERIFICATION_PROGRESS,
+                    UNLOAD_VERIFICATION_PROGRESS,
                     "Verifying retired generation unload...",
                     m_retiringProgressOperation
                 );
@@ -758,7 +758,7 @@ public sealed class ScriptReloadHost : IDisposable
                             progress,
                             status
                         ) => SetCompilationProgress(
-                            progress * C_COMPILATION_PROGRESS_SHARE,
+                            progress * COMPILATION_PROGRESS_SHARE,
                             progress >= 1f ? "Compilation finished; waiting for generation activation and state recovery." : status,
                             operation,
                             isCompilerUpdate: true
@@ -808,7 +808,7 @@ public sealed class ScriptReloadHost : IDisposable
                         );
                     }
                     SetCompilationProgress(
-                        result.success || unavailability is not null ? C_COMPILATION_PROGRESS_SHARE : progress.fraction,
+                        result.success || unavailability is not null ? COMPILATION_PROGRESS_SHARE : progress.fraction,
                         m_requestedReload != ScriptReloadRequest.None
                         ? "Compilation superseded by a queued reload request."
                         : result.success

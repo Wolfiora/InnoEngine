@@ -9,11 +9,11 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Draws a clip-space quad using an isolated draft artifact and its material defaults.
 /// </summary>
-[RenderPipelineExtension(ShaderGraphRasterPreview.C_CONTRACT)]
+[RenderPipelineExtension(ShaderGraphRasterPreview.CONTRACT)]
 internal sealed class ShaderGraphRasterPreviewPipeline : RenderPipeline
 {
-    private static readonly RenderPhaseID PHASE = new(ShaderGraphRasterPreview.C_CONTRACT);
-    private static readonly ShaderContractID CONTRACT = new(ShaderGraphRasterPreview.C_CONTRACT);
+    private static readonly RenderPhaseID PHASE = new(ShaderGraphRasterPreview.CONTRACT);
+    private static readonly ShaderContractID CONTRACT = new(ShaderGraphRasterPreview.CONTRACT);
 
     private static readonly RenderVertexLayout LAYOUT = new(
         [new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float2)]

@@ -14,10 +14,10 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("224813eb-a98c-5afa-a351-92e539a99d61")]
 public static class RenderShaderArtifactCodec
 {
-    private const int C_MAX_BINDINGS = 4096;
-    private const int C_MAX_PASSES = 1024;
-    private const int C_MAX_STAGE_BYTES = 128 * 1024 * 1024;
-    private const int C_MAX_STRING_BYTES = 1024 * 1024;
+    private const int MAX_BINDINGS = 4096;
+    private const int MAX_PASSES = 1024;
+    private const int MAX_STAGE_BYTES = 128 * 1024 * 1024;
+    private const int MAX_STRING_BYTES = 1024 * 1024;
     private static readonly byte[] MAGIC = "INNOSHDR"u8.ToArray();
 
     /// <summary>
@@ -107,14 +107,14 @@ public static class RenderShaderArtifactCodec
                     $"Shader artifact variant '{variant}' does not match requested variant '{expectedVariant}'."
                 );
             }
-            int definitionLength = ReadCount(reader, C_MAX_STAGE_BYTES, "shader definition byte");
+            int definitionLength = ReadCount(reader, MAX_STAGE_BYTES, "shader definition byte");
             if (definitionLength == 0)
             {
                 throw new InvalidDataException("A shader publication has no runtime contract.");
             }
             byte[] definitionData = ReadBytes(reader, definitionLength);
             ShaderInterface shaderInterface = ReadInterface(reader);
-            int passCount = ReadCount(reader, C_MAX_PASSES, "shader pass");
+            int passCount = ReadCount(reader, MAX_PASSES, "shader pass");
             if (passCount == 0)
             {
                 throw new InvalidDataException("Shader artifact contains no pass.");
@@ -131,7 +131,7 @@ public static class RenderShaderArtifactCodec
                 for (int stageIndex = 0; stageIndex < stages.Length; stageIndex++)
                 {
                     ShaderStage stage = ReadEnum<ShaderStage>(reader);
-                    int byteCount = ReadCount(reader, C_MAX_STAGE_BYTES, "shader stage byte");
+                    int byteCount = ReadCount(reader, MAX_STAGE_BYTES, "shader stage byte");
                     if (byteCount == 0)
                     {
                         throw new InvalidDataException($"Shader pass '{passName}' contains an empty stage.");
@@ -184,7 +184,7 @@ public static class RenderShaderArtifactCodec
 
     private static ShaderInterface ReadInterface(BinaryReader reader)
     {
-        int bindingCount = ReadCount(reader, C_MAX_BINDINGS, "shader binding");
+        int bindingCount = ReadCount(reader, MAX_BINDINGS, "shader binding");
         var bindings = new ShaderInterfaceBinding[bindingCount];
         var identities = new HashSet<string>(StringComparer.Ordinal);
         for (int index = 0; index < bindings.Length; index++)
@@ -196,8 +196,8 @@ public static class RenderShaderArtifactCodec
             }
             ShaderPropertyType type = ReadEnum<ShaderPropertyType>(reader);
             ShaderStage stages = (ShaderStage)reader.ReadInt32();
-            const ShaderStage C_VALID_STAGES = ShaderStage.Vertex | ShaderStage.Fragment | ShaderStage.Compute;
-            if (stages == ShaderStage.None || (stages & ~C_VALID_STAGES) != 0)
+            const ShaderStage VALID_STAGES = ShaderStage.Vertex | ShaderStage.Fragment | ShaderStage.Compute;
+            if (stages == ShaderStage.None || (stages & ~VALID_STAGES) != 0)
             {
                 throw new InvalidDataException($"Shader binding '{id}' has an invalid stage mask.");
             }
@@ -272,7 +272,7 @@ public static class RenderShaderArtifactCodec
     ) {
         ArgumentNullException.ThrowIfNull(value);
         byte[] bytes = Encoding.UTF8.GetBytes(value);
-        if (bytes.Length > C_MAX_STRING_BYTES)
+        if (bytes.Length > MAX_STRING_BYTES)
         {
             throw new ArgumentException("Shader artifact string exceeds the deployment safety limit.", nameof(value));
         }
@@ -282,7 +282,7 @@ public static class RenderShaderArtifactCodec
 
     private static string ReadString(BinaryReader reader)
     {
-        int length = ReadCount(reader, C_MAX_STRING_BYTES, "string byte");
+        int length = ReadCount(reader, MAX_STRING_BYTES, "string byte");
         return Encoding.UTF8.GetString(ReadBytes(reader, length));
     }
 

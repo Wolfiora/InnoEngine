@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 
-[EditorHistoryHandler(BuildSettingsHistory.C_KIND)]
+[EditorHistoryHandler(BuildSettingsHistory.KIND)]
 internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) : EditorHistoryHandler
 {
     /// <summary>

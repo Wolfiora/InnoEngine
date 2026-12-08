@@ -10,7 +10,7 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptApiMap
 {
-    internal const string C_FILE_EXTENSION = ".i-script-api";
+    internal const string FILE_EXTENSION = ".i-script-api";
 
     private ScriptApiMap(ImmutableArray<ScriptApiNamespaceMap> namespaces)
     {
@@ -26,7 +26,7 @@ internal sealed class ScriptApiMap
         var mappings = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (AdditionalText file in additionalFiles)
         {
-            if (!file.Path.EndsWith(C_FILE_EXTENSION, StringComparison.OrdinalIgnoreCase))
+            if (!file.Path.EndsWith(FILE_EXTENSION, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

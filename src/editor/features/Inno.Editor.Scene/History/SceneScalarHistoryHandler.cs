@@ -7,10 +7,10 @@ using Inno.Scene.Layers;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_SCALAR)]
+[EditorHistoryHandler(SceneHistoryKinds.SCALAR)]
 internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
 {
-    private const double C_MERGE_WINDOW_SECONDS = 1.0;
+    private const double MERGE_WINDOW_SECONDS = 1.0;
     private readonly EditorSceneWorkspace m_workspace;
 
     internal SceneScalarHistoryHandler(EditorSceneWorkspace workspace)
@@ -147,7 +147,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
             SceneScalarHistoryData current = SceneScalarHistoryData.Decode(newer.payload.ReadBytes());
             if (previous.targetID != current.targetID
                 || previous.scalarKind != current.scalarKind
-                || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > C_MERGE_WINDOW_SECONDS
+                || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > MERGE_WINDOW_SECONDS
             ) {
                 return false;
             }
@@ -159,7 +159,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
                 current.timestamp
             );
             merged = new EditorHistoryChange(
-                SceneHistoryKinds.C_SCALAR,
+                SceneHistoryKinds.SCALAR,
                 EditorHistoryPayload.FromBytes(data.Encode()),
                 older.mergeKey
             );

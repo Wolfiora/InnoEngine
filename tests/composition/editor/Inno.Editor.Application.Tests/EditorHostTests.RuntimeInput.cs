@@ -73,11 +73,11 @@ public sealed partial class EditorHostTests
         other.Dispose();
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
-        const ulong C_INITIAL_PLAY_GENERATION = 19;
-        const ulong C_RESIZED_PLAY_GENERATION = 20;
-        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, C_INITIAL_PLAY_GENERATION, 640, 360);
+        const ulong INITIAL_PLAY_GENERATION = 19;
+        const ulong RESIZED_PLAY_GENERATION = 20;
+        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, INITIAL_PLAY_GENERATION, 640, 360);
         EditorPlayModeSnapshot playing = QueryPlayMode(host);
-        Assert.Equal(C_INITIAL_PLAY_GENERATION, playing.outputGeneration);
+        Assert.Equal(INITIAL_PLAY_GENERATION, playing.outputGeneration);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         GameScene playScene = Assert.IsType<GameScene>(
             host.interactions.TryResolveIdentity(Assert.Single(playing.scenes).runtimeIdentity, out var resolved) ? resolved : null
@@ -94,7 +94,7 @@ public sealed partial class EditorHostTests
                     new EditorRuntimeInput
                     {
                         kind = EditorRuntimeInputKind.FocusAcquire,
-                        outputGeneration = C_INITIAL_PLAY_GENERATION
+                        outputGeneration = INITIAL_PLAY_GENERATION
                     },
                     playing.scenes
                 )
@@ -104,7 +104,7 @@ public sealed partial class EditorHostTests
             PlayInput(new EditorRuntimeInput
             {
                 kind = EditorRuntimeInputKind.FocusAcquire,
-                outputGeneration = C_INITIAL_PLAY_GENERATION
+                outputGeneration = INITIAL_PLAY_GENERATION
             })
         );
         Assert.Equal(EditorActionStatus.Conflict, crossClientFocus.status);
@@ -113,7 +113,7 @@ public sealed partial class EditorHostTests
             {
                 kind = EditorRuntimeInputKind.KeyDown,
                 key = KeyCode.A,
-                outputGeneration = C_INITIAL_PLAY_GENERATION
+                outputGeneration = INITIAL_PLAY_GENERATION
             })
         );
         Assert.Equal(EditorActionStatus.Conflict, crossClientInput.status);
@@ -124,7 +124,7 @@ public sealed partial class EditorHostTests
                 {
                     kind = EditorRuntimeInputKind.GamepadConnect,
                     gamepad = gamepad,
-                    outputGeneration = C_INITIAL_PLAY_GENERATION
+                    outputGeneration = INITIAL_PLAY_GENERATION
                 })
             ).succeeded
         );
@@ -136,7 +136,7 @@ public sealed partial class EditorHostTests
                     gamepad = gamepad,
                     control = GamepadControl.South,
                     value = 1,
-                    outputGeneration = C_INITIAL_PLAY_GENERATION
+                    outputGeneration = INITIAL_PLAY_GENERATION
                 })
             ).succeeded
         );
@@ -146,7 +146,7 @@ public sealed partial class EditorHostTests
             {
                 kind = EditorRuntimeInputKind.KeyDown,
                 key = KeyCode.A,
-                outputGeneration = C_INITIAL_PLAY_GENERATION
+                outputGeneration = INITIAL_PLAY_GENERATION
             })
         );
         Assert.True(injected.succeeded, injected.message);
@@ -156,14 +156,14 @@ public sealed partial class EditorHostTests
         Assert.Empty(gameInput.connectedGamepads);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         Assert.False(playSystem.keyDown);
-        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, C_RESIZED_PLAY_GENERATION, 640, 360);
+        routing.ReportOutput(EditorViewportInputs.GAME_VIEW, RESIZED_PLAY_GENERATION, 640, 360);
         EditorPlayModeSnapshot resized = QueryPlayMode(host);
-        Assert.Equal(C_RESIZED_PLAY_GENERATION, resized.outputGeneration);
+        Assert.Equal(RESIZED_PLAY_GENERATION, resized.outputGeneration);
         EditorActionResult staleFocus = playOther.Execute(
             PlayInput(new EditorRuntimeInput
             {
                 kind = EditorRuntimeInputKind.FocusAcquire,
-                outputGeneration = C_INITIAL_PLAY_GENERATION
+                outputGeneration = INITIAL_PLAY_GENERATION
             })
         );
         Assert.Equal(EditorActionStatus.Conflict, staleFocus.status);
@@ -172,7 +172,7 @@ public sealed partial class EditorHostTests
             PlayInput(new EditorRuntimeInput
             {
                 kind = EditorRuntimeInputKind.PointerMove,
-                outputGeneration = C_INITIAL_PLAY_GENERATION,
+                outputGeneration = INITIAL_PLAY_GENERATION,
                 x = 12,
                 y = 15
             })
@@ -184,7 +184,7 @@ public sealed partial class EditorHostTests
                 PlayInput(new EditorRuntimeInput
                 {
                     kind = EditorRuntimeInputKind.FocusAcquire,
-                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                    outputGeneration = RESIZED_PLAY_GENERATION
                 })
             ).succeeded
         );
@@ -192,7 +192,7 @@ public sealed partial class EditorHostTests
             PlayInput(new EditorRuntimeInput
             {
                 kind = EditorRuntimeInputKind.PointerMove,
-                outputGeneration = C_RESIZED_PLAY_GENERATION,
+                outputGeneration = RESIZED_PLAY_GENERATION,
                 x = float.NaN,
                 y = 0
             })
@@ -202,7 +202,7 @@ public sealed partial class EditorHostTests
             PlayInput(new EditorRuntimeInput
             {
                 kind = EditorRuntimeInputKind.PointerMove,
-                outputGeneration = C_RESIZED_PLAY_GENERATION,
+                outputGeneration = RESIZED_PLAY_GENERATION,
                 x = 640,
                 y = 0
             })
@@ -213,7 +213,7 @@ public sealed partial class EditorHostTests
                 PlayInput(new EditorRuntimeInput
                 {
                     kind = EditorRuntimeInputKind.PointerMove,
-                    outputGeneration = C_RESIZED_PLAY_GENERATION,
+                    outputGeneration = RESIZED_PLAY_GENERATION,
                     x = 639,
                     y = 359
                 })
@@ -226,7 +226,7 @@ public sealed partial class EditorHostTests
                 {
                     kind = EditorRuntimeInputKind.GamepadConnect,
                     gamepad = nextGamepad,
-                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                    outputGeneration = RESIZED_PLAY_GENERATION
                 })
             ).succeeded
         );
@@ -238,7 +238,7 @@ public sealed partial class EditorHostTests
                     gamepad = nextGamepad,
                     control = GamepadControl.South,
                     value = 1,
-                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                    outputGeneration = RESIZED_PLAY_GENERATION
                 })
             ).succeeded
         );
@@ -248,7 +248,7 @@ public sealed partial class EditorHostTests
                 {
                     kind = EditorRuntimeInputKind.KeyDown,
                     key = KeyCode.A,
-                    outputGeneration = C_RESIZED_PLAY_GENERATION
+                    outputGeneration = RESIZED_PLAY_GENERATION
                 })
             ).succeeded
         );

@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorHistoryHandler(AssetImportSettingsEdits.C_HISTORY)]
+[EditorHistoryHandler(AssetImportSettingsEdits.HISTORY)]
 internal sealed class AssetImportSettingsHistory(AssetImportSettingsEdits edits) : EditorHistoryHandler
 {
     /// <summary>

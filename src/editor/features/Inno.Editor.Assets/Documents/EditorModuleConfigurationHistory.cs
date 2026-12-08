@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorHistoryHandler(EditorModuleConfiguration.C_HISTORY)]
+[EditorHistoryHandler(EditorModuleConfiguration.HISTORY)]
 internal sealed class EditorModuleConfigurationHistory(EditorModuleConfiguration configuration) : EditorHistoryHandler
 {
     /// <inheritdoc/>

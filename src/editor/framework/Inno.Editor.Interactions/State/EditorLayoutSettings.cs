@@ -13,7 +13,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 internal sealed class EditorLayoutSettings
 {
-    private const string C_SECTION_PREFIX = "[InnoEditor][";
+    private const string SECTION_PREFIX = "[InnoEditor][";
 
     private readonly object m_sync = new();
     private readonly string m_path;
@@ -303,7 +303,7 @@ internal sealed class EditorLayoutSettings
         for (int sectionIndex = 0; sectionIndex < names.Length; sectionIndex++)
         {
             string name = names[sectionIndex];
-            builder.Append(C_SECTION_PREFIX).Append(name).AppendLine("]");
+            builder.Append(SECTION_PREFIX).Append(name).AppendLine("]");
             Dictionary<string, string> section = sections[name];
             foreach (KeyValuePair<string, string> pair in OrderValues(section))
             {
@@ -324,10 +324,10 @@ internal sealed class EditorLayoutSettings
         string line,
         out string sectionName
     ) {
-        if (line.StartsWith(C_SECTION_PREFIX, StringComparison.Ordinal)
+        if (line.StartsWith(SECTION_PREFIX, StringComparison.Ordinal)
             && line.EndsWith(']')
         ) {
-            sectionName = line[C_SECTION_PREFIX.Length..^1];
+            sectionName = line[SECTION_PREFIX.Length..^1];
             return IsValidSectionName(sectionName);
         }
         sectionName = string.Empty;

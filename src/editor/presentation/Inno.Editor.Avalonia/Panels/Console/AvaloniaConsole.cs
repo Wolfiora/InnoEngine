@@ -39,9 +39,9 @@ internal sealed class AvaloniaConsole : Grid
         toolbar.Children.Add(m_minimum);
         toolbar.Children.Add(m_collapse);
         toolbar.Children.Add(clearButton);
-        toolbar.Children.Add(CreateSeverityCount(m_messageCount, EditorIcons.C_CIRCLE_INFO, "console-info", "Messages"));
-        toolbar.Children.Add(CreateSeverityCount(m_warningCount, EditorIcons.C_TRIANGLE_EXCLAMATION, "console-warning", "Warnings"));
-        toolbar.Children.Add(CreateSeverityCount(m_errorCount, EditorIcons.C_CIRCLE_XMARK, "console-error", "Errors"));
+        toolbar.Children.Add(CreateSeverityCount(m_messageCount, EditorIcons.CIRCLE_INFO, "console-info", "Messages"));
+        toolbar.Children.Add(CreateSeverityCount(m_warningCount, EditorIcons.TRIANGLE_EXCLAMATION, "console-warning", "Warnings"));
+        toolbar.Children.Add(CreateSeverityCount(m_errorCount, EditorIcons.CIRCLE_XMARK, "console-error", "Errors"));
         Children.Add(toolbar);
         m_minimum.SelectionChanged += (
             _,
@@ -197,12 +197,12 @@ internal sealed class AvaloniaConsole : Grid
     {
         (string glyph, string severityClass) = row.entry.level switch
         {
-            LogLevel.Debug => (EditorIcons.C_BUG, "secondary"),
-            LogLevel.Info => (EditorIcons.C_CIRCLE_INFO, "console-info"),
-            LogLevel.Warn => (EditorIcons.C_TRIANGLE_EXCLAMATION, "console-warning"),
-            LogLevel.Error => (EditorIcons.C_CIRCLE_XMARK, "console-error"),
-            LogLevel.Fatal => (EditorIcons.C_SKULL_CROSSBONES, "console-error"),
-            _ => (EditorIcons.C_FILE, "secondary")
+            LogLevel.Debug => (EditorIcons.BUG, "secondary"),
+            LogLevel.Info => (EditorIcons.CIRCLE_INFO, "console-info"),
+            LogLevel.Warn => (EditorIcons.TRIANGLE_EXCLAMATION, "console-warning"),
+            LogLevel.Error => (EditorIcons.CIRCLE_XMARK, "console-error"),
+            LogLevel.Fatal => (EditorIcons.SKULL_CROSSBONES, "console-error"),
+            _ => (EditorIcons.FILE, "secondary")
         };
         var preview = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 6 };
         TextBlock icon = EditorIcons.Create(glyph);

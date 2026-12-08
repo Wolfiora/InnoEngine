@@ -7,7 +7,7 @@ namespace Inno.Tooling.Validation;
 
 internal static class ValidationShards
 {
-    internal const int C_EVIDENCE_VERSION = 2;
+    internal const int EVIDENCE_VERSION = 2;
 
     internal static ValidationShard[] Create(ValidationCheck[] checks)
     {
@@ -75,7 +75,7 @@ internal static class ValidationShards
         ValidationPlan plan,
         ValidationEvidence? previous
     ) {
-        if (previous is not { completed: true, version: C_EVIDENCE_VERSION, failures: not null }
+        if (previous is not { completed: true, version: EVIDENCE_VERSION, failures: not null }
             || previous.environment != plan.environment
             || previous.results.DistinctBy(result => result.id).Count() != previous.results.Length
         ) {
@@ -134,7 +134,7 @@ internal static class ValidationShards
         ValidationEvidence evidence,
         string? shard = null
     ) {
-        if (evidence.version != C_EVIDENCE_VERSION || evidence.failures is null)
+        if (evidence.version != EVIDENCE_VERSION || evidence.failures is null)
         {
             throw new InvalidDataException("Validation evidence has an unsupported format.");
         }
@@ -240,7 +240,7 @@ internal static class ValidationShards
             plan.environment,
             evidence.Min(static receipt => receipt.started),
             results.ToArray(),
-            C_EVIDENCE_VERSION,
+            EVIDENCE_VERSION,
             [],
             ValidationInputs.PlanIdentity(plan),
             completed: true

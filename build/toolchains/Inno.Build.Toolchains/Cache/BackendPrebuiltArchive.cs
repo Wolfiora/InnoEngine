@@ -16,8 +16,8 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public static class BackendPrebuiltArchive
 {
-    private const string C_MANIFEST = "manifest.json";
-    private const long C_MAX_BYTES = 8L * 1024 * 1024 * 1024;
+    private const string MANIFEST = "manifest.json";
+    private const long MAX_BYTES = 8L * 1024 * 1024 * 1024;
     private static readonly DateTimeOffset EPOCH = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -52,7 +52,7 @@ public static class BackendPrebuiltArchive
             using (var stream = new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
-                using (Stream output = Entry(C_MANIFEST).Open())
+                using (Stream output = Entry(MANIFEST).Open())
                 {
                     JsonSerializer.Serialize(output, inventory);
                 }
@@ -62,7 +62,7 @@ public static class BackendPrebuiltArchive
                     string source = PathBoundary.RequireUnlinkedPath(staging, PathBoundary.Resolve(staging, file.path));
                     using FileStream input = File.OpenRead(source);
                     total = checked(total + input.Length);
-                    if (total > C_MAX_BYTES)
+                    if (total > MAX_BYTES)
                     {
                         throw new InvalidDataException("Backend archive exceeds its size limit.");
                     }
@@ -129,7 +129,7 @@ public static class BackendPrebuiltArchive
         }
         stream.Position = 0;
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        ZipArchiveEntry metadata = zip.GetEntry(C_MANIFEST) ?? throw new InvalidDataException("Missing backend inventory.");
+        ZipArchiveEntry metadata = zip.GetEntry(MANIFEST) ?? throw new InvalidDataException("Missing backend inventory.");
         if (metadata.Length > 16 * 1024 * 1024 || zip.Entries.Count > 50_001)
         {
             throw new InvalidDataException("Backend ZIP inventory exceeds its limit.");
@@ -156,7 +156,7 @@ public static class BackendPrebuiltArchive
             }
             if (!expected.Remove(entry.FullName, out FileRecord? file) || ((entry.ExternalAttributes >> 16) & 0xF000) is not (0 or 0x8000)
                 || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0
-                || (total = checked(total + entry.Length)) > C_MAX_BYTES
+                || (total = checked(total + entry.Length)) > MAX_BYTES
             ) {
                 throw new InvalidDataException("Unexpected, duplicate, linked or excessive backend ZIP entry: " + entry.FullName);
             }
@@ -171,7 +171,7 @@ public static class BackendPrebuiltArchive
             throw new InvalidDataException("Missing backend ZIP entries.");
         }
         byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(inventory);
-        AtomicFile.WriteAllBytes(Path.Combine(payload, C_MANIFEST), manifestBytes);
+        AtomicFile.WriteAllBytes(Path.Combine(payload, MANIFEST), manifestBytes);
         AtomicFile.WriteAllBytes(
             Path.Combine(payload, "receipt.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
@@ -201,7 +201,7 @@ public static class BackendPrebuiltArchive
                 || !IsDigest(file.sha256)
                 || string.IsNullOrEmpty(file.path)
                 || !paths.Add(file.path)
-                || file.path.Equals(C_MANIFEST, StringComparison.OrdinalIgnoreCase)
+                || file.path.Equals(MANIFEST, StringComparison.OrdinalIgnoreCase)
                 || file.path.Equals("receipt.json", StringComparison.OrdinalIgnoreCase)
                 || file.path.Split('/').Any(static part => (
                     part is "" or "." or ".." || part.EndsWith('.') || part.EndsWith(' ')

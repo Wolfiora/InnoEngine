@@ -9,8 +9,8 @@ namespace Inno.Editor.Assets;
 
 internal static class AssetSourceArchive
 {
-    private const string C_SOURCE_ENTRY = "source";
-    private const string C_META_ENTRY = "source.imeta";
+    private const string SOURCE_ENTRY = "source";
+    private const string META_ENTRY = "source.imeta";
 
     internal static byte[] Capture(
         AssetPipeline assets,
@@ -38,13 +38,13 @@ internal static class AssetSourceArchive
         {
             if (isDirectory)
             {
-                _ = archive.CreateEntry(C_SOURCE_ENTRY + "/");
+                _ = archive.CreateEntry(SOURCE_ENTRY + "/");
                 string[] directories = Directory.GetDirectories(source, "*", SearchOption.AllDirectories);
                 Array.Sort(directories, StringComparer.Ordinal);
                 for (int i = 0; i < directories.Length; i++)
                 {
                     string local = Path.GetRelativePath(source, directories[i]).Replace('\\', '/');
-                    _ = archive.CreateEntry($"{C_SOURCE_ENTRY}/{local}/");
+                    _ = archive.CreateEntry($"{SOURCE_ENTRY}/{local}/");
                 }
 
                 string[] files = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
@@ -52,18 +52,18 @@ internal static class AssetSourceArchive
                 for (int i = 0; i < files.Length; i++)
                 {
                     string local = Path.GetRelativePath(source, files[i]).Replace('\\', '/');
-                    WriteEntry(archive, files[i], $"{C_SOURCE_ENTRY}/{local}", cancellationToken);
+                    WriteEntry(archive, files[i], $"{SOURCE_ENTRY}/{local}", cancellationToken);
                 }
             }
             else
             {
-                WriteEntry(archive, source, C_SOURCE_ENTRY, cancellationToken);
+                WriteEntry(archive, source, SOURCE_ENTRY, cancellationToken);
             }
 
             string meta = source + ".imeta";
             if (File.Exists(meta))
             {
-                WriteEntry(archive, meta, C_META_ENTRY, cancellationToken);
+                WriteEntry(archive, meta, META_ENTRY, cancellationToken);
             }
         }
 
@@ -88,8 +88,8 @@ internal static class AssetSourceArchive
             Directory.CreateDirectory(parent);
         }
         string stagingDirectory = Path.Combine(Path.GetTempPath(), "InnoAssetHistory", Guid.NewGuid().ToString("N"));
-        string stagingSource = Path.Combine(stagingDirectory, C_SOURCE_ENTRY);
-        string stagingMeta = Path.Combine(stagingDirectory, C_META_ENTRY);
+        string stagingSource = Path.Combine(stagingDirectory, SOURCE_ENTRY);
+        string stagingMeta = Path.Combine(stagingDirectory, META_ENTRY);
         bool sourceCommitted = false;
         bool metaCommitted = false;
         try
@@ -197,15 +197,15 @@ internal static class AssetSourceArchive
         bool isDirectory,
         string entryName
     ) {
-        if (string.Equals(entryName, C_META_ENTRY, StringComparison.Ordinal))
+        if (string.Equals(entryName, META_ENTRY, StringComparison.Ordinal))
         {
             return stagingMeta;
         }
-        if (!isDirectory && string.Equals(entryName, C_SOURCE_ENTRY, StringComparison.Ordinal))
+        if (!isDirectory && string.Equals(entryName, SOURCE_ENTRY, StringComparison.Ordinal))
         {
             return stagingSource;
         }
-        string prefix = C_SOURCE_ENTRY + "/";
+        string prefix = SOURCE_ENTRY + "/";
         if (isDirectory && entryName.StartsWith(prefix, StringComparison.Ordinal))
         {
             return Path.Combine(stagingSource, entryName[prefix.Length..].Replace('/', Path.DirectorySeparatorChar));

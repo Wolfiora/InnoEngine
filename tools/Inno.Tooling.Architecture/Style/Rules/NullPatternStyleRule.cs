@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // A comparison with `==` or `!=` is not reported: whether a type overloads equality is not visible in syntax.
 internal sealed class NullPatternStyleRule : StyleRule
 {
-    private const string C_ID = "E-04";
+    private const string ID = "E-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -24,7 +24,7 @@ internal sealed class NullPatternStyleRule : StyleRule
         {
             if (IsNegatedNullTest(negation))
             {
-                findings.Add(source.Finding(C_ID, negation.SpanStart, "Write `is not null` instead of negating `is null`."));
+                findings.Add(source.Finding(ID, negation.SpanStart, "Write `is not null` instead of negating `is null`."));
             }
         }
     }

@@ -2,8 +2,8 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 
-[EditorAction(ExportInteractionIDs.C_EXPORT_GAME, description = "Opens the game export dialog for building a Player.")]
-[EditorMenu(ExportInteractionIDs.C_EXPORT_GAME, ExportInteractionIDs.C_MAIN_MENU_AREA, "File/Export as Game...", order: 810)]
+[EditorAction(ExportInteractionIDs.EXPORT_GAME, description = "Opens the game export dialog for building a Player.")]
+[EditorMenu(ExportInteractionIDs.EXPORT_GAME, ExportInteractionIDs.MAIN_MENU_AREA, "File/Export as Game...", order: 810)]
 internal sealed class ExportGameAction(ExportWindowModule window) : EditorAction
 {
     /// <summary>

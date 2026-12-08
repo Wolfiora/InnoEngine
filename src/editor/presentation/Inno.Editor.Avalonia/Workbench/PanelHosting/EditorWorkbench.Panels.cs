@@ -4,9 +4,9 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -14,7 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private readonly Dictionary<EditorPanelExtension, (Control control, object content, Geometry? icon)> m_panelTabs = [];
+    private readonly Dictionary<EditorPanelExtension, (Control control, object content)> m_panelTabs = [];
     private readonly HashSet<EditorPanelExtension> m_visiblePanels = [];
     private readonly HashSet<EditorPanelExtension> m_closingPanels = [];
     private readonly List<EditorPanelExtension> m_retiredPanels = [];
@@ -52,8 +52,13 @@ internal sealed partial class EditorWorkbench
         m_visiblePanels.Clear();
         // Action dispatch can precede close callbacks by a frame. Refresh availability when the callbacks finish.
         m_menuNeedsRefresh |= m_closingPanels.RemoveWhere(static panel => !panel.isClosing) != 0;
+        _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
         foreach (EditorPanelExtension panel in panels)
         {
+            m_dock.SetIcon(
+                panel.id,
+                icons?.Resolve(panel.iconID, IconIDs.INNO) ?? EditorIcons.Resolve(panel.iconID, IconIDs.INNO)
+            );
             if (panel.isClosing)
             {
                 _ = m_closingPanels.Add(panel);
@@ -71,7 +76,7 @@ internal sealed partial class EditorWorkbench
                 {
                     if (view.host is { } host)
                     {
-                        PresentPanel(panel, host, () => host, view.panelIconPath, view.panelGlyph, view.defaultRegion);
+                        PresentPanel(panel, host, () => host, view.defaultRegion);
                     }
                 });
             }
@@ -187,17 +192,15 @@ internal sealed partial class EditorWorkbench
         EditorPanelExtension panel,
         object content,
         Func<Control> createContent,
-        string? iconPath = null,
-        string glyph = EditorIcons.INNO,
         AvaloniaDockRegion home = AvaloniaDockRegion.Right
     ) {
         if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
-            mounted = (createContent(), content, iconPath is null ? null : Geometry.Parse(iconPath));
+            mounted = (createContent(), content);
             m_panelTabs[panel] = mounted;
         }
         _ = m_visiblePanels.Add(panel);
-        m_dock.Show(panel.id, panel.title, mounted.control, mounted.icon, glyph, home, panel.TakeFocusRequest());
+        m_dock.Show(panel.id, panel.title, mounted.control, home, panel.TakeFocusRequest());
     }
 
     private ScrollViewer CreatePanelContent(EditorPanelContent content)

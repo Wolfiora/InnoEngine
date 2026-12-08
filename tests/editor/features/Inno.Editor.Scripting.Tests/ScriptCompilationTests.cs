@@ -962,7 +962,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [Fact]
     public void RuntimeSourceCannotReferenceEditorApiButEditorSourceCan()
     {
-        const string C_SOURCE = """
+        const string SOURCE = """
             using InnoEditor.Core;
             using InnoEditor.Interactions;
 
@@ -971,7 +971,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 public EditorContext? context { get; set; }
             }
             """;
-        m_fixture.Write("EditorApiProbe.cs", C_SOURCE);
+        m_fixture.Write("EditorApiProbe.cs", SOURCE);
         ScriptCompilationResult runtimeResult = m_fixture.Compile();
         Assert.False(runtimeResult.success);
         m_fixture.Move("EditorApiProbe.cs", "EditorApiProbe.editor.cs");
@@ -1218,7 +1218,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         string projectRoot,
         SerializationRegistry serialization
     ) {
-        const string C_SOURCE = """
+        const string SOURCE = """
             using InnoEngine.Scene;
 
             namespace ProjectionPlugin;
@@ -1234,7 +1234,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             new PluginManifest { pluginId = "tests.projection", displayName = "Projection Plugin" },
             new Dictionary<string, byte[]>
             {
-                ["Assets/ProjectionRuntime.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
+                ["Assets/ProjectionRuntime.cs"] = Encoding.UTF8.GetBytes(SOURCE),
                 ["Assets/ProjectionRuntime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }
         );
@@ -1244,7 +1244,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         string projectRoot,
         SerializationRegistry serialization
     ) {
-        const string C_SOURCE = """
+        const string SOURCE = """
             using InnoEngine.Scene;
 
             namespace DigitSuffixPlugin;
@@ -1260,7 +1260,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             new PluginManifest { pluginId = "tests.render2d-3x", displayName = "Digit Suffix Plugin" },
             new Dictionary<string, byte[]>
             {
-                ["Assets/DigitSuffixRuntime.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
+                ["Assets/DigitSuffixRuntime.cs"] = Encoding.UTF8.GetBytes(SOURCE),
                 ["Assets/DigitSuffixRuntime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }
         );

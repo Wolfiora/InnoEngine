@@ -84,7 +84,7 @@ A message is a complete English sentence that includes the offending value. Para
 
 ```csharp
 throw new InvalidDataException(
-    $"The scene file '{path}' declares version {version}, but only version {C_VERSION} is supported."
+    $"The scene file '{path}' declares version {version}, but only version {VERSION} is supported."
 );
 ```
 
@@ -92,7 +92,7 @@ Avoid:
 
 ```csharp
 throw new InvalidDataException(
-    $"The scene file '{path}' declares version {version}, but only version {C_VERSION} is supported.");
+    $"The scene file '{path}' declares version {version}, but only version {VERSION} is supported.");
 
 throw new Exception("bad version");
 ```

@@ -188,9 +188,9 @@ public sealed class JobSystemBehaviorTests
         using JobScheduler jobs = CreateWorkStealing();
         jobs.BeginFrame();
 
-        const int C_LENGTH = 1024;
-        var values = new int[C_LENGTH];
-        JobHandle handle = jobs.ParallelFor(C_LENGTH, 32, (
+        const int LENGTH = 1024;
+        var values = new int[LENGTH];
+        JobHandle handle = jobs.ParallelFor(LENGTH, 32, (
             start,
             end
         ) =>
@@ -369,10 +369,10 @@ public sealed class JobSystemBehaviorTests
         using JobScheduler jobs = CreateWorkStealing(workerCount: 4);
         jobs.BeginFrame();
 
-        const int C_COUNT = 300;
-        var handles = new JobHandle[C_COUNT];
+        const int COUNT = 300;
+        var handles = new JobHandle[COUNT];
         int sum = 0;
-        for (int i = 0; i < C_COUNT; i++)
+        for (int i = 0; i < COUNT; i++)
         {
             handles[i] = jobs.Schedule(() => Interlocked.Increment(ref sum));
         }
@@ -381,7 +381,7 @@ public sealed class JobSystemBehaviorTests
         jobs.Complete(barrier);
         jobs.EndFrame();
 
-        Assert.Equal(C_COUNT, sum);
+        Assert.Equal(COUNT, sum);
     }
 
     [Fact]

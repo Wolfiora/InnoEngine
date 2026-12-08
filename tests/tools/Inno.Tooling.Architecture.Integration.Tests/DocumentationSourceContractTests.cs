@@ -16,7 +16,7 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 [Collection("Architecture diagnostics")]
 public sealed class DocumentationSourceContractTests : IDisposable
 {
-    private const string C_PROJECT = "tests/support/Contract/Contract.csproj";
+    private const string PROJECT = "tests/support/Contract/Contract.csproj";
 
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoDocumentationSourceContracts", Guid.NewGuid().ToString("N"));
 
@@ -27,7 +27,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
     {
         Write("InnoEngine.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n");
         Write(
-            C_PROJECT,
+            PROJECT,
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>"
         );
     }
@@ -71,7 +71,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
     [Fact]
     public async Task SupportLibrariesRetainNullableRefGenericRecordAndInheritedContracts()
     {
-        const string C_SOURCE = """
+        const string SOURCE = """
             namespace Contract;
             /// <summary>Reads a borrowed value.</summary>
             public interface IReader { /// <summary>Returns the borrowed value.</summary>
@@ -93,7 +93,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
                 public T? Select<T>(string? name = null) where T : class => null;
             }
             """;
-        Write("tests/support/Contract/Contract.cs", C_SOURCE);
+        Write("tests/support/Contract/Contract.cs", SOURCE);
         await RestoreAsync();
         string facts = Path.Combine(m_root, "facts.json");
         Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(facts)));
@@ -125,7 +125,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
         Assert.Equal(0, await DocumentationReferences.ValidateApiAsync(arguments));
         Write(
             "tests/support/Contract/Contract.cs",
-            C_SOURCE.Replace("sealed class Probe", "class Probe", StringComparison.Ordinal)
+            SOURCE.Replace("sealed class Probe", "class Probe", StringComparison.Ordinal)
                 .Replace("ref readonly int Read()", "ref int Read()", StringComparison.Ordinal)
                 .Replace("string? name = null", "string name = \"default\"", StringComparison.Ordinal)
         );
@@ -163,7 +163,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
             using Stream empty = package.CreateEntry("lib/net10.0/_._").Open();
         }
         Write(
-            C_PROJECT,
+            PROJECT,
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>"
             + "<ItemGroup><PackageReference Include=\"ContractFixture\" Version=\"1.0.0\" IncludeAssets=\"compile\" /></ItemGroup></Project>"
         );
@@ -188,10 +188,10 @@ public sealed class DocumentationSourceContractTests : IDisposable
             "tests/support/Contract/Framework.props",
             "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
         );
-        const string C_PROJECT_TEXT = "<Project Sdk=\"Microsoft.NET.Sdk\"><Import Project=\"Framework.props\" />"
+        const string PROJECT_TEXT = "<Project Sdk=\"Microsoft.NET.Sdk\"><Import Project=\"Framework.props\" />"
             + "<PropertyGroup><DefineConstants>SELECTED_CONTRACT</DefineConstants></PropertyGroup>"
             + "<ItemGroup><Compile Remove=\"Excluded.cs\" /><Compile Include=\"obj/Selected.cs\" /></ItemGroup></Project>";
-        Write(C_PROJECT, C_PROJECT_TEXT);
+        Write(PROJECT, PROJECT_TEXT);
         Write(
             "tests/support/Contract/Contract.cs",
             "namespace Contract;\n#if SELECTED_CONTRACT\npublic sealed class Selected;\n#else\npublic sealed class WrongBranch;\n#endif\n"
@@ -213,8 +213,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
             Assert.DoesNotContain(excluded, facts);
         }
         Write(
-            C_PROJECT,
-            C_PROJECT_TEXT.Replace("</DefineConstants>", "</DefineConstants><LangVersion>99.0</LangVersion>", StringComparison.Ordinal)
+            PROJECT,
+            PROJECT_TEXT.Replace("</DefineConstants>", "</DefineConstants><LangVersion>99.0</LangVersion>", StringComparison.Ordinal)
         );
         InvalidDataException language = Assert.Throws<InvalidDataException>(
             () => DocumentationReferences.ExportApi(ExportArguments(output))
@@ -222,8 +222,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
         Assert.Contains("unsupported C# language version", language.Message);
         Assert.Equal(facts, File.ReadAllText(output));
         Write(
-            C_PROJECT,
-            C_PROJECT_TEXT.Replace(
+            PROJECT,
+            PROJECT_TEXT.Replace(
                 "</Project>",
                 "<Target Name=\"MissingReference\" AfterTargets=\"ResolveReferences\"><ItemGroup><ReferencePath Include=\"absent-contract.dll\" /></ItemGroup></Target></Project>",
                 StringComparison.Ordinal
@@ -240,8 +240,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
     public async Task PrivateProductEntriesHaveAnExplicitEmptySurfaceWithoutCompiledDependencies()
     {
         Write(
-            C_PROJECT,
-            File.ReadAllText(Path.Combine(m_root, C_PROJECT)).Replace("</Project>", """
+            PROJECT,
+            File.ReadAllText(Path.Combine(m_root, PROJECT)).Replace("</Project>", """
             <Target Name="MissingReference" AfterTargets="ResolveReferences">
               <ItemGroup><ReferencePath Include="absent-product-contract.dll" /></ItemGroup>
             </Target>
@@ -251,8 +251,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
             </Project>
             """, StringComparison.Ordinal)
         );
-        const string C_SOURCE = "namespace Contract; internal sealed class Entry : UnavailableBase { public void Run() { } }";
-        Write("tests/support/Contract/Entry.cs", C_SOURCE);
+        const string SOURCE = "namespace Contract; internal sealed class Entry : UnavailableBase { public void Run() { } }";
+        Write("tests/support/Contract/Entry.cs", SOURCE);
         await RestoreAsync();
         string output = Path.Combine(m_root, "facts.json");
         Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
@@ -265,7 +265,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
             Assert.Empty(owner.GetProperty("symbols").EnumerateArray());
         }
         Assert.False(File.Exists(Path.Combine(m_root, "tests/support/Contract/bin/Debug/net10.0/Contract.dll")));
-        Write("tests/support/Contract/Entry.cs", C_SOURCE.Replace("internal sealed", "public sealed", StringComparison.Ordinal));
+        Write("tests/support/Contract/Entry.cs", SOURCE.Replace("internal sealed", "public sealed", StringComparison.Ordinal));
         InvalidDataException failure = Assert.Throws<InvalidDataException>(
             () => DocumentationReferences.ExportApi(ExportArguments(output))
         );
@@ -277,8 +277,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
     public async Task EmptySurfaceUsesSelectedConditionalAndGeneratedSourceInputs()
     {
         Write(
-            C_PROJECT,
-            File.ReadAllText(Path.Combine(m_root, C_PROJECT)).Replace("</Project>", """
+            PROJECT,
+            File.ReadAllText(Path.Combine(m_root, PROJECT)).Replace("</Project>", """
             <PropertyGroup><DefineConstants>EXPOSE_CONTRACT</DefineConstants></PropertyGroup>
             <ItemGroup><Compile Include="obj/Selected.cs" /></ItemGroup>
             </Project>
@@ -316,8 +316,8 @@ public sealed class DocumentationSourceContractTests : IDisposable
     public async Task ForeignProductSelectionCannotBorrowHostReferences()
     {
         Write(
-            C_PROJECT,
-            File.ReadAllText(Path.Combine(m_root, C_PROJECT)).Replace(
+            PROJECT,
+            File.ReadAllText(Path.Combine(m_root, PROJECT)).Replace(
                 "</PropertyGroup>",
                 "<InnoProductTarget>foreign-fixture</InnoProductTarget></PropertyGroup>",
                 StringComparison.Ordinal
@@ -336,18 +336,18 @@ public sealed class DocumentationSourceContractTests : IDisposable
     [Fact]
     public async Task ExtractionReusesOwnersAndInvalidatesSameLengthSourceWithPreservedTimestamp()
     {
-        const string C_OTHER = "src/Other/Other.csproj";
-        const string C_SOURCE = "namespace Contract;\n/// <summary>Alpha contract.</summary>\npublic sealed class Probe;";
-        Write("tests/support/Contract/Contract.cs", C_SOURCE);
+        const string OTHER = "src/Other/Other.csproj";
+        const string SOURCE = "namespace Contract;\n/// <summary>Alpha contract.</summary>\npublic sealed class Probe;";
+        Write("tests/support/Contract/Contract.cs", SOURCE);
         Write(
-            C_OTHER,
+            OTHER,
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
         );
         Write("src/Other/Other.cs", "namespace Other; public sealed class Independent;");
         await RestoreAsync();
-        await RestoreProjectAsync(C_OTHER, []);
+        await RestoreProjectAsync(OTHER, []);
         string output = Path.Combine(m_root, "facts.json");
-        string[] arguments = [..ExportArguments(output), "--project", C_OTHER];
+        string[] arguments = [..ExportArguments(output), "--project", OTHER];
         Assert.Equal(0, DocumentationReferences.ExportApi(arguments));
         string cache = Path.Combine(m_root, "artifacts/documentation-export/extraction-cache/entries");
         string[] originals = Directory.GetFiles(cache, "project.json", SearchOption.AllDirectories);
@@ -364,7 +364,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
         Assert.All(originals, file => Assert.Equal(retainedTime, File.GetLastWriteTimeUtc(file)));
         string sourcePath = Path.Combine(m_root, "tests/support/Contract/Contract.cs");
         DateTime sourceTime = File.GetLastWriteTimeUtc(sourcePath);
-        File.WriteAllText(sourcePath, C_SOURCE.Replace("Alpha", "Bravo", StringComparison.Ordinal));
+        File.WriteAllText(sourcePath, SOURCE.Replace("Alpha", "Bravo", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(sourcePath, sourceTime);
         Assert.Equal(0, DocumentationReferences.ExportApi(arguments));
         Assert.Contains("Bravo contract", File.ReadAllText(output));
@@ -397,16 +397,16 @@ public sealed class DocumentationSourceContractTests : IDisposable
     [Fact]
     public async Task ExtractionPayloadsCanMoveWithoutCopyingLocalOwnershipOrLeases()
     {
-        const string C_SOURCE = "namespace Contract; public sealed class Probe;";
-        Write("tests/support/Contract/Contract.cs", C_SOURCE);
+        const string SOURCE = "namespace Contract; public sealed class Probe;";
+        Write("tests/support/Contract/Contract.cs", SOURCE);
         await RestoreAsync();
         string output = Path.Combine(m_root, "facts.json");
         Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
         using var consumer = new DocumentationSourceContractTests();
-        consumer.Write("tests/support/Contract/Contract.cs", C_SOURCE);
+        consumer.Write("tests/support/Contract/Contract.cs", SOURCE);
         await consumer.RestoreAsync();
-        const string C_ENTRIES = "artifacts/documentation-export/extraction-cache/entries";
-        string entries = Path.Combine(m_root, C_ENTRIES);
+        const string ENTRIES = "artifacts/documentation-export/extraction-cache/entries";
+        string entries = Path.Combine(m_root, ENTRIES);
         foreach (string file in Directory.GetFiles(entries, "*", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(entries, file);
@@ -414,12 +414,12 @@ public sealed class DocumentationSourceContractTests : IDisposable
                 relative.EndsWith("project.json", StringComparison.Ordinal)
                 || relative.EndsWith("generation-manifest.json", StringComparison.Ordinal)
             );
-            string destination = Path.Combine(consumer.m_root, C_ENTRIES, relative);
+            string destination = Path.Combine(consumer.m_root, ENTRIES, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination);
         }
         string payload = Assert.Single(
-            Directory.GetFiles(Path.Combine(consumer.m_root, C_ENTRIES), "project.json", SearchOption.AllDirectories)
+            Directory.GetFiles(Path.Combine(consumer.m_root, ENTRIES), "project.json", SearchOption.AllDirectories)
         );
         var retainedTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(payload, retainedTime);
@@ -427,7 +427,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
         Assert.Equal(0, DocumentationReferences.ExportApi(consumer.ExportArguments(result)));
         Assert.Equal(File.ReadAllBytes(output), File.ReadAllBytes(result));
         Assert.Equal(retainedTime, File.GetLastWriteTimeUtc(payload));
-        string cache = Path.GetDirectoryName(Path.Combine(consumer.m_root, C_ENTRIES))!;
+        string cache = Path.GetDirectoryName(Path.Combine(consumer.m_root, ENTRIES))!;
         Assert.NotEmpty(Directory.GetFiles(cache, "*.cache.json"));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(cache, "leases"), "*.lock"));
     }
@@ -445,10 +445,10 @@ public sealed class DocumentationSourceContractTests : IDisposable
         );
         Assert.True(compilation.Emit(reference).Success);
         string xml = Path.ChangeExtension(reference, ".xml");
-        const string C_XML = "<doc><members><member name=\"M:BaseContract.Parent.Read\"><summary>Alpha obligation.</summary></member></members></doc>";
-        File.WriteAllText(xml, C_XML);
+        const string XML = "<doc><members><member name=\"M:BaseContract.Parent.Read\"><summary>Alpha obligation.</summary></member></members></doc>";
+        File.WriteAllText(xml, XML);
         Write(
-            C_PROJECT,
+            PROJECT,
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>"
             + "<ItemGroup><Reference Include=\"BaseContract\"><HintPath>../../../BaseContract.dll</HintPath></Reference></ItemGroup></Project>"
         );
@@ -461,7 +461,7 @@ public sealed class DocumentationSourceContractTests : IDisposable
         Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
         Assert.Contains("Alpha obligation", File.ReadAllText(output));
         DateTime timestamp = File.GetLastWriteTimeUtc(xml);
-        File.WriteAllText(xml, C_XML.Replace("Alpha", "Bravo", StringComparison.Ordinal));
+        File.WriteAllText(xml, XML.Replace("Alpha", "Bravo", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(xml, timestamp);
         Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
         Assert.Contains("Bravo obligation", File.ReadAllText(output));
@@ -478,9 +478,9 @@ public sealed class DocumentationSourceContractTests : IDisposable
     }
 
     private string[] ExportArguments(string output)
-        => ["--engine-root", m_root, "--dotnet", m_host, "--project", C_PROJECT, "--output", output];
+        => ["--engine-root", m_root, "--dotnet", m_host, "--project", PROJECT, "--output", output];
 
-    private Task RestoreAsync(params string[] arguments) => RestoreProjectAsync(C_PROJECT, arguments);
+    private Task RestoreAsync(params string[] arguments) => RestoreProjectAsync(PROJECT, arguments);
 
     private async Task RestoreProjectAsync(
         string project,

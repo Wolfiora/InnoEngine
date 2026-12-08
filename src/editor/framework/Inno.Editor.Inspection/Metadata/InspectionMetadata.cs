@@ -19,8 +19,8 @@ namespace Inno.Editor.Inspection;
 /// </remarks>
 public static class InspectionMetadata
 {
-    private const BindingFlags C_DECLARED_MEMBERS = BindingFlags.Instance | BindingFlags.Public
-                                                    | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance | BindingFlags.Public
+                                                  | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     private static readonly ConditionalWeakTable<Type, TypeMembers> MEMBERS = new();
     private static readonly ConditionalWeakTable<MemberInfo, AttributesBox> ATTRIBUTES = new();
@@ -234,7 +234,7 @@ public static class InspectionMetadata
             var result = new Dictionary<string, MemberInfo>(StringComparer.Ordinal);
             while (hierarchy.Count > 0)
             {
-                foreach (MemberInfo member in hierarchy.Pop().GetMembers(C_DECLARED_MEMBERS))
+                foreach (MemberInfo member in hierarchy.Pop().GetMembers(DECLARED_MEMBERS))
                 {
                     if (member is FieldInfo or PropertyInfo)
                     {

@@ -94,19 +94,19 @@ internal static class EditorIcons
     /// </summary>
     public const string OBJECT = "\uf1b2";
 
-    internal const string C_FILE = "\uf15b";
-    internal const string C_TRANSFORM = "\uf047";
-    internal const string C_SHADER = "\uf542";
-    internal const string C_COMPONENT = "\uf12e";
-    internal const string C_MORE = "\uf142";
-    internal const string C_BUG = "\uf188";
-    internal const string C_CIRCLE_INFO = "\uf05a";
-    internal const string C_TRIANGLE_EXCLAMATION = "\uf071";
-    internal const string C_CIRCLE_XMARK = "\uf057";
-    internal const string C_SKULL_CROSSBONES = "\uf714";
-    internal const string C_IMAGE = "\uf03e";
-    internal const string C_MATERIAL = "\uf5fd";
-    internal const string C_CODE_FILE = "\uf1c9";
+    internal const string FILE = "\uf15b";
+    internal const string TRANSFORM = "\uf047";
+    internal const string SHADER = "\uf542";
+    internal const string COMPONENT = "\uf12e";
+    internal const string MORE = "\uf142";
+    internal const string BUG = "\uf188";
+    internal const string CIRCLE_INFO = "\uf05a";
+    internal const string TRIANGLE_EXCLAMATION = "\uf071";
+    internal const string CIRCLE_XMARK = "\uf057";
+    internal const string SKULL_CROSSBONES = "\uf714";
+    internal const string IMAGE = "\uf03e";
+    internal const string MATERIAL = "\uf5fd";
+    internal const string CODE_FILE = "\uf1c9";
 
     /// <summary>
     /// The forward chevron shared by navigation buttons and submenus.
@@ -114,15 +114,15 @@ internal static class EditorIcons
     public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
     private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
-        new EditorIcon(IconIDs.FILE, "File", C_FILE),
+        new EditorIcon(IconIDs.FILE, "File", FILE),
         new EditorIcon(IconIDs.SCENE, "Scene", SCENE),
-        new EditorIcon(IconIDs.SHADER, "Shader", C_SHADER),
-        new EditorIcon(IconIDs.IMAGE, "Image", C_IMAGE),
-        new EditorIcon(IconIDs.MATERIAL, "Material", C_MATERIAL),
+        new EditorIcon(IconIDs.SHADER, "Shader", SHADER),
+        new EditorIcon(IconIDs.IMAGE, "Image", IMAGE),
+        new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
         new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
-        new EditorIcon(IconIDs.CODE, "Code", C_CODE_FILE),
-        new EditorIcon(IconIDs.COMPONENT, "Component", C_COMPONENT),
-        new EditorIcon(IconIDs.TRANSFORM, "Transform", C_TRANSFORM),
+        new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
+        new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
+        new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
         new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
         new EditorIcon(IconIDs.CAMERA, "Camera", "\uf030"),
         new EditorIcon(IconIDs.LIGHT, "Light", "\uf0eb"),
@@ -165,7 +165,7 @@ internal static class EditorIcons
         new EditorIcon(IconIDs.LAYER, "Layer", "\uf5fd"),
         new EditorIcon(IconIDs.INPUT, "Input", "\uf11c"),
         new EditorIcon(IconIDs.GAMEPAD, "Gamepad", GAMEPAD),
-        new EditorIcon(IconIDs.SCRIPT, "Script", C_CODE_FILE),
+        new EditorIcon(IconIDs.SCRIPT, "Script", CODE_FILE),
         new EditorIcon(IconIDs.SCRIPT_ASSEMBLY, "Script Assembly", "\uf247"),
         new EditorIcon(IconIDs.TEXT, "Text", "\uf15c"),
         new EditorIcon(IconIDs.BINARY, "Binary", "\uf0a0"),
@@ -173,13 +173,17 @@ internal static class EditorIcons
         new EditorIcon(IconIDs.SETTINGS, "Settings", "\uf013"),
         new EditorIcon(IconIDs.BUILD, "Build", "\uf0ad"),
         new EditorIcon(IconIDs.PLUGIN, "Plugin", "\uf1e6"),
+        new EditorIcon(IconIDs.HIERARCHY, "Hierarchy", HIERARCHY),
+        new EditorIcon(IconIDs.INSPECTOR, "Inspector", INSPECTOR),
+        new EditorIcon(IconIDs.STATISTICS, "Statistics", STATS),
+        new EditorIcon(IconIDs.INNO, "InnoEngine", INNO),
         new EditorIcon(IconIDs.GRAPH, "Graph", "\uf126"),
         new EditorIcon(IconIDs.CONSOLE, "Console", CONSOLE),
         new EditorIcon(IconIDs.PROFILER, "Profiler", "\uf625"),
-        new EditorIcon(IconIDs.DEBUG, "Debug", C_BUG),
-        new EditorIcon(IconIDs.INFO, "Info", C_CIRCLE_INFO),
-        new EditorIcon(IconIDs.WARNING, "Warning", C_TRIANGLE_EXCLAMATION),
-        new EditorIcon(IconIDs.ERROR, "Error", C_CIRCLE_XMARK),
+        new EditorIcon(IconIDs.DEBUG, "Debug", BUG),
+        new EditorIcon(IconIDs.INFO, "Info", CIRCLE_INFO),
+        new EditorIcon(IconIDs.WARNING, "Warning", TRIANGLE_EXCLAMATION),
+        new EditorIcon(IconIDs.ERROR, "Error", CIRCLE_XMARK),
         new EditorIcon(IconIDs.PLAY, "Play", PLAY),
         new EditorIcon(IconIDs.PAUSE, "Pause", PAUSE),
         new EditorIcon(IconIDs.STOP, "Stop", STOP),

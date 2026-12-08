@@ -334,6 +334,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
                     registration.attribute.id,
                     registration.attribute.title,
                     registration.attribute.order,
+                    registration.iconID,
                     registration.panel,
                     () => m_catalog.TakePanelFocusRequest(registration.attribute.id),
                     exception => m_catalog.QuarantinePanel(snapshot, registration, exception)

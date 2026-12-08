@@ -48,5 +48,5 @@ internal sealed class LoggingModule : EditorModule
     protected override void OnDispose() => m_settingsSubscription?.Dispose();
 
     private void ApplySettings(EditorSettings settings)
-        => m_console.clearOnPlay = ClearConsoleOnPlaySetting.Get(settings.Get(ClearConsoleOnPlaySetting.C_PATH));
+        => m_console.clearOnPlay = ClearConsoleOnPlaySetting.Get(settings.Get(ClearConsoleOnPlaySetting.PATH));
 }

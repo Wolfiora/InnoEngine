@@ -11,9 +11,9 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("c2a6add7-0201-527c-87a4-137904623ee6")]
 internal static partial class MeshSourceParser
 {
-    private const uint C_GLB_MAGIC = 0x4654_6C67;
-    private const uint C_JSON_CHUNK = 0x4E4F_534A;
-    private const uint C_BIN_CHUNK = 0x004E_4942;
+    private const uint GLB_MAGIC = 0x4654_6C67;
+    private const uint JSON_CHUNK = 0x4E4F_534A;
+    private const uint BIN_CHUNK = 0x004E_4942;
 
     internal static GeometryData ParseGltf(
         string sourcePath,
@@ -47,7 +47,7 @@ internal static partial class MeshSourceParser
         string path,
         ReadOnlySpan<byte> source
     ) {
-        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != C_GLB_MAGIC)
+        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != GLB_MAGIC)
         {
             throw new RenderingAssetFormatException(path, "Invalid GLB header.");
         }
@@ -72,11 +72,11 @@ internal static partial class MeshSourceParser
                 throw new RenderingAssetFormatException(path, "GLB chunk exceeds the container bounds.");
             }
 
-            if (chunkType == C_JSON_CHUNK && json is null)
+            if (chunkType == JSON_CHUNK && json is null)
             {
                 json = source.Slice(offset, chunkLength).ToArray();
             }
-            else if (chunkType == C_BIN_CHUNK && binary is null)
+            else if (chunkType == BIN_CHUNK && binary is null)
             {
                 binary = source.Slice(offset, chunkLength).ToArray();
             }

@@ -42,7 +42,9 @@ internal sealed partial class EditorExtensionCatalog
     internal sealed record ModuleRegistration(
         EditorModuleAttribute attribute,
         Type type,
-        EditorModule module
+        EditorModule module,
+        bool isBuiltIn,
+        string? pluginID
     );
 
     internal sealed record ActionRegistration(
@@ -86,7 +88,8 @@ internal sealed partial class EditorExtensionCatalog
     internal sealed record PanelRegistration(
         EditorPanelAttribute attribute,
         Type type,
-        EditorPanel panel
+        EditorPanel panel,
+        string? iconID
     );
 
     internal sealed record ModalRegistration(

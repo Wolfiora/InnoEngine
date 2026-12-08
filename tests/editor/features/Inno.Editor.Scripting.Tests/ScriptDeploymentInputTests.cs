@@ -123,17 +123,17 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
     [Fact]
     public void InstalledPluginReloadsDeclaredManagedLibraryAndDeploysTransitiveRuntimePackages()
     {
-        const string C_LIBRARY_NAME = "Fixture.PluginEditorLibrary.dll";
-        const string C_RUNTIME_DEFINITION = "Assets/Runtime/Runtime.iasmdef";
-        const string C_EDITOR_DEFINITION = "Assets/Editor/Editor.iasmdef";
-        const string C_EDITOR_LIBRARY = "Assets/Editor/" + C_LIBRARY_NAME;
-        const string C_RUNTIME_SCRIPT = "Assets/Runtime/PluginPackageBehavior.cs";
-        const string C_EDITOR_SCRIPT = "Assets/Editor/PluginManagedView.editor.cs";
-        const string C_RUNTIME_SOURCE = """
+        const string LIBRARY_NAME = "Fixture.PluginEditorLibrary.dll";
+        const string RUNTIME_DEFINITION = "Assets/Runtime/Runtime.iasmdef";
+        const string EDITOR_DEFINITION = "Assets/Editor/Editor.iasmdef";
+        const string EDITOR_LIBRARY = "Assets/Editor/" + LIBRARY_NAME;
+        const string RUNTIME_SCRIPT = "Assets/Runtime/PluginPackageBehavior.cs";
+        const string EDITOR_SCRIPT = "Assets/Editor/PluginManagedView.editor.cs";
+        const string RUNTIME_SOURCE = """
             using InnoEngine.Scene;
             public sealed class PluginPackageBehavior : GameBehavior { public int version => Root.Value; }
             """;
-        const string C_EDITOR_SOURCE = "public sealed class PluginManagedView { public int version => EditorLibrary.Value; }";
+        const string EDITOR_SOURCE = "public sealed class PluginManagedView { public int version => EditorLibrary.Value; }";
         string feed = Path.Combine(m_fixture.projectRoot, "Packages");
         Directory.CreateDirectory(feed);
         string leaf = CreatePackage(feed, "Fixture.PluginLeaf", "1.0.0", "public static class Leaf { public static int Value => 7; }");
@@ -145,7 +145,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             leaf,
             new XElement("dependency", new XAttribute("id", "Fixture.PluginLeaf"), new XAttribute("version", "[1.0.0]"))
         );
-        string library = Path.Combine(m_fixture.projectRoot, C_LIBRARY_NAME);
+        string library = Path.Combine(m_fixture.projectRoot, LIBRARY_NAME);
         Guid runtimeSourceID = Guid.NewGuid();
         Guid editorSourceID = Guid.NewGuid();
         Guid runtimeDefinitionID = Guid.NewGuid();
@@ -160,7 +160,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             )
         );
         byte[] editorDefinitionBytes = m_fixture.assets.CreateSourceStore().Encode(
-            new ScriptAssemblyDefinitionAsset("Fixture.PluginEditor", ScriptAssemblyScope.Editor, managedReferences: [C_LIBRARY_NAME])
+            new ScriptAssemblyDefinitionAsset("Fixture.PluginEditor", ScriptAssemblyScope.Editor, managedReferences: [LIBRARY_NAME])
         );
         static byte[] AssetMeta(
             SerializationRegistry serialization,
@@ -180,7 +180,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             string root,
             SerializationRegistry serialization
         ) {
-            const string C_DEFINITION_IMPORTER = "inno.editor.script-assembly-definition";
+            const string DEFINITION_IMPORTER = "inno.editor.script-assembly-definition";
             WriteAssembly(library, $"public static class EditorLibrary {{ public static int Value => {revision}; }}");
             WritePluginPackage(
                 root,
@@ -190,32 +190,32 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
                 {
                     pluginId = "tests.managed",
                     displayName = "Managed plugin",
-                    assemblyDefinitions = [C_RUNTIME_DEFINITION, C_EDITOR_DEFINITION],
-                    managedDependencies = [C_EDITOR_LIBRARY]
+                    assemblyDefinitions = [RUNTIME_DEFINITION, EDITOR_DEFINITION],
+                    managedDependencies = [EDITOR_LIBRARY]
                 },
                 new Dictionary<string, byte[]>
                 {
                     ["Assets/Runtime.imeta"] = AssetMeta(serialization, runtimeDirectoryID, AssetSourceKind.Directory),
                     ["Assets/Editor.imeta"] = AssetMeta(serialization, editorDirectoryID, AssetSourceKind.Directory),
-                    [C_RUNTIME_DEFINITION] = runtimeDefinitionBytes,
-                    [C_RUNTIME_DEFINITION + ".imeta"] = AssetMeta(
+                    [RUNTIME_DEFINITION] = runtimeDefinitionBytes,
+                    [RUNTIME_DEFINITION + ".imeta"] = AssetMeta(
                         serialization,
                         runtimeDefinitionID,
                         AssetSourceKind.File,
-                        C_DEFINITION_IMPORTER
+                        DEFINITION_IMPORTER
                     ),
-                    [C_EDITOR_DEFINITION] = editorDefinitionBytes,
-                    [C_EDITOR_DEFINITION + ".imeta"] = AssetMeta(
+                    [EDITOR_DEFINITION] = editorDefinitionBytes,
+                    [EDITOR_DEFINITION + ".imeta"] = AssetMeta(
                         serialization,
                         editorDefinitionID,
                         AssetSourceKind.File,
-                        C_DEFINITION_IMPORTER
+                        DEFINITION_IMPORTER
                     ),
-                    [C_EDITOR_LIBRARY] = File.ReadAllBytes(library),
-                    [C_RUNTIME_SCRIPT] = Encoding.UTF8.GetBytes(C_RUNTIME_SOURCE),
-                    [C_RUNTIME_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, runtimeSourceID),
-                    [C_EDITOR_SCRIPT] = Encoding.UTF8.GetBytes(C_EDITOR_SOURCE),
-                    [C_EDITOR_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, editorSourceID)
+                    [EDITOR_LIBRARY] = File.ReadAllBytes(library),
+                    [RUNTIME_SCRIPT] = Encoding.UTF8.GetBytes(RUNTIME_SOURCE),
+                    [RUNTIME_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, runtimeSourceID),
+                    [EDITOR_SCRIPT] = Encoding.UTF8.GetBytes(EDITOR_SOURCE),
+                    [EDITOR_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, editorSourceID)
                 }
             );
         }
@@ -245,7 +245,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.True(player.success, FormatDiagnostics(player));
         Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.PluginRoot.dll");
         Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.PluginLeaf.dll");
-        Assert.DoesNotContain(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == C_LIBRARY_NAME);
+        Assert.DoesNotContain(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == LIBRARY_NAME);
     }
 
     [Theory]

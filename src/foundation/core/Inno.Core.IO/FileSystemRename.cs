@@ -7,8 +7,8 @@ namespace Inno.Core.IO;
 
 internal static class FileSystemRename
 {
-    private const int C_RETRY_WINDOW_MILLISECONDS = 2000;
-    private const int C_RETRY_INTERVAL_MILLISECONDS = 25;
+    private const int RETRY_WINDOW_MILLISECONDS = 2000;
+    private const int RETRY_INTERVAL_MILLISECONDS = 25;
 
     internal static void MoveDirectory(
         string source,
@@ -47,7 +47,7 @@ internal static class FileSystemRename
             catch (Exception exception) when (IsTemporarilyBlocked(exception))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= C_RETRY_WINDOW_MILLISECONDS)
+                if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= RETRY_WINDOW_MILLISECONDS)
                 {
                     throw;
                 }
@@ -56,14 +56,14 @@ internal static class FileSystemRename
                 // Retry only the atomic rename; permanent access failures retain their original exception.
                 if (cancellationToken.CanBeCanceled)
                 {
-                    if (cancellationToken.WaitHandle.WaitOne(C_RETRY_INTERVAL_MILLISECONDS))
+                    if (cancellationToken.WaitHandle.WaitOne(RETRY_INTERVAL_MILLISECONDS))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                     }
                 }
                 else
                 {
-                    Thread.Sleep(C_RETRY_INTERVAL_MILLISECONDS);
+                    Thread.Sleep(RETRY_INTERVAL_MILLISECONDS);
                 }
             }
         }

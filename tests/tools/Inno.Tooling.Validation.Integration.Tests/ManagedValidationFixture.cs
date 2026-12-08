@@ -10,8 +10,8 @@ namespace Inno.Tooling.Validation.Integration.Tests;
 
 internal static class ManagedValidationFixture
 {
-    internal const string C_TEST = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
-    private const string C_LOGGER = "tests/support/Inno.Testing.Discovery.TestLogger/Inno.Testing.Discovery.TestLogger.csproj";
+    internal const string TEST = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
+    private const string LOGGER = "tests/support/Inno.Testing.Discovery.TestLogger/Inno.Testing.Discovery.TestLogger.csproj";
 
     internal static async Task<ValidationRepository> CreateAsync()
     {
@@ -37,7 +37,7 @@ internal static class ManagedValidationFixture
         foreach (string path in new[]
         {
             "tools/Inno.Tooling.Validation/ValidationTestExecution.cs",
-            C_LOGGER,
+            LOGGER,
             "tests/support/Inno.Testing.Discovery.TestLogger/DiscoveryLogger.cs"
         }) {
             repository.Write(path, File.ReadAllText(Path.Combine(source, path)));
@@ -66,17 +66,17 @@ internal static class ManagedValidationFixture
             ValidationRepository.Project()
         );
         // The repository architecture check requires the two product composition boundaries.
-        const string C_SHELL = "src/composition/shell/Inno.Shell/Inno.Shell.csproj";
-        repository.Write(C_SHELL, ValidationRepository.Project());
+        const string SHELL = "src/composition/shell/Inno.Shell/Inno.Shell.csproj";
+        repository.Write(SHELL, ValidationRepository.Project());
         foreach (string host in new[] {
             "src/composition/editor/Inno.Editor.Interactive/Inno.Editor.Interactive.csproj",
             "src/composition/player/Inno.Player.Runtime/Inno.Player.Runtime.csproj"
         }) {
-            string shell = Path.GetRelativePath(Path.GetDirectoryName(host)!, C_SHELL).Replace('\\', '/');
+            string shell = Path.GetRelativePath(Path.GetDirectoryName(host)!, SHELL).Replace('\\', '/');
             repository.Write(host, ValidationRepository.Project($"<ItemGroup><ProjectReference Include=\"{shell}\" /></ItemGroup>"));
         }
         repository.Write(
-            C_TEST,
+            TEST,
             ValidationRepository.Project("""
             <PropertyGroup><IsTestProject>true</IsTestProject><InnoValidationLayer>domain</InnoValidationLayer></PropertyGroup>
             <ItemGroup>

@@ -7,9 +7,9 @@ namespace Inno.Tooling.Architecture;
 // D-06: `#region`, `#endregion`, `#nullable` inside a file and `/* */` block comments are not written.
 internal sealed class ProhibitedTriviaStyleRule : StyleRule
 {
-    private const string C_ID = "D-06";
+    private const string ID = "D-06";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,7 +26,7 @@ internal sealed class ProhibitedTriviaStyleRule : StyleRule
                 SyntaxKind.MultiLineCommentTrivia => "Write the comment with `//`, not as a block comment.",
                 _ => null
             };
-            if (message is not null) findings.Add(source.Finding(C_ID, trivia.SpanStart, message));
+            if (message is not null) findings.Add(source.Finding(ID, trivia.SpanStart, message));
         }
     }
 }

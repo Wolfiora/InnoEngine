@@ -32,7 +32,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
 
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
         Assert.Equal(1, DisposablePipeline.createdCount);
@@ -52,13 +52,13 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void PendingProviderRetirementIsRetriedBeforeTheSnapshotIsReleased()
     {
         using var runtime = new RenderRuntime(m_types, TestDeviceProxy.Create(out _), new TestDiagnosticSink());
-        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID }));
+        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
         TestRequestProvider.pendingRetirements = 2;
 
         m_types.Rebuild();
 
         Assert.Equal(3, TestRequestProvider.retirementAttempts);
-        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID }));
+        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
     }
 
     [Theory]
@@ -85,8 +85,8 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         Assert.True(
             runtime.TryActivateDefaultPipeline(new RenderPipelineAsset
             {
-                pipelineTypeId = DisposablePipeline.C_EXTENSION_ID,
-                features = [new RenderFeatureConfiguration(PendingFeature.C_EXTENSION_ID)]
+                pipelineTypeId = DisposablePipeline.EXTENSION_ID,
+                features = [new RenderFeatureConfiguration(PendingFeature.EXTENSION_ID)]
             })
         );
         PendingFeature.pendingRetirements = 2;
@@ -106,7 +106,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void RejectedPipelineWaitsForItsCandidateToRetireBeforeKeepingLastGood()
     {
         using var runtime = new RenderRuntime(m_types, TestDeviceProxy.Create(out _), new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
         DisposablePipeline.rejectConfiguration = true;
         DisposablePipeline.pendingRetirements = 2;
@@ -125,7 +125,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void ReloadRetirementDrainsPendingBeforeFinishingTheTransaction(bool commit)
     {
         using var runtime = new RenderRuntime(m_types, TestDeviceProxy.Create(out _), new TestDiagnosticSink());
-        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID }));
+        Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
         IRenderRuntimeReloadTransaction transaction = runtime.BeginExtensionReload();
         transaction.Prepare();
         transaction.Activate();
@@ -187,7 +187,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         });
         var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         var runtime = new RenderRuntime(types, TestDeviceProxy.Create(out TestDeviceProxy device), new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
         DisposablePipeline.retirementExpired = true;
         try
@@ -241,7 +241,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
                 "Target",
                 RenderTarget.FromTexture(target),
                 new RenderViewport(0, 0, 16, 16),
-                new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID }
+                new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID }
             )
         );
         BeginRenderFrame(runtime, 0f);
@@ -260,16 +260,16 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void RemovingAndRestoringPluginRenderingCommitsTheSameUnavailableStateAsColdStart()
     {
-        const string C_EXTENSION_ID = "tests.runtime.reloadable-plugin";
+        const string EXTENSION_ID = "tests.runtime.reloadable-plugin";
         DotNetModuleSource plugin = CreateRenderingPluginRequest();
         AssemblyModuleHandle activeModule = m_modules.Load(plugin);
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new RenderRuntime(m_types, device, diagnostics);
-        var asset = new RenderPipelineAsset { pipelineTypeId = C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = EXTENSION_ID };
         var featureAsset = new RenderPipelineAsset
         {
-            pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID,
+            pipelineTypeId = SideEffectPipeline.EXTENSION_ID,
             features = [new RenderFeatureConfiguration("tests.runtime.reloadable-plugin-feature")]
         };
 
@@ -407,7 +407,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.C_EXTENSION_ID };
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         var target = new RenderTexture(
             "Detach Target",
             new RenderTextureDescriptor(16, 16, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment)

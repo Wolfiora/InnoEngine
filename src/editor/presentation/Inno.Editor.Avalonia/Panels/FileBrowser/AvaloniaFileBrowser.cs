@@ -351,7 +351,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                 var importRequest = new EditorActionRequest(
                     AssetActionIDs.IMPORT_SAMPLE,
                     [entry.reference],
-                    "panel/" + FileBrowserPanel.C_ID
+                    "panel/" + FileBrowserPanel.ID
                 );
                 menu.Items.Add(CreateActionItem("Import Sample", importRequest));
             }

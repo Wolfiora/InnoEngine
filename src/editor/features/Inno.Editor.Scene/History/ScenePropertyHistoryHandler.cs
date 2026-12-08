@@ -8,10 +8,10 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_PROPERTY)]
+[EditorHistoryHandler(SceneHistoryKinds.PROPERTY)]
 internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
 {
-    private const double C_MERGE_WINDOW_SECONDS = 1.0;
+    private const double MERGE_WINDOW_SECONDS = 1.0;
     private readonly EditorSceneWorkspace m_workspace;
 
     internal ScenePropertyHistoryHandler(EditorSceneWorkspace workspace)
@@ -189,7 +189,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             ScenePropertyHistoryData current = ScenePropertyHistoryData.Decode(newer.payload.ReadBytes());
             if (previous.targetID != current.targetID
                 || !string.Equals(previous.propertyName, current.propertyName, StringComparison.Ordinal)
-                || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > C_MERGE_WINDOW_SECONDS
+                || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > MERGE_WINDOW_SECONDS
             ) {
                 return false;
             }
@@ -229,7 +229,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                 current.timestamp
             );
             merged = new EditorHistoryChange(
-                SceneHistoryKinds.C_PROPERTY,
+                SceneHistoryKinds.PROPERTY,
                 EditorHistoryPayload.FromBytes(data.Encode()),
                 older.mergeKey
             );

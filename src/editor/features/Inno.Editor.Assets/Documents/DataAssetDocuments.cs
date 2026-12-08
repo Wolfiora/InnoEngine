@@ -18,7 +18,7 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.data-documents", order: 160)]
 public sealed class DataAssetDocuments : EditorModule
 {
-    internal const string C_HISTORY = "inno.data-asset/draft";
+    internal const string HISTORY = "inno.data-asset/draft";
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly AssetDraftDocuments<AssetObject> m_drafts;
@@ -30,7 +30,7 @@ public sealed class DataAssetDocuments : EditorModule
     ) {
         m_assets = assets;
         m_serialization = serialization;
-        m_drafts = new(assets, serialization, interactions, "inno.data-asset", C_HISTORY, ".iasset", "Data Asset");
+        m_drafts = new(assets, serialization, interactions, "inno.data-asset", HISTORY, ".iasset", "Data Asset");
     }
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed class DataAssetDocuments : EditorModule
 
     private static bool IsWritable(SerializedProperty property)
     {
-        const PropertyVisibility C_PERSISTENCE = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        return property.canWrite && (property.visibility & C_PERSISTENCE) == C_PERSISTENCE;
+        const PropertyVisibility PERSISTENCE = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        return property.canWrite && (property.visibility & PERSISTENCE) == PERSISTENCE;
     }
 }

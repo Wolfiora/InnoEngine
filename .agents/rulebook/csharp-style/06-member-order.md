@@ -22,7 +22,7 @@ Inside groups 5, 6 and 7 the order is: properties, events, instance methods, sta
 ```csharp
 public sealed class RenderQueue : IDisposable
 {
-    private const int C_INITIAL_CAPACITY = 64;
+    private const int INITIAL_CAPACITY = 64;
 
     private static readonly RenderItemComparer COMPARER = new();
 
@@ -31,7 +31,7 @@ public sealed class RenderQueue : IDisposable
 
     public RenderQueue()
     {
-        m_items = new List<RenderItem>(C_INITIAL_CAPACITY);
+        m_items = new List<RenderItem>(INITIAL_CAPACITY);
     }
 
     public int count => m_items.Count;
@@ -71,7 +71,7 @@ public sealed class RenderQueue
 {
     public RenderQueue()
     {
-        m_items = new List<RenderItem>(C_INITIAL_CAPACITY);
+        m_items = new List<RenderItem>(INITIAL_CAPACITY);
     }
 
     private void NotifyFlushed() => flushed?.Invoke();
@@ -80,7 +80,7 @@ public sealed class RenderQueue
 
     public int count => m_items.Count;
 
-    private const int C_INITIAL_CAPACITY = 64;
+    private const int INITIAL_CAPACITY = 64;
 }
 ```
 

@@ -7,7 +7,7 @@ namespace Inno.Assets;
 /// </summary>
 public readonly struct AssetArtifactKey : IEquatable<AssetArtifactKey>
 {
-    private const int C_SHA256_HEX_LENGTH = 64;
+    private const int SHA256_HEX_LENGTH = 64;
     private readonly string? m_value;
 
     /// <summary>
@@ -26,7 +26,7 @@ public readonly struct AssetArtifactKey : IEquatable<AssetArtifactKey>
                             : value.Trim().ToUpperInvariant();
         if (normalized.Length != 0)
         {
-            if (normalized.Length != C_SHA256_HEX_LENGTH)
+            if (normalized.Length != SHA256_HEX_LENGTH)
             {
                 throw new ArgumentException("An artifact key must be a complete SHA-256 hexadecimal fingerprint.", nameof(value));
             }

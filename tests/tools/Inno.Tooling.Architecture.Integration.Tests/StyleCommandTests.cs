@@ -82,7 +82,12 @@ public sealed class StyleCommandTests
     [InlineData("NM-07", "public sealed class Probe\n{\n    public const int C_MAX_COUNT = 1;\n}")]
     [InlineData("NM-07", "public sealed class Probe\n{\n    public const int MaxCount = 1;\n}")]
     [InlineData("NM-07", "public interface IProbe\n{\n    const int C_MAX_COUNT = 1;\n}")]
-    [InlineData("NM-07", "internal sealed class Probe\n{\n    private const int LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal sealed class Probe\n{\n    private const int C_LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal class Probe\n{\n    protected const int C_LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal sealed class Probe\n{\n    internal const int C_LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal class Probe\n{\n    private protected const int C_LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal class Probe\n{\n    protected internal const int C_LIMIT = 1;\n}")]
+    [InlineData("NM-07", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        const int C_LIMIT = 1;\n    }\n}")]
     [InlineData("NM-07", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        const int limit = 1;\n    }\n}")]
     [InlineData("NM-08", "internal sealed class Probe\n{\n    private static readonly int[] S_SIZES = [];\n}")]
     [InlineData("NM-08", "internal sealed class Probe\n{\n    private static readonly int[] sizes = [];\n}")]
@@ -1563,7 +1568,7 @@ public sealed class StyleCommandTests
                     private sealed class Entry;
 
                     private bool m_isDirty;
-                    private const int C_LIMIT = 4;
+                    private const int LIMIT = 4;
 
                     internal event Action? changed;
 
@@ -1575,7 +1580,7 @@ public sealed class StyleCommandTests
                 """
                 internal sealed class Probe
                 {
-                    private const int C_LIMIT = 4;
+                    private const int LIMIT = 4;
 
                     private static readonly int[] EMPTY = [];
 
@@ -1790,12 +1795,12 @@ public sealed class StyleCommandTests
                 """
                 internal sealed class Probe
                 {
-                    private const string C_NONE = "";
+                    private const string NONE = "";
 
                     internal string Run(string value = "")
                         => value switch
                     {
-                        "" => C_NONE,
+                        "" => NONE,
                         _ => value
                     };
                 }
@@ -1858,7 +1863,7 @@ public sealed class StyleCommandTests
                 """
                 internal abstract class Probe
                 {
-                    private const int C_LIMIT = 1;
+                    private const int LIMIT = 1;
 
                     private static readonly int[] VALUES = [];
 
@@ -1961,7 +1966,7 @@ public sealed class StyleCommandTests
                     internal void Run() {}
 
                 #if DEBUG
-                    private const int C_LIMIT = 1;
+                    private const int LIMIT = 1;
                 #endif
                 }
                 """
@@ -1976,15 +1981,19 @@ public sealed class StyleCommandTests
                     const int MAX_COUNT = 1;
                 }
 
-                internal sealed class Constants
+                internal abstract class Constants
                 {
                     public const int BUFFER_SIZE = 4;
-                    internal const int C_MIN_COUNT = 1;
+                    protected internal const int MIN_BUFFER_SIZE = 1;
+                    protected const int MAX_BUFFER_SIZE = 8;
+                    internal const int MIN_COUNT = 1;
+                    private protected const int MAX_COUNT = 4;
+                    private const int INITIAL_COUNT = 1;
 
                     internal int Read()
                     {
-                        const int C_ITEM_COUNT = 2;
-                        return BUFFER_SIZE + C_MIN_COUNT + C_ITEM_COUNT;
+                        const int ITEM_COUNT = 2;
+                        return BUFFER_SIZE + MIN_COUNT + ITEM_COUNT + INITIAL_COUNT;
                     }
                 }
                 """

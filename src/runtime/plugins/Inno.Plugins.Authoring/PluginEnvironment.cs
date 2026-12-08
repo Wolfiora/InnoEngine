@@ -22,8 +22,8 @@ namespace Inno.Plugins.Authoring;
 /// </summary>
 public sealed class PluginEnvironment : IDisposable
 {
-    private const long C_CHANGE_DEBOUNCE_MILLISECONDS = 150;
-    private const long C_RECONCILIATION_INTERVAL_MILLISECONDS = 30_000;
+    private const long CHANGE_DEBOUNCE_MILLISECONDS = 150;
+    private const long RECONCILIATION_INTERVAL_MILLISECONDS = 30_000;
 
     private readonly object m_sync = new();
     private readonly AssetPipeline m_assets;
@@ -218,7 +218,7 @@ public sealed class PluginEnvironment : IDisposable
             long now = Environment.TickCount64;
             StartReconciliationLocked(now);
             refresh = m_refreshRequested
-                      && now - m_lastChangeTimestamp >= C_CHANGE_DEBOUNCE_MILLISECONDS;
+                      && now - m_lastChangeTimestamp >= CHANGE_DEBOUNCE_MILLISECONDS;
             if (!refresh)
             {
                 return;
@@ -601,7 +601,7 @@ public sealed class PluginEnvironment : IDisposable
                 return;
             }
             m_refreshRequested = true;
-            m_lastChangeTimestamp = Environment.TickCount64 - C_CHANGE_DEBOUNCE_MILLISECONDS;
+            m_lastChangeTimestamp = Environment.TickCount64 - CHANGE_DEBOUNCE_MILLISECONDS;
             m_lastReconciliationTimestamp = 0;
         }
     }
@@ -609,7 +609,7 @@ public sealed class PluginEnvironment : IDisposable
     private void StartReconciliationLocked(long now)
     {
         if (m_reconciliation is not null
-            || now - m_lastReconciliationTimestamp < C_RECONCILIATION_INTERVAL_MILLISECONDS
+            || now - m_lastReconciliationTimestamp < RECONCILIATION_INTERVAL_MILLISECONDS
         ) {
             return;
         }
@@ -652,7 +652,7 @@ public sealed class PluginEnvironment : IDisposable
                     return;
                 }
                 m_refreshRequested = true;
-                m_lastChangeTimestamp = Environment.TickCount64 - C_CHANGE_DEBOUNCE_MILLISECONDS;
+                m_lastChangeTimestamp = Environment.TickCount64 - CHANGE_DEBOUNCE_MILLISECONDS;
             }
             return;
         }
@@ -666,7 +666,7 @@ public sealed class PluginEnvironment : IDisposable
             }
             m_reconciledFingerprint = fingerprint;
             m_refreshRequested = true;
-            m_lastChangeTimestamp = Environment.TickCount64 - C_CHANGE_DEBOUNCE_MILLISECONDS;
+            m_lastChangeTimestamp = Environment.TickCount64 - CHANGE_DEBOUNCE_MILLISECONDS;
         }
     }
 

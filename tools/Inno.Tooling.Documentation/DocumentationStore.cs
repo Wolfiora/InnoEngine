@@ -461,7 +461,7 @@ public static class DocumentationStore
             using var reader = new StreamReader(stream);
             inputs.Add(source + "\0" + DocumentationMarkdown.Hash(reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal)));
         }
-        return DocumentationMarkdown.C_SCHEMA + ":" + DocumentationMarkdown.Hash(string.Join('\n', inputs));
+        return DocumentationMarkdown.SCHEMA + ":" + DocumentationMarkdown.Hash(string.Join('\n', inputs));
     }
 
     private static DocumentationManifest ReadManifest(

@@ -14,7 +14,7 @@ internal sealed class EditorViewportCapture(
     EditorViewportOutput output,
     CancellationToken cancellationToken
 ) {
-    internal const string C_RESOURCE_SUFFIX = "/capture";
+    internal const string RESOURCE_SUFFIX = "/capture";
 
     private readonly object m_sync = new();
     private CancellationTokenRegistration m_cancellationRegistration;

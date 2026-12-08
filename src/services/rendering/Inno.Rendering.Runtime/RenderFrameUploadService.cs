@@ -8,8 +8,8 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRenderFrameUploadService, IDisposable
 {
-    private const int C_MINIMUM_PAGE_ELEMENTS = 256;
-    private const ulong C_UNUSED_FRAME_LIMIT = 240;
+    private const int MINIMUM_PAGE_ELEMENTS = 256;
+    private const ulong UNUSED_FRAME_LIMIT = 240;
 
     private readonly IRenderDevice m_device;
     private readonly RenderResourceLimits m_limits;
@@ -90,7 +90,7 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
                            : pool.pages.FirstOrDefault(candidate => candidate.capacity - candidate.writeOffset >= elementCount);
         if (page is null)
         {
-            int capacity = NextPowerOfTwo(Math.Max(C_MINIMUM_PAGE_ELEMENTS, elementCount));
+            int capacity = NextPowerOfTwo(Math.Max(MINIMUM_PAGE_ELEMENTS, elementCount));
             long bytes = checked((long)capacity * descriptor.elementStride);
             if (m_pageCount >= m_limits.uploadPages || bytes > m_limits.uploadResidentBytes - m_residentBytes)
             {
@@ -200,12 +200,12 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
     internal void SweepUnused()
     {
         ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
-        if (m_frameIndex < C_UNUSED_FRAME_LIMIT)
+        if (m_frameIndex < UNUSED_FRAME_LIMIT)
         {
             return;
         }
         DrainSweep();
-        ulong oldest = m_frameIndex - C_UNUSED_FRAME_LIMIT;
+        ulong oldest = m_frameIndex - UNUSED_FRAME_LIMIT;
         foreach (UploadPageKey key in m_pools.Keys.ToArray())
         {
             UploadPool pool = m_pools[key];

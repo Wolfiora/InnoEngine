@@ -277,9 +277,9 @@ public sealed class DocumentationReferenceTests : IDisposable
     [Fact]
     public async Task ApiExtractionNeedsNoWikiAndDoesNotBuildTheSelectedProduct()
     {
-        const string C_PROJECT = "src/Inno.Probe/Inno.Probe.csproj";
+        const string PROJECT = "src/Inno.Probe/Inno.Probe.csproj";
         Write("InnoEngine.sln", "Microsoft Visual Studio Solution File, Format Version 12.00");
-        Write(C_PROJECT, """
+        Write(PROJECT, """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
               <Target Name="RejectProductBuild" BeforeTargets="Build"><Error Text="Product build must never run during API extraction." /></Target>
@@ -321,7 +321,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (string argument in new[] { "restore", Path.Combine(m_root, C_PROJECT), "--nologo", "-v:quiet" })
+        foreach (string argument in new[] { "restore", Path.Combine(m_root, PROJECT), "--nologo", "-v:quiet" })
         {
             start.ArgumentList.Add(argument);
         }
@@ -333,7 +333,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             Assert.True(process.ExitCode == 0, await stdout + await stderr);
         }
         string output = Path.Combine(m_root, "reference.json");
-        string[] arguments = ["--engine-root", m_root, "--dotnet", host, "--project", C_PROJECT, "--output", output];
+        string[] arguments = ["--engine-root", m_root, "--dotnet", host, "--project", PROJECT, "--output", output];
         Assert.Equal(0, DocumentationReferences.ExportApi(arguments));
         Assert.False(Directory.Exists(Path.Combine(m_root, "docs")));
         using JsonDocument inventory = JsonDocument.Parse(File.ReadAllBytes(output));
@@ -368,7 +368,7 @@ public sealed class DocumentationReferenceTests : IDisposable
         string graph = await ManagedProjectGraphCapture.CaptureAsync(
             m_root,
             host,
-            [Path.Combine(m_root, C_PROJECT)],
+            [Path.Combine(m_root, PROJECT)],
             new Dictionary<string, string> { ["Configuration"] = "Debug" },
             resolveReferences: true
         );
@@ -397,20 +397,20 @@ public sealed class DocumentationReferenceTests : IDisposable
             () => DocumentationReferences.ValidateApiAsync([..comparisonArguments, "--sdk-snapshot", graphPath])
         );
         File.Delete(Path.Combine(m_root, "src/Inno.Probe/no-resolve"));
-        const string C_UNRELATED = "src/Inno.Unrelated/Inno.Unrelated.csproj";
-        Write(C_UNRELATED, "<Project Sdk=\"Missing.Unrelated.Sdk\" />");
+        const string UNRELATED = "src/Inno.Unrelated/Inno.Unrelated.csproj";
+        Write(UNRELATED, "<Project Sdk=\"Missing.Unrelated.Sdk\" />");
         JsonNode combined = JsonNode.Parse(File.ReadAllBytes(output))!;
         combined["projects"]!.AsArray().Add(
             JsonSerializer.SerializeToNode(new
             {
-                project = C_UNRELATED,
+                project = UNRELATED,
                 name = "Inno.Unrelated",
                 symbols = Array.Empty<object>()
             })
         );
         byte[] frozen = JsonSerializer.SerializeToUtf8Bytes(combined);
         string cache = Path.Combine(m_root, "artifacts", "documentation");
-        string documentation = PrepareDocumentation(frozen, C_PROJECT, C_UNRELATED);
+        string documentation = PrepareDocumentation(frozen, PROJECT, UNRELATED);
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, documentation, cache);
         Directory.Move(documentation, documentation + "-unavailable");
         string[] preparedArguments =
@@ -426,7 +426,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             "--reference",
             "reference/api/probe.json",
             "--project",
-            C_PROJECT,
+            PROJECT,
             "--output",
             comparison
         ];
@@ -436,11 +436,11 @@ public sealed class DocumentationReferenceTests : IDisposable
             Assert.Equal(indexed.snapshot, matched.RootElement.GetProperty("documentationSnapshot").GetString());
             Assert.Equal(new string('b', 40), matched.RootElement.GetProperty("documentationSourceTree").GetString());
             JsonElement owner = Assert.Single(matched.RootElement.GetProperty("projects").EnumerateArray());
-            Assert.Equal(C_PROJECT, owner.GetProperty("project").GetString());
+            Assert.Equal(PROJECT, owner.GetProperty("project").GetString());
             Assert.Equal(64, owner.GetProperty("referenceIdentity").GetString()!.Length);
         }
         byte[] protectedResult = File.ReadAllBytes(comparison);
-        string[] unknownOwner = preparedArguments.Select(argument => argument == C_PROJECT ? "src/Missing.csproj" : argument).ToArray();
+        string[] unknownOwner = preparedArguments.Select(argument => argument == PROJECT ? "src/Missing.csproj" : argument).ToArray();
         await Assert.ThrowsAsync<InvalidDataException>(() => DocumentationReferences.ValidateApiAsync(unknownOwner));
         Assert.Equal(protectedResult, File.ReadAllBytes(comparison));
         string[] overwriteCache = preparedArguments
@@ -506,12 +506,12 @@ public sealed class DocumentationReferenceTests : IDisposable
         string configuration,
         string? target
     ) {
-        const string C_PROJECTS = "[{\"project\":\"src/Probe.csproj\",\"name\":\"Probe\",\"symbols\":[]}]";
-        Write("first.json", "{\"model\":\"source-clr\",\"configuration\":\"Debug\",\"projects\":" + C_PROJECTS + "}");
+        const string PROJECTS = "[{\"project\":\"src/Probe.csproj\",\"name\":\"Probe\",\"symbols\":[]}]";
+        Write("first.json", "{\"model\":\"source-clr\",\"configuration\":\"Debug\",\"projects\":" + PROJECTS + "}");
         Write(
             "second.json",
             "{\"model\":\"source-clr\",\"configuration\":" + JsonSerializer.Serialize(configuration)
-            + ",\"target\":" + JsonSerializer.Serialize(target) + ",\"projects\":" + C_PROJECTS + "}"
+            + ",\"target\":" + JsonSerializer.Serialize(target) + ",\"projects\":" + PROJECTS + "}"
         );
         Write("report.json", "original result");
         InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(() => DocumentationReferences.ValidateApiAsync([
@@ -551,18 +551,18 @@ public sealed class DocumentationReferenceTests : IDisposable
     [Fact]
     public async Task RetiringSnapshotsPreservesReferencePayloadsForActiveReaders()
     {
-        const string C_SELECTED = "src/Inno.Probe/Inno.Probe.csproj";
-        const string C_UNRELATED = "src/Inno.Unrelated/Inno.Unrelated.csproj";
+        const string SELECTED = "src/Inno.Probe/Inno.Probe.csproj";
+        const string UNRELATED = "src/Inno.Unrelated/Inno.Unrelated.csproj";
         byte[] facts = JsonSerializer.SerializeToUtf8Bytes(new
         {
             model = "source-clr",
             configuration = "Debug",
             projects = new[]
             {
-                new { project = C_SELECTED, name = "Inno.Probe", symbols = Array.Empty<object>() }
+                new { project = SELECTED, name = "Inno.Probe", symbols = Array.Empty<object>() }
             }
         });
-        string documentation = PrepareDocumentation(facts, C_SELECTED, C_UNRELATED);
+        string documentation = PrepareDocumentation(facts, SELECTED, UNRELATED);
         string cache = Path.Combine(m_root, "artifacts", "documentation");
         DocumentationResult first = await DocumentationStore.IndexAsync(m_root, documentation, cache);
         string payload = Path.Combine(cache, "references", Convert.ToHexStringLower(SHA256.HashData(facts)));
@@ -570,7 +570,7 @@ public sealed class DocumentationReferenceTests : IDisposable
         {
             JsonNode changed = JsonNode.Parse(facts)!;
             changed["sourceApiStatus"] = "Unverified";
-            PrepareDocumentation(JsonSerializer.SerializeToUtf8Bytes(changed), C_SELECTED, C_UNRELATED);
+            PrepareDocumentation(JsonSerializer.SerializeToUtf8Bytes(changed), SELECTED, UNRELATED);
             DocumentationResult second = await DocumentationStore.IndexAsync(m_root, documentation, cache);
             Assert.NotEqual(first.snapshot, second.snapshot);
             BuildCacheCleanupPlan retirement = BuildCacheCleanupPlan.Create(

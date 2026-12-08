@@ -4,7 +4,7 @@ using Inno.Core.Identity;
 namespace Inno.Editor.Interactions;
 
 [EditorAction(
-    EditorBuiltInInteractionIDs.C_TOGGLE_SELECTION,
+    EditorBuiltInInteractionIDs.TOGGLE_SELECTION,
     description = "Adds the targets to the Editor selection or removes them from it."
 )]
 internal sealed class ToggleEditorSelectionAction : EditorAction<IdentityObject>

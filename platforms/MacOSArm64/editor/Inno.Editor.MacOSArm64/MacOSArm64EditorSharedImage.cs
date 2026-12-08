@@ -11,10 +11,10 @@ namespace Inno.Editor.MacOSArm64;
 
 internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
 {
-    private const string C_OBJC = "/usr/lib/libobjc.A.dylib";
-    private const string C_IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
-    private const string C_CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-    private static readonly nint IOSURFACE_FRAMEWORK = NativeLibrary.Load(C_IOSURFACE);
+    private const string OBJC = "/usr/lib/libobjc.A.dylib";
+    private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
+    private const string CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    private static readonly nint IOSURFACE_FRAMEWORK = NativeLibrary.Load(IOSURFACE);
     private readonly BgfxDevice m_device;
     private readonly nint m_surface;
     private readonly nint m_nativeTexture;
@@ -194,45 +194,45 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
 
     private static nint SurfaceKey(string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(IOSURFACE_FRAMEWORK, name));
 
-    [DllImport(C_IOSURFACE, EntryPoint = "IOSurfaceCreate")]
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceCreate")]
     private static extern nint CreateIOSurface(nint dictionary);
 
-    [DllImport(C_CORE_FOUNDATION, EntryPoint = "CFRelease")]
+    [DllImport(CORE_FOUNDATION, EntryPoint = "CFRelease")]
     private static extern void ReleaseCoreFoundation(nint value);
 
-    [DllImport(C_OBJC, EntryPoint = "objc_getClass")]
+    [DllImport(OBJC, EntryPoint = "objc_getClass")]
     private static extern nint GetClass([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-    [DllImport(C_OBJC, EntryPoint = "sel_registerName")]
+    [DllImport(OBJC, EntryPoint = "sel_registerName")]
     private static extern nint GetSelector([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern nint Send(
         nint receiver,
         nint selector
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern void SendVoid(
         nint receiver,
         nint selector
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern void SendUInt(
         nint receiver,
         nint selector,
         nuint value
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern nint Number(
         nint receiver,
         nint selector,
         ulong value
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern unsafe nint Dictionary(
         nint receiver,
         nint selector,
@@ -241,7 +241,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         nuint count
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern nint TextureDescriptor(
         nint receiver,
         nint selector,
@@ -251,7 +251,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         byte mipmapped
     );
 
-    [DllImport(C_OBJC, EntryPoint = "objc_msgSend")]
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern nint CreateMetalTexture(
         nint receiver,
         nint selector,

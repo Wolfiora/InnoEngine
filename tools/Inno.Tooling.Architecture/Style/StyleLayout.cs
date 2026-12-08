@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // Text operations shared by the layout rules.
 internal static class StyleLayout
 {
-    internal const int C_INDENT = 4;
-    internal const int C_WIDTH = 120;
-    internal const int C_HARD_WIDTH = 140;
+    internal const int INDENT = 4;
+    internal const int WIDTH = 120;
+    internal const int HARD_WIDTH = 140;
 
     // An expression in a hole of an interpolated string is never broken: the string stays one unit.
     internal static bool IsInInterpolation(SyntaxNode node)
@@ -68,7 +68,7 @@ internal static class StyleLayout
         foreach (SyntaxNode argument in list.items)
         {
             SyntaxToken first = argument.GetFirstToken();
-            if (!source.IsFirstOnLine(first) || source.Column(first.SpanStart) != indentation + C_INDENT) return false;
+            if (!source.IsFirstOnLine(first) || source.Column(first.SpanStart) != indentation + INDENT) return false;
         }
 
         return source.IsFirstOnLine(list.close) && source.Column(list.close.SpanStart) == indentation;
@@ -82,7 +82,7 @@ internal static class StyleLayout
     ) {
         string content = source.content;
         int indentation = source.Indentation(list.open.SpanStart);
-        var argumentIndent = new string(' ', indentation + C_INDENT);
+        var argumentIndent = new string(' ', indentation + INDENT);
         List<StyleEdit> edits = [];
         int previousEnd = list.open.Span.End;
         foreach (SyntaxNode argument in list.items)
@@ -90,7 +90,7 @@ internal static class StyleLayout
             SyntaxToken first = argument.GetFirstToken();
             if (!IsBlank(content, previousEnd, first.SpanStart)) return null;
             int startLine = source.LineNumber(first.SpanStart);
-            int delta = indentation + C_INDENT - source.Indentation(first.SpanStart);
+            int delta = indentation + INDENT - source.Indentation(first.SpanStart);
             edits.Add(new StyleEdit(previousEnd, first.SpanStart, "\n" + argumentIndent));
             int endLine = source.LineNumber(argument.Span.End);
             for (int line = startLine + 1; line <= endLine && delta != 0; line++)

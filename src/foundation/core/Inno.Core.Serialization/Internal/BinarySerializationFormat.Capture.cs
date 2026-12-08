@@ -4,7 +4,7 @@ namespace Inno.Core.Serialization;
 
 internal static partial class BinarySerializationFormat
 {
-    private const int C_MAX_CAPTURE_BLOCK_BYTES = 64 * 1024;
+    private const int MAX_CAPTURE_BLOCK_BYTES = 64 * 1024;
 
     private static byte[]? TryGetEncodedCapture(ObjectSerializationNode node)
     {
@@ -27,7 +27,7 @@ internal static partial class BinarySerializationFormat
             node.RejectEncodedCapture();
             return null;
         }
-        if (length > C_MAX_CAPTURE_BLOCK_BYTES)
+        if (length > MAX_CAPTURE_BLOCK_BYTES)
         {
             node.RejectEncodedCapture();
             return null;

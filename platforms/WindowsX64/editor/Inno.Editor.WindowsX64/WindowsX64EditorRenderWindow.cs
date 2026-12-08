@@ -7,7 +7,7 @@ namespace Inno.Editor.WindowsX64;
 
 internal sealed partial class WindowsX64EditorRenderWindow : IDisposable
 {
-    private const uint C_WS_POPUP = 0x8000_0000;
+    private const uint WS_POPUP = 0x8000_0000;
     private nint m_handle;
 
     private WindowsX64EditorRenderWindow(nint handle)
@@ -31,7 +31,7 @@ internal sealed partial class WindowsX64EditorRenderWindow : IDisposable
     internal static (PlatformNativeHandles handles, IDisposable owner) Create()
     {
         // The Avalonia compositor owns the visible HWND and its swapchain.
-        nint handle = CreateWindowEx(0, "STATIC", null, C_WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0);
+        nint handle = CreateWindowEx(0, "STATIC", null, WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0);
         if (handle == 0)
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());

@@ -4,13 +4,13 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class FrameStatisticsSampler
 {
-    private const int C_SAMPLE_CAPACITY = 120;
-    private const float C_SAMPLE_INTERVAL_SECONDS = 0.5f;
-    private const float C_SAMPLE_RESET_SECONDS = 1f;
-    private const float C_SAMPLE_WINDOW_SECONDS = 60f;
-    private readonly float[] m_frameTimes = new float[C_SAMPLE_CAPACITY];
-    private readonly float[] m_frameRates = new float[C_SAMPLE_CAPACITY];
-    private readonly float[] m_sampleTimes = new float[C_SAMPLE_CAPACITY];
+    private const int SAMPLE_CAPACITY = 120;
+    private const float SAMPLE_INTERVAL_SECONDS = 0.5f;
+    private const float SAMPLE_RESET_SECONDS = 1f;
+    private const float SAMPLE_WINDOW_SECONDS = 60f;
+    private readonly float[] m_frameTimes = new float[SAMPLE_CAPACITY];
+    private readonly float[] m_frameRates = new float[SAMPLE_CAPACITY];
+    private readonly float[] m_sampleTimes = new float[SAMPLE_CAPACITY];
     private float m_lastFrameTime = float.NaN;
     private float m_nextSampleTime;
     private double m_duration;
@@ -31,14 +31,14 @@ internal sealed class FrameStatisticsSampler
             return false;
         }
         if (float.IsFinite(m_lastFrameTime)
-            && (totalTime < m_lastFrameTime || totalTime - m_lastFrameTime > C_SAMPLE_RESET_SECONDS
+            && (totalTime < m_lastFrameTime || totalTime - m_lastFrameTime > SAMPLE_RESET_SECONDS
                 || totalTime - m_lastFrameTime > frameDeltaTime * 1.5f + 0.0001f)
         ) {
             Reset();
         }
         m_lastFrameTime = totalTime;
         int expired = 0;
-        while (expired < m_count && m_sampleTimes[expired] < totalTime - C_SAMPLE_WINDOW_SECONDS)
+        while (expired < m_count && m_sampleTimes[expired] < totalTime - SAMPLE_WINDOW_SECONDS)
         {
             expired++;
         }
@@ -51,14 +51,14 @@ internal sealed class FrameStatisticsSampler
         }
         deltaTime = (float)(m_duration / m_frames);
         framesPerSecond = (float)(m_frames / m_duration);
-        if (m_count == C_SAMPLE_CAPACITY)
+        if (m_count == SAMPLE_CAPACITY)
         {
             RemoveOldest(1);
         }
         m_frameTimes[m_count] = deltaTime * 1000f;
         m_frameRates[m_count] = framesPerSecond;
         m_sampleTimes[m_count++] = totalTime;
-        m_nextSampleTime = totalTime + C_SAMPLE_INTERVAL_SECONDS;
+        m_nextSampleTime = totalTime + SAMPLE_INTERVAL_SECONDS;
         m_frames = 0;
         m_duration = 0d;
         return true;

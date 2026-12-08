@@ -11,11 +11,11 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptApiStubSourceBuilder
 {
-    private const BindingFlags C_DECLARED_MEMBERS = BindingFlags.Public
-                                                    | BindingFlags.NonPublic
-                                                    | BindingFlags.Instance
-                                                    | BindingFlags.Static
-                                                    | BindingFlags.DeclaredOnly;
+    private const BindingFlags DECLARED_MEMBERS = BindingFlags.Public
+                                                  | BindingFlags.NonPublic
+                                                  | BindingFlags.Instance
+                                                  | BindingFlags.Static
+                                                  | BindingFlags.DeclaredOnly;
 
     private static readonly HashSet<string> KEYWORDS = new(StringComparer.Ordinal)
     {
@@ -359,7 +359,7 @@ internal static class ScriptApiStubSourceBuilder
         StringBuilder builder,
         Type type
     ) {
-        foreach (FieldInfo field in type.GetFields(C_DECLARED_MEMBERS))
+        foreach (FieldInfo field in type.GetFields(DECLARED_MEMBERS))
         {
             if (!IsVisible(field) || field.IsSpecialName)
             {
@@ -414,7 +414,7 @@ internal static class ScriptApiStubSourceBuilder
         {
             return;
         }
-        foreach (ConstructorInfo constructor in type.GetConstructors(C_DECLARED_MEMBERS))
+        foreach (ConstructorInfo constructor in type.GetConstructors(DECLARED_MEMBERS))
         {
             if (!IsVisible(constructor) || type.IsValueType && constructor.GetParameters().Length == 0)
             {
@@ -439,7 +439,7 @@ internal static class ScriptApiStubSourceBuilder
         StringBuilder builder,
         Type type
     ) {
-        foreach (PropertyInfo property in type.GetProperties(C_DECLARED_MEMBERS))
+        foreach (PropertyInfo property in type.GetProperties(DECLARED_MEMBERS))
         {
             MethodInfo? getter = IsVisible(property.GetMethod) ? property.GetMethod : null;
             MethodInfo? setter = IsVisible(property.SetMethod) ? property.SetMethod : null;
@@ -521,7 +521,7 @@ internal static class ScriptApiStubSourceBuilder
         StringBuilder builder,
         Type type
     ) {
-        foreach (EventInfo eventInfo in type.GetEvents(C_DECLARED_MEMBERS))
+        foreach (EventInfo eventInfo in type.GetEvents(DECLARED_MEMBERS))
         {
             MethodInfo? accessor = MoreVisible(eventInfo.AddMethod, eventInfo.RemoveMethod);
             if (!IsVisible(accessor))
@@ -558,7 +558,7 @@ internal static class ScriptApiStubSourceBuilder
         StringBuilder builder,
         Type type
     ) {
-        foreach (MethodInfo method in type.GetMethods(C_DECLARED_MEMBERS))
+        foreach (MethodInfo method in type.GetMethods(DECLARED_MEMBERS))
         {
             if (!IsVisible(method)
                 || method.Name == "Finalize" && method.GetParameters().Length == 0

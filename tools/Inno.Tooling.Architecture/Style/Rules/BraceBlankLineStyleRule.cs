@@ -7,9 +7,9 @@ namespace Inno.Tooling.Architecture;
 // S-04: no blank line follows an opening brace or precedes a closing brace.
 internal sealed class BraceBlankLineStyleRule : StyleRule
 {
-    private const string C_ID = "S-04";
+    private const string ID = "S-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -21,7 +21,7 @@ internal sealed class BraceBlankLineStyleRule : StyleRule
     ) {
         foreach (StyleEdit edit in Fix(source))
         {
-            findings.Add(source.Finding(C_ID, edit.start, "Remove the blank line next to the brace."));
+            findings.Add(source.Finding(ID, edit.start, "Remove the blank line next to the brace."));
         }
     }
 

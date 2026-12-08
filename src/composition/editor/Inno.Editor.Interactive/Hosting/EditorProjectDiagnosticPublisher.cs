@@ -5,7 +5,7 @@ namespace Inno.Editor.Interactive;
 
 internal sealed class EditorProjectDiagnosticPublisher : IDisposable
 {
-    private const string C_PERSISTENCE_GROUP = "Project State Persistence";
+    private const string PERSISTENCE_GROUP = "Project State Persistence";
 
     private string m_state = string.Empty;
 
@@ -24,7 +24,7 @@ internal sealed class EditorProjectDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Inno.Core.Diagnostics.Diagnostics.Set(C_PERSISTENCE_GROUP, Diagnostic.Error("EDITOR-PERSISTENCE", exception.Message));
+        Inno.Core.Diagnostics.Diagnostics.Set(PERSISTENCE_GROUP, Diagnostic.Error("EDITOR-PERSISTENCE", exception.Message));
         m_state = state;
         return true;
     }
@@ -35,7 +35,7 @@ internal sealed class EditorProjectDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Inno.Core.Diagnostics.Diagnostics.Clear(C_PERSISTENCE_GROUP);
+        Inno.Core.Diagnostics.Diagnostics.Clear(PERSISTENCE_GROUP);
         m_state = string.Empty;
     }
 }

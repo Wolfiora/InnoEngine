@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // P-01: a parameter list with two or more parameters is fully expanded; one with fewer stays on one line.
 internal sealed class ParameterListStyleRule : StyleRule
 {
-    private const string C_ID = "P-01";
+    private const string ID = "P-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -26,7 +26,7 @@ internal sealed class ParameterListStyleRule : StyleRule
             string message = expand
                              ? "Expand the parameter list: one parameter per line and ')' on its own line."
                              : "Keep a parameter list with fewer than two parameters on one line.";
-            findings.Add(source.Finding(C_ID, list.open.SpanStart, message));
+            findings.Add(source.Finding(ID, list.open.SpanStart, message));
         }
     }
 
@@ -79,7 +79,7 @@ internal sealed class ParameterListStyleRule : StyleRule
                 // The hard line limit (F-04) outranks the one-line form of a single parameter.
                 string? joined = StyleLayout.Join(source, list.open, list.close);
                 int tail = source.Line(list.close.SpanStart).End - list.close.Span.End;
-                if (joined is null || source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.C_HARD_WIDTH)
+                if (joined is null || source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.HARD_WIDTH)
                 {
                     continue;
                 }

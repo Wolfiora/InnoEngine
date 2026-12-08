@@ -13,11 +13,11 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaGraphCanvas : Control
 {
-    private const double C_NODE_WIDTH = 204;
-    private const double C_HEADER_HEIGHT = 30;
-    private const double C_PORT_HEIGHT = 23;
-    private const double C_NODE_GAP = 24;
-    private const int C_GRID_SPACING = 24;
+    private const double NODE_WIDTH = 204;
+    private const double HEADER_HEIGHT = 30;
+    private const double PORT_HEIGHT = 23;
+    private const double NODE_GAP = 24;
+    private const int GRID_SPACING = 24;
     private readonly GraphCanvasState m_state = new();
     private readonly Dictionary<GraphNodeID, GraphPosition> m_preview = [];
     private Node[] m_nodes = [];
@@ -232,14 +232,14 @@ internal sealed class AvaloniaGraphCanvas : Control
     internal GraphPosition FindInsertionPosition()
     {
         GraphPosition center = ToGraph(new Point(Bounds.Width / 2, Bounds.Height / 2));
-        double x = center.x - C_NODE_WIDTH / 2;
+        double x = center.x - NODE_WIDTH / 2;
         double y = center.y;
         foreach (Node node in m_nodes)
         {
             Rect box = NodeBounds(node);
-            if (box.Right + C_NODE_GAP > x && box.Left - C_NODE_GAP < x + C_NODE_WIDTH)
+            if (box.Right + NODE_GAP > x && box.Left - NODE_GAP < x + NODE_WIDTH)
             {
-                y = Math.Max(y, box.Bottom + C_NODE_GAP);
+                y = Math.Max(y, box.Bottom + NODE_GAP);
             }
         }
         return new GraphPosition((float)x, (float)y);
@@ -343,7 +343,7 @@ internal sealed class AvaloniaGraphCanvas : Control
     private Rect NodeBounds(Node node)
     {
         GraphPosition point = m_preview.GetValueOrDefault(node.record.id, node.record.position);
-        return new Rect(point.x, point.y, C_NODE_WIDTH, C_HEADER_HEIGHT + Math.Max(1, node.ports.Length) * C_PORT_HEIGHT);
+        return new Rect(point.x, point.y, NODE_WIDTH, HEADER_HEIGHT + Math.Max(1, node.ports.Length) * PORT_HEIGHT);
     }
 
     private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> PortPositions()
@@ -356,7 +356,7 @@ internal sealed class AvaloniaGraphCanvas : Control
             {
                 Port port = node.ports[index];
                 double x = port.direction == GraphPortDirection.Input ? box.Left : box.Right;
-                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + C_HEADER_HEIGHT + (index + 0.5) * C_PORT_HEIGHT);
+                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + HEADER_HEIGHT + (index + 0.5) * PORT_HEIGHT);
             }
         }
         return positions;
@@ -397,7 +397,7 @@ internal sealed class AvaloniaGraphCanvas : Control
 
     private void DrawGrid(DrawingContext context)
     {
-        double spacing = C_GRID_SPACING * m_state.zoom;
+        double spacing = GRID_SPACING * m_state.zoom;
         if (spacing < 9)
         {
             spacing *= 4;
@@ -421,7 +421,7 @@ internal sealed class AvaloniaGraphCanvas : Control
         bool selected = selectedNodes.Contains(node.record.id);
         IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
         context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
-        context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + C_HEADER_HEIGHT), new Point(box.Right, box.Top + C_HEADER_HEIGHT));
+        context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + HEADER_HEIGHT), new Point(box.Right, box.Top + HEADER_HEIGHT));
         DrawLabel(context, node.title, new Point(box.Left + 12, box.Top + 7), "EditorTextBrush", box.Width - 24);
         foreach (Port port in node.ports)
         {

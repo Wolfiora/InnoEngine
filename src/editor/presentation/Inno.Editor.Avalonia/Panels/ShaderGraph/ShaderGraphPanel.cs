@@ -1,19 +1,19 @@
 using System;
 using Avalonia.Controls;
+using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorPanel(ShaderGraphPanel.C_ID, "Shader Editor", order: 230, defaultOpen: false, menuPath: "Authoring")]
+[EditorPanel(ShaderGraphPanel.ID, "Shader Editor", order: 230, defaultOpen: false, menuPath: "Authoring")]
+[Icon(IconIDs.SHADER)]
 internal sealed class ShaderGraphPanel(Func<EditorWorkbench> workbench) : AvaloniaViewPanel<AvaloniaShaderGraphPanel>
 {
-    internal const string C_ID = "rendering.shader-editor";
+    internal const string ID = "rendering.shader-editor";
 
     private Guid m_activeAssetID;
 
     internal override AvaloniaDockRegion defaultRegion => AvaloniaDockRegion.Center;
-
-    internal override string panelGlyph => EditorIcons.C_SHADER;
 
     /// <summary>
     /// Records the persistent identity of the active Shader source for the current project.

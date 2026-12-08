@@ -61,7 +61,7 @@ internal sealed partial class EditorSceneWorkspace
         }
         document.isDirty = wasDirty;
         document.nextRefreshTimestamp = Stopwatch.GetTimestamp()
-                                        + (long)(Stopwatch.Frequency * C_DIRTY_REFRESH_SECONDS);
+                                        + (long)(Stopwatch.Frequency * DIRTY_REFRESH_SECONDS);
         return true;
     }
 
@@ -78,12 +78,12 @@ internal sealed partial class EditorSceneWorkspace
             return;
         }
         string extension = Path.GetExtension(newPath);
-        if (string.Equals(extension, C_SCENE_EXTENSION, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(extension, SCENE_EXTENSION, StringComparison.OrdinalIgnoreCase))
         {
             ApplySceneRename(oldPath, newPath);
             return;
         }
-        if (string.Equals(extension, C_PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(extension, PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase))
         {
             ApplyPrefabRename(oldPath, newPath);
         }
@@ -140,7 +140,7 @@ internal sealed partial class EditorSceneWorkspace
         }
         document.isDirty = wasDirty;
         document.nextRefreshTimestamp = Stopwatch.GetTimestamp()
-                                        + (long)(Stopwatch.Frequency * C_DIRTY_REFRESH_SECONDS);
+                                        + (long)(Stopwatch.Frequency * DIRTY_REFRESH_SECONDS);
     }
 
     private string RenameSceneSourceIfNeeded(
@@ -149,7 +149,7 @@ internal sealed partial class EditorSceneWorkspace
     ) {
         string currentPath = NormalizePath(document.sourcePath);
         string directory = NormalizePath(Path.GetDirectoryName(currentPath));
-        string targetPath = Combine(directory, SanitizeFileName(scene.name) + C_SCENE_EXTENSION);
+        string targetPath = Combine(directory, SanitizeFileName(scene.name) + SCENE_EXTENSION);
         if (string.Equals(currentPath, targetPath, StringComparison.Ordinal))
         {
             return currentPath;

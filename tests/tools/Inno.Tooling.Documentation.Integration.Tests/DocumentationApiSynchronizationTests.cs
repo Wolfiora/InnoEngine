@@ -35,7 +35,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task ManualMemberSurvivesXmlChangesWhileItsSiblingUpdates()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string manual = File.ReadAllText(member).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal)
                         + "\nUse this count after the owner has published the snapshot.\n";
         File.WriteAllText(member, manual);
@@ -43,27 +43,27 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
         await SyncAsync();
         Assert.Equal(Body(manual), Body(File.ReadAllText(member)));
         Assert.Contains("outdatedFor:", File.ReadAllText(member));
-        Assert.True(string.IsNullOrWhiteSpace(Body(File.ReadAllText(Fragment(C_TYPE)))));
+        Assert.True(string.IsNullOrWhiteSpace(Body(File.ReadAllText(Fragment(TYPE)))));
         string cache = Path.Combine(m_root, "artifacts/query");
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo[] pages = (await snapshot.ExportCatalogAsync()).pages.Where(page => page.kind == "api").ToArray();
         Assert.All(pages, page => Assert.Contains("Updated source documentation.", page.markdown));
-        DocumentationPageInfo memberPage = Assert.Single(pages.Where(page => page.symbols.ContainsKey(C_MEMBER)));
+        DocumentationPageInfo memberPage = Assert.Single(pages.Where(page => page.symbols.ContainsKey(MEMBER)));
         Assert.True(
             memberPage.markdown.IndexOf("> [!OUTDATED]", StringComparison.Ordinal)
             < memberPage.markdown.IndexOf("Updated source documentation.", StringComparison.Ordinal)
         );
         Assert.Contains("Use this count after the owner has published the snapshot.", memberPage.markdown);
         Assert.Contains("Updated source documentation.", File.ReadAllText(Path.Combine(m_root, "content/en/api/engine/probe/index.md")));
-        Assert.Contains("| Updated source documentation. |", Assert.Single(pages.Where(page => page.symbols.ContainsKey(C_TYPE))).markdown);
+        Assert.Contains("| Updated source documentation. |", Assert.Single(pages.Where(page => page.symbols.ContainsKey(TYPE))).markdown);
     }
 
     [Fact]
     public async Task EditingADescriptionClearsAutomaticStalenessUntilTheNextSourceChange()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         File.WriteAllText(member, File.ReadAllText(member).Replace("source: xml", "source: Ada", StringComparison.Ordinal));
         Bind(description: "A changed\ncontract.");
         await SyncAsync();
@@ -74,7 +74,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
             using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(path, index.snapshot);
             Assert.Contains(
                 "> [!" + status + "]",
-                (await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe"))).hits.Single().text
+                (await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe"))).hits.Single().text
             );
         }
         await AssertStatusAsync("OUTDATED");
@@ -98,7 +98,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task InvalidOutdatedMetadataCannotBeOverwritten(string value)
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string invalid = File.ReadAllText(member).Replace("outdated: false", "outdated: " + value, StringComparison.Ordinal);
         File.WriteAllText(member, invalid);
         await Assert.ThrowsAsync<InvalidDataException>(SyncAsync);
@@ -109,7 +109,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task LegacyStaleApiRetainsOutdatedStatusDuringMigration()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string legacy = File.ReadAllText(member)
             .Replace("sourceFingerprint:", "reviewed:", StringComparison.Ordinal)
             .Replace("source: xml", "source: Ada", StringComparison.Ordinal)
@@ -124,7 +124,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task MissingSourceRemainsGeneratorOwned()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         File.WriteAllText(member, File.ReadAllText(member).Replace("source: xml\n", string.Empty, StringComparison.Ordinal));
         Bind(description: "A fresh description.");
         await SyncAsync();
@@ -139,7 +139,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task RemovalDeletesXmlAndPreservesManualProse(bool manual)
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         if (manual)
         {
             File.WriteAllText(member, File.ReadAllText(member).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal));
@@ -157,7 +157,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task CaseOnlyTypeRenameKeepsOnePageAndItsManualProse(bool manual)
     {
         await SyncAsync();
-        string page = Fragment(C_TYPE);
+        string page = Fragment(TYPE);
         if (manual)
         {
             File.WriteAllText(
@@ -184,7 +184,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task BlankAuthorCannotOverwriteAnyContent()
     {
         await SyncAsync();
-        string member = Fragment(C_MEMBER);
+        string member = Fragment(MEMBER);
         string invalid = File.ReadAllText(member).Replace("source: xml", "source: \"\"", StringComparison.Ordinal);
         File.WriteAllText(member, invalid);
         Bind(description: "New XML.");
@@ -196,11 +196,11 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task CorruptCaptureAndPrecancellationCannotChangeContent()
     {
         await SyncAsync();
-        string type = File.ReadAllText(Fragment(C_TYPE));
+        string type = File.ReadAllText(Fragment(TYPE));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SyncAsync(new CancellationToken(true)));
         File.AppendAllText(Path.Combine(m_root, "reference/api/probe.json"), " ");
         await Assert.ThrowsAsync<InvalidDataException>(SyncAsync);
-        Assert.Equal(type, File.ReadAllText(Fragment(C_TYPE)));
+        Assert.Equal(type, File.ReadAllText(Fragment(TYPE)));
     }
 
     [Theory]
@@ -257,8 +257,8 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task NamedAuthorAndDescriptionsSurviveSyncAndReachTablesAndQueries()
     {
         await SyncAsync();
-        string typePath = Fragment(C_TYPE);
-        string memberPath = Fragment(C_MEMBER);
+        string typePath = Fragment(TYPE);
+        string memberPath = Fragment(MEMBER);
         File.WriteAllText(
             typePath,
             File.ReadAllText(typePath)
@@ -282,8 +282,8 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
-        DocumentationPageInfo type = Assert.Single(catalog.pages.Where(page => page.symbols.ContainsKey(C_TYPE)));
-        DocumentationPageInfo member = Assert.Single(catalog.pages.Where(page => page.symbols.ContainsKey(C_MEMBER)));
+        DocumentationPageInfo type = Assert.Single(catalog.pages.Where(page => page.symbols.ContainsKey(TYPE)));
+        DocumentationPageInfo member = Assert.Single(catalog.pages.Where(page => page.symbols.ContainsKey(MEMBER)));
         Assert.Contains("> - Custom type introduction", type.markdown);
         Assert.Contains("Custom member introduction<br><br>Second member paragraph", type.markdown);
         Assert.Contains("> - Second member paragraph", member.markdown);
@@ -292,7 +292,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
             catalog.pages,
             page => page.markdown.Contains("Custom type introduction<br><br>Second type paragraph", StringComparison.Ordinal)
         );
-        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", C_MEMBER, "Inno.Probe"))).hits);
+        DocumentationHit hit = Assert.Single((await snapshot.QueryAsync(new DocumentationRequest("symbol", MEMBER, "Inno.Probe"))).hits);
         Assert.Contains("Custom member introduction", hit.text);
         Assert.DoesNotContain("Changed XML.", member.markdown);
     }
@@ -304,7 +304,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     public async Task InvalidDescriptionDoesNotOverwriteContent(string value)
     {
         await SyncAsync();
-        string path = Fragment(C_TYPE);
+        string path = Fragment(TYPE);
         string invalid = File.ReadAllText(path).Replace("description: null", "description: " + value, StringComparison.Ordinal);
         File.WriteAllText(path, invalid);
         await Assert.ThrowsAsync<InvalidDataException>(SyncAsync);
@@ -316,7 +316,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
     {
         SetTypeDocumentation("<member><summary>Original summary.</summary><remarks>Original remarks.</remarks></member>");
         await SyncAsync();
-        string path = Fragment(C_TYPE);
+        string path = Fragment(TYPE);
         string text = File.ReadAllText(path).Replace("source: xml", "source: Ada Example", StringComparison.Ordinal);
         string body = "\n\n## Remarks\n\nMy independently maintained ownership explanation.\n";
         File.WriteAllText(path, text[..(text.Length - Body(text).Length)] + body);
@@ -328,7 +328,7 @@ public sealed class DocumentationApiSynchronizationTests : DocumentationApiFixtu
         DocumentationResult indexed = await DocumentationStore.IndexAsync(m_root, m_root, cache);
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, indexed.snapshot);
         DocumentationPageInfo page = Assert.Single(
-            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(C_TYPE))
+            (await snapshot.ExportCatalogAsync()).pages.Where(page => page.symbols.ContainsKey(TYPE))
         );
         Assert.Contains("# Value\n\n> - Updated source summary.", page.markdown);
         Assert.True(

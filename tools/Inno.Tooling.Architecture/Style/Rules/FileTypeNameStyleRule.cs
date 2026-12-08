@@ -12,9 +12,9 @@ namespace Inno.Tooling.Architecture;
 // Whether that companion is used only by the primary type is left to review.
 internal sealed class FileTypeNameStyleRule : StyleRule
 {
-    private const string C_ID = "F-02";
+    private const string ID = "F-02";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -33,7 +33,7 @@ internal sealed class FileTypeNameStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     types[0].SpanStart,
                     $"Name the file after its primary type. `{Path.GetFileName(source.path)}` declares no `{primary}`."
                 )
@@ -45,7 +45,7 @@ internal sealed class FileTypeNameStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     types[0].SpanStart,
                     $"Put the primary type `{primary}` first. Found `{Name(types[0])}`."
                 )
@@ -57,7 +57,7 @@ internal sealed class FileTypeNameStyleRule : StyleRule
             if (Name(type) == primary || IsCompanion(type)) continue;
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     type.SpanStart,
                     $"Move `{Name(type)}` to its own file. Only an enum, a delegate or a positional record shares a file."
                 )

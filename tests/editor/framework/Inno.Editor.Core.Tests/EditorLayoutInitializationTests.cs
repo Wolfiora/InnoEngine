@@ -13,7 +13,7 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed class EditorLayoutInitializationTests : IDisposable
 {
-    private const string C_TEMPLATE = """
+    private const string TEMPLATE = """
                                       [AvaloniaWorkbench]
                                       BottomWeight=0.25
 
@@ -40,7 +40,7 @@ public sealed class EditorLayoutInitializationTests : IDisposable
     [Fact]
     public void MissingProjectDocumentReceivesOnlyTheStandardLayout()
     {
-        string template = C_TEMPLATE;
+        string template = TEMPLATE;
         EditorContext context = CreateContext(template);
         Assert.Equal(template, File.ReadAllText(context.layoutPath));
         Assert.False(context.SaveLayoutIfChanged());
@@ -66,7 +66,7 @@ public sealed class EditorLayoutInitializationTests : IDisposable
         var timestamp = new DateTime(2020, 2, 3, 4, 5, 6, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(path, timestamp);
         byte[] bytes = File.ReadAllBytes(path);
-        EditorContext context = CreateContext(C_TEMPLATE);
+        EditorContext context = CreateContext(TEMPLATE);
         Assert.Equal(bytes, File.ReadAllBytes(path));
         Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
         Assert.False(context.SaveLayoutIfChanged());
@@ -91,19 +91,19 @@ public sealed class EditorLayoutInitializationTests : IDisposable
     public void FailedCreationDoesNotLeaveAPartialFileOrStagingPayload()
     {
         Directory.CreateDirectory(Path.Combine(m_root, "editor.ini"));
-        Assert.Throws<IOException>(() => CreateContext(C_TEMPLATE));
+        Assert.Throws<IOException>(() => CreateContext(TEMPLATE));
         Assert.Empty(Directory.GetFiles(m_root));
     }
 
     [Fact]
     public void OrdinarySaveAndReopenRetainLayoutAndIndependentStateSections()
     {
-        EditorContext context = CreateContext(C_TEMPLATE);
+        EditorContext context = CreateContext(TEMPLATE);
         context.SetLayoutSection("Module.fixture", new Dictionary<string, string> { ["value"] = "42" });
         context.SetPresentationLayout("[AvaloniaWorkbench]\nBottomWeight=0.4\n");
         context.SaveLayout();
         byte[] saved = File.ReadAllBytes(context.layoutPath);
-        EditorContext reopened = CreateContext(C_TEMPLATE);
+        EditorContext reopened = CreateContext(TEMPLATE);
         Assert.Contains("BottomWeight=0.4", reopened.presentationLayout);
         Assert.True(reopened.TryGetLayoutSection("Module.fixture", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("42", values["value"]);

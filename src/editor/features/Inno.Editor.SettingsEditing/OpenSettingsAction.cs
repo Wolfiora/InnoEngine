@@ -2,8 +2,8 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorAction(SettingsInteractionIDs.C_OPEN, description = "Opens the Settings window.")]
-[EditorMenu(SettingsInteractionIDs.C_OPEN, SettingsInteractionIDs.C_MAIN_MENU_AREA, "Edit/Settings...", order: 1000)]
+[EditorAction(SettingsInteractionIDs.OPEN, description = "Opens the Settings window.")]
+[EditorMenu(SettingsInteractionIDs.OPEN, SettingsInteractionIDs.MAIN_MENU_AREA, "Edit/Settings...", order: 1000)]
 internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAction
 {
     /// <inheritdoc/>

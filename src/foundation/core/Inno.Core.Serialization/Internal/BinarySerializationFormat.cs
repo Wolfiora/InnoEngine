@@ -7,8 +7,8 @@ namespace Inno.Core.Serialization;
 
 internal static partial class BinarySerializationFormat
 {
-    private const string C_MAGIC = "INNO-BINARY-CURRENT";
-    private const int C_MAX_COLLECTION_COUNT = 16_777_216;
+    private const string MAGIC = "INNO-BINARY-CURRENT";
+    private const int MAX_COLLECTION_COUNT = 16_777_216;
 
     internal static byte[] Encode(SerializationNode root) => Encode(root, includeMagic: true);
 
@@ -17,7 +17,7 @@ internal static partial class BinarySerializationFormat
         SerializationNode root
     ) {
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
-        writer.Write(C_MAGIC);
+        writer.Write(MAGIC);
         WriteNode(writer, root);
         writer.Flush();
     }
@@ -29,7 +29,7 @@ internal static partial class BinarySerializationFormat
             using var stream = new MemoryStream(bytes.ToArray(), writable: false);
             using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
             string magic = reader.ReadString();
-            if (!string.Equals(magic, C_MAGIC, StringComparison.Ordinal))
+            if (!string.Equals(magic, MAGIC, StringComparison.Ordinal))
             {
                 throw new InvalidDataException($"Invalid serialization magic '{magic}'.");
             }
@@ -293,7 +293,7 @@ internal static partial class BinarySerializationFormat
         string path
     ) {
         int count = reader.ReadInt32();
-        if (count < 0 || count > C_MAX_COLLECTION_COUNT)
+        if (count < 0 || count > MAX_COLLECTION_COUNT)
         {
             throw new InvalidDataException($"Invalid serialization {kind} count {count} at '{path}'.");
         }
@@ -312,13 +312,13 @@ internal static partial class BinarySerializationFormat
         bool includeMagic,
         bool useObjectCache = true
     ) {
-        int length = checked(GetEncodedSize(node) + (includeMagic ? GetEncodedStringSize(C_MAGIC) : 0));
+        int length = checked(GetEncodedSize(node) + (includeMagic ? GetEncodedStringSize(MAGIC) : 0));
         var data = new byte[length];
         using var stream = new MemoryStream(data, writable: true);
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
         if (includeMagic)
         {
-            writer.Write(C_MAGIC);
+            writer.Write(MAGIC);
         }
         WriteNode(writer, node, useObjectCache);
         writer.Flush();

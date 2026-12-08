@@ -19,7 +19,7 @@ namespace Inno.Editor.Rendering;
 [EditorModule("rendering.pipeline-documents", order: 170)]
 public sealed partial class PipelineDocuments : EditorModule
 {
-    internal const string C_HISTORY = "inno.pipeline/draft";
+    internal const string HISTORY = "inno.pipeline/draft";
     private readonly TypeCatalog m_types;
 
     internal PipelineDocuments(
@@ -31,7 +31,7 @@ public sealed partial class PipelineDocuments : EditorModule
         this.assets = assets;
         this.serialization = serialization;
         m_types = types;
-        this.drafts = new(assets, serialization, interactions, "inno.pipeline", C_HISTORY, ".irenderpipeline", "Pipeline");
+        this.drafts = new(assets, serialization, interactions, "inno.pipeline", HISTORY, ".irenderpipeline", "Pipeline");
     }
 
     /// <summary>

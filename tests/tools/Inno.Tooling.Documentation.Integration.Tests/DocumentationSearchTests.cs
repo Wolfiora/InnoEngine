@@ -42,7 +42,7 @@ public sealed class DocumentationSearchTests : DocumentationSnapshotFixture
         using (DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache))
         {
             DocumentationResult symbol = await snapshot.QueryAsync(
-                new DocumentationRequest("symbol", C_SYMBOL, "Inno.Probe", "host-runtime")
+                new DocumentationRequest("symbol", SYMBOL, "Inno.Probe", "host-runtime")
             );
             Assert.Equal("Partial", symbol.status);
             Assert.Contains("Read(string key)", symbol.hits.Single().text);
@@ -53,7 +53,7 @@ public sealed class DocumentationSearchTests : DocumentationSnapshotFixture
         Write("content/en/script.md", Api("probe-script", "runtime-script"));
         await IndexAsync();
         using DocumentationSnapshot updated = await DocumentationStore.OpenAsync(cache);
-        DocumentationResult ambiguous = await updated.QueryAsync(new DocumentationRequest("symbol", C_SYMBOL, "Inno.Probe"));
+        DocumentationResult ambiguous = await updated.QueryAsync(new DocumentationRequest("symbol", SYMBOL, "Inno.Probe"));
         Assert.Equal("Ambiguous", ambiguous.status);
         Assert.Equal(2, ambiguous.hits.Count);
         Assert.Equal("Ambiguous", (await updated.QueryAsync(new DocumentationRequest("symbol", "Read", "Inno.Probe"))).status);
@@ -158,13 +158,13 @@ public sealed class DocumentationSearchTests : DocumentationSnapshotFixture
     [Fact]
     public async Task NaturalTaskTiesPreferGuidesWhileIdentifiersKeepReferencePriority()
     {
-        const string C_PREFAB_SYMBOL = "M:Inno.Probe.InstantiatePrefab";
+        const string PREFAB_SYMBOL = "M:Inno.Probe.InstantiatePrefab";
         Write(
             "content/en/prefab-api.md",
             Page(
                 "a-prefab-api",
                 "Prefab API",
-                "## InstantiatePrefab\n\n<!-- api: " + C_PREFAB_SYMBOL + " " + new string('a', 64)
+                "## InstantiatePrefab\n\n<!-- api: " + PREFAB_SYMBOL + " " + new string('a', 64)
                 + " -->\n\n```csharp\npublic void InstantiatePrefab();\n```\n\nCreate an owned instance.\n",
                 "kind: api\nowners: [Inno.Probe]\napiSurface: host-runtime\n"
             )
@@ -194,8 +194,8 @@ public sealed class DocumentationSearchTests : DocumentationSnapshotFixture
         Assert.Equal("a-prefab-api", Assert.Single(next.hits).pageId);
         DocumentationResult identifier = await snapshot.QueryAsync(new DocumentationRequest("search", "InstantiatePrefab"));
         Assert.Equal("a-prefab-api", identifier.hits[0].pageId);
-        DocumentationResult exact = await snapshot.QueryAsync(new DocumentationRequest("search", C_PREFAB_SYMBOL));
-        Assert.Equal(C_PREFAB_SYMBOL, Assert.Single(exact.hits).symbol);
+        DocumentationResult exact = await snapshot.QueryAsync(new DocumentationRequest("search", PREFAB_SYMBOL));
+        Assert.Equal(PREFAB_SYMBOL, Assert.Single(exact.hits).symbol);
         Assert.Equal(before.OrderBy(static pair => pair.Key), Files().OrderBy(static pair => pair.Key));
     }
 
@@ -209,8 +209,8 @@ public sealed class DocumentationSearchTests : DocumentationSnapshotFixture
         Assert.NotNull(first.nextRequest);
         DocumentationResult second = await snapshot.QueryAsync(first.nextRequest!);
         Assert.NotEqual(first.hits.Single().resource, second.hits.Single().resource);
-        DocumentationResult exact = await snapshot.QueryAsync(new DocumentationRequest("search", C_SYMBOL));
-        Assert.Equal(C_SYMBOL, exact.hits.Single().symbol);
+        DocumentationResult exact = await snapshot.QueryAsync(new DocumentationRequest("search", SYMBOL));
+        Assert.Equal(SYMBOL, exact.hits.Single().symbol);
         Assert.Equal("Excerpt", exact.hits.Single().completeness);
         Assert.Equal("Exact qualified symbol", exact.hits.Single().reason);
     }

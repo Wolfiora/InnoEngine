@@ -50,8 +50,8 @@ public sealed class ValidationHostContractsTests
             }
 
             """;
-        const string C_PROBE = "tests/services/input/Inno.Input.Tests/HostContractProbe.cs";
-        repository.Write(C_PROBE, source);
+        const string PROBE = "tests/services/input/Inno.Input.Tests/HostContractProbe.cs";
+        repository.Write(PROBE, source);
         using (JsonDocument plan = await repository.PlanAsync())
         {
             Assert.False(plan.RootElement.GetProperty("contexts").TryGetProperty("native", out _));
@@ -83,7 +83,7 @@ public sealed class ValidationHostContractsTests
         }
 
         repository.Write(
-            C_PROBE,
+            PROBE,
             source.Replace(
                 "public void UnsupportedHost()",
                 "[SupportedOSPlatform(\"" + currentHost + "\")]\n    public void UnsupportedHost()",
@@ -98,7 +98,7 @@ public sealed class ValidationHostContractsTests
             StringComparison.Ordinal
         );
 
-        repository.Write(C_PROBE, source.Replace("[SupportedOSPlatform(\"" + otherHost + "\")]\n", string.Empty, StringComparison.Ordinal));
+        repository.Write(PROBE, source.Replace("[SupportedOSPlatform(\"" + otherHost + "\")]\n", string.Empty, StringComparison.Ordinal));
         using (await repository.PlanAsync()) { }
         await Assert.ThrowsAsync<InvalidDataException>(() => repository.RunAsync(output: "artifacts/undeclared-skip"));
         Assert.Contains(

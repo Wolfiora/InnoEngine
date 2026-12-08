@@ -10,8 +10,8 @@ namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
 {
-    internal const int C_CAPACITY = 4096;
-    private const int C_BLOCK = 256;
+    internal const int CAPACITY = 4096;
+    private const int BLOCK = 256;
 
     private readonly int m_channels;
     private readonly int m_sampleRate;
@@ -36,7 +36,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         m_channels = channels;
         m_sampleRate = sampleRate;
         m_configuration = configuration;
-        m_block = new float[C_BLOCK * channels];
+        m_block = new float[BLOCK * channels];
         try
         {
             m_input = (MaNodeGraph*)NativeMemory.AllocZeroed((nuint)sizeof(MaNodeGraph));
@@ -44,7 +44,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
             Check(NativeApi.Raw.NodeGraphInit(&graph, null, m_input));
             m_graphReady = true;
             m_output = (MaPcmRb*)NativeMemory.AllocZeroed((nuint)sizeof(MaPcmRb));
-            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)channels, C_CAPACITY, null, null, m_output));
+            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)channels, CAPACITY, null, null, m_output));
             m_ringReady = true;
             NativeApi.Raw.PcmRbSetSampleRate(m_output, (uint)sampleRate);
             m_node = (MaDataSourceNode*)NativeMemory.AllocZeroed((nuint)sizeof(MaDataSourceNode));
@@ -120,7 +120,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         {
             while (remaining != 0)
             {
-                uint count = Math.Min(remaining, C_BLOCK);
+                uint count = Math.Min(remaining, BLOCK);
                 void* destination = null;
                 Check(NativeApi.Raw.PcmRbAcquireWrite(m_output, &count, &destination));
                 if (count == 0) return;

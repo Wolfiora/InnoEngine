@@ -14,7 +14,7 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public static class BuildArtifactManifest
 {
-    private const string C_FILE_NAME = "generation-manifest.json";
+    private const string FILE_NAME = "generation-manifest.json";
 
     /// <summary>
     /// Records a completed staging tree before its owner publishes the directory.
@@ -62,7 +62,7 @@ public static class BuildArtifactManifest
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
-        File.WriteAllText(Path.Combine(directory, C_FILE_NAME), Encoding.UTF8.GetString(bytes.ToArray()));
+        File.WriteAllText(Path.Combine(directory, FILE_NAME), Encoding.UTF8.GetString(bytes.ToArray()));
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public static class BuildArtifactManifest
         IReadOnlyList<string> outputDirectories,
         NativeBuildContext? context = null
     ) {
-        string path = Path.Combine(directory, C_FILE_NAME);
+        string path = Path.Combine(directory, FILE_NAME);
         if (!File.Exists(path))
         {
             return false;
@@ -170,7 +170,7 @@ public static class BuildArtifactManifest
         foreach (string path in PathBoundary.EnumerateFiles(root).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
-            if (relative == C_FILE_NAME || files.ContainsKey(relative))
+            if (relative == FILE_NAME || files.ContainsKey(relative))
             {
                 continue;
             }

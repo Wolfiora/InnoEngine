@@ -14,7 +14,7 @@ namespace Inno.Adapter.Content.FileSystem;
 /// </summary>
 public sealed class FileContentDeployment
 {
-    private const int C_METADATA_LIMIT = 16 * 1024 * 1024;
+    private const int METADATA_LIMIT = 16 * 1024 * 1024;
 
     private readonly string m_contentDirectory;
     private readonly string m_cacheRoot;
@@ -151,7 +151,7 @@ public sealed class FileContentDeployment
             4096,
             FileOptions.Asynchronous
         );
-        if (stream.Length is <= 0 or > C_METADATA_LIMIT)
+        if (stream.Length is <= 0 or > METADATA_LIMIT)
         {
             throw new InvalidDataException($"Deployment metadata '{fileName}' exceeds its document budget.");
         }

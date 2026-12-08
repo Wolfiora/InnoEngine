@@ -10,8 +10,8 @@ namespace Inno.Editor.WindowsX64;
 
 internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
 {
-    private const uint C_PRODUCER_KEY = 0;
-    private const uint C_COMPOSITOR_KEY = 1;
+    private const uint PRODUCER_KEY = 0;
+    private const uint COMPOSITOR_KEY = 1;
     private readonly BgfxDevice m_device;
     private readonly WindowsX64EditorD3D11Texture m_native;
     private ICompositionImportedGpuImage? m_import;
@@ -57,7 +57,7 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
     {
         // A skipped but completed copy still owns the producer key. The presenter can
         // reuse that slot once its fence has completed, without handing it to Avalonia.
-        m_producerOwnsMutex = m_producerOwnsMutex || m_native.TryAcquire(C_PRODUCER_KEY);
+        m_producerOwnsMutex = m_producerOwnsMutex || m_native.TryAcquire(PRODUCER_KEY);
         return m_producerOwnsMutex;
     }
 
@@ -82,9 +82,9 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
         );
         // Avalonia calls PresentAsync only after the BGFX copy's 1×1 fence completes.
         // Import and update are queued together before the surface can retire.
-        m_native.Release(C_COMPOSITOR_KEY);
+        m_native.Release(COMPOSITOR_KEY);
         m_producerOwnsMutex = false;
-        return surface.UpdateWithKeyedMutexAsync(m_import, C_COMPOSITOR_KEY, C_PRODUCER_KEY);
+        return surface.UpdateWithKeyedMutexAsync(m_import, COMPOSITOR_KEY, PRODUCER_KEY);
     }
 
     /// <inheritdoc/>
@@ -120,7 +120,7 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
             {
                 if (m_producerOwnsMutex)
                 {
-                    m_native.Release(C_PRODUCER_KEY);
+                    m_native.Release(PRODUCER_KEY);
                 }
             }
             finally

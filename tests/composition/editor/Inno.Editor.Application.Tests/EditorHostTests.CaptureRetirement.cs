@@ -541,7 +541,7 @@ public sealed partial class EditorHostTests
             [
                 new EditorViewportLayer(
                     "tests.editor.capture-retirement",
-                    new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.C_ID },
+                    new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.ID },
                     new RenderFrameData(),
                     0
                 )

@@ -7,9 +7,9 @@ namespace Inno.Tooling.Architecture;
 // W-01 and W-02: when an expression breaks at an operator, the operator starts the continuation line.
 internal sealed class LeadingOperatorStyleRule : StyleRule
 {
-    private const string C_ID = "W-01";
+    private const string ID = "W-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -22,7 +22,7 @@ internal sealed class LeadingOperatorStyleRule : StyleRule
         foreach (StyleEdit edit in Fix(source))
         {
             findings.Add(
-                source.Finding(C_ID, edit.start, "Start each continuation line of the broken expression with its operator.")
+                source.Finding(ID, edit.start, "Start each continuation line of the broken expression with its operator.")
             );
         }
     }

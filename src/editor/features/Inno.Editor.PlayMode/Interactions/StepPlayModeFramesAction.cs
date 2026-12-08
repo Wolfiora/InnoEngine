@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_STEP,
+    PlayModeInteractionIDs.STEP,
     description = "Simulates the requested number of fixed-delta frames of a paused Play session."
 )]
 internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : EditorArgumentAction<EditorFrameStep>

@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // E-11: a lambda with one untyped parameter writes it without parentheses.
 internal sealed class LambdaParameterStyleRule : StyleRule
 {
-    private const string C_ID = "E-11";
+    private const string ID = "E-11";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -22,7 +22,7 @@ internal sealed class LambdaParameterStyleRule : StyleRule
     ) {
         foreach (ParenthesizedLambdaExpressionSyntax lambda in Violations(source.root))
         {
-            findings.Add(source.Finding(C_ID, lambda.SpanStart, "Write a single lambda parameter without parentheses."));
+            findings.Add(source.Finding(ID, lambda.SpanStart, "Write a single lambda parameter without parentheses."));
         }
     }
 

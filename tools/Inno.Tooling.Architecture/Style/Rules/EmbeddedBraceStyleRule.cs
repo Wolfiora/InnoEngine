@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // statement fits on the line of its header may keep the compact one-line form.
 internal sealed class EmbeddedBraceStyleRule : StyleRule
 {
-    private const string C_ID = "B-05";
+    private const string ID = "B-05";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -25,7 +25,7 @@ internal sealed class EmbeddedBraceStyleRule : StyleRule
     ) {
         foreach ((SyntaxNode _, StatementSyntax body) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, body.SpanStart, "Enclose the body of the control statement in braces."));
+            findings.Add(source.Finding(ID, body.SpanStart, "Enclose the body of the control statement in braces."));
         }
     }
 
@@ -44,7 +44,7 @@ internal sealed class EmbeddedBraceStyleRule : StyleRule
             if (source.LineNumber(previous.SpanStart) == source.LineNumber(body.SpanStart))
             {
                 edits.Add(
-                    new StyleEdit(previous.Span.End, body.SpanStart, "\n" + indent + "{\n" + indent + new string(' ', StyleLayout.C_INDENT))
+                    new StyleEdit(previous.Span.End, body.SpanStart, "\n" + indent + "{\n" + indent + new string(' ', StyleLayout.INDENT))
                 );
             }
             else
@@ -89,7 +89,7 @@ internal sealed class EmbeddedBraceStyleRule : StyleRule
             if (node is IfStatementSyntax { Else: null } compact
                 && compact.Parent is not ElseClauseSyntax
                 && source.LineNumber(compact.SpanStart) == source.LineNumber(compact.Span.End)
-                && source.text.Lines[source.LineNumber(compact.SpanStart)].Span.Length <= StyleLayout.C_WIDTH
+                && source.text.Lines[source.LineNumber(compact.SpanStart)].Span.Length <= StyleLayout.WIDTH
             ) {
                 continue;
             }

@@ -177,7 +177,7 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
             .EnumerateArray()
             .Select(check => check.GetProperty("id").GetString()!)
             .ToArray();
-        const string C_NATIVE_BUILD = "build:tests/backends/Example/Native.Tests/Native.Tests.csproj";
+        const string NATIVE_BUILD = "build:tests/backends/Example/Native.Tests/Native.Tests.csproj";
         Assert.Equal(
             "managed",
             plan.RootElement.GetProperty("checks")
@@ -186,7 +186,7 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
                 .GetProperty("context")
                 .GetString()
         );
-        Assert.True(Array.IndexOf(sequence, domain.GetProperty("id").GetString()!) < Array.IndexOf(sequence, C_NATIVE_BUILD));
+        Assert.True(Array.IndexOf(sequence, domain.GetProperty("id").GetString()!) < Array.IndexOf(sequence, NATIVE_BUILD));
         await Assert.ThrowsAsync<InvalidDataException>(() => repository.RunAsync());
         using JsonDocument results = JsonDocument.Parse(File.ReadAllText(repository.PathOf("artifacts/run/results.json")));
         JsonElement[] recorded = results.RootElement.GetProperty("results").EnumerateArray().ToArray();
@@ -200,7 +200,7 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
             results.RootElement
                 .GetProperty("results")
                 .EnumerateArray()
-                .Single(result => result.GetProperty("id").GetString() == C_NATIVE_BUILD)
+                .Single(result => result.GetProperty("id").GetString() == NATIVE_BUILD)
                 .GetProperty("status")
                 .GetString()
         );
@@ -220,9 +220,9 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
                 + repository.PathOf("Product.props") + "</InnoDevelopmentEditorBuildProperties></PropertyGroup>"
             )
         );
-        const string C_BINDING = "backends/Example/native/Native/Native.csproj";
+        const string BINDING = "backends/Example/native/Native/Native.csproj";
         repository.Write(
-            C_BINDING,
+            BINDING,
             ValidationRepository.Project(
                 "<PropertyGroup><BindGenGeneratedBindings>true</BindGenGeneratedBindings><InnoBindingProductId>editor</InnoBindingProductId></PropertyGroup>"
             )
@@ -230,7 +230,7 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
         string consumer = standalone
                           ? "backends/Example/runtime/Adapter/Adapter.csproj"
                           : "tests/backends/Example/Native.Tests/Native.Tests.csproj";
-        string reference = Path.GetRelativePath(Path.GetDirectoryName(repository.PathOf(consumer))!, repository.PathOf(C_BINDING))
+        string reference = Path.GetRelativePath(Path.GetDirectoryName(repository.PathOf(consumer))!, repository.PathOf(BINDING))
             .Replace('\\', '/');
         string prerequisite = standalone
             ? "<ItemGroup><InnoNativeDependency Include=\"fixture-tools\" TargetId=\"fixture-target\" Configuration=\"Release\" /></ItemGroup>"
@@ -284,11 +284,11 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
         bool documentation
     ) {
         using var repository = new ValidationRepository();
-        const string C_OWNER = "src/Native/Native.csproj";
-        repository.Write(C_OWNER, ValidationRepository.Project("<PropertyGroup><InnoProductId>fixture</InnoProductId></PropertyGroup>"));
+        const string OWNER = "src/Native/Native.csproj";
+        repository.Write(OWNER, ValidationRepository.Project("<PropertyGroup><InnoProductId>fixture</InnoProductId></PropertyGroup>"));
         string revision = repository.Git("rev-parse", "HEAD");
         repository.Git("update-index", "--add", "--cacheinfo", "160000," + revision + ",extern/Uninitialized");
-        repository.Git("add", C_OWNER);
+        repository.Git("add", OWNER);
         repository.Git("commit", "-m", "Declare independently owned native inputs");
         Directory.CreateDirectory(repository.PathOf("extern/Uninitialized"));
         var docs = new ValidationDocumentationFixture(repository);
@@ -319,7 +319,7 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
         Assert.Equal("Blocked", preparation.GetProperty("status").GetString());
         Assert.Equal("NativeSources", preparation.GetProperty("kind").GetString());
         Assert.Equal(repository.Git("rev-parse", "HEAD"), preparation.GetProperty("commit").GetString());
-        Assert.Contains(C_OWNER, preparation.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString()));
+        Assert.Contains(OWNER, preparation.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString()));
         JsonElement sources = preparation.GetProperty("sources");
         Assert.Equal(revision, sources.GetProperty("extern/Uninitialized").GetString());
         Assert.False(File.Exists(Path.Combine(output, "plan.json")));

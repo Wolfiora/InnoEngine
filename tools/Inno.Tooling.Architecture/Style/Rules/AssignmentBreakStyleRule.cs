@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // the only exception is the opening bracket of a multi-line collection expression (I-03).
 internal sealed class AssignmentBreakStyleRule : StyleRule
 {
-    private const string C_ID = "W-04";
+    private const string ID = "W-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -25,7 +25,7 @@ internal sealed class AssignmentBreakStyleRule : StyleRule
     ) {
         foreach ((SyntaxToken equals, SyntaxNode _, bool _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, equals.SpanStart, "Keep `=` and the start of its value on one line."));
+            findings.Add(source.Finding(ID, equals.SpanStart, "Keep `=` and the start of its value on one line."));
         }
     }
 

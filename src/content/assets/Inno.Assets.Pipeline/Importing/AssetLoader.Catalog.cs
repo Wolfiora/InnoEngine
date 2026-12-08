@@ -245,11 +245,11 @@ public sealed partial class AssetLoader
         {
             foreach (string metaPath in Directory.GetFiles(
                 mount.rootPath,
-                "*" + C_META_POSTFIX,
+                "*" + META_POSTFIX,
                 SearchOption.AllDirectories
             )) {
                 string localMeta = Path.GetRelativePath(mount.rootPath, metaPath).Replace('\\', '/');
-                string relative = new AssetPath(mount.id, localMeta[..^C_META_POSTFIX.Length]).ToString();
+                string relative = new AssetPath(mount.id, localMeta[..^META_POSTFIX.Length]).ToString();
                 string sourcePath = GetSourcePath(relative);
                 if (Directory.Exists(sourcePath))
                 {
