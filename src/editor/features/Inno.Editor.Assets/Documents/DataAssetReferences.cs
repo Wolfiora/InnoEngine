@@ -43,8 +43,9 @@ internal sealed class DataAssetReferences(
     /// <inheritdoc/>
     public string Write(object value)
     {
-        if (value is not AssetObject asset || !pipeline.TryGetInfo(asset.assetPath, out AssetInfo? info) || info is null)
-        {
+        if (value is not AssetObject asset || asset.identity.persistentID == Guid.Empty
+            || !pipeline.TryGetInfo(asset.identity.persistentID, out AssetInfo? info) || info is null
+        ) {
             throw new InvalidOperationException("The reference is unavailable in the current asset catalog.");
         }
         return Format(info);

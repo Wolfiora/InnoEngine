@@ -207,6 +207,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
             Edit("description", JsonSerializer.Serialize($"asset/{fixtureInfo.persistentID:D}/{fixtureInfo.stableAssetTypeID:D}")).succeeded
         );
         Assert.True(Edit("description", JsonSerializer.Serialize(token)).succeeded);
+        Assert.Equal(JsonSerializer.Serialize(token), Read("description"));
         Assert.True(Edit("rewards", "[10,20]").succeeded);
         Assert.True(Edit("limits", "{\"daily\":3}").succeeded);
         Assert.True(interactions.history.Undo().succeeded);
@@ -216,6 +217,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         Guid documentID = documents.Inspect(assetID).documentID;
         EditorActionResult saved = interactions.Execute(interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentID));
         Assert.True(saved.succeeded, saved.message);
+        Assert.Equal(JsonSerializer.Serialize(token), Read("description"));
         DataAssetInspection inspected = documents.Inspect(assetID);
         var target = new EditorInspectorTarget(assetPath: path, documentID: documentID, assetID: assetID, revision: inspected.revision);
         Type assetType = Assert.IsAssignableFrom<Type>(inspected.assetType);
