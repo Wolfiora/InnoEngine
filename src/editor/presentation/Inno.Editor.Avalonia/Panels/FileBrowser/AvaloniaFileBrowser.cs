@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
+using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -489,7 +490,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         entry.name,
         entry.isDirectory,
         entry.isSample,
-        entry.isDirectory ? new EditorIcon(string.Empty, "Folder", EditorIcons.FOLDER) : icons.GetAssetIcon(entry.assetPath),
+        entry.isDirectory ? EditorIcons.Resolve(IconIDs.FOLDER) : icons.GetAssetIcon(entry.assetPath),
         searchFolder
     );
 
