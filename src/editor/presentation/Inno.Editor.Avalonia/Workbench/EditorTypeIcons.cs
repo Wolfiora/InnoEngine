@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
@@ -8,12 +9,9 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Editor.Settings;
 using Inno.Extensibility.Types;
-using Inno.Rendering.Assets;
 using Inno.Scene;
-using Inno.Scripting.Compiler;
 using Inno.Text;
 
 namespace Inno.Editor.Avalonia;
@@ -27,6 +25,10 @@ internal sealed class EditorTypeIcons(
     LogRouter logs
 ) : EditorModule
 {
+    private static readonly Dictionary<Type, EditorTypeIconAttribute> BUILT_IN_TYPES = typeof(BuiltInTypeIcons)
+        .GetCustomAttributes<EditorTypeIconAttribute>()
+        .ToDictionary(static declaration => declaration.targetType);
+
     private readonly Logger m_log = logs.CreateLogger<EditorTypeIcons>();
     private readonly EditorIconFonts m_fonts = new(logs.CreateLogger<EditorIconFonts>());
     private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
@@ -36,7 +38,8 @@ internal sealed class EditorTypeIcons(
     private Dictionary<string, EditorIcon> m_custom = new(StringComparer.Ordinal);
     private Dictionary<Guid, string> m_overrides = [];
     private Dictionary<Guid, string> m_defaults = [];
-    private AssetIconType[] m_assetTypes = [];
+    private Dictionary<Guid, Guid> m_settingAliases = [];
+    private EditorIconType[] m_iconTypes = [];
 
     internal Guid revision => settings.revision;
 
@@ -53,10 +56,10 @@ internal sealed class EditorTypeIcons(
         return [..EditorIcons.builtInIcons, ..m_custom.Values.OrderBy(static icon => icon.id, StringComparer.Ordinal)];
     }
 
-    internal IReadOnlyList<AssetIconType> ReadTypes()
+    internal IReadOnlyList<EditorIconType> ReadTypes()
     {
         RefreshCatalog();
-        return m_assetTypes;
+        return m_iconTypes;
     }
 
     internal EditorIcon Resolve(
@@ -79,37 +82,30 @@ internal sealed class EditorTypeIcons(
     }
 
     internal EditorIcon GetAssetIcon(AssetPath path)
-    {
+        => pipeline.TryGetInfo(path, out AssetInfo? info) && info is not null
+           ? GetTypeIcon(info.stableAssetTypeID)
+           : EditorIcons.Resolve(null);
+
+    internal EditorIcon GetTypeIcon(
+        Guid id,
+        string fallbackID = IconIDs.C_FILE
+    ) {
         RefreshCatalog();
         if (m_revision != settings.revision)
         {
             m_overrides = AssetIconSetting.Read(settings.Get(AssetIconSetting.C_PATH));
             m_revision = settings.revision;
         }
-        if (pipeline.TryGetInfo(path, out AssetInfo? info) && info is not null)
+        if (m_overrides.TryGetValue(m_settingAliases.GetValueOrDefault(id, id), out string? overrideID))
         {
-            Guid id = info.stableAssetTypeID;
-            if (m_overrides.TryGetValue(id, out string? iconID) || m_defaults.TryGetValue(id, out iconID))
+            EditorIcon custom = Resolve(overrideID, fallbackID);
+            if (custom.id == overrideID)
             {
-                return Resolve(iconID);
+                return custom;
             }
         }
-        return EditorIcons.Resolve(IconIDs.C_FILE);
+        return Resolve(m_defaults.GetValueOrDefault(id), fallbackID);
     }
-
-    internal string? ReadSceneMemberIconID(SceneObjectSnapshot member)
-    {
-        if (member.isMissing)
-        {
-            return null;
-        }
-        using IDisposable operation = types.AcquireOperation("Read scene member icon");
-        var typeRef = new TypeRef(member.typeID);
-        return types.TryResolve(typeRef, out _) ? ReadDeclaredIconID(types.current, typeRef) : null;
-    }
-
-    internal static string GetSceneIconID(SceneObjectKind kind)
-        => kind == SceneObjectKind.Scene ? IconIDs.C_SCENE : IconIDs.C_OBJECT;
 
     private void RefreshCatalog()
     {
@@ -117,26 +113,39 @@ internal sealed class EditorTypeIcons(
         {
             return;
         }
-        using IDisposable operation = types.AcquireOperation("Read asset icon types");
+        using IDisposable operation = types.AcquireOperation("Read editor icon types");
         TypeCacheSnapshot catalog = types.current;
         var defaults = new Dictionary<Guid, string>();
-        List<AssetIconType> assetTypes = [];
-        foreach (TypeRef typeRef in catalog.GetSubTypesOf<AssetObject>())
+        var aliases = new Dictionary<Guid, Guid>();
+        List<EditorIconType> iconTypes = [];
+        foreach (TypeRef typeRef in catalog.GetSubTypesOf<AssetObject>().Concat(catalog.GetSubTypesOf<EngineObject>()))
         {
             Type type = typeRef.Resolve(catalog);
-            if (!type.IsAbstract && !type.ContainsGenericParameters)
+            if (type.IsAbstract || type.ContainsGenericParameters
+                || type == typeof(MissingGameComponent) || type == typeof(MissingGameSystem)
+            ) {
+                continue;
+            }
+
+            string iconID = catalog.GetAttribute<IconAttribute>(typeRef, inherit: false)?.iconID ?? GetBuiltInDefault(type);
+            defaults.Add(typeRef.stableID, iconID);
+            if (BUILT_IN_TYPES.TryGetValue(type, out EditorTypeIconAttribute? declaration)
+                && declaration.settingsType is { } settingsType
+            ) {
+                aliases.Add(typeRef.stableID, catalog.GetTypeRef(settingsType).stableID);
+            }
+            else
             {
-                string iconID = ReadDeclaredIconID(catalog, typeRef) ?? GetDefaultAssetIconID(type);
-                defaults.Add(typeRef.stableID, iconID);
-                assetTypes.Add(new AssetIconType(typeRef.stableID, type.Name, type.FullName ?? type.Name, iconID));
+                iconTypes.Add(new EditorIconType(typeRef.stableID, type.Name, type.FullName ?? type.Name, iconID));
             }
         }
-        m_assetTypes = assetTypes
+        m_iconTypes = iconTypes
             .OrderBy(static type => type.name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static type => type.fullName, StringComparer.Ordinal)
             .ThenBy(static type => type.id)
             .ToArray();
         m_defaults = defaults;
+        m_settingAliases = aliases;
         m_custom = pipeline.isInitialized ? ReadCustomIcons(catalog) : new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
         m_fonts.RetireUnused();
         m_catalogVersion = catalog.version;
@@ -191,20 +200,15 @@ internal sealed class EditorTypeIcons(
         return icons;
     }
 
-    private static string? ReadDeclaredIconID(
-        TypeCacheSnapshot catalog,
-        TypeRef type
-    ) => catalog.GetAttribute<IconAttribute>(type, inherit: false)?.iconID;
-
-    private static string GetDefaultAssetIconID(Type type)
+    private static string GetBuiltInDefault(Type type)
     {
-        if (type == typeof(SceneAsset)) return IconIDs.C_SCENE;
-        if (type == typeof(PrefabAsset)) return IconIDs.C_OBJECT;
-        if (type == typeof(ShaderAsset)) return IconIDs.C_SHADER;
-        if (type == typeof(TextureAsset)) return IconIDs.C_IMAGE;
-        if (type == typeof(MaterialAsset)) return IconIDs.C_MATERIAL;
-        if (type == typeof(FontAsset)) return IconIDs.C_FONT;
-        if (type == typeof(ScriptAssemblyDefinitionAsset)) return IconIDs.C_CODE;
-        return IconIDs.C_FILE;
+        for (Type? current = type; current is not null; current = current.BaseType)
+        {
+            if (BUILT_IN_TYPES.TryGetValue(current, out EditorTypeIconAttribute? declaration))
+            {
+                return declaration.iconID;
+            }
+        }
+        return typeof(AssetObject).IsAssignableFrom(type) ? IconIDs.C_FILE : IconIDs.C_OBJECT;
     }
 }

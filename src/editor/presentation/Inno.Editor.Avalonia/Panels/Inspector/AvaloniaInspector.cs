@@ -33,6 +33,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly StackPanel m_inspectorProperties = new();
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
+    private readonly List<(Guid typeID, string fallbackID, TextBlock label)> m_typeIcons = [];
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
 
@@ -58,6 +59,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     protected override Type StyleKeyOverride => typeof(ScrollViewer);
 
     internal bool isEditing => m_inspectorGesture?.isActive == true;
+
+    internal void RefreshIcons(EditorTypeIcons icons)
+    {
+        foreach ((Guid typeID, string fallbackID, TextBlock label) in m_typeIcons)
+        {
+            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, fallbackID));
+        }
+    }
 
     internal void Refresh(SceneObjectSnapshot[] selection)
     {
@@ -92,6 +101,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
         m_inspectorSelection = current;
         m_inspectorGeneration = generation;
+        m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
         if (selection.Length == 0)
@@ -169,11 +179,23 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
+    private TextBlock CreateTypeIcon(
+        Guid typeID,
+        string fallbackID
+    ) {
+        EditorIcon icon = m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null
+                          ? icons.GetTypeIcon(typeID, fallbackID)
+                          : EditorIcons.Resolve(fallbackID);
+        TextBlock label = EditorIcons.Create(icon);
+        m_typeIcons.Add((typeID, fallbackID, label));
+        return label;
+    }
+
     private Control CreateInspectorHeader(SceneObjectSnapshot target)
     {
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("32,Auto,*"), ColumnSpacing = 4 };
-        TextBlock icon = EditorIcons.Create(EditorIcons.Resolve(EditorTypeIcons.GetSceneIconID(target.kind)).glyph);
+        TextBlock icon = CreateTypeIcon(target.typeID, IconIDs.C_OBJECT);
         icon.Classes.Add("object-icon");
         nameRow.Children.Add(icon);
         if (target.isEnabled is { } active)
@@ -279,7 +301,6 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             query,
             [owner]
         );
-        _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
         foreach (SceneObjectSnapshot item in sections)
         {
             bool isTransform = item.typeName == typeof(SceneTransform).FullName;
@@ -305,9 +326,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             disclosure.Content = arrow;
             AutomationProperties.SetName(disclosure, title);
             AddInspectorCell(header, disclosure, 0);
-            string fallback = isTransform ? IconIDs.C_TRANSFORM : IconIDs.C_COMPONENT;
-            EditorIcon icon = icons?.Resolve(icons.ReadSceneMemberIconID(item), fallback) ?? EditorIcons.Resolve(fallback);
-            AddInspectorCell(header, EditorIcons.Create(icon), 1);
+            AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.C_COMPONENT), 1);
 
             TextBlock label = InspectorLabel(title);
             label.FontWeight = FontWeight.SemiBold;

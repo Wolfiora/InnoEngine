@@ -7,7 +7,7 @@ namespace Inno.Editor.Annotations;
 /// Declares the default editor icon for the annotated type.
 /// </summary>
 /// <remarks>
-/// Asset icon preferences can override this declaration for the project. The declaration
+/// Project icon preferences can override this declaration. The declaration
 /// belongs to the exact type and is omitted from Player script assemblies.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

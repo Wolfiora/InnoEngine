@@ -58,6 +58,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private string m_playAction = C_PLAY_ENTER;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
+    private (Guid settings, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
         EditorInteractions interactions,
@@ -245,11 +246,20 @@ internal sealed partial class EditorWorkbench : UserControl
         ) {
             m_console.Advance(source, context.frame.totalTime);
         }
-        if (m_fileBrowser.IsEffectivelyVisible && TopLevel.GetTopLevel(m_fileBrowser) is not null
-            && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
-            && m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null
-        ) {
-            m_fileBrowser.Advance(assets, icons);
+        if (m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null)
+        {
+            (Guid, long, long) revision = (icons.revision, icons.catalogVersion, icons.assetRevision);
+            if (m_typeIconRevision != revision)
+            {
+                m_typeIconRevision = revision;
+                m_hierarchy.RefreshIcons(icons);
+                m_inspector.RefreshIcons(icons);
+            }
+            if (m_fileBrowser.IsEffectivelyVisible && TopLevel.GetTopLevel(m_fileBrowser) is not null
+                && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+            ) {
+                m_fileBrowser.Advance(assets, icons);
+            }
         }
         if (m_statistics.IsEffectivelyVisible && TopLevel.GetTopLevel(m_statistics) is not null)
         {

@@ -6,5 +6,6 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AssetIconsSettingsPage : EditorSetting
 {
     /// <inheritdoc/>
-    public override string description => "Choose the icon used for each asset type in File.";
+    public override string description
+        => "Choose type icons for File, Hierarchy and Inspector. SceneAsset also sets the icon for an open scene.";
 }

@@ -38,6 +38,7 @@ internal sealed partial class AvaloniaInspector
         FinishInspectorEdit();
         ClearPropertyDrawers();
         m_inspectorSelection = [];
+        m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
         try

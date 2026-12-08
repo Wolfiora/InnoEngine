@@ -35,10 +35,10 @@ internal sealed partial class AvaloniaSettingsWindow
         EditorSettingObject value
     ) {
         Dictionary<Guid, string> overrides = AssetIconSetting.Read(value);
-        IReadOnlyList<AssetIconType> types = m_icons.ReadTypes();
+        IReadOnlyList<EditorIconType> types = m_icons.ReadTypes();
         IReadOnlyList<EditorIcon> available = m_icons.ReadIcons();
-        ILookup<string, AssetIconType> names = types.ToLookup(static type => type.name, StringComparer.Ordinal);
-        foreach (AssetIconType type in types)
+        ILookup<string, EditorIconType> names = types.ToLookup(static type => type.name, StringComparer.Ordinal);
+        foreach (EditorIconType type in types)
         {
             string label = names[type.name].Skip(1).Any() ? type.fullName : type.name;
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 8 };
@@ -55,7 +55,7 @@ internal sealed partial class AvaloniaSettingsWindow
         }
         if (types.Count == 0)
         {
-            m_fields.Children.Add(new TextBlock { Classes = { "secondary" }, Text = "No asset types are available." });
+            m_fields.Children.Add(new TextBlock { Classes = { "secondary" }, Text = "No types are available." });
         }
     }
 
@@ -63,7 +63,7 @@ internal sealed partial class AvaloniaSettingsWindow
         SettingsField field,
         EditorSettingObject value,
         Dictionary<Guid, string> overrides,
-        AssetIconType type,
+        EditorIconType type,
         string label,
         IReadOnlyList<EditorIcon> available
     ) {

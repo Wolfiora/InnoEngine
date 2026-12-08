@@ -148,11 +148,23 @@ internal static class EditorIcons
     internal static TextBlock Create(EditorIcon icon)
     {
         TextBlock text = Create(icon.glyph);
+        SetGlyph(text, icon);
+        return text;
+    }
+
+    internal static void SetGlyph(
+        TextBlock text,
+        EditorIcon icon
+    ) {
+        text.Text = icon.glyph;
         if (icon.font is { } font)
         {
             text.FontFamily = font;
         }
-        return text;
+        else
+        {
+            text.ClearValue(TextBlock.FontFamilyProperty);
+        }
     }
 
     internal static Grid Label(
@@ -163,11 +175,18 @@ internal static class EditorIcons
     internal static Grid Label(
         EditorIcon icon,
         string label
+    ) => Label(icon, label, out _);
+
+    internal static Grid Label(
+        EditorIcon icon,
+        string label,
+        out TextBlock glyph
     ) {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Classes = { "editor-icon-label" } };
         var text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(text, 1);
-        row.Children.Add(Create(icon));
+        glyph = Create(icon);
+        row.Children.Add(glyph);
         row.Children.Add(text);
         return row;
     }
