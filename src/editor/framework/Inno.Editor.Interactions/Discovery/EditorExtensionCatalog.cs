@@ -213,25 +213,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return false;
     }
 
-    internal void VisitActiveModules<TModule>(Action<TModule> visitor)
-        where TModule : class
-    {
-        Snapshot? snapshot = m_active;
-        if (snapshot is null)
-        {
-            return;
-        }
-        foreach (ModuleRegistration registration in snapshot.modules)
-        {
-            if (registration.module is TModule module
-                && snapshot.startedModules.Contains(registration.module)
-                && !snapshot.quarantinedModules.Contains(registration.module)
-            ) {
-                visitor(module);
-            }
-        }
-    }
-
     internal void UpdatePanelVisibility()
     {
         Snapshot snapshot = extensions;

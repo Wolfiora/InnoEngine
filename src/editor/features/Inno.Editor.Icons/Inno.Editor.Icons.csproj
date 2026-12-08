@@ -16,9 +16,13 @@
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering.Assets/Inno.Rendering.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/text/Inno.Text/Inno.Text.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../services/text/Inno.Text.Assets/Inno.Text.Assets.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" />

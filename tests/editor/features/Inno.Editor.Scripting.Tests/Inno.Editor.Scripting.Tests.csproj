@@ -19,6 +19,7 @@
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />
     <None Include="../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../services/text/fixtures/LatoLatin/LatoLatin-Regular.ttf" Link="TestData/LatoLatin-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
     <InnoValidationSubject Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
@@ -26,6 +27,8 @@
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Icons/Inno.Editor.Icons.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/services/text/Inno.Text.Assets/Inno.Text.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/contracts/Inno.Editor.Annotations/Inno.Editor.Annotations.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Graph/Inno.Editor.Graph.csproj" />

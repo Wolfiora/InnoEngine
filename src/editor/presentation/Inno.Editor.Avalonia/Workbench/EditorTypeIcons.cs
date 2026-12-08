@@ -4,13 +4,11 @@ using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
-using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Icons;
-using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
-using Inno.Text;
 
 namespace Inno.Editor.Avalonia;
 
@@ -19,7 +17,7 @@ internal sealed class EditorTypeIcons(
     TypeCatalog types,
     EditorTypeIconCatalog typeIcons,
     AssetPipeline pipeline,
-    EditorInteractions interactions,
+    SerializationRegistry serialization,
     LogRouter logs
 ) : EditorModule
 {
@@ -96,46 +94,15 @@ internal sealed class EditorTypeIcons(
     private Dictionary<string, EditorIcon> ReadCustomIcons(TypeCacheSnapshot catalog)
     {
         var icons = new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
-        Guid fontTypeID = catalog.GetTypeRef(typeof(FontAsset)).stableID;
-        ScopedAssetLookup visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
-        List<EditorIconGlyph> glyphs = [];
-        interactions.VisitActiveModules<IEditorIconSource>(source =>
+        foreach ((string id, Guid fontID, string text) in EditorFontIcons.Read(pipeline, catalog, serialization, m_log))
         {
-            try
-            {
-                glyphs.AddRange(source.ReadGlyphs());
-            }
-            catch (Exception exception)
-            {
-                m_log.Write(LogLevel.Warn, $"Icon source '{source.GetType().FullName}' failed: {exception.Message}");
-            }
-        });
-        foreach (IGrouping<string, EditorIconGlyph> group in glyphs.GroupBy(static glyph => glyph.id, StringComparer.Ordinal))
-        {
-            EditorIconGlyph declaration = group.First();
-            string id = declaration.id;
-            int separator = id?.IndexOf(':') ?? -1;
-            if (string.IsNullOrWhiteSpace(id) || separator <= 0 || separator == id.Length - 1
-                || id.StartsWith("inno:", StringComparison.Ordinal) || group.Skip(1).Any()
-                || string.IsNullOrEmpty(declaration.text)
-            ) {
-                m_log.Write(LogLevel.Warn, $"Icon '{id}' has an invalid or duplicate ID or empty text.");
-                continue;
-            }
-            if (!declaration.font.isValid || !visibleAssets.CanAccess(declaration.font)
-                || !pipeline.TryGetInfo(declaration.font, out AssetInfo? info)
-                || info is null || info.status != AssetImportStatus.Imported || info.stableAssetTypeID != fontTypeID
-            ) {
-                m_log.Write(LogLevel.Warn, $"Icon '{id}' requires a visible imported font at '{declaration.font}'.");
-                continue;
-            }
-            if (m_fonts.Read(pipeline, info.persistentID, id, declaration.text) is { } icon)
+            if (m_fonts.Read(pipeline, fontID, id, text) is { } icon)
             {
                 icons.Add(id, icon);
             }
             else
             {
-                m_log.Write(LogLevel.Warn, $"Font '{declaration.font}' has no usable glyphs for icon '{id}'.");
+                m_log.Write(LogLevel.Warn, $"Font '{fontID:D}' has no usable glyphs for icon '{id}'.");
             }
         }
         return icons;

@@ -18,7 +18,7 @@ public sealed class IconAttribute : Attribute
     /// Selects the default editor icon for the annotated type.
     /// </summary>
     /// <param name="iconID">
-    /// A stable built-in or extension-provided icon identifier.
+    /// A stable built-in icon ID or named glyph ID configured on a font asset.
     /// </param>
     public IconAttribute(string iconID)
     {

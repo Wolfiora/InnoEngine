@@ -330,7 +330,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
         SceneObjectSnapshot[] selection = m_hierarchy.SyncSelection();
-        if (!m_inspector.TryRefreshDataAsset(m_fileBrowser.ResolveDraggedAsset))
+        if (!m_inspector.TryRefreshFontAsset() && !m_inspector.TryRefreshDataAsset(m_fileBrowser.ResolveDraggedAsset))
         {
             m_inspector.Refresh(selection);
         }
