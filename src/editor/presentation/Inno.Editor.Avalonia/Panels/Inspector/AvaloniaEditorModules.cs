@@ -47,7 +47,18 @@ internal sealed class AvaloniaEditorModules : TreeView
         };
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Updates the selection only when the event targets a module row.
+    /// </summary>
+    /// <param name="container">
+    /// The tree container associated with the event.
+    /// </param>
+    /// <param name="eventArgs">
+    /// The routed input event.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the tree handles the selection update.
+    /// </returns>
     public override bool UpdateSelectionFromEvent(
         Control container,
         RoutedEventArgs eventArgs

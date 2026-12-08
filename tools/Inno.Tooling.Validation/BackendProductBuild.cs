@@ -182,7 +182,7 @@ internal sealed class BackendProductBuild
                     Value(value, "product") == id.GetString()
                     && Value(value, "target") == m_target && Value(value, "configuration").Equals(name, StringComparison.OrdinalIgnoreCase)
                 ));
-            products.Add(new Product(id.GetString()!, project, profile, aggregate));
+            products.Add(new Product(id.GetString()!, project, Path.GetFullPath(profile), aggregate));
         }
         if (products.Count == 0)
         {
@@ -227,11 +227,10 @@ internal sealed class BackendProductBuild
         {
             if (!product.aggregate)
             {
-                await BuildAsync(
-                    current,
-                    product.project,
-                    [..options, ..ProductOptions(product.profile)]
-                ).ConfigureAwait(false);
+                foreach (string profile in ProductProfiles(product, inputs.developmentProperties))
+                {
+                    await BuildAsync(current, product.project, [..options, ..ProductOptions(profile)]).ConfigureAwait(false);
+                }
             }
             if (product.id == "player" && name == "Release")
             {
@@ -391,12 +390,15 @@ internal sealed class BackendProductBuild
                 }
                 if (!product.aggregate)
                 {
-                    await BuildAsync(current, product.project, [
-                        ..options,
-                        "--artifacts-path",
-                        Path.Combine(m_work, "consume"),
-                        ..ProductOptions(product.profile)
-                    ]).ConfigureAwait(false);
+                    foreach (string profile in ProductProfiles(product, current.inputs.developmentProperties))
+                    {
+                        await BuildAsync(current, product.project, [
+                            ..options,
+                            "--artifacts-path",
+                            Path.Combine(m_work, "consume"),
+                            ..ProductOptions(profile)
+                        ]).ConfigureAwait(false);
+                    }
                 }
                 if (product.id == "player"
                     && current.name == "Release"
@@ -510,6 +512,23 @@ internal sealed class BackendProductBuild
 
     private string[] ProductOptions(string profile)
         => ["-p:InnoNativeTarget=" + m_target, "-p:InnoToolTarget=" + m_host, "-p:InnoProductBuildProperties=" + profile];
+
+    private IEnumerable<string> ProductProfiles(
+        Product product,
+        string? developmentProperties
+    ) {
+        yield return product.profile;
+        // The native validation solution builds product roots under the development profile.
+        // Building standalone backend projects in that profile does not select product bindings.
+        if (developmentProperties is not null)
+        {
+            string profile = Path.GetFullPath(developmentProperties, m_root);
+            if (profile != product.profile)
+            {
+                yield return profile;
+            }
+        }
+    }
 
     private string Solution(
         string directory,

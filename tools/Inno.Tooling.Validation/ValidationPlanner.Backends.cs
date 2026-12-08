@@ -349,6 +349,7 @@ internal static partial class ValidationPlanner
         ) {
             developmentProperties = Path.GetRelativePath(plan.root, path).Replace('\\', '/');
             common["development-context:" + developmentProperties] = plan.inputs[developmentProperties];
+            common["development-product-variants"] = "1";
         }
         foreach (string compiler in new[] {
             "Microsoft.Build.dll",
