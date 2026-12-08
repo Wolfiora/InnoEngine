@@ -551,6 +551,15 @@
     <Setter Property="Margin" Value="4,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <Style Selector="ListBox.editor-module-list">
+    <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.editor-module-list ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Margin" Value="4,1" />
+  </Style>
   <Style Selector="ListBox.console-records ListBoxItem">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
