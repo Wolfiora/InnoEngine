@@ -155,7 +155,34 @@ internal sealed partial class AvaloniaInspector
     ) {
         if (schema.kind == EditorActionValueKind.Nullable)
         {
-            return CreateDataField(label, value, contracts[schema.elementContract], contracts, references, resolveDrag, commit);
+            EditorActionValueContract underlying = contracts[schema.elementContract];
+            if (value is null && underlying.kind == EditorActionValueKind.Object)
+            {
+                var initialize = new Button { Content = "Set Value" };
+                AutomationProperties.SetName(initialize, $"Set {label}");
+                initialize.Click += (
+                    _,
+                    _
+                ) => commit(new JsonObject());
+                return initialize;
+            }
+
+            Control field = CreateDataField(label, value, underlying, contracts, references, resolveDrag, commit);
+            if (value is null)
+            {
+                return field;
+            }
+            var clear = new Button { Content = "Clear" };
+            AutomationProperties.SetName(clear, $"Clear {label}");
+            clear.Click += (
+                _,
+                _
+            ) => commit(null);
+            var nullableField = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+            nullableField.Children.Add(field);
+            Grid.SetColumn(clear, 1);
+            nullableField.Children.Add(clear);
+            return nullableField;
         }
         switch (schema.kind)
         {
