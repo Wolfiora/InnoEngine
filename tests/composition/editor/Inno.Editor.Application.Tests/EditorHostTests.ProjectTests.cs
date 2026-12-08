@@ -8,7 +8,9 @@ using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
+using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
+using Inno.Extensibility.Types;
 using Inno.Scene;
 
 namespace Inno.Editor.Application.Tests;
@@ -284,6 +286,112 @@ public sealed partial class EditorHostTests
                 .Where(static id => id.StartsWith(C_NAME, StringComparison.Ordinal))
                 .ToArray();
         }
+    }
+
+    [Fact]
+    public void TestsScriptsSeeFixturesWithoutExposingPanelsOrRuntimeReferences()
+    {
+        string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
+        File.WriteAllText(Path.Combine(assets, "Content.txt"), "runtime");
+        File.WriteAllText(Path.Combine(assets, "Content.editor.txt"), "authoring");
+        File.WriteAllText(Path.Combine(assets, "Content.tests.txt"), "fixture");
+        File.WriteAllText(Path.Combine(assets, "EditorScopePanel.editor.cs"), """
+            using InnoEditor.Core;
+
+            [EditorPanel("scope.editor-panel", "Editor Panel", defaultOpen: false)]
+            public sealed class EditorScopePanel : EditorContentPanel
+            {
+                protected override void BuildContent(EditorPanelContent content, EditorContext context)
+                    => content.AddLabel("Editor content.");
+            }
+            """);
+        File.WriteAllText(Path.Combine(assets, "AssetScopeBehavior.cs"), """
+            using System;
+            using InnoEngine.Assets;
+            using InnoEngine.Reflection;
+            using InnoEngine.Scene;
+
+            [StableTypeID("6927d340-3534-4eb0-8ecd-2f1077e59276")]
+            public sealed class AssetScopeBehavior : GameBehavior
+            {
+                protected override void Update()
+                {
+                    if (!Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _)
+                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _)
+                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _))
+                    {
+                        throw new InvalidOperationException("Game behavior must see only Runtime assets.");
+                    }
+                    gameObject.name = "Runtime assets verified";
+                }
+            }
+            """);
+        File.WriteAllText(Path.Combine(assets, "AssetScopeProbe.tests.cs"), """
+            using InnoEditor.Core;
+            using InnoEditor.PlayMode;
+            using InnoEngine.Assets;
+
+            [EditorPanel("scope.tests-panel", "Tests Panel", defaultOpen: false)]
+            public sealed class TestsPanel : EditorContentPanel
+            {
+                protected override void BuildContent(EditorPanelContent content, EditorContext context)
+                    => content.AddLabel("Tests-only content.");
+            }
+
+            public static class AssetScopeProbe
+            {
+                [EditorTest]
+                public static void EditorChecksScope() => CheckAssets();
+
+                [PlayTest]
+                public static void PlayChecksScope(PlayTestContext context)
+                {
+                    CheckAssets();
+                    context.Step();
+                    TestAssert.True(context.scene.FindObject("Runtime assets verified") is not null);
+                    CheckAssets();
+                }
+
+                private static void CheckAssets()
+                {
+                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _));
+                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _));
+                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _));
+                }
+            }
+            """);
+
+        using InteractionFixture host = OpenPreviews(PreviewComposition());
+        Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
+        IScriptCompilationTicket ticket = scripting!.RequestCompilation();
+        bool completed = SpinWait.SpinUntil(() =>
+        {
+            host.Update(0.016f);
+            return ticket.isCompleted;
+        }, TimeSpan.FromMinutes(2));
+        Assert.True(completed && ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        Assert.Contains(host.interactions.GetPanels(), panel => panel.id == "scope.editor-panel");
+        Assert.DoesNotContain(host.interactions.GetPanels(), panel => panel.id == "scope.tests-panel");
+
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameObject owner = edits!.CreateGameObject(scene);
+        var type = new TypeRef(new Guid("6927d340-3534-4eb0-8ecd-2f1077e59276"));
+        EditorActionResult added = host.interactions.Execute(
+            host.interactions.CreateRequest(
+                SceneActionIDs.ADD_COMPONENT,
+                type,
+                new[] { EditorObjectReference.Capture(owner) }
+            )
+        );
+        Assert.True(added.succeeded, added.message);
+
+        EditorActionResult result = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "AssetScopeProbe." })
+        );
+        Assert.True(result.succeeded, string.Join(Environment.NewLine, Results(host).Select(test => test.message)));
+        Assert.Equal("2", result.values["passed"]);
+        Assert.Equal(1L, Assert.Single(Results(host), test => test.id == "AssetScopeProbe.PlayChecksScope").frames);
     }
 
     [Fact]
