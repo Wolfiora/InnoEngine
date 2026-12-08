@@ -19,6 +19,7 @@ using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
@@ -215,6 +216,62 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Empty(input.snapshot.devices);
         Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
         Assert.Equal(0.5, connected.controls["left"]);
+    }
+
+    [Fact]
+    public void InstalledPluginIconSourceResolvesItsOwnFontPath()
+    {
+        using var fixture = new ScriptingFixture((
+            root,
+            serialization
+        ) => WritePluginPackage(
+            root,
+            "icons.iplugin",
+            serialization,
+            new PluginManifest { pluginId = "fixture.icons", displayName = "Icon Source Fixture" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/QuestIcons.editor.cs"] = Encoding.UTF8.GetBytes("""
+                    using System.Collections.Generic;
+                    using InnoEditor.Assets;
+                    using InnoEditor.Core;
+                    using InnoEngine.Assets;
+
+                    [EditorModule("fixture.icons.source")]
+                    public sealed class QuestIcons : EditorModule, IEditorIconSource
+                    {
+                        public IReadOnlyList<EditorIconGlyph> ReadGlyphs() =>
+                        [
+                            new EditorIconGlyph(
+                                "fixture.icons:camera",
+                                Assets.LocalPath("QuestIcons.editor.ttf"),
+                                "\uE900"
+                            )
+                        ];
+                    }
+                    """),
+                ["Assets/QuestIcons.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+            }
+        ));
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(
+            fixture,
+            runtime,
+            () => scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed,
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000
+        );
+        Assert.True(scripting.state == EditorScriptCompilationState.Ready, scripting.progress.status);
+
+        List<EditorIconGlyph> glyphs = [];
+        runtime.interactions.VisitActiveModules<IEditorIconSource>(source => glyphs.AddRange(source.ReadGlyphs()));
+        EditorIconGlyph glyph = Assert.Single(glyphs);
+        Assert.Equal("fixture.icons:camera", glyph.id);
+        Assert.Equal(new AssetPath(new AssetSourceID("fixture.icons"), "QuestIcons.editor.ttf"), glyph.font);
+        Assert.Equal("\uE900", glyph.text);
+        Assert.Equal(AssetDeploymentScope.AuthoringOnly, AssetScopeRules.ReadPathScope(glyph.font));
     }
 
     [Theory]
