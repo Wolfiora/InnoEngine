@@ -39,16 +39,23 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         settings.namedGlyphs["inno:reserved"] = "A";
         settings.namedGlyphs["fixture.icons:empty"] = string.Empty;
         Apply();
-        (string id, Guid fontID, string text) first = Assert.Single(ReadIcons(m_fixture));
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) first = Assert.Single(ReadIcons(m_fixture));
         Assert.Equal((C_ICON, "A"), (first.id, first.text));
 
+        using ArtifactLease oldFont = m_fixture.assets.AcquireArtifact(first.fontID, "font-data");
+        Assert.Equal(oldFont.info.key, first.fontKey);
         settings.namedGlyphs[C_ICON] = "B";
         Apply();
-        Assert.Equal((C_ICON, first.fontID, "B"), Assert.Single(ReadIcons(m_fixture)));
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) updated = Assert.Single(ReadIcons(m_fixture));
+        Assert.Equal((C_ICON, first.fontID, "B"), (updated.id, updated.fontID, updated.text));
+        using ArtifactLease currentFont = m_fixture.assets.AcquireArtifact(first.fontID, "font-data");
+        Assert.NotEqual(first.fontKey, updated.fontKey);
+        Assert.Equal(currentFont.info.key, updated.fontKey);
+        Assert.Equal(oldFont.info.contentHash, currentFont.info.contentHash);
         Assert.True(interactions.history.Undo().succeeded);
-        Assert.Equal((C_ICON, first.fontID, "A"), Assert.Single(ReadIcons(m_fixture)));
+        Assert.Equal(first, Assert.Single(ReadIcons(m_fixture)));
         Assert.True(interactions.history.Redo().succeeded);
-        Assert.Equal((C_ICON, first.fontID, "B"), Assert.Single(ReadIcons(m_fixture)));
+        Assert.Equal(updated, Assert.Single(ReadIcons(m_fixture)));
         byte[] metadata = File.ReadAllBytes(source + ".imeta");
 
         using var installed = new ScriptingFixture((
@@ -65,7 +72,12 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                 [$"Assets/{C_FILE}.imeta"] = metadata
             }
         ));
-        Assert.Equal((C_ICON, first.fontID, "B"), Assert.Single(ReadIcons(installed)));
+        (string id, Guid fontID, AssetArtifactKey fontKey, string text) packaged = Assert.Single(ReadIcons(installed));
+        Assert.Equal((C_ICON, first.fontID, "B"), (packaged.id, packaged.fontID, packaged.text));
+        using (ArtifactLease packagedFont = installed.assets.AcquireArtifact(packaged.fontID, "font-data"))
+        {
+            Assert.Equal(packagedFont.info.key, packaged.fontKey);
+        }
         var pluginFont = new AssetPath(new AssetSourceID("fixture.icons"), C_FILE);
         Assert.False(installed.assets.ForScope(AssetDeploymentScope.Runtime).CanAccess(pluginFont));
         File.WriteAllBytes(Path.Combine(installed.projectRoot, "Assets", C_FILE), font);
@@ -84,7 +96,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             installed.assets.GetImportSettings(path).fingerprint
         );
         Assert.True(removedDuplicate);
-        Assert.Equal((C_ICON, first.fontID, "B"), Assert.Single(ReadIcons(installed)));
+        Assert.Equal(packaged, Assert.Single(ReadIcons(installed)));
         using AssetSourceMountTransaction unmount = installed.assets.PrepareSourceMounts(
             installed.assets.sourceMounts.Where(static mount => mount.id == AssetSourceID.project).ToArray()
         );
@@ -105,7 +117,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         }
     }
 
-    private static IReadOnlyList<(string id, Guid fontID, string text)> ReadIcons(ScriptingFixture fixture)
+    private static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(ScriptingFixture fixture)
         => EditorFontIcons.Read(
             fixture.assets,
             fixture.host.types.current,

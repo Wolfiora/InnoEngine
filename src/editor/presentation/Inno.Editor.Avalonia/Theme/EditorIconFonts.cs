@@ -28,21 +28,11 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
     internal EditorIcon? Read(
         AssetPipeline pipeline,
         Guid fontAssetID,
+        AssetArtifactKey fontKey,
         string iconID,
         string text
     ) {
-        if (!pipeline.TryGetArtifact(fontAssetID, C_FONT_DATA, out AssetArtifactInfo? artifact) || artifact is null)
-        {
-            return null;
-        }
-
-        string hash = artifact.contentHash;
-        m_used.Add(hash);
-        if (!m_fonts.TryGetValue(hash, out IconFont? font))
-        {
-            font = Load(pipeline, fontAssetID);
-            m_fonts.Add(hash, font);
-        }
+        IconFont? font = ReadFont(pipeline, fontAssetID, fontKey);
         if (font is null)
         {
             return null;
@@ -73,29 +63,47 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
         m_used.Clear();
     }
 
-    private IconFont? Load(
+    private IconFont? ReadFont(
         AssetPipeline pipeline,
-        Guid fontAssetID
+        Guid fontAssetID,
+        AssetArtifactKey fontKey
     ) {
         try
         {
             using ArtifactLease artifact = pipeline.AcquireArtifact(fontAssetID, C_FONT_DATA);
-            using Stream stream = artifact.OpenRead();
-            var key = new Uri($"fonts:inno-icon-{Guid.NewGuid():N}");
-            var collection = new IconFontCollection(key);
-            if (collection.TryAddGlyphTypeface(stream, out GlyphTypeface? face))
+            if (artifact.info.key != fontKey)
             {
-                var family = new FontFamily($"{key}#{face.FamilyName}");
-                FontManager.Current.AddFontCollection(collection);
-                return new IconFont(key, family, face);
+                return null;
             }
-            face?.Dispose();
-            ((IDisposable)collection).Dispose();
+            string hash = artifact.info.contentHash;
+            if (!m_fonts.TryGetValue(hash, out IconFont? font))
+            {
+                font = Load(artifact);
+                m_fonts.Add(hash, font);
+            }
+            m_used.Add(hash);
+            return font;
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException)
         {
             log.Write(LogLevel.Warn, $"Could not load icon font asset '{fontAssetID}': {exception.Message}");
         }
+        return null;
+    }
+
+    private static IconFont? Load(ArtifactLease artifact)
+    {
+        using Stream stream = artifact.OpenRead();
+        var key = new Uri($"fonts:inno-icon-{Guid.NewGuid():N}");
+        var collection = new IconFontCollection(key);
+        if (collection.TryAddGlyphTypeface(stream, out GlyphTypeface? face))
+        {
+            var family = new FontFamily($"{key}#{face.FamilyName}");
+            FontManager.Current.AddFontCollection(collection);
+            return new IconFont(key, family, face);
+        }
+        face?.Dispose();
+        ((IDisposable)collection).Dispose();
         return null;
     }
 

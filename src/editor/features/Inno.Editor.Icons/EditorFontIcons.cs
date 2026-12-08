@@ -51,9 +51,9 @@ public static class EditorFontIcons
     /// The diagnostics destination for unusable definitions.
     /// </param>
     /// <returns>
-    /// Icon IDs, persistent font identities and Unicode text from the committed font imports.
+    /// Icon IDs, persistent font identities, immutable font bundle keys and Unicode text.
     /// </returns>
-    public static IReadOnlyList<(string id, Guid fontID, string text)> Read(
+    public static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> Read(
         AssetPipeline pipeline,
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
@@ -61,7 +61,7 @@ public static class EditorFontIcons
     ) {
         Guid fontTypeID = types.GetTypeRef(typeof(FontAsset)).stableID;
         ScopedAssetLookup visible = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
-        List<(string id, Guid fontID, string text)> declarations = [];
+        List<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> declarations = [];
         foreach (AssetFileEntry entry in pipeline.GetFileSystemEntries(includeDirectories: false))
         {
             if (AssetScopeRules.ReadPathScope(entry.assetPath) != AssetDeploymentScope.AuthoringOnly
@@ -75,21 +75,19 @@ public static class EditorFontIcons
             try
             {
                 using ArtifactLease artifact = pipeline.AcquireArtifact(info.persistentID, FontImporter.NAMED_GLYPHS_OUTPUT);
-                using Stream stream = artifact.OpenRead();
-                using var bytes = new MemoryStream();
-                stream.CopyTo(bytes);
-                FontImportSettings settings = serialization.Deserialize<FontImportSettings>(bytes.ToArray());
-                declarations.AddRange(settings.namedGlyphs.Select(pair => (pair.Key, info.persistentID, pair.Value)));
+                FontImportSettings settings = serialization.Deserialize<FontImportSettings>(artifact.ReadAllBytes());
+                AssetArtifactKey fontKey = artifact.info.key;
+                declarations.AddRange(settings.namedGlyphs.Select(pair => (pair.Key, info.persistentID, fontKey, pair.Value)));
             }
             catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException)
             {
                 log.Write(LogLevel.Warn, $"Could not read named glyphs for font '{entry.assetPath}': {exception.Message}");
             }
         }
-        List<(string id, Guid fontID, string text)> icons = [];
+        List<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> icons = [];
         foreach (var group in declarations.GroupBy(static glyph => glyph.id, StringComparer.Ordinal))
         {
-            (string id, Guid fontID, string text) declaration = group.First();
+            (string id, Guid fontID, AssetArtifactKey fontKey, string text) declaration = group.First();
             string id = declaration.id;
             if (!IsValidID(id) || group.Skip(1).Any() || string.IsNullOrWhiteSpace(declaration.text))
             {

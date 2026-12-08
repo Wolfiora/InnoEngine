@@ -79,7 +79,8 @@ internal sealed class EditorTypeIcons(
 
     private void RefreshCatalog()
     {
-        if (m_catalogVersion == catalogVersion && m_assetRevision == assetRevision)
+        long currentAssetRevision = assetRevision;
+        if (m_catalogVersion == catalogVersion && m_assetRevision == currentAssetRevision)
         {
             return;
         }
@@ -88,21 +89,21 @@ internal sealed class EditorTypeIcons(
         m_custom = pipeline.isInitialized ? ReadCustomIcons(catalog) : new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
         m_fonts.RetireUnused();
         m_catalogVersion = catalog.version;
-        m_assetRevision = assetRevision;
+        m_assetRevision = currentAssetRevision;
     }
 
     private Dictionary<string, EditorIcon> ReadCustomIcons(TypeCacheSnapshot catalog)
     {
         var icons = new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
-        foreach ((string id, Guid fontID, string text) in EditorFontIcons.Read(pipeline, catalog, serialization, m_log))
+        foreach (var glyph in EditorFontIcons.Read(pipeline, catalog, serialization, m_log))
         {
-            if (m_fonts.Read(pipeline, fontID, id, text) is { } icon)
+            if (m_fonts.Read(pipeline, glyph.fontID, glyph.fontKey, glyph.id, glyph.text) is { } icon)
             {
-                icons.Add(id, icon);
+                icons.Add(glyph.id, icon);
             }
             else
             {
-                m_log.Write(LogLevel.Warn, $"Font '{fontID:D}' has no usable glyphs for icon '{id}'.");
+                m_log.Write(LogLevel.Warn, $"Font '{glyph.fontID:D}' has no usable glyphs for icon '{glyph.id}'.");
             }
         }
         return icons;
