@@ -247,8 +247,9 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         if (m_fileBrowser.IsEffectivelyVisible && TopLevel.GetTopLevel(m_fileBrowser) is not null
             && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+            && m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null
         ) {
-            m_fileBrowser.Advance(assets);
+            m_fileBrowser.Advance(assets, icons);
         }
         if (m_statistics.IsEffectivelyVisible && TopLevel.GetTopLevel(m_statistics) is not null)
         {

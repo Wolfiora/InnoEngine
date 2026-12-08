@@ -14,27 +14,12 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
-using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
-using Inno.Scene;
-using Inno.Scripting.Compiler;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser : Grid
 {
-    private static readonly Dictionary<Type, string> ASSET_TYPE_ICONS = new()
-    {
-        [typeof(SceneAsset)] = EditorIcons.C_SCENE,
-        [typeof(ShaderAsset)] = EditorIcons.C_SHADER,
-        [typeof(RenderPipelineAsset)] = EditorIcons.C_SHADER,
-        [typeof(TextureAsset)] = EditorIcons.C_IMAGE,
-        [typeof(MaterialAsset)] = EditorIcons.C_MATERIAL,
-        [typeof(GeometryAsset)] = EditorIcons.C_OBJECT,
-        [typeof(ScriptSourceAsset)] = EditorIcons.C_CODE_FILE,
-        [typeof(ScriptAssemblyDefinitionAsset)] = EditorIcons.C_CODE_FILE
-    };
-
     private readonly EditorInteractions m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest> m_execute;
@@ -55,6 +40,8 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private ulong m_selectionVersion;
     private bool m_refreshEntries = true;
     private bool m_updating;
+    private Guid m_iconSettingsRevision;
+    private long m_iconCatalogVersion = -1;
 
     internal AvaloniaFileBrowser(
         EditorInteractions interactions,
@@ -154,23 +141,28 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         AddBrowserPanes();
     }
 
-    internal void Advance(AssetEditingModule assets)
-    {
+    internal void Advance(
+        AssetEditingModule assets,
+        EditorTypeIcons icons
+    ) {
         AssetPipeline pipeline = assets.pipeline;
         if (!pipeline.isInitialized)
         {
             return;
         }
-        if (m_assetRevision != pipeline.revision)
-        {
+        if (m_assetRevision != pipeline.revision || m_iconSettingsRevision != icons.revision
+            || m_iconCatalogVersion != icons.catalogVersion
+        ) {
             m_assetRevision = pipeline.revision;
+            m_iconSettingsRevision = icons.revision;
+            m_iconCatalogVersion = icons.catalogVersion;
             m_refreshEntries = true;
-            RefreshFolders(assets);
+            RefreshFolders(assets, icons);
         }
         if (m_refreshEntries)
         {
             m_refreshEntries = false;
-            RefreshEntries(pipeline);
+            RefreshEntries(pipeline, icons);
         }
         else if (m_selectionVersion != m_interactions.selection.version)
         {
@@ -178,8 +170,10 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         }
     }
 
-    private void RefreshEntries(AssetPipeline pipeline)
-    {
+    private void RefreshEntries(
+        AssetPipeline pipeline,
+        EditorTypeIcons icons
+    ) {
         AssetPath? directory = m_directory;
         m_location.IsEnabled = true;
         UpdateNavigationButtons();
@@ -187,7 +181,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                                    && m_writableSources.Contains(selected.source)
                                    && m_interactions.Query(CreateFolderRequest(selected)).canExecute;
         string search = m_search.Text?.Trim() ?? string.Empty;
-        EntryRow[] entries = ReadEntries(pipeline, directory, search);
+        EntryRow[] entries = ReadEntries(pipeline, icons, directory, search);
         m_noSearchResults.IsVisible = search.Length > 0 && entries.Length == 0;
         m_updating = true;
         try
@@ -223,6 +217,15 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         m_selectionVersion = m_interactions.selection.version;
         EditorObjectReference? selected = m_interactions.GetSelection().primaryReference;
         m_entries.SelectedItem = Array.Find(entries, entry => entry.reference == selected);
+        if (m_entries.SelectedItem is EntryRow { isDirectory: false } asset
+            && asset.parent == m_directory && m_assetItems.TryGetValue(asset.path, out TreeViewItem? item)
+        ) {
+            m_folders.SelectedItem = item;
+        }
+        else if (m_folders.SelectedItem is TreeViewItem { Tag: EntryRow })
+        {
+            SyncFolder();
+        }
     }
 
     private void OpenEntry(EntryRow entry)
@@ -258,7 +261,12 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         TreeViewItem? item = (args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(m_folders, out _);
         args.Handled = true;
-        OpenContextMenu(item is null ? m_folders : item, pointer, item?.Tag is AssetPath folder ? folder : m_directory);
+        OpenContextMenu(
+            item is null ? m_folders : item,
+            pointer,
+            item?.Tag is AssetPath folder ? folder : m_directory,
+            item?.Tag as EntryRow
+        );
     }
 
     private void OpenContextMenu(
@@ -342,6 +350,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
 
     private EntryRow[] ReadEntries(
         AssetPipeline pipeline,
+        EditorTypeIcons icons,
         AssetPath? directory,
         string search
     ) {
@@ -362,36 +371,31 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                       : [];
         }
 
-        return entries.Where(static entry => entry.identity.runtimeIdentity.HasValue)
-            .OrderByDescending(static entry => entry.isDirectory)
-            .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static entry => entry.name, StringComparer.Ordinal)
-            .Select(entry => new EntryRow(
-                entry.assetPath,
-                entry.parentAssetPath,
-                EditorObjectReference.Capture(entry),
-                entry.name,
-                entry.isDirectory,
-                entry.isSample,
-                GetEntryIcon(pipeline, entry),
-                search.Length == 0 ? null : DisplaySearchFolder(entry.parentAssetPath)
-            ))
+        return OrderEntries(entries)
+            .Select(entry => CreateEntry(icons, entry, search.Length == 0 ? null : DisplaySearchFolder(entry.parentAssetPath)))
             .ToArray();
     }
 
-    private static string GetEntryIcon(
-        AssetPipeline pipeline,
-        AssetFileEntry entry
-    ) {
-        if (entry.isDirectory)
-        {
-            return EditorIcons.C_FOLDER;
-        }
-        return pipeline.TryGetAssetType(entry.assetPath, out Type? assetType)
-               && assetType is not null && ASSET_TYPE_ICONS.TryGetValue(assetType, out string? icon)
-               ? icon
-               : EditorIcons.C_FILE;
-    }
+    private static IOrderedEnumerable<AssetFileEntry> OrderEntries(IEnumerable<AssetFileEntry> entries)
+        => entries.Where(static entry => entry.identity.runtimeIdentity.HasValue)
+            .OrderByDescending(static entry => entry.isDirectory)
+            .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static entry => entry.name, StringComparer.Ordinal);
+
+    private static EntryRow CreateEntry(
+        EditorTypeIcons icons,
+        AssetFileEntry entry,
+        string? searchFolder = null
+    ) => new(
+        entry.assetPath,
+        entry.parentAssetPath,
+        EditorObjectReference.Capture(entry),
+        entry.name,
+        entry.isDirectory,
+        entry.isSample,
+        entry.isDirectory ? new EditorIcon(string.Empty, "Folder", EditorIcons.C_FOLDER) : icons.GetAssetIcon(entry.assetPath),
+        searchFolder
+    );
 
     private static string DisplaySearchFolder(AssetPath folder)
     {
@@ -408,7 +412,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         string name,
         bool isDirectory,
         bool isSample,
-        string icon,
+        EditorIcon icon,
         string? searchFolder
     );
 }

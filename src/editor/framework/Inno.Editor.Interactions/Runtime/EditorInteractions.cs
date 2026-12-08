@@ -135,6 +135,24 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     }
 
     /// <summary>
+    /// Visits the started, non-quarantined modules implementing the requested contract.
+    /// </summary>
+    /// <typeparam name="TModule">
+    /// The requested module type or interface.
+    /// </typeparam>
+    /// <param name="visitor">
+    /// Invoked in module lifecycle order on the Editor owner thread. Do not retain a module after the callback.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void VisitActiveModules<TModule>(Action<TModule> visitor)
+        where TModule : class
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        using ActionInvocation invocation = EnterActionScope();
+        m_catalog?.VisitActiveModules(visitor);
+    }
+
+    /// <summary>
     /// Starts an isolated temporary Undo and Redo branch while retaining the current editing branch.
     /// </summary>
     /// <returns>

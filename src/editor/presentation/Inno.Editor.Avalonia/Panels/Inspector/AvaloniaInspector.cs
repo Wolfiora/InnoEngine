@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -172,7 +173,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     {
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("32,Auto,*"), ColumnSpacing = 4 };
-        TextBlock icon = EditorIcons.Create(target.kind == SceneObjectKind.Scene ? EditorIcons.C_SCENE : EditorIcons.C_OBJECT);
+        TextBlock icon = EditorIcons.Create(EditorIcons.Resolve(EditorTypeIcons.GetSceneIconID(target.kind)).glyph);
         icon.Classes.Add("object-icon");
         nameRow.Children.Add(icon);
         if (target.isEnabled is { } active)
@@ -278,6 +279,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             query,
             [owner]
         );
+        _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
         foreach (SceneObjectSnapshot item in sections)
         {
             bool isTransform = item.typeName == typeof(SceneTransform).FullName;
@@ -303,7 +305,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             disclosure.Content = arrow;
             AutomationProperties.SetName(disclosure, title);
             AddInspectorCell(header, disclosure, 0);
-            AddInspectorCell(header, EditorIcons.Create(isTransform ? EditorIcons.C_TRANSFORM : EditorIcons.C_COMPONENT), 1);
+            string fallback = isTransform ? IconIDs.C_TRANSFORM : IconIDs.C_COMPONENT;
+            EditorIcon icon = icons?.Resolve(icons.ReadSceneMemberIconID(item), fallback) ?? EditorIcons.Resolve(fallback);
+            AddInspectorCell(header, EditorIcons.Create(icon), 1);
 
             TextBlock label = InspectorLabel(title);
             label.FontWeight = FontWeight.SemiBold;

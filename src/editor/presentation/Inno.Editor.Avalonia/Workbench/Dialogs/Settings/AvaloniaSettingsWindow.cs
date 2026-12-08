@@ -13,6 +13,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
+    private readonly EditorTypeIcons m_icons;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
     private readonly TextBlock m_noResults = new() { Classes = { "secondary" }, Text = "No matching settings", Margin = new Thickness(8) };
@@ -21,13 +22,17 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     private readonly Button m_apply = new() { Classes = { "accent" }, Content = "Apply" };
     private readonly List<Button> m_resetButtons = [];
     private SettingsPage? m_page;
+    private (long catalog, long assets) m_iconRevision;
     private bool m_closed;
 
     internal AvaloniaSettingsWindow(
         SettingsEditSession session,
+        EditorTypeIcons icons,
         Action<Action> enqueue
     ) {
         m_session = session;
+        m_icons = icons;
+        m_iconRevision = (icons.catalogVersion, icons.assetRevision);
         m_enqueue = enqueue;
         Classes.Add("editor-dialog");
         Title = "Settings";
@@ -142,6 +147,11 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private void AddField(SettingsField field)
     {
+        if (field.editor is AssetIconSetting icons)
+        {
+            AddAssetIconFields(field, m_session.GetValue(icons));
+            return;
+        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"), ColumnSpacing = 8 };
         var label = new TextBlock
         {
@@ -235,7 +245,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         m_navigation.SelectedItem = previous ?? firstEditable;
     }
 
-    private static TreeViewItem? BuildPageItem(
+    private TreeViewItem? BuildPageItem(
         SettingsPage page,
         string query,
         SettingsPage? selection,
@@ -249,12 +259,18 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         {
             if (field.label.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || field.description.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || field.editor is AssetIconSetting && MatchesAssetIconType(query)
             ) {
                 fieldMatches = true;
                 break;
             }
         }
-        Grid header = EditorIcons.Label(page.children.Count == 0 ? EditorIcons.C_FILE : EditorIcons.C_FOLDER, page.label);
+        var header = new TextBlock
+        {
+            Text = page.label,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         var item = new TreeViewItem { Header = header, Tag = page, IsExpanded = true };
         AutomationProperties.SetName(item, page.label);
         foreach (SettingsPage child in page.children)

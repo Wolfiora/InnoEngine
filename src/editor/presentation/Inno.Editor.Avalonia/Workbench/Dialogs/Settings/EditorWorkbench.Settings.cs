@@ -10,8 +10,9 @@ internal sealed partial class EditorWorkbench
 
     private void AdvanceSettings()
     {
-        if (!m_interactions.TryGetModule(out SettingsWindowModule? module) || module is null)
-        {
+        if (!m_interactions.TryGetModule(out SettingsWindowModule? module) || module is null
+            || !m_interactions.TryGetModule(out EditorTypeIcons? icons) || icons is null
+        ) {
             return;
         }
         module.RefreshIfCatalogChanged();
@@ -23,7 +24,7 @@ internal sealed partial class EditorWorkbench
             && dialogOwner is Window owner
         ) {
             long revision = module.sessionRevision;
-            var dialog = new AvaloniaSettingsWindow(session, m_pending.Enqueue);
+            var dialog = new AvaloniaSettingsWindow(session, icons, m_pending.Enqueue);
             m_settingsRevision = revision;
             m_settingsWindow = dialog;
             _ = ShowDialogAsync(
@@ -49,5 +50,6 @@ internal sealed partial class EditorWorkbench
                 }
             );
         }
+        m_settingsWindow?.RefreshAssetIconFields();
     }
 }

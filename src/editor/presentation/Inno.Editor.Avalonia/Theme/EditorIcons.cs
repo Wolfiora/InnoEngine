@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Inno.Editor.Annotations;
 
 namespace Inno.Editor.Avalonia;
 
@@ -109,17 +113,69 @@ internal static class EditorIcons
     /// </summary>
     public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
+    private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
+        new EditorIcon(IconIDs.C_FILE, "File", C_FILE),
+        new EditorIcon(IconIDs.C_SCENE, "Scene", C_SCENE),
+        new EditorIcon(IconIDs.C_SHADER, "Shader", C_SHADER),
+        new EditorIcon(IconIDs.C_IMAGE, "Image", C_IMAGE),
+        new EditorIcon(IconIDs.C_MATERIAL, "Material", C_MATERIAL),
+        new EditorIcon(IconIDs.C_OBJECT, "Object", C_OBJECT),
+        new EditorIcon(IconIDs.C_CODE, "Code", C_CODE_FILE),
+        new EditorIcon(IconIDs.C_COMPONENT, "Component", C_COMPONENT),
+        new EditorIcon(IconIDs.C_TRANSFORM, "Transform", C_TRANSFORM),
+        new EditorIcon(IconIDs.C_AUDIO, "Audio", "\uf028"),
+        new EditorIcon(IconIDs.C_CAMERA, "Camera", "\uf030"),
+        new EditorIcon(IconIDs.C_LIGHT, "Light", "\uf0eb"),
+        new EditorIcon(IconIDs.C_ANIMATION, "Animation", "\uf008"),
+        new EditorIcon(IconIDs.C_FONT, "Font", "\uf031"),
+        new EditorIcon(IconIDs.C_VIDEO, "Video", "\uf03d"),
+        new EditorIcon(IconIDs.C_ARCHIVE, "Archive", "\uf187"),
+        new EditorIcon(IconIDs.C_DATA, "Data", "\uf1c0")
+    ]);
+
+    private static readonly Dictionary<string, EditorIcon> ICONS_BY_ID = BUILT_IN_ICONS
+        .ToDictionary(static icon => icon.id, StringComparer.Ordinal);
+
+    internal static IReadOnlyList<EditorIcon> builtInIcons => BUILT_IN_ICONS;
+
+    internal static EditorIcon Resolve(
+        string? id,
+        string fallbackID = IconIDs.C_FILE
+    ) => id is not null && ICONS_BY_ID.TryGetValue(id, out EditorIcon icon) ? icon : ICONS_BY_ID[fallbackID];
+
     internal static TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };
+
+    internal static TextBlock Create(EditorIcon icon)
+    {
+        TextBlock text = Create(icon.glyph);
+        if (icon.font is { } font)
+        {
+            text.FontFamily = font;
+        }
+        return text;
+    }
 
     internal static Grid Label(
         string glyph,
+        string label
+    ) => Label(new EditorIcon(string.Empty, label, glyph), label);
+
+    internal static Grid Label(
+        EditorIcon icon,
         string label
     ) {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Classes = { "editor-icon-label" } };
         var text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(text, 1);
-        row.Children.Add(Create(glyph));
+        row.Children.Add(Create(icon));
         row.Children.Add(text);
         return row;
     }
 }
+
+internal readonly record struct EditorIcon(
+    string id,
+    string label,
+    string glyph,
+    FontFamily? font = null
+);

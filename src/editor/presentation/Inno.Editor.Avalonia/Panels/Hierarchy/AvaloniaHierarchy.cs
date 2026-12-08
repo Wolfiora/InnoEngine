@@ -180,7 +180,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     private TreeViewItem AddItem(SceneObjectSnapshot snapshot)
     {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        string icon = isScene ? EditorIcons.C_SCENE : EditorIcons.C_OBJECT;
+        string icon = EditorIcons.Resolve(EditorTypeIcons.GetSceneIconID(snapshot.kind)).glyph;
         var item = new TreeViewItem() { Header = EditorIcons.Label(icon, snapshot.name), Tag = snapshot, IsExpanded = true };
         if (isScene)
         {
