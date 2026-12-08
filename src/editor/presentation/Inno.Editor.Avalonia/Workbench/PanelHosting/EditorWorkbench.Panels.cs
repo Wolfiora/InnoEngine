@@ -225,6 +225,10 @@ internal sealed partial class EditorWorkbench
         m_dock.Show(panel.id, panel.title, mounted.control, mounted.icon, panel.TakeFocusRequest());
     }
 
-    private static ScrollViewer CreatePanelContent(EditorPanelContent content)
-        => new() { Content = AvaloniaContentControls.Create(content), Padding = new Thickness(12) };
+    private ScrollViewer CreatePanelContent(EditorPanelContent content)
+        => new()
+    {
+        Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+        Padding = new Thickness(12)
+    };
 }

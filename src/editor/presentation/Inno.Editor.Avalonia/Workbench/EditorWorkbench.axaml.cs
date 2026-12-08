@@ -97,7 +97,8 @@ internal sealed partial class EditorWorkbench : UserControl
             ) => Execute(request, confirmation),
             () => m_refreshPending = true,
             () => Status.Text,
-            message => Status.Text = message
+            message => Status.Text = message,
+            m_fileBrowser.ResolveDraggedAsset
         );
         m_builtinPanelViews = new()
         {

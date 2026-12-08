@@ -7,8 +7,11 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -33,6 +36,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly StackPanel m_inspectorProperties = new();
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
+    private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
@@ -43,7 +47,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Action<EditorActionRequest, string?> execute,
         Action requestRefresh,
         Func<string?> readStatus,
-        Action<string?> reportStatus
+        Action<string?> reportStatus,
+        Func<DragEventArgs, AssetPath?> resolveAssetDrag
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
@@ -51,6 +56,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_requestRefresh = requestRefresh;
         m_readStatus = readStatus;
         m_reportStatus = reportStatus;
+        m_resolveAssetDrag = resolveAssetDrag;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
     }
@@ -544,7 +550,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             return null;
         }
-        StackPanel controls = AvaloniaContentControls.Create(content);
+        StackPanel controls = AvaloniaContentControls.Create(content, m_interactions, m_resolveAssetDrag, AssetDeploymentScope.Runtime);
         m_propertyDrawers.Add(content, controls);
         return controls;
     }

@@ -89,6 +89,39 @@ public sealed partial class AssetEditingModule : EditorModule
         => m_creations.templates.Select(static registration => registration.declaration).ToArray();
 
     /// <summary>
+    /// Lists selectable references for a declared asset type in the supplied deployment scope.
+    /// </summary>
+    /// <param name="assetType">
+    /// The asset type accepted by the field.
+    /// </param>
+    /// <param name="scope">
+    /// The maximum visibility scope of the field.
+    /// </param>
+    /// <param name="owner">
+    /// The asset holding the reference, when the field has a file owner.
+    /// </param>
+    /// <returns>
+    /// Mounted paths and persistent asset reference tokens.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+        Type assetType,
+        AssetDeploymentScope scope,
+        AssetPath? owner = null
+    ) {
+        ArgumentNullException.ThrowIfNull(assetType);
+        if (owner is { } path)
+        {
+            AssetDeploymentScope ownerScope = AssetScopeRules.ReadPathScope(path);
+            if (AssetScopeRules.CanReference(scope, ownerScope))
+            {
+                scope = ownerScope;
+            }
+        }
+        return AssetReferenceChoices.Read(m_pipeline, scope, assetType.IsAssignableFrom);
+    }
+
+    /// <summary>
     /// Checks that a creation template and writable destination are available.
     /// </summary>
     /// <param name="directory">

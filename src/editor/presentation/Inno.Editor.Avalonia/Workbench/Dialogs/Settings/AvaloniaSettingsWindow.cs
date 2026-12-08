@@ -4,8 +4,13 @@ using System.IO;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
@@ -14,6 +19,8 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
     private readonly EditorTypeIcons m_icons;
+    private readonly EditorInteractions m_interactions;
+    private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
     private readonly TextBlock m_noResults = new() { Classes = { "secondary" }, Text = "No matching settings", Margin = new Thickness(8) };
@@ -21,6 +28,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     private readonly TextBlock m_error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Button m_apply = new() { Classes = { "accent" }, Content = "Apply" };
     private readonly List<Button> m_resetButtons = [];
+    private readonly List<EditorPanelContent> m_extensionFields = [];
     private SettingsPage? m_page;
     private (long catalog, long assets) m_iconRevision;
     private bool m_closed;
@@ -28,10 +36,14 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     internal AvaloniaSettingsWindow(
         SettingsEditSession session,
         EditorTypeIcons icons,
+        EditorInteractions interactions,
+        Func<DragEventArgs, AssetPath?> resolveAssetDrag,
         Action<Action> enqueue
     ) {
         m_session = session;
         m_icons = icons;
+        m_interactions = interactions;
+        m_resolveAssetDrag = resolveAssetDrag;
         m_iconRevision = (icons.catalogVersion, icons.assetRevision);
         m_enqueue = enqueue;
         Classes.Add("editor-dialog");
@@ -101,6 +113,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         ) =>
         {
             m_closed = true;
+            RetireExtensionFields();
             Content = null;
         };
         BuildNavigation(string.Empty);
@@ -108,6 +121,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private void RenderPage()
     {
+        RetireExtensionFields();
         m_fields.Children.Clear();
         m_resetButtons.Clear();
         if (m_page is not { } page)
@@ -161,7 +175,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         };
         ToolTip.SetTip(label, field.description);
         Add(row, label, row: 0, column: 0);
-        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field);
+        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field) ?? CreateExtensionField(field);
         if (editor is not null)
         {
             Add(row, editor, row: 0, column: 1);
@@ -172,6 +186,57 @@ internal sealed partial class AvaloniaSettingsWindow : Window
             Add(row, new TextBlock { Text = "No editor is registered for this field." }, row: 0, column: 1);
         }
         m_fields.Children.Add(row);
+    }
+
+    private Control? CreateExtensionField(SettingsField field)
+    {
+        var content = new EditorPanelContent();
+        AssetDeploymentScope scope;
+        if (field.project is { } project)
+        {
+            project.DescribeContent(content, m_session.GetValue(project));
+            scope = AssetDeploymentScope.Runtime;
+        }
+        else if (field.editor is { } editor)
+        {
+            editor.DescribeContent(content, m_session.GetValue(editor));
+            scope = AssetDeploymentScope.AuthoringOnly;
+        }
+        else
+        {
+            return null;
+        }
+
+        content.Complete();
+        StackPanel controls = AvaloniaContentControls.Create(content, m_interactions, m_resolveAssetDrag, scope, Change);
+        if (controls.Children.Count == 0)
+        {
+            content.Retire();
+            return null;
+        }
+        m_extensionFields.Add(content);
+        return controls;
+
+        void Change(Action action)
+        {
+            if (m_closed || !m_extensionFields.Contains(content))
+            {
+                return;
+            }
+            action();
+            content.Advance();
+            m_session.UpdateDirty(field);
+            UpdateButtons();
+        }
+    }
+
+    private void RetireExtensionFields()
+    {
+        foreach (EditorPanelContent content in m_extensionFields)
+        {
+            content.Retire();
+        }
+        m_extensionFields.Clear();
     }
 
     private Button CreateResetButton(

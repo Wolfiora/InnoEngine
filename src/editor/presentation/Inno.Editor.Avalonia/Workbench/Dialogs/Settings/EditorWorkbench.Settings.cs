@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 using Inno.Editor.SettingsEditing;
 
@@ -24,31 +25,41 @@ internal sealed partial class EditorWorkbench
             && dialogOwner is Window owner
         ) {
             long revision = module.sessionRevision;
-            var dialog = new AvaloniaSettingsWindow(session, icons, m_pending.Enqueue);
+            var dialog = new AvaloniaSettingsWindow(
+                session,
+                icons,
+                m_interactions,
+                m_fileBrowser.ResolveDraggedAsset,
+                m_pending.Enqueue
+            );
             m_settingsRevision = revision;
             m_settingsWindow = dialog;
-            _ = ShowDialogAsync(
-                dialog,
-                owner,
-                () =>
+            // File must stay interactive so it can start an asset drag into Settings.
+            dialog.Closed += (
+                _,
+                _
+            ) =>
+            {
+                if (module.sessionRevision == revision && module.isVisible)
                 {
-                    if (module.sessionRevision == revision && module.isVisible)
-                    {
-                        module.Close();
-                    }
-                    if (ReferenceEquals(m_settingsWindow, dialog))
-                    {
-                        m_settingsWindow = null;
-                    }
-                },
-                fail: () =>
-                {
-                    if (module.sessionRevision == revision)
-                    {
-                        module.FailPresentation();
-                    }
+                    module.Close();
                 }
-            );
+                if (ReferenceEquals(m_settingsWindow, dialog))
+                {
+                    m_settingsWindow = null;
+                }
+            };
+            try
+            {
+                dialog.Show(owner);
+            }
+            catch (InvalidOperationException exception)
+            {
+                module.FailPresentation();
+                dialog.Close();
+                m_settingsWindow = null;
+                Status.Text = exception.Message;
+            }
         }
         m_settingsWindow?.RefreshAssetIconFields();
     }

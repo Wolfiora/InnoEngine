@@ -2,6 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Editor.Core;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Settings;
@@ -70,6 +71,25 @@ public abstract class ProjectSettingEditor
     public bool Draw(ISerializable value) => DrawValue(value);
 
     /// <summary>
+    /// Supplies controls for the isolated project setting draft to the Settings frontend.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the displayed field.
+    /// </param>
+    /// <param name="value">
+    /// The exact setting type owned by this presentation.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void DescribeContent(
+        EditorPanelContent content,
+        ISerializable value
+    ) {
+        ArgumentNullException.ThrowIfNull(content);
+        ValidateValue(value);
+        DescribeValueContent(content, value);
+    }
+
+    /// <summary>
     /// Compares two exact-type values through their native serialized property data.
     /// </summary>
     /// <param name="left">
@@ -98,6 +118,11 @@ public abstract class ProjectSettingEditor
         );
 
     internal abstract bool DrawValue(ISerializable value);
+
+    internal abstract void DescribeValueContent(
+        EditorPanelContent content,
+        ISerializable value
+    );
 
     internal abstract bool ValueEquals(
         ISerializable left,
@@ -194,6 +219,25 @@ public abstract class ProjectSettingEditor<TSetting> : ProjectSettingEditor
     /// The isolated current-generation setting snapshot.
     /// </param>
     protected virtual void OnDraw(TSetting setting) {}
+
+    /// <summary>
+    /// Describes controls that edit this setting's staged value. The Settings frontend applies changes.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the field.
+    /// </param>
+    /// <param name="setting">
+    /// The isolated staged value to edit.
+    /// </param>
+    protected virtual void BuildContent(
+        EditorPanelContent content,
+        TSetting setting
+    ) {}
+
+    internal sealed override void DescribeValueContent(
+        EditorPanelContent content,
+        ISerializable value
+    ) => BuildContent(content, (TSetting)value);
 
     internal sealed override bool DrawValue(ISerializable value)
     {

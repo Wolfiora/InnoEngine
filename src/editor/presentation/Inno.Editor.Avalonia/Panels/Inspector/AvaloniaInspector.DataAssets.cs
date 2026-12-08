@@ -209,7 +209,15 @@ internal sealed partial class AvaloniaInspector
                 };
                 return choice;
             case EditorActionValueKind.Reference:
-                return CreateDataReference(label, value?.GetValue<string>(), references(schema.contract), resolveDrag, commit);
+                ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+                    label,
+                    value?.GetValue<string>(),
+                    () => references(schema.contract),
+                    resolveDrag,
+                    token => commit(JsonValue.Create(token))
+                );
+                picker.Classes.Add("inspector-input");
+                return picker;
             case EditorActionValueKind.Object when value is JsonObject fields:
                 var children = new StackPanel { Spacing = 3 };
                 foreach (EditorActionValueMember member in schema.members)
@@ -403,54 +411,6 @@ internal sealed partial class AvaloniaInspector
         EditorActionValueKind.Sequence or EditorActionValueKind.Map => new JsonArray(),
         _ => null
     };
-
-    private static Control CreateDataReference(
-        string label,
-        string? token,
-        IReadOnlyList<(AssetPath path, string token)> choices,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
-        Action<JsonNode?> commit
-    ) {
-        string[] names = ["None", .. choices.Select(item => item.path.ToString())];
-        int index = token is null ? 0 : Array.FindIndex(choices.ToArray(), choice => choice.token == token) + 1;
-        ComboBox picker = CreateInspectorChoice(names, index == 0 && token is not null ? -1 : index, label);
-        picker.PlaceholderText = "Unavailable";
-        picker.SelectionChanged += (
-            _,
-            _
-        ) =>
-        {
-            int selected = picker.SelectedIndex;
-            if (selected >= 0)
-            {
-                commit(selected == 0 ? null : JsonValue.Create(choices[selected - 1].token));
-            }
-        };
-        DragDrop.SetAllowDrop(picker, true);
-        DragDrop.AddDragOverHandler(picker, (
-            _,
-            args
-        ) =>
-        {
-            AssetPath? dropped = resolveDrag(args);
-            args.DragEffects = choices.Any(choice => choice.path == dropped) ? DragDropEffects.Copy : DragDropEffects.None;
-            args.Handled = true;
-        });
-        DragDrop.AddDropHandler(picker, (
-            _,
-            args
-        ) =>
-        {
-            AssetPath? dropped = resolveDrag(args);
-            string? reference = choices.FirstOrDefault(choice => choice.path == dropped).token;
-            if (reference is not null)
-            {
-                commit(JsonValue.Create(reference));
-            }
-            args.Handled = true;
-        });
-        return picker;
-    }
 
     private static Control CreateDataText(
         string label,

@@ -7,6 +7,7 @@ using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scripting;
+using Inno.Editor.Settings;
 
 namespace Inno.Editor.Scripting.Tests;
 
@@ -17,6 +18,8 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
     {
         m_fixture.Write("QuestSettings.editor.cs", """
             using System.Collections.Generic;
+            using InnoEditor.Core;
+            using InnoEditor.Settings;
             using InnoEngine.Assets;
             using InnoEngine.Reflection;
             using InnoEngine.Serialization;
@@ -32,6 +35,26 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
 
                 [SerializableProperty]
                 public TextAsset? description { get; set; }
+            }
+
+            [EditorSettingPath("Editor/Quest/Description")]
+            public sealed class QuestDescriptionSetting : EditorSetting
+            {
+                public override EditorSettingObject defaultValue => new();
+
+                protected override void BuildContent(EditorPanelContent content, EditorSettingObject setting)
+                    => content.AddAssetReference<TextAsset>(
+                        "Description",
+                        setting.GetAsString("description"),
+                        token => setting.SetAsString("description", token)
+                    );
+            }
+
+            [EditorPanel("quest.references", "Quest References", defaultOpen: true)]
+            public sealed class QuestReferencesPanel : EditorContentPanel
+            {
+                protected override void BuildContent(EditorPanelContent content, EditorContext context)
+                    => content.AddAssetReference<TextAsset>("Description", null, _ => { });
             }
             """);
         m_fixture.Write("Description.editor.txt", "quest description");
@@ -71,6 +94,83 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         DataAssetProperty reference = Assert.Single(documents.Inspect(assetID).properties, item => item.name == "description");
         (AssetPath choicePath, string token) = Assert.Single(documents.GetReferenceChoices(path, reference.contracts[0].contract));
         Assert.Equal(AssetPath.Project("Description.editor.txt"), choicePath);
+        Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.Runtime));
+        Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly, AssetPath.Project("Owner.iasset")));
+        Assert.Equal(
+            (choicePath, token),
+            Assert.Single(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly))
+        );
+        Assert.True(interactions.TryGetModule(out EditorSettings? settings));
+        Assert.NotNull(settings);
+        EditorSetting definition = Assert.Single(settings.definitions, item => item.path == "Editor/Quest/Description");
+        EditorSettingObject draft = definition.defaultValue;
+        var content = new EditorPanelContent();
+        definition.DescribeContent(content, draft);
+        content.Complete();
+        Action<string?>? select = null;
+        content.Present(
+            _ => throw new InvalidOperationException("Unexpected label."),
+            (
+                _,
+                _
+            ) => throw new InvalidOperationException("Unexpected button."),
+            (
+                label,
+                type,
+                owner,
+                current,
+                change
+            ) =>
+            {
+                Assert.Equal("Description", label);
+                Assert.Equal(typeof(TextAsset), type);
+                Assert.Null(owner);
+                Assert.Null(current);
+                select = change;
+            }
+        );
+        Assert.NotNull(select);
+        select(token);
+        Assert.Null(draft.GetAsString("description"));
+        content.Advance();
+        Assert.Equal(token, draft.GetAsString("description"));
+        select(null);
+        content.Advance();
+        Assert.Null(draft.GetAsString("description"));
+        content.Retire();
+        select(token);
+        content.Advance();
+        Assert.Null(draft.GetAsString("description"));
+        EditorPanelExtension panel = Assert.Single(runtime.panels, item => item.id == "quest.references");
+        Assert.True(panel.isOpen);
+        Assert.True(panel.Draw(runtime.context));
+        Assert.True(
+            panel.TryPresent<EditorContentPanel>(view =>
+            {
+                EditorPanelContent panelContent = Assert.IsType<EditorPanelContent>(view.content);
+                int fields = 0;
+                panelContent.Present(
+                    _ => {},
+                    (
+                        _,
+                        _
+                    ) => {},
+                    (
+                        label,
+                        type,
+                        _,
+                        _,
+                        _
+                    ) =>
+                    {
+                        Assert.Equal("Description", label);
+                        Assert.Equal(typeof(TextAsset), type);
+                        fields++;
+                    }
+                );
+                Assert.Equal(1, fields);
+            })
+        );
         Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project("Fixture.tests.txt"), out AssetInfo? fixtureInfo));
         Assert.NotNull(fixtureInfo);
         Assert.False(

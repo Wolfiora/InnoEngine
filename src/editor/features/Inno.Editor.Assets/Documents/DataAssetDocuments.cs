@@ -87,22 +87,7 @@ public sealed class DataAssetDocuments : EditorModule
     public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
         AssetPath owner,
         string contract
-    ) {
-        ScopedAssetLookup scoped = m_assets.ForScope(AssetScopeRules.ReadPathScope(owner));
-        List<(AssetPath path, string token)> choices = [];
-        foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false))
-        {
-            AssetPath path = entry.assetPath;
-            if (!m_assets.TryGetInfo(path, out AssetInfo? info) || info is null || info.stableAssetTypeID == Guid.Empty
-                || !m_assets.TryGetAssetType(path, out Type? assetType) || !MatchesType(assetType, contract)
-                || !scoped.CanAccess(path)
-            ) {
-                continue;
-            }
-            choices.Add((path, DataAssetReferences.Format(info)));
-        }
-        return choices;
-    }
+    ) => AssetReferenceChoices.Read(m_assets, AssetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));
 
     internal AssetDraftDocuments<AssetObject> drafts => m_drafts;
 

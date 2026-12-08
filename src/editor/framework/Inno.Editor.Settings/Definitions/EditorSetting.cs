@@ -1,6 +1,8 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Settings;
 
@@ -89,6 +91,25 @@ public abstract class EditorSetting
     }
 
     /// <summary>
+    /// Supplies controls for the isolated field draft to the Settings frontend.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the displayed field.
+    /// </param>
+    /// <param name="setting">
+    /// The isolated staged value.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void DescribeContent(
+        EditorPanelContent content,
+        EditorSettingObject setting
+    ) {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(setting);
+        BuildContent(content, setting);
+    }
+
+    /// <summary>
     /// Determines whether a staged field object equals this definition's bound default value.
     /// </summary>
     /// <param name="setting">
@@ -122,6 +143,20 @@ public abstract class EditorSetting
     /// </param>
     protected virtual void OnDraw(EditorSettingObject setting) {}
 
+    /// <summary>
+    /// Describes controls that edit this field's staged value. The Settings frontend applies changes.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the field.
+    /// </param>
+    /// <param name="setting">
+    /// The isolated staged value to edit.
+    /// </param>
+    protected virtual void BuildContent(
+        EditorPanelContent content,
+        EditorSettingObject setting
+    ) {}
+
     internal EditorSettingObject CreateDefault()
         => m_boundDefaultValue?.Copy()
            ?? throw new InvalidOperationException($"Settings page '{path}' does not own a value.");
@@ -143,8 +178,10 @@ public abstract class EditorSetting
         isPageDefinition = declaredDefault is null;
         (string path, string parentPath, string label) = EditorSettingsPathUtility.Parse(normalized);
         MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
-        if (isPageDefinition && drawMethod?.DeclaringType != typeof(EditorSetting))
-        {
+        MethodInfo? contentMethod = GetType().GetMethod(nameof(BuildContent), BindingFlags.Instance | BindingFlags.NonPublic);
+        if (isPageDefinition
+            && (drawMethod?.DeclaringType != typeof(EditorSetting) || contentMethod?.DeclaringType != typeof(EditorSetting))
+        ) {
             throw new InvalidOperationException($"Settings field '{path}' must declare a persisted default value.");
         }
         if (!isPageDefinition && parentPath.Length == 0)
