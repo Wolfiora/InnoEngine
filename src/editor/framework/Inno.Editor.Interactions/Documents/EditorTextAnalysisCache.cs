@@ -11,6 +11,7 @@ public sealed class EditorTextAnalysisCache
 {
     private EditorTextSnapshot? m_snapshot;
     private WeakReference<IEditorTextLanguage>? m_provider;
+    private long m_inputRevision;
 
     /// <summary>
     /// Gets the current detached analysis, or null if analysis is unavailable.
@@ -35,12 +36,15 @@ public sealed class EditorTextAnalysisCache
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
         IEditorTextLanguage? provider = snapshot is null ? null : EditorTextLanguages.Find(interactions, snapshot.languageID);
+        long inputRevision = provider?.inputRevision ?? 0;
         bool sameProvider = provider is null && m_provider is null;
         if (m_provider?.TryGetTarget(out IEditorTextLanguage? previous) == true)
         {
             sameProvider = ReferenceEquals(previous, provider);
         }
-        if (sameProvider && snapshot?.documentID == m_snapshot?.documentID && snapshot?.revision == m_snapshot?.revision
+        if (sameProvider && inputRevision == m_inputRevision && snapshot?.documentID == m_snapshot?.documentID
+            && snapshot?.revision == m_snapshot?.revision
+            && string.Equals(snapshot?.assetPath, m_snapshot?.assetPath, StringComparison.Ordinal)
             && string.Equals(snapshot?.languageID, m_snapshot?.languageID, StringComparison.Ordinal)
         ) {
             return false;
@@ -56,6 +60,7 @@ public sealed class EditorTextAnalysisCache
             m_provider = new WeakReference<IEditorTextLanguage>(provider);
         }
         m_snapshot = snapshot;
+        m_inputRevision = inputRevision;
         return true;
     }
 }

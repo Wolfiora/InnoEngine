@@ -610,6 +610,75 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     }
 
     [Fact]
+    public void CodeEditorIgnoresLeadingPreambleWithoutMovingDraftDiagnostics()
+    {
+        AssetPath path = CreateFunction("Evaluate");
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.shader-source",
+            path.ToString(),
+            "\uFEFFfloat Evaluate(float input) { return input; }",
+            false,
+            true,
+            string.Empty
+        );
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        EditorTextAnalysis valid = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, snapshot));
+        Assert.Empty(valid.diagnostics);
+        Assert.Contains(valid.symbols, static symbol => symbol.name == "Evaluate");
+
+        const string BROKEN = "float Evaluate(float !) { return 0.0; }";
+        EditorTextSnapshot plain = snapshot with { text = BROKEN };
+        EditorTextSnapshot preamble = snapshot with { text = "\uFEFF" + BROKEN };
+        EditorTextAnalysis plainResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, plain));
+        EditorTextAnalysis preambleResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, preamble));
+        EditorTextDiagnostic diagnostic = Assert.Single(plainResult.diagnostics);
+        Assert.True(diagnostic.range.offset >= 0);
+        Assert.Equal(diagnostic.range.offset + 1, Assert.Single(preambleResult.diagnostics).range.offset);
+    }
+
+    [Fact]
+    public void CodeEditorRefreshesIncludedSourceWithoutChangingTheRootRevision()
+    {
+        AssetPath root = CreateFunction("Evaluate");
+        AssetPath include = AssetPath.Project("Include.ishadersource");
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.shader-source",
+            root.ToString(),
+            "#include \"Include.ishadersource\"\nfloat Evaluate(float input) { return input; }",
+            false,
+            true,
+            string.Empty
+        );
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var cache = new EditorTextAnalysisCache();
+        Assert.True(cache.Update(interactions, snapshot));
+        Assert.Contains(cache.analysis!.diagnostics, static diagnostic => diagnostic.isError);
+        Assert.False(cache.Update(interactions, snapshot));
+
+        File.WriteAllText(Path.Combine(m_root, "Assets", include.localPath), "float Helper(float input) { return input; }");
+        _ = m_assets.Import(include);
+        bool imported = m_assets.SaveImportSettings(
+            include,
+            new ShaderSourceImportSettings
+            {
+                languageId = "inno.shader-language.bgfx-sc",
+                implementationId = "bgfx",
+                exports = ["Helper"]
+            },
+            m_assets.GetImportSettings(include).fingerprint
+        );
+        Assert.True(imported);
+
+        Assert.True(cache.Update(interactions, snapshot));
+        Assert.Empty(cache.analysis!.diagnostics);
+        Assert.Contains(cache.analysis.symbols, static symbol => symbol.name == "Evaluate");
+    }
+
+    [Fact]
     public void SourceLibrariesPreserveTheirNestedCreationCatalog()
     {
         AssetPath source = CreateFunction("Evaluate");

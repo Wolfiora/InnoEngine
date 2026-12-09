@@ -25,6 +25,9 @@ internal sealed partial class ShaderSourceTextLanguage(
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
     /// <inheritdoc/>
+    public long inputRevision => assets.revision;
+
+    /// <inheritdoc/>
     public EditorTextAnalysis Analyze(
         EditorTextSnapshot snapshot,
         CancellationToken cancellationToken
@@ -49,7 +52,8 @@ internal sealed partial class ShaderSourceTextLanguage(
             && definitions is not null
             && assets.GetImportSettings(path).value is ShaderSourceImportSettings settings
         ) {
-            var source = new ShaderSourceFile(snapshot.assetPath, snapshot.text);
+            bool hasPreamble = snapshot.text.StartsWith('\uFEFF');
+            var source = new ShaderSourceFile(snapshot.assetPath, hasPreamble ? snapshot.text[1..] : snapshot.text);
             var resolver = new IncludeResolver(assets.CreateSourceStore(), assets.sourceMounts, path);
             foreach (string export in settings.exports ?? [])
             {
@@ -79,8 +83,13 @@ internal sealed partial class ShaderSourceTextLanguage(
                 {
                     ShaderSourcePosition location = diagnostic.location;
                     bool inRoot = string.Equals(location.assetPath, snapshot.assetPath, StringComparison.Ordinal);
+                    int offset = inRoot ? FindOffset(source.text, location) : -1;
+                    if (offset >= 0 && hasPreamble)
+                    {
+                        offset++;
+                    }
                     var textDiagnostic = new EditorTextDiagnostic(
-                        inRoot ? new EditorTextRange(FindOffset(snapshot.text, location), 1) : new EditorTextRange(-1, 0),
+                        offset >= 0 ? new EditorTextRange(offset, 1) : new EditorTextRange(-1, 0),
                         $"{location.assetPath}:{location.line}:{location.column}: {diagnostic.message}",
                         diagnostic.severity == DiagnosticSeverity.Error
                     );

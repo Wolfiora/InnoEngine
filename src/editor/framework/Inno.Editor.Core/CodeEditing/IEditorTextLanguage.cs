@@ -12,6 +12,12 @@ namespace Inno.Editor.Core;
 public interface IEditorTextLanguage
 {
     /// <summary>
+    /// Gets a detached revision for analysis inputs outside the text snapshot.
+    /// Providers that only analyze the snapshot may leave it at zero.
+    /// </summary>
+    long inputRevision => 0;
+
+    /// <summary>
     /// Analyzes the source without editing or saving it.
     /// </summary>
     /// <param name="snapshot">
