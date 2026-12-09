@@ -1,5 +1,7 @@
 using System;
 using Inno.Core.Graphs;
+using Inno.Core.Mathematics;
+using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
 using Inno.Scripting.Api;
@@ -21,6 +23,56 @@ public sealed partial class ShaderDocuments
     public (string name, string targetID) ReadGraphSettings(GraphDocument graph)
         => (ShaderGraphDocument.ReadDefinition(graph, m_serialization, context).name,
             ShaderGraphDocument.ReadTarget(graph, m_serialization, context));
+
+    /// <summary>
+    /// Reads the authored color property default referenced by a stage input.
+    /// </summary>
+    /// <param name="graph">
+    /// Detached graph containing the node and property declaration.
+    /// </param>
+    /// <param name="nodeID">
+    /// Stable identity of the stage input node.
+    /// </param>
+    /// <returns>
+    /// The RGBA default, or null when the node does not reference a color property.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public Vector4? ReadColorDefault(
+        GraphDocument graph,
+        GraphNodeID nodeID
+    ) => ResolveColorProperty(graph, nodeID) is { } property
+         ? property.definition.properties[property.index].defaultValue.vector
+         : null;
+
+    /// <summary>
+    /// Changes the declared color default on a detached graph candidate, without applying or saving it.
+    /// </summary>
+    /// <param name="graph">
+    /// Detached graph to edit.
+    /// </param>
+    /// <param name="nodeID">
+    /// Stable identity of the stage input node.
+    /// </param>
+    /// <param name="color">
+    /// New normalized RGBA color.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void WriteColorDefault(
+        GraphDocument graph,
+        GraphNodeID nodeID,
+        Color color
+    ) {
+        if (ResolveColorProperty(graph, nodeID) is not { } property)
+        {
+            return;
+        }
+        ShaderDefinition definition = property.definition;
+        definition.properties[property.index].defaultValue = MaterialValue.FromColor(color);
+        graph.SetMetadata(
+            ShaderGraphDocument.DEFINITION_KEY,
+            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+        );
+    }
 
     /// <summary>
     /// Sets the program name on a caller-owned graph candidate without applying it to the source.
@@ -65,5 +117,25 @@ public sealed partial class ShaderDocuments
             throw new InvalidOperationException("A graph-authored node cannot select a Shader Target.");
         }
         ShaderGraphDocument.SetTarget(graph, targetID, m_serialization, context);
+    }
+
+    private (ShaderDefinition definition, int index)? ResolveColorProperty(
+        GraphDocument graph,
+        GraphNodeID nodeID
+    ) {
+        if (
+            graph.FindNode(nodeID) is not { definitionID: "inno.shader.stage-input" } node
+            || !graph.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY)
+            || ReadNodeValue<ShaderGraphInputSettings?>(node, ShaderGraphDocument.SETTINGS_KEY, null)
+                is not { kind: ShaderIrInputKind.Uniform, type.id: "float4" } input
+        ) {
+            return null;
+        }
+        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        int index = Array.FindIndex(
+            definition.properties ?? [],
+            property => property.type == ShaderPropertyType.Color && property.id.value == input.id
+        );
+        return index < 0 ? null : (definition, index);
     }
 }

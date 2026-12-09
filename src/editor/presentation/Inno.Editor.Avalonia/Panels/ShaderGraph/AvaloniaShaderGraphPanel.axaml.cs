@@ -373,7 +373,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             var fields = new StackPanel { Spacing = 3 };
             if (!inspection.nodeErrors.ContainsKey(node.id))
             {
-                nodeFields.Add(fields, documents, node);
+                nodeFields.Add(fields, documents, snapshot.document, node);
             }
             return new AvaloniaGraphCanvas.Node(
                 node,

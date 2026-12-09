@@ -31,6 +31,48 @@ namespace Inno.Editor.Shaders.Tests;
 public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 {
     [Fact]
+    public void ColorDefaultEditUsesDraftHistoryAndPersistsOnReopen()
+    {
+        AssetFileEntry entry = Create("ColorDefault.ishader");
+        SelectAndOpen(entry);
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        ShaderGraphSnapshot snapshot = documents.Read(source);
+        var colorNode = new GraphNodeID("color");
+        var positionNode = new GraphNodeID("position");
+        var white = new EngineVector4(1f, 1f, 1f, 1f);
+        var tint = new EngineVector4(0.25f, 0.5f, 0.75f, 0.5f);
+        Assert.Equal(white, documents.ReadColorDefault(snapshot.document, colorNode));
+        Assert.Null(documents.ReadColorDefault(snapshot.document, positionNode));
+
+        GraphDocument candidate = snapshot.document.Clone();
+        documents.WriteColorDefault(candidate, colorNode, new EngineColor(tint.x, tint.y, tint.z, tint.w));
+        var edit = new ShaderGraphEdit
+        {
+            assignment = documents.CaptureAssignment(source, candidate, snapshot.token),
+            name = "Edit Shader Color Default"
+        };
+        Assert.True(m_runtime.interactions.Execute(m_runtime.interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit)).succeeded);
+        Assert.Equal(tint, documents.ReadColorDefault(documents.Read(source).document, colorNode));
+        Assert.Equal(white, documents.ReadColorDefault(m_source.Read(entry.assetPath).document, colorNode));
+
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(white, documents.ReadColorDefault(documents.Read(source).document, colorNode));
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.Equal(tint, documents.ReadColorDefault(documents.Read(source).document, colorNode));
+
+        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(ShaderActionIDs.SAVE).succeeded);
+        Assert.True(m_runtime.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
+        SelectAndOpen(entry);
+        GraphDocument reopened = documents.Read(documents.Open(entry)).document;
+        Assert.Equal(tint, documents.ReadColorDefault(reopened, colorNode));
+        Assert.Equal(
+            snapshot.document.edges.Select(static edge => (edge.id, edge.output, edge.input)),
+            reopened.edges.Select(static edge => (edge.id, edge.output, edge.input))
+        );
+    }
+
+    [Fact]
     public void InterfaceLabelsFollowDeclarationsWithoutChangingTheGraph()
     {
         AssetFileEntry entry = Create("InterfaceLabels.ishader");

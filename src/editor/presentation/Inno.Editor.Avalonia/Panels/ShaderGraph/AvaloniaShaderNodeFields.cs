@@ -11,6 +11,9 @@ using Inno.Core.Graphs;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 
+using EngineColor = Inno.Core.Mathematics.Color;
+using EngineVector4 = Inno.Core.Mathematics.Vector4;
+
 namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaShaderNodeFields(
@@ -23,6 +26,7 @@ internal sealed class AvaloniaShaderNodeFields(
     internal void Add(
         StackPanel content,
         ShaderDocuments documents,
+        GraphDocument graph,
         GraphNodeRecord node
     ) {
         try
@@ -31,6 +35,12 @@ internal sealed class AvaloniaShaderNodeFields(
             {
                 case "inno.shader.constant":
                     AddConstantProperties(content, documents, node);
+                    break;
+                case "inno.shader.stage-input":
+                    if (documents.ReadColorDefault(graph, node.id) is { } color)
+                    {
+                        AddColor(content, node.id, color);
+                    }
                     break;
                 case "inno.shader.binary":
                     Choice(
@@ -174,6 +184,48 @@ internal sealed class AvaloniaShaderNodeFields(
         }
     }
 
+    private void AddColor(
+        StackPanel content,
+        GraphNodeID nodeID,
+        EngineVector4 current
+    ) {
+        Color color = Color.FromArgb(ToByte(current.w), ToByte(current.x), ToByte(current.y), ToByte(current.z));
+        var swatch = new Border { Width = 12, Height = 12, Background = new SolidColorBrush(color) };
+        AddTextValue<EngineColor>(
+            content,
+            "Default",
+            $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}",
+            ParseColor,
+            value => queueEdit(
+                "Edit Shader Color Default",
+                (
+                    documents,
+                    graph
+                ) => documents.WriteColorDefault(graph, nodeID, value)
+            ),
+            swatch
+        );
+
+        static byte ToByte(float component) => (byte)MathF.Round(Math.Clamp(component, 0f, 1f) * 255f);
+
+        static (EngineColor value, string? error) ParseColor(string? text)
+        {
+            if (
+                text is not { Length: 9 } || text[0] != '#'
+                || !uint.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint rgba)
+            ) {
+                return (default, "Enter a color as #RRGGBBAA.");
+            }
+            var value = new EngineColor(
+                (rgba >> 24) / 255f,
+                ((rgba >> 16) & 255) / 255f,
+                ((rgba >> 8) & 255) / 255f,
+                (rgba & 255) / 255f
+            );
+            return (value, null);
+        }
+    }
+
     private void QueueNodeProperty<T>(
         GraphNodeID id,
         string key,
@@ -256,10 +308,43 @@ internal sealed class AvaloniaShaderNodeFields(
         string formatted = integral
                            ? current.ToString(CultureInfo.InvariantCulture)
                            : ((float)current).ToString(CultureInfo.InvariantCulture);
+        string rangeMessage = FormattableString.Invariant($"Enter a value between {minimum} and {maximum}.");
+        AddTextValue<double>(content, label, formatted, ParseNumber, value =>
+        {
+            if ((integral ? value : (float)value) != current)
+            {
+                change(value);
+            }
+        });
+
+        (double value, string? error) ParseNumber(string? text)
+        {
+            if (!double.TryParse(
+                text,
+                integral ? NumberStyles.Integer : NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double value
+            ) || !double.IsFinite(value)
+            ) {
+                return (default, integral ? "Enter a whole number." : "Enter a finite number.");
+            }
+            return (value, value < minimum || value > maximum ? rangeMessage : null);
+        }
+    }
+
+    private void AddTextValue<T>(
+        StackPanel content,
+        string label,
+        string formatted,
+        Func<string?, (T value, string? error)> parse,
+        Action<T> change,
+        Control? swatch = null
+    ) {
         var input = new TextBox
         {
             Classes = { "inspector-input" },
             Text = formatted,
+            InnerLeftContent = swatch,
             IsReadOnly = !canEdit
         };
         AutomationProperties.SetName(input, label);
@@ -269,11 +354,10 @@ internal sealed class AvaloniaShaderNodeFields(
             IsVisible = false,
             TextWrapping = TextWrapping.Wrap
         };
-        string rangeMessage = FormattableString.Invariant($"Enter a value between {minimum} and {maximum}.");
         input.TextChanged += (
             _,
             _
-        ) => ReadNumber(out _);
+        ) => Validate(out _);
         input.LostFocus += (
             _,
             _
@@ -314,7 +398,7 @@ internal sealed class AvaloniaShaderNodeFields(
 
         void Commit()
         {
-            if (input.IsReadOnly || !isCurrent() || !ReadNumber(out double value))
+            if (input.IsReadOnly || !isCurrent() || !Validate(out T value))
             {
                 return;
             }
@@ -324,10 +408,7 @@ internal sealed class AvaloniaShaderNodeFields(
                 return;
             }
             formatted = input.Text!;
-            if ((integral ? value : (float)value) != current)
-            {
-                change(value);
-            }
+            change(value);
         }
 
         void OnDocumentShortcut(
@@ -378,23 +459,9 @@ internal sealed class AvaloniaShaderNodeFields(
             }
         }
 
-        bool ReadNumber(out double value)
+        bool Validate(out T value)
         {
-            string? message = null;
-            if (!double.TryParse(
-                input.Text,
-                integral ? NumberStyles.Integer : NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out value
-            ) || !double.IsFinite(value)
-            ) {
-                message = integral ? "Enter a whole number." : "Enter a finite number.";
-            }
-            else if (value < minimum || value > maximum)
-            {
-                message = rangeMessage;
-            }
-            input.Classes.Set("invalid", message is not null);
+            (value, string? message) = parse(input.Text);
             error.Text = message;
             error.IsVisible = message is not null;
             AutomationProperties.SetHelpText(input, message);

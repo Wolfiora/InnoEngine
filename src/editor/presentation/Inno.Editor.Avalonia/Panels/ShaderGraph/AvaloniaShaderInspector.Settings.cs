@@ -31,7 +31,7 @@ internal sealed partial class AvaloniaShaderInspector
             if (graph.edges.FirstOrDefault(edge => edge.id == edgeID) is { } connection)
             {
                 AddSectionTitle(GraphInspector, "Connection");
-                ShaderGraphLabels? labels = documents?.ReadLabels(graph);
+                ShaderGraphLabels? labels = documents?.ReadLabels(graph, inspection);
                 AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output, labels), secondary: true);
                 AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input, labels), secondary: true);
             }
@@ -49,7 +49,7 @@ internal sealed partial class AvaloniaShaderInspector
             return;
         }
 
-        ShaderGraphLabels? nodeLabels = documents?.ReadLabels(graph);
+        ShaderGraphLabels? nodeLabels = documents?.ReadLabels(graph, inspection);
         var missingPorts = new HashSet<GraphEndpoint>(inspection.missingPorts);
         foreach (GraphNodeID nodeID in nodes)
         {
@@ -69,18 +69,27 @@ internal sealed partial class AvaloniaShaderInspector
             else if (nodes.Count == 1 && documents is not null)
             {
                 var fields = new AvaloniaShaderNodeFields(m_canEdit, false, () => ReferenceEquals(m_snapshot, snapshot), QueueEdit);
-                fields.Add(content, documents, node);
+                fields.Add(content, documents, graph, node);
             }
             if (inspection.ports.TryGetValue(node.id, out IReadOnlyList<ShaderNodePort>? ports))
             {
                 foreach (ShaderNodePort port in ports)
                 {
                     var endpoint = new GraphEndpoint(node.id, new GraphPortID(port.id));
-                    string direction = port.direction == GraphPortDirection.Input ? "Input" : "Output";
+                    bool isInput = port.direction == GraphPortDirection.Input;
+                    string direction = isInput ? port.required ? "Required input" : "Input" : "Output";
                     string availability = missingPorts.Contains(endpoint) ? " · Unavailable" : string.Empty;
                     string? semantic = nodeLabels?.ports.GetValueOrDefault(endpoint);
                     string displayPort = semantic is null || semantic == port.id ? port.id : $"{semantic} ({port.id})";
                     AddInspectorText(content, $"{direction} · {displayPort} · {port.type.id}{availability}", secondary: true);
+                    if (isInput && availability.Length == 0)
+                    {
+                        GraphEdgeRecord? source = graph.edges.FirstOrDefault(edge => edge.input == endpoint);
+                        string status = source is not null
+                                        ? "From · " + DescribeEndpoint(graph, source.output, nodeLabels)
+                                        : port.required ? "Not connected · No default" : "Not connected";
+                        AddInspectorText(content, status, secondary: true);
+                    }
                 }
             }
             GraphInspector.Children.Add(content);
