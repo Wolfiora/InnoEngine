@@ -16,7 +16,8 @@ internal sealed partial class EditorWorkbench
             m_pending.Enqueue,
             m_inspector.PublishShaderSelection,
             m_inspector.GetShaderCheckUnavailableReason,
-            m_inspector.RequestShaderCheck
+            m_inspector.RequestShaderCheck,
+            () => m_menuNeedsRefresh = true
         );
 
     internal Guid TakeShaderDocumentToOpen()

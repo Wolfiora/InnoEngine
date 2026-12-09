@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Inno.Core.Input;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -85,8 +88,10 @@ internal sealed partial class EditorWorkbench
                         _
                     ) => entry.IsChecked = AvaloniaLightThemeAction.isLight;
                 }
-                if (interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut))
-                {
+                // AppKit handles menu key equivalents before routing keys to the focused graph.
+                if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !IsShaderCanvasFocused())
+                    && interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut)
+                ) {
                     entry.Gesture = GetMenuGesture(shortcut);
                 }
                 if (entry.IsEnabled)
@@ -101,6 +106,10 @@ internal sealed partial class EditorWorkbench
             menu.Add(entry);
         }
     }
+
+    private bool IsShaderCanvasFocused()
+        => m_presentation.window.window.FocusManager?.GetFocusedElement() is Visual focused
+           && focused.FindAncestorOfType<AvaloniaShaderGraphPanel>() is { isCanvasFocused: true };
 
     private void AddNativeWindowCommands(NativeMenu root)
     {

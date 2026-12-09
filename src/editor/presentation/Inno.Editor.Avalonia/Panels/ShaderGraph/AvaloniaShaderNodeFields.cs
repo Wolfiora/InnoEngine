@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Core.Execution;
@@ -16,7 +17,8 @@ internal sealed class AvaloniaShaderNodeFields(
     bool canEdit,
     bool inline,
     Func<bool> isCurrent,
-    Action<string, Action<ShaderDocuments, GraphDocument>> queueEdit
+    Action<string, Action<ShaderDocuments, GraphDocument>> queueEdit,
+    Action<KeyEventArgs>? handleDocumentShortcut = null
 ) {
     internal void Add(
         StackPanel content,
@@ -299,6 +301,10 @@ internal sealed class AvaloniaShaderNodeFields(
                 args.Handled = true;
             }
         };
+        if (handleDocumentShortcut is not null)
+        {
+            input.AddHandler(InputElement.KeyDownEvent, OnDocumentShortcut, RoutingStrategies.Tunnel);
+        }
         AddField(content, label, input);
         if (!inline)
         {
@@ -320,6 +326,44 @@ internal sealed class AvaloniaShaderNodeFields(
             {
                 change(value);
             }
+        }
+
+        void OnDocumentShortcut(
+            object? sender,
+            KeyEventArgs args
+        ) {
+            if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+            {
+                return;
+            }
+            if (args.Key == Key.S)
+            {
+                Commit();
+                if (error.IsVisible)
+                {
+                    args.Handled = true;
+                    return;
+                }
+            }
+            else if (args.Key is Key.Z or Key.Y)
+            {
+                bool redo = args.Key == Key.Y || (args.KeyModifiers & KeyModifiers.Shift) != 0;
+                if (input.Text != formatted || (redo && input.CanRedo))
+                {
+                    // Keep uncommitted edits in the text box's history.
+                    if (redo)
+                    {
+                        input.Redo();
+                    }
+                    else
+                    {
+                        input.Undo();
+                    }
+                    args.Handled = true;
+                    return;
+                }
+            }
+            handleDocumentShortcut?.Invoke(args);
         }
 
         bool ReadNumber(out double value)

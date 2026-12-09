@@ -46,7 +46,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Action<Action> enqueue,
         Action<ShaderGraphInspectionTarget> publishSelection,
         Func<Guid, string?> getCheckUnavailableReason,
-        Action<Guid> requestCheck
+        Action<Guid> requestCheck,
+        Action refreshShortcuts
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
@@ -62,6 +63,16 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             _
         ) => ChangeDocument();
         Canvas.KeyDown += OnCanvasKeyDown;
+        Canvas.PropertyChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Property == IsKeyboardFocusWithinProperty)
+            {
+                refreshShortcuts();
+            }
+        };
         Canvas.ContextRequested += OnCanvasContextRequested;
         Canvas.nodesMoved += MoveNodes;
         Canvas.portsConnected += ConnectPorts;
@@ -78,6 +89,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     }
 
     internal Guid activeAssetID { get; private set; }
+    internal bool isCanvasFocused => Canvas.IsKeyboardFocusWithin;
 
     internal void Open(
         Guid document,
@@ -273,7 +285,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             editable,
             true,
             () => ReferenceEquals(m_snapshot, snapshot),
-            QueueEdit
+            QueueEdit,
+            HandleDocumentShortcut
         );
         AvaloniaGraphCanvas.Node[] nodes = snapshot.document.nodes.Select(CreateNode).ToArray();
         AvaloniaGraphCanvas.Group[] groups = documents.ReadGroups(snapshot.document)
@@ -571,23 +584,18 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         object? sender,
         KeyEventArgs e
     ) {
-        if (!Canvas.IsFocused)
+        if (e.Source is TextBox)
+        {
+            return;
+        }
+        HandleDocumentShortcut(e);
+        if (e.Handled || !Canvas.IsFocused)
         {
             return;
         }
         bool command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
-        bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         switch (e.Key)
         {
-            case Key.S when command:
-                QueueTargetAction(ShaderActionIDs.SAVE);
-                break;
-            case Key.Z when command:
-                m_enqueue(() => Execute(new EditorActionRequest(shift ? "editor/redo" : "editor/undo")));
-                break;
-            case Key.Y when command:
-                m_enqueue(() => Execute(new EditorActionRequest("editor/redo")));
-                break;
             case Key.C when command:
                 QueueSelectionAction(ShaderActionIDs.COPY);
                 break;
@@ -611,6 +619,30 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 return;
         }
         e.Handled = true;
+    }
+
+    private void HandleDocumentShortcut(KeyEventArgs args)
+    {
+        if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        {
+            return;
+        }
+        bool shift = (args.KeyModifiers & KeyModifiers.Shift) != 0;
+        switch (args.Key)
+        {
+            case Key.S:
+                QueueTargetAction(ShaderActionIDs.SAVE);
+                break;
+            case Key.Z:
+                m_enqueue(() => Execute(new EditorActionRequest(shift ? "editor/redo" : "editor/undo")));
+                break;
+            case Key.Y:
+                m_enqueue(() => Execute(new EditorActionRequest("editor/redo")));
+                break;
+            default:
+                return;
+        }
+        args.Handled = true;
     }
 
     private static AvaloniaGraphCanvas.Port CreatePort(
