@@ -29,6 +29,10 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         CloseDetails.Click += OnCloseDetails;
         ClearFilters.Click += OnClearFilters;
         MatrixScroll.ScrollChanged += OnMatrixScrolled;
+        Headers.SizeChanged += (
+            _,
+            _
+        ) => UpdatePassLabelWidths();
         Workspace.SizeChanged += OnWorkspaceResized;
         Matrix.SizeChanged += (
             _,
@@ -137,6 +141,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         if (Headers.Children.Count != 0)
         {
             Canvas.SetLeft(Headers.Children[0], -MatrixScroll.Offset.X);
+            UpdatePassLabelWidths();
         }
         if (ResourceHeaders.Children.Count != 0)
         {

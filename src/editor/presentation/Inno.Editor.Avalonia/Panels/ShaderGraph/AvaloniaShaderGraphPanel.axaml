@@ -4,16 +4,35 @@
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderGraphPanel">
   <Grid RowDefinitions="Auto,*">
     <Border Classes="editor-panel" Padding="8,4">
-      <Grid ColumnDefinitions="Auto,1.4*,Auto,Auto,*">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="3*" MaxWidth="360" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.Styles>
+          <Style Selector="ComboBox.shader-picker">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="SelectionBoxItemTemplate">
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+              </DataTemplate>
+            </Setter>
+          </Style>
+        </Grid.Styles>
         <Button x:Name="BackToParent" Content="‹ Back" IsVisible="False" Margin="0,0,6,0"
                 ToolTip.Tip="Back to the calling Shader graph" AutomationProperties.Name="Back to parent graph" />
-        <ComboBox x:Name="Documents" Grid.Column="1" PlaceholderText="Open a shader" AutomationProperties.Name="Shader document"
-                  HorizontalAlignment="Stretch" />
-        <Button x:Name="FormatButton" Grid.Column="2" Content="Format" IsEnabled="False" Margin="8,0"
+        <UniformGrid Grid.Column="1" Rows="1" ColumnSpacing="8">
+          <ComboBox x:Name="Documents" Classes="shader-picker" PlaceholderText="Open a shader"
+                    AutomationProperties.Name="Shader document" />
+          <ComboBox x:Name="GraphViewPicker" Classes="shader-picker" IsVisible="False"
+                    ToolTip.Tip="Focus a Shader pass or stage" AutomationProperties.Name="Shader pass and stage" />
+        </UniformGrid>
+        <Button x:Name="FormatButton" Grid.Column="2" Content="Format" IsEnabled="False" Margin="8,0,0,0"
                 VerticalAlignment="Center" ToolTip.Tip="Arrange the entire Shader graph. You can undo this change." />
-        <ComboBox x:Name="GraphViewPicker" Grid.Column="3" IsVisible="False" MaxWidth="170" Margin="0,0,8,0"
-                  ToolTip.Tip="Focus a Shader pass or stage" AutomationProperties.Name="Shader pass and stage" />
-        <Grid Grid.Column="4" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+        <Grid Grid.Column="3" ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="8,0,0,0"
               HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding #GraphStatus.Text}">
           <Ellipse x:Name="UnsavedIndicator" Width="6" Height="6" VerticalAlignment="Center"
                    Fill="{DynamicResource EditorConsoleWarningBrush}" IsVisible="False" />

@@ -14,10 +14,16 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaRenderGraphViewer
 {
-    private const int PASS_LABEL_WIDTH = 170;
+    private const int PASS_LABEL_WIDTH = 148;
+    private const int PASS_LABEL_HEIGHT = 18;
+    private const int PASS_LABEL_ANGLE = -40;
+    private const int PASS_ORDER_TOP = 112;
     private const int ROW_HEIGHT = 28;
 
+    private static readonly double PASS_LABEL_HORIZONTAL_SCALE = Math.Cos(PASS_LABEL_ANGLE * Math.PI / 180);
+
     private readonly List<(Button button, GraphSelection target)> m_cells = [];
+    private readonly List<Button> m_passLabels = [];
 
     private void BuildMatrix(
         RenderGraphSnapshot snapshot,
@@ -25,6 +31,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         int[] resources
     ) {
         m_cells.Clear();
+        m_passLabels.Clear();
         Headers.Children.Clear();
         ResourceHeaders.Children.Clear();
         var headings = new Canvas();
@@ -97,24 +104,38 @@ internal sealed partial class AvaloniaRenderGraphViewer
         string tooltip = $"{pass.name}\n{state}";
         var target = new GraphSelection(pass, null);
         Button label = CreateCell(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis }, tooltip, target);
+        label.Classes.Add("pass-header");
         label.Width = PASS_LABEL_WIDTH;
-        label.Height = 20;
-        label.Padding = new Thickness(4, 0);
-        label.HorizontalContentAlignment = HorizontalAlignment.Left;
-        label.RenderTransformOrigin = RelativePoint.TopLeft;
-        label.RenderTransform = new RotateTransform(-40);
-        Canvas.SetLeft(label, x + 9);
-        Canvas.SetTop(label, 111);
+        label.Height = PASS_LABEL_HEIGHT;
+        label.Padding = new Thickness(2, 0, 0, 0);
+        label.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        label.RenderTransformOrigin = new RelativePoint(0, 1, RelativeUnit.Relative);
+        label.RenderTransform = new RotateTransform(PASS_LABEL_ANGLE);
+        // Rotate from just above the order row so its buttons cannot cover the start of the title.
+        Canvas.SetLeft(label, x + 13);
+        Canvas.SetTop(label, PASS_ORDER_TOP - PASS_LABEL_HEIGHT - 1);
         headings.Children.Add(label);
+        m_passLabels.Add(label);
 
         string orderText = pass.executionIndex is int order ? (order + 1).ToString() : snapshot.succeeded ? "×" : "–";
         Button orderCell = CreateCell(orderText, tooltip, target);
+        orderCell.Classes.Add("pass-header");
         orderCell.Focusable = false;
         orderCell.Width = width - 4;
         orderCell.Height = 19;
         Canvas.SetLeft(orderCell, x + 2);
-        Canvas.SetTop(orderCell, 112);
+        Canvas.SetTop(orderCell, PASS_ORDER_TOP);
         headings.Children.Add(orderCell);
+    }
+
+    private void UpdatePassLabelWidths()
+    {
+        double right = Headers.Bounds.Width + MatrixScroll.Offset.X;
+        foreach (Button label in m_passLabels)
+        {
+            double available = (right - Canvas.GetLeft(label) - 1) / PASS_LABEL_HORIZONTAL_SCALE;
+            label.Width = Math.Clamp(Math.Floor(available), 0, PASS_LABEL_WIDTH);
+        }
     }
 
     private Control ResourceHeader(
