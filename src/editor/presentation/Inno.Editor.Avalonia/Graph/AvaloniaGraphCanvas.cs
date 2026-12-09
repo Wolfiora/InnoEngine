@@ -292,19 +292,17 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private void CompleteConnection(Point end)
     {
         Vector movement = end - m_press;
-        if (m_state.pendingConnection is not { } first || movement.Length < 4)
+        if (m_state.pendingConnection is null || movement.Length < 4)
         {
             return;
         }
         GraphPosition position = ToGraph(end);
         Port? second = HitPort(position);
-        if (second is not null && CanConnect(first, second))
+        if (second is not null && TryGetConnection(second, out GraphEndpoint output, out GraphEndpoint input))
         {
-            bool forward = second.direction == GraphPortDirection.Input;
-            GraphEndpoint input = forward ? second.endpoint : first;
-            if (m_reconnecting?.input != input)
+            if (m_reconnecting?.input != input || m_reconnecting?.output != output)
             {
-                portsConnected?.Invoke(forward ? first : second.endpoint, input, m_reconnecting?.id);
+                portsConnected?.Invoke(output, input, m_reconnecting?.id);
             }
         }
         else if (second is null && m_reconnecting is { } edge && new Rect(Bounds.Size).Contains(end)
@@ -333,9 +331,14 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         ) {
             GraphPosition pointer = ToGraph(m_pointer);
             Port? target = HitPort(pointer);
-            bool compatible = target is not null && CanConnect(source, target);
+            bool compatible = target is not null && TryGetConnection(target, out _, out _);
             Point cursor = compatible ? m_ports[(target!.endpoint, target.direction)] : new Point(pointer.x, pointer.y);
-            if (direction == GraphPortDirection.Input)
+            if (compatible && target!.direction == GraphPortDirection.Output && m_reconnecting is { } reconnecting
+                && m_ports.TryGetValue((reconnecting.input, GraphPortDirection.Input), out Point input)
+            ) {
+                DrawEdge(context, cursor, input, Brush("EditorFocusBrush"));
+            }
+            else if (direction == GraphPortDirection.Input)
             {
                 DrawEdge(context, cursor, endpoint, Brush("EditorFocusBrush"));
             }
@@ -465,14 +468,34 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         return null;
     }
 
-    private bool CanConnect(
-        GraphEndpoint first,
-        Port second
-    ) => m_state.pendingConnectionDirection != second.direction
-         && first.nodeID != second.endpoint.nodeID
-         && (second.direction == GraphPortDirection.Input
-             ? canConnectPorts?.Invoke(first, second.endpoint) != false
-             : canConnectPorts?.Invoke(second.endpoint, first) != false);
+    private bool TryGetConnection(
+        Port target,
+        out GraphEndpoint output,
+        out GraphEndpoint input
+    ) {
+        output = default;
+        input = default;
+        if (m_state.pendingConnection is not { } source)
+        {
+            return false;
+        }
+        if (target.direction == GraphPortDirection.Input && m_state.pendingConnectionDirection == GraphPortDirection.Output)
+        {
+            output = source;
+            input = target.endpoint;
+        }
+        else if (target.direction == GraphPortDirection.Output
+                 && (m_reconnecting is not null || m_state.pendingConnectionDirection == GraphPortDirection.Input)
+        ) {
+            output = target.endpoint;
+            input = m_reconnecting?.input ?? source;
+        }
+        else
+        {
+            return false;
+        }
+        return output.nodeID != input.nodeID && canConnectPorts?.Invoke(output, input) != false;
+    }
 
     private void HoverPort(Port? port)
     {
@@ -553,8 +576,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             }
             IBrush socket = Brush(port.brushResource);
             bool connected = input ? m_edges.Any(edge => edge.input == port.endpoint) : m_edges.Any(edge => edge.output == port.endpoint);
-            bool highlighted = m_hoveredPort == port
-                               || (m_state.pendingConnection is { } first && CanConnect(first, port));
+            bool highlighted = m_hoveredPort == port || TryGetConnection(port, out _, out _);
             context.DrawEllipse(connected ? socket : Brush("EditorPanelBrush"), new Pen(socket, highlighted ? 2.5 : 1.5), center, 4.5, 4.5);
         }
     }
