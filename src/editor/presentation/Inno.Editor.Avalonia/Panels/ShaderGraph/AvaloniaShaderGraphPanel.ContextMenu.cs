@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -24,6 +26,9 @@ internal sealed partial class AvaloniaShaderGraphPanel
         bool editable = Canvas.canEdit;
         bool shader = available && !ShaderGraphNodes.IsNodeGraph(m_snapshot!.document);
         string? checkUnavailable = shader ? m_getCheckUnavailableReason(activeAssetID) : null;
+        GraphNodeID? subgraph = Canvas.selectedNodes.Count == 1 && IsSubgraph(Canvas.selectedNodes.Single())
+                                ? Canvas.selectedNodes.Single()
+                                : null;
 
         var output = new MenuItem { Header = "Add Output", IsEnabled = editable };
         foreach (ShaderStage stage in new[] { ShaderStage.Vertex, ShaderStage.Fragment, ShaderStage.Compute })
@@ -39,6 +44,10 @@ internal sealed partial class AvaloniaShaderGraphPanel
             }, editable && m_nodeTypes.Length != 0)
         );
         menu.Items.Add(output);
+        if (subgraph is { } call)
+        {
+            menu.Items.Add(Item("Open Subgraph", () => QueueOpenSubgraph(call)));
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(
             Group(
@@ -59,10 +68,27 @@ internal sealed partial class AvaloniaShaderGraphPanel
                 "Arrange",
                 Item("Frame All", Canvas.FrameAll, available),
                 Item("Format Graph", () => QueueSelectionAction(ShaderActionIDs.FORMAT), editable),
-                Item("Group Nodes", () => QueueSelectionAction(ShaderActionIDs.GROUP), editable && nodes),
+                Item("Group Nodes", () => QueueSelectionAction(ShaderActionIDs.GROUP), editable && Canvas.selectedNodes.Count > 1),
                 Item("Ungroup Nodes", () => QueueSelectionAction(ShaderActionIDs.UNGROUP), editable && nodes)
             )
         );
+        if (shader && nodes && m_snapshot is { } snapshot
+            && TryResolve(m_document, out _, out _, out AssetFileEntry entry, out _)
+        ) {
+            EditorActionRequest request = m_interactions.CreateRequest(
+                ShaderActionIDs.COLLAPSE_SUBGRAPH,
+                CaptureSelection(snapshot),
+                [EditorObjectReference.Capture(entry)]
+            );
+            EditorActionAvailability availability = m_interactions.Query(request);
+            MenuItem extract = Item("Extract Subgraph…", () => m_enqueue(() => Execute(request)), availability.canExecute);
+            if (!availability.canExecute)
+            {
+                ToolTip.SetTip(extract, availability.reason);
+                ToolTip.SetShowOnDisabled(extract, true);
+            }
+            menu.Items.Add(extract);
+        }
         menu.Items.Add(
             Group(
                 "Document",

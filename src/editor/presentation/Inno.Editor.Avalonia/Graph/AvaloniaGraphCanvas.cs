@@ -29,6 +29,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private Point m_pointer;
     private bool m_panning;
     private bool m_moving;
+    private bool m_selectingRegion;
+    private bool m_extendRegionSelection;
     private bool m_framed;
     private Port? m_hoveredPort;
     private GraphEdgeRecord? m_reconnecting;
@@ -50,7 +52,9 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     internal bool canEdit { get; set; }
     internal IReadOnlyCollection<GraphNodeID> selectedNodes => m_state.selectedNodes;
     internal GraphEdgeID? selectedEdge { get; private set; }
+    internal (GraphPosition pan, float zoom) viewport => (m_state.pan, m_state.zoom);
     internal Func<GraphEndpoint, GraphEndpoint, bool>? canConnectPorts { get; set; }
+    internal Func<GraphNodeID, bool>? openNode { get; set; }
 
     internal event Action? selectionChanged;
     internal event Action<IReadOnlyDictionary<GraphNodeID, GraphPosition>>? nodesMoved;
@@ -91,6 +95,12 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             }
             else
             {
+                if (e.ClickCount == 2 && e.KeyModifiers == KeyModifiers.None
+                    && HitNode(graph) is { } hit && openNode?.Invoke(hit.record.id) == true
+                ) {
+                    e.Handled = true;
+                    return;
+                }
                 SelectAt(graph, e.KeyModifiers);
             }
         }
@@ -155,6 +165,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Point end = e.GetPosition(this);
         CompleteConnection(end);
         Vector movement = end - m_press;
+        if (m_selectingRegion)
+        {
+            SelectRegion(end, movement.Length >= 4);
+        }
         if (m_moving && movement.Length >= 3)
         {
             nodesMoved?.Invoke(new Dictionary<GraphNodeID, GraphPosition>(m_preview));
@@ -213,6 +227,12 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         UpdateLayoutAndDrawing();
     }
 
+    internal void SelectAll()
+    {
+        SelectNodes(m_nodes.Select(static node => node.record.id));
+        selectionChanged?.Invoke();
+    }
+
     internal GraphPosition FindInsertionPosition()
     {
         GraphPosition center = ToGraph(new Point(Bounds.Width / 2, Bounds.Height / 2));
@@ -254,6 +274,13 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
 
     internal void FrameAll() => Frame(Bounds.Size);
 
+    internal void RestoreViewport((GraphPosition pan, float zoom) viewport)
+    {
+        m_state.SetViewport(viewport.pan, viewport.zoom);
+        m_framed = true;
+        UpdateLayoutAndDrawing();
+    }
+
     internal void ResetView()
     {
         m_framed = false;
@@ -272,6 +299,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
         DrawGrid(context);
         DrawGraph(context);
+        Vector movement = m_pointer - m_press;
+        if (m_selectingRegion && movement.Length >= 4)
+        {
+            context.DrawRectangle(Brush("EditorHoverBrush"), new Pen(Brush("EditorFocusBrush")), new Rect(m_press, m_pointer).Normalize());
+        }
     }
 
     private void BeginConnection(Port port)
@@ -374,14 +406,21 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         KeyModifiers modifiers
     ) {
         var point = new Point(position.x, position.y);
-        Node? hit = m_nodes.LastOrDefault(node => NodeBounds(node).Contains(point));
+        Node? hit = HitNode(position);
+        bool extend = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0;
         selectedEdge = null;
         if (hit is null)
         {
-            m_state.ClearSelection();
             selectedEdge = HitEdge(point);
+            if (selectedEdge is null)
+            {
+                m_selectingRegion = true;
+                m_extendRegionSelection = extend;
+                return;
+            }
+            m_state.ClearSelection();
         }
-        else if ((modifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
+        else if (extend)
         {
             m_state.ToggleNode(hit.record.id);
         }
@@ -396,10 +435,30 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         selectionChanged?.Invoke();
     }
 
+    private Node? HitNode(GraphPosition position)
+        => m_nodes.LastOrDefault(node => NodeBounds(node).Contains(new Point(position.x, position.y)));
+
+    private void SelectRegion(
+        Point end,
+        bool dragged
+    ) {
+        IEnumerable<GraphNodeID> picked = [];
+        if (dragged)
+        {
+            GraphPosition start = ToGraph(m_press);
+            GraphPosition finish = ToGraph(end);
+            Rect region = new Rect(new Point(start.x, start.y), new Point(finish.x, finish.y)).Normalize();
+            picked = m_nodes.Where(node => region.Intersects(NodeBounds(node))).Select(static node => node.record.id);
+        }
+        m_state.SelectNodes(m_extendRegionSelection ? selectedNodes.Concat(picked).ToArray() : picked);
+        selectionChanged?.Invoke();
+    }
+
     private void CancelGesture()
     {
         m_panning = false;
         m_moving = false;
+        m_selectingRegion = false;
         m_preview.Clear();
         m_reconnecting = null;
         m_state.CancelConnection();
@@ -551,9 +610,20 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         using (context.PushClip(new Rect(box.Left + 1, box.Top + 1, box.Width - 2, HEADER_HEIGHT - 1)))
         {
             context.FillRectangle(Brush(selected ? "EditorTabSelectionBrush" : "EditorInspectorSectionBrush"), box.Deflate(1), 5);
+            if (node.headerAccent is { } accent)
+            {
+                context.FillRectangle(accent, box.Deflate(1), 5);
+            }
         }
         context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + HEADER_HEIGHT), new Point(box.Right, box.Top + HEADER_HEIGHT));
-        DrawLabel(context, node.title, new Point(box.Left + 29, box.Top + 7), "EditorTextBrush", box.Width - 41);
+        DrawLabel(
+            context,
+            node.title,
+            new Point(box.Left + 29, box.Top + HEADER_HEIGHT / 2),
+            "EditorTextBrush",
+            box.Width - 41,
+            centerVertically: true
+        );
         bool collapsed = m_collapsedNodes.Contains(node.record.id);
         foreach (Port port in node.ports)
         {
@@ -603,7 +673,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Point position,
         string color,
         double width,
-        TextAlignment alignment = TextAlignment.Left
+        TextAlignment alignment = TextAlignment.Left,
+        bool centerVertically = false
     ) {
         var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 13, Brush(color))
         {
@@ -612,7 +683,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             Trimming = TextTrimming.CharacterEllipsis,
             TextAlignment = alignment
         };
-        context.DrawText(text, position);
+        context.DrawText(text, centerVertically ? new Point(position.X, position.Y - text.Height / 2) : position);
     }
 
     private static void DrawEdge(
@@ -647,7 +718,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         GraphNodeRecord record,
         string title,
         Port[] ports,
-        Control? fields
+        Control? fields,
+        IBrush? headerAccent = null
     );
 
     internal sealed record Group(

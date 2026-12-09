@@ -74,6 +74,17 @@ public sealed partial class ShaderDocuments
                             titles.Add(node.id, function);
                         }
                         break;
+                    case ShaderGraphNodes.CALL_DEFINITION_ID:
+                        ShaderGraphNodeInterface? graphInterface = ReadNodeValue<ShaderGraphNodeInterface?>(
+                            node,
+                            ShaderGraphNodes.INTERFACE_KEY,
+                            null
+                        );
+                        if (!string.IsNullOrWhiteSpace(graphInterface?.displayName))
+                        {
+                            titles.Add(node.id, graphInterface.displayName);
+                        }
+                        break;
                 }
             }
             catch (Exception exception) when (IsUnavailableLabel(exception))

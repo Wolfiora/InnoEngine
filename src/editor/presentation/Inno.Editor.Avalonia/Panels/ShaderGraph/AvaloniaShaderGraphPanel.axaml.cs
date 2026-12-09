@@ -5,6 +5,8 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
@@ -36,6 +38,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private ShaderGraphInspection? m_inspection;
     private GraphClipboard? m_clipboard;
     private bool m_updatingDocuments;
+    private bool m_frameAfterRefresh;
     private bool m_refresh = true;
     private long m_assetRevision = -1;
     private long m_typeVersion = -1;
@@ -64,6 +67,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             _,
             _
         ) => ChangeDocument();
+        FormatButton.Click += (
+            _,
+            _
+        ) => QueueSelectionAction(ShaderActionIDs.FORMAT);
         Canvas.KeyDown += OnCanvasKeyDown;
         Canvas.PropertyChanged += (
             _,
@@ -80,7 +87,12 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Canvas.portsConnected += ConnectPorts;
         Canvas.portDisconnected += DisconnectPort;
         Canvas.canConnectPorts = CanConnectPorts;
+        Canvas.openNode = QueueOpenSubgraph;
         Canvas.selectionChanged += SelectNodes;
+        BackToParent.Click += (
+            _,
+            _
+        ) => ReturnToParent();
         m_interactions.events.dispatched += OnEditorEvent;
     }
 
@@ -97,22 +109,9 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Guid document,
         bool inspect = false
     ) {
-        if (m_document != document)
-        {
-            m_nodeTypeFlyout.Hide();
-            m_restoreError = null;
-            m_document = document;
-            SetSnapshot(null);
-            m_inspection = null;
-            m_newSelection = null;
-            m_nodeToReveal = null;
-            Canvas.ResetView();
-            m_refresh = true;
-        }
-        if (inspect)
-        {
-            SelectNodes();
-        }
+        m_graphTrail.Clear();
+        BackToParent.IsVisible = false;
+        ShowDocument(document, inspect);
     }
 
     internal void Advance(Guid restoreAssetID)
@@ -132,6 +131,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 m_inspection = null;
             }
             Canvas.canEdit = false;
+            FormatButton.IsEnabled = false;
             UnsavedIndicator.IsVisible = false;
             m_refresh = true;
             string emptyStatus = m_document == Guid.Empty && restoreAssetID == Guid.Empty
@@ -148,6 +148,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             m_refresh = false;
         }
         Canvas.canEdit = !source.readOnly && m_snapshot?.isAvailable == true;
+        FormatButton.IsEnabled = Canvas.canEdit && m_snapshot?.document.nodes.Count > 1;
     }
 
     internal static string NodeTitle(string definition)
@@ -157,6 +158,29 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..]
             ))
         );
+
+    private void ShowDocument(
+        Guid document,
+        bool inspect
+    ) {
+        if (m_document != document)
+        {
+            m_nodeTypeFlyout.Hide();
+            m_restoreError = null;
+            m_document = document;
+            SetSnapshot(null);
+            m_inspection = null;
+            m_newSelection = null;
+            m_nodeToReveal = null;
+            m_frameAfterRefresh = false;
+            Canvas.ResetView();
+            m_refresh = true;
+        }
+        if (inspect)
+        {
+            SelectNodes();
+        }
+    }
 
     private void TryRestoreDocument(Guid assetID)
     {
@@ -263,6 +287,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             RefreshCanvas(documents, source, snapshot, editable);
         }
+        if (m_frameAfterRefresh)
+        {
+            m_frameAfterRefresh = false;
+            Canvas.FrameAll();
+        }
         RefreshNodeTypes(definitions.nodes.definitionIDs);
         UnsavedIndicator.IsVisible = snapshot.isDirty;
         GraphStatus.Text = snapshot switch
@@ -326,7 +355,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 node,
                 labels.titles.GetValueOrDefault(node.id) ?? NodeTitle(node.definitionID),
                 ports.Select(port => CreatePort(node.id, port, labels)).ToArray(),
-                fields.Children.Count == 0 ? null : fields
+                fields.Children.Count == 0 ? null : fields,
+                NodeAccent(node.definitionID)
             );
         }
     }
@@ -385,19 +415,12 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     private void QueueSelectionAction(string action)
     {
-        if (m_snapshot is not { } snapshot)
+        if (m_snapshot is null)
         {
             return;
         }
         Guid document = m_document;
-        var selection = new ShaderGraphSelection
-        {
-            documentID = document,
-            revision = snapshot.token,
-            nodeIDs = Canvas.selectedNodes.Select(static node => node.value).ToArray(),
-            edgeID = Canvas.selectedEdge?.value ?? string.Empty,
-            stageID = ActiveStage(snapshot.document)
-        };
+        ShaderGraphSelection selection = CaptureSelection(m_snapshot);
         m_enqueue(() =>
         {
             if (TryResolve(document, out _, out _, out AssetFileEntry entry, out _))
@@ -406,6 +429,16 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             }
         });
     }
+
+    private ShaderGraphSelection CaptureSelection(ShaderGraphSnapshot snapshot)
+        => new()
+    {
+        documentID = m_document,
+        revision = snapshot.token,
+        nodeIDs = Canvas.selectedNodes.Select(static node => node.value).ToArray(),
+        edgeID = Canvas.selectedEdge?.value ?? string.Empty,
+        stageID = ActiveStage(snapshot.document)
+    };
 
     private void QueueNode(
         string definition,
@@ -590,6 +623,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 .Select(static value => new GraphNodeID(value.Value))
                 .ToArray();
         }
+        if (request.action == ShaderActionIDs.FORMAT)
+        {
+            m_frameAfterRefresh = true;
+        }
         m_refresh = true;
     }
 
@@ -609,6 +646,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         bool command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         switch (e.Key)
         {
+            case Key.A when command:
+                Canvas.SelectAll();
+                break;
+            case Key.Enter when !command && Canvas.selectedNodes.Count == 1 && QueueOpenSubgraph(Canvas.selectedNodes.Single()):
+                break;
             case Key.C when command:
                 QueueSelectionAction(ShaderActionIDs.COPY);
                 break;
@@ -656,6 +698,18 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 return;
         }
         args.Handled = true;
+    }
+
+    private static IBrush NodeAccent(string definitionID)
+    {
+        // This hue must stay stable when the workspace or process is reopened.
+        uint hash = 2_166_136_261;
+        foreach (char character in definitionID)
+        {
+            hash = unchecked((hash ^ character) * 16_777_619);
+        }
+        Color accent = new HslColor(1, hash % 360, 0.64, 0.50).ToRgb();
+        return new ImmutableSolidColorBrush(accent, 0.31);
     }
 
     private static AvaloniaGraphCanvas.Port CreatePort(

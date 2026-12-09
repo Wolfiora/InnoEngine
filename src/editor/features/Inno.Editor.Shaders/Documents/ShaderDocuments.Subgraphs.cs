@@ -9,11 +9,42 @@ using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Shaders;
 
 public sealed partial class ShaderDocuments
 {
+    /// <summary>
+    /// Opens the reusable Shader asset referenced by a graph call.
+    /// </summary>
+    /// <param name="node">
+    /// The call from the current document snapshot.
+    /// </param>
+    /// <param name="source">
+    /// Receives the document owned by the shared Shader document service.
+    /// </param>
+    /// <returns>
+    /// Whether the call points to a currently available Shader asset.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public bool TryOpenSubgraph(
+        GraphNodeRecord node,
+        out ShaderDocument source
+    ) {
+        ArgumentNullException.ThrowIfNull(node);
+        source = null!;
+        if (node.definitionID != ShaderGraphNodes.CALL_DEFINITION_ID)
+        {
+            return false;
+        }
+        Guid assetID = ReadNodeValue(node, "sourceId", Guid.Empty);
+        return assetID != Guid.Empty && m_assets.TryGetInfo(assetID, out AssetInfo? info) && info is not null
+               && info.status is not (AssetImportStatus.Missing or AssetImportStatus.Conflict)
+               && m_assets.TryGetFileSystemEntry(info.assetPath, out AssetFileEntry entry)
+               && TryOpen(entry, out source);
+    }
+
     internal EditorActionAvailability QueryCollapse(
         AssetFileEntry entry,
         ShaderGraphSelection selection
