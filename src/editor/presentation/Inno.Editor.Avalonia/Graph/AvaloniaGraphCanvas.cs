@@ -644,6 +644,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Node node
     ) {
         Rect box = NodeBounds(node);
+        double titleInset = DISCLOSURE_SIZE + 8;
         bool selected = selectedNodes.Contains(node.record.id);
         IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
         context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
@@ -659,9 +660,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         DrawLabel(
             context,
             node.title,
-            new Point(box.Left + 29, box.Top + HEADER_HEIGHT / 2),
+            new Point(box.Left + titleInset, box.Top + HEADER_HEIGHT / 2),
             "EditorTextBrush",
-            box.Width - 41,
+            box.Width - 2 * titleInset,
+            TextAlignment.Center,
             centerVertically: true
         );
         bool collapsed = m_collapsedNodes.Contains(node.record.id);
