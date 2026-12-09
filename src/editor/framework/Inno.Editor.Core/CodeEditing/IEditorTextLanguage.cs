@@ -1,0 +1,30 @@
+using System.Threading;
+
+namespace Inno.Editor.Core;
+
+/// <summary>
+/// Provides detached language information for an Editor draft.
+/// </summary>
+/// <remarks>
+/// Implement on a registered Editor module. Analysis runs on the owner thread;
+/// results must not carry references to compiler or extension instances.
+/// </remarks>
+public interface IEditorTextLanguage
+{
+    /// <summary>
+    /// Analyzes the source without editing or saving it.
+    /// </summary>
+    /// <param name="snapshot">
+    /// The detached text revision.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// A token that cancels analysis.
+    /// </param>
+    /// <returns>
+    /// The highlighting, suggestions and diagnostics for this revision.
+    /// </returns>
+    EditorTextAnalysis Analyze(
+        EditorTextSnapshot snapshot,
+        CancellationToken cancellationToken
+    );
+}

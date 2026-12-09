@@ -7,6 +7,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorRuntime), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorModule), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorModuleAttribute), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorTextLanguageAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorModules), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorState), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPanel), ScriptingApiScope.Editor)]

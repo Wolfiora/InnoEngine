@@ -35,6 +35,29 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void CodeEditorAnalyzesUnsavedCSharpWithoutCompilingTheProject()
+    {
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            "Draft.cs",
+            "class Example { int Evaluate() => ; }",
+            false,
+            true,
+            string.Empty
+        );
+        EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(
+            EditorTextLanguages.Analyze(runtime.interactions, snapshot)
+        );
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Keyword && span.range.offset == 0);
+        Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
+        Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
+    }
+
+    [Fact]
     public void AutomaticPublicationDoesNotQueueItselfButExternalMountChangesStillDo()
     {
         m_fixture.WriteVersionedBehavior(1);

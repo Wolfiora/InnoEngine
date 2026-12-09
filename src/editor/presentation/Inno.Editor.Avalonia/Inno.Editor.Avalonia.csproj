@@ -51,6 +51,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" PrivateAssets="compile;build;buildTransitive;analyzers" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:edit="using:AvaloniaEdit"
+             x:Class="Inno.Editor.Avalonia.AvaloniaCodeEditor">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <ComboBox x:Name="Documents" HorizontalAlignment="Stretch" Margin="6,4"
+              AutomationProperties.Name="Open code documents" />
+    <WrapPanel Grid.Row="1" Margin="6,0,6,4" Orientation="Horizontal">
+      <Button x:Name="SaveCode" Content="Save" />
+      <Button x:Name="UndoCode" Content="Undo" />
+      <Button x:Name="RedoCode" Content="Redo" />
+      <Button x:Name="ReloadCode" Content="Reload" />
+      <Button x:Name="CompleteCode" Content="Complete" />
+      <Button x:Name="ExternalCode" Content="Open in External IDE" />
+    </WrapPanel>
+    <edit:TextEditor Grid.Row="2" x:Name="Code" FontFamily="monospace" FontSize="13"
+                     ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="Source code" />
+    <TextBlock Grid.Row="3" x:Name="CodeStatus" Classes="secondary" Margin="6,4" TextWrapping="Wrap" />
+  </Grid>
+</UserControl>

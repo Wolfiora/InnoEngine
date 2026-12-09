@@ -88,8 +88,8 @@ internal sealed partial class EditorWorkbench
                         _
                     ) => entry.IsChecked = AvaloniaLightThemeAction.isLight;
                 }
-                // AppKit handles menu key equivalents before routing keys to the focused graph.
-                if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !ShaderHandlesDocumentShortcuts())
+                // AppKit handles menu key equivalents before routing keys to the focused document.
+                if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !PanelHandlesDocumentShortcuts())
                     && interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut)
                 ) {
                     entry.Gesture = GetMenuGesture(shortcut);
@@ -107,9 +107,10 @@ internal sealed partial class EditorWorkbench
         }
     }
 
-    private bool ShaderHandlesDocumentShortcuts()
+    private bool PanelHandlesDocumentShortcuts()
         => m_presentation.window.window.FocusManager?.GetFocusedElement() is Visual focused
-           && focused.FindAncestorOfType<AvaloniaShaderGraphPanel>() is { handlesDocumentShortcuts: true };
+           && (focused.FindAncestorOfType<AvaloniaShaderGraphPanel>() is { handlesDocumentShortcuts: true }
+               || focused.FindAncestorOfType<AvaloniaCodeEditor>() is { handlesDocumentShortcuts: true });
 
     private void AddNativeWindowCommands(NativeMenu root)
     {

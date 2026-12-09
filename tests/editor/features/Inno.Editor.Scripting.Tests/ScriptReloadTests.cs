@@ -34,6 +34,49 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptReloadTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void TextAnalysisCacheFollowsProviderReplacementAndRetirementAtTheSameRevision()
+    {
+        const string SOURCE = "Editor/TextProvider.editor.cs";
+        m_fixture.Write(SOURCE, TextProvider("First"));
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.Start();
+
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "tests.cache",
+            "Test.txt",
+            string.Empty,
+            false,
+            false,
+            string.Empty
+        );
+        var cache = new EditorTextAnalysisCache();
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Equal("First", Assert.Single(cache.analysis!.symbols).name);
+        Assert.False(cache.Update(runtime.interactions, snapshot));
+
+        m_fixture.Write(SOURCE, TextProvider("Replacement"));
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Equal("Replacement", Assert.Single(cache.analysis!.symbols).name);
+        CompleteUnloadVerification(reload);
+
+        m_fixture.Write(SOURCE, string.Empty);
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Null(cache.analysis);
+        CompleteUnloadVerification(reload);
+    }
+
+    [Fact]
     [Trait("Acceptance", "Lifecycle")]
     public void SuccessfulReloadActivatesCandidateAndFailedCompilationRetainsIt()
     {
@@ -494,6 +537,20 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string TextProvider(string symbol) => $$"""
+        using System.Threading;
+        using InnoEditor.Core;
+        using InnoEditor.Interactions;
+
+        [EditorModule("tests.cache-provider")]
+        [EditorTextLanguage("tests.cache")]
+        public sealed class TextProvider : EditorModule, IEditorTextLanguage
+        {
+            public EditorTextAnalysis Analyze(EditorTextSnapshot snapshot, CancellationToken cancellationToken)
+                => new EditorTextAnalysis([], [new EditorTextSymbol("{{symbol}}", string.Empty)], []);
+        }
+        """;
+
     private static void AssertRecoveredAvailability(AvailabilitySceneState state)
     {
         GameComponent recoveredPlugin = state.pluginOwner.GetComponents().Single(component => component is not Transform);
