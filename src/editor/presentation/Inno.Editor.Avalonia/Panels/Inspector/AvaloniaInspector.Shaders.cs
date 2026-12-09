@@ -1,4 +1,5 @@
 using System;
+using Avalonia.Controls;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Shaders;
 
@@ -10,7 +11,26 @@ internal sealed partial class AvaloniaInspector
     private ShaderGraphInspectionTarget? m_activeShaderSelection;
     private Guid m_requestedShaderCheck;
 
-    internal void RequestShaderCheck(Guid assetID) => m_requestedShaderCheck = assetID;
+    internal string? GetShaderCheckUnavailableReason(Guid assetID)
+    {
+        if (isSelectionLocked && !m_shaderInspector.IsShowing(assetID))
+        {
+            return "Inspector is locked to another target";
+        }
+        if (!panel.IsEffectivelyVisible || TopLevel.GetTopLevel(panel) is null)
+        {
+            return "Show Inspector to check the draft";
+        }
+        return null;
+    }
+
+    internal void RequestShaderCheck(Guid assetID)
+    {
+        if (GetShaderCheckUnavailableReason(assetID) is null)
+        {
+            m_requestedShaderCheck = assetID;
+        }
+    }
 
     internal void PublishShaderSelection(ShaderGraphInspectionTarget selection)
     {

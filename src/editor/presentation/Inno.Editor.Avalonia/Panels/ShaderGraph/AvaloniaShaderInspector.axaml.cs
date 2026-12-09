@@ -58,9 +58,11 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         RefreshDocument();
     }
 
+    internal bool IsShowing(Guid assetID) => m_target?.selection.assetID == assetID;
+
     internal void RequestCheck(Guid assetID)
     {
-        if (m_target?.selection.assetID == assetID && IsEffectivelyVisible)
+        if (IsShowing(assetID) && IsEffectivelyVisible)
         {
             BeginCheck();
         }

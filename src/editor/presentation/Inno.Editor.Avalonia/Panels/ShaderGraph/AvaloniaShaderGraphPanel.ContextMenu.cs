@@ -23,6 +23,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         bool selection = nodes || Canvas.selectedEdge is not null;
         bool editable = Canvas.canEdit;
         bool shader = available && !ShaderGraphNodes.IsNodeGraph(m_snapshot!.document);
+        string? checkUnavailable = shader ? m_getCheckUnavailableReason(activeAssetID) : null;
 
         var output = new MenuItem { Header = "Add Output", IsEnabled = editable };
         foreach (ShaderStage stage in new[] { ShaderStage.Vertex, ShaderStage.Fragment, ShaderStage.Compute })
@@ -67,7 +68,11 @@ internal sealed partial class AvaloniaShaderGraphPanel
                 "Document",
                 Item("Save", () => QueueTargetAction(ShaderActionIDs.SAVE), editable),
                 Item("Reload", () => QueueTargetAction(ShaderActionIDs.RELOAD), available),
-                Item("Check Draft", RequestDraftCheck, shader)
+                Item(
+                    checkUnavailable is null ? "Check Draft" : $"Check Draft · {checkUnavailable}",
+                    RequestDraftCheck,
+                    shader && checkUnavailable is null
+                )
             )
         );
         args.Handled = true;

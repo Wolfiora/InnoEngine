@@ -25,6 +25,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<ShaderGraphInspectionTarget> m_publishSelection;
+    private readonly Func<Guid, string?> m_getCheckUnavailableReason;
     private readonly Action<Guid> m_requestCheck;
     private EditorDocumentContext[] m_documents = [];
     private Guid m_document;
@@ -44,11 +45,13 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         IEditorInteractionHost interactions,
         Action<Action> enqueue,
         Action<ShaderGraphInspectionTarget> publishSelection,
+        Func<Guid, string?> getCheckUnavailableReason,
         Action<Guid> requestCheck
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
         m_publishSelection = publishSelection;
+        m_getCheckUnavailableReason = getCheckUnavailableReason;
         m_requestCheck = requestCheck;
         InitializeComponent();
         m_nodeTypeFlyout = FlyoutBase.GetAttachedFlyout(Canvas) as Flyout
