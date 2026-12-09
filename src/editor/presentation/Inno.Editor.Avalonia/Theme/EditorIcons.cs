@@ -95,6 +95,7 @@ internal static class EditorIcons
     public const string OBJECT = "\uf1b2";
 
     internal const string FILE = "\uf15b";
+    internal const string FOLDER_OPEN = "\uf07c";
     internal const string TRANSFORM = "\uf047";
     internal const string SHADER = "\uf542";
     internal const string COMPONENT = "\uf12e";

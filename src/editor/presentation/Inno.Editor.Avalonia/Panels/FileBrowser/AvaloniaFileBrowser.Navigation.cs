@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
@@ -22,7 +23,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaFileBrowser
 {
     private readonly TreeView m_folders = new();
-    private readonly TreeViewItem m_plugins = new() { Header = EditorIcons.Label(EditorIcons.FOLDER, "Plugin"), IsExpanded = true };
+    private readonly TreeViewItem m_plugins = CreateFolderItem("Plugin", isExpanded: true);
     private readonly Dictionary<AssetPath, TreeViewItem> m_folderItems = [];
     private readonly Dictionary<AssetPath, TreeViewItem> m_assetItems = [];
     private readonly Dictionary<AssetSourceID, AssetSourceMount> m_fileMounts = [];
@@ -209,13 +210,11 @@ internal sealed partial class AvaloniaFileBrowser
         HashSet<AssetPath> previous,
         HashSet<AssetPath> expanded
     ) {
-        var item = new TreeViewItem
-        {
-            Tag = path,
-            Header = EditorIcons.Label(EditorIcons.FOLDER, label),
-            IsExpanded = expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path))
-        };
-        AutomationProperties.SetName(item, label);
+        TreeViewItem item = CreateFolderItem(
+            label,
+            expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path))
+        );
+        item.Tag = path;
         m_folderItems.Add(path, item);
         foreach (AssetFileEntry child in OrderEntries(pipeline.GetFileSystemChildren(path).Where(entry => entry.source == path.source)))
         {
@@ -267,6 +266,26 @@ internal sealed partial class AvaloniaFileBrowser
                 ancestor.IsExpanded = true;
             }
         }
+    }
+
+    private static TreeViewItem CreateFolderItem(
+        string label,
+        bool isExpanded
+    ) {
+        Grid header = EditorIcons.Label(EditorIcons.Resolve(IconIDs.FOLDER), label, out TextBlock glyph);
+        var item = new TreeViewItem { Header = header, IsExpanded = isExpanded };
+        AutomationProperties.SetName(item, label);
+        item.PropertyChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Property == TreeViewItem.IsExpandedProperty || args.Property == ItemsControl.ItemCountProperty)
+            {
+                glyph.Text = item.IsExpanded && item.ItemCount > 0 ? EditorIcons.FOLDER_OPEN : EditorIcons.FOLDER;
+            }
+        };
+        return item;
     }
 
     private static Button CreateNavigationButton(
