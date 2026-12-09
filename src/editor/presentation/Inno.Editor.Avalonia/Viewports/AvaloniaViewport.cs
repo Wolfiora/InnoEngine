@@ -26,6 +26,7 @@ internal sealed partial class AvaloniaViewport : Border
     private readonly string m_viewportID;
     private readonly EditorViewportKindID m_kind;
     private readonly TextBlock m_status;
+    private readonly GizmoOverlay? m_gizmos;
     private Point? m_pick;
     private Point m_pointer;
 
@@ -54,10 +55,16 @@ internal sealed partial class AvaloniaViewport : Border
         if (!isScene)
         {
             m_status.Foreground = Brushes.White;
+            this.imageHost = this;
+            Child = m_status;
+            return;
         }
-        Child = m_status;
+        this.imageHost = new Border { IsHitTestVisible = false };
+        m_gizmos = new GizmoOverlay { IsHitTestVisible = false, IsVisible = false };
+        Child = new Grid { Children = { imageHost, m_gizmos, m_status } };
     }
 
+    internal Control imageHost { get; }
     internal Rect imageRegion { get; private set; }
     internal string id => m_viewportID;
     internal bool isImageHovered => IsPointerOver && imageRegion.Contains(m_pointer);
@@ -140,10 +147,14 @@ internal sealed partial class AvaloniaViewport : Border
         if (m_pick is Point position)
         {
             m_pick = null;
-            rendering.HandlePointer(m_kind, m_viewportID, width, height, (float)position.X, (float)position.Y, button: 0);
+            if (!SelectGizmo(new Point(position.X * Bounds.Width, position.Y * Bounds.Height)))
+            {
+                rendering.HandlePointer(m_kind, m_viewportID, width, height, (float)position.X, (float)position.Y, button: 0);
+            }
         }
         if (!rendering.TrySubmit(m_kind, m_viewportID, width, height, out EditorViewportOutput output))
         {
+            ClearGizmos();
             if (game)
             {
                 session?.ReportGameOutput(0, 0, 0);
@@ -158,12 +169,24 @@ internal sealed partial class AvaloniaViewport : Border
         }
         if (output.isReady)
         {
+            UpdateGizmos(rendering, width, height);
             m_presentation.DrawIn(this, () =>
                 rendering.Draw(output, new Vector2((float)imageRegion.Width, (float)imageRegion.Height)));
         }
+        else
+        {
+            ClearGizmos();
+        }
     }
 
-    internal void RevealImage() => m_status.IsVisible = false;
+    internal void RevealImage()
+    {
+        m_status.IsVisible = false;
+        if (m_gizmos is not null)
+        {
+            m_gizmos.IsVisible = true;
+        }
+    }
 
     internal void DrawPreview(Action<Vector2> draw)
     {
@@ -173,6 +196,7 @@ internal sealed partial class AvaloniaViewport : Border
 
     internal void ReleaseImage()
     {
+        ClearGizmos();
         m_presentation.DetachViewport(this);
         m_status.Text = "Preparing viewport…";
         m_status.IsVisible = true;

@@ -44,7 +44,7 @@ internal sealed class AvaloniaViewportPresenter(
     ) {
         if (!m_views.TryGetValue(viewport, out View? view))
         {
-            if (ElementComposition.GetElementVisual(viewport) is not { } root)
+            if (ElementComposition.GetElementVisual(viewport.imageHost) is not { } root)
             {
                 return;
             }
@@ -167,9 +167,9 @@ internal sealed class AvaloniaViewportPresenter(
     {
         if (m_views.Remove(viewport, out View? view))
         {
-            if (ElementComposition.GetElementVisual(viewport) is not null)
+            if (ElementComposition.GetElementVisual(viewport.imageHost) is not null)
             {
-                ElementComposition.SetElementChildVisual(viewport, null);
+                ElementComposition.SetElementChildVisual(viewport.imageHost, null);
             }
             view.visual.Surface = null;
             RetireSlots(view);
@@ -250,7 +250,7 @@ internal sealed class AvaloniaViewportPresenter(
             this.surface = compositor.CreateDrawingSurface();
             this.visual = compositor.CreateSurfaceVisual();
             visual.Surface = surface;
-            ElementComposition.SetElementChildVisual(viewport, visual);
+            ElementComposition.SetElementChildVisual(viewport.imageHost, visual);
             this.interop = compositor.TryGetCompositionGpuInterop().AsTask();
         }
     }
