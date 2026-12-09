@@ -15,8 +15,8 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     private readonly PanelSelectionLock<InspectionSelection> m_selectionLock = new();
-    private readonly TextBlock m_lockIcon = new() { Classes = { "editor-glyph" } };
-    private readonly Button m_lockButton = new() { Classes = { "toolbar", "icon" }, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock m_lockIcon = new() { Classes = { "editor-glyph", "inspector-lock-icon" } };
+    private readonly Button m_lockButton = new() { Classes = { "toolbar", "inspector-lock" } };
     private InspectionSelection? m_pinnableSelection;
     private ulong m_lockVersion;
 

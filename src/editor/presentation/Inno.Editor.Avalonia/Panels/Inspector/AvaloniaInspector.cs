@@ -671,7 +671,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private StackPanel CreateInspectorHeaderSurface(
         TextBlock icon,
         Control title,
-        Control? toggle = null
+        Control? toggle = null,
+        string? details = null
     ) {
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var row = new Grid
@@ -686,8 +687,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             Grid.SetColumn(toggle, 1);
             row.Children.Add(toggle);
         }
-        Grid.SetColumn(title, row.ColumnDefinitions.Count - 2);
+        int titleColumn = row.ColumnDefinitions.Count - 2;
+        Grid.SetColumn(title, titleColumn);
         row.Children.Add(title);
+        if (details is not null)
+        {
+            row.RowDefinitions = new RowDefinitions("Auto,Auto");
+            Grid.SetRowSpan(icon, 2);
+            var subtitle = new TextBlock { Classes = { "secondary" }, Text = details, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetRow(subtitle, 1);
+            Grid.SetColumn(subtitle, titleColumn);
+            row.Children.Add(subtitle);
+        }
         if (m_lockButton.Parent is Grid previous)
         {
             previous.Children.Remove(m_lockButton);
@@ -709,16 +720,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         TextBlock title,
         string? details = null
     ) {
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         title.FontWeight = FontWeight.SemiBold;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
-        labels.Children.Add(title);
-        if (details is not null)
-        {
-            var subtitle = new TextBlock { Classes = { "secondary" }, Text = details, TextTrimming = TextTrimming.CharacterEllipsis };
-            labels.Children.Add(subtitle);
-        }
-        return CreateInspectorHeaderSurface(icon, labels);
+        return CreateInspectorHeaderSurface(icon, title, details: details);
     }
 
     private void ShowEmptyInspector()

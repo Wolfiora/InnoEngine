@@ -451,6 +451,9 @@
   <Style Selector="TextBlock.editor-glyph.object-icon">
     <Setter Property="FontSize" Value="20" />
   </Style>
+  <Style Selector="TextBlock.editor-glyph.inspector-lock-icon">
+    <Setter Property="FontSize" Value="17" />
+  </Style>
   <Style Selector="Grid.editor-icon-label">
     <Setter Property="ColumnSpacing" Value="6" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -632,6 +635,14 @@
   <Style Selector="Button.toolbar.icon">
     <Setter Property="Width" Value="30" />
     <Setter Property="Padding" Value="7" />
+  </Style>
+  <Style Selector="Button.toolbar.inspector-lock">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.asset-navigation">
     <Setter Property="Width" Value="28" />
