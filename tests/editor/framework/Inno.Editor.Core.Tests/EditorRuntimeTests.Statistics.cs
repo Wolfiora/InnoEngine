@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 

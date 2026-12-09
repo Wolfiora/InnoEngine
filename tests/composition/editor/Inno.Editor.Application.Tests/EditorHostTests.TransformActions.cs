@@ -31,7 +31,7 @@ public sealed partial class EditorHostTests
         foreach (float x in new[] { 12f, 15f })
         {
             var assignment = new SceneTransformAssignment { worldSpace = true, position = new Vector3(x, 0, 0) };
-            EditorActionRequest request = host.interactions.CreateRequest(SceneActionIDs.C_SET_TRANSFORM, assignment, [reference]);
+            EditorActionRequest request = host.interactions.CreateRequest(SceneActionIDs.SET_TRANSFORM, assignment, [reference]);
             EditorActionResult result = gesture.Execute(request);
             Assert.True(result.succeeded, result.message);
         }
@@ -57,9 +57,9 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         using var gesture = new EditorEditGesture(host.interactions, "Rejected drag");
         var translation = new SceneTransformAssignment { position = new Vector3(2, 3, 4) };
-        Assert.True(gesture.Execute(host.interactions.CreateRequest(SceneActionIDs.C_SET_TRANSFORM, translation, [reference])).succeeded);
+        Assert.True(gesture.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_TRANSFORM, translation, [reference])).succeeded);
         var invalid = new SceneTransformAssignment { rotation = new Quaternion(0, 0, 0, 0) };
-        EditorActionResult result = gesture.Execute(host.interactions.CreateRequest(SceneActionIDs.C_SET_TRANSFORM, invalid, [reference]));
+        EditorActionResult result = gesture.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_TRANSFORM, invalid, [reference]));
         Assert.Equal(EditorActionStatus.Unavailable, result.status);
         Assert.False(gesture.isActive);
         Assert.Equal(Vector3.ZERO, target.localPosition);
@@ -78,7 +78,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         var assignment = new SceneTransformAssignment { worldSpace = true, position = new Vector3(2, 3, 4) };
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_TRANSFORM,
+            SceneActionIDs.SET_TRANSFORM,
             assignment,
             [EditorObjectReference.Capture(target)]
         );
@@ -94,7 +94,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameSystem system = edits!.AddSystem(host.scenes.LoadNewSceneAdditive(), typeof(ActionWorkflowSystem));
         EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_ENABLED,
+            SceneActionIDs.SET_ENABLED,
             false,
             [EditorObjectReference.Capture(system)]
         );

@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // has no collection expression form and is not reported.
 internal sealed class CollectionExpressionStyleRule : StyleRule
 {
-    private const string C_ID = "I-02";
+    private const string ID = "I-02";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -36,13 +36,13 @@ internal sealed class CollectionExpressionStyleRule : StyleRule
                 if (IsPlainListCreation(clause.Value) && (IsList(declared) || clause.Value is ObjectCreationExpressionSyntax))
                 {
                     findings.Add(
-                        source.Finding(C_ID, clause.Value.SpanStart, "Write the list as a collection expression: `List<T> x = [...]`.")
+                        source.Finding(ID, clause.Value.SpanStart, "Write the list as a collection expression: `List<T> x = [...]`.")
                     );
                 }
             }
             else if (declared is ArrayTypeSyntax && IsArrayCreation(clause.Value))
             {
-                findings.Add(source.Finding(C_ID, clause.Value.SpanStart, "Write the array as a collection expression: `T[] x = [...]`."));
+                findings.Add(source.Finding(ID, clause.Value.SpanStart, "Write the array as a collection expression: `T[] x = [...]`."));
             }
         }
     }

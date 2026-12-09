@@ -245,11 +245,11 @@ public sealed partial class AssetLoader
         {
             foreach (string metaPath in Directory.GetFiles(
                 mount.rootPath,
-                "*" + C_META_POSTFIX,
+                "*" + META_POSTFIX,
                 SearchOption.AllDirectories
             )) {
                 string localMeta = Path.GetRelativePath(mount.rootPath, metaPath).Replace('\\', '/');
-                string relative = new AssetPath(mount.id, localMeta[..^C_META_POSTFIX.Length]).ToString();
+                string relative = new AssetPath(mount.id, localMeta[..^META_POSTFIX.Length]).ToString();
                 string sourcePath = GetSourcePath(relative);
                 if (Directory.Exists(sourcePath))
                 {
@@ -423,9 +423,10 @@ public sealed partial class AssetLoader
             return record.asset.GetType();
         }
         var typeRef = new TypeRef(record.stableTypeID);
+        Type? importerType = m_importers.FindByID(record.meta.importerId)?.targetAssetType;
         return m_types.TryResolve(typeRef, out Type? type) && typeof(AssetObject).IsAssignableFrom(type)
                ? type
-               : m_importers.FindByID(record.meta.importerId)?.targetAssetType;
+               : importerType is { IsAbstract: false } ? importerType : null;
     }
 
     private Type ResolveDependencyExpectedType(AssetDependency dependency)

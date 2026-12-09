@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
@@ -48,6 +49,32 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         CompleteUnloadVerification(reload);
         m_fixture.assets.ReplaceSourceMounts(m_fixture.assets.sourceMounts);
         Assert.True(reload.isCompilationPending, "An external source-mount publication must still invalidate scripting inputs.");
+    }
+
+    [Theory]
+    [InlineData("panel.md", "panel.TXT", true, true)]
+    [InlineData("panel.TXT", "panel.md", true, true)]
+    [InlineData("panel.md", "panel.TXT", false, false)]
+    public void PresentationSourceRenamesQueueReloadOnlyForTheConfiguredCompiler(
+        string source,
+        string target,
+        bool configureCompiler,
+        bool expectedPending
+    ) {
+        using var fixture = new ScriptingFixture(
+            presentationCompiler: configureCompiler ? new TextPresentationCompiler() : null
+        );
+        fixture.WriteVersionedBehavior(1);
+        fixture.Write(source, "Presentation source");
+        using ScriptReloadHost reload = fixture.CreateReloadHost(autoCompile: true);
+        reload.Start();
+        Assert.True(fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.False(reload.isCompilationPending);
+
+        fixture.assets.Move(AssetPath.Project(source), AssetPath.Project(target));
+
+        Assert.Equal(expectedPending, reload.isCompilationPending);
     }
 
     [Fact]
@@ -149,6 +176,14 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         }
 
         guard.isBlocked = false;
+        using (fixture.editorSession.EnterExecutionScope())
+        {
+            runtime.Update(new EditorFrame(1f / 60f, 0.5f, false));
+        }
+        Assert.Contains("queued", scripting.progress.status);
+        Assert.False(scripting.requiresExclusiveProgress);
+        AssertCompilationModalHidden(runtime);
+
         PumpEditorUntil(
             fixture,
             runtime,
@@ -400,6 +435,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorModalExtension modal = runtime.modals.Single(value => value.id == "scripting.compilation");
         Assert.True(modal.TryGetPresentation(out EditorModalExtension.Presentation presentation));
         Assert.False(presentation.isVisible);
+        Assert.False(modal.TryGetProgress(out _));
     }
 
     // Reload and fixture retirement must remain on their creating owner thread.
@@ -423,6 +459,25 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Generation " + version, item.label);
         Assert.Equal("tests.lifecycle.action", item.actionID);
         Assert.Equal(enabled, item.availability.canExecute);
+    }
+
+    private sealed class TextPresentationCompiler : IScriptPresentationCompiler
+    {
+        public string fingerprint => "test-text";
+        public IReadOnlyList<string> referencePaths => [];
+        public IReadOnlyList<string> sourceExtensions => [".txt"];
+
+        public ValueTask<ScriptPresentationResource?> PrepareAsync(
+            string stagingDirectory,
+            IReadOnlyDictionary<string, string> sources,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public ValueTask CompleteAsync(
+            string assemblyPath,
+            IReadOnlyList<string> referencePaths,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 
     private sealed class DeferredReloadGuard : IEditorReloadGuard

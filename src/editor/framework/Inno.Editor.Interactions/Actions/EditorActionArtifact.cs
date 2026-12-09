@@ -9,7 +9,7 @@ namespace Inno.Editor.Interactions;
 public sealed class EditorActionArtifact
 {
     // This bounds the action's encoded result. Transport applies its separate frame and queue budgets.
-    private const int C_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+    private const int MAX_BUFFER_BYTES = 16 * 1024 * 1024;
     private readonly bool m_transferable;
     private byte[]? m_data;
 
@@ -25,7 +25,7 @@ public sealed class EditorActionArtifact
     public EditorActionArtifact(
         string mediaType,
         ReadOnlySpan<byte> bytes
-    ) : this(mediaType, bytes.Length, bytes.Length <= C_MAX_BUFFER_BYTES ? bytes.ToArray() : null) {}
+    ) : this(mediaType, bytes.Length, bytes.Length <= MAX_BUFFER_BYTES ? bytes.ToArray() : null) {}
 
     private EditorActionArtifact(
         string mediaType,
@@ -100,6 +100,6 @@ public sealed class EditorActionArtifact
         byte[] bytes
     ) {
         ArgumentNullException.ThrowIfNull(bytes);
-        return new EditorActionArtifact(mediaType, bytes.Length, bytes.Length <= C_MAX_BUFFER_BYTES ? bytes : null, transferable: true);
+        return new EditorActionArtifact(mediaType, bytes.Length, bytes.Length <= MAX_BUFFER_BYTES ? bytes : null, transferable: true);
     }
 }

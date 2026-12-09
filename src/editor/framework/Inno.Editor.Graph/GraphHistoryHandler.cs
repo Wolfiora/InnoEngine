@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Graph;
 
-[EditorHistoryHandler(GraphHistoryData.C_KIND)]
+[EditorHistoryHandler(GraphHistoryData.KIND)]
 internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHistoryHandler
 {
     /// <summary>
@@ -116,7 +116,7 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
 
             var combined = new GraphHistoryData(previous.documentID, previous.before, current.after, current.timestamp);
             merged = new EditorHistoryChange(
-                GraphHistoryData.C_KIND,
+                GraphHistoryData.KIND,
                 EditorHistoryPayload.FromBytes(combined.Encode()),
                 older.mergeKey
             );

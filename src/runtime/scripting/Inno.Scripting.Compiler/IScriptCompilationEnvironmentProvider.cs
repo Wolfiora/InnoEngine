@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Inno.Scripting.Compiler;
 
@@ -17,4 +20,28 @@ public interface IScriptCompilationEnvironmentProvider
     /// Complete immutable inputs; missing or inconsistent SDK inputs must fail explicitly.
     /// </returns>
     ScriptCompilationInputs Capture(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Restores script package declarations and returns the managed assets selected by the SDK.
+    /// </summary>
+    /// <param name="references">
+    /// The exact package requirements for one script assembly and its upstream assemblies.
+    /// </param>
+    /// <param name="runtimeIdentifier">
+    /// The runtime identifier selected for the active Editor or Player.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels restore and evaluation.
+    /// </param>
+    /// <returns>
+    /// The restored SDK asset paths.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// The provider does not supply SDK package restore.
+    /// </exception>
+    ValueTask<ScriptPackageAssets> RestorePackagesAsync(
+        IReadOnlyList<ScriptPackageReference> references,
+        string runtimeIdentifier,
+        CancellationToken cancellationToken = default
+    ) => throw new NotSupportedException("The selected script compilation environment does not support NuGet packages.");
 }

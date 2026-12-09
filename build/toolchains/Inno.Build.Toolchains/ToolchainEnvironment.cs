@@ -411,7 +411,7 @@ public static class ToolchainEnvironment
     /// </exception>
     public static void ValidateConfiguration(string configuration)
     {
-        if (configuration is not (ToolchainLayout.C_DEBUG_CONFIGURATION or ToolchainLayout.C_RELEASE_CONFIGURATION))
+        if (configuration is not (ToolchainLayout.DEBUG_CONFIGURATION or ToolchainLayout.RELEASE_CONFIGURATION))
         {
             throw new ArgumentException("Native configuration must be 'debug' or 'release'.", nameof(configuration));
         }
@@ -433,7 +433,7 @@ public static class ToolchainEnvironment
         DirectoryInfo? dir = new DirectoryInfo(outputRoot);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, ToolchainLayout.C_REPOSITORY_MARKER_FILE)))
+            if (File.Exists(Path.Combine(dir.FullName, ToolchainLayout.REPOSITORY_MARKER_FILE)))
             {
                 return dir.FullName;
             }

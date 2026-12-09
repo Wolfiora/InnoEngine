@@ -8,7 +8,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_COPY_COMPONENT_VALUES,
+    SceneActionIDs.COPY_COMPONENT_VALUES,
     transactional = true,
     description = "Copies every writable serialized value of the first target component onto the remaining targets "
                   + "of the same type as one History entry."

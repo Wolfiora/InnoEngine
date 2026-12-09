@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using Inno.Core.Collections;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
@@ -70,6 +71,16 @@ public sealed class DotNetModuleSource : IModuleSource
         StringComparer.OrdinalIgnoreCase
     );
 
+    /// <summary>
+    /// Gets the explicitly supplied, precompiled managed dependency names among the preload assemblies.
+    /// </summary>
+    public IReadOnlyList<string> managedDependencyNames { get; init; } = [];
+
+    /// <summary>
+    /// Gets the host-owned assemblies that Editor modules may share in addition to engine contracts.
+    /// </summary>
+    public IReadOnlyList<Assembly> editorSharedAssemblies { get; init; } = [];
+
     /// <inheritdoc/>
     public IReadOnlyList<string> GetAssemblyNames()
     {
@@ -85,6 +96,15 @@ public sealed class DotNetModuleSource : IModuleSource
             if (!names.Add(name))
             {
                 throw new InvalidDataException($"Module contains duplicate assembly name '{name}'.");
+            }
+        }
+        var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? primary = managedDependencyNames.Count == 0 ? null : AssemblyName.GetAssemblyName(mainAssemblyPath).Name;
+        foreach (string name in managedDependencyNames)
+        {
+            if (!declared.Add(name) || !names.Contains(name) || string.Equals(name, primary, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Managed dependency '{name}' must identify one distinct preload assembly.");
             }
         }
         return names.OrderBy(static name => name, StringComparer.Ordinal).ToArray();
@@ -175,6 +195,7 @@ public sealed class DotNetModuleSource : IModuleSource
                 string simpleName = assembly.GetName().Name ?? string.Empty;
                 AssemblyScope assemblyScope = request.assemblyScopes.GetValueOrDefault(simpleName, request.scope);
                 if (request.domain == AssemblyDomain.InnoScripting
+                    && !request.managedDependencyNames.Contains(simpleName, StringComparer.OrdinalIgnoreCase)
                     && (!HasRequestedClassification(assembly, assemblyScope))
                 ) {
                     throw new InvalidDataException(
@@ -231,6 +252,15 @@ public sealed class DotNetModuleSource : IModuleSource
         Dictionary<string, Assembly> result = context.host.GetSharedAssemblies()
             .GroupBy(static assembly => assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (Assembly assembly in request.editorSharedAssemblies)
+        {
+            string name = assembly.GetName().Name!;
+            if (AssemblyLoadContext.GetLoadContext(assembly) is not { IsCollectible: false }
+                || (!result.TryAdd(name, assembly) && result[name] != assembly)
+            ) {
+                throw new InvalidDataException($"Editor dependency '{name}' must be a unique host-owned assembly.");
+            }
+        }
         var owned = new HashSet<string>(ownedNames, StringComparer.OrdinalIgnoreCase);
         foreach (string ownedName in owned)
         {
@@ -344,6 +374,17 @@ public sealed class DotNetModuleSource : IModuleSource
                     throw new InvalidDataException(
                         $"Assembly '{assembly.GetName().Name}' has an unavailable downstream reference to '{name}'."
                     );
+                }
+                if (sharedAssemblies.TryGetValue(name, out Assembly? sharedEditorAssembly)
+                    && request.editorSharedAssemblies.Contains(sharedEditorAssembly)
+                ) {
+                    if (sourceScope != AssemblyScope.Editor)
+                    {
+                        throw new InvalidDataException(
+                            $"Runtime assembly '{assembly.GetName().Name}' cannot reference editor contract '{name}'."
+                        );
+                    }
+                    continue;
                 }
                 if (context.host.IsFrameworkReference(name)
                     || (sharedAssemblies.TryGetValue(name, out Assembly? platformAssembly)

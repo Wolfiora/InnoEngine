@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // A `using` statement that closes its block releases the resource at the same point, so it is rewritten.
 internal sealed class UsingDeclarationStyleRule : StyleRule
 {
-    private const string C_ID = "E-12";
+    private const string ID = "E-12";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,7 +26,7 @@ internal sealed class UsingDeclarationStyleRule : StyleRule
         foreach (UsingStatementSyntax statement in Violations(source.root))
         {
             findings.Add(
-                source.Finding(C_ID, statement.SpanStart, "Write a `using` declaration: the resource lives until the block ends.")
+                source.Finding(ID, statement.SpanStart, "Write a `using` declaration: the resource lives until the block ends.")
             );
         }
     }
@@ -125,7 +125,7 @@ internal sealed class UsingDeclarationStyleRule : StyleRule
         int openLine = source.LineNumber(body.OpenBraceToken.SpanStart);
         int closeLine = source.LineNumber(body.CloseBraceToken.SpanStart);
         edits.Add(RemoveLine(source, openLine));
-        AddShifts(source, edits, openLine + 1, closeLine - 1, -StyleLayout.C_INDENT, protectedSpans);
+        AddShifts(source, edits, openLine + 1, closeLine - 1, -StyleLayout.INDENT, protectedSpans);
         edits.Add(RemoveLine(source, closeLine));
         return edits;
     }

@@ -174,9 +174,9 @@ m_window.Dispose();
 
 ```csharp
 #if INNO_HOST_WINDOWS_X64
-    private const string C_LIBRARY_NAME = "bgfx.dll";
+    private const string LIBRARY_NAME = "bgfx.dll";
 #elif INNO_HOST_MACOS_ARM64
-    private const string C_LIBRARY_NAME = "libbgfx.dylib";
+    private const string LIBRARY_NAME = "libbgfx.dylib";
 #endif
 ```
 
@@ -186,7 +186,7 @@ Avoid:
 #region Constants
     // ---------- library ----------
     // TODO: revisit
-    // private const string C_OLD_NAME = "bgfx_old.dll";
-    private const string C_LIBRARY_NAME = "bgfx.dll"; /* windows */
+    // private const string OLD_NAME = "bgfx_old.dll";
+    private const string LIBRARY_NAME = "bgfx.dll"; /* windows */
 #endregion
 ```

@@ -13,7 +13,7 @@ namespace Inno.Core.Logging;
 /// </summary>
 public static class Log
 {
-    private const string C_DEFAULT_CATEGORY = "Unknown";
+    private const string DEFAULT_CATEGORY = "Unknown";
 
     /// <summary>
     /// Writes a debug-level message using the object's string representation.
@@ -371,7 +371,7 @@ public static class Log
                 scope,
                 category,
                 rendered,
-                string.IsNullOrWhiteSpace(filePath) ? C_DEFAULT_CATEGORY : filePath,
+                string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
                 lineNumber,
                 new StackTrace(2, true).ToString(),
                 LogSessionContext.current
@@ -383,7 +383,7 @@ public static class Log
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            return C_DEFAULT_CATEGORY;
+            return DEFAULT_CATEGORY;
         }
 
         // Compiler source paths belong to the authoring host, which can differ from the runtime host.

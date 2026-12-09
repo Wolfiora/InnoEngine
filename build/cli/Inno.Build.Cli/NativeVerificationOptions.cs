@@ -8,7 +8,7 @@ namespace Inno.Build.Cli;
 
 internal sealed class NativeVerificationOptions
 {
-    private const string C_DEFAULT_CONFIGURATION = "Release";
+    private const string DEFAULT_CONFIGURATION = "Release";
 
     private NativeVerificationOptions(
         string engineRoot,
@@ -57,7 +57,7 @@ internal sealed class NativeVerificationOptions
 
         string selectedRoot = values.GetValueOrDefault("engine-root", string.Empty);
         string engineRoot = Path.GetFullPath(string.IsNullOrWhiteSpace(selectedRoot) ? ToolchainEnvironment.FindRepoRoot() : selectedRoot);
-        string configuration = values.GetValueOrDefault("configuration", C_DEFAULT_CONFIGURATION);
+        string configuration = values.GetValueOrDefault("configuration", DEFAULT_CONFIGURATION);
         if (configuration is not ("Debug" or "Release"))
         {
             throw new ArgumentException("--configuration must be either Debug or Release.");

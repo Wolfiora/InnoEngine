@@ -9,7 +9,7 @@ namespace Inno.Core.Serialization.Generators;
 
 internal sealed class SerializationMetadataScope
 {
-    internal const string C_CATALOG = "__InnoGeneratedSerializationCatalog";
+    internal const string CATALOG = "__InnoGeneratedSerializationCatalog";
     private readonly List<SerializationMetadataScope> m_children = [];
     private int m_index;
 
@@ -53,7 +53,7 @@ internal sealed class SerializationMetadataScope
         }
         code.Append(root ? "public" : "internal")
             .Append(" static class ")
-            .Append(root ? "RuntimeSerializationMetadataCatalog" : C_CATALOG)
+            .Append(root ? "RuntimeSerializationMetadataCatalog" : CATALOG)
             .Append("\n{\n")
             .Append(
                 "    /// <summary>\n    /// Contributes generated metadata without retaining the composition callback.\n    /// </summary>\n"
@@ -128,7 +128,7 @@ internal sealed class SerializationMetadataScope
         SerializationMetadataScope child,
         bool root
     ) => (root ? child.owner!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : "@" + child.owner!.Name)
-         + "." + C_CATALOG;
+         + "." + CATALOG;
 
     private static string Declaration(INamedTypeSymbol type)
     {

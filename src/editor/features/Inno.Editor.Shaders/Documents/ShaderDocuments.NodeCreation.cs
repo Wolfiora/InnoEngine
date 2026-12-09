@@ -78,7 +78,7 @@ public sealed partial class ShaderDocuments
         {
             throw new InvalidOperationException("The explicitly selected Shader stage no longer exists.");
         }
-        if (creation.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
+        if (creation.definitionID is ShaderGraphNodes.INPUT_DEFINITION_ID or ShaderGraphNodes.OUTPUT_DEFINITION_ID
             && graph.nodes.Any(node => node.definitionID == creation.definitionID)
         ) {
             throw new InvalidOperationException("This Shader interface node already exists.");
@@ -102,7 +102,7 @@ public sealed partial class ShaderDocuments
             throw new InvalidOperationException("The node has no compatible input for the selected output.");
         }
         graph.AddNode(node);
-        if (node.definitionID is ShaderGraphNodes.C_INPUT_DEFINITION_ID or ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
+        if (node.definitionID is ShaderGraphNodes.INPUT_DEFINITION_ID or ShaderGraphNodes.OUTPUT_DEFINITION_ID
             && !ShaderGraphNodes.IsNodeGraph(graph)
         ) {
             ShaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), m_serialization, context);
@@ -164,17 +164,17 @@ public sealed partial class ShaderDocuments
                 }, m_serialization, context)
             );
         }
-        else if (creation.definitionID == ShaderGraphNodes.C_INPUT_DEFINITION_ID)
+        else if (creation.definitionID == ShaderGraphNodes.INPUT_DEFINITION_ID)
         {
             node.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings(), m_serialization, context)
             );
         }
-        else if (creation.definitionID == ShaderGraphNodes.C_OUTPUT_DEFINITION_ID)
+        else if (creation.definitionID == ShaderGraphNodes.OUTPUT_DEFINITION_ID)
         {
             node.SetValue(
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 ShaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings(), m_serialization, context)
             );
         }
@@ -200,10 +200,10 @@ public sealed partial class ShaderDocuments
                 ArgumentException.ThrowIfNullOrWhiteSpace(creation.function);
                 node.SetValue("function", ShaderGraphDocument.Encode(creation.function, m_serialization, context));
             }
-            else if (creation.definitionID == ShaderGraphNodes.C_CALL_DEFINITION_ID)
+            else if (creation.definitionID == ShaderGraphNodes.CALL_DEFINITION_ID)
             {
                 node.SetValue(
-                    ShaderGraphNodes.C_INTERFACE_KEY,
+                    ShaderGraphNodes.INTERFACE_KEY,
                     ShaderGraphDocument.Encode(m_definitions.LoadGraphNodeInterface(creation.sourceID), m_serialization, context)
                 );
             }

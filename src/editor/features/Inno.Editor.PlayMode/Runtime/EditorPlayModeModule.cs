@@ -17,7 +17,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly EditorViewportInputs m_viewportInputs;
     private EventHub? m_clientRetirementEvents;
     private IDisposable? m_reloadRegistration;
@@ -29,7 +29,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         RuntimeSessionOptions runtimeOptions,
         IEditorScenePlayMode scenes,
         IEditorScriptCompilation scripting,
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         EditorViewportInputs viewportInputs,
         EditorReloadCoordinator reloads,
         IEditorAudioHost audio
@@ -114,7 +114,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
 
     internal RuntimeSession? session => m_controller.session;
 
-    internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.C_GAME_VIEW);
+    internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.
@@ -198,11 +198,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
 
     internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);
 
-    private void ReleaseVirtualInput() => m_viewportInputs.ReleaseVirtualFocus(EditorViewportInputs.C_GAME_VIEW);
+    private void ReleaseVirtualInput() => m_viewportInputs.ReleaseVirtualFocus(EditorViewportInputs.GAME_VIEW);
 
     private void Journal(EditorPlayModeState state)
         => m_interactions.eventJournal.Append(
-            EditorEventKinds.C_PLAY_MODE,
+            EditorEventKinds.PLAY_MODE,
             "play-mode",
             state.ToString(),
             new System.Collections.Generic.Dictionary<string, string>

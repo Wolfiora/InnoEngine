@@ -15,27 +15,27 @@ public static class ShaderGraphNodes
     /// <summary>
     /// Identifies the single multi-port node-input interface record.
     /// </summary>
-    public const string C_INPUT_DEFINITION_ID = "inno.shader.node-inputs";
+    public const string INPUT_DEFINITION_ID = "inno.shader.node-inputs";
 
     /// <summary>
     /// Identifies the optional multi-port node-output interface record.
     /// </summary>
-    public const string C_OUTPUT_DEFINITION_ID = "inno.shader.node-outputs";
+    public const string OUTPUT_DEFINITION_ID = "inno.shader.node-outputs";
 
     /// <summary>
     /// Identifies a reference to another Shader graph used as a node.
     /// </summary>
-    public const string C_CALL_DEFINITION_ID = "inno.shader.graph-node";
+    public const string CALL_DEFINITION_ID = "inno.shader.graph-node";
 
     /// <summary>
     /// Identifies the serialized interface snapshot retained by a graph-node reference.
     /// </summary>
-    public const string C_INTERFACE_KEY = "interface";
+    public const string INTERFACE_KEY = "interface";
 
     /// <summary>
     /// Identifies graph-level reusable-node metadata, independent of either interface direction.
     /// </summary>
-    public const string C_SETTINGS_KEY = "inno.shader.node-settings";
+    public const string SETTINGS_KEY = "inno.shader.node-settings";
 
     /// <summary>
     /// Determines whether a Shader graph declares a reusable node interface.
@@ -49,7 +49,7 @@ public static class ShaderGraphNodes
     public static bool IsNodeGraph(GraphDocument graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return graph.metadata.ContainsKey(C_SETTINGS_KEY);
+        return graph.metadata.ContainsKey(SETTINGS_KEY);
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public static class ShaderGraphNodes
     ) {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(settings);
-        graph.SetMetadata(C_SETTINGS_KEY, ShaderGraphDocument.Encode(settings, serialization, context));
+        graph.SetMetadata(SETTINGS_KEY, ShaderGraphDocument.Encode(settings, serialization, context));
     }
 
     /// <summary>
@@ -99,7 +99,7 @@ public static class ShaderGraphNodes
         SerializationContext context
     ) {
         ArgumentNullException.ThrowIfNull(graph);
-        if (!graph.metadata.TryGetValue(C_SETTINGS_KEY, out GraphSerializedValue? value))
+        if (!graph.metadata.TryGetValue(SETTINGS_KEY, out GraphSerializedValue? value))
         {
             throw new InvalidOperationException("The Shader graph does not declare reusable-node settings.");
         }
@@ -131,12 +131,12 @@ public static class ShaderGraphNodes
         {
             throw new InvalidOperationException("A graph-authored node cannot select a Shader Target.");
         }
-        if (graph.nodes.Any(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID))
+        if (graph.nodes.Any(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID))
         {
             throw new InvalidOperationException("A graph-authored node cannot contain explicit GPU stage outputs.");
         }
-        GraphNodeRecord[] inputs = graph.nodes.Where(static node => node.definitionID == C_INPUT_DEFINITION_ID).ToArray();
-        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == C_OUTPUT_DEFINITION_ID).ToArray();
+        GraphNodeRecord[] inputs = graph.nodes.Where(static node => node.definitionID == INPUT_DEFINITION_ID).ToArray();
+        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == OUTPUT_DEFINITION_ID).ToArray();
         if (inputs.Length > 1)
         {
             throw new InvalidOperationException("A graph-authored node can contain at most one Function Inputs record.");
@@ -154,7 +154,7 @@ public static class ShaderGraphNodes
                                              ? new ShaderGraphNodeInputSettings()
                                              : ShaderGraphDocument.Read(
                                                  inputs[0],
-                                                 ShaderGraphDocument.C_SETTINGS_KEY,
+                                                 ShaderGraphDocument.SETTINGS_KEY,
                                                  new ShaderGraphNodeInputSettings(),
                                                  serialization,
                                                  context
@@ -163,7 +163,7 @@ public static class ShaderGraphNodes
                                                ? new ShaderGraphNodeOutputSettings()
                                                : ShaderGraphDocument.Read(
                                                    outputs[0],
-                                                   ShaderGraphDocument.C_SETTINGS_KEY,
+                                                   ShaderGraphDocument.SETTINGS_KEY,
                                                    new ShaderGraphNodeOutputSettings(),
                                                    serialization,
                                                    context
@@ -205,7 +205,7 @@ public static class ShaderGraphNodes
     ) {
         ShaderGraphNodeInterface result = ShaderGraphDocument.Read(
             node,
-            C_INTERFACE_KEY,
+            INTERFACE_KEY,
             new ShaderGraphNodeInterface(),
             serialization,
             context
@@ -254,7 +254,7 @@ public static class ShaderGraphNodes
     ) {
         var retainedDomainOutputs = new HashSet<GraphNodeID>();
         while (graph.nodes.FirstOrDefault(node => (
-            node.definitionID == C_CALL_DEFINITION_ID
+            node.definitionID == CALL_DEFINITION_ID
             && !retainedDomainOutputs.Contains(node.id)
         )) is { } call
         ) {
@@ -272,7 +272,7 @@ public static class ShaderGraphNodes
             ShaderGraphNodeInterface nodeInterface = ReadInterface(child, serialization, context);
             if (nodeInterface.kind == ShaderGraphNodeKind.DomainOutput)
             {
-                call.SetValue(C_INTERFACE_KEY, ShaderGraphDocument.Encode(nodeInterface, serialization, context));
+                call.SetValue(INTERFACE_KEY, ShaderGraphDocument.Encode(nodeInterface, serialization, context));
                 retainedDomainOutputs.Add(call.id);
                 stack.Remove(sourceID);
                 continue;
@@ -291,9 +291,9 @@ public static class ShaderGraphNodes
         SerializationRegistry serialization,
         SerializationContext context
     ) {
-        GraphNodeRecord? inputNode = child.nodes.SingleOrDefault(static node => node.definitionID == C_INPUT_DEFINITION_ID);
-        GraphNodeRecord? outputNode = child.nodes.SingleOrDefault(static node => node.definitionID == C_OUTPUT_DEFINITION_ID);
-        string stage = ShaderGraphDocument.Read(call, ShaderGraphDocument.C_STAGE_KEY, string.Empty, serialization, context);
+        GraphNodeRecord? inputNode = child.nodes.SingleOrDefault(static node => node.definitionID == INPUT_DEFINITION_ID);
+        GraphNodeRecord? outputNode = child.nodes.SingleOrDefault(static node => node.definitionID == OUTPUT_DEFINITION_ID);
+        string stage = ShaderGraphDocument.Read(call, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context);
         MergeDefinition(parent, child, stage, serialization, context);
         var map = new Dictionary<GraphNodeID, GraphNodeID>();
         foreach (GraphNodeRecord node in child.nodes.Where(node => node.id != inputNode?.id && node.id != outputNode?.id))
@@ -315,7 +315,7 @@ public static class ShaderGraphNodes
             }
             if (stage.Length != 0)
             {
-                copy.SetValue(ShaderGraphDocument.C_STAGE_KEY, ShaderGraphDocument.Encode(stage, serialization, context));
+                copy.SetValue(ShaderGraphDocument.STAGE_KEY, ShaderGraphDocument.Encode(stage, serialization, context));
             }
             parent.AddNode(copy);
             map.Add(node.id, mapped);
@@ -439,11 +439,11 @@ public static class ShaderGraphNodes
         ShaderDefinition childDefinition = ShaderGraphDocument.ReadDefinition(child, serialization, context);
         ShaderStage callerStage = ShaderStage.None;
         if (stageID.Length != 0
-            && parent.FindNode(new GraphNodeID(stageID)) is { definitionID: ShaderGraphDocument.C_OUTPUT_DEFINITION_ID } stageNode
+            && parent.FindNode(new GraphNodeID(stageID)) is { definitionID: ShaderGraphDocument.OUTPUT_DEFINITION_ID } stageNode
         ) {
             callerStage = ShaderGraphDocument.Read(
                 stageNode,
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 new ShaderGraphStageSettings(),
                 serialization,
                 context
@@ -474,7 +474,7 @@ public static class ShaderGraphNodes
         }
         parentDefinition.properties = properties.ToArray();
         parent.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(serialization.Serialize(parentDefinition, context), serialization, context)
         );
     }
@@ -493,7 +493,7 @@ public static class ShaderGraphNodes
         node.SetValue("valueType", ShaderGraphDocument.Encode(port.type, serialization, context));
         if (stage.Length != 0)
         {
-            node.SetValue(ShaderGraphDocument.C_STAGE_KEY, ShaderGraphDocument.Encode(stage, serialization, context));
+            node.SetValue(ShaderGraphDocument.STAGE_KEY, ShaderGraphDocument.Encode(stage, serialization, context));
         }
         graph.AddNode(node);
         return new(id, new GraphPortID("value"));

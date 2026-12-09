@@ -97,13 +97,13 @@ public sealed class ShaderGraphProgramCompiler
             }
             var stages = new Dictionary<string, ShaderIrStage>(StringComparer.Ordinal);
             GraphNodeRecord[] outputs = graph.nodes
-                .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+                .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 .ToArray();
             Dictionary<GraphNodeID, string> owners = graph.nodes
-                .Where(static node => node.definitionID != ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+                .Where(static node => node.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 .ToDictionary(
                     static node => node.id,
-                    node => ShaderGraphDocument.Read(node, ShaderGraphDocument.C_STAGE_KEY, string.Empty, serialization, context)
+                    node => ShaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context)
                 );
             HashSet<string> outputIDs = outputs.Select(static node => node.id.value).ToHashSet(StringComparer.Ordinal);
             foreach ((GraphNodeID node, string owner) in owners)
@@ -123,7 +123,7 @@ public sealed class ShaderGraphProgramCompiler
                 activeNode = output.id;
                 ShaderGraphStageSettings settings = ShaderGraphDocument.Read<ShaderGraphStageSettings?>(
                     output,
-                    ShaderGraphDocument.C_SETTINGS_KEY,
+                    ShaderGraphDocument.SETTINGS_KEY,
                     null,
                     serialization,
                     context
@@ -177,7 +177,7 @@ public sealed class ShaderGraphProgramCompiler
                     .ToDictionary(static node => node.id, node =>
                         (ShaderGraphDocument.Read<ShaderGraphInputSettings?>(
                             node,
-                            ShaderGraphDocument.C_SETTINGS_KEY,
+                            ShaderGraphDocument.SETTINGS_KEY,
                             null,
                             serialization,
                             context
@@ -288,14 +288,14 @@ public sealed class ShaderGraphProgramCompiler
         SerializationContext context
     ) {
         GraphNodeRecord[] outputs = graph.nodes
-            .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .ToArray();
         Dictionary<string, GraphNodeRecord> outputByID = outputs.ToDictionary(static node => node.id.value, StringComparer.Ordinal);
         Dictionary<string, ShaderStage> stageByID = outputs.ToDictionary(
             static node => node.id.value,
             node => ShaderGraphDocument.Read(
                 node,
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 new ShaderGraphStageSettings(),
                 serialization,
                 context
@@ -304,9 +304,9 @@ public sealed class ShaderGraphProgramCompiler
         );
 
         string Owner(GraphNodeRecord node)
-            => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                ? node.id.value
-               : ShaderGraphDocument.Read(node, ShaderGraphDocument.C_STAGE_KEY, string.Empty, serialization, context);
+               : ShaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context);
 
         (
             GraphEdgeRecord edge,
@@ -340,13 +340,13 @@ public sealed class ShaderGraphProgramCompiler
         }
 
         var ports = new Dictionary<GraphEndpoint, ShaderNodePort>();
-        foreach (GraphNodeRecord node in graph.nodes.Where(static node => node.definitionID != ShaderGraphDocument.C_OUTPUT_DEFINITION_ID))
+        foreach (GraphNodeRecord node in graph.nodes.Where(static node => node.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID))
         {
             sources.TryGetValue(node.id, out ShaderSourceModuleAnalysis? source);
             ShaderIrStageInput? input = node.definitionID == "inno.shader.stage-input"
                                         ? ShaderGraphDocument.Read(
                                             node,
-                                            ShaderGraphDocument.C_SETTINGS_KEY,
+                                            ShaderGraphDocument.SETTINGS_KEY,
                                             new ShaderGraphInputSettings(),
                                             serialization,
                                             context
@@ -362,7 +362,7 @@ public sealed class ShaderGraphProgramCompiler
             static node => node.id.value,
             node => ShaderGraphDocument.Read(
                 node,
-                ShaderGraphDocument.C_SETTINGS_KEY,
+                ShaderGraphDocument.SETTINGS_KEY,
                 new ShaderGraphStageSettings(),
                 serialization,
                 context
@@ -427,7 +427,7 @@ public sealed class ShaderGraphProgramCompiler
                     );
                 }
                 string portID = "bridge_" + token;
-                const string C_SEMANTIC = "texcoord";
+                const string SEMANTIC = "texcoord";
                 HashSet<int> occupied = occupiedLocations[sourceOwner];
                 int location = Enumerable.Range(0, 16).FirstOrDefault(value => !occupied.Contains(value), -1);
                 if (location < 0)
@@ -441,7 +441,7 @@ public sealed class ShaderGraphProgramCompiler
                 GraphNodeRecord sourceOutput = outputByID[sourceOwner];
                 ShaderGraphStageSettings outputSettings = ShaderGraphDocument.Read(
                     sourceOutput,
-                    ShaderGraphDocument.C_SETTINGS_KEY,
+                    ShaderGraphDocument.SETTINGS_KEY,
                     new ShaderGraphStageSettings(),
                     serialization,
                     context
@@ -453,12 +453,12 @@ public sealed class ShaderGraphProgramCompiler
                     {
                         id = portID,
                         kind = ShaderIrOutputKind.Varying,
-                        semantic = C_SEMANTIC,
+                        semantic = SEMANTIC,
                         location = location
                     }
                 ];
                 sourceOutput.SetValue(
-                    ShaderGraphDocument.C_SETTINGS_KEY,
+                    ShaderGraphDocument.SETTINGS_KEY,
                     ShaderGraphDocument.Encode(outputSettings, serialization, context)
                 );
                 graph.AddEdge(
@@ -485,11 +485,11 @@ public sealed class ShaderGraphProgramCompiler
                 }
                 inputNode = new(new GraphNodeID(id), "inno.shader.stage-input");
                 inputNode.SetValue(
-                    ShaderGraphDocument.C_STAGE_KEY,
+                    ShaderGraphDocument.STAGE_KEY,
                     ShaderGraphDocument.Encode(destinationOwner, serialization, context)
                 );
                 inputNode.SetValue(
-                    ShaderGraphDocument.C_SETTINGS_KEY,
+                    ShaderGraphDocument.SETTINGS_KEY,
                     ShaderGraphDocument.Encode(new ShaderGraphInputSettings
                     {
                         id = sourceBridge.portID,

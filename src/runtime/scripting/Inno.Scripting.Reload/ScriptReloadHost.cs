@@ -25,10 +25,10 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptReloadHost : IDisposable
 {
-    private const float C_COMPILATION_PROGRESS_SHARE = 0.8f;
-    private const float C_STAGING_PROGRESS = 0.86f;
-    private const float C_MIGRATION_PROGRESS = 0.94f;
-    private const float C_UNLOAD_VERIFICATION_PROGRESS = 0.97f;
+    private const float COMPILATION_PROGRESS_SHARE = 0.8f;
+    private const float STAGING_PROGRESS = 0.86f;
+    private const float MIGRATION_PROGRESS = 0.94f;
+    private const float UNLOAD_VERIFICATION_PROGRESS = 0.97f;
 
     private readonly object m_sync = new();
     private readonly AssetPipeline m_assets;
@@ -483,12 +483,12 @@ public sealed class ScriptReloadHost : IDisposable
                 return false;
             }
 
-            SetCompilationProgress(C_STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
+            SetCompilationProgress(STAGING_PROGRESS, "Staging script reload candidates...", pending.operationID);
             using AssemblyReloadSession reload = m_modules.BeginReload(
                 plan.requests.Select(m_moduleSourceFactory).ToArray(),
                 plan.removedModuleNames
             );
-            SetCompilationProgress(C_MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
+            SetCompilationProgress(MIGRATION_PROGRESS, "Restoring active editor state...", pending.operationID);
             IAssemblyUnloadProbe unload = PublishGeneration(reload);
             m_modules.generations.TrackRetirement(unload);
             m_retiringProgressOperation = pending.operationID;
@@ -503,7 +503,7 @@ public sealed class ScriptReloadHost : IDisposable
                                      : "Plugin availability change committed. Unavailable scene types are preserved as Missing until their "
                                        + "Stable IDs return.";
             SetCompilationProgress(
-                !isUnloadVerificationPending ? 1f : C_UNLOAD_VERIFICATION_PROGRESS,
+                !isUnloadVerificationPending ? 1f : UNLOAD_VERIFICATION_PROGRESS,
                 !isUnloadVerificationPending
                 ? completedStatus
                 : completedStatus + " Verifying retired assembly unload...",
@@ -642,7 +642,7 @@ public sealed class ScriptReloadHost : IDisposable
             if (!m_modules.generations.Advance())
             {
                 SetCompilationProgress(
-                    C_UNLOAD_VERIFICATION_PROGRESS,
+                    UNLOAD_VERIFICATION_PROGRESS,
                     "Verifying retired generation unload...",
                     m_retiringProgressOperation
                 );
@@ -758,7 +758,7 @@ public sealed class ScriptReloadHost : IDisposable
                             progress,
                             status
                         ) => SetCompilationProgress(
-                            progress * C_COMPILATION_PROGRESS_SHARE,
+                            progress * COMPILATION_PROGRESS_SHARE,
                             progress >= 1f ? "Compilation finished; waiting for generation activation and state recovery." : status,
                             operation,
                             isCompilerUpdate: true
@@ -808,7 +808,7 @@ public sealed class ScriptReloadHost : IDisposable
                         );
                     }
                     SetCompilationProgress(
-                        result.success || unavailability is not null ? C_COMPILATION_PROGRESS_SHARE : progress.fraction,
+                        result.success || unavailability is not null ? COMPILATION_PROGRESS_SHARE : progress.fraction,
                         m_requestedReload != ScriptReloadRequest.None
                         ? "Compilation superseded by a queued reload request."
                         : result.success
@@ -852,14 +852,17 @@ public sealed class ScriptReloadHost : IDisposable
         for (int i = 0; i < changeSet.changes.Count; i++)
         {
             AssetChange change = changeSet.changes[i];
-            string path = change.assetPath.ToString();
-            string previousPath = change.previousAssetPath?.ToString() ?? string.Empty;
-            if (!IsScriptInput(path) && !IsScriptInput(previousPath))
+            AssetPath path = change.assetPath;
+            AssetPath previousPath = change.previousAssetPath.GetValueOrDefault();
+            bool currentIsInput = IsScriptInput(path);
+            bool previousIsInput = IsScriptInput(previousPath);
+            if (!currentIsInput && !previousIsInput)
             {
                 continue;
             }
             QueueReload(
-                IsPluginInput(path) || IsPluginInput(previousPath)
+                (currentIsInput && path.source != AssetSourceID.project)
+                || (previousIsInput && previousPath.source != AssetSourceID.project)
                 ? ScriptReloadRequest.ReloadPlugins
                 : ScriptReloadRequest.Recompile
             );
@@ -1152,6 +1155,17 @@ public sealed class ScriptReloadHost : IDisposable
         }
     }
 
+    private bool IsScriptInput(AssetPath path)
+    {
+        string? extension = Path.GetExtension(path.localPath);
+        return path.isValid
+               && extension is not null
+               && (extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                   || extension.Equals(".iasmdef", StringComparison.OrdinalIgnoreCase)
+                   || extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                   || m_compiler.presentationSourceExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
+    }
+
     private static IEnumerable<string> GetOwnedAssemblyNames(ScriptModuleDeployment request)
         => new[] { request.mainAssemblyPath }
             .Concat(request.preloadAssemblyPaths)
@@ -1169,26 +1183,6 @@ public sealed class ScriptReloadHost : IDisposable
             hash.AppendData(File.ReadAllBytes(path));
         }
         return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static bool IsScriptInput(string path)
-        => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-           || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsPluginInput(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !IsScriptInput(path))
-        {
-            return false;
-        }
-        try
-        {
-            return AssetPath.Parse(path).source != AssetSourceID.project;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
     }
 
     private sealed record PendingReload(

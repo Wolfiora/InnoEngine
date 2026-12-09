@@ -341,7 +341,7 @@ public sealed class Transform : GameComponent
 
     private static void EnsureInvertible(Matrix matrix)
     {
-        if (MathF.Abs(Matrix.Determinant(matrix)) < MathHelper.C_TOLERANCE)
+        if (MathF.Abs(Matrix.Determinant(matrix)) < MathHelper.TOLERANCE)
         {
             throw new InvalidOperationException(
                 "A transform hierarchy with zero scale cannot be converted from world space."

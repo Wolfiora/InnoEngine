@@ -8,7 +8,7 @@
       <!-- PublishDir is project-relative by default; normalize it before Exec resolves the path. -->
       <_InnoEditorPublishRoot>$([System.IO.Path]::GetFullPath('$(PublishDir)', '$(MSBuildProjectDirectory)'))</_InnoEditorPublishRoot>
       <_InnoEditorPublishRoot>$([MSBuild]::EnsureTrailingSlash('$(_InnoEditorPublishRoot)'))</_InnoEditorPublishRoot>
-      <_InnoEditorAppBundle>$(_InnoEditorPublishRoot)../$(AssemblyName).app</_InnoEditorAppBundle>
+      <_InnoEditorAppBundle>$(_InnoEditorPublishRoot)../InnoEngine Editor.app</_InnoEditorAppBundle>
       <_InnoEditorContents>$(_InnoEditorAppBundle)/Contents</_InnoEditorContents>
       <_InnoEditorMacOS>$(_InnoEditorContents)/MacOS</_InnoEditorMacOS>
       <_InnoEditorResources>$(_InnoEditorContents)/Resources</_InnoEditorResources>

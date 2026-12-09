@@ -111,7 +111,7 @@ public class ShaderBenchmarks
         GraphNodeRecord previous = constant;
         for (int index = 0; index < chainLength; index++)
         {
-            GraphNodeRecord doubled = Add(graph, "double." + index, DoubleNodeCompiler.C_DEFINITION_ID);
+            GraphNodeRecord doubled = Add(graph, "double." + index, DoubleNodeCompiler.DEFINITION_ID);
             Connect(graph, previous, "value", doubled, "input");
             previous = doubled;
         }
@@ -209,9 +209,9 @@ public class ShaderBenchmarks
 
     private sealed class DoubleNodeCompiler : IShaderNodeCompiler
     {
-        internal const string C_DEFINITION_ID = "bench.double";
+        internal const string DEFINITION_ID = "bench.double";
 
-        public string definitionID => C_DEFINITION_ID;
+        public string definitionID => DEFINITION_ID;
 
         public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
             => [

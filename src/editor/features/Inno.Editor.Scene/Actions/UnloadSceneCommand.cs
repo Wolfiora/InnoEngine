@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_UNLOAD_SCENE,
+    SceneActionIDs.UNLOAD_SCENE,
     priority: 100,
     transactional = true,
     description = "Unloads the target scene from the Editor workspace."

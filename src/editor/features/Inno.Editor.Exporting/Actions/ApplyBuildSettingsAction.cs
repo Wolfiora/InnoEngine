@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Exporting;
 
 [EditorAction(
-    BuildSettingsActionIDs.C_APPLY,
+    BuildSettingsActionIDs.APPLY,
     transactional = true,
     description = "Applies edited build settings to the project."
 )]

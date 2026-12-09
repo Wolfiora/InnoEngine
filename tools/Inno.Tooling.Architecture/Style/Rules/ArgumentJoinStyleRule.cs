@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // A-01: an argument list stays on one line whenever the line that results fits within the line width.
 internal sealed class ArgumentJoinStyleRule : StyleRule
 {
-    private const string C_ID = "A-01";
+    private const string ID = "A-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -22,7 +22,7 @@ internal sealed class ArgumentJoinStyleRule : StyleRule
     ) {
         foreach ((StyleList list, string _) in Joinable(source))
         {
-            findings.Add(source.Finding(C_ID, list.open.SpanStart, "Keep the argument list on one line: it fits within the line width."));
+            findings.Add(source.Finding(ID, list.open.SpanStart, "Keep the argument list on one line: it fits within the line width."));
         }
     }
 
@@ -54,7 +54,7 @@ internal sealed class ArgumentJoinStyleRule : StyleRule
             string? joined = StyleLayout.Join(source, list.open, list.close);
             if (joined is null) continue;
             int tail = source.text.Lines[closeLine].End - list.close.Span.End;
-            if (source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.C_WIDTH) continue;
+            if (source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.WIDTH) continue;
             yield return (list, joined);
         }
     }

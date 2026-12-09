@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_PASTE,
+    ShaderActionIDs.PASTE,
     transactional = true,
     description = "Pastes shader nodes from the shader clipboard into the open graph."
 )]

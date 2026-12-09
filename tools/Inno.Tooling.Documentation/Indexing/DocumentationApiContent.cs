@@ -11,7 +11,7 @@ namespace Inno.Tooling.Documentation.Indexing;
 
 internal static class DocumentationApiContent
 {
-    internal const string C_REGISTRY = "reference/api/content.json";
+    internal const string REGISTRY = "reference/api/content.json";
 
     internal static DocumentationApiPlan Plan(
         string root,
@@ -22,7 +22,7 @@ internal static class DocumentationApiContent
         {
             throw new InvalidDataException("Complete API synchronization discovered no eligible symbols.");
         }
-        string registryPath = DocumentationApiFacts.Resolve(root, C_REGISTRY);
+        string registryPath = DocumentationApiFacts.Resolve(root, REGISTRY);
         DocumentationApiContentRegistry? previous = File.Exists(registryPath)
             ? JsonSerializer.Deserialize<DocumentationApiContentRegistry>(File.ReadAllBytes(registryPath))
             : null;
@@ -253,7 +253,7 @@ internal static class DocumentationApiContent
             }
         }
         Edit(
-            C_REGISTRY,
+            REGISTRY,
             JsonSerializer.Serialize(
                 new DocumentationApiContentRegistry(
                     "inno-api-content/1",
@@ -286,10 +286,10 @@ internal static class DocumentationApiContent
             string path,
             string? text
         ) {
-            string absolute = path == C_REGISTRY ? registryPath : RequireApiPath(root, path);
+            string absolute = path == REGISTRY ? registryPath : RequireApiPath(root, path);
             string? before = File.Exists(absolute) ? File.ReadAllText(absolute) : null;
             if (before == text) return;
-            if (before is not null && path != C_REGISTRY && !registeredPaths.Contains(path))
+            if (before is not null && path != REGISTRY && !registeredPaths.Contains(path))
             {
                 throw new InvalidDataException("Synchronization cannot overwrite an unregistered API file: " + path);
             }

@@ -21,8 +21,8 @@ public sealed class ValidationDocumentationTests
     public async Task PlatformProvenanceDoesNotRequireReaderEntriesButRequiredOwnersRemainChecked(bool missingEntry)
     {
         using var repository = new ValidationRepository();
-        const string C_PLATFORM = "platforms/Fixture/Platform/Platform.csproj";
-        repository.Write(C_PLATFORM, ValidationRepository.Project());
+        const string PLATFORM = "platforms/Fixture/Platform/Platform.csproj";
+        repository.Write(PLATFORM, ValidationRepository.Project());
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Retain platform implementation provenance");
         var docs = new ValidationDocumentationFixture(repository);
@@ -37,11 +37,11 @@ public sealed class ValidationDocumentationTests
             DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
             Assert.False(catalog.projects.ContainsKey("Platform"));
             DocumentationReferenceInfo inventory = catalog.references.Single(reference => reference.model == "project-inventory");
-            Assert.Contains(C_PLATFORM, Encoding.UTF8.GetString(await snapshot.ReadReferenceAsync(inventory.path)));
+            Assert.Contains(PLATFORM, Encoding.UTF8.GetString(await snapshot.ReadReferenceAsync(inventory.path)));
         }
         repository.Write("src/Example/Changed.cs", "namespace Example; internal sealed class Changed { }");
         using JsonDocument plan = await docs.PlanAsync(indexed);
-        Assert.True(plan.RootElement.GetProperty("inputSets").TryGetProperty(C_PLATFORM, out _));
+        Assert.True(plan.RootElement.GetProperty("inputSets").TryGetProperty(PLATFORM, out _));
         // Execute this real catalog obligation independently of unrelated build/test prerequisites.
         JsonNode execution = JsonNode.Parse(plan.RootElement.GetRawText())!;
         execution["checks"] = new JsonArray(
@@ -312,7 +312,7 @@ public sealed class ValidationDocumentationTests
     public async Task EmptyForeignProductSurfaceDoesNotClaimForeignExecutionOrRequireItsBuild()
     {
         using var repository = new ValidationRepository();
-        const string C_FOREIGN = "src/Foreign/Foreign.Player/Foreign.Player.csproj";
+        const string FOREIGN = "src/Foreign/Foreign.Player/Foreign.Player.csproj";
         repository.Write("Product.props", "<Project />");
         repository.Write(
             "entry/InnoEngine.Editor/InnoEngine.Editor.csproj",
@@ -322,7 +322,7 @@ public sealed class ValidationDocumentationTests
             )
         );
         repository.Write(
-            C_FOREIGN,
+            FOREIGN,
             ValidationRepository.Project(
                 "<PropertyGroup><InnoProductId>player</InnoProductId><InnoProductTarget>foreign-fixture</InnoProductTarget></PropertyGroup>"
             )
@@ -336,11 +336,11 @@ public sealed class ValidationDocumentationTests
         using JsonDocument plan = await docs.PlanAsync(await docs.IndexAsync());
         JsonElement[] checks = plan.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         JsonElement source = checks.Single(check => check.GetProperty("id").GetString() == "documentation-api:source:default");
-        Assert.Equal(C_FOREIGN, Assert.Single(source.GetProperty("projects").EnumerateArray()).GetString());
+        Assert.Equal(FOREIGN, Assert.Single(source.GetProperty("projects").EnumerateArray()).GetString());
         Assert.Equal("documentation", Assert.Single(source.GetProperty("prerequisites").EnumerateArray()).GetString());
-        Assert.DoesNotContain("@" + C_FOREIGN, source.GetProperty("inputs").EnumerateArray().Select(value => value.GetString()));
-        Assert.Contains(C_FOREIGN, source.GetProperty("inputs").EnumerateArray().Select(value => value.GetString()));
-        JsonElement foreignBuild = checks.Single(check => check.GetProperty("id").GetString() == "build:" + C_FOREIGN);
+        Assert.DoesNotContain("@" + FOREIGN, source.GetProperty("inputs").EnumerateArray().Select(value => value.GetString()));
+        Assert.Contains(FOREIGN, source.GetProperty("inputs").EnumerateArray().Select(value => value.GetString()));
+        JsonElement foreignBuild = checks.Single(check => check.GetProperty("id").GetString() == "build:" + FOREIGN);
         Assert.Contains("requires its own supported target", foreignBuild.GetProperty("exclusion").GetString());
         Assert.Contains(checks, check => (
             check.GetProperty("id").GetString() == "test:tests/Example.Tests/Example.Tests.csproj"

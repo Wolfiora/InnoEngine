@@ -8,7 +8,7 @@ public struct ShaderGraphGroup
     /// <summary>
     /// Identifies the native metadata slot for Shader visual groups.
     /// </summary>
-    public const string C_METADATA_KEY = "inno.editor.shader.groups";
+    public const string METADATA_KEY = "inno.editor.shader.groups";
 
     /// <summary>
     /// Gets or sets the stable identity used to reference this value across subsystem boundaries.

@@ -124,7 +124,7 @@ public sealed partial class PlayerWithoutFileSystemTests
                 )
             );
             using var settings = new ProjectSettingsStore(
-                new FileByteDocumentStore(Path.Combine(root, SettingsFileNames.C_PROJECT)),
+                new FileByteDocumentStore(Path.Combine(root, SettingsFileNames.PROJECT)),
                 engine.types,
                 engine.serialization,
                 new ProjectID("tests.memory.player"),
@@ -132,7 +132,7 @@ public sealed partial class PlayerWithoutFileSystemTests
             );
             string exported = Path.Combine(root, "Exported");
             assets.ExportRuntimeArtifacts(exported);
-            File.WriteAllBytes(Path.Combine(exported, SettingsFileNames.C_PROJECT), settings.CaptureDocument());
+            File.WriteAllBytes(Path.Combine(exported, SettingsFileNames.PROJECT), settings.CaptureDocument());
             ContentTestStore content = ContentTestStore.FromDirectory(exported);
             var manifest = new GameRuntimeManifest
             {

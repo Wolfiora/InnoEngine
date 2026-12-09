@@ -15,7 +15,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.C_NAME)]
+[Collection(SceneTestsCollection.NAME)]
 public sealed class PluginSceneReloadTests : IDisposable
 {
     private static readonly Guid COMPONENT_TYPE_ID = Guid.Parse("9f67d41e-082b-46d5-aaf0-dfc76c693182");

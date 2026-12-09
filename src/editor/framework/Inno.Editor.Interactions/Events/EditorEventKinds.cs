@@ -8,10 +8,10 @@ public static class EditorEventKinds
     /// <summary>
     /// An action completed through any client, panel, menu or shortcut.
     /// </summary>
-    public const string C_ACTION = "action";
+    public const string ACTION = "action";
 
     /// <summary>
     /// The Play Mode lifecycle changed state.
     /// </summary>
-    public const string C_PLAY_MODE = "play-mode";
+    public const string PLAY_MODE = "play-mode";
 }

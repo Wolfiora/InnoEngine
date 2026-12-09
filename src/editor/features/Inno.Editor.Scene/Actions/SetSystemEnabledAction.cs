@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_ENABLED,
+    SceneActionIDs.SET_ENABLED,
     transactional = true,
     description = "Enables or disables the target game systems."
 )]

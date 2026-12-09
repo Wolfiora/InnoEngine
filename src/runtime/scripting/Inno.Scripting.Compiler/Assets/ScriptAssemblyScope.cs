@@ -12,5 +12,9 @@ public enum ScriptAssemblyScope
     /// <summary>
     /// The assembly can use runtime and editor scripting APIs.
     /// </summary>
-    Editor
+    Editor,
+    /// <summary>
+    /// The assembly contains project or plugin tests and can use the Editor scripting API.
+    /// </summary>
+    Tests
 }

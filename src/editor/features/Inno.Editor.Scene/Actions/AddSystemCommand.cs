@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_ADD_SYSTEM,
+    SceneActionIDs.ADD_SYSTEM,
     transactional = true,
     description = "Adds a game system of the requested type to the target scene."
 )]

@@ -49,6 +49,12 @@ public sealed class PluginManifest : ISerializable
     public string[] assemblyDefinitions { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the container-relative DLL entries derived from the assembly definitions.
+    /// </summary>
+    [SerializableProperty]
+    public string[] managedDependencies { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets default project setting contributions.
     /// </summary>
     [SerializableProperty]
@@ -82,6 +88,16 @@ public sealed class PluginManifest : ISerializable
         EnsureUniquePluginIDs(overrides, nameof(overrides));
         EnsureUniquePaths(contentRoots, nameof(contentRoots));
         EnsureUniquePaths(assemblyDefinitions, nameof(assemblyDefinitions));
+        EnsureUniquePaths(managedDependencies, nameof(managedDependencies));
+        if (managedDependencies.Any(
+            static path => (
+                !path.StartsWith("Assets/", StringComparison.Ordinal)
+                || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            )
+        ) || (managedDependencies.Length > 0 && assemblyDefinitions.Length == 0)
+        ) {
+            throw new InvalidDataException("Plugin managed dependencies require assembly definitions and DLL entries under Assets.");
+        }
         if (dependencies.Contains(pluginId, StringComparer.Ordinal))
         {
             throw new InvalidDataException("A Plugin cannot depend on itself.");

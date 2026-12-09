@@ -8,5 +8,5 @@ public static class PipelineActionIDs
     /// <summary>
     /// Applies explicit Pipeline source candidates through shared history without changing the active renderer.
     /// </summary>
-    public const string C_EDIT_DRAFT = "pipeline/edit-draft";
+    public const string EDIT_DRAFT = "pipeline/edit-draft";
 }

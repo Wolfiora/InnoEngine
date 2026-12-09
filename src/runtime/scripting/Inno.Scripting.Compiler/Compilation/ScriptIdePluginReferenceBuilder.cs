@@ -29,7 +29,7 @@ internal static class ScriptIdePluginReferenceBuilder
                 continue;
             }
 
-            ScriptApiReferenceSet api = assembly.scope == ScriptAssemblyScope.Editor
+            ScriptApiReferenceSet api = assembly.scope != ScriptAssemblyScope.Runtime
                                         ? editorApi
                                         : runtimeApi;
             string[] dependencies = assembly.references
@@ -41,13 +41,15 @@ internal static class ScriptIdePluginReferenceBuilder
                     )
                 ))
                 .ToArray();
-            string fingerprint = CreateFingerprint(assembly, api, dependencies);
+            ScriptManagedReference[] managedReferences = sources.GetCompilationReferences(assembly).ToArray();
+            IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
+            string fingerprint = CreateFingerprint(assembly, api, dependencies, managedReferences, presentation?.fingerprint);
             string directory = Path.Combine(root, fingerprint);
             string outputPath = Path.Combine(directory, assembly.name + ".dll");
             if (!File.Exists(outputPath))
             {
                 Directory.CreateDirectory(directory);
-                Emit(assembly, api, dependencies, outputPath);
+                Emit(assembly, api, dependencies, managedReferences, presentation?.referencePaths ?? [], outputPath);
             }
             results.Add(assembly.name, outputPath);
         }
@@ -57,7 +59,9 @@ internal static class ScriptIdePluginReferenceBuilder
     private static string CreateFingerprint(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
-        IReadOnlyList<string> dependencies
+        IReadOnlyList<string> dependencies,
+        IReadOnlyList<ScriptManagedReference> managedReferences,
+        string? presentationFingerprint
     ) {
         string input = string.Join(
             '\n',
@@ -68,9 +72,11 @@ internal static class ScriptIdePluginReferenceBuilder
                 api.artifactFingerprint,
                 assembly.scope.ToString(),
                 assembly.nullable.ToString(),
-                assembly.allowUnsafe.ToString()
+                assembly.allowUnsafe.ToString(),
+                presentationFingerprint ?? string.Empty
             }.Concat(assembly.defines)
                 .Concat(assembly.sources.Select(static source => source.contentHash))
+                .Concat(managedReferences.Select(static reference => reference.fingerprint))
                 .Concat(dependencies)
         );
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
@@ -80,10 +86,12 @@ internal static class ScriptIdePluginReferenceBuilder
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         IReadOnlyList<string> dependencies,
+        IReadOnlyList<ScriptManagedReference> managedReferences,
+        IReadOnlyList<string> presentationReferences,
         string outputPath
     ) {
         string[] symbols = assembly.defines
-            .Concat(assembly.scope == ScriptAssemblyScope.Editor ? ["INNO_EDITOR"] : [])
+            .Concat(assembly.scope != ScriptAssemblyScope.Runtime ? ["INNO_EDITOR"] : [])
             .Concat(["DEBUG", "TRACE"])
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -101,7 +109,9 @@ internal static class ScriptIdePluginReferenceBuilder
             )).ToArray();
         IEnumerable<MetadataReference> references = api.environment.frameworkReferences
             .Concat(api.ideReferencePaths.Select(static path => MetadataReference.CreateFromFile(path)))
-            .Concat(dependencies.Select(static path => MetadataReference.CreateFromFile(path)));
+            .Concat(dependencies.Select(static path => MetadataReference.CreateFromFile(path)))
+            .Concat(presentationReferences.Select(static path => MetadataReference.CreateFromFile(path)))
+            .Concat(managedReferences.Select(static reference => reference.CreateReference()));
         CSharpCompilation compilation = CSharpCompilation.Create(
             assembly.name,
             trees,

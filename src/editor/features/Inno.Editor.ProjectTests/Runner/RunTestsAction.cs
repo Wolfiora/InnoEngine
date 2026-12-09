@@ -13,7 +13,7 @@ namespace Inno.Editor.ProjectTests;
 )]
 internal sealed class RunTestsAction(
     EditorTestModule tests,
-    EditorInteractions interactions
+    IEditorInteractionHost interactions
 ) : EditorArgumentAction<EditorTestRun>
 {
     /// <inheritdoc/>

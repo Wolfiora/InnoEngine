@@ -1,0 +1,640 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Inno.Core.Mathematics;
+using Inno.Editor.Inspection;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class AvaloniaInspector
+{
+    internal const string UNDO = "editor/undo";
+    internal const string REDO = "editor/redo";
+
+    private const string MIXED_VALUE = "Mixed";
+
+    private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
+    private EditorEditGesture? m_inspectorGesture;
+    private TextBox? m_inspectorEditInput;
+
+    internal void FinishInspectorEdit(bool cancel = false)
+    {
+        if (m_inspectorEditInput is { } input)
+        {
+            SetInspectorError(input, null);
+            m_inspectorEditInput = null;
+            m_requestRefresh();
+        }
+        if (m_inspectorGesture is not { } gesture)
+        {
+            return;
+        }
+        m_inspectorGesture = null;
+        using (gesture)
+        {
+            if (!gesture.isActive)
+            {
+                return;
+            }
+            try
+            {
+                if (cancel)
+                {
+                    EditorActionResult result = gesture.Cancel();
+                    if (!result.succeeded)
+                    {
+                        m_reportStatus(result.message);
+                    }
+                }
+                else
+                {
+                    gesture.Commit();
+                }
+            }
+            catch (InvalidOperationException exception)
+            {
+                m_reportStatus(exception.Message);
+            }
+        }
+    }
+
+    private Control CreatePropertyField(
+        EditorObjectReference[] targets,
+        ScenePropertySnapshot property,
+        string label,
+        bool rotation,
+        bool editable,
+        ScenePropertySnapshot[]? peers = null
+    ) {
+        ScenePropertySnapshot? unavailablePeer = peers?.FirstOrDefault(peer => peer.json is null || peer.contracts.Count == 0);
+        if (property.json is not { } json || property.contracts.Count == 0 || unavailablePeer is not null)
+        {
+            var unavailable = new TextBlock { Text = "Unavailable", TextWrapping = TextWrapping.Wrap };
+            ToolTip.SetTip(unavailable, unavailablePeer?.unavailableReason ?? property.unavailableReason);
+            return unavailable;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement value = document.RootElement;
+        EditorActionValueContract contract = property.contracts[0];
+        EditorObjectReference target = targets[0];
+        bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
+        bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
+        if (canEdit)
+        {
+            string name = property.inspection.name;
+            switch (contract.kind)
+            {
+                case EditorActionValueKind.Boolean:
+                    var checkBox = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = mixed ? null : value.GetBoolean() };
+                    AutomationProperties.SetName(checkBox, label);
+                    if (mixed)
+                    {
+                        ToolTip.SetTip(checkBox, MIXED_VALUE);
+                    }
+                    checkBox.IsCheckedChanged += (
+                        _,
+                        _
+                    ) => ApplyPropertyEdit(null, targets, property, checkBox.IsChecked == true ? "true" : "false");
+                    return checkBox;
+                case EditorActionValueKind.Enum:
+                    List<string> options = contract.names.ToList();
+                    string current = value.GetString()!;
+                    if (!options.Contains(current))
+                    {
+                        options.Insert(0, current);
+                    }
+                    ComboBox choice = CreateInspectorChoice(options, mixed ? -1 : options.IndexOf(current), label);
+                    choice.PlaceholderText = mixed ? MIXED_VALUE : null;
+                    choice.SelectionChanged += (
+                        _,
+                        _
+                    ) =>
+                    {
+                        if (choice.SelectedItem is string selected)
+                        {
+                            ApplyPropertyEdit(null, targets, property, JsonSerializer.Serialize(selected));
+                        }
+                    };
+                    return choice;
+                case EditorActionValueKind.Text:
+                    TextBox textInput = CreateInspectorInput(target, name, string.Empty, label, value.GetString() ?? string.Empty);
+                    ShowMixedValue(textInput, mixed);
+                    ConnectInspectorInput(textInput, $"Change {label}", text =>
+                        ApplyPropertyEdit(textInput, targets, property, JsonSerializer.Serialize(text)));
+                    return textInput;
+                case EditorActionValueKind.Integer:
+                case EditorActionValueKind.Number:
+                    TextBox numberInput = CreateInspectorInput(target, name, string.Empty, label, value.GetRawText());
+                    ShowMixedValue(numberInput, mixed);
+                    ConnectInspectorInput(numberInput, $"Change {label}", text =>
+                    {
+                        if (TryInspectorNumber(numberInput, property.inspection, contract.kind, text, out string number))
+                        {
+                            ApplyPropertyEdit(numberInput, targets, property, number);
+                        }
+                    });
+                    return numberInput;
+                case EditorActionValueKind.Object:
+                    Control? members = CreateNumericMembers(targets, property, label, value, rotation, peers);
+                    if (members is not null)
+                    {
+                        return members;
+                    }
+                    break;
+            }
+        }
+
+        return new TextBlock
+        {
+            Text = mixed ? MIXED_VALUE : InspectorValueText(value),
+            TextWrapping = TextWrapping.Wrap
+        };
+    }
+
+    private Grid? CreateNumericMembers(
+        EditorObjectReference[] targets,
+        ScenePropertySnapshot property,
+        string label,
+        JsonElement value,
+        bool rotation,
+        ScenePropertySnapshot[]? peers
+    ) {
+        IReadOnlyList<EditorActionValueMember> members = property.contracts[0].members;
+        if (value.ValueKind != JsonValueKind.Object || members.Count == 0)
+        {
+            return null;
+        }
+        var editable = new List<(string name, EditorActionValueKind kind, string value)>(members.Count);
+        foreach (EditorActionValueMember member in members)
+        {
+            EditorActionValueContract? declaration = property.contracts.FirstOrDefault(item => item.contract == member.contract);
+            if (!member.canDecode || !member.canEncode
+                || declaration?.kind is not (EditorActionValueKind.Number or EditorActionValueKind.Integer)
+                || !value.TryGetProperty(member.name, out JsonElement component)
+                || component.ValueKind != JsonValueKind.Number
+            ) {
+                return null;
+            }
+            editable.Add((member.name, declaration.kind, component.GetRawText()));
+        }
+
+        bool batch = targets.Length > 1;
+        bool showEuler = rotation && new[] { "x", "y", "z", "w" }.All(axis => editable.Any(member => member.name == axis));
+        if (showEuler)
+        {
+            Vector3 euler = ReadInspectorEuler(value, batch);
+            editable =
+            [
+                ("x", EditorActionValueKind.Number, FormatAngle(euler.x)),
+                ("y", EditorActionValueKind.Number, FormatAngle(euler.y)),
+                ("z", EditorActionValueKind.Number, FormatAngle(euler.z))
+            ];
+        }
+
+        string[] axes = ["x", "y", "z", "w"];
+        bool inline = editable.All(member => axes.Contains(member.name));
+        if (inline)
+        {
+            editable.Sort((
+                left,
+                right
+            ) => Array.IndexOf(axes, left.name).CompareTo(Array.IndexOf(axes, right.name)));
+        }
+        var fields = new Grid { ColumnSpacing = inline ? 3 : 5 };
+        if (inline)
+        {
+            fields.SizeChanged += (
+                _,
+                args
+            ) => LayoutInspectorAxes(fields, args.NewSize.Width >= 61 * editable.Count);
+        }
+        else
+        {
+            fields.ColumnDefinitions = new ColumnDefinitions("2*,3*");
+            fields.RowSpacing = 2;
+        }
+        Dictionary<string, string> current = editable.ToDictionary(member => member.name, member => member.value, StringComparer.Ordinal);
+        var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ScenePropertySnapshot peer in peers ?? [])
+        {
+            using JsonDocument peerDocument = JsonDocument.Parse(peer.json!);
+            JsonElement peerValue = peerDocument.RootElement;
+            if (peerValue.ValueKind != JsonValueKind.Object
+                || members.Any(member => (
+                    !peerValue.TryGetProperty(member.name, out JsonElement component) || component.ValueKind != JsonValueKind.Number
+                ))
+            ) {
+                return null;
+            }
+            Vector3 euler = showEuler ? ReadInspectorEuler(peerValue, batch) : default;
+            foreach ((string name, _, string original) in editable)
+            {
+                string other = showEuler
+                               ? FormatAngle(name switch { "x" => euler.x, "y" => euler.y, _ => euler.z })
+                               : peerValue.GetProperty(name).GetRawText();
+                if (other != original)
+                {
+                    mixedAxes.Add(name);
+                }
+            }
+        }
+        string originalJson = value.GetRawText();
+        for (int i = 0; i < editable.Count; i++)
+        {
+            (string name, EditorActionValueKind kind, string original) = editable[i];
+            string memberLabel = inline ? name.ToUpperInvariant() : name;
+            TextBlock axis = InspectorLabel(memberLabel);
+            axis.Classes.Add("inspector-axis");
+            TextBox input = CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original);
+            ShowMixedValue(input, mixedAxes.Contains(name));
+            if (inline)
+            {
+                var member = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 3 };
+                AddInspectorCell(member, axis, 0);
+                AddInspectorCell(member, input, 1);
+                fields.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                AddInspectorCell(fields, member, i);
+            }
+            else
+            {
+                fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(axis, i);
+                Grid.SetRow(input, i);
+                AddInspectorCell(fields, axis, 0);
+                AddInspectorCell(fields, input, 1);
+            }
+            ConnectInspectorInput(input, $"Change {label}", text =>
+            {
+                if (!TryInspectorNumber(input, property.inspection, kind, text, out string number)
+                    || (number == current[name] && !mixedAxes.Contains(name))
+                ) {
+                    return;
+                }
+                JsonObject replacement = JsonNode.Parse(originalJson)!.AsObject();
+                if (showEuler)
+                {
+                    float Angle(string member) => float.Parse(member == name ? number : current[member], CultureInfo.InvariantCulture);
+                    var euler = new Vector3(Angle("x"), Angle("y"), Angle("z"));
+                    if (!float.IsFinite(euler.x) || !float.IsFinite(euler.y) || !float.IsFinite(euler.z))
+                    {
+                        SetInspectorError(input, "Enter a rotation within the supported range.");
+                        return;
+                    }
+                    Quaternion quaternion = batch
+                                            ? Quaternion.FromEulerAnglesXYZDegrees(euler).normalized
+                                            : Quaternion.FromEulerAnglesZYXDegrees(euler).normalized;
+                    replacement["x"] = quaternion.x;
+                    replacement["y"] = quaternion.y;
+                    replacement["z"] = quaternion.z;
+                    replacement["w"] = quaternion.w;
+                }
+                else
+                {
+                    foreach ((string key, string prior) in current)
+                    {
+                        replacement[key] = JsonNode.Parse(name == key ? number : prior);
+                    }
+                }
+                string memberName = showEuler ? $"euler.{name}" : name;
+                if (ApplyPropertyEdit(input, targets, property, replacement.ToJsonString(), memberName))
+                {
+                    current[name] = number;
+                    mixedAxes.Remove(name);
+                }
+            });
+        }
+        return fields;
+    }
+
+    private TextBox CreateInspectorInput(
+        EditorObjectReference target,
+        string property,
+        string axis,
+        string label,
+        string original
+    ) {
+        var input = new TextBox { Classes = { "inspector-input" }, Text = original, IsUndoEnabled = false };
+        AutomationProperties.SetName(input, label);
+        m_inspectorInputs.Add((target, property, axis), input);
+        return input;
+    }
+
+    private void ConnectInspectorInput(
+        TextBox input,
+        string editName,
+        Action<string> change
+    ) {
+        input.Tag = editName;
+        input.TextChanging += (
+            _,
+            _
+        ) =>
+        {
+            if (!input.IsReadOnly)
+            {
+                string value = input.Text ?? string.Empty;
+                m_enqueue(() =>
+                {
+                    if (m_inspectorInputs.ContainsValue(input))
+                    {
+                        if (m_inspectorEditInput != input)
+                        {
+                            FinishInspectorEdit();
+                            m_inspectorEditInput = input;
+                        }
+                        SetInspectorError(input, null);
+                        change(value);
+                    }
+                });
+            }
+        };
+        input.LostFocus += (
+            _,
+            _
+        ) => m_enqueue(() => CompleteInspectorInput(input));
+        input.KeyDown += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Key is Key.Enter or Key.Escape)
+            {
+                bool cancel = args.Key == Key.Escape;
+                m_enqueue(() => CompleteInspectorInput(input, cancel));
+                args.Handled = true;
+            }
+            else if (args.Key == Key.S && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
+            {
+                m_enqueue(() => m_execute(new EditorActionRequest(SceneActionIDs.SAVE), "Saved"));
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Z && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
+            {
+                string action = args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? REDO : UNDO;
+                m_enqueue(() => m_execute(new EditorActionRequest(action), null));
+                args.Handled = true;
+            }
+        };
+    }
+
+    private void CompleteInspectorInput(
+        TextBox input,
+        bool cancel = false
+    ) {
+        if (m_inspectorEditInput == input)
+        {
+            FinishInspectorEdit(cancel);
+        }
+    }
+
+    private bool ApplyPropertyEdit(
+        TextBox? input,
+        EditorObjectReference[] targets,
+        ScenePropertySnapshot property,
+        string json,
+        string? componentName = null
+    ) {
+        ScenePropertyAssignment assignment = PropertyAssignment(property, json);
+        string action = SceneActionIDs.SET_PROPERTY;
+        object value = assignment;
+        if (targets.Length > 1)
+        {
+            assignment.componentName = componentName;
+            action = SceneActionIDs.SET_PROPERTIES;
+            value = new ScenePropertyAssignments { assignments = [assignment] };
+        }
+        if (input is null)
+        {
+            QueueInspectorAction(action, value, targets);
+            return true;
+        }
+        return UpdateInspectorEdit(input, action, value, targets);
+    }
+
+    private bool UpdateInspectorEdit(
+        TextBox input,
+        string action,
+        object value,
+        EditorObjectReference target
+    ) => UpdateInspectorEdit(input, action, value, [target]);
+
+    private bool UpdateInspectorEdit(
+        TextBox input,
+        string action,
+        object value,
+        EditorObjectReference[] targets
+    ) {
+        try
+        {
+            if (m_interactions.Describe(action).FirstOrDefault()?.generation != m_inspectorGeneration)
+            {
+                FinishInspectorEdit(cancel: true);
+                m_reportStatus("The Editor extensions changed. Review the refreshed property value.");
+                return false;
+            }
+            EditorActionRequest request = m_interactions.CreateRequest(action, value, targets);
+            if (m_inspectorGesture is null)
+            {
+                EditorActionAvailability availability = m_interactions.Query(request);
+                if (!availability.canExecute)
+                {
+                    SetInspectorError(input, availability.reason);
+                    return false;
+                }
+                m_inspectorGesture = new EditorEditGesture(m_interactions, (string)input.Tag!);
+            }
+            EditorActionResult result = m_inspectorGesture.Execute(request);
+            if (!result.succeeded)
+            {
+                FinishInspectorEdit(cancel: true);
+                m_reportStatus(result.message);
+            }
+            else
+            {
+                m_requestRefresh();
+            }
+            return result.succeeded;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            SetInspectorError(input, exception.Message);
+            return false;
+        }
+    }
+
+    private void QueueInspectorAction(
+        string action,
+        object value,
+        EditorObjectReference target
+    ) => QueueInspectorAction(action, value, [target]);
+
+    private void QueueInspectorAction(
+        string action,
+        object value,
+        EditorObjectReference[] targets
+    ) {
+        Guid generation = m_inspectorGeneration;
+        m_enqueue(() =>
+        {
+            if (!m_interactions.Describe(action).Any(descriptor => descriptor.generation == generation))
+            {
+                m_reportStatus("The Editor extensions changed. Review the refreshed property value.");
+                m_requestRefresh();
+                return;
+            }
+            try
+            {
+                m_execute(m_interactions.CreateRequest(action, value, targets), null);
+                m_requestRefresh();
+            }
+            catch (ArgumentException exception)
+            {
+                m_reportStatus(exception.Message);
+                m_requestRefresh();
+            }
+        });
+    }
+
+    private void SetInspectorError(
+        TextBox input,
+        string? message
+    ) {
+        object? previous = ToolTip.GetTip(input);
+        input.Classes.Set("invalid", message is not null);
+        ToolTip.SetTip(input, message);
+        if (message is not null || (previous is string error && m_readStatus() == error))
+        {
+            m_reportStatus(message);
+        }
+    }
+
+    private bool TryInspectorNumber(
+        TextBox input,
+        InspectionPropertyState property,
+        EditorActionValueKind kind,
+        string text,
+        out string number
+    ) {
+        number = text.Trim();
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
+        {
+            SetInspectorError(input, "Enter a finite number.");
+            return false;
+        }
+        if (value < property.minimum || value > property.maximum)
+        {
+            SetInspectorError(input, FormattableString.Invariant($"Enter a value between {property.minimum} and {property.maximum}."));
+            return false;
+        }
+        if (kind == EditorActionValueKind.Integer)
+        {
+            if (!System.Numerics.BigInteger.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var integer))
+            {
+                SetInspectorError(input, "Enter a whole number.");
+                return false;
+            }
+            number = integer.ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            // Preserve valid decimal and floating-point JSON without narrowing precision.
+            try
+            {
+                using JsonDocument syntax = JsonDocument.Parse(number);
+                return syntax.RootElement.ValueKind == JsonValueKind.Number;
+            }
+            catch (JsonException)
+            {
+                if (number.EndsWith('.') || number.EndsWith('e') || number.EndsWith('E') || number.EndsWith('+') || number.EndsWith('-'))
+                {
+                    return false;
+                }
+                number = value.ToString("R", CultureInfo.InvariantCulture);
+            }
+        }
+        return true;
+    }
+
+    private static void LayoutInspectorAxes(
+        Grid fields,
+        bool horizontal
+    ) {
+        if (horizontal == (fields.RowDefinitions.Count == 0))
+        {
+            return;
+        }
+        fields.RowDefinitions.Clear();
+        fields.ColumnDefinitions.Clear();
+        fields.RowSpacing = horizontal ? 0 : 2;
+        for (int i = 0; i < fields.Children.Count; i++)
+        {
+            if (horizontal)
+            {
+                fields.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            }
+            else
+            {
+                fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            }
+            Grid.SetColumn(fields.Children[i], horizontal ? i : 0);
+            Grid.SetRow(fields.Children[i], horizontal ? 0 : i);
+        }
+    }
+
+    private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
+
+    private static bool MatchesJson(
+        JsonElement value,
+        string json
+    ) {
+        using JsonDocument document = JsonDocument.Parse(json);
+        return JsonElement.DeepEquals(value, document.RootElement);
+    }
+
+    private static string? InspectorValueText(JsonElement value)
+        => value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
+
+    private static void ShowMixedValue(
+        TextBox input,
+        bool mixed
+    ) {
+        if (mixed)
+        {
+            input.Text = string.Empty;
+            input.PlaceholderText = MIXED_VALUE;
+        }
+    }
+
+    private static Vector3 ReadInspectorEuler(
+        JsonElement value,
+        bool batch
+    ) {
+        var quaternion = new Quaternion(
+            value.GetProperty("x").GetSingle(),
+            value.GetProperty("y").GetSingle(),
+            value.GetProperty("z").GetSingle(),
+            value.GetProperty("w").GetSingle()
+        );
+        return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
+    }
+
+    private static ScenePropertyAssignment PropertyAssignment(
+        ScenePropertySnapshot property,
+        string json
+    ) => new()
+    {
+        property = property.inspection.name,
+        valueContract = property.contracts[0].contract,
+        json = json
+    };
+}

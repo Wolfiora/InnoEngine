@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_RESET_COMPONENT,
+    SceneActionIDs.RESET_COMPONENT,
     priority: 100,
     transactional = true,
     description = "Resets the target components to their default property values."

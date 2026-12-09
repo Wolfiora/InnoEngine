@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_ENTER,
+    PlayModeInteractionIDs.ENTER,
     description = "Compiles scripts and enters Play Mode with an isolated copy of the open scenes and an explicit random seed; "
                   + "poll play-mode/state until Playing."
 )]

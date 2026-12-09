@@ -1,10 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
@@ -17,6 +20,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Input.Runtime;
+using Inno.Plugins;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -48,31 +52,31 @@ public sealed partial class EditorHostTests
             }
         );
         host.scenes.LoadNewSceneAdditive();
-        const string C_ORDINARY = "Ordinary log before Play.";
-        const string C_DIAGNOSTIC = "An active diagnostic before Play.";
-        engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, C_ORDINARY);
+        const string ORDINARY = "Ordinary log before Play.";
+        const string DIAGNOSTIC = "An active diagnostic before Play.";
+        engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, ORDINARY);
         engine.logs.Flush();
         CoreDiagnostics.Set(
             nameof(SharedProductWiresClearOnPlayWithoutDroppingActiveDiagnostics),
-            [Diagnostic.Error("ACTIVE", C_DIAGNOSTIC)]
+            [Diagnostic.Error("ACTIVE", DIAGNOSTIC)]
         );
-        Assert.Contains(ReadMessages(), value => value == C_ORDINARY);
-        Assert.Contains(ReadMessages(), value => value == C_DIAGNOSTIC);
+        Assert.Contains(ReadMessages(), value => value == ORDINARY);
+        Assert.Contains(ReadMessages(), value => value == DIAGNOSTIC);
 
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
         PumpPlayMode(host, play, EditorPlayModeState.Playing);
 
         string[] remaining = ReadMessages();
-        Assert.DoesNotContain(remaining, value => value == C_ORDINARY);
-        Assert.Contains(remaining, value => value == C_DIAGNOSTIC);
+        Assert.DoesNotContain(remaining, value => value == ORDINARY);
+        Assert.Contains(remaining, value => value == DIAGNOSTIC);
 
-        engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, C_ORDINARY);
+        engine.logs.CreateLogger<EditorHostTests>().Write(LogLevel.Error, ORDINARY);
         engine.logs.Flush();
-        Assert.Contains(ReadMessages(), value => value == C_ORDINARY);
-        Assert.True(host.interactions.Execute(new EditorActionRequest(EditorConsoleActionIDs.C_CLEAR)).succeeded);
+        Assert.Contains(ReadMessages(), value => value == ORDINARY);
+        Assert.True(host.interactions.Execute(new EditorActionRequest(EditorConsoleActionIDs.CLEAR)).succeeded);
         string[] afterClear = ReadMessages();
-        Assert.DoesNotContain(afterClear, value => value == C_ORDINARY);
-        Assert.Contains(afterClear, value => value == C_DIAGNOSTIC);
+        Assert.DoesNotContain(afterClear, value => value == ORDINARY);
+        Assert.Contains(afterClear, value => value == DIAGNOSTIC);
 
         string[] ReadMessages()
             => Assert
@@ -124,11 +128,66 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, original.count);
         string[] transitions =
         [
-            .. host.interactions.eventJournal.Read(0, [EditorEventKinds.C_PLAY_MODE], 1000).events.Select(static record => record.status)
+            .. host.interactions.eventJournal.Read(0, [EditorEventKinds.PLAY_MODE], 1000).events.Select(static record => record.status)
         ];
         Assert.Contains(nameof(EditorPlayModeState.Playing), transitions);
         Assert.Equal(nameof(EditorPlayModeState.Editing), transitions[^1]);
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
+    }
+
+    [Fact]
+    public void ContentPluginInstalledDuringPlayActivatesAfterStop()
+    {
+        EngineHost engine = null!;
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(observeEngine: value => engine = value),
+            (
+                product,
+                resources
+            ) => [routing, .. PlayServices(product, resources, gameInput, play)]
+        );
+        host.scenes.LoadNewSceneAdditive();
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        PumpPlayMode(host, play, EditorPlayModeState.Playing);
+
+        const string PLUGIN_ID = "tests.play-content";
+        const string PACKAGE = "play-content.iplugin";
+        string stagedPackage = Path.Combine(m_project, PACKAGE);
+        using (ZipArchive archive = ZipFile.Open(stagedPackage, ZipArchiveMode.Create))
+        {
+            byte[] manifest = engine.serialization.Serialize(new PluginManifest
+            {
+                pluginId = PLUGIN_ID,
+                displayName = "Play Content"
+            });
+            _ = archive.CreateEntry("Assets/");
+            using Stream output = archive.CreateEntry("Plugin.inno").Open();
+            output.Write(manifest);
+        }
+        File.Move(stagedPackage, Path.Combine(m_project, "Plugins", PACKAGE));
+
+        Stopwatch clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(2))
+        {
+            play.Tick(1f / 60f);
+            host.Update(1f / 60f);
+            Assert.Empty(host.project.plugins.activePlugins);
+            Thread.Sleep(10);
+        }
+        Assert.Equal(EditorPlayModeState.Playing, QueryPlayMode(host).state);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        PumpPlayMode(host, play, EditorPlayModeState.Editing);
+        clock.Restart();
+        while (host.project.plugins.activePlugins.Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            host.Update(1f / 60f);
+            Thread.Sleep(10);
+        }
+        Assert.Equal(PLUGIN_ID, Assert.Single(host.project.plugins.activePlugins).manifest.pluginId);
     }
 
     [Fact]
@@ -178,6 +237,7 @@ public sealed partial class EditorHostTests
         EditorPlayModeLoop play,
         Func<IAudioDevice>? createAudioDevice = null
     ) {
+        ScopedAssetLookup assets = product.project.assets.ForScope(AssetDeploymentScope.Runtime);
         EditorAudioHost audio = resources.Own(
             new EditorAudioHost(
                 product.engine.types,
@@ -208,7 +268,8 @@ public sealed partial class EditorHostTests
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
                     audio.BindRuntimeSubsystem(session)
                 ],
-                referenceResolvers = [product.project.assets]
+                assetLookup = assets,
+                referenceResolvers = [assets]
             }
         ];
     }

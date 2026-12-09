@@ -5,6 +5,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
@@ -275,7 +276,7 @@ public sealed class EditorHistoryTests
         NeutralValueHistoryHandler.SetValue(slot: 1, value: 32);
         fixture.history.RecordApplied(
             "Large Neutral Change",
-            new EditorHistoryChange(NeutralValueHistoryHandler.C_KIND, EditorHistoryPayload.FromBytes(payload))
+            new EditorHistoryChange(NeutralValueHistoryHandler.KIND, EditorHistoryPayload.FromBytes(payload))
         );
         Assert.Equal(0, fixture.history.residentBytes);
         Assert.Equal(payload.LongLength, fixture.history.diskBytes);
@@ -294,7 +295,7 @@ public sealed class EditorHistoryTests
             fixture.history.RecordApplied(
                 "Invalid child",
                 new EditorHistoryChange(
-                    missingHandler ? "tests/missing-history-handler" : NeutralValueHistoryHandler.C_KIND,
+                    missingHandler ? "tests/missing-history-handler" : NeutralValueHistoryHandler.KIND,
                     EditorHistoryPayload.FromBytes([1])
                 )
             );

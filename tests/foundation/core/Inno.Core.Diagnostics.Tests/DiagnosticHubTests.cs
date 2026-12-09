@@ -8,9 +8,9 @@ namespace Inno.Core.Diagnostics.Tests;
 [Collection("Diagnose")]
 public sealed class DiagnosticHubTests : IDisposable
 {
-    private const string C_COMPILATION_DIAGNOSTICS = "Compilation";
-    private const string C_IMPORT_DIAGNOSTICS = "Import";
-    private const string C_RELOAD_DIAGNOSTICS = "Reload";
+    private const string COMPILATION_DIAGNOSTICS = "Compilation";
+    private const string IMPORT_DIAGNOSTICS = "Import";
+    private const string RELOAD_DIAGNOSTICS = "Reload";
 
     private readonly Guid m_assetID = Guid.NewGuid();
     private readonly DiagnosticHub m_hub = new();
@@ -91,7 +91,7 @@ public sealed class DiagnosticHubTests : IDisposable
         m_hub.RegisterSink(sink);
 
         Diagnostics.Set(
-            C_COMPILATION_DIAGNOSTICS,
+            COMPILATION_DIAGNOSTICS,
             Diagnostic.Error("CS1001", "Expected identifier.", new DiagnosticLocation("Assets/Test.cs", 4, 2))
         );
         DiagnosticReport firstReport = Assert.Single(sink.reports);
@@ -99,10 +99,7 @@ public sealed class DiagnosticHubTests : IDisposable
         Assert.Equal("CS1001", first.code);
         Assert.Equal("Assets/Test.cs", first.location?.sourcePath);
 
-        Diagnostics.Set(
-            C_COMPILATION_DIAGNOSTICS,
-            Diagnostic.Warning("CS0168", "Variable is declared but never used.")
-        );
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Warning("CS0168", "Variable is declared but never used."));
 
         DiagnosticReport replacementReport = Assert.Single(sink.reports);
         Diagnostic replacement = Assert.Single(replacementReport.diagnostics);
@@ -116,13 +113,13 @@ public sealed class DiagnosticHubTests : IDisposable
     {
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
-        Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
-        Diagnostics.Set(C_RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
+        Diagnostics.Set(RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
 
-        Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, []);
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, []);
 
         DiagnosticReport remaining = Assert.Single(sink.reports);
-        Assert.Equal(C_RELOAD_DIAGNOSTICS, remaining.source.displayName);
+        Assert.Equal(RELOAD_DIAGNOSTICS, remaining.source.displayName);
         m_hub.UnregisterSink(sink);
     }
 
@@ -134,22 +131,22 @@ public sealed class DiagnosticHubTests : IDisposable
         m_hub.RegisterSink(sink);
         Diagnostics.Set(
             m_assetID,
-            C_IMPORT_DIAGNOSTICS,
+            IMPORT_DIAGNOSTICS,
             Diagnostic.Error("A", "First asset"),
             displayName: "Assets/First.asset"
         );
         Diagnostics.Set(
             otherAssetID,
-            C_IMPORT_DIAGNOSTICS,
+            IMPORT_DIAGNOSTICS,
             Diagnostic.Warning("B", "Second asset"),
             displayName: "Assets/Second.asset"
         );
 
-        Diagnostics.Clear(m_assetID, C_IMPORT_DIAGNOSTICS);
+        Diagnostics.Clear(m_assetID, IMPORT_DIAGNOSTICS);
 
         DiagnosticReport remaining = Assert.Single(sink.reports);
         Assert.Equal("Assets/Second.asset", remaining.source.displayName);
-        Diagnostics.Clear(otherAssetID, C_IMPORT_DIAGNOSTICS);
+        Diagnostics.Clear(otherAssetID, IMPORT_DIAGNOSTICS);
         m_hub.UnregisterSink(sink);
     }
 
@@ -158,7 +155,7 @@ public sealed class DiagnosticHubTests : IDisposable
     {
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
-        Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Primary caller"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Primary caller"));
         OtherProducer.SetCompilation();
 
         Assert.Equal(2, sink.reports.Count);
@@ -171,8 +168,8 @@ public sealed class DiagnosticHubTests : IDisposable
     [Fact]
     public void RegisterSinkReplaysEveryActiveReport()
     {
-        Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
-        Diagnostics.Set(C_RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
+        Diagnostics.Set(RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
         var sink = new ProbeSink();
 
         m_hub.RegisterSink(sink);
@@ -189,7 +186,7 @@ public sealed class DiagnosticHubTests : IDisposable
         m_hub.RegisterSink(failingSink);
         m_hub.RegisterSink(sink);
 
-        Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Visible"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Visible"));
 
         Assert.Single(sink.reports);
         m_hub.UnregisterSink(failingSink);
@@ -260,9 +257,9 @@ public sealed class DiagnosticHubTests : IDisposable
 
     public void Dispose()
     {
-        Diagnostics.Clear(C_COMPILATION_DIAGNOSTICS);
-        Diagnostics.Clear(C_RELOAD_DIAGNOSTICS);
-        Diagnostics.Clear(m_assetID, C_IMPORT_DIAGNOSTICS);
+        Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
+        Diagnostics.Clear(RELOAD_DIAGNOSTICS);
+        Diagnostics.Clear(m_assetID, IMPORT_DIAGNOSTICS);
         m_scope.Dispose();
     }
 
@@ -296,8 +293,8 @@ public sealed class DiagnosticHubTests : IDisposable
     private static class OtherProducer
     {
         internal static void SetCompilation()
-            => Diagnostics.Set(C_COMPILATION_DIAGNOSTICS, Diagnostic.Error("B", "Other caller"));
+            => Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("B", "Other caller"));
 
-        internal static void ClearCompilation() => Diagnostics.Clear(C_COMPILATION_DIAGNOSTICS);
+        internal static void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
     }
 }

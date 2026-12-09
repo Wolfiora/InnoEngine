@@ -282,7 +282,7 @@ internal sealed class GamePlayerHost : ShellHost
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
             createSubsystems = owner =>
             {
-                using ContentReadLease document = m_content!.Acquire(new ContentKey(SettingsFileNames.C_PROJECT));
+                using ContentReadLease document = m_content!.Acquire(new ContentKey(SettingsFileNames.PROJECT));
                 using Stream documentStream = document.OpenRead();
                 var documentBytes = new byte[checked((int)document.entry.length)];
                 documentStream.ReadExactly(documentBytes);

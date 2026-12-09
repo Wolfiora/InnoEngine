@@ -3,8 +3,15 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_EXIT,
+    PlayModeInteractionIDs.EXIT,
     description = "Discards the Play world and its temporary History and restores Edit Mode; edits made while playing are not saved."
+)]
+[EditorToolbarItem(
+    PlayModeInteractionIDs.EXIT,
+    PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
+    EditorToolbarIcon.Stop,
+    "Stop",
+    order: -80
 )]
 internal sealed class ExitPlayModeAction(IEditorPlayMode playMode) : EditorAction
 {

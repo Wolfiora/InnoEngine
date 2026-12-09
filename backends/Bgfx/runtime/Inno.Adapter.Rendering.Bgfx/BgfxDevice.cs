@@ -16,7 +16,7 @@ namespace Inno.Adapter.Rendering.Bgfx;
 /// </summary>
 public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRenderGraphBackend
 {
-    private const uint C_TRANSIENT_CACHE_RETENTION_FRAMES = 8;
+    private const uint TRANSIENT_CACHE_RETENTION_FRAMES = 8;
 
     private static int s_nextGeneration;
 
@@ -268,11 +268,20 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
 
     private void EnsureFrameSafetyPoint()
     {
-        EnsureApiThread();
-        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
-        if (!m_frameOpen || m_activeGraph is not null || m_activeEncoder is not null)
+        EnsureResourceSafetyPoint();
+        if (!m_frameOpen)
         {
             throw new InvalidOperationException("Operation requires an open frame before graph execution.");
+        }
+    }
+
+    private void EnsureResourceSafetyPoint()
+    {
+        EnsureApiThread();
+        ObjectDisposedException.ThrowIf(m_disposed || m_retirementStarted, this);
+        if (m_activeGraph is not null || m_activeEncoder is not null)
+        {
+            throw new InvalidOperationException("Resource operations require an API-thread point outside graph execution.");
         }
     }
 

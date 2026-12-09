@@ -13,7 +13,7 @@ public sealed class ContentPackIndex
     /// <summary>
     /// Gets the reserved archive entry that carries this index and never indexes itself.
     /// </summary>
-    public const string C_INDEX_KEY = "Content.index";
+    public const string INDEX_KEY = "Content.index";
 
     private readonly Dictionary<ContentKey, ContentEntry> m_byKey;
 
@@ -30,7 +30,7 @@ public sealed class ContentPackIndex
     {
         ArgumentNullException.ThrowIfNull(entries);
         m_byKey = [];
-        var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { C_INDEX_KEY };
+        var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { INDEX_KEY };
         List<ContentEntry> ordered = [];
         foreach (ContentEntry entry in entries)
         {

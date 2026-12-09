@@ -87,7 +87,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
         Assert.Contains("SHADER_DUPLICATE_KEYWORD_OPTION", codes);
         Assert.Contains("SHADER_UNKNOWN_TECHNIQUE_PASS", codes);
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         Assert.False(Lower(graph).succeeded);

@@ -9,7 +9,7 @@ namespace Inno.Adapter.Serialization.DotNet;
 
 internal static class ReflectionStructMetadata
 {
-    private const BindingFlags C_MEMBERS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private const BindingFlags MEMBERS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
     private static readonly ConditionalWeakTable<Type, MembersBox> CACHE = new();
 
@@ -27,7 +27,7 @@ internal static class ReflectionStructMetadata
         foreach (SerializationMemberMetadata member in metadata.members)
         {
             if ((member.visibility & PropertyVisibility.Serialize) == 0) continue;
-            FieldInfo? field = type.GetField(member.name, C_MEMBERS);
+            FieldInfo? field = type.GetField(member.name, MEMBERS);
             if (field is null || field.FieldType != member.type
                 || !(field.FieldType.IsPrimitive
                      && field.FieldType != typeof(nint)
@@ -46,7 +46,7 @@ internal static class ReflectionStructMetadata
         List<SerializationMemberMetadata> members = [];
         var names = new HashSet<string>(StringComparer.Ordinal);
         MemberInfo[] candidates = structType
-            .GetMembers(C_MEMBERS)
+            .GetMembers(MEMBERS)
             .OrderBy(GetSerializableOrder)
             .ThenBy(static member => member.MetadataToken)
             .ToArray();

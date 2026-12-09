@@ -23,8 +23,6 @@
     <ProjectReference Include="../../../content/animation/Inno.Animation.Assets/Inno.Animation.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../editor/presentation/Inno.Editor.ImGui/Inno.Editor.ImGui.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
@@ -54,6 +52,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../../build/composition/Inno.Build.Composition/Inno.Build.Composition.csproj" />
@@ -66,8 +65,5 @@
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Layout/DefaultEditorLayout.ini" LogicalName="Inno.Editor.Interactive.DefaultEditorLayout.ini" />
   </ItemGroup>
 </Project>

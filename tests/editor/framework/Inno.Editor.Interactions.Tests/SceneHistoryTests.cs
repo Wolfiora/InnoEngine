@@ -13,6 +13,7 @@ using Inno.Core.Logging;
 using Inno.Core.Mathematics;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
@@ -671,7 +672,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.Equal("Player", gameObject.tag);
         Assert.Same(gameObject, scene.FindObjectWithTag("Player"));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(GameObject.C_DEFAULT_TAG, gameObject.tag);
+        Assert.Equal(GameObject.DEFAULT_TAG, gameObject.tag);
         Assert.Null(scene.FindObjectWithTag("Player"));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal("Player", gameObject.tag);

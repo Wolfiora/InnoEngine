@@ -11,7 +11,7 @@ public sealed record EditorAutomationResponse
     /// <summary>
     /// Gets or initializes the response protocol version.
     /// </summary>
-    public int protocolVersion { get; init; } = EditorAutomationProtocol.C_PROTOCOL_VERSION;
+    public int protocolVersion { get; init; } = EditorAutomationProtocol.PROTOCOL_VERSION;
 
     /// <summary>
     /// Gets or initializes the request identity this response completes.

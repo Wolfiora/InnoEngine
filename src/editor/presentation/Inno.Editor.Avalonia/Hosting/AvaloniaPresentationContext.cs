@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Rendering.Composition;
+using Inno.Adapter.Presentation;
+using Inno.Platform;
+using Inno.Rendering;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed class AvaloniaPresentationContext(
+    AvaloniaPlatformWindow window,
+    AvaloniaViewportPresenter presenter,
+    bool raiseSettingsDuringAssetDrag
+) : IPresentationContext
+{
+    private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
+    private readonly List<PresentationViewportInput> m_inputs = new(2);
+    private AvaloniaViewport? m_currentViewport;
+    private ulong m_nextTexture;
+    private string m_previousLayout = string.Empty;
+    private AvaloniaWorkbenchLayout? m_restoredLayout;
+    private EditorWorkbench? m_workbench;
+
+    /// <inheritdoc/>
+    public PlatformTextInputRequest? textInputRequest => null;
+
+    /// <inheritdoc/>
+    public bool TryGetWindowID(
+        uint viewportID,
+        out uint windowID
+    ) {
+        bool known = window.ContainsWindowID(viewportID);
+        windowID = known ? viewportID : 0;
+        return known;
+    }
+
+    /// <inheritdoc/>
+    public void SetLayoutFile(string? filePath)
+    {
+        if (filePath is not null)
+        {
+            throw new NotSupportedException("The Editor project owns Avalonia layout persistence.");
+        }
+    }
+
+    /// <inheritdoc/>
+    public void LoadLayout(string? settings)
+    {
+        m_restoredLayout = AvaloniaWorkbenchLayout.Read(settings);
+        if (m_restoredLayout is not { } layout)
+        {
+            return;
+        }
+        window.RestorePlacement(layout);
+        m_previousLayout = layout.Capture();
+        m_workbench?.RestoreLayout(layout);
+    }
+
+    /// <inheritdoc/>
+    public bool TryCaptureLayout(
+        out string settings,
+        bool force = false
+    ) {
+        (int width, int height) = window.normalSize;
+        settings = m_workbench?.CaptureLayout(width, height, window.lastVisibleState, force).Capture() ?? m_previousLayout;
+        if (!force && StringComparer.Ordinal.Equals(m_previousLayout, settings))
+        {
+            return false;
+        }
+        m_previousLayout = settings;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void RenderFrame(
+        Action drawFrame,
+        Action? prepareFrame = null
+    ) {
+        ArgumentNullException.ThrowIfNull(drawFrame);
+        presenter.ClearDrawRequests();
+        m_inputs.Clear();
+        prepareFrame?.Invoke();
+        drawFrame();
+    }
+
+    /// <inheritdoc/>
+    public PresentationTextureHandle RegisterTexture(PersistentTextureHandle texture)
+    {
+        if (!texture.isValid)
+        {
+            throw new ArgumentException("A resident texture is required.", nameof(texture));
+        }
+        var handle = new PresentationTextureHandle(checked(++m_nextTexture));
+        m_textures.Add(handle, texture);
+        return handle;
+    }
+
+    /// <inheritdoc/>
+    public bool UnregisterTexture(PresentationTextureHandle texture) => m_textures.Remove(texture);
+
+    /// <inheritdoc/>
+    public void DrawImage(
+        PresentationTextureHandle texture,
+        Vector2 size
+    ) {
+        if (m_currentViewport is not { } viewport || !m_textures.TryGetValue(texture, out PersistentTextureHandle source))
+        {
+            throw new InvalidOperationException("A registered texture must be drawn within an active Avalonia viewport.");
+        }
+        presenter.Draw(viewport, source);
+    }
+
+    /// <inheritdoc/>
+    public void DrawViewport(
+        string id,
+        PresentationTextureHandle texture,
+        Vector2 size
+    ) {
+        if (m_currentViewport is not { } viewport || id != viewport.id)
+        {
+            throw new InvalidOperationException($"Viewport '{id}' is outside its current draw scope.");
+        }
+        DrawImage(texture, size);
+        if (TopLevel.GetTopLevel(viewport) is Window host
+            && window.TryGetWindowID(host, out uint windowID)
+            && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
+        ) {
+            m_inputs.Add(
+                new PresentationViewportInput(
+                    id,
+                    windowID,
+                    new Vector2((float)origin.X, (float)origin.Y),
+                    size,
+                    host.IsActive && viewport.IsFocused,
+                    host.IsActive && viewport.isImageHovered
+                )
+            );
+        }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<PresentationViewportInput> CaptureViewportInput() => m_inputs;
+
+    /// <inheritdoc/>
+    public void PrepareFrame(ulong frameIndex) => presenter.PrepareFrame();
+
+    /// <inheritdoc/>
+    public void AddRenderPasses(
+        RenderGraphBuilder graph,
+        ulong frameIndex
+    ) => presenter.AddRenderPasses(graph, frameIndex);
+
+    /// <inheritdoc/>
+    public async Task RetireAsync()
+    {
+        m_workbench?.CloseFloatingWindows();
+        await presenter.RetireAsync();
+
+        if (m_workbench is not null && ElementComposition.GetElementVisual(window.window) is { } visual)
+        {
+            // Shutdown has detached the plugin tabs. Drain their queued layout and composition work
+            // before synchronous product disposal waits for the collectible assemblies.
+            window.window.UpdateLayout();
+            await visual.Compositor.RequestCommitAsync();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        presenter.Dispose();
+        m_textures.Clear();
+        window.window.Content = null;
+        m_workbench = null;
+    }
+
+    internal AvaloniaPlatformWindow window { get; } = window;
+
+    internal bool raiseSettingsDuringAssetDrag { get; } = raiseSettingsDuringAssetDrag;
+
+    internal void Mount(EditorWorkbench workbench)
+    {
+        if (m_restoredLayout is { } layout)
+        {
+            workbench.RestoreLayout(layout);
+        }
+        window.window.Content = workbench;
+        m_workbench = workbench;
+    }
+
+    internal void DrawIn(
+        AvaloniaViewport viewport,
+        Action draw
+    ) {
+        m_currentViewport = viewport;
+        try
+        {
+            draw();
+        }
+        finally
+        {
+            m_currentViewport = null;
+        }
+    }
+
+    internal void DetachViewport(AvaloniaViewport viewport) => presenter.Release(viewport);
+}

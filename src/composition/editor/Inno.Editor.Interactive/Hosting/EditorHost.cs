@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Adapter;
 using Inno.Adapter.Audio;
 using Inno.Adapter.Input;
@@ -26,7 +27,7 @@ using Inno.Editor.Audio;
 using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
-using Inno.Editor.ImGui;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;
@@ -55,8 +56,8 @@ namespace Inno.Editor.Interactive;
 /// </summary>
 internal sealed class EditorHost : ShellHost
 {
-    private const string C_LOG_DIRECTORY_NAME = "Logs";
-    private const string C_BOOT_LOG_FILE_NAME = "EditorBoot.log";
+    private const string LOG_DIRECTORY_NAME = "Logs";
+    private const string BOOT_LOG_FILE_NAME = "EditorBoot.log";
 
     private readonly EditorLaunchOptions m_launch;
     private readonly IAuthoringAdapterCatalog m_authoringAdapters;
@@ -330,6 +331,8 @@ internal sealed class EditorHost : ShellHost
     /// </summary>
     internal void ReportShutdownCompleted() => BootLog("Dispose end.");
 
+    internal Task RetirePresentationAsync() => m_presentation?.RetireAsync() ?? Task.CompletedTask;
+
     internal static EditorHost Create(EditorLaunchOptions launch)
     {
         IAuthoringAdapterCatalog adapterCatalog = launch.adapterCatalog;
@@ -343,9 +346,9 @@ internal sealed class EditorHost : ShellHost
             );
         }
         string normalizedProject = PrepareProjectDirectory(launch.projectDirectory);
-        string logDirectory = Path.Combine(normalizedProject, C_LOG_DIRECTORY_NAME);
+        string logDirectory = Path.Combine(normalizedProject, LOG_DIRECTORY_NAME);
         Directory.CreateDirectory(logDirectory);
-        string bootLogPath = Path.Combine(logDirectory, C_BOOT_LOG_FILE_NAME);
+        string bootLogPath = Path.Combine(logDirectory, BOOT_LOG_FILE_NAME);
         var host = new EditorHost(launch, normalizedProject, bootLogPath);
         try
         {
@@ -390,8 +393,9 @@ internal sealed class EditorHost : ShellHost
         {
             projectDirectory = projectDirectory,
             dotnetHost = m_launch.buildContext.dotnetHost,
+            presentationCompiler = m_launch.presentationCompiler,
             keyboard = m_launch.keyboard,
-            initialLayoutDocument = EditorDefaultLayout.document,
+            initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             createScriptModuleSource = CreateScriptModuleSource,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
@@ -480,7 +484,7 @@ internal sealed class EditorHost : ShellHost
             m_launch.defaultBuildTarget
         );
         var buildSettings = new BuildSettingsStore(
-            Path.Combine(projectDirectory, SettingsFileNames.C_BUILD),
+            Path.Combine(projectDirectory, SettingsFileNames.BUILD),
             engineHost.serialization,
             defaultBuildSettings
         );
@@ -559,7 +563,7 @@ internal sealed class EditorHost : ShellHost
             gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         }
         IDisposable gameInputRegistration = viewportInputs.Register(
-            EditorViewportInputs.C_GAME_VIEW,
+            EditorViewportInputs.GAME_VIEW,
             gameInputSource.ProcessEvent,
             () => gameInputSource.textInputRequest,
             () => gameInputSource.connectedGamepads
@@ -585,7 +589,8 @@ internal sealed class EditorHost : ShellHost
         );
         EditorContext editorContext = activeProduct.context;
         presentation.SetLayoutFile(null);
-        presentation.LoadLayout(editorContext.imguiLayout);
+        presentation.LoadLayout(editorContext.presentationLayout);
+        ScopedAssetLookup playAssets = activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime);
         var playOptions = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -599,10 +604,11 @@ internal sealed class EditorHost : ShellHost
             jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
             createSubsystems = owner =>
             {
-                viewportInputs.ReleaseFocus(EditorViewportInputs.C_GAME_VIEW);
+                viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
-            referenceResolvers = [activeAuthoring.assets]
+            assetLookup = playAssets,
+            referenceResolvers = [playAssets]
         };
         EditorConsole console = m_resources.Acquire(
             () => new EditorConsole(engineHost.logs, engineHost.diagnostics),
@@ -654,7 +660,14 @@ internal sealed class EditorHost : ShellHost
                 buildSettings
             ]
         );
-        var layer = new EditorLayer(activeProduct, presentation, editorContext, engineHost.logs, hostServices.ToArray())
+        var layer = new EditorLayer(
+            activeProduct,
+            presentation,
+            editorContext,
+            engineHost.logs,
+            m_launch.createPresentation,
+            hostServices.ToArray()
+        )
         {
             isFocused = primaryWindow.isFocused
         };
@@ -672,12 +685,7 @@ internal sealed class EditorHost : ShellHost
         });
         activeLayers.PushOverlay(layer);
         overlayPushed = true;
-        if (layer.panelCount == 0)
-        {
-            throw new InvalidOperationException("No editor panels were discovered from the active host assemblies.");
-        }
-
-        BootLog($"Editor layer attached with {layer.panelCount} panel(s).");
+        BootLog("Editor layer attached.");
         BootLog(
             $"Rendering initialized with {renderDevice.capabilities.backend} "
             + $"(views={renderDevice.capabilities.limits.maxViews})."
@@ -706,7 +714,9 @@ internal sealed class EditorHost : ShellHost
                 adapters,
                 adapterSelection,
                 activeInputSource,
-                activeAuthoring.assets,
+                owner.options.kind == RuntimeSessionKind.Edit
+                ? activeAuthoring.assets
+                : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),
                 () => (
                     activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
                     && settings is not null

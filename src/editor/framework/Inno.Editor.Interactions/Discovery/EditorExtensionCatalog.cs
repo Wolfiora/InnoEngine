@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using Inno.Core.Execution;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>
+internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>, IEditorModules
 {
     private readonly EditorContext m_context;
     private readonly Action m_extensionsChanged;
@@ -22,6 +26,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly HashSet<string> m_pendingPanelFocus = new(StringComparer.Ordinal);
     private Snapshot? m_active;
     private ActivationState? m_activation;
+    private Snapshot? m_callbackGeneration;
     private Snapshot? m_staging;
 
     internal EditorExtensionCatalog(
@@ -45,8 +50,22 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
         m_extensionsChanged = extensionsChanged;
-        m_state = new EditorExtensionStateStore(context, log);
+        m_state = new EditorExtensionStateStore(
+            context,
+            log,
+            m_hostServices.OfType<SerializationRegistry>().SingleOrDefault(),
+            m_hostServices.OfType<SerializationContext>().SingleOrDefault()
+        );
     }
+
+    TModule IEditorModules.Get<TModule>()
+        => TryFindModule(m_callbackGeneration ?? m_active, out TModule? module)
+           ? module
+           : throw new InvalidOperationException($"No started editor module implements '{typeof(TModule).FullName}'.");
+
+    bool IEditorModules.TryGet<TModule>([NotNullWhen(true)] out TModule? module)
+        where TModule : class
+            => TryFindModule(m_callbackGeneration ?? m_active, out module);
 
     internal Snapshot extensions
     {
@@ -73,10 +92,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     protected override Snapshot Build(TypeCacheSnapshot types)
     {
         CapturePanelStates();
-        Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>().Select(typeRef => typeRef.Resolve(types)).OrderBy(
-            static type => type.FullName,
-            StringComparer.Ordinal
-        ).ToArray();
+        Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .Where(EditorExtensionActivator.CanDiscover)
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
         var activator = new EditorExtensionActivator(
             m_context,
             m_interactions,
@@ -88,9 +108,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
         ModuleRegistration[] modules = moduleTypes
             .Where(activator.CanCreate)
-            .Select(
-                type => new ModuleRegistration(type.GetCustomAttribute<EditorModuleAttribute>(false)!, type, activator.CreateModule(type))
-            )
+            .Select(type => CreateModuleRegistration(type, activator))
             .OrderBy(static value => value.attribute.order)
             .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
             .ToArray();
@@ -121,7 +139,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .ToArray();
         ValidateActions(actions);
         ValidateShortcuts(actions);
-        ValidateToolbars(actions);
+        ValidateToolbars(actions, toolbars);
         Dictionary<Type, EditorShortcutArguments> shortcutArguments = actions
             .SelectMany(static action => action.shortcuts)
             .Select(static shortcut => shortcut.arguments)
@@ -172,8 +190,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .ToArray();
         ValidateHistoryHandlers(historyHandlers);
         QueryRegistration[] queries = CreateQueryRegistrations(types, activator);
+        Dictionary<(Type target, string property), DrawerRegistration> drawers = CreateDrawerRegistrations(types, activator);
         StateRegistration[] state = CreateStateRegistrations(modules, panels);
         return new Snapshot(
+            new WeakReference<TypeCacheSnapshot>(types),
             modules,
             actions,
             menuSources,
@@ -182,6 +202,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             modals,
             historyHandlers,
             queries,
+            drawers,
+            CreateInspectorRegistrations(types, activator),
             state,
             activator.instances.ToArray(),
             shortcutArguments
@@ -190,25 +212,27 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     internal bool TryGetModule<TModule>(out TModule? module)
         where TModule : class
-    {
-        Snapshot? snapshot = m_active;
-        if (snapshot is not null)
-        {
-            foreach (ModuleRegistration registration in snapshot.modules)
-            {
-                if (registration.module is TModule candidate
-                    && snapshot.startedModules.Contains(registration.module)
-                    && !snapshot.quarantinedModules.Contains(registration.module)
-                ) {
-                    module = candidate;
-                    return true;
-                }
-            }
-        }
+            => TryFindModule(m_active, out module);
 
-        module = null;
-        return false;
-    }
+    internal IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
+        => m_active is { } snapshot
+           ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
+               .Select(static registration => (
+                   registration.attribute.id,
+                   registration.type.Name,
+                   registration.isBuiltIn,
+                   registration.pluginID
+               ))
+               .ToArray()
+           : [];
+
+    internal EditorModule? FindModule(string id)
+        => m_active is { } snapshot
+           ? snapshot.modules.FirstOrDefault(registration => (
+               registration.attribute.id == id
+               && IsModuleAvailable(snapshot, registration.module)
+           ))?.module
+           : null;
 
     internal void UpdatePanelVisibility()
     {
@@ -347,7 +371,9 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             action.targetType,
             action.argumentType,
             menus.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
-            toolbars.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray(),
+            action.targetType is null && action.argumentType is null
+            ? toolbars.Where(placement => string.Equals(placement.action, attribute.action, StringComparison.Ordinal)).ToArray()
+            : [],
             shortcuts.Where(
                 placement => (
                     string.Equals(placement.action, attribute.action, StringComparison.Ordinal)
@@ -381,13 +407,63 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             panel.SetOpen(m_state.TryGetPanelOpen(attribute.id, out bool isOpen) ? isOpen : attribute.defaultOpen);
         }
 
-        return new PanelRegistration(attribute, type, panel);
+        return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
+    }
+
+    private static ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        Assembly assembly = type.Assembly;
+        bool classified = assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            classified && domain == AssemblyDomain.InnoInternal,
+            pluginID
+        );
+    }
+
+    private static bool IsModuleAvailable(
+        Snapshot snapshot,
+        EditorModule module
+    ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
+
+    private static bool TryFindModule<TModule>(
+        Snapshot? snapshot,
+        [NotNullWhen(true)] out TModule? module
+    ) where TModule : class
+    {
+        if (snapshot is not null)
+        {
+            foreach (ModuleRegistration registration in snapshot.modules)
+            {
+                if (registration.module is TModule candidate
+                    && IsModuleAvailable(snapshot, registration.module)
+                ) {
+                    module = candidate;
+                    return true;
+                }
+            }
+        }
+
+        module = null;
+        return false;
     }
 
     private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
         where TPlacement : Attribute
             => types.GetTypesWithAttribute<TPlacement>()
                 .Select(typeRef => typeRef.Resolve(types))
+                .Where(EditorExtensionActivator.CanDiscover)
                 .OrderBy(static type => type.FullName, StringComparer.Ordinal)
                 .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
                 .ToArray();

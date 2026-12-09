@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using Inno.Assets;
+
+namespace Inno.Assets.Pipeline;
+
+public sealed partial class AssetLoader
+{
+    internal string? FindScopeViolation(
+        Guid persistentID,
+        AssetPath path,
+        AssetDeploymentScope scope
+    ) => Execute(() =>
+    {
+        var visited = new HashSet<Guid>();
+        return Visit(persistentID, path, scope);
+
+        string? Visit(
+            Guid id,
+            AssetPath candidatePath,
+            AssetDeploymentScope ownerScope
+        ) {
+            AssetRecord? record = id == Guid.Empty ? null : m_recordsByID.GetValueOrDefault(id);
+            if (record is null && candidatePath.isValid && candidatePath.localPath.Length > 0)
+            {
+                record = FindRecordLocked(NormalizeAssetPath(candidatePath));
+            }
+            if (record is null)
+            {
+                return AssetScopeRules.CanReference(ownerScope, AssetScopeRules.ReadPathScope(candidatePath))
+                       ? null
+                       : candidatePath.ToString();
+            }
+            AssetDeploymentScope declared = (AssetDeploymentScope)record.meta.deploymentScope;
+            AssetDeploymentScope target = AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
+            if (!AssetScopeRules.CanReference(ownerScope, target))
+            {
+                return record.relativePath;
+            }
+            if (!visited.Add(record.persistentID))
+            {
+                return null;
+            }
+            foreach (AssetDependencyData dependency in record.meta.runtimeDependencies)
+            {
+                string? violation = Visit(dependency.persistentId, AssetPath.Parse(dependency.lastKnownPath), target);
+                if (violation is not null)
+                {
+                    return violation;
+                }
+            }
+            return null;
+        }
+    });
+}

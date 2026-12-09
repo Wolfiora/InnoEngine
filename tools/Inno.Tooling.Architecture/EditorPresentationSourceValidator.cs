@@ -8,8 +8,6 @@ namespace Inno.Tooling.Architecture;
 
 internal static class EditorPresentationSourceValidator
 {
-    private const string C_FACADE = "Inno.Editor.ImGui.ImGui";
-
     internal static void Validate(
         string relativePath,
         SyntaxTree tree,
@@ -33,30 +31,6 @@ internal static class EditorPresentationSourceValidator
                 Report(relativePath, tree, group.First(), "one type cannot have multiple presentation aliases in the same file", failures);
             }
         }
-        HashSet<string> facadeAliases = aliases.Where(static directive => directive.Name!.ToString() == C_FACADE)
-            .Select(static directive => directive.Alias!.Name.Identifier.ValueText)
-            .ToHashSet(StringComparer.Ordinal);
-        facadeAliases.Add(C_FACADE);
-        facadeAliases.Add("global::" + C_FACADE);
-        foreach (BlockSyntax block in root.DescendantNodes().OfType<BlockSyntax>())
-        {
-            if (block.Parent is not (ForStatementSyntax
-                                     or ForEachStatementSyntax
-                                     or ForEachVariableStatementSyntax
-                                     or WhileStatementSyntax
-                                     or DoStatementSyntax)
-            ) {
-                continue;
-            }
-            ExpressionStatementSyntax[] statements = block.Statements.OfType<ExpressionStatementSyntax>().ToArray();
-            foreach (ExpressionStatementSyntax push in statements.Where(statement => IsFacadeCall(statement, "PushID", facadeAliases)))
-            {
-                if (statements.Any(statement => statement.SpanStart > push.SpanStart && IsFacadeCall(statement, "PopID", facadeAliases)))
-                {
-                    Report(relativePath, tree, push, "presentation loop ID scopes require local try/finally cleanup", failures);
-                }
-            }
-        }
         foreach (DocumentationCommentTriviaSyntax comment in root.DescendantTrivia()
             .Select(static trivia => trivia.GetStructure())
             .OfType<DocumentationCommentTriviaSyntax>()
@@ -69,13 +43,6 @@ internal static class EditorPresentationSourceValidator
             }
         }
     }
-
-    private static bool IsFacadeCall(
-        ExpressionStatementSyntax statement,
-        string method,
-        IReadOnlySet<string> receivers
-    ) => statement.Expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member }
-         && member.Name.Identifier.ValueText == method && receivers.Contains(member.Expression.ToString());
 
     private static void Report(
         string relativePath,

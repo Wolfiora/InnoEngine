@@ -32,7 +32,7 @@ public sealed partial class PipelineDocuments
     /// Revision observed before reading and editing this candidate.
     /// </param>
     /// <returns>
-    /// Independently owned data for <see cref="PipelineActionIDs.C_EDIT_DRAFT"/>. Capture does not publish or save.
+    /// Independently owned data for <see cref="PipelineActionIDs.EDIT_DRAFT"/>. Capture does not publish or save.
     /// </returns>
     public AssetDraftAssignment CaptureAssignment(
         Guid assetID,

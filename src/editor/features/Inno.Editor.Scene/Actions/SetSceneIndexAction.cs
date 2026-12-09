@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_SCENE_INDEX,
+    SceneActionIDs.SET_SCENE_INDEX,
     transactional = true,
     description = "Moves the target scene to another position in the workspace scene order."
 )]

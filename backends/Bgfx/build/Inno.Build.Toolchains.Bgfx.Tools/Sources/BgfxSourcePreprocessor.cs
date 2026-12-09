@@ -10,8 +10,8 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 
 internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
 {
-    private const int C_MAX_DEPTH = 128;
-    private const int C_MAX_TOKENS = 1_000_000;
+    private const int MAX_DEPTH = 128;
+    private const int MAX_TOKENS = 1_000_000;
     private readonly Dictionary<string, Macro> m_macros = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_dependencies = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_once = new(StringComparer.Ordinal);
@@ -37,7 +37,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         {
             return [];
         }
-        if (depth >= C_MAX_DEPTH)
+        if (depth >= MAX_DEPTH)
         {
             throw new BgfxSourceSyntaxException(
                 "Shader include depth exceeded; check for an unguarded include cycle.",
@@ -330,7 +330,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         HashSet<string> disabled,
         int depth
     ) {
-        if (depth >= C_MAX_DEPTH && tokens.Count != 0)
+        if (depth >= MAX_DEPTH && tokens.Count != 0)
         {
             Fail("Shader macro expansion exceeded its depth budget.", tokens[0]);
         }
@@ -340,7 +340,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         {
             ExpansionToken current = pending[i];
             BgfxSourceToken token = current.token;
-            if (++m_emittedTokens > C_MAX_TOKENS)
+            if (++m_emittedTokens > MAX_TOKENS)
             {
                 Fail("Shader source expansion exceeded its token budget.", token);
             }
@@ -416,7 +416,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
             // Rescan replacement tokens together with the following input. An alias may expand to
             // a function-like macro whose '(' was not part of the alias replacement list.
             var nestedDisabled = new HashSet<string>(current.disabled, StringComparer.Ordinal) { token.text };
-            if (nestedDisabled.Count >= C_MAX_DEPTH)
+            if (nestedDisabled.Count >= MAX_DEPTH)
             {
                 Fail("Shader macro expansion exceeded its depth budget.", token);
             }

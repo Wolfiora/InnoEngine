@@ -226,7 +226,7 @@ public sealed partial class EditorHostTests
         registerClient(client);
         EditorActionResult started = client.Execute(
             host.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_START,
+                EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 42 },
                 [EditorObjectReference.Capture(source)]
             )
@@ -234,7 +234,7 @@ public sealed partial class EditorHostTests
         Assert.True(started.succeeded, started.message);
         EditorActionResult rendered = client.Execute(
             host.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_RENDER,
+                EditorPreviewActionIDs.RENDER,
                 new EditorPreviewRender { pixelWidth = 64, pixelHeight = 64 },
                 started.objects
             )
@@ -242,7 +242,7 @@ public sealed partial class EditorHostTests
         Assert.True(rendered.succeeded, rendered.message);
         EditorActionResult capture = client.Execute(
             host.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new EditorPreviewCapture { path = path },
                 started.objects
             )
@@ -350,7 +350,7 @@ public sealed partial class EditorHostTests
         otherSource.name = "IndependentClient";
         EditorActionResult otherStarted = other.Execute(
             host.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_START,
+                EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 7 },
                 [EditorObjectReference.Capture(otherSource)]
             )
@@ -359,7 +359,7 @@ public sealed partial class EditorHostTests
         Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(owner.Dispose)));
         Assert.Equal(0, device.destroyedCaptureTextures);
         EditorActionResult servedWhilePending = other.Execute(
-            new EditorActionRequest(EditorPreviewActionIDs.C_STEP, otherStarted.objects)
+            new EditorActionRequest(EditorPreviewActionIDs.STEP, otherStarted.objects)
         );
         Assert.True(servedWhilePending.succeeded, servedWhilePending.message);
         bool retired = SpinWait.SpinUntil(
@@ -383,7 +383,7 @@ public sealed partial class EditorHostTests
             $"cancel={device.cancelReadbackCount}, destroyed capture textures={device.destroyedCaptureTextures}, previews={previews.Capture().Count()}"
         );
         EditorActionResult servedAfterRetirement = other.Execute(
-            new EditorActionRequest(EditorPreviewActionIDs.C_STEP, otherStarted.objects)
+            new EditorActionRequest(EditorPreviewActionIDs.STEP, otherStarted.objects)
         );
         Assert.True(servedAfterRetirement.succeeded, servedAfterRetirement.message);
         Assert.True(device.cancelReadbackCount > 0);
@@ -404,7 +404,7 @@ public sealed partial class EditorHostTests
         using EditorAutomationClient other = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
         EditorAutomationResponse started = PumpReply(
             ExecuteAsync(
-                EditorPreviewActionIDs.C_START,
+                EditorPreviewActionIDs.START,
                 new { paused = true, randomSeed = 42 },
                 EditorAutomationTarget.Capture(EditorObjectReference.Capture(source), session.sessionID)
             )
@@ -413,7 +413,7 @@ public sealed partial class EditorHostTests
         EditorAutomationTarget previewTarget = started.data!.Value.GetProperty("objects")[0].Deserialize<EditorAutomationTarget>()!;
         int size = device.completeReadback ? 512 : 64;
         EditorAutomationResponse rendered = PumpReply(
-            ExecuteAsync(EditorPreviewActionIDs.C_RENDER, new { pixelWidth = size, pixelHeight = size }, previewTarget)
+            ExecuteAsync(EditorPreviewActionIDs.RENDER, new { pixelWidth = size, pixelHeight = size }, previewTarget)
         );
         Assert.True(rendered.status == "Succeeded", rendered.message);
         Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
@@ -421,7 +421,7 @@ public sealed partial class EditorHostTests
         {
             Guid captureID = Guid.NewGuid();
             EditorAutomationResponse capture = PumpReply(
-                ExecuteAsync(EditorPreviewActionIDs.C_CAPTURE, new { path = capturePath }, previewTarget, captureID)
+                ExecuteAsync(EditorPreviewActionIDs.CAPTURE, new { path = capturePath }, previewTarget, captureID)
             );
             Assert.Equal("Succeeded", capture.status);
             EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(capture.artifact);
@@ -448,7 +448,7 @@ public sealed partial class EditorHostTests
         try
         {
             Task<EditorAutomationResponse> capture = ExecuteAsync(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new { path = capturePath },
                 previewTarget
             );
@@ -541,7 +541,7 @@ public sealed partial class EditorHostTests
             [
                 new EditorViewportLayer(
                     "tests.editor.capture-retirement",
-                    new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.C_ID },
+                    new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.ID },
                     new RenderFrameData(),
                     0
                 )

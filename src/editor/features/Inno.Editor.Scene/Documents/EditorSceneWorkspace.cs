@@ -34,9 +34,9 @@ internal sealed partial class EditorSceneWorkspace :
     IEditorScenePlayMode,
     IEditorReloadParticipant
 {
-    private const double C_DIRTY_REFRESH_SECONDS = 0.1;
-    private const string C_SCENE_EXTENSION = ".iscene";
-    private const string C_PREFAB_EXTENSION = ".iprefab";
+    private const double DIRTY_REFRESH_SECONDS = 0.1;
+    private const string SCENE_EXTENSION = ".iscene";
+    private const string PREFAB_EXTENSION = ".iprefab";
 
     private readonly Dictionary<Guid, SceneDocument> m_documents = [];
     private readonly ConcurrentQueue<AssetChange> m_sourceChanges = new();

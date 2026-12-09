@@ -13,7 +13,7 @@ namespace Inno.Player.BrowserWasm32;
 
 internal sealed class HttpPlayerContentSource : IPlayerContentSource
 {
-    private const int C_METADATA_LIMIT = 16 * 1024 * 1024;
+    private const int METADATA_LIMIT = 16 * 1024 * 1024;
     private readonly HttpClient m_client;
     private readonly ContentReadLimits m_limits = new(packBytes: 512L * 1024 * 1024);
 
@@ -37,8 +37,8 @@ internal sealed class HttpPlayerContentSource : IPlayerContentSource
     /// </exception>
     public async ValueTask<PlayerContentMetadata> ReadMetadataAsync(CancellationToken cancellationToken = default)
     {
-        using MemoryStream manifest = await DownloadAsync("runtime.manifest", C_METADATA_LIMIT, cancellationToken);
-        using MemoryStream catalog = await DownloadAsync("catalog.inno", C_METADATA_LIMIT, cancellationToken);
+        using MemoryStream manifest = await DownloadAsync("runtime.manifest", METADATA_LIMIT, cancellationToken);
+        using MemoryStream catalog = await DownloadAsync("catalog.inno", METADATA_LIMIT, cancellationToken);
         return new PlayerContentMetadata(
             manifest.GetBuffer().AsSpan(0, checked((int)manifest.Length)),
             catalog.GetBuffer().AsSpan(0, checked((int)catalog.Length))

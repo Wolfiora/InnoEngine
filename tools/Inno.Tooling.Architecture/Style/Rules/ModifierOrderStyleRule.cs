@@ -10,7 +10,7 @@ namespace Inno.Tooling.Architecture;
 // T-02: modifiers follow one order.
 internal sealed class ModifierOrderStyleRule : StyleRule
 {
-    private const string C_ID = "T-02";
+    private const string ID = "T-02";
 
     private static readonly SyntaxKind[] ORDER =
     [
@@ -37,7 +37,7 @@ internal sealed class ModifierOrderStyleRule : StyleRule
         SyntaxKind.PartialKeyword
     ];
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Reorder;
 
@@ -51,7 +51,7 @@ internal sealed class ModifierOrderStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     modifiers[0].SpanStart,
                     "Order the modifiers: accessibility, static, extern, new, virtual/abstract/sealed/override, readonly, unsafe, required, volatile, async, partial."
                 )

@@ -29,11 +29,11 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptCompilerEngine
 {
-    private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
-    private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
-    private const string C_RUNTIME_MODULE_NAME = "RuntimeScripts";
-    private const string C_EDITOR_MODULE_NAME = "EditorScripts";
-    private const string C_EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
+    private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
+    private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
+    private const string RUNTIME_MODULE_NAME = "RuntimeScripts";
+    private const string EDITOR_MODULE_NAME = "EditorScripts";
+    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
     private static readonly object CACHE_SYNC = new();
 
     internal static async ValueTask<ScriptCompilationResult> CompileAsync(
@@ -57,7 +57,13 @@ internal static class ScriptCompilerEngine
         }
         cancellationToken.ThrowIfCancellationRequested();
         reportProgress?.Invoke(0f, "Discovering project scripts...");
-        ScriptSourceSet sources = ScriptSourceSet.Discover(assets, plugins, includeEditor, sourceSnapshot);
+        ScriptSourceSet sources = ScriptSourceSet.Discover(
+            assets,
+            plugins,
+            includeEditor,
+            sourceSnapshot,
+            options.presentationCompiler
+        );
         return await Task.Run(
             () => CompileCapturedAsync(
                 options,
@@ -97,6 +103,29 @@ internal static class ScriptCompilerEngine
         progress.Complete("Script API profile built.");
         progress.Begin("Resolving script references...");
         ScriptCompilationEnvironment environment = FrameworkReferenceResolver.Resolve(options.compilationEnvironment, cancellationToken);
+        try
+        {
+            sources = await ScriptPackageResolver.ResolveAsync(
+                options.compilationEnvironment,
+                sources,
+                deploymentInputs?.runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException
+                                          or InvalidDataException
+                                          or InvalidOperationException
+                                          or BadImageFormatException
+                                          or NotSupportedException)
+        {
+            return new ScriptCompilationResult(
+                false,
+                [new ScriptDiagnostic("INNO2014", EngineSeverity.Error, exception.Message, null, 0, 0)],
+                outputDirectory: null,
+                moduleDeployments: null,
+                stageTimings: progress.Snapshot()
+            );
+        }
         ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
             options,
             runtimeApi,
@@ -154,9 +183,32 @@ internal static class ScriptCompilerEngine
             progress.Complete("Target Player runtime references resolved.");
         }
         var assemblyKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        ScriptManagedReference[] managedReferences = sources.assemblies.SelectMany(static assembly => assembly.managedArtifacts)
+            .DistinctBy(static reference => reference.name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        foreach (ScriptManagedReference reference in managedReferences.Concat(
+            sources.assemblies.SelectMany(static assembly => assembly.packageCompileReferences)
+        )) {
+            if (environment.frameworkAssemblyNames.Contains(reference.name))
+            {
+                return new ScriptCompilationResult(
+                    false,
+                    [new ScriptDiagnostic(
+                        "INNO2013",
+                        EngineSeverity.Error,
+                        $"Managed reference '{reference.name}' duplicates a framework assembly.",
+                        reference.sourcePath,
+                        0,
+                        0
+                    )],
+                    outputDirectory: null,
+                    moduleDeployments: null
+                );
+            }
+        }
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
-            ScriptApiReferenceSet api = assembly.scope == ScriptAssemblyScope.Editor
+            ScriptApiReferenceSet api = assembly.scope != ScriptAssemblyScope.Runtime
                                         ? editorApiReferences ?? throw new InvalidOperationException(
                                             "A runtime deployment cannot contain an editor script assembly."
                                         )
@@ -164,7 +216,14 @@ internal static class ScriptCompilerEngine
             IReadOnlyList<string> defines = GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols);
             assemblyKeys.Add(
                 assembly.name,
-                ComputeAssemblyBuildKey(assembly, api, deploymentReferences?.fingerprint, assemblyKeys, defines)
+                ComputeAssemblyBuildKey(
+                    assembly,
+                    api,
+                    deploymentReferences?.fingerprint,
+                    assemblyKeys,
+                    defines,
+                    assembly.editorPresentation ? options.presentationCompiler!.fingerprint : null
+                )
             );
         }
         string buildKey = ComputeGenerationBuildKey(sources, assemblyKeys);
@@ -197,7 +256,7 @@ internal static class ScriptCompilerEngine
         var compiledPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
-            bool editor = assembly.scope == ScriptAssemblyScope.Editor;
+            bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor
                                    ? editorApi ?? throw new InvalidOperationException(
                                        "A runtime deployment cannot contain an editor script assembly."
@@ -227,29 +286,26 @@ internal static class ScriptCompilerEngine
                 continue;
             }
 
+            IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
             MetadataReference[] dependencyReferences = assembly.references
                 .Select(reference => MetadataReference.CreateFromFile(compiledPaths[reference]))
+                .Concat(sources.GetCompilationReferences(assembly).Select(static reference => reference.CreateReference()))
+                .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
             using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot);
             string assemblyStagingDirectory = assemblyStaging.path;
             string assemblyStagingPath = Path.Combine(assemblyStagingDirectory, assembly.name + ".dll");
-            CompilationResult result = await CompileAssemblyAsync(
+            CompilationResult result = await CompileAssemblyWithPresentationAsync(
                 assembly.name,
-                assembly.sources,
+                assembly,
                 api,
                 apiReferences,
                 platformReferences.Concat(dependencyReferences).ToArray(),
                 editor ? null : deploymentReferences,
                 assemblyStagingPath,
-                assembly.scope,
-                assembly.domain,
-                string.IsNullOrEmpty(assembly.ownerPluginID)
-                ? AssetSourceID.project.value
-                : assembly.ownerPluginID,
                 GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols),
-                assembly.nullable,
-                assembly.allowUnsafe,
+                presentation,
                 progress,
                 cancellationToken
             ).ConfigureAwait(false);
@@ -280,6 +336,11 @@ internal static class ScriptCompilerEngine
             compiledAssemblies.Add(assembly.name);
         }
 
+        foreach (ScriptManagedReference reference in managedReferences)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            File.WriteAllBytes(Path.Combine(stagingDirectory, reference.name + ".dll"), reference.image.AsSpan());
+        }
         File.WriteAllBytes(
             GetDiagnosticsPath(stagingDirectory),
             ScriptCompilerCacheSerialization.EncodeDiagnostics(diagnostics)
@@ -300,6 +361,75 @@ internal static class ScriptCompilerEngine
         );
     }
 
+    private static async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
+        string assemblyName,
+        ScriptAssemblyInput assembly,
+        ScriptApiProfile api,
+        ScriptApiReferenceSet apiReferences,
+        IReadOnlyList<MetadataReference> platformReferences,
+        ScriptDeploymentReferenceSet? deploymentReferences,
+        string outputPath,
+        IReadOnlyList<string> defines,
+        IScriptPresentationCompiler? presentation,
+        CompilationProgress progress,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            ScriptPresentationResource? resource = null;
+            if (presentation is not null && assembly.presentationSources.Count != 0)
+            {
+                string prefix = assembly.presentationRoot.Length == 0 ? string.Empty : assembly.presentationRoot + "/";
+                resource = await presentation.PrepareAsync(
+                    Path.GetDirectoryName(outputPath)!,
+                    assembly.presentationSources.ToDictionary(
+                        source => source.assetPath.localPath[prefix.Length..],
+                        static source => source.snapshotSource,
+                        StringComparer.Ordinal
+                    ),
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+            CompilationResult result = await CompileAssemblyAsync(
+                assemblyName,
+                assembly.sources,
+                api,
+                apiReferences,
+                platformReferences,
+                deploymentReferences,
+                outputPath,
+                assembly.scope,
+                assembly.domain,
+                string.IsNullOrEmpty(assembly.ownerPluginID) ? AssetSourceID.project.value : assembly.ownerPluginID,
+                defines,
+                assembly.nullable,
+                assembly.allowUnsafe,
+                resource,
+                progress,
+                cancellationToken
+            ).ConfigureAwait(false);
+            if (result.success && resource is not null)
+            {
+                await presentation!.CompleteAsync(
+                    outputPath,
+                    platformReferences.Select(static reference => reference.Display!)
+                        .Concat(ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray(),
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+            return result;
+        }
+        catch (Exception exception) when (presentation is not null && exception is IOException or InvalidOperationException)
+        {
+            return new CompilationResult(
+                false,
+                [new ScriptDiagnostic("INNO2015", EngineSeverity.Error, exception.Message, null, 0, 0)]
+            );
+        }
+    }
+
     private static async ValueTask<CompilationResult> CompileAssemblyAsync(
         string assemblyName,
         IReadOnlyList<ScriptSourceInput> sources,
@@ -314,6 +444,7 @@ internal static class ScriptCompilerEngine
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
+        ScriptPresentationResource? resource,
         CompilationProgress progress,
         CancellationToken cancellationToken
     ) {
@@ -346,10 +477,7 @@ internal static class ScriptCompilerEngine
         progress.Begin($"Preparing generated {assemblyName} sources...");
         syntaxTrees.Add(
             CSharpSyntaxTree.ParseText(
-                SourceText.From(
-                    CreateGeneratedSource(assemblyName, scope == ScriptAssemblyScope.Editor, domain, assetSourceID),
-                    Encoding.UTF8
-                ),
+                SourceText.From(CreateGeneratedSource(assemblyName, scope, domain, assetSourceID), Encoding.UTF8),
                 parseOptions,
                 $"<{assemblyName}.Generated.g.cs>",
                 cancellationToken
@@ -392,7 +520,7 @@ internal static class ScriptCompilerEngine
             )
         );
         var apiMapFile = new InMemoryAdditionalText(
-            assemblyName + ScriptApiMapBuilder.C_FILE_EXTENSION,
+            assemblyName + ScriptApiMapBuilder.FILE_EXTENSION,
             ScriptApiMapBuilder.Build(api)
         );
         var analyzerOptions = new AnalyzerOptions([apiMapFile]);
@@ -569,6 +697,11 @@ internal static class ScriptCompilerEngine
             assemblyStream,
             pdbStream,
             xmlDocumentationStream: documentationStream,
+            manifestResources: resource is null ? null : [new ResourceDescription(
+                resource.name,
+                () => File.OpenRead(resource.path),
+                isPublic: true
+            )],
             options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
             cancellationToken: cancellationToken
         );
@@ -598,7 +731,8 @@ internal static class ScriptCompilerEngine
         ScriptApiReferenceSet api,
         string? deploymentReferenceFingerprint,
         IReadOnlyDictionary<string, string> dependencyKeys,
-        IReadOnlyList<string> defines
+        IReadOnlyList<string> defines,
+        string? presentationFingerprint
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         AppendHash(hash, "Inno.ScriptAssemblyArtifact.SourceOwned");
@@ -614,6 +748,15 @@ internal static class ScriptCompilerEngine
         AppendHash(hash, assembly.definitionHash);
         AppendHash(hash, assembly.nullable.ToString());
         AppendHash(hash, assembly.allowUnsafe.ToString());
+        if (presentationFingerprint is not null)
+        {
+            AppendHash(hash, presentationFingerprint);
+            foreach (ScriptSourceInput source in assembly.presentationSources)
+            {
+                AppendHash(hash, source.relativePath);
+                AppendHash(hash, source.contentHash);
+            }
+        }
         foreach (string define in defines.OrderBy(static value => value, StringComparer.Ordinal))
         {
             AppendHash(hash, define);
@@ -627,6 +770,11 @@ internal static class ScriptCompilerEngine
         {
             AppendHash(hash, reference);
             AppendHash(hash, dependencyKeys[reference]);
+        }
+        foreach (ScriptManagedReference reference in assembly.managedArtifacts.Concat(assembly.packageCompileReferences))
+        {
+            AppendHash(hash, reference.name);
+            AppendHash(hash, reference.fingerprint);
         }
         AppendHash(hash, api.contractFingerprint);
         AppendHash(hash, api.artifactFingerprint);
@@ -642,7 +790,7 @@ internal static class ScriptCompilerEngine
         ArgumentNullException.ThrowIfNull(assembly);
         return includeEditor
                ? assembly.defines.Concat(predefinedSymbols)
-                   .Append(C_EDITOR_COMPILATION_SYMBOL)
+                   .Append(EDITOR_COMPILATION_SYMBOL)
                    .Distinct(StringComparer.Ordinal)
                    .OrderBy(static value => value, StringComparer.Ordinal)
                    .ToArray()
@@ -830,6 +978,19 @@ internal static class ScriptCompilerEngine
             {
                 return false;
             }
+            foreach (ScriptManagedReference reference in assembly.managedArtifacts)
+            {
+                string path = Path.Combine(outputDirectory, reference.name + ".dll");
+                if (!File.Exists(path)
+                    || !string.Equals(
+                        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),
+                        reference.fingerprint,
+                        StringComparison.Ordinal
+                    )
+                ) {
+                    return false;
+                }
+            }
         }
         result = new ScriptCompilationResult(
             success: true,
@@ -906,15 +1067,16 @@ internal static class ScriptCompilerEngine
 
     private static string CreateGeneratedSource(
         string assemblyName,
-        bool isEditorAssembly,
+        ScriptAssemblyScope scriptScope,
         AssemblyDomain domain,
         string assetSourceID
     ) {
-        string assemblyScope = isEditorAssembly ? "Editor" : "Runtime";
+        AssemblyScope assemblyScope = scriptScope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor;
         return $"""
             #nullable enable
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssemblyDomain", "{domain}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssemblyScope", "{assemblyScope}")]
+            [assembly: System.Reflection.AssemblyMetadata("Inno.ScriptScope", "{scriptScope}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.ScriptAssembly", "{assemblyName}")]
             [assembly: System.Reflection.AssemblyMetadata("Inno.AssetSource", "{assetSourceID}")]
             """;
@@ -946,6 +1108,7 @@ internal static class ScriptCompilerEngine
                 .ThenBy(static assembly => assembly.name, StringComparer.Ordinal)
                 .ToArray();
             ScriptAssemblyInput main = owned[0];
+            Dictionary<string, AssemblyScope> managedScopes = GetManagedDependencyScopes(owned);
             string[] dependencies = owned
                 .SelectMany(static assembly => assembly.references)
                 .Select(reference => assembliesByName[reference].ownerPluginID)
@@ -962,21 +1125,18 @@ internal static class ScriptCompilerEngine
                     pluginModules[group.Key],
                     AssemblyPath(main.name),
                     AssemblyDomain.InnoPlugin,
-                    main.scope == ScriptAssemblyScope.Editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                    main.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor,
                     owned
                         .Where(assembly => !ReferenceEquals(assembly, main))
                         .Select(assembly => AssemblyPath(assembly.name))
+                        .Concat(managedScopes.Keys.Select(AssemblyPath))
                         .ToArray(),
                     dependencies,
-                    owned.ToDictionary(
-                        static assembly => assembly.name,
-                        static assembly => (
-                            assembly.scope == ScriptAssemblyScope.Editor
-                            ? AssemblyScope.Editor
-                            : AssemblyScope.Runtime
-                        ),
-                        StringComparer.OrdinalIgnoreCase
-                    )
+                    owned.Select(static assembly => new KeyValuePair<string, AssemblyScope>(
+                        assembly.name,
+                        assembly.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor
+                    )).Concat(managedScopes).ToDictionary(StringComparer.OrdinalIgnoreCase),
+                    managedScopes.Keys.ToArray()
                 )
             );
         }
@@ -989,48 +1149,71 @@ internal static class ScriptCompilerEngine
         ScriptAssemblyInput[] editorAssemblies = sources.assemblies
             .Where(static assembly => (
                 assembly.domain == AssemblyDomain.InnoScripting
-                && assembly.scope == ScriptAssemblyScope.Editor
+                && assembly.scope != ScriptAssemblyScope.Runtime
             ))
             .ToArray();
         string[] pluginModuleNames = pluginModules.Values
             .OrderBy(static value => value, StringComparer.Ordinal)
             .ToArray();
+        string[] runtimeDependencies = GetManagedDependencyScopes(runtimeAssemblies).Keys.ToArray();
         requests.Add(
             new ScriptModuleDeployment(
-                C_RUNTIME_MODULE_NAME,
-                AssemblyPath(C_GAME_ASSEMBLY_NAME),
+                RUNTIME_MODULE_NAME,
+                AssemblyPath(GAME_ASSEMBLY_NAME),
                 AssemblyDomain.InnoScripting,
                 AssemblyScope.Runtime,
                 runtimeAssemblies
-                    .Where(static assembly => assembly.name != C_GAME_ASSEMBLY_NAME)
+                    .Where(static assembly => assembly.name != GAME_ASSEMBLY_NAME)
                     .Select(assembly => AssemblyPath(assembly.name))
+                    .Concat(runtimeDependencies.Select(AssemblyPath))
                     .ToArray(),
-                pluginModuleNames
+                pluginModuleNames,
+                managedDependencyNames: runtimeDependencies
             )
         );
         if (sources.includesEditor)
         {
+            string[] editorDependencies = GetManagedDependencyScopes(editorAssemblies).Keys.ToArray();
             requests.Add(
                 new ScriptModuleDeployment(
-                    C_EDITOR_MODULE_NAME,
-                    AssemblyPath(C_EDITOR_ASSEMBLY_NAME),
+                    EDITOR_MODULE_NAME,
+                    AssemblyPath(EDITOR_ASSEMBLY_NAME),
                     AssemblyDomain.InnoScripting,
                     AssemblyScope.Editor,
                     editorAssemblies
-                        .Where(static assembly => assembly.name != C_EDITOR_ASSEMBLY_NAME)
+                        .Where(static assembly => assembly.name != EDITOR_ASSEMBLY_NAME)
                         .Select(assembly => AssemblyPath(assembly.name))
+                        .Concat(editorDependencies.Select(AssemblyPath))
                         .ToArray(),
-                    pluginModuleNames.Concat([C_RUNTIME_MODULE_NAME]).ToArray(),
+                    pluginModuleNames.Concat([RUNTIME_MODULE_NAME]).ToArray(),
                     editorAssemblies.ToDictionary(
                         static assembly => assembly.name,
                         static _ => AssemblyScope.Editor,
                         StringComparer.OrdinalIgnoreCase
-                    )
+                    ),
+                    editorDependencies
                 )
             );
         }
         return requests;
     }
+
+    private static Dictionary<string, AssemblyScope> GetManagedDependencyScopes(IEnumerable<ScriptAssemblyInput> assemblies)
+        => assemblies
+            .SelectMany(static assembly => assembly.managedArtifacts.Select(reference => (
+                reference.name,
+                scope: assembly.scope == ScriptAssemblyScope.Runtime ? AssemblyScope.Runtime : AssemblyScope.Editor
+            )))
+            .GroupBy(static reference => reference.name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                static group => group.Key,
+                static group => (
+                    group.Any(static reference => reference.scope == AssemblyScope.Runtime)
+                    ? AssemblyScope.Runtime
+                    : AssemblyScope.Editor
+                ),
+                StringComparer.OrdinalIgnoreCase
+            );
 
     private static ScriptDiagnostic ToDiagnostic(Diagnostic diagnostic)
     {

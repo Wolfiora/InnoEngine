@@ -6,7 +6,7 @@ namespace Inno.Editor.Automation;
 [EditorModule("automation", order: 1000)]
 internal sealed class EditorAutomationModule(
     EditorAutomationServerOptions options,
-    EditorInteractions interactions
+    IEditorInteractionHost interactions
 ) : EditorModule
 {
     private EditorAutomationServer? m_server;

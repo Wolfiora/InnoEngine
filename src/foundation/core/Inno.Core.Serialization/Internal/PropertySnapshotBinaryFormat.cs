@@ -7,13 +7,13 @@ namespace Inno.Core.Serialization;
 
 internal static class PropertySnapshotBinaryFormat
 {
-    private const string C_MAGIC = "INNO-PROPERTY-SNAPSHOT-CURRENT";
+    private const string MAGIC = "INNO-PROPERTY-SNAPSHOT-CURRENT";
 
     internal static byte[] Encode(IReadOnlyList<KeyValuePair<string, SerializationNode>> members)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-        writer.Write(C_MAGIC);
+        writer.Write(MAGIC);
         writer.Write(members.Count);
         foreach (KeyValuePair<string, SerializationNode> member in members)
         {
@@ -30,7 +30,7 @@ internal static class PropertySnapshotBinaryFormat
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-        writer.Write(C_MAGIC);
+        writer.Write(MAGIC);
         writer.Write(snapshots.Count);
         for (int i = 0; i < snapshots.Count; i++)
         {
@@ -48,7 +48,7 @@ internal static class PropertySnapshotBinaryFormat
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
         string magic = reader.ReadString();
-        if (!string.Equals(magic, C_MAGIC, StringComparison.Ordinal))
+        if (!string.Equals(magic, MAGIC, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Invalid property snapshot magic '{magic}'.");
         }

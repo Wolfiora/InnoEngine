@@ -43,6 +43,8 @@ public sealed class WindowsX64SupportPackValidator : IPlayerSupportPackValidator
             "Program.cs",
             "WindowsX64PlayerComposition.cs",
             "WindowsX64PlayerContentSource.cs",
+            "logo.ico",
+            "LICENSE.txt",
             "global.json",
             Path.Combine("Analyzers", "Inno.Runtime.Generators.dll"),
             Path.Combine("Analyzers", "Inno.Core.Serialization.Generators.dll"),

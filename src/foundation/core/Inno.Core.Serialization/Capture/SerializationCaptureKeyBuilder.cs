@@ -17,11 +17,11 @@ namespace Inno.Core.Serialization;
 /// </remarks>
 public sealed class SerializationCaptureKeyBuilder
 {
-    private const byte C_OWNER = 1;
-    private const byte C_VALUE = 2;
-    private const byte C_TEXT = 3;
-    private const byte C_GUARD = 4;
-    internal const byte C_GUID = 5;
+    private const byte OWNER = 1;
+    private const byte VALUE = 2;
+    private const byte TEXT = 3;
+    private const byte GUARD = 4;
+    internal const byte GUID = 5;
 
     private readonly int m_threadID = Environment.CurrentManagedThreadId;
     private SerializationCaptureIdentity[] m_identities = [];
@@ -39,7 +39,7 @@ public sealed class SerializationCaptureKeyBuilder
     ) {
         m_operation = operation;
         m_previous = previous;
-        Add(new SerializationCaptureKeyPart(C_GUARD, default, 0, operation.converters.captureIdentity, null));
+        Add(new SerializationCaptureKeyPart(GUARD, default, 0, operation.converters.captureIdentity, null));
     }
 
     internal SerializationCaptureKeyBuilder(
@@ -54,7 +54,7 @@ public sealed class SerializationCaptureKeyBuilder
             m_unavailable = true;
             return;
         }
-        Add(new SerializationCaptureKeyPart(C_GUARD, identity, 0, operation.GetMetadata(rootType).captureIdentity, null));
+        Add(new SerializationCaptureKeyPart(GUARD, identity, 0, operation.GetMetadata(rootType).captureIdentity, null));
         AddIdentity(new SerializationCaptureIdentity(source, identity));
     }
 
@@ -116,7 +116,7 @@ public sealed class SerializationCaptureKeyBuilder
         {
             return Decline();
         }
-        Add(new SerializationCaptureKeyPart(C_OWNER, identity, revision.Value, default, null));
+        Add(new SerializationCaptureKeyPart(OWNER, identity, revision.Value, default, null));
         AddIdentity(new SerializationCaptureIdentity(snapshot, identity));
         return true;
     }
@@ -170,7 +170,7 @@ public sealed class SerializationCaptureKeyBuilder
         {
             return Decline();
         }
-        Add(new SerializationCaptureKeyPart(C_OWNER, identity, revision.Value, metadata.captureIdentity, null));
+        Add(new SerializationCaptureKeyPart(OWNER, identity, revision.Value, metadata.captureIdentity, null));
         AddIdentity(new SerializationCaptureIdentity(snapshot, identity));
         return true;
     }
@@ -184,7 +184,7 @@ public sealed class SerializationCaptureKeyBuilder
     /// <exception cref="InvalidOperationException">
     /// The callback has retired or is accessed from another thread.
     /// </exception>
-    public void AddValue(ulong value) => Add(new SerializationCaptureKeyPart(C_VALUE, default, value, default, null));
+    public void AddValue(ulong value) => Add(new SerializationCaptureKeyPart(VALUE, default, value, default, null));
 
     /// <summary>
     /// Adds an exact neutral identifier without hashing or allocating text.
@@ -195,7 +195,7 @@ public sealed class SerializationCaptureKeyBuilder
     /// <exception cref="InvalidOperationException">
     /// The callback has retired or is accessed from another thread.
     /// </exception>
-    public void AddValue(Guid value) => Add(new SerializationCaptureKeyPart(C_GUID, default, 0, value, null));
+    public void AddValue(Guid value) => Add(new SerializationCaptureKeyPart(GUID, default, 0, value, null));
 
     /// <summary>
     /// Adds exact ordinal text, preserving the distinction between null and empty.
@@ -206,7 +206,7 @@ public sealed class SerializationCaptureKeyBuilder
     /// <exception cref="InvalidOperationException">
     /// The callback has retired or is accessed from another thread.
     /// </exception>
-    public void AddText(string? value) => Add(new SerializationCaptureKeyPart(C_TEXT, default, 0, default, value));
+    public void AddText(string? value) => Add(new SerializationCaptureKeyPart(TEXT, default, 0, default, value));
 
     internal SerializationCaptureAttempt Complete()
     {
@@ -321,7 +321,7 @@ internal sealed record SerializationCaptureKey(SerializationCaptureKeyPart[] par
             SerializationCaptureKeyPart after = other.parts[index];
             if (before.kind != after.kind || before.identity != after.identity
                 || before.revision != after.revision || !string.Equals(before.text, after.text, StringComparison.Ordinal)
-                || before.kind == SerializationCaptureKeyBuilder.C_GUID && before.metadata != after.metadata
+                || before.kind == SerializationCaptureKeyBuilder.GUID && before.metadata != after.metadata
             ) {
                 return false;
             }

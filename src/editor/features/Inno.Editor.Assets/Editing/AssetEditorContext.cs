@@ -1,6 +1,5 @@
 using System;
 using Inno.Assets;
-using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
@@ -17,9 +16,6 @@ public sealed class AssetEditorContext
     /// </summary>
     /// <param name="editorContext">
     /// The shared editor context.
-    /// </param>
-    /// <param name="interactions">
-    /// The active editor interaction entry point.
     /// </param>
     /// <param name="relativePath">
     /// The normalized source-relative path of the entry.
@@ -40,11 +36,10 @@ public sealed class AssetEditorContext
     /// The generation-bound factory for the built-in drag payload.
     /// </param>
     /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name = "editorContext"/>, <paramref name = "interactions"/>, <paramref name = "relativePath"/>, or <paramref name="name"/> is <see langword="null"/>.
+    /// Thrown when a required argument is null.
     /// </exception>
     internal AssetEditorContext(
         EditorContext editorContext,
-        EditorInteractions interactions,
         string relativePath,
         string name,
         bool isDirectory,
@@ -53,12 +48,10 @@ public sealed class AssetEditorContext
         Func<EditorDragData> createDefaultDragData
     ) {
         ArgumentNullException.ThrowIfNull(editorContext);
-        ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(relativePath);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(createDefaultDragData);
         this.editorContext = editorContext;
-        this.interactions = interactions;
         this.relativePath = relativePath;
         this.name = name;
         this.isDirectory = isDirectory;
@@ -71,11 +64,6 @@ public sealed class AssetEditorContext
     /// Gets the shared editor context.
     /// </summary>
     public EditorContext editorContext { get; }
-
-    /// <summary>
-    /// Gets the active editor interaction entry point.
-    /// </summary>
-    public EditorInteractions interactions { get; }
 
     /// <summary>
     /// Gets the source-relative path.

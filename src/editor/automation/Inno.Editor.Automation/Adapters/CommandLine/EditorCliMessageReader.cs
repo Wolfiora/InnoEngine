@@ -29,7 +29,7 @@ internal sealed class EditorCliMessageReader(TextReader input)
             int newline = Array.IndexOf(m_buffer, '\n', m_offset, m_count - m_offset);
             int end = newline < 0 ? m_count : newline;
             int length = end - m_offset;
-            if (line.Length + length > EditorAutomationProtocol.C_MAX_MESSAGE_BYTES)
+            if (line.Length + length > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
             {
                 throw new InvalidDataException("The input message exceeds the protocol size limit.");
             }

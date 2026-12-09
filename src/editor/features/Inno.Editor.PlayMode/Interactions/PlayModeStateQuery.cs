@@ -5,7 +5,7 @@ using Inno.Runtime;
 namespace Inno.Editor.PlayMode;
 
 [EditorQuery(
-    PlayModeInteractionIDs.C_STATE,
+    PlayModeInteractionIDs.STATE,
     description = "Reports the Play Mode state, pause, frame count, last failure, random seed, "
                   + "current output generation and exact references of the Play scenes."
 )]

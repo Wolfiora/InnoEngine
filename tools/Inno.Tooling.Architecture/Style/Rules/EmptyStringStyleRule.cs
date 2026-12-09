@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // E-07: an empty string is written 'string.Empty' wherever a constant is not required.
 internal sealed class EmptyStringStyleRule : StyleRule
 {
-    private const string C_ID = "E-07";
+    private const string ID = "E-07";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -23,7 +23,7 @@ internal sealed class EmptyStringStyleRule : StyleRule
     ) {
         foreach (LiteralExpressionSyntax literal in EmptyStrings(source.root))
         {
-            findings.Add(source.Finding(C_ID, literal.SpanStart, "Write 'string.Empty' for an empty string."));
+            findings.Add(source.Finding(ID, literal.SpanStart, "Write 'string.Empty' for an empty string."));
         }
     }
 

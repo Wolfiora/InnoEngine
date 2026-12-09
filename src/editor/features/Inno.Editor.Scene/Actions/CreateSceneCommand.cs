@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_CREATE_SCENE,
+    SceneActionIDs.CREATE_SCENE,
     transactional = true,
     description = "Creates a new empty scene in the Editor workspace."
 )]

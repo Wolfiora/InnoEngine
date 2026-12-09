@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.C_NAME)]
+[Collection(SceneTestsCollection.NAME)]
 public sealed class SceneInitializationTests : IDisposable
 {
     private readonly IDisposable m_scope;

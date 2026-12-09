@@ -15,7 +15,7 @@ namespace Inno.UI;
 [StableTypeID("8b34bafb-f34a-4c19-9853-282485c40b78")]
 public sealed class UIDocumentAsset : AssetObject
 {
-    private const uint C_PAYLOAD_MAGIC = 0x4449_5549;
+    private const uint PAYLOAD_MAGIC = 0x4449_5549;
     private UIDocumentSource? m_source;
     private IReadOnlyList<UIDocumentFontFace> m_fonts = [];
     private string m_implementationID = string.Empty;
@@ -60,7 +60,7 @@ public sealed class UIDocumentAsset : AssetObject
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), leaveOpen: true))
         {
-            writer.Write(C_PAYLOAD_MAGIC);
+            writer.Write(PAYLOAD_MAGIC);
             writer.Write(implementationID);
             writer.Write(source.language.value);
             writer.Write(source.sourceUri);
@@ -102,7 +102,7 @@ public sealed class UIDocumentAsset : AssetObject
         }
         using var stream = new MemoryStream(currentPayload.ToArray(), writable: false);
         using var reader = new BinaryReader(stream, new UTF8Encoding(false, true), leaveOpen: false);
-        if (reader.ReadUInt32() != C_PAYLOAD_MAGIC)
+        if (reader.ReadUInt32() != PAYLOAD_MAGIC)
         {
             throw new InvalidDataException("The UI document runtime payload has an invalid header.");
         }

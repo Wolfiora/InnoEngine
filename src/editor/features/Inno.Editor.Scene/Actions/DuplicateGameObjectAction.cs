@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_DUPLICATE_GAME_OBJECT,
+    SceneActionIDs.DUPLICATE_GAME_OBJECT,
     transactional = true,
     description = "Duplicates each target GameObject subtree under the same parent with new identities as one History entry; "
                   + "references inside the subtree point at the duplicate."

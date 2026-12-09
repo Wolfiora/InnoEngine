@@ -4,14 +4,15 @@ using System.IO;
 using System.Linq;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
+using Inno.Core.Serialization;
 using Inno.Editor.Core;
-using Inno.Editor.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
@@ -113,21 +114,31 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_runtime.Update(new EditorFrame());
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
+        Assert.False(m_runtime.context.modules.TryGet<UpdateBarrierModule>(out _));
     }
 
     [Fact]
-    public void EditorDensityDefaultsToComfortableAndCanSwitchIdempotently()
+    public void ModuleContextResolvesStartedDependenciesDuringStartupAndShutdown()
     {
-        var style = new EditorStyleMetrics();
-        float comfortablePadding = style.framePadding.Y;
-        Assert.False(style.isCompact);
-        Assert.True(style.SetCompactMode(true));
-        Assert.True(style.isCompact);
-        Assert.True(style.framePadding.Y < comfortablePadding);
-        Assert.False(style.SetCompactMode(true));
-        Assert.True(style.SetCompactMode(false));
-        Assert.False(style.isCompact);
-        Assert.Equal(comfortablePadding, style.framePadding.Y);
+        IEditorModules modules = m_runtime.context.modules;
+        ADisposeObserverModule consumer = modules.Get<ADisposeObserverModule>();
+        Assert.Same(modules.Get<TestModule>(), consumer.startedDependency);
+        Assert.False(consumer.foundSelfDuringStart);
+        Assert.False(modules.TryGet<IEditorModules>(out _));
+        m_runtime.Dispose();
+        Assert.True(consumer.foundDependencyDuringStop);
+        Assert.True(consumer.foundSelfDuringStop);
+        Assert.False(modules.TryGet<TestModule>(out _));
+    }
+
+    [Fact]
+    public void ContextExposesTheWorkspacesSharedCapabilities()
+    {
+        EditorContext context = m_runtime.context;
+        Assert.Same(m_runtime.interactions, context.actions);
+        Assert.Same(m_runtime.interactions, context.queries);
+        Assert.Same(m_runtime.interactions.documents, context.documents);
+        Assert.Same(m_runtime.interactions.history, context.history);
     }
 
     [Fact]
@@ -210,14 +221,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
         IEditorDocumentService documents = m_runtime.interactions.documents;
         var provider = new TestDocumentProvider();
         using IDisposable lease = documents.RegisterProvider(provider);
-        const string C_PATH = "Assets/Shared.ispriteatlas2d";
-        EditorDocumentContext first = documents.Open(C_PATH, Guid.NewGuid());
-        EditorDocumentContext replacement = documents.Open(C_PATH, Guid.NewGuid());
+        const string PATH = "Assets/Shared.ispriteatlas2d";
+        EditorDocumentContext first = documents.Open(PATH, Guid.NewGuid());
+        EditorDocumentContext replacement = documents.Open(PATH, Guid.NewGuid());
         Assert.NotSame(first, replacement);
         Assert.Single(documents.documents);
         Assert.Equal(1, provider.closeCount);
         documents.SetDirty(replacement.documentID);
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => documents.Open(C_PATH, Guid.NewGuid()));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => documents.Open(PATH, Guid.NewGuid()));
         Assert.Contains("unsaved changes", failure.Message, StringComparison.Ordinal);
         Assert.Same(replacement, Assert.Single(documents.documents));
     }
@@ -408,7 +419,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         BitConverter.GetBytes(32).CopyTo(bytes, sizeof(int));
         m_runtime.interactions.history.RecordApplied(
             "Large Neutral Change",
-            new EditorHistoryChange(NeutralHistoryHandler.C_KIND, EditorHistoryPayload.FromBytes(bytes))
+            new EditorHistoryChange(NeutralHistoryHandler.KIND, EditorHistoryPayload.FromBytes(bytes))
         );
         Assert.Equal(0, m_runtime.interactions.history.residentBytes);
         Assert.Equal(bytes.LongLength, m_runtime.interactions.history.diskBytes);
@@ -452,21 +463,15 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void WorkbenchPlacesPanelTogglesUnderWindow()
+    public void SharedToggleActionUpdatesPanelVisibility()
     {
-        EditorMenuModel menu = m_runtime.interactions.For("editor/main-menu").BuildMenu();
-        EditorMenuItem panel = Assert.Single(menu.items.Where(static item => item.label == "Window"));
-        EditorMenuItem testing = Assert.Single(panel.children.Where(static item => item.label == "Testing"));
-        EditorMenuItem test = Assert.Single(testing.children.Where(static item => item.label == "Test"));
-        Assert.False(test.presentation.isChecked);
-        EditorMenuItem? view = menu.items.SingleOrDefault(static item => item.label == "View");
-        Assert.True(view is null || view.children.All(static item => item.label != "Test"));
-        Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", "tests.panel").succeeded);
-        EditorMenuModel openMenu = m_runtime.interactions.For("editor/main-menu").BuildMenu();
-        EditorMenuItem openPanel = Assert.Single(openMenu.items.Where(static item => item.label == "Window"));
-        EditorMenuItem openTesting = Assert.Single(openPanel.children.Where(static item => item.label == "Testing"));
-        EditorMenuItem openTest = Assert.Single(openTesting.children.Where(static item => item.label == "Test"));
-        Assert.True(openTest.presentation.isChecked);
+        EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static panel => panel.id == "tests.panel"));
+        Assert.False(panel.isOpen);
+        EditorInteraction global = m_runtime.interactions.For("editor/global");
+        Assert.True(global.Execute("editor/toggle-panel", panel.id).succeeded);
+        Assert.True(panel.isOpen);
+        Assert.True(global.Execute("editor/toggle-panel", panel.id).succeeded);
+        Assert.False(panel.isOpen);
     }
 
     [Fact]
@@ -746,6 +751,37 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void ModulePropertiesAndManualStateRestoreAtTheirRespectiveLifecycleStages()
+    {
+        m_runtime.Dispose();
+        using var serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
+        var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        using (EditorInteractionRuntime first = CreateRuntime(context, serialization))
+        {
+            first.Start();
+            context.modules.Get<TestModule>().configuration = 73;
+            TestModule.stateValue = 42;
+            first.SaveState();
+        }
+        var reopened = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> values));
+        var previousValues = new Dictionary<string, string>(values) { ["@inno.property.removedProperty"] = "obsolete" };
+        reopened.SetLayoutSection("Module.tests.state", previousValues);
+        TestModule.configurationAtStart = 0;
+        TestModule.restoredStateValue = 0;
+        using EditorInteractionRuntime restored = CreateRuntime(reopened, serialization);
+
+        restored.Start();
+        restored.SaveState();
+
+        Assert.Equal(73, TestModule.configurationAtStart);
+        Assert.Equal(42, TestModule.restoredStateValue);
+        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> captured));
+        Assert.DoesNotContain("@inno.property.removedProperty", captured.Keys);
+        Assert.DoesNotContain("Module.tests.update-barrier", reopened.GetLayoutSectionNames());
+    }
+
+    [Fact]
     public void MalformedModuleStateValueUsesTheExtensionFallback()
     {
         m_runtime.Dispose();
@@ -785,17 +821,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void UnifiedEditorIniPreservesLayoutAndExtensionStateSectionsTogether()
     {
-        const string C_LAYOUT = "[Window][Hierarchy]\nPos=10,20\nSize=300,400";
+        const string LAYOUT = "[AvaloniaWorkbench]\nLeftWeight=0.2";
         var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        context.SetImGuiLayout(C_LAYOUT);
+        context.SetPresentationLayout(LAYOUT);
         context.SetLayoutSection("Module.tests", new Dictionary<string, string> { ["openScenes"] = "[\"Scenes/Test.iscene\"]" });
         Assert.True(context.SaveLayoutIfChanged());
         var restored = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        Assert.Equal(C_LAYOUT, restored.imguiLayout);
+        Assert.Equal(LAYOUT, restored.presentationLayout);
         Assert.True(restored.TryGetLayoutSection("Module.tests", out IReadOnlyDictionary<string, string> values));
         Assert.Equal("[\"Scenes/Test.iscene\"]", values["openScenes"]);
         string document = File.ReadAllText(restored.layoutPath);
-        Assert.Contains("[Window][Hierarchy]", document);
+        Assert.Contains(LAYOUT, document);
         Assert.Contains("[InnoEditor][Module.tests]", document);
         Assert.Contains("openScenes=[\"Scenes/Test.iscene\"]", document);
         Assert.DoesNotContain("Payload=", document);

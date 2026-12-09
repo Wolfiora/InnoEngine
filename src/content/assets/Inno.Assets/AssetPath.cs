@@ -9,7 +9,7 @@ namespace Inno.Assets;
 /// </summary>
 public record struct AssetPath
 {
-    private const string C_SOURCE_SEPARATOR = "::";
+    private const string SOURCE_SEPARATOR = "::";
 
     /// <summary>
     /// Creates an asset path.
@@ -56,7 +56,7 @@ public record struct AssetPath
     public override readonly string ToString()
         => source == AssetSourceID.project
            ? localPath ?? string.Empty
-           : $"{source}{C_SOURCE_SEPARATOR}{localPath}";
+           : $"{source}{SOURCE_SEPARATOR}{localPath}";
 
     /// <summary>
     /// Creates a path in the writable project source.
@@ -81,10 +81,10 @@ public record struct AssetPath
     public static AssetPath Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        int separator = value.IndexOf(C_SOURCE_SEPARATOR, StringComparison.Ordinal);
+        int separator = value.IndexOf(SOURCE_SEPARATOR, StringComparison.Ordinal);
         return separator < 0
                ? Project(value)
-               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + C_SOURCE_SEPARATOR.Length)..]);
+               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
     }
 
     private static string NormalizeLocalPath(string value)

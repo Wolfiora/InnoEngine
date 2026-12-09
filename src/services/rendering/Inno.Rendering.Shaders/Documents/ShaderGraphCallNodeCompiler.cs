@@ -11,7 +11,7 @@ public sealed class ShaderGraphCallNodeCompiler : IShaderNodeCompiler
     /// <summary>
     /// Gets the definition id text used by the current instance.
     /// </summary>
-    public string definitionID => ShaderGraphNodes.C_CALL_DEFINITION_ID;
+    public string definitionID => ShaderGraphNodes.CALL_DEFINITION_ID;
 
     /// <summary>
     /// Gets a ports required by the implemented contract.
@@ -23,7 +23,7 @@ public sealed class ShaderGraphCallNodeCompiler : IShaderNodeCompiler
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
-        => context.Read(ShaderGraphNodes.C_INTERFACE_KEY, new ShaderGraphNodeInterface()).GetPorts();
+        => context.Read(ShaderGraphNodes.INTERFACE_KEY, new ShaderGraphNodeInterface()).GetPorts();
 
     /// <summary>
     /// Lowers this graph node to typed shader IR after validating its inputs.

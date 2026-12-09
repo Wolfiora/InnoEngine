@@ -20,9 +20,9 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed partial class BgfxShadercToolchain
 {
-    private const byte C_SHADER_BINARY_VERSION = 11;
-    private const int C_SHADER_BINARY_HEADER_SIZE = 12;
-    private const int C_SHADER_UNIFORM_METADATA_SIZE = 10;
+    private const byte SHADER_BINARY_VERSION = 11;
+    private const int SHADER_BINARY_HEADER_SIZE = 12;
+    private const int SHADER_UNIFORM_METADATA_SIZE = 10;
     private static readonly UTF8Encoding GLSL_ENCODING = new(false, true);
     private static readonly IReadOnlyList<string> LANGUAGES = Array.AsReadOnly(["inno.shader-language.bgfx-sc"]);
 
@@ -135,7 +135,7 @@ public sealed partial class BgfxShadercToolchain
         ReadOnlySpan<byte> binary,
         GraphicsApi backend
     ) {
-        if (binary.Length < C_SHADER_BINARY_HEADER_SIZE + sizeof(ushort))
+        if (binary.Length < SHADER_BINARY_HEADER_SIZE + sizeof(ushort))
         {
             throw new InvalidDataException("BGFX shaderc returned a truncated shader binary header.");
         }
@@ -144,14 +144,14 @@ public sealed partial class BgfxShadercToolchain
         ) {
             throw new InvalidDataException("BGFX shaderc returned an unrecognized shader binary.");
         }
-        if (binary[3] != C_SHADER_BINARY_VERSION)
+        if (binary[3] != SHADER_BINARY_VERSION)
         {
             throw new InvalidDataException(
-                $"BGFX shader binary version {binary[3]} does not match the bundled reader version {C_SHADER_BINARY_VERSION}."
+                $"BGFX shader binary version {binary[3]} does not match the bundled reader version {SHADER_BINARY_VERSION}."
             );
         }
 
-        int offset = C_SHADER_BINARY_HEADER_SIZE;
+        int offset = SHADER_BINARY_HEADER_SIZE;
         ushort count = BinaryPrimitives.ReadUInt16LittleEndian(binary.Slice(offset, sizeof(ushort)));
         offset += sizeof(ushort);
         var result = new HashSet<string>(StringComparer.Ordinal);
@@ -159,13 +159,13 @@ public sealed partial class BgfxShadercToolchain
         {
             RequireBinaryRange(binary, offset, sizeof(byte));
             int nameLength = binary[offset++];
-            RequireBinaryRange(binary, offset, nameLength + C_SHADER_UNIFORM_METADATA_SIZE);
+            RequireBinaryRange(binary, offset, nameLength + SHADER_UNIFORM_METADATA_SIZE);
             string name = Encoding.UTF8.GetString(binary.Slice(offset, nameLength));
             if (string.IsNullOrWhiteSpace(name) || !result.Add(name))
             {
                 throw new InvalidDataException("BGFX shader binary contains an invalid reflected uniform table.");
             }
-            offset += nameLength + C_SHADER_UNIFORM_METADATA_SIZE;
+            offset += nameLength + SHADER_UNIFORM_METADATA_SIZE;
         }
         if (backend == GraphicsApi.openGL || backend == GraphicsApi.openGLES)
         {

@@ -16,8 +16,8 @@ namespace Inno.Build.Bindings.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class BindingGenerationProcessTests
 {
-    private const string C_ROOT = "INNO_TEST_BINDING_IDENTITY_ROOT";
-    private const string C_OUTPUT = "INNO_TEST_BINDING_IDENTITY_OUTPUT";
+    private const string ROOT = "INNO_TEST_BINDING_IDENTITY_ROOT";
+    private const string OUTPUT = "INNO_TEST_BINDING_IDENTITY_OUTPUT";
 
     /// <summary>
     /// Keeps unchanged mapping identities stable across processes and rejects a real mapping change.
@@ -28,7 +28,7 @@ public sealed class BindingGenerationProcessTests
     [Fact]
     public async Task DictionaryMappingsRemainStableAcrossIndependentProcesses()
     {
-        string? inherited = Environment.GetEnvironmentVariable(C_ROOT);
+        string? inherited = Environment.GetEnvironmentVariable(ROOT);
         if (inherited is not null)
         {
             var component = new NativeComponentDescriptor(
@@ -47,7 +47,7 @@ public sealed class BindingGenerationProcessTests
                 request,
                 CancellationToken.None
             );
-            File.WriteAllText(Environment.GetEnvironmentVariable(C_OUTPUT)!, identity);
+            File.WriteAllText(Environment.GetEnvironmentVariable(OUTPUT)!, identity);
             return;
         }
 
@@ -119,9 +119,9 @@ public sealed class BindingGenerationProcessTests
                 "--logger",
                 "trx;LogFileName=" + name + ".trx",
                 "--environment",
-                C_ROOT + "=" + root,
+                ROOT + "=" + root,
                 "--environment",
-                C_OUTPUT + "=" + output
+                OUTPUT + "=" + output
             ],
             root,
             DotNetSdkEnvironment.Create(dotnet),

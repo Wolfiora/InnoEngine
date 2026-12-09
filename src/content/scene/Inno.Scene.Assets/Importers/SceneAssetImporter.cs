@@ -45,7 +45,7 @@ internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
         EngineResourceEnvelope envelope = context.serialization.Deserialize<EngineResourceEnvelope>(
             context.sourceBytes.ToArray()
         );
-        envelope.Validate(EngineResourceEnvelope.C_SCENE_KIND);
+        envelope.Validate(EngineResourceEnvelope.SCENE_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
         SceneAsset asset = SceneAsset.CreateImported(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
@@ -81,7 +81,7 @@ internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
             context.serialization.Serialize(
                 new EngineResourceEnvelope
                 {
-                    resourceKind = EngineResourceEnvelope.C_SCENE_KIND,
+                    resourceKind = EngineResourceEnvelope.SCENE_KIND,
                     payload = content.GetPayload(),
                     dependencies = content.GetDependencies()
                 }

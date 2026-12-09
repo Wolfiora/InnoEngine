@@ -59,6 +59,6 @@ internal sealed class EditorToolbarCatalog(
                    ? action
                    : string.Compare(left.typeName, right.typeName, StringComparison.Ordinal);
         });
-        return new EditorToolbarModel(items.ConvertAll(static value => value.item));
+        return new EditorToolbarModel(items.ConvertAll(static value => value.item), snapshot.generation);
     }
 }

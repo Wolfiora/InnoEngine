@@ -4,23 +4,33 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Serialization;
 
 namespace Inno.Text.Assets;
 
 /// <summary>
 /// Imports OpenType fonts into compact metadata and immutable encoded font artifacts.
 /// </summary>
-[AssetImporter("inno.text.font")]
+[AssetImporter(IMPORTER_ID)]
 public sealed class FontImporter : AssetImporter<FontAsset>
 {
+    /// <summary>
+    /// The registered importer identity for OpenType font files.
+    /// </summary>
+    public const string IMPORTER_ID = "inno.text.font";
+
     /// <summary>
     /// Gets the supported OpenType source extensions.
     /// </summary>
     public override IReadOnlyList<string> supportedExtensions { get; } = [".ttf", ".otf", ".ttc", ".otc"];
 
+    /// <inheritdoc/>
+    public override ISerializable CreateImportSettings() => new FontImportSettings();
+
     /// <summary>
-    /// Validates the source container and emits runtime metadata plus encoded font data.
+    /// Validates the source container and emits font data and runtime metadata.
     /// </summary>
     /// <param name="context">
     /// The source import context.
@@ -32,7 +42,7 @@ public sealed class FontImporter : AssetImporter<FontAsset>
     /// Cancellation observed by artifact writes.
     /// </param>
     /// <returns>
-    /// An operation that completes after both artifacts are staged.
+    /// An operation that completes after the font artifacts are staged.
     /// </returns>
     protected override async ValueTask ImportAsync(
         AssetImportContext context,

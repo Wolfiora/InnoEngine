@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // an opening brace, and 'else', 'catch', 'finally' and the 'while' of a 'do' loop start a new line.
 internal sealed class BraceStyleRule : StyleRule
 {
-    private const string C_ID = "B-01";
+    private const string ID = "B-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -23,7 +23,7 @@ internal sealed class BraceStyleRule : StyleRule
     ) {
         foreach ((int position, string _, string message) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, position, message));
+            findings.Add(source.Finding(ID, position, message));
         }
     }
 
@@ -67,7 +67,7 @@ internal sealed class BraceStyleRule : StyleRule
                 {
                     yield return (next.SpanStart, new string(
                         ' ',
-                        indentation + StyleLayout.C_INDENT
+                        indentation + StyleLayout.INDENT
                     ), "Nothing follows an opening brace on its line.");
                 }
 

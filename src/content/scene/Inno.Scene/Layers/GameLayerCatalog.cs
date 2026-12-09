@@ -13,15 +13,15 @@ namespace Inno.Scene.Layers;
 /// </summary>
 [RequiresSerializationConverter]
 [StableTypeID("bd64db72-60b2-4c79-af70-c6276202ad48")]
-[ProjectSettingDefinition(GameLayerCatalog.C_SETTING_PROTOCOL_ID)]
+[ProjectSettingDefinition(GameLayerCatalog.SETTING_PROTOCOL_ID)]
 public sealed class GameLayerCatalog : ISerializable
 {
     /// <summary>
     /// Gets the immutable project-setting protocol value used by discovery metadata.
     /// </summary>
-    public const string C_SETTING_PROTOCOL_ID = "inno.scene.layers";
+    public const string SETTING_PROTOCOL_ID = "inno.scene.layers";
 
-    private const string C_DEFAULT_LAYER_NAME = "Default";
+    private const string DEFAULT_LAYER_NAME = "Default";
 
     [SerializableProperty]
     private string?[] m_localIds;
@@ -37,17 +37,17 @@ public sealed class GameLayerCatalog : ISerializable
     /// </summary>
     public GameLayerCatalog()
     {
-        m_localIds = new string?[GameLayer.C_MAX_COUNT];
+        m_localIds = new string?[GameLayer.MAX_COUNT];
         m_localIds[GameLayer.defaultLayer.index] = "default";
-        m_names = new string?[GameLayer.C_MAX_COUNT];
-        m_names[GameLayer.defaultLayer.index] = C_DEFAULT_LAYER_NAME;
-        m_interactionMasks = Enumerable.Repeat(uint.MaxValue, GameLayer.C_MAX_COUNT).ToArray();
+        m_names = new string?[GameLayer.MAX_COUNT];
+        m_names[GameLayer.defaultLayer.index] = DEFAULT_LAYER_NAME;
+        m_interactionMasks = Enumerable.Repeat(uint.MaxValue, GameLayer.MAX_COUNT).ToArray();
     }
 
     /// <summary>
     /// Gets the stable project setting protocol for the project-wide layer catalog.
     /// </summary>
-    public static ProjectSettingID settingID => new(C_SETTING_PROTOCOL_ID);
+    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
 
     /// <summary>
     /// Gets the number of currently named layer slots.
@@ -452,7 +452,7 @@ public sealed class GameLayerCatalog : ISerializable
         }
         if (layer == GameLayer.defaultLayer
             && (localID != new ProjectLocalID("default")
-                || !string.Equals(normalized, C_DEFAULT_LAYER_NAME, StringComparison.Ordinal))
+                || !string.Equals(normalized, DEFAULT_LAYER_NAME, StringComparison.Ordinal))
         ) {
             throw new ArgumentException("The built-in default layer cannot be replaced.", nameof(layer));
         }
@@ -509,20 +509,20 @@ public sealed class GameLayerCatalog : ISerializable
 
     private void ValidateState()
     {
-        if (m_localIds is null || m_localIds.Length != GameLayer.C_MAX_COUNT)
+        if (m_localIds is null || m_localIds.Length != GameLayer.MAX_COUNT)
         {
             throw new InvalidOperationException("A layer stack must contain exactly thirty-two local ID slots.");
         }
-        if (m_names is null || m_names.Length != GameLayer.C_MAX_COUNT)
+        if (m_names is null || m_names.Length != GameLayer.MAX_COUNT)
         {
             throw new InvalidOperationException("A layer stack must contain exactly thirty-two name slots.");
         }
-        if (m_interactionMasks is null || m_interactionMasks.Length != GameLayer.C_MAX_COUNT)
+        if (m_interactionMasks is null || m_interactionMasks.Length != GameLayer.MAX_COUNT)
         {
             throw new InvalidOperationException("A layer stack must contain exactly thirty-two interaction masks.");
         }
         if (!string.Equals(m_localIds[0], "default", StringComparison.Ordinal)
-            || !string.Equals(m_names[0], C_DEFAULT_LAYER_NAME, StringComparison.Ordinal)
+            || !string.Equals(m_names[0], DEFAULT_LAYER_NAME, StringComparison.Ordinal)
         ) {
             throw new InvalidOperationException("GameLayer slot zero must contain the built-in Default layer.");
         }

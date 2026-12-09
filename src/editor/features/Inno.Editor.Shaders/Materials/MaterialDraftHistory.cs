@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Shaders;
 
-[EditorHistoryHandler(MaterialDocuments.C_HISTORY)]
+[EditorHistoryHandler(MaterialDocuments.HISTORY)]
 internal sealed class MaterialDraftHistory(MaterialDocuments documents) : EditorHistoryHandler
 {
     /// <summary>

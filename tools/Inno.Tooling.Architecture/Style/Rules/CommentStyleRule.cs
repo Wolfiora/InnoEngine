@@ -9,11 +9,11 @@ namespace Inno.Tooling.Architecture;
 // D-05: a comment is on its own line above the code it explains, and '//' is followed by one space.
 internal sealed class CommentStyleRule : StyleRule
 {
-    private const string C_ID = "D-05";
+    private const string ID = "D-05";
 
-    private const string C_PREFIX = "//";
+    private const string PREFIX = "//";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -27,7 +27,7 @@ internal sealed class CommentStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     comment.SpanStart,
                     isTrailing ? "Move the comment to its own line above the code." : "Write one space after '//'."
                 )
@@ -43,7 +43,7 @@ internal sealed class CommentStyleRule : StyleRule
         {
             if (!isTrailing)
             {
-                edits.Add(new StyleEdit(comment.SpanStart + C_PREFIX.Length, comment.SpanStart + C_PREFIX.Length, " "));
+                edits.Add(new StyleEdit(comment.SpanStart + PREFIX.Length, comment.SpanStart + PREFIX.Length, " "));
                 continue;
             }
 
@@ -71,7 +71,7 @@ internal sealed class CommentStyleRule : StyleRule
             }
 
             string text = trivia.ToString();
-            if (text.Length > C_PREFIX.Length && char.IsLetterOrDigit(text[C_PREFIX.Length]))
+            if (text.Length > PREFIX.Length && char.IsLetterOrDigit(text[PREFIX.Length]))
             {
                 yield return (trivia, false);
             }

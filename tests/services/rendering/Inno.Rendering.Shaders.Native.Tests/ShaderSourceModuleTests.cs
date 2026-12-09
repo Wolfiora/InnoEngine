@@ -10,7 +10,7 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 public sealed class ShaderSourceModuleTests
 {
-    private const string C_SC = "inno.shader-language.bgfx-sc";
+    private const string SC = "inno.shader-language.bgfx-sc";
 
     [Fact]
     public void IndependentLanguagesShareOneInterfaceWithoutTranslatingSource()
@@ -58,7 +58,7 @@ public sealed class ShaderSourceModuleTests
     [Fact]
     public void ConditionalVariantsMustExposeIdenticalPorts()
     {
-        const string C_SOURCE = """
+        const string SOURCE = """
             #if COMPACT
             float Shade(float value) { return value; }
             #else
@@ -67,8 +67,8 @@ public sealed class ShaderSourceModuleTests
             """;
         var catalog = new ShaderSourceFrontendCatalog([new BgfxShaderSourceFrontend()]);
         ShaderSourceModuleAnalysis result = catalog.AnalyzeModule([
-            Request("compact", C_SOURCE, defines: new Dictionary<string, string> { ["COMPACT"] = "1" }),
-            Request("full", C_SOURCE, defines: new Dictionary<string, string> { ["COMPACT"] = "0" })
+            Request("compact", SOURCE, defines: new Dictionary<string, string> { ["COMPACT"] = "1" }),
+            Request("full", SOURCE, defines: new Dictionary<string, string> { ["COMPACT"] = "0" })
         ]);
         Assert.False(result.succeeded);
         Assert.Contains(result.diagnostics, value => value.code == "SHADER_SOURCE_IMPLEMENTATION_INTERFACE");
@@ -80,9 +80,9 @@ public sealed class ShaderSourceModuleTests
         var includes = new Includes();
         includes.values["data.inc"] = "#pragma once\nconst float Scale = 1.0;";
         var defines = new Dictionary<string, string> { ["FIRST"] = "1", ["SECOND"] = "2" };
-        const string C_SOURCE = "#include \"data.inc\"\nfloat Shade(float value) { return value * Scale; }";
+        const string SOURCE = "#include \"data.inc\"\nfloat Shade(float value) { return value * Scale; }";
         var catalog = new ShaderSourceFrontendCatalog([new BgfxShaderSourceFrontend()]);
-        ShaderSourceImplementationRequest request = Request("first", C_SOURCE, includes, defines);
+        ShaderSourceImplementationRequest request = Request("first", SOURCE, includes, defines);
         defines["FIRST"] = "42";
         ShaderSourceImplementationAnalysis first = Assert.Single(catalog.AnalyzeModule([request]).implementations);
         Assert.True(first.analysis.succeeded);
@@ -93,7 +93,7 @@ public sealed class ShaderSourceModuleTests
         ShaderSourceImplementationAnalysis reordered = Assert.Single(
             catalog.AnalyzeModule([Request(
                 "different-owner-key",
-                C_SOURCE,
+                SOURCE,
                 includes,
                 new Dictionary<string, string> { ["SECOND"] = "2", ["FIRST"] = "1" }
             )]).implementations
@@ -210,7 +210,7 @@ public sealed class ShaderSourceModuleTests
         IReadOnlyDictionary<string, string>? defines = null
     ) => new(
         id,
-        C_SC,
+        SC,
         new ShaderSourceRequest(new ShaderSourceFile("Module.ishadersource", source), "Shade", includes ?? new Includes(), defines)
     );
 

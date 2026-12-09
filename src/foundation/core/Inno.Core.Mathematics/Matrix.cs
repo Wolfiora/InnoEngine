@@ -843,7 +843,7 @@ public struct Matrix : IEquatable<Matrix>
 
         scale = new Vector3(sx, sy, sz);
 
-        if (sx <= MathHelper.C_TOLERANCE || sy <= MathHelper.C_TOLERANCE || sz <= MathHelper.C_TOLERANCE)
+        if (sx <= MathHelper.TOLERANCE || sy <= MathHelper.TOLERANCE || sz <= MathHelper.TOLERANCE)
         {
             rotation = Quaternion.identity;
             return false;
@@ -924,7 +924,7 @@ public struct Matrix : IEquatable<Matrix>
     /// Source matrix.
     /// </param>
     /// <returns>
-    /// Inverse matrix, or <see cref="identity"/> when the absolute determinant is less than <see cref="MathHelper.C_TOLERANCE"/>.
+    /// Inverse matrix, or <see cref="identity"/> when the absolute determinant is less than <see cref="MathHelper.TOLERANCE"/>.
     /// </returns>
     public static Matrix Invert(Matrix m)
     {
@@ -959,7 +959,7 @@ public struct Matrix : IEquatable<Matrix>
         float b11 = a22 * a33 - a23 * a32;
 
         float det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-        if (MathF.Abs(det) < MathHelper.C_TOLERANCE)
+        if (MathF.Abs(det) < MathHelper.TOLERANCE)
         {
             return identity;
         }

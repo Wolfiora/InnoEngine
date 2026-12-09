@@ -17,7 +17,7 @@ AssetEntry entry = m_entries[index];
 int count = entry.dependencies.Count;
 string name = entry.displayName;
 var builder = new StringBuilder(capacity);
-var buffer = new byte[C_BUFFER_SIZE];
+var buffer = new byte[BUFFER_SIZE];
 List<string> names = [];
 var projection = new { entry.id, entry.displayName };
 ```

@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_CREATE_NODE,
+    ShaderActionIDs.CREATE_NODE,
     transactional = true,
     description = "Creates a shader node of the requested definition in the open shader graph."
 )]

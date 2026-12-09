@@ -31,10 +31,10 @@ public sealed class ValidationCompletionTests
         // Five real SDK validation cycles exercise identity correctness; their aggregate duration is not a latency contract.
         // Keep a generous runaway safeguard without canceling a healthy final build on a slower hosted runner.
         using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
-        const string C_PROBE = "tests/services/input/Inno.Input.Tests/CompilationInputProbe.cs";
-        const string C_DEPENDENCY = "src/foundation/core/Inno.Core.IO/CompilationDependencyProbe.cs";
+        const string PROBE = "tests/services/input/Inno.Input.Tests/CompilationInputProbe.cs";
+        const string DEPENDENCY = "src/foundation/core/Inno.Core.IO/CompilationDependencyProbe.cs";
         string gate = repository.PathOf("artifacts/change-compilation-input");
-        string source = repository.PathOf(C_PROBE);
+        string source = repository.PathOf(PROBE);
         using var observer = new ValidationCheckObserver(() =>
         {
             if (!File.Exists(gate))
@@ -51,7 +51,7 @@ public sealed class ValidationCompletionTests
             );
             File.Delete(gate);
         });
-        repository.Write(C_DEPENDENCY, """
+        repository.Write(DEPENDENCY, """
             namespace Inno.Core.IO;
 
             /// <summary>
@@ -66,9 +66,9 @@ public sealed class ValidationCompletionTests
             }
 
             """);
-        repository.Git("add", C_DEPENDENCY);
+        repository.Git("add", DEPENDENCY);
         repository.Git("commit", "-m", "Declare a coordinated compilation input mutation");
-        repository.Write(C_PROBE, """
+        repository.Write(PROBE, """
             using Xunit;
             using Inno.Core.IO;
 
@@ -82,7 +82,7 @@ public sealed class ValidationCompletionTests
 
             """);
         Assert.Equal(0, await repository.RunCurrentAsync("artifacts/warmup", cancellation.Token));
-        repository.Write(C_PROBE, File.ReadAllText(source) + "\n// Change this owner's compilation input.\n");
+        repository.Write(PROBE, File.ReadAllText(source) + "\n// Change this owner's compilation input.\n");
         byte[] original = File.ReadAllBytes(source);
         DateTime timestamp = File.GetLastWriteTimeUtc(source);
         File.WriteAllText(gate, "mutate after planning");
@@ -110,7 +110,7 @@ public sealed class ValidationCompletionTests
             await repository.EvidenceAsync(repository.PathOf("artifacts/repaired/results.json"), "artifacts/repaired/plan.json")
         );
 
-        repository.Write(C_PROBE, File.ReadAllText(source) + "\n// Recompile only this owner's changed source.\n");
+        repository.Write(PROBE, File.ReadAllText(source) + "\n// Recompile only this owner's changed source.\n");
         string dependencyOutput;
         using (JsonDocument plan = await repository.PlanAsync())
         {
@@ -130,12 +130,12 @@ public sealed class ValidationCompletionTests
         Assert.Equal(dependencyBytes, File.ReadAllBytes(dependencyOutput));
         Assert.Equal(outputTimestamp, File.GetLastWriteTimeUtc(dependencyOutput));
 
-        string dependency = repository.PathOf(C_DEPENDENCY);
+        string dependency = repository.PathOf(DEPENDENCY);
         DateTime dependencyTimestamp = File.GetLastWriteTimeUtc(dependency);
-        repository.Write(C_DEPENDENCY, File.ReadAllText(dependency).Replace("value => 2", "value => 3", StringComparison.Ordinal));
+        repository.Write(DEPENDENCY, File.ReadAllText(dependency).Replace("value => 2", "value => 3", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(dependency, dependencyTimestamp);
         // Force a content read: this fixture deliberately preserves the Git stat-cache size and timestamp.
-        repository.Git("add", "--renormalize", "--", C_DEPENDENCY);
+        repository.Git("add", "--renormalize", "--", DEPENDENCY);
         repository.Git("commit", "-m", "Change a previously compiled dependency without changing its timestamp");
         using (JsonDocument plan = await repository.PlanAsync())
         {
@@ -158,10 +158,10 @@ public sealed class ValidationCompletionTests
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
         using var external = new ValidationRepository();
         string dependency = external.PathOf("Shared.props");
-        const string C_PROJECT = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
+        const string PROJECT = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
         repository.Write(
-            C_PROJECT,
-            File.ReadAllText(repository.PathOf(C_PROJECT)).Replace(
+            PROJECT,
+            File.ReadAllText(repository.PathOf(PROJECT)).Replace(
                 "</Project>",
                 "<Import Project=\"" + SecurityElement.Escape(dependency) + "\" /></Project>",
                 StringComparison.Ordinal
@@ -239,16 +239,16 @@ public sealed class ValidationCompletionTests
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
         // Source capture and three real compilation cycles prove content correctness, not a short latency budget.
         using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
-        const string C_FIXTURE = "tests/services/input/fixtures/Inno.Input.CompilationFixture";
-        const string C_PROJECT = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
-        const string C_TEST = "tests/services/input/Inno.Input.Tests/UnionCompilationProbe.cs";
+        const string FIXTURE = "tests/services/input/fixtures/Inno.Input.CompilationFixture";
+        const string PROJECT = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
+        const string TEST = "tests/services/input/Inno.Input.Tests/UnionCompilationProbe.cs";
         repository.Write(
-            C_FIXTURE + "/Inno.Input.CompilationFixture.csproj",
+            FIXTURE + "/Inno.Input.CompilationFixture.csproj",
             ValidationRepository.Project(
                 "<ItemGroup><ProjectReference Include=\"../../../../../src/foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj\" /></ItemGroup>"
             )
         );
-        repository.Write(C_FIXTURE + "/Probe.cs", """
+        repository.Write(FIXTURE + "/Probe.cs", """
             namespace Inno.Input.CompilationFixture;
 
             /// <summary>
@@ -267,8 +267,8 @@ public sealed class ValidationCompletionTests
 
             """);
         repository.Write(
-            C_PROJECT,
-            File.ReadAllText(repository.PathOf(C_PROJECT))
+            PROJECT,
+            File.ReadAllText(repository.PathOf(PROJECT))
                 .Replace(
                     "</Project>",
                     "<ItemGroup><ProjectReference Include=\"../fixtures/Inno.Input.CompilationFixture/Inno.Input.CompilationFixture.csproj\""
@@ -277,7 +277,7 @@ public sealed class ValidationCompletionTests
                 )
                 .Replace("<Project Sdk=", "<Project TreatAsLocalProperty=\"BuildProjectReferences\" Sdk=", StringComparison.Ordinal)
         );
-        repository.Write(C_TEST, """
+        repository.Write(TEST, """
             using Xunit;
             using Inno.Input.CompilationFixture;
 
@@ -293,8 +293,8 @@ public sealed class ValidationCompletionTests
         if (lateSelection)
         {
             repository.Write(
-                C_PROJECT,
-                File.ReadAllText(repository.PathOf(C_PROJECT))
+                PROJECT,
+                File.ReadAllText(repository.PathOf(PROJECT))
                     .Replace(
                         "<ItemGroup><ProjectReference Include=\"../fixtures/Inno.Input.CompilationFixture/Inno.Input.CompilationFixture.csproj\" /></ItemGroup>",
                         string.Empty,
@@ -326,7 +326,7 @@ public sealed class ValidationCompletionTests
             "sln",
             "InnoEngine.sln",
             "add",
-            C_FIXTURE + "/Inno.Input.CompilationFixture.csproj",
+            FIXTURE + "/Inno.Input.CompilationFixture.csproj",
             "--solution-folder",
             "tests/services/input/fixtures"
         );
@@ -334,7 +334,7 @@ public sealed class ValidationCompletionTests
         repository.Git("commit", "-m", "Declare the compilation dependency and its real assertion");
         var documentation = new ValidationDocumentationFixture(repository);
         documentation.Initialize();
-        await documentation.CaptureAsync(C_FIXTURE + "/Inno.Input.CompilationFixture.csproj");
+        await documentation.CaptureAsync(FIXTURE + "/Inno.Input.CompilationFixture.csproj");
         DocumentationResult documentationSnapshot = await documentation.IndexAsync();
 
         string dependencyOutput = string.Empty;
@@ -351,14 +351,14 @@ public sealed class ValidationCompletionTests
             if (value == 3 && variant)
             {
                 repository.Write(
-                    C_PROJECT,
-                    File.ReadAllText(repository.PathOf(C_PROJECT)).Replace(
+                    PROJECT,
+                    File.ReadAllText(repository.PathOf(PROJECT)).Replace(
                         "Inno.Input.CompilationFixture.csproj\"",
                         "Inno.Input.CompilationFixture.csproj\" AdditionalProperties=\"ArtifactsPath=$(ArtifactsPath)/variant\"",
                         StringComparison.Ordinal
                     )
                 );
-                repository.Git("add", C_PROJECT);
+                repository.Git("add", PROJECT);
                 repository.Git("commit", "-m", "Consume a second effective property instance");
                 // The first real run has established workspace ownership. Restore the extra NuGet output instance before measuring it.
                 using (await CoordinatedFileLease.AcquireAsync(
@@ -369,7 +369,7 @@ public sealed class ValidationCompletionTests
                 )) {
                     await repository.SdkAsync(
                         "restore",
-                        C_FIXTURE + "/Inno.Input.CompilationFixture.csproj",
+                        FIXTURE + "/Inno.Input.CompilationFixture.csproj",
                         "-p:ArtifactsPath=" + variantArtifacts,
                         "-p:Configuration=Debug",
                         "--disable-parallel",
@@ -377,7 +377,7 @@ public sealed class ValidationCompletionTests
                     );
                 }
             }
-            foreach (string relative in new[] { C_FIXTURE + "/Probe.cs", C_TEST })
+            foreach (string relative in new[] { FIXTURE + "/Probe.cs", TEST })
             {
                 string path = repository.PathOf(relative);
                 DateTime timestamp = File.GetLastWriteTimeUtc(path);

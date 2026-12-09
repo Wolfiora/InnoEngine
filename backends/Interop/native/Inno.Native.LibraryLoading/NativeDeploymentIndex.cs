@@ -16,7 +16,7 @@ public sealed class NativeDeploymentIndex
     /// <summary>
     /// Gets the index filename inside the explicitly deployed native directory.
     /// </summary>
-    public const string C_FILE_NAME = "Deployment.index";
+    public const string FILE_NAME = "Deployment.index";
 
     /// <summary>
     /// Freezes one product target and its explicit aliases without detecting the host OS.

@@ -8,9 +8,9 @@ namespace Inno.Native.Bgfx;
 public static unsafe partial class bgfx
 {
 #if DEBUG
-    internal const string C_LIB_NAME = "bgfx-shared-lib-debug";
+    internal const string LIB_NAME = "bgfx-shared-lib-debug";
 #else
-    internal const string C_LIB_NAME = "bgfx-shared-lib-release";
+    internal const string LIB_NAME = "bgfx-shared-lib-release";
 #endif
 
     static bgfx()
@@ -20,7 +20,7 @@ public static unsafe partial class bgfx
 #elif INNO_STATIC_NATIVE
         FromStatic();
 #else
-        Load(NativeDllLoader.FindNativeLibrary(C_LIB_NAME));
+        Load(NativeDllLoader.FindNativeLibrary(LIB_NAME));
 #endif
     }
 }

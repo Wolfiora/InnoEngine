@@ -217,10 +217,6 @@ internal static class Program
         string results,
         string scenario
     ) {
-        File.Copy(
-            Path.Combine(root, "src/composition/editor/Inno.Editor.Interactive/Layout/DefaultEditorLayout.ini"),
-            Path.Combine(project, "editor.ini")
-        );
         string directory = Directory.CreateDirectory(Path.Combine(project, "Assets/Acceptance")).FullName;
         string[] files = scenario == "Lifecycle" ? ["PanelLifecycle.editor.cs"] : ["WorkflowState.cs.txt", "WorkflowJourney.editor.cs.txt"];
         foreach (string file in files)

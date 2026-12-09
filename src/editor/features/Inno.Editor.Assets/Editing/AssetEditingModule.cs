@@ -24,7 +24,7 @@ public sealed partial class AssetEditingModule : EditorModule
     private readonly AssetPipeline m_pipeline;
     private readonly AssetEditorRegistry m_editors;
     private readonly AssetCreationRegistry m_creations;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly Logger m_log;
     private readonly PluginEnvironment m_plugins;
     private EditorContext? m_context;
@@ -51,7 +51,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Thrown when any required service is <see langword="null"/>.
     /// </exception>
     public AssetEditingModule(
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         AssetPipeline pipeline,
         PluginEnvironment plugins,
         TypeCatalog types,
@@ -74,7 +74,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Gets the editor interaction owner used by source operations.
     /// </summary>
     [ScriptingApiIgnore]
-    public EditorInteractions interactions => m_interactions;
+    public IEditorInteractionHost interactions => m_interactions;
 
     /// <summary>
     /// Gets the authoritative authoring pipeline; mutations must use its existing ownership protocol.
@@ -87,6 +87,39 @@ public sealed partial class AssetEditingModule : EditorModule
     /// </summary>
     public IReadOnlyList<AssetCreationMenuAttribute> creationTemplates
         => m_creations.templates.Select(static registration => registration.declaration).ToArray();
+
+    /// <summary>
+    /// Lists selectable references for a declared asset type in the supplied deployment scope.
+    /// </summary>
+    /// <param name="assetType">
+    /// The asset type accepted by the field.
+    /// </param>
+    /// <param name="scope">
+    /// The maximum visibility scope of the field.
+    /// </param>
+    /// <param name="owner">
+    /// The asset holding the reference, when the field has a file owner.
+    /// </param>
+    /// <returns>
+    /// Mounted paths and persistent asset reference tokens.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+        Type assetType,
+        AssetDeploymentScope scope,
+        AssetPath? owner = null
+    ) {
+        ArgumentNullException.ThrowIfNull(assetType);
+        if (owner is { } path)
+        {
+            AssetDeploymentScope ownerScope = AssetScopeRules.ReadPathScope(path);
+            if (AssetScopeRules.CanReference(scope, ownerScope))
+            {
+                scope = ownerScope;
+            }
+        }
+        return AssetReferenceChoices.Read(m_pipeline, scope, assetType.IsAssignableFrom);
+    }
 
     /// <summary>
     /// Checks that a creation template and writable destination are available.
@@ -232,7 +265,6 @@ public sealed partial class AssetEditingModule : EditorModule
         _ = m_pipeline.TryGetAssetType(AssetPath.Parse(relativePath), out Type? assetType);
         context = new AssetEditorContext(
             editor,
-            m_interactions,
             entry.assetPath.ToString(),
             entry.name,
             entry.isDirectory,
@@ -256,14 +288,22 @@ public sealed partial class AssetEditingModule : EditorModule
     public bool Open(AssetEditorContext context)
     {
         AssetEditor editor = m_editors.Resolve(context.assetType);
-        if (!editor.CanOpen(context))
-        {
-            return false;
-        }
         try
         {
-            editor.Open(context);
-            return true;
+            if (editor.CanOpen(context))
+            {
+                editor.Open(context);
+                return true;
+            }
+            AssetPath path = AssetPath.Parse(context.relativePath);
+            if (!context.isDirectory && path.localPath.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
+                && AssetScopeRules.ReadPathScope(path) != AssetDeploymentScope.Tests
+                && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
+            ) {
+                documents.Open(path);
+                return true;
+            }
+            return false;
         }
         catch (Exception exception)
         {
@@ -337,7 +377,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             m_interactions.history.RecordApplied(
                 "Rename Asset",
-                new EditorHistoryChange(AssetHistoryKinds.C_SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
             );
         }
         catch (Exception exception)
@@ -417,7 +457,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             history.RecordApplied(
                 "Move Asset",
-                new EditorHistoryChange(AssetHistoryKinds.C_SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
             );
         }
         catch (Exception exception)
@@ -466,7 +506,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             history.RecordApplied(
                 "Delete Asset",
-                new EditorHistoryChange(AssetHistoryKinds.C_SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
             );
         }
         catch (Exception exception)

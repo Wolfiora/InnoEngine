@@ -1,17 +1,253 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using Inno.Assets;
+using Inno.Core.Serialization;
+using Inno.Plugins;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
+using Inno.Testing.Scripting;
 
 namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void SdkPackagesLoadTransitivelyAndFailedRestorePreservesTheActiveGeneration()
+    {
+        string runtime = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime");
+        string editor = Path.Combine(m_fixture.projectRoot, "Assets", "Editor");
+        string feed = Path.Combine(m_fixture.projectRoot, "Packages");
+        Directory.CreateDirectory(runtime);
+        Directory.CreateDirectory(editor);
+        Directory.CreateDirectory(feed);
+        ConfigurePackageFeed(m_fixture.projectRoot, feed);
+
+        string leaf = CreatePackage(feed, "Fixture.Leaf", "1.0.0", "public static class Leaf { public static int Value => 7; }");
+        _ = CreatePackage(feed, "Fixture.Leaf", "2.0.0", "public static class Leaf { public static int Value => 8; }");
+        _ = CreatePackage(
+            feed,
+            "Fixture.Root",
+            "1.0.0",
+            "public static class Root { public static int Value => Leaf.Value; }",
+            leaf,
+            new XElement("dependency", new XAttribute("id", "Fixture.Leaf"), new XAttribute("version", "[1.0.0]"))
+        );
+        _ = CreatePackage(feed, "Fixture.Editor", "1.0.0", "public static class EditorPackage { public static int Value => 13; }");
+        WritePackageDefinition(runtime, "Fixture.RuntimeScripts", ScriptAssemblyScope.Runtime, "Fixture.Root@1.0.0");
+        WritePackageDefinition(editor, "Fixture.EditorScripts", ScriptAssemblyScope.Editor, "Fixture.Editor@1.0.0");
+        m_fixture.Write("Runtime/NuGetBehavior.cs", "public sealed class NuGetBehavior { public int version => Root.Value; }");
+        m_fixture.Write("Editor/NuGetView.editor.cs", "public sealed class NuGetView { public int version => EditorPackage.Value; }");
+
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "NuGetBehavior", 7);
+        _ = CaptureActiveType(m_fixture, "NuGetView", 13);
+
+        ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
+        Assert.True(player.success, FormatDiagnostics(player));
+        Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.Root.dll");
+        Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.Leaf.dll");
+        Assert.DoesNotContain(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.Editor.dll");
+
+        WritePackageDefinition(runtime, "Fixture.RuntimeScripts", ScriptAssemblyScope.Runtime, "Fixture.Root@1.0.0", "Fixture.Leaf@2.0.0");
+        ScriptCompilationResult failed = m_fixture.CompilePending(reload);
+        Assert.False(failed.success);
+        Assert.Contains(failed.diagnostics, static diagnostic => (
+            diagnostic.id == "INNO2014" && diagnostic.message.Contains("NU1608", StringComparison.Ordinal)
+        ));
+        Assert.False(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "NuGetBehavior", 7);
+    }
+
+    [Fact]
+    public void ManagedReferencesReloadByContentAndPreserveThePlayerScope()
+    {
+        string runtimeDirectory = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime");
+        string editorDirectory = Path.Combine(m_fixture.projectRoot, "Assets", "Editor");
+        Directory.CreateDirectory(runtimeDirectory);
+        Directory.CreateDirectory(editorDirectory);
+        string runtimeDll = Path.Combine(runtimeDirectory, "Fixture.RuntimeDependency.dll");
+        string editorDll = Path.Combine(editorDirectory, "Fixture.EditorDependency.dll");
+        WriteAssembly(runtimeDll, "public static class RuntimeDependency { public static int Value => 7; }");
+        WriteAssembly(editorDll, "public static class EditorDependency { public static int Value => 13; }");
+        WriteDefinition(runtimeDirectory, "RuntimeScripts", ScriptAssemblyScope.Runtime, Path.GetFileName(runtimeDll));
+        WriteDefinition(editorDirectory, "EditorScripts", ScriptAssemblyScope.Editor, Path.GetFileName(editorDll));
+        m_fixture.Write("Runtime/ManagedBehavior.cs", """
+            using InnoEngine.Scene;
+            public sealed class ManagedBehavior : GameBehavior { public int version => RuntimeDependency.Value; }
+            """);
+        m_fixture.Write("Editor/ManagedView.editor.cs", """
+            public sealed class ManagedView { public int version => EditorDependency.Value; }
+            """);
+
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 7);
+        _ = CaptureActiveType(m_fixture, "ManagedView", 13);
+
+        WriteAssembly(runtimeDll, "public static class RuntimeDependency { public static int Value => 8; }");
+        ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
+        Assert.True(replacement.success, FormatDiagnostics(replacement));
+        Assert.NotEqual(first.outputDirectory, replacement.outputDirectory);
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 8);
+
+        ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
+        Assert.True(player.success, FormatDiagnostics(player));
+        Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == Path.GetFileName(runtimeDll));
+        Assert.DoesNotContain(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == Path.GetFileName(editorDll));
+
+        File.WriteAllBytes(runtimeDll, [1, 2, 3]);
+        ScriptCompilationResult failed = m_fixture.CompilePending(reload);
+        Assert.False(failed.success);
+        Assert.False(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 8);
+    }
+
+    [Fact]
+    public void InstalledPluginReloadsDeclaredManagedLibraryAndDeploysTransitiveRuntimePackages()
+    {
+        const string LIBRARY_NAME = "Fixture.PluginEditorLibrary.dll";
+        const string RUNTIME_DEFINITION = "Assets/Runtime/Runtime.iasmdef";
+        const string EDITOR_DEFINITION = "Assets/Editor/Editor.iasmdef";
+        const string EDITOR_LIBRARY = "Assets/Editor/" + LIBRARY_NAME;
+        const string RUNTIME_SCRIPT = "Assets/Runtime/PluginPackageBehavior.cs";
+        const string EDITOR_SCRIPT = "Assets/Editor/PluginManagedView.editor.cs";
+        const string RUNTIME_SOURCE = """
+            using InnoEngine.Scene;
+            public sealed class PluginPackageBehavior : GameBehavior { public int version => Root.Value; }
+            """;
+        const string EDITOR_SOURCE = "public sealed class PluginManagedView { public int version => EditorLibrary.Value; }";
+        string feed = Path.Combine(m_fixture.projectRoot, "Packages");
+        Directory.CreateDirectory(feed);
+        string leaf = CreatePackage(feed, "Fixture.PluginLeaf", "1.0.0", "public static class Leaf { public static int Value => 7; }");
+        _ = CreatePackage(
+            feed,
+            "Fixture.PluginRoot",
+            "1.0.0",
+            "public static class Root { public static int Value => Leaf.Value; }",
+            leaf,
+            new XElement("dependency", new XAttribute("id", "Fixture.PluginLeaf"), new XAttribute("version", "[1.0.0]"))
+        );
+        string library = Path.Combine(m_fixture.projectRoot, LIBRARY_NAME);
+        Guid runtimeSourceID = Guid.NewGuid();
+        Guid editorSourceID = Guid.NewGuid();
+        Guid runtimeDefinitionID = Guid.NewGuid();
+        Guid editorDefinitionID = Guid.NewGuid();
+        Guid runtimeDirectoryID = Guid.NewGuid();
+        Guid editorDirectoryID = Guid.NewGuid();
+        byte[] runtimeDefinitionBytes = m_fixture.assets.CreateSourceStore().Encode(
+            new ScriptAssemblyDefinitionAsset(
+                "Fixture.PluginRuntime",
+                ScriptAssemblyScope.Runtime,
+                packageReferences: ["Fixture.PluginRoot@1.0.0"]
+            )
+        );
+        byte[] editorDefinitionBytes = m_fixture.assets.CreateSourceStore().Encode(
+            new ScriptAssemblyDefinitionAsset("Fixture.PluginEditor", ScriptAssemblyScope.Editor, managedReferences: [LIBRARY_NAME])
+        );
+        static byte[] AssetMeta(
+            SerializationRegistry serialization,
+            Guid id,
+            AssetSourceKind kind,
+            string importer = ""
+        ) => serialization.Serialize(
+            new ScriptingAssetSourceMeta
+            {
+                persistentId = id,
+                sourceKind = (int)kind,
+                importerId = importer
+            }
+        );
+        int revision = 13;
+        void Install(
+            string root,
+            SerializationRegistry serialization
+        ) {
+            const string DEFINITION_IMPORTER = "inno.editor.script-assembly-definition";
+            WriteAssembly(library, $"public static class EditorLibrary {{ public static int Value => {revision}; }}");
+            WritePluginPackage(
+                root,
+                "managed.iplugin",
+                serialization,
+                new PluginManifest
+                {
+                    pluginId = "tests.managed",
+                    displayName = "Managed plugin",
+                    assemblyDefinitions = [RUNTIME_DEFINITION, EDITOR_DEFINITION],
+                    managedDependencies = [EDITOR_LIBRARY]
+                },
+                new Dictionary<string, byte[]>
+                {
+                    ["Assets/Runtime.imeta"] = AssetMeta(serialization, runtimeDirectoryID, AssetSourceKind.Directory),
+                    ["Assets/Editor.imeta"] = AssetMeta(serialization, editorDirectoryID, AssetSourceKind.Directory),
+                    [RUNTIME_DEFINITION] = runtimeDefinitionBytes,
+                    [RUNTIME_DEFINITION + ".imeta"] = AssetMeta(
+                        serialization,
+                        runtimeDefinitionID,
+                        AssetSourceKind.File,
+                        DEFINITION_IMPORTER
+                    ),
+                    [EDITOR_DEFINITION] = editorDefinitionBytes,
+                    [EDITOR_DEFINITION + ".imeta"] = AssetMeta(
+                        serialization,
+                        editorDefinitionID,
+                        AssetSourceKind.File,
+                        DEFINITION_IMPORTER
+                    ),
+                    [EDITOR_LIBRARY] = File.ReadAllBytes(library),
+                    [RUNTIME_SCRIPT] = Encoding.UTF8.GetBytes(RUNTIME_SOURCE),
+                    [RUNTIME_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, runtimeSourceID),
+                    [EDITOR_SCRIPT] = Encoding.UTF8.GetBytes(EDITOR_SOURCE),
+                    [EDITOR_SCRIPT + ".imeta"] = CreateScriptSourceMeta(serialization, editorSourceID)
+                }
+            );
+        }
+        using var fixture = new ScriptingFixture(Install);
+        ConfigurePackageFeed(fixture.projectRoot, feed);
+        using ScriptReloadHost reload = fixture.CreateReloadHost();
+        reload.Start();
+
+        ScriptCompilationResult first = fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        _ = CaptureActiveType(fixture, "PluginPackageBehavior", 7);
+        WeakReference oldEditorType = CaptureActiveType(fixture, "PluginManagedView", 13);
+
+        revision = 14;
+        Install(fixture.projectRoot, fixture.host.serialization);
+        Assert.True(fixture.RefreshPlugins());
+        ScriptCompilationResult replacement = fixture.CompilePendingPluginReload(reload);
+        Assert.True(replacement.success, FormatDiagnostics(replacement));
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+
+        Assert.False(oldEditorType.IsAlive);
+        _ = CaptureActiveType(fixture, "PluginPackageBehavior", 7);
+        _ = CaptureActiveType(fixture, "PluginManagedView", 14);
+        ScriptCompilationResult player = fixture.CompileRuntimeDeployment();
+        Assert.True(player.success, FormatDiagnostics(player));
+        Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.PluginRoot.dll");
+        Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.PluginLeaf.dll");
+        Assert.DoesNotContain(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == LIBRARY_NAME);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("corrupt")]
@@ -111,19 +347,98 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 
     private void WriteAssembly(
         string path,
-        string source
+        string source,
+        string? dependency = null
     ) {
+        IEnumerable<MetadataReference> framework = m_fixture.compilationEnvironment.Capture().frameworkReferences
+            .Select(static reference => MetadataReference.CreateFromFile(reference));
         CSharpCompilation compilation = CSharpCompilation.Create(
             Path.GetFileNameWithoutExtension(path),
             [CSharpSyntaxTree.ParseText(source)],
-            m_fixture.compilationEnvironment.Capture().frameworkReferences
-                .Select(static reference => MetadataReference.CreateFromFile(reference)),
+            dependency is null ? framework : framework.Append(MetadataReference.CreateFromFile(dependency)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
         using FileStream output = File.Create(path);
         Microsoft.CodeAnalysis.Emit.EmitResult result = compilation.Emit(output);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
     }
+
+    private string CreatePackage(
+        string feed,
+        string id,
+        string version,
+        string source,
+        string? compileDependency = null,
+        XElement? packageDependency = null
+    ) {
+        string output = Path.Combine(feed, version);
+        Directory.CreateDirectory(output);
+        string library = Path.Combine(output, id + ".dll");
+        WriteAssembly(library, source, compileDependency);
+        using ZipArchive package = ZipFile.Open(Path.Combine(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
+        _ = package.CreateEntryFromFile(library, $"lib/net10.0/{id}.dll");
+        using Stream manifest = package.CreateEntry(id + ".nuspec").Open();
+        new XDocument(
+            new XElement(
+                "package",
+                new XElement(
+                    "metadata",
+                    new XElement("id", id),
+                    new XElement("version", version),
+                    new XElement("authors", "InnoEngine tests"),
+                    new XElement("description", "Managed scripting test package."),
+                    new XElement("dependencies", new XElement("group", new XAttribute("targetFramework", "net10.0"), packageDependency))
+                )
+            )
+        ).Save(manifest);
+        return library;
+    }
+
+    private void WritePackageDefinition(
+        string directory,
+        string name,
+        ScriptAssemblyScope scope,
+        params string[] packages
+    ) => File.WriteAllBytes(
+        Path.Combine(directory, name + ".iasmdef"),
+        m_fixture.assets.CreateSourceStore().Encode(
+            new ScriptAssemblyDefinitionAsset(name, scope, packageReferences: packages)
+        )
+    );
+
+    private void WriteDefinition(
+        string directory,
+        string name,
+        ScriptAssemblyScope scope,
+        string dll
+    ) => File.WriteAllBytes(
+        Path.Combine(directory, name + ".iasmdef"),
+        m_fixture.assets.CreateSourceStore().Encode(
+            new ScriptAssemblyDefinitionAsset(name, scope, managedReferences: [dll])
+        )
+    );
+
+    private static void ConfigurePackageFeed(
+        string projectRoot,
+        string feed
+    ) => new XDocument(
+        new XElement(
+            "configuration",
+            new XElement(
+                "packageSources",
+                new XElement("clear"),
+                new XElement("add", new XAttribute("key", "test"), new XAttribute("value", feed))
+            ),
+            new XElement(
+                "config",
+                new XElement(
+                    "add",
+                    new XAttribute("key", "globalPackagesFolder"),
+                    new XAttribute("value", "./PackageCache")
+                )
+            )
+        )
+    ).Save(Path.Combine(projectRoot, "NuGet.Config"));
 
     private sealed class Stages : IProgress<ScriptCompilationProgress>
     {

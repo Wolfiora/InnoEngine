@@ -19,16 +19,47 @@ internal sealed record ScriptSourceSet(
     IReadOnlyList<ScriptAssemblyInput> assemblies,
     bool includesEditor
 ) {
-    private const string C_GAME_ASSEMBLY_NAME = "Inno.GameScripts";
-    private const string C_EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
-    private const string C_TEST_ASSEMBLY_NAME = "Inno.TestScripts";
-    private const string C_TEST_SUFFIX = ".test.cs";
+    private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
+    private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
+    private const string TEST_ASSEMBLY_NAME = "Inno.TestScripts";
+
+    internal IEnumerable<ScriptManagedReference> GetCompilationReferences(ScriptAssemblyInput assembly)
+        => GetManagedReferences(assembly).Concat(assembly.packageCompileReferences);
+
+    internal IReadOnlyList<ScriptManagedReference> GetManagedReferences(ScriptAssemblyInput assembly)
+    {
+        Dictionary<string, ScriptAssemblyInput> byName = assemblies.ToDictionary(
+            static value => value.name,
+            StringComparer.OrdinalIgnoreCase
+        );
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var references = new Dictionary<string, ScriptManagedReference>(StringComparer.OrdinalIgnoreCase);
+        Visit(assembly);
+        return references.Values.OrderBy(static reference => reference.name, StringComparer.Ordinal).ToArray();
+
+        void Visit(ScriptAssemblyInput input)
+        {
+            if (!visited.Add(input.name))
+            {
+                return;
+            }
+            foreach (ScriptManagedReference reference in input.managedReferences)
+            {
+                references.TryAdd(reference.name, reference);
+            }
+            foreach (string dependency in input.references)
+            {
+                Visit(byName[dependency]);
+            }
+        }
+    }
 
     internal static ScriptSourceSet Discover(
         AssetPipeline assets,
         PluginEnvironment plugins,
         bool includeEditor,
-        IAssetSourceSnapshot? sourceSnapshot = null
+        IAssetSourceSnapshot? sourceSnapshot = null,
+        IScriptPresentationCompiler? presentationCompiler = null
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(plugins);
@@ -50,31 +81,35 @@ internal sealed record ScriptSourceSet(
                 !entry.isSampleContent
                 && string.Equals(entry.extension, ".iasmdef", StringComparison.OrdinalIgnoreCase)
             ))
-            .Select(entry => ParseDefinition(entry, candidateAssets, assets))
+            .Select(entry => ParseDefinition(entry, candidateAssets, assets, includeEditor))
             .OrderBy(static definition => definition.source.value, StringComparer.Ordinal)
             .ThenBy(static definition => definition.directory, StringComparer.Ordinal)
             .ToArray();
 
+        ScriptAssemblyDefinition[] activeDefinitions = includeEditor && presentationCompiler is not null
+            ? explicitDefinitions
+            : explicitDefinitions.Where(static definition => !definition.editorPresentation).ToArray();
         var builders = new Dictionary<string, AssemblyBuilder>(StringComparer.OrdinalIgnoreCase);
-        foreach (ScriptAssemblyDefinition definition in explicitDefinitions)
+        foreach (ScriptAssemblyDefinition definition in activeDefinitions)
         {
             AddBuilder(builders, definition);
         }
-        if (builders.ContainsKey(C_GAME_ASSEMBLY_NAME) || builders.ContainsKey(C_EDITOR_ASSEMBLY_NAME)
-            || builders.ContainsKey(C_TEST_ASSEMBLY_NAME)
+        if (builders.ContainsKey(GAME_ASSEMBLY_NAME) || builders.ContainsKey(EDITOR_ASSEMBLY_NAME)
+            || builders.ContainsKey(TEST_ASSEMBLY_NAME)
         ) {
             throw new InvalidDataException(
-                $"Assembly definitions cannot use the reserved {C_GAME_ASSEMBLY_NAME}, {C_EDITOR_ASSEMBLY_NAME} or {C_TEST_ASSEMBLY_NAME} names."
+                $"Assembly definitions cannot use the reserved {GAME_ASSEMBLY_NAME}, {EDITOR_ASSEMBLY_NAME} or {TEST_ASSEMBLY_NAME} names."
             );
         }
 
         PluginCandidate[] codePlugins = plugins.compilationPlugins
             .Where(candidate => entries.Any(entry => (
                 entry.assetPath.source == candidate.sourceMount.id
-                && string.Equals(entry.extension, ".cs", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(entry.extension, ".cs", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(entry.extension, ".iasmdef", StringComparison.OrdinalIgnoreCase))
             )))
             .ToArray();
-        ValidateManifestDefinitions(entries, explicitDefinitions, codePlugins);
+        ValidateManifestDefinitions(entries, explicitDefinitions, plugins.compilationPlugins, includeEditor);
 
         var pluginDefaultNames = new Dictionary<string, PluginDefaultNames>(StringComparer.Ordinal);
         foreach (PluginCandidate plugin in codePlugins)
@@ -127,7 +162,7 @@ internal sealed record ScriptSourceSet(
                     CreateDefaultDefinition(
                         testsName,
                         plugin.sourceMount.id,
-                        ScriptAssemblyScope.Editor,
+                        ScriptAssemblyScope.Tests,
                         AssemblyDomain.InnoPlugin,
                         plugin.manifest.pluginId,
                         "plugin-default-tests"
@@ -139,7 +174,7 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_GAME_ASSEMBLY_NAME,
+                GAME_ASSEMBLY_NAME,
                 AssetSourceID.project,
                 ScriptAssemblyScope.Runtime,
                 AssemblyDomain.InnoScripting,
@@ -150,7 +185,7 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_EDITOR_ASSEMBLY_NAME,
+                EDITOR_ASSEMBLY_NAME,
                 AssetSourceID.project,
                 ScriptAssemblyScope.Editor,
                 AssemblyDomain.InnoScripting,
@@ -161,19 +196,36 @@ internal sealed record ScriptSourceSet(
         AddBuilder(
             builders,
             CreateDefaultDefinition(
-                C_TEST_ASSEMBLY_NAME,
+                TEST_ASSEMBLY_NAME,
                 AssetSourceID.project,
-                ScriptAssemblyScope.Editor,
+                ScriptAssemblyScope.Tests,
                 AssemblyDomain.InnoScripting,
                 string.Empty,
                 "project-default-tests"
             )
         );
 
-        ConfigureDefaultReferences(builders, explicitDefinitions, codePlugins, pluginDefaultNames);
+        ConfigureDefaultReferences(
+            builders,
+            activeDefinitions.Where(static definition => !definition.editorPresentation).ToArray(),
+            codePlugins,
+            pluginDefaultNames
+        );
+        if (includeEditor && presentationCompiler is not null)
+        {
+            HashSet<string> extensions = presentationCompiler.sourceExtensions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (AssetFileEntry entry in entries.Where(entry => !entry.isSampleContent && extensions.Contains(entry.extension)))
+            {
+                if (FindNearestDefinition(entry.assetPath, explicitDefinitions) is { editorPresentation: true } definition)
+                {
+                    builders[definition.name].presentationSources.Add(CreateSourceInput(entry, candidateAssets, assets));
+                }
+            }
+        }
         foreach (AssetFileEntry entry in entries.Where(static entry =>
                      string.Equals(entry.extension, ".cs", StringComparison.OrdinalIgnoreCase))
         ) {
+            ScriptAssemblyScope fileScope = ScriptSourceScope.ReadPath(entry.assetPath);
             if (entry.isSampleContent)
             {
                 if (entry.assetPath.source == AssetSourceID.project)
@@ -189,19 +241,24 @@ internal sealed record ScriptSourceSet(
                 ) {
                     throw new InvalidDataException($"Sample script '{entry.assetPath}' has no active Plugin.");
                 }
-                builders[sampleNames.samples].sources.Add(CreateSourceInput(entry, candidateAssets, assets));
+                string assembly = fileScope == ScriptAssemblyScope.Tests ? sampleNames.tests : sampleNames.samples;
+                builders[assembly].sources.Add(CreateSourceInput(entry, candidateAssets, assets));
                 continue;
             }
             ScriptAssemblyDefinition? definition = FindNearestDefinition(entry.assetPath, explicitDefinitions);
-            bool test = entry.assetPath.localPath.EndsWith(C_TEST_SUFFIX, StringComparison.OrdinalIgnoreCase);
-            if (test && !includeEditor)
+            if (definition is not null && fileScope > definition.scope)
+            {
+                definition = null;
+            }
+            ScriptAssemblyScope scope = definition?.scope ?? fileScope;
+            if (!includeEditor && scope != ScriptAssemblyScope.Runtime)
             {
                 continue;
             }
-            ScriptAssemblyScope scope = definition?.scope
-                                        ?? (test || entry.assetPath.localPath.EndsWith(".editor.cs", StringComparison.OrdinalIgnoreCase)
-                                            ? ScriptAssemblyScope.Editor
-                                            : ScriptAssemblyScope.Runtime);
+            if (definition is { editorPresentation: true } && (!includeEditor || presentationCompiler is null))
+            {
+                continue;
+            }
             AssemblyBuilder builder;
             if (definition is not null)
             {
@@ -209,11 +266,12 @@ internal sealed record ScriptSourceSet(
             }
             else if (entry.assetPath.source == AssetSourceID.project)
             {
-                builder = builders[test
-                                   ? C_TEST_ASSEMBLY_NAME
-                                   : scope == ScriptAssemblyScope.Editor
-                                     ? C_EDITOR_ASSEMBLY_NAME
-                                     : C_GAME_ASSEMBLY_NAME];
+                builder = builders[scope switch
+                {
+                    ScriptAssemblyScope.Tests => TEST_ASSEMBLY_NAME,
+                    ScriptAssemblyScope.Editor => EDITOR_ASSEMBLY_NAME,
+                    _ => GAME_ASSEMBLY_NAME
+                }];
             }
             else
             {
@@ -225,7 +283,12 @@ internal sealed record ScriptSourceSet(
                         $"Script '{entry.assetPath}' does not belong to an active Plugin source."
                     );
                 }
-                builder = builders[test ? names.tests : scope == ScriptAssemblyScope.Editor ? names.editor : names.runtime];
+                builder = builders[scope switch
+                {
+                    ScriptAssemblyScope.Tests => names.tests,
+                    ScriptAssemblyScope.Editor => names.editor,
+                    _ => names.runtime
+                }];
             }
             builder.sources.Add(CreateSourceInput(entry, candidateAssets, assets));
         }
@@ -236,25 +299,53 @@ internal sealed record ScriptSourceSet(
                 .Where(static pair => pair.Value.definition.scope == ScriptAssemblyScope.Runtime)
                 .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         ScriptAssemblyInput[] assemblies = ValidateAndOrderAssemblies(compilationBuilders, plugins);
+        ValidateManagedReferenceOwners(assemblies);
         return new ScriptSourceSet(
-            builders[C_GAME_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray(),
+            builders[GAME_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray(),
             includeEditor
-            ? builders[C_EDITOR_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray()
+            ? builders[EDITOR_ASSEMBLY_NAME].sources.Select(static source => source.sourcePath).ToArray()
             : [],
             includeEditor
-            ? explicitDefinitions
-            : explicitDefinitions.Where(static definition => (
-                definition.scope == ScriptAssemblyScope.Runtime
-            )).ToArray(),
+            ? activeDefinitions
+            : activeDefinitions.Where(static definition => definition.scope == ScriptAssemblyScope.Runtime).ToArray(),
             assemblies,
             includeEditor
         );
     }
 
+    internal static void ValidateManagedReferenceOwners(IReadOnlyList<ScriptAssemblyInput> assemblies)
+    {
+        HashSet<string> scriptNames = assemblies.Select(static assembly => assembly.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var owners = new Dictionary<string, (AssemblyDomain domain, string owner, string fingerprint)>(StringComparer.OrdinalIgnoreCase);
+        foreach (ScriptAssemblyInput assembly in assemblies)
+        {
+            string owner = assembly.domain == AssemblyDomain.InnoPlugin
+                           ? assembly.ownerPluginID
+                           : assembly.scope.ToString();
+            foreach (ScriptManagedReference reference in assembly.managedArtifacts)
+            {
+                if (scriptNames.Contains(reference.name))
+                {
+                    throw new InvalidDataException($"Managed reference '{reference.name}' duplicates a script assembly.");
+                }
+                if (owners.TryGetValue(reference.name, out var previous)
+                    && previous != (assembly.domain, owner, reference.fingerprint)
+                ) {
+                    throw new InvalidDataException(
+                        $"Managed reference '{reference.name}' has conflicting files or module owners. "
+                        + "Declare it in one module and use script assembly references to share that module's API."
+                    );
+                }
+                owners.TryAdd(reference.name, (assembly.domain, owner, reference.fingerprint));
+            }
+        }
+    }
+
     private static ScriptAssemblyDefinition ParseDefinition(
         AssetFileEntry entry,
         IAssetSourceSnapshot? candidateAssets,
-        AssetPipeline assets
+        AssetPipeline assets,
+        bool includeEditor
     ) {
         ScriptAssemblyDefinitionAsset asset = candidateAssets is null
                                               ? assets.Load<ScriptAssemblyDefinitionAsset>(entry.assetPath)
@@ -267,19 +358,41 @@ internal sealed record ScriptSourceSet(
             throw new InvalidDataException($"Script assembly definition '{entry.assetPath}' has no metadata.");
         }
         bool isPlugin = entry.assetPath.source != AssetSourceID.project;
+        string directory = Path.GetDirectoryName(entry.assetPath.localPath)?.Replace('\\', '/') ?? string.Empty;
+        ScriptManagedReference[] managedReferences = [];
+        if ((includeEditor || asset.scope == ScriptAssemblyScope.Runtime) && asset.managedReferences.Length > 0)
+        {
+            AssetSourceMount mount = (candidateAssets?.sourceMounts ?? assets.sourceMounts)
+                .Single(candidate => candidate.id == entry.assetPath.source);
+            managedReferences = asset.managedReferences.Order(StringComparer.Ordinal).Select(reference =>
+            {
+                string localPath = directory.Length == 0 ? reference : directory + "/" + reference;
+                if (asset.scope == ScriptAssemblyScope.Runtime
+                    && AssetSample.IsRuntimeExcluded(new AssetPath(mount.id, localPath), isDirectory: false)
+                ) {
+                    throw new InvalidDataException($"Runtime assembly '{asset.assemblyName}' references sample content '{localPath}'.");
+                }
+                return ScriptManagedReference.Capture(mount, localPath);
+            }).ToArray();
+        }
         return new ScriptAssemblyDefinition(
             asset.assemblyName,
             entry.assetPath.source,
-            Path.GetDirectoryName(entry.assetPath.localPath)?.Replace('\\', '/') ?? string.Empty,
+            directory,
             asset.scope,
             isPlugin ? AssemblyDomain.InnoPlugin : AssemblyDomain.InnoScripting,
             isPlugin ? entry.assetPath.source.value : string.Empty,
             asset.references,
+            managedReferences,
+            asset.GetPackageReferences(),
             asset.defines,
             asset.nullable,
             asset.allowUnsafe,
             ComputeDefinitionHash(asset)
-        );
+        )
+        {
+            editorPresentation = asset.editorPresentation
+        };
     }
 
     private static ScriptSourceInput CreateSourceInput(
@@ -324,10 +437,13 @@ internal sealed record ScriptSourceSet(
                 asset.assemblyName,
                 asset.scope.ToString(),
                 asset.nullable.ToString(),
-                asset.allowUnsafe.ToString()
+                asset.allowUnsafe.ToString(),
+                asset.editorPresentation.ToString()
             }
                 .Concat(asset.references.OrderBy(static value => value, StringComparer.Ordinal))
                 .Concat(asset.defines.OrderBy(static value => value, StringComparer.Ordinal))
+                .Concat(asset.managedReferences.OrderBy(static value => value, StringComparer.Ordinal))
+                .Concat(asset.packageReferences.OrderBy(static value => value, StringComparer.Ordinal))
         );
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
     }
@@ -335,9 +451,9 @@ internal sealed record ScriptSourceSet(
     private static void ValidateManifestDefinitions(
         IReadOnlyList<AssetFileEntry> entries,
         IReadOnlyList<ScriptAssemblyDefinition> definitions,
-        IReadOnlyList<PluginCandidate> plugins
+        IReadOnlyList<PluginCandidate> plugins,
+        bool includeEditor
     ) {
-        _ = definitions;
         foreach (PluginCandidate plugin in plugins)
         {
             string[] declared = plugin.manifest.assemblyDefinitions
@@ -346,6 +462,7 @@ internal sealed record ScriptSourceSet(
                     ? path["Assets/".Length..]
                     : path
                 ))
+                .Where(path => !AssetSample.Contains(new AssetPath(plugin.sourceMount.id, path), isDirectory: false))
                 .OrderBy(static path => path, StringComparer.Ordinal)
                 .ToArray();
             string[] discovered = entries
@@ -363,6 +480,22 @@ internal sealed record ScriptSourceSet(
                     $"Plugin '{plugin.manifest.pluginId}' assemblyDefinitions do not match its imported .iasmdef sources."
                 );
             }
+            if (includeEditor)
+            {
+                IEnumerable<string> declaredLibraries = plugin.manifest.managedDependencies.Where(path =>
+                    !AssetSample.Contains(new AssetPath(plugin.sourceMount.id, path["Assets/".Length..]), isDirectory: false));
+                IEnumerable<string> resolvedLibraries = definitions.Where(definition => definition.source == plugin.sourceMount.id)
+                    .SelectMany(static definition => definition.managedReferences)
+                    .Select(
+                        reference => "Assets/" + Path.GetRelativePath(plugin.sourceMount.rootPath, reference.sourcePath).Replace('\\', '/')
+                    );
+                if (!declaredLibraries.ToHashSet(StringComparer.Ordinal).SetEquals(resolvedLibraries))
+                {
+                    throw new InvalidDataException(
+                        $"Plugin '{plugin.manifest.pluginId}' managedDependencies do not match its assembly definitions."
+                    );
+                }
+            }
         }
     }
 
@@ -372,9 +505,9 @@ internal sealed record ScriptSourceSet(
         IReadOnlyList<PluginCandidate> plugins,
         IReadOnlyDictionary<string, PluginDefaultNames> defaultNames
     ) {
-        AssemblyBuilder game = builders[C_GAME_ASSEMBLY_NAME];
-        AssemblyBuilder editor = builders[C_EDITOR_ASSEMBLY_NAME];
-        AssemblyBuilder tests = builders[C_TEST_ASSEMBLY_NAME];
+        AssemblyBuilder game = builders[GAME_ASSEMBLY_NAME];
+        AssemblyBuilder editor = builders[EDITOR_ASSEMBLY_NAME];
+        AssemblyBuilder tests = builders[TEST_ASSEMBLY_NAME];
         foreach (PluginCandidate plugin in plugins)
         {
             PluginDefaultNames names = defaultNames[plugin.manifest.pluginId];
@@ -400,8 +533,11 @@ internal sealed record ScriptSourceSet(
                     {
                         runtime.references.Add(dependency.name);
                     }
-                    pluginEditor.references.Add(dependency.name);
-                    samples?.references.Add(dependency.name);
+                    if (dependency.scope != ScriptAssemblyScope.Tests)
+                    {
+                        pluginEditor.references.Add(dependency.name);
+                        samples?.references.Add(dependency.name);
+                    }
                     pluginTests?.references.Add(dependency.name);
                 }
                 if (defaultNames.TryGetValue(dependencyID, out PluginDefaultNames dependencyDefaults))
@@ -428,13 +564,16 @@ internal sealed record ScriptSourceSet(
                 {
                     game.references.Add(definition.name);
                 }
-                editor.references.Add(definition.name);
+                if (definition.scope != ScriptAssemblyScope.Tests)
+                {
+                    editor.references.Add(definition.name);
+                }
                 tests.references.Add(definition.name);
             }
         }
-        editor.references.Add(C_GAME_ASSEMBLY_NAME);
-        tests.references.Add(C_GAME_ASSEMBLY_NAME);
-        tests.references.Add(C_EDITOR_ASSEMBLY_NAME);
+        editor.references.Add(GAME_ASSEMBLY_NAME);
+        tests.references.Add(GAME_ASSEMBLY_NAME);
+        tests.references.Add(EDITOR_ASSEMBLY_NAME);
     }
 
     private static ScriptAssemblyDefinition? FindNearestDefinition(
@@ -468,11 +607,17 @@ internal sealed record ScriptSourceSet(
                         $"Script assembly '{builder.definition.name}' references unknown assembly '{reference}'."
                     );
                 }
-                if (builder.definition.scope == ScriptAssemblyScope.Runtime
-                    && dependency.definition.scope == ScriptAssemblyScope.Editor
-                ) {
+                if (builder.definition.scope < dependency.definition.scope)
+                {
                     throw new InvalidDataException(
-                        $"Runtime script assembly '{builder.definition.name}' cannot reference editor assembly '{reference}'."
+                        $"{builder.definition.scope} script assembly '{builder.definition.name}' "
+                        + $"cannot reference {dependency.definition.scope} assembly '{reference}'."
+                    );
+                }
+                if (dependency.definition.editorPresentation && !builder.definition.editorPresentation)
+                {
+                    throw new InvalidDataException(
+                        $"Script assembly '{builder.definition.name}' cannot reference presentation assembly '{reference}'."
                     );
                 }
                 ValidateDomainDependency(builder.definition, dependency.definition, plugins);
@@ -510,11 +655,18 @@ internal sealed record ScriptSourceSet(
                 builder.definition.ownerPluginID,
                 builder.sources.OrderBy(static value => value.assetPath.ToString(), StringComparer.Ordinal).ToArray(),
                 referencesByAssembly[name],
+                builder.definition.managedReferences,
+                builder.definition.packageReferences,
                 builder.definition.defines,
                 builder.definition.nullable,
                 builder.definition.allowUnsafe,
                 builder.definition.configurationHash
-            );
+            )
+            {
+                editorPresentation = builder.definition.editorPresentation,
+                presentationRoot = builder.definition.directory,
+                presentationSources = builder.presentationSources
+            };
         }).ToArray();
     }
 
@@ -562,6 +714,8 @@ internal sealed record ScriptSourceSet(
         scope,
         domain,
         ownerPluginID,
+        [],
+        [],
         [],
         ["DEBUG", "TRACE"],
         nullable: true,
@@ -616,6 +770,7 @@ internal sealed record ScriptSourceSet(
 
         internal ScriptAssemblyDefinition definition { get; }
         internal List<ScriptSourceInput> sources { get; } = [];
+        internal List<ScriptSourceInput> presentationSources { get; } = [];
         internal List<string> references { get; } = [];
     }
 
@@ -635,11 +790,15 @@ internal sealed record ScriptAssemblyDefinition(
     AssemblyDomain domain,
     string ownerPluginID,
     IReadOnlyList<string> references,
+    IReadOnlyList<ScriptManagedReference> managedReferences,
+    IReadOnlyList<ScriptPackageReference> packageReferences,
     IReadOnlyList<string> defines,
     bool nullable,
     bool allowUnsafe,
     string configurationHash
-);
+) {
+    internal bool editorPresentation { get; init; }
+}
 
 internal sealed record ScriptAssemblyInput(
     string name,
@@ -648,11 +807,20 @@ internal sealed record ScriptAssemblyInput(
     string ownerPluginID,
     IReadOnlyList<ScriptSourceInput> sources,
     IReadOnlyList<string> references,
+    IReadOnlyList<ScriptManagedReference> managedReferences,
+    IReadOnlyList<ScriptPackageReference> packageReferences,
     IReadOnlyList<string> defines,
     bool nullable,
     bool allowUnsafe,
     string definitionHash
-);
+) {
+    internal bool editorPresentation { get; init; }
+    internal string presentationRoot { get; init; } = string.Empty;
+    internal IReadOnlyList<ScriptSourceInput> presentationSources { get; init; } = [];
+    internal IReadOnlyList<ScriptManagedReference> packageCompileReferences { get; init; } = [];
+    internal IReadOnlyList<ScriptManagedReference> packageRuntimeReferences { get; init; } = [];
+    internal IEnumerable<ScriptManagedReference> managedArtifacts => managedReferences.Concat(packageRuntimeReferences);
+}
 
 internal sealed record ScriptSourceInput(
     AssetPath assetPath,

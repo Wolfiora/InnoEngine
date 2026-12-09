@@ -112,7 +112,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         VerifyPanelOwnership(fixture, runtime, previews);
         EditorActionResult rendered = client.Execute(
             runtime.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_RENDER,
+                EditorPreviewActionIDs.RENDER,
                 new EditorPreviewRender { pixelWidth = 320, pixelHeight = 200 },
                 [scene]
             )
@@ -128,10 +128,10 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         inputs.Report(viewportID, 1, Vector2.Zero, new Vector2(320, 200), true, true);
         inputs.CompleteFrame();
         inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Key 1", Assert.Single(previews.Capture()).name);
         inputs.ReleaseFocus(viewportID);
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         version = 0;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -139,7 +139,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.False(fixture.CompilePendingPluginReload(reload).success);
         Assert.False(reload.ApplyPendingReload());
         fixture.RejectPluginCandidate();
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         Assert.DoesNotContain(viewportID, rendering.released);
         version = 2;
@@ -150,7 +150,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         string retiredPath = Path.Combine(fixture.projectRoot, "Library", "retired.png");
         EditorActionResult retiringCapture = client.Execute(
             runtime.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new EditorPreviewCapture { path = retiredPath },
                 [scene]
             )
@@ -166,7 +166,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.False(inputs.Contains(viewportID));
         Assert.Equal(
             EditorActionStatus.TargetUnavailable,
-            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [scene])).status
+            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).status
         );
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
     }
@@ -185,7 +185,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             EditorActionStatus.InvalidArguments,
             client.Execute(
                 runtime.interactions.CreateRequest(
-                    EditorPreviewActionIDs.C_CAPTURE,
+                    EditorPreviewActionIDs.CAPTURE,
                     new EditorPreviewCapture { path = "preview.png" },
                     [scene]
                 )
@@ -196,13 +196,13 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             Assert.Equal(
                 EditorActionStatus.Conflict,
                 other.Execute(
-                    runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene])
+                    runtime.interactions.CreateRequest(EditorPreviewActionIDs.CAPTURE, new EditorPreviewCapture { path = path }, [scene])
                 ).status
             );
         }
         using var publishCancellation = new CancellationTokenSource();
         EditorActionResult captured = client.Execute(
-            runtime.interactions.CreateRequest(EditorPreviewActionIDs.C_CAPTURE, new EditorPreviewCapture { path = path }, [scene]),
+            runtime.interactions.CreateRequest(EditorPreviewActionIDs.CAPTURE, new EditorPreviewCapture { path = path }, [scene]),
             publishCancellation.Token
         );
         Assert.Equal(EditorActionStatus.Running, captured.status);
@@ -255,7 +255,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         string path,
         EditorActionArtifact artifact
     ) {
-        EditorInteractions actions = runtime.interactions;
+        IEditorInteractionHost actions = runtime.interactions;
         Assert.True(Render(client, scene, 4096, 4096).succeeded);
         EditorActionRequest capture = Capture(scene);
         Assert.Equal(EditorActionStatus.Unavailable, client.Execute(capture).status);
@@ -274,7 +274,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         }
         EditorObjectReference sameClient = Start(client, source);
         Assert.Equal(EditorActionStatus.Unavailable, client.Execute(Capture(sameClient)).status);
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STOP, [sameClient])).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [sameClient])).succeeded);
         using (EditorActionClient other = actions.CreateClient())
         {
             EditorObjectReference competing = Start(other, source);
@@ -291,7 +291,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             EditorObjectReference target
         ) {
             EditorActionResult started = owner.Execute(
-                actions.CreateRequest(EditorPreviewActionIDs.C_START, new EditorPreviewStart { paused = true }, [target])
+                actions.CreateRequest(EditorPreviewActionIDs.START, new EditorPreviewStart { paused = true }, [target])
             );
             Assert.True(started.succeeded, started.message);
             return Assert.Single(started.objects);
@@ -304,7 +304,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             int height
         ) => owner.Execute(
             actions.CreateRequest(
-                EditorPreviewActionIDs.C_RENDER,
+                EditorPreviewActionIDs.RENDER,
                 new EditorPreviewRender { pixelWidth = width, pixelHeight = height },
                 [target]
             )
@@ -312,7 +312,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
 
         EditorActionRequest Capture(EditorObjectReference target)
             => actions.CreateRequest(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new EditorPreviewCapture { path = path },
                 [target]
             );
@@ -343,7 +343,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         using var cancellation = new CancellationTokenSource();
         EditorActionResult canceledCapture = client.Execute(
             runtime.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new EditorPreviewCapture { path = canceledPath },
                 [scene]
             ),
@@ -376,7 +376,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             EditorActionResult rejected = client.Execute(
                 runtime.interactions.CreateRequest(
-                    EditorPreviewActionIDs.C_CAPTURE,
+                    EditorPreviewActionIDs.CAPTURE,
                     new EditorPreviewCapture { path = canceledPath },
                     [scene]
                 )
@@ -391,7 +391,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 Thread.Sleep(1);
                 rejected = client.Execute(
                     runtime.interactions.CreateRequest(
-                        EditorPreviewActionIDs.C_CAPTURE,
+                        EditorPreviewActionIDs.CAPTURE,
                         new EditorPreviewCapture { path = canceledPath },
                         [scene]
                     )
@@ -428,7 +428,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         rendering.holdReadback = barrier;
         EditorActionResult capture = client.Execute(
             runtime.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_CAPTURE,
+                EditorPreviewActionIDs.CAPTURE,
                 new EditorPreviewCapture { path = path },
                 [scene]
             )
@@ -442,7 +442,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(rendering.readbackCancellation.CanBeCanceled);
         string retiringViewportID = "inno.editor.preview." + Assert.Single(previews.Capture()).id.ToString("N");
 
-        EditorActionResult stopped = client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STOP, [scene]));
+        EditorActionResult stopped = client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [scene]));
         Assert.True(stopped.succeeded, stopped.message);
         Assert.True(Assert.Single(previews.Capture()).retiring);
         Assert.DoesNotContain(retiringViewportID, rendering.released);
@@ -473,7 +473,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorActionClient client,
         IEditorPreviewSessions previews
     ) {
-        EditorInteractions actions = runtime.interactions;
+        IEditorInteractionHost actions = runtime.interactions;
         (EditorObjectReference running, _) = Start(fixture, actions, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
@@ -502,7 +502,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Empty(previews.Capture());
         Assert.Equal(
             EditorActionStatus.TargetUnavailable,
-            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [running])).status
+            client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [running])).status
         );
         Assert.True(client.Execute(new EditorActionRequest("play-mode/toggle", [])).succeeded);
         for (int frame = 0; frame < 8 && playMode.state != EditorPlayModeState.Editing; frame++)
@@ -512,7 +512,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.Equal(EditorPlayModeState.Editing, playMode.state);
         (EditorObjectReference restarted, _) = Start(fixture, actions, client);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, [restarted])).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restarted])).succeeded);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -543,7 +543,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (EditorObjectReference scene, WeakReference previous) Start(
         ScriptingFixture fixture,
-        EditorInteractions actions,
+        IEditorInteractionHost actions,
         EditorActionClient client
     ) {
         using IDisposable execution = fixture.editorSession.EnterExecutionScope();
@@ -551,14 +551,14 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Type type = fixture.ResolveActiveType("PreviewSystem");
         source.AddSystem(type);
         EditorActionResult created = client.Execute(
-            actions.CreateRequest(EditorPreviewActionIDs.C_START, new EditorPreviewStart
+            actions.CreateRequest(EditorPreviewActionIDs.START, new EditorPreviewStart
             {
                 initializer = Guid.Parse("f61e6c39-46c4-4e14-9f5a-8ad58fb817bb"),
                 paused = true
             }, [EditorObjectReference.Capture(source)])
         );
         Assert.True(created.succeeded, created.message);
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, created.objects)).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, created.objects)).succeeded);
         return (Assert.Single(created.objects), new WeakReference(type));
     }
 
@@ -590,19 +590,20 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         }
 
         [EditorPanel("tests.preview-panel", "Preview", defaultOpen: false)]
-        public sealed class PreviewPanel(EditorInteractions actions) : EditorPanel
+        public sealed class PreviewPanel : EditorPanel
         {
             private EditorActionClient? m_client;
 
             protected override void OnOpen(EditorContext context)
             {
-                GameScene source = actions.selection.selectedTarget as GameScene
+                EditorObjectReference source = context.queries.GetSelection().primaryReference
                     ?? throw new InvalidOperationException("Select an explicit source scene before opening this tool.");
+                IEditorActions actions = context.actions;
                 m_client = actions.CreateClient();
                 EditorActionResult result = m_client.Execute(actions.CreateRequest(
-                    EditorPreviewActionIDs.C_START,
+                    EditorPreviewActionIDs.START,
                     new EditorPreviewStart { paused = true },
-                    new[] { EditorObjectReference.Capture(source) }
+                    new[] { source }
                 ));
                 if (!result.succeeded) throw new InvalidOperationException(result.message);
             }

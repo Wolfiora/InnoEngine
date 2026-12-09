@@ -7,7 +7,7 @@ namespace Inno.Integration.BrowserWasm32.Build;
 
 internal static class BrowserWasm32NativeProducts
 {
-    private const string C_INPUT = "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs";
+    private const string INPUT = "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs";
 
     internal static NativeComponentBuildOptions Options(string component)
     {
@@ -15,7 +15,7 @@ internal static class BrowserWasm32NativeProducts
         return new(
             NativeLibraryKind.Static,
             component == "bgfx" ? graphics.cmakeArguments : [],
-            [C_INPUT, ..(component == "bgfx" ? graphics.inputPaths : [])],
+            [INPUT, ..(component == "bgfx" ? graphics.inputPaths : [])],
             bindingLibraryName: component switch
             {
                 "bgfx" => "bgfxRelease",

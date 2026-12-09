@@ -11,12 +11,12 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptApiDocumentationBuilder
 {
-    internal const string C_SCHEMA = "inno-script-documentation/2";
+    internal const string SCHEMA = "inno-script-documentation/2";
 
     internal static Inputs Capture(IReadOnlyList<ScriptApiTypeExport> exports)
     {
         var documents = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
-        var identity = new StringBuilder(C_SCHEMA);
+        var identity = new StringBuilder(SCHEMA);
         foreach (Assembly assembly in exports.Select(static export => export.type.Assembly)
             .Distinct()
             .OrderBy(static assembly => assembly.GetName().Name, StringComparer.Ordinal)
@@ -145,7 +145,7 @@ internal static class ScriptApiDocumentationBuilder
             new XElement(
                 "doc",
                 new XElement("assembly", new XElement("name", assemblyName)),
-                new XElement("provenance", new XAttribute("format", C_SCHEMA), origins),
+                new XElement("provenance", new XAttribute("format", SCHEMA), origins),
                 new XElement(
                     "members",
                     outputMembers.OrderBy(static member => member.Attribute("name")?.Value, StringComparer.Ordinal)

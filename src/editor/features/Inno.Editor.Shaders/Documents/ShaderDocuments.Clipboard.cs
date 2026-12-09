@@ -22,7 +22,7 @@ public sealed partial class ShaderDocuments
         GraphDocument destination = Read(source).document;
         GraphDocument fragment = GraphDocumentCodec.Decode(paste.data, m_serialization);
         if (paste.stageID is null || paste.stageID.Length != 0
-            && destination.FindNode(new GraphNodeID(paste.stageID))?.definitionID != ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            && destination.FindNode(new GraphNodeID(paste.stageID))?.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ) {
             return EditorActionAvailability.Unavailable("The explicitly selected destination stage is unavailable.");
         }
@@ -39,10 +39,10 @@ public sealed partial class ShaderDocuments
             }
         }
         HashSet<ShaderStage> existingStages = destination.nodes
-            .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
             .ToHashSet();
-        bool duplicates = fragment.nodes.Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+        bool duplicates = fragment.nodes.Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
             .Any(existingStages.Contains);
         return duplicates

@@ -1,0 +1,172 @@
+using System;
+using Xunit;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+
+namespace Inno.Editor.Core.Tests;
+
+public sealed partial class EditorRuntimeTests
+{
+    [Fact]
+    public void InspectorUsesExactThenInheritedRegistrationAndRetiresClosedTargets()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new EditorInspectorTarget(moduleID: "test.inspector");
+        bool current = true;
+        EditorPanelContent exact = Assert.IsType<EditorPanelContent>(
+            interactions.OpenInspector(typeof(ExactInspectorTarget), target, () => current)
+        );
+        EditorPanelContent inherited = Assert.IsType<EditorPanelContent>(
+            interactions.OpenInspector(typeof(InheritedInspectorTarget), target, () => current)
+        );
+        exact.Present(text => Assert.Equal("Exact layout", text), (
+            _,
+            _
+        ) => throw new InvalidOperationException());
+        inherited.Present(text => Assert.Equal("Inherited layout", text), (
+            _,
+            _
+        ) => throw new InvalidOperationException());
+        current = false;
+        Assert.False(interactions.AdvancePropertyDrawer(exact));
+        Assert.False(interactions.AdvancePropertyDrawer(inherited));
+        Assert.Null(interactions.OpenInspector(typeof(ExactInspectorTarget), target, () => current));
+    }
+
+    [Fact]
+    public void PropertyDrawerUsesSharedHistoryAndRetiresOldControls()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new SelectionQueueTarget();
+        Assert.True(m_identities.Register(target));
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
+        Assert.Null(interactions.OpenPropertyDrawer(reference, "other", "0"));
+        EditorPanelContent first = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
+        Action firstClick = ObserveClick(first);
+        firstClick();
+        Assert.Equal(0, interactions.GetHistory().undoCount);
+        Assert.True(interactions.AdvancePropertyDrawer(first));
+        Assert.Equal(1, interactions.GetHistory().undoCount);
+
+        firstClick();
+        interactions.ClosePropertyDrawer(first);
+        firstClick();
+        Assert.False(interactions.AdvancePropertyDrawer(first));
+        Assert.Equal(1, interactions.GetHistory().undoCount);
+
+        EditorPanelContent second = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "1"));
+        Action secondClick = ObserveClick(second);
+        secondClick();
+        m_types.Rebuild();
+        secondClick();
+        Assert.False(interactions.AdvancePropertyDrawer(second));
+        Assert.Equal(1, interactions.GetHistory().undoCount);
+
+        EditorPanelContent third = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "1"));
+        Assert.NotSame(second, third);
+        ObserveClick(third)();
+        Assert.True(m_identities.Unregister(target));
+        Assert.False(interactions.AdvancePropertyDrawer(third));
+        Assert.Equal(1, interactions.GetHistory().undoCount);
+    }
+
+    [Fact]
+    public void PropertyDrawerSubmitsToTheOwnerOnlyWhileTheTargetIsCurrent()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new EditorInspectorTarget(moduleID: "test.module");
+        string? submitted = null;
+        bool current = true;
+        EditorPanelContent content = Assert.IsType<EditorPanelContent>(
+            interactions.OpenPropertyDrawer(typeof(ExactInspectorTarget), target, "value", "0", value => submitted = value, () => current)
+        );
+
+        Action click = ObserveClick(content);
+        click();
+        Assert.Null(submitted);
+        Assert.True(interactions.AdvancePropertyDrawer(content));
+        Assert.Equal("1", submitted);
+
+        submitted = null;
+        click();
+        current = false;
+        Assert.False(interactions.AdvancePropertyDrawer(content));
+        Assert.Null(submitted);
+    }
+
+    [Fact]
+    public void FailingDrawerRetiresAllItsOpenControlsAndStopsReopening()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new SelectionQueueTarget();
+        Assert.True(m_identities.Register(target));
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
+        EditorPanelContent open = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
+        Action click = ObserveClick(open);
+        click();
+        Assert.Null(interactions.OpenPropertyDrawer(reference, "value", "failure"));
+        click();
+        Assert.False(interactions.AdvancePropertyDrawer(open));
+        Assert.Equal(0, interactions.GetHistory().undoCount);
+        Assert.Null(interactions.OpenPropertyDrawer(reference, "value", "0"));
+    }
+
+    [EditorPropertyDrawer(typeof(SelectionQueueTarget), "value")]
+    private sealed class HistoryDrawer(IEditorInteractionHost interactions) : EditorPropertyDrawer
+    {
+        protected override void BuildContent(
+            EditorPanelContent content,
+            EditorObjectReference target,
+            string valueJson
+        ) {
+            if (valueJson == "failure")
+            {
+                throw new InvalidOperationException("Drawer failed while building.");
+            }
+            content.AddButton("Click", () => interactions.Execute(new EditorActionRequest("tests/owned-history")));
+        }
+    }
+
+    /// <summary>
+    /// Supplies the base registration for the exact and inherited targets.
+    /// </summary>
+    private abstract class InspectorTarget;
+
+    private sealed class ExactInspectorTarget : InspectorTarget;
+
+    private sealed class InheritedInspectorTarget : InspectorTarget;
+
+    [EditorInspector(typeof(InspectorTarget), includeDerived: true)]
+    private sealed class InheritedInspector : EditorInspector
+    {
+        protected override void BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            EditorContext context
+        ) => content.AddLabel("Inherited layout");
+    }
+
+    [EditorInspector(typeof(ExactInspectorTarget))]
+    private sealed class ExactInspector : EditorInspector
+    {
+        protected override void BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            EditorContext context
+        ) => content.AddLabel("Exact layout");
+    }
+
+    [EditorPropertyDrawer(typeof(ExactInspectorTarget), "value")]
+    private sealed class ValueDrawer : EditorPropertyDrawer
+    {
+        protected override bool BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            string valueJson,
+            Action<string> setValue
+        ) {
+            content.AddButton("Click", () => setValue("1"));
+            return true;
+        }
+    }
+}

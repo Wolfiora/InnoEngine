@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chrome="using:Avalonia.Controls.Chrome"
+             xmlns:editor="using:Inno.Editor.Avalonia"
+             x:Class="Inno.Editor.Avalonia.EditorWorkbench"
+             Focusable="True" IsTabStop="False">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Grid Background="{DynamicResource EditorTitleToolbarBrush}">
+      <Grid x:Name="TitleToolbar" ColumnDefinitions="*,Auto,*">
+        <Border Grid.ColumnSpan="3" Background="Transparent"
+                PointerPressed="OnTitleToolbarPressed" PointerMoved="OnTitleToolbarMoved"
+                PointerReleased="OnTitleToolbarReleased" PointerCaptureLost="OnTitleToolbarCaptureLost" />
+        <Grid ColumnDefinitions="Auto,Auto,*" HorizontalAlignment="Left" VerticalAlignment="Center"
+              ClipToBounds="True">
+          <Menu x:Name="MainMenu" Height="30" Padding="0" PointerEntered="OnMenuPointerEntered">
+            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={x:Static editor:EditorWorkbench.RAIL_WIDTH}}" Height="30"
+                      Margin="0" Padding="0" AutomationProperties.Name="Main menu" ToolTip.Tip="Main menu">
+              <MenuItem.Header>
+                <Image Source="{StaticResource EditorLogoDrawing}" Width="22" Height="22"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+              </MenuItem.Header>
+            </MenuItem>
+          </Menu>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
+            <Button Classes="toolbar icon" ToolTip.Tip="Save" AutomationProperties.Name="Save" Click="OnSave">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.SAVE}" />
+            </Button>
+            <Button x:Name="UndoButton" Classes="toolbar icon" ToolTip.Tip="Undo"
+                    AutomationProperties.Name="Undo" Click="OnUndo">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.UNDO}" />
+            </Button>
+            <Button x:Name="RedoButton" Classes="toolbar icon" ToolTip.Tip="Redo"
+                    AutomationProperties.Name="Redo" Click="OnRedo">
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.REDO}" />
+            </Button>
+          </StackPanel>
+          <Button x:Name="OpenProjectButton" Grid.Column="2" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
+                  AutomationProperties.Name="Open Project"
+                  Click="OnOpenProject">
+            <ToolTip.Tip>
+              <TextBlock Text="{Binding #ProjectName.Text}" MaxWidth="360" TextWrapping="Wrap" />
+            </ToolTip.Tip>
+            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6" MaxWidth="184">
+              <Border Width="20" Height="20" VerticalAlignment="Center" CornerRadius="{DynamicResource ControlCornerRadius}"
+                      Background="{DynamicResource EditorProjectBadgeBrush}">
+                <TextBlock x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.CHEVRON_DOWN}" />
+            </Grid>
+          </Button>
+        </Grid>
+        <StackPanel x:Name="WorkspaceToolbar" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="WindowMinimize" Classes="toolbar icon" AutomationProperties.Name="Minimize"
+                  ToolTip.Tip="Minimize" Click="OnWindowMinimize" chrome:WindowDecorationProperties.ElementRole="MinimizeButton">
+            <Path Classes="window-control-icon" Data="M 3 8 H 13" />
+          </Button>
+          <Button x:Name="WindowMaximize" Classes="toolbar icon" Click="OnWindowMaximize"
+                  chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
+            <Path x:Name="WindowMaximizeIcon" Classes="window-control-icon" />
+          </Button>
+          <Button Classes="toolbar icon" AutomationProperties.Name="Close" ToolTip.Tip="Close" Click="OnWindowClose"
+                  chrome:WindowDecorationProperties.ElementRole="CloseButton">
+            <Path Classes="window-control-icon" Data="M 3 3 L 13 13 M 13 3 L 3 13" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <Grid x:Name="Workspace" Grid.Row="1">
+      <Grid.Styles>
+        <Style Selector="ScrollViewer.bottom-rail">
+          <Setter Property="Grid.Row" Value="2" />
+        </Style>
+        <Style Selector="ScrollViewer.bottom-rail.collapsed">
+          <Setter Property="Grid.Row" Value="0" />
+          <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+      </Grid.Styles>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="3*" MinHeight="140" />
+        <RowDefinition Height="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <RowDefinition Height="*" MinHeight="84" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
+        <ColumnDefinition Width="256*" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <ColumnDefinition Width="640*" MinWidth="240" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <ColumnDefinition Width="304*" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
+      </Grid.ColumnDefinitions>
+      <StackPanel x:Name="LeftRail" Margin="4,2" Spacing="4" />
+      <Border x:Name="LeftPane" Grid.Column="1" Classes="editor-panel">
+        <DockControl x:Name="LeftDock" />
+      </Border>
+      <GridSplitter Grid.Column="2" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                    Classes="workbench-region-splitter" IsVisible="{Binding #LeftPane.IsVisible}" />
+      <Border Grid.Column="3" Classes="editor-panel">
+        <DockControl x:Name="ViewportDock" />
+      </Border>
+      <GridSplitter Grid.Column="4" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                    Classes="workbench-region-splitter" IsVisible="{Binding #RightPane.IsVisible}" />
+      <Border Grid.Column="5" x:Name="RightPane" Classes="editor-panel">
+        <DockControl x:Name="RightDock" />
+      </Border>
+      <StackPanel x:Name="RightRail" Grid.RowSpan="3" Grid.Column="6" Margin="3,2" Spacing="4" />
+      <GridSplitter x:Name="BottomSplitter" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" ResizeDirection="Rows"
+                    ResizeBehavior="PreviousAndNext" Classes="workbench-region-splitter" />
+      <Border x:Name="BottomPane" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Classes="editor-panel">
+        <DockControl x:Name="BottomDock" />
+      </Border>
+      <ScrollViewer Classes="bottom-rail" Classes.collapsed="{Binding !#BottomPane.IsVisible}"
+                    HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
+        <StackPanel x:Name="BottomRail" Margin="4,0,4,2" Spacing="4" />
+      </ScrollViewer>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="{DynamicResource EditorDividerBrush}"
+            BorderThickness="0,1,0,0" Padding="10,3" MinHeight="23">
+      <TextBlock x:Name="Status" Classes="secondary" FontSize="12" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</UserControl>

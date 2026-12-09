@@ -14,7 +14,7 @@ namespace Inno.Editor.Automation.Integration.Tests;
 
 public sealed partial class CliWorkflowTests : IDisposable
 {
-    private const int C_MAX_DIAGNOSTIC_LENGTH = 8 * 1024;
+    private const int MAX_DIAGNOSTIC_LENGTH = 8 * 1024;
 
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoEditorCliIntegration", Guid.NewGuid().ToString("N"));
     private readonly ITestOutputHelper m_output;
@@ -778,8 +778,8 @@ public sealed partial class CliWorkflowTests : IDisposable
         {
             if (!File.Exists(path)) return;
             using FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            stream.Position = Math.Max(0, stream.Length - C_MAX_DIAGNOSTIC_LENGTH);
-            var tail = new byte[C_MAX_DIAGNOSTIC_LENGTH];
+            stream.Position = Math.Max(0, stream.Length - MAX_DIAGNOSTIC_LENGTH);
+            var tail = new byte[MAX_DIAGNOSTIC_LENGTH];
             int count = stream.ReadAtLeast(tail, tail.Length, throwOnEndOfStream: false);
             WriteFailureDiagnostic(path, Encoding.UTF8.GetString(tail, 0, count));
         }
@@ -795,7 +795,7 @@ public sealed partial class CliWorkflowTests : IDisposable
     ) {
         try
         {
-            string tail = text.Length > C_MAX_DIAGNOSTIC_LENGTH ? text[^C_MAX_DIAGNOSTIC_LENGTH..] : text;
+            string tail = text.Length > MAX_DIAGNOSTIC_LENGTH ? text[^MAX_DIAGNOSTIC_LENGTH..] : text;
             m_output.WriteLine($"{label}:\n{(tail.Length == 0 ? "(empty)" : tail)}");
         }
         catch (Exception)

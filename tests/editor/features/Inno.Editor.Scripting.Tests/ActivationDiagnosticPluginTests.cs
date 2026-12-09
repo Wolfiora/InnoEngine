@@ -10,7 +10,6 @@ using Inno.Assets;
 using Inno.Core.Diagnostics;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
-using Inno.Editor.Inspection.ImGui;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
@@ -72,8 +71,6 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads);
             runtime.Start();
             using IDisposable execution = fixture.editorSession.EnterExecutionScope();
-            using var drawers = new PropertyDrawerRegistry(runtime.interactions, fixture.host.types, fixture.host.serialization, []);
-            _ = drawers.Resolve(typeof(int));
             GameScene scene = fixture.editorSession.scenes.LoadNewScene("Activation diagnostics");
             (GameObject owner, Guid componentID, WeakReference original) = CreateComponent(fixture, scene, "ActivationBehavior");
             (GameObject other, Guid otherID, _) = CreateComponent(fixture, scene, "OtherBehavior");
@@ -108,8 +105,7 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             Assert.DoesNotContain(OTHER_TYPE, failure.origin.relatedTypeIDs);
             Assert.Empty(runtime.interactions.GetDiagnosticsForType(OTHER_TYPE));
             Assert.Equal(Path.Combine(fixture.projectRoot, "Plugins", "activation.iplugin"), failure.location!.Value.sourcePath);
-            Assert.Contains("UnavailableDrawerService", failure.message);
-            Assert.Contains("unavailable service", failure.message);
+            Assert.Contains("Drawer construction rejected the installed fixture.", failure.message);
             AssertComponent(owner, componentID, missing: true);
             AssertComponent(other, otherID, missing: true);
 
@@ -145,7 +141,7 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
     ) {
         Exception? failure = Record.Exception(() => reload.ApplyPendingReload());
         Assert.NotNull(failure);
-        Assert.Contains("activate Inspector drawer", failure.ToString());
+        Assert.Contains("activate Editor extension", failure.ToString());
         Diagnostic diagnostic = Assert.Single(queries.GetDiagnosticsForType(BEHAVIOR_TYPE)).diagnostic;
         fixture.RejectPluginCandidate();
         return diagnostic;
@@ -215,14 +211,17 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             ["Assets/Editor/Drawer.editor.cs"] = Encoding.UTF8.GetBytes($$"""
                 using System;
                 using InnoEngine.Reflection;
-                using InnoEditor.Inspection.ImGui;
-                public sealed class UnavailableDrawerService { }
+                using InnoEditor.Core;
+                using InnoEditor.Interactions;
                 [StableTypeID("{{DRAWER_TYPE:D}}")]
-                [PropertyDrawer(typeof(ActivationBehavior))]
-                public sealed class ActivationDrawer : IPropertyDrawer
+                [EditorPropertyDrawer(typeof(ActivationBehavior), "enabled")]
+                public sealed class ActivationDrawer : EditorPropertyDrawer
                 {
-                    public ActivationDrawer({{(bad ? "UnavailableDrawerService unavailable" : string.Empty)}}) { }
-                    public void Draw(PropertyDrawContext context) { }
+                    public ActivationDrawer()
+                    {
+                        {{(bad ? "throw new InvalidOperationException(\"Drawer construction rejected the installed fixture.\");" : string.Empty)}}
+                    }
+                    protected override void BuildContent(EditorPanelContent content, EditorObjectReference target, string valueJson) { }
                 }
                 """),
             ["Assets/Editor/Drawer.editor.cs.imeta"] = CreateScriptSourceMeta(

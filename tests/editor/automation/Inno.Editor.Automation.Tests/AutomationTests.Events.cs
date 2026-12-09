@@ -22,7 +22,7 @@ public sealed partial class AutomationTests
         Assert.Equal("Succeeded", dispatcher.Dispatch(Request("execute") with { action = "scene/create-scene" }).status);
 
         EditorAutomationResponse actions = dispatcher.Dispatch(
-            Request("events") with { after = start, kinds = [EditorEventKinds.C_ACTION] }
+            Request("events") with { after = start, kinds = [EditorEventKinds.ACTION] }
         );
         Assert.Equal("Succeeded", actions.status);
         JsonElement page = actions.data!.Value;
@@ -37,7 +37,7 @@ public sealed partial class AutomationTests
         Assert.Equal(0, drained.GetProperty("events").GetArrayLength());
         Assert.False(drained.GetProperty("gap").GetBoolean());
         JsonElement filtered = dispatcher.Dispatch(
-            Request("events") with { after = start, kinds = [EditorEventKinds.C_PLAY_MODE] }
+            Request("events") with { after = start, kinds = [EditorEventKinds.PLAY_MODE] }
         ).data!.Value;
         Assert.Equal(0, filtered.GetProperty("events").GetArrayLength());
         Assert.True(filtered.GetProperty("nextCursor").GetInt64() >= cursor);
@@ -83,7 +83,7 @@ public sealed partial class AutomationTests
         host.Flush();
         Assert.Equal(1, observed);
         EditorEventRecord completed = Assert.Single(
-            host.interactions.eventJournal.Read(successCursor, [EditorEventKinds.C_ACTION], 10).events
+            host.interactions.eventJournal.Read(successCursor, [EditorEventKinds.ACTION], 10).events
         );
         Assert.Equal("tests/automation-deferred-completion", completed.name);
         Assert.Equal("Succeeded", completed.status);
@@ -96,7 +96,7 @@ public sealed partial class AutomationTests
         Assert.Equal(EditorActionStatus.Failed, failed.completion!.GetAwaiter().GetResult().status);
         host.Update(default);
         host.Flush();
-        Assert.Empty(host.interactions.eventJournal.Read(failedCursor, [EditorEventKinds.C_ACTION], 10).events);
+        Assert.Empty(host.interactions.eventJournal.Read(failedCursor, [EditorEventKinds.ACTION], 10).events);
 
         long canceledCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult canceled = BeginDeferredAction(host);
@@ -106,7 +106,7 @@ public sealed partial class AutomationTests
         Assert.Equal(EditorActionStatus.Canceled, canceled.completion!.GetAwaiter().GetResult().status);
         host.Update(default);
         host.Flush();
-        Assert.Empty(host.interactions.eventJournal.Read(canceledCursor, [EditorEventKinds.C_ACTION], 10).events);
+        Assert.Empty(host.interactions.eventJournal.Read(canceledCursor, [EditorEventKinds.ACTION], 10).events);
         Assert.Equal(1, observed);
 
         long faultedCursor = host.interactions.eventJournal.latestCursor;
@@ -115,7 +115,7 @@ public sealed partial class AutomationTests
         host.Update(default);
         host.Flush();
         Assert.True(faulted.completion!.IsFaulted);
-        Assert.Empty(host.interactions.eventJournal.Read(faultedCursor, [EditorEventKinds.C_ACTION], 10).events);
+        Assert.Empty(host.interactions.eventJournal.Read(faultedCursor, [EditorEventKinds.ACTION], 10).events);
         Assert.Equal(1, observed);
     }
 

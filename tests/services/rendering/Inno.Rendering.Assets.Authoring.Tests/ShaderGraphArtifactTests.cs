@@ -200,7 +200,7 @@ public sealed class ShaderGraphArtifactTests : IDisposable
         GraphDocument graph,
         ShaderDefinition definition
     ) => graph.SetMetadata(
-        ShaderGraphDocument.C_DEFINITION_KEY,
+        ShaderGraphDocument.DEFINITION_KEY,
         ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
     );
 }

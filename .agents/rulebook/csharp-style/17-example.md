@@ -25,12 +25,12 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetCache : IDisposable
 {
-    private const int C_INITIAL_CAPACITY = 64;
-    private const int C_MAX_ATTEMPT_COUNT = 3;
+    private const int INITIAL_CAPACITY = 64;
+    private const int MAX_ATTEMPT_COUNT = 3;
 
     private static readonly TimeSpan RETRY_DELAY = TimeSpan.FromMilliseconds(50);
 
-    private readonly Dictionary<AssetID, Entry> m_entries = new(C_INITIAL_CAPACITY);
+    private readonly Dictionary<AssetID, Entry> m_entries = new(INITIAL_CAPACITY);
     private readonly IAssetStore m_store;
     private readonly ILogSink m_log;
     private int m_generation;
@@ -138,7 +138,7 @@ public sealed class AssetCache : IDisposable
     ) {
         if (TryResolve(id, out AssetHandle? cached)) return cached;
 
-        for (int attempt = 1; attempt <= C_MAX_ATTEMPT_COUNT; attempt++)
+        for (int attempt = 1; attempt <= MAX_ATTEMPT_COUNT; attempt++)
         {
             try
             {
@@ -146,7 +146,7 @@ public sealed class AssetCache : IDisposable
                 m_entries[id] = new Entry(handle, m_generation);
                 return handle;
             }
-            catch (IOException exception) when (attempt < C_MAX_ATTEMPT_COUNT)
+            catch (IOException exception) when (attempt < MAX_ATTEMPT_COUNT)
             {
                 m_log.Warning($"Loading asset '{id}' failed on attempt {attempt}: {exception.Message}");
                 await Task.Delay(RETRY_DELAY, cancellationToken).ConfigureAwait(false);
@@ -154,7 +154,7 @@ public sealed class AssetCache : IDisposable
         }
 
         throw new InvalidDataException(
-            $"The asset '{id}' could not be loaded from store '{m_store.name}' after {C_MAX_ATTEMPT_COUNT} attempts."
+            $"The asset '{id}' could not be loaded from store '{m_store.name}' after {MAX_ATTEMPT_COUNT} attempts."
         );
     }
 

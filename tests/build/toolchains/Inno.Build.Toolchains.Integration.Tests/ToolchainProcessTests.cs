@@ -13,7 +13,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 [Collection("Build pipeline serialization")]
 public sealed class ToolchainProcessTests : IDisposable
 {
-    private const int C_RETIREMENT_WINDOW_MILLISECONDS = 2000;
+    private const int RETIREMENT_WINDOW_MILLISECONDS = 2000;
 
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoToolchainProcessTests", Guid.NewGuid().ToString("N"));
 
@@ -36,7 +36,7 @@ public sealed class ToolchainProcessTests : IDisposable
             }
             catch (IOException exception) when ((exception.HResult is unchecked((int)0x8007_0020)
                                                  or unchecked((int)0x8007_0021))
-                                                && Stopwatch.GetElapsedTime(started).TotalMilliseconds < C_RETIREMENT_WINDOW_MILLISECONDS)
+                                                && Stopwatch.GetElapsedTime(started).TotalMilliseconds < RETIREMENT_WINDOW_MILLISECONDS)
             {
                 // Process termination does not promise that filesystem observers have released the directory.
                 // Retry only sharing/lock violations; persistent failures and all other errors remain visible.

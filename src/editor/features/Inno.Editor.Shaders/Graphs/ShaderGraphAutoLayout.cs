@@ -12,10 +12,10 @@ namespace Inno.Editor.Shaders;
 /// </summary>
 internal static class ShaderGraphAutoLayout
 {
-    private const float C_COLUMN = 350f;
-    private const float C_ROW = 190f;
-    private const float C_LANE = 110f;
-    private const int C_SWEEPS = 10;
+    private const float COLUMN = 350f;
+    private const float ROW = 190f;
+    private const float LANE = 110f;
+    private const int SWEEPS = 10;
 
     internal static GraphDocument Apply(
         GraphDocument source,
@@ -29,7 +29,7 @@ internal static class ShaderGraphAutoLayout
         GraphDocument graph = source.Clone();
         var placed = new HashSet<GraphNodeID>();
         float laneY = 70f;
-        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+        GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .OrderBy(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, context).stage)
             .ThenBy(static node => node.id.value, StringComparer.Ordinal)
             .ToArray();
@@ -37,7 +37,7 @@ internal static class ShaderGraphAutoLayout
         {
             outputs = graph.nodes
                 .Where(static node => (
-                    node.definitionID == ShaderGraphNodes.C_OUTPUT_DEFINITION_ID
+                    node.definitionID == ShaderGraphNodes.OUTPUT_DEFINITION_ID
                     || node.definitionID.EndsWith("-output", StringComparison.Ordinal)
                 ))
                 .OrderBy(static node => node.id.value, StringComparer.Ordinal)
@@ -45,7 +45,7 @@ internal static class ShaderGraphAutoLayout
         }
         foreach (GraphNodeRecord output in outputs)
         {
-            GraphNodeRecord[] members = output.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID
+            GraphNodeRecord[] members = output.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                                         ? graph.nodes.Where(node => (
                                             node.id == output.id
                                             || ShaderGraphDocument.Read(
@@ -65,7 +65,7 @@ internal static class ShaderGraphAutoLayout
             .ToArray();
         for (int i = 0; i < remaining.Length; i++)
         {
-            remaining[i].position = new((i % 4) * C_COLUMN + 70f, laneY + i / 4 * C_ROW);
+            remaining[i].position = new((i % 4) * COLUMN + 70f, laneY + i / 4 * ROW);
             placed.Add(remaining[i].id);
         }
         return graph;
@@ -111,7 +111,7 @@ internal static class ShaderGraphAutoLayout
             // Alternating barycentric sweeps are the crossing-reduction phase of a layered graph
             // layout. Port order participates in the score, so values feeding ordered inputs do
             // not get bundled into visibly crossing curves.
-            for (int sweep = 0; sweep < C_SWEEPS; sweep++)
+            for (int sweep = 0; sweep < SWEEPS; sweep++)
             {
                 for (int rank = 1; rank <= maximumDistance; rank++)
                 {
@@ -129,11 +129,11 @@ internal static class ShaderGraphAutoLayout
                 int visualColumn = maximumDistance + 1 - rank;
                 for (int row = 0; row < nodes.Count; row++)
                 {
-                    nodes[row].position = new(70f + visualColumn * C_COLUMN, y + row * C_ROW);
+                    nodes[row].position = new(70f + visualColumn * COLUMN, y + row * ROW);
                     placed.Add(nodes[row].id);
                 }
             }
-            y += maximumRows * C_ROW + C_LANE;
+            y += maximumRows * ROW + LANE;
 
             void Order(
                 int rank,

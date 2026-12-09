@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using Inno.Platform;
 using Inno.Rendering;
 
@@ -17,6 +18,14 @@ public interface IPresentationContext : IRenderFrameGraphContributor, IDisposabl
     /// Presentation code must not independently start or stop platform text entry.
     /// </summary>
     PlatformTextInputRequest? textInputRequest { get; }
+
+    /// <summary>
+    /// Retires presentation resources that need the live renderer and platform dispatcher to finish releasing.
+    /// </summary>
+    /// <returns>
+    /// A task that completes before the host can dispose the shared adapters.
+    /// </returns>
+    Task RetireAsync() => Task.CompletedTask;
 
     /// <summary>
     /// Resolves the platform window that owns a presentation viewport.

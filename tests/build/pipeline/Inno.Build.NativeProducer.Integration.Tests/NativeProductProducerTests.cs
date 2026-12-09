@@ -29,13 +29,13 @@ public sealed class NativeProductProducerTests
     }
 
     [Fact]
-    public async Task RealPresentationBuildUsesDeclaredCMakeAndFrozenWindowSource()
+    public async Task RuntimeWindowComponentBuildsWithTheDeclaredToolchain()
     {
         string root = TestRepository.GetRoot(typeof(NativeProductProducerTests).Assembly);
-        ProductNativeBuildStep[] steps = m_distribution.ResolveNativeProduct("windows-x64", "editor").plan.steps
-            .Where(static step => step.id is "cimgui" or "cimguizmo")
+        ProductNativeBuildStep[] steps = m_distribution.ResolveNativeProduct("windows-x64", "player").plan.steps
+            .Where(static step => step.id == "sdl3")
             .ToArray();
-        var plan = new ProductNativeBuildPlan("presentation-acceptance", steps);
+        var plan = new ProductNativeBuildPlan("window-acceptance", steps);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(15));
         NativeBuildContext context = new NativeBuildContext(root, "debug").WithBindingGenerator(
             m_distribution.ResolveBindingGenerator("windows-x64")
@@ -48,7 +48,7 @@ public sealed class NativeProductProducerTests
         );
         context = context.WithToolchain(sdk);
         using ProductNativeBuildResult result = await new ComponentNativeProductExecutor().BuildAsync(context, plan, cancellation.Token);
-        Assert.Equal(2, result.Count);
+        Assert.Single(result);
         Assert.All(result, product => Assert.Contains(product.files, file => Path.GetExtension(file) == ".dll"));
     }
 }

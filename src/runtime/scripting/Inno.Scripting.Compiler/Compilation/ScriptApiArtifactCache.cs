@@ -7,7 +7,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptApiArtifactCache
 {
-    private const long C_MAXIMUM_SIZE = 512L * 1024 * 1024;
+    private const long MAXIMUM_SIZE = 512L * 1024 * 1024;
     private static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromDays(7);
 
     internal static int Collect(
@@ -34,7 +34,7 @@ internal static class ScriptApiArtifactCache
         foreach (Entry entry in entries)
         {
             if (protectedPaths.Contains(entry.path)
-                || entry.lastWriteUtc > cutoff && totalSize <= C_MAXIMUM_SIZE
+                || entry.lastWriteUtc > cutoff && totalSize <= MAXIMUM_SIZE
             ) {
                 continue;
             }

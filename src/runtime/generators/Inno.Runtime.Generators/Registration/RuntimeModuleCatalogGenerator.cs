@@ -80,7 +80,9 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
                 .Append(", ")
                 .Append(FormatTypes(GetBaseTypes(type)))
                 .Append(", ")
-                .Append(FormatTypes(type.AllInterfaces))
+                .Append(
+                    FormatTypes(type.AllInterfaces.Where(contract => compilation.IsSymbolAccessibleWithin(contract, compilation.Assembly)))
+                )
                 .Append(", ")
                 .Append(FormatAttributes(type.GetAttributes()))
                 .Append(", ")

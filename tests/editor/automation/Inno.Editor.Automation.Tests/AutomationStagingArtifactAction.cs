@@ -7,11 +7,11 @@ namespace Inno.Editor.Automation.Tests;
 [EditorAction("tests/automation-staging-artifact", description = "Produces a multi-chunk artifact with a short trailing chunk.")]
 internal sealed class AutomationStagingArtifactAction : EditorAction
 {
-    internal const int C_BYTE_COUNT = 5 * 512 * 1024 + 1;
+    internal const int BYTE_COUNT = 5 * 512 * 1024 + 1;
 
     protected override EditorActionResult Execute(EditorActionContext context)
     {
-        var bytes = new byte[C_BYTE_COUNT];
+        var bytes = new byte[BYTE_COUNT];
         Array.Fill(bytes, (byte)0xFB);
         return EditorActionResult.SuccessWithArtifact(
             new Dictionary<string, string> { ["publication"] = "saved" },

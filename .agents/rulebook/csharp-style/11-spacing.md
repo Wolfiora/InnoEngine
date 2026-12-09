@@ -56,10 +56,10 @@ if(ready)
 - Everywhere else, use a single space between tokens. Do not column-align local variables, assignments, parameters or comments.
 
 ```csharp
-private const int C_WIDTH        = 1280;
-private const int C_HEIGHT       = 720;
-private const int C_REFRESH_RATE = 60;
-private const int C_MIN_SIZE     = 16;
+private const int WIDTH        = 1280;
+private const int HEIGHT       = 720;
+private const int REFRESH_RATE = 60;
+private const int MIN_SIZE     = 16;
 
 public static readonly Color RED   = FromBytes(255, 0, 0);
 public static readonly Color GREEN = FromBytes(0, 255, 0);
@@ -94,8 +94,8 @@ float  refreshRate  = 60f;         // hertz
 ```csharp
 public sealed class Viewport
 {
-    private const int C_MIN_SIZE = 16;
-    private const int C_MAX_SIZE = 16384;
+    private const int MIN_SIZE = 16;
+    private const int MAX_SIZE = 16384;
 
     private readonly RenderTarget m_target;
     private int m_width;
@@ -121,9 +121,9 @@ Avoid:
 ```csharp
 public sealed class Viewport
 {
-    private const int C_MIN_SIZE = 16;
+    private const int MIN_SIZE = 16;
 
-    private const int C_MAX_SIZE = 16384;
+    private const int MAX_SIZE = 16384;
     private readonly RenderTarget m_target;
     /// <summary>
     /// Gets the current width in pixels.

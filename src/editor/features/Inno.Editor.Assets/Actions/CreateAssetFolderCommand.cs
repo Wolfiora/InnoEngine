@@ -6,7 +6,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_CREATE_FOLDER,
+    AssetActionIDs.CREATE_FOLDER,
     transactional = true,
     description = "Creates a new folder in the project asset tree."
 )]

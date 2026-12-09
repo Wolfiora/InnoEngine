@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // M-04: a field or property initializer writes its type once, and one declaration declares one variable.
 internal sealed class FieldInitializerStyleRule : StyleRule
 {
-    private const string C_ID = "M-04";
+    private const string ID = "M-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -22,7 +22,7 @@ internal sealed class FieldInitializerStyleRule : StyleRule
     ) {
         foreach (ObjectCreationExpressionSyntax creation in Repeated(source.root))
         {
-            findings.Add(source.Finding(C_ID, creation.SpanStart, "Write 'new(...)' when the declaration already states the type."));
+            findings.Add(source.Finding(ID, creation.SpanStart, "Write 'new(...)' when the declaration already states the type."));
         }
 
         foreach (SyntaxNode node in source.root.DescendantNodes())
@@ -30,7 +30,7 @@ internal sealed class FieldInitializerStyleRule : StyleRule
             if (node is VariableDeclarationSyntax { Variables.Count: > 1, Parent: FieldDeclarationSyntax
                                                                                   or LocalDeclarationStatementSyntax } declaration
             ) {
-                findings.Add(source.Finding(C_ID, declaration.SpanStart, "Declare one variable per declaration."));
+                findings.Add(source.Finding(ID, declaration.SpanStart, "Declare one variable per declaration."));
             }
         }
     }

@@ -18,22 +18,22 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
     [Fact]
     public async Task ProjectGuideBecomesAuthoredOnEditAndTracksSubsequentSourceChanges()
     {
-        const string C_PAGE = "content/en/architecture/projects/probe.md";
+        const string PAGE = "content/en/architecture/projects/probe.md";
         Write(
             "reference/projects/content.json",
             JsonSerializer.Serialize(new
             {
                 schema = "inno-project-guides/1",
-                entries = new[] { new { path = C_PAGE, uid = "project.probe", project = "Inno.Probe" } }
+                entries = new[] { new { path = PAGE, uid = "project.probe", project = "Inno.Probe" } }
             })
         );
         Write(
-            C_PAGE,
+            PAGE,
             "---\nuid: project.probe\nsymbol: project:Inno.Probe\ntitle: Inno.Probe\nkind: project\nowners: [Inno.Probe]\nsource: xml\n---\n"
         );
         Bind(description: "The value\ncontract.");
         await SyncAsync();
-        string path = Path.Combine(m_root, C_PAGE);
+        string path = Path.Combine(m_root, PAGE);
         Assert.Contains("The value contract.", File.ReadAllText(path));
         string first = File.ReadAllText(path);
         await SyncAsync();
@@ -90,10 +90,10 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
     [Fact]
     public async Task NewProjectsReceiveSynchronizedGuidesBesideTheirOwnerKind()
     {
-        const string C_AUTHORED = "content/en/contributing/testing/projects/authored.md";
-        const string C_AUTHORED_TEXT = "---\nuid: project.authored\ntitle: Authored\nkind: project\nowners:\n  - Inno.Authored.Tests\n---\n# Authored\n";
+        const string AUTHORED = "content/en/contributing/testing/projects/authored.md";
+        const string AUTHORED_TEXT = "---\nuid: project.authored\ntitle: Authored\nkind: project\nowners:\n  - Inno.Authored.Tests\n---\n# Authored\n";
         WriteGuideRegistry();
-        Write(C_AUTHORED, C_AUTHORED_TEXT);
+        Write(AUTHORED, AUTHORED_TEXT);
         SetProjects(
             ("Inno.Probe", "src/Inno.Probe.csproj"),
             ("Inno.Probe.Tests", "tests/Inno.Probe.Tests/Inno.Probe.Tests.csproj"),
@@ -117,7 +117,7 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
         string[] expected = ["content/en/architecture/projects/inno-probe.md", "content/en/backends/projects/inno-adapter-probe.md",
             "content/en/contributing/testing/projects/inno-probe-tests.md"];
         Assert.Equal(expected, GuideRegistry());
-        Assert.Equal(C_AUTHORED_TEXT, File.ReadAllText(Path.Combine(m_root, C_AUTHORED)));
+        Assert.Equal(AUTHORED_TEXT, File.ReadAllText(Path.Combine(m_root, AUTHORED)));
         Assert.Single(
             Directory.GetFiles(Path.Combine(m_root, "content/en/contributing/testing/projects")),
             path => path.EndsWith("inno-probe-tests.md", StringComparison.Ordinal)
@@ -137,11 +137,11 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
     [InlineData(true)]
     public async Task RemovedProjectsDeleteSynchronizedGuidesAndPreserveAuthoredGuides(bool manual)
     {
-        const string C_PAGE = "content/en/architecture/projects/inno-retired.md";
+        const string PAGE = "content/en/architecture/projects/inno-retired.md";
         WriteGuideRegistry();
         SetProjects(("Inno.Probe", "src/Inno.Probe.csproj"), ("Inno.Retired", "tools/Inno.Retired/Inno.Retired.csproj"));
         await SyncAsync();
-        string path = Path.Combine(m_root, C_PAGE);
+        string path = Path.Combine(m_root, PAGE);
         if (manual)
         {
             File.WriteAllText(
@@ -152,7 +152,7 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
         SetProjects(("Inno.Probe", "src/Inno.Probe.csproj"));
         await SyncAsync();
         Assert.Equal(manual, File.Exists(path));
-        Assert.Equal(manual, GuideRegistry().Contains(C_PAGE));
+        Assert.Equal(manual, GuideRegistry().Contains(PAGE));
         if (manual) Assert.Contains("Retained guidance.", File.ReadAllText(path));
         Assert.Contains("content/en/architecture/projects/inno-probe.md", GuideRegistry());
         Assert.Equal(0, await DocumentationCommand.ExecuteAsync(["api-check", "--docs-root", m_root]));
@@ -161,11 +161,11 @@ public sealed class ProjectGuideSynchronizationTests : DocumentationApiFixture
     [Fact]
     public async Task NewProjectGuidesCannotOverwriteUnregisteredFiles()
     {
-        const string C_PAGE = "content/en/architecture/projects/inno-probe.md";
+        const string PAGE = "content/en/architecture/projects/inno-probe.md";
         WriteGuideRegistry();
-        Write(C_PAGE, "Preserve this unregistered page.");
+        Write(PAGE, "Preserve this unregistered page.");
         await Assert.ThrowsAsync<InvalidDataException>(() => SyncAsync(CancellationToken.None));
-        Assert.Equal("Preserve this unregistered page.", File.ReadAllText(Path.Combine(m_root, C_PAGE)));
+        Assert.Equal("Preserve this unregistered page.", File.ReadAllText(Path.Combine(m_root, PAGE)));
         Assert.Empty(GuideRegistry());
     }
 

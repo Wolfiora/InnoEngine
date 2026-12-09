@@ -1,6 +1,7 @@
 using System;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -40,7 +41,7 @@ public sealed class EditorDropContext
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="area"/> is empty.
     /// </exception>
-    public EditorDropContext(
+    internal EditorDropContext(
         EditorContext editor,
         EditorInteractions interactions,
         string area,
@@ -72,7 +73,8 @@ public sealed class EditorDropContext
     /// <summary>
     /// Gets the active interaction entry point.
     /// </summary>
-    public EditorInteractions interactions { get; }
+    [ScriptingApiIgnore]
+    public IEditorInteractionHost interactions { get; }
 
     /// <summary>
     /// Gets the target interaction area.
@@ -136,7 +138,8 @@ public sealed class EditorDropContext<TSource, TTarget>
     /// <summary>
     /// Gets the active interaction entry point.
     /// </summary>
-    public EditorInteractions interactions => untyped.interactions;
+    [ScriptingApiIgnore]
+    public IEditorInteractionHost interactions => untyped.interactions;
 
     /// <summary>
     /// Gets the interaction area.

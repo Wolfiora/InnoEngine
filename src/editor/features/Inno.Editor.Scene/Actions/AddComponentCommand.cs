@@ -7,7 +7,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_ADD_COMPONENT,
+    SceneActionIDs.ADD_COMPONENT,
     transactional = true,
     description = "Adds a component of the requested type to the target game objects."
 )]

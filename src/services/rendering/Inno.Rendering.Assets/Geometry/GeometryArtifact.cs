@@ -13,7 +13,7 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("8dc59951-b7e4-5c80-b34d-d2ce84174b65")]
 public static class GeometryArtifact
 {
-    private const ulong C_MAGIC = 0x4853_454D_4F4E_4E49;
+    private const ulong MAGIC = 0x4853_454D_4F4E_4E49;
 
     /// <summary>
     /// Encodes normalized geometry into the immutable runtime artifact layout.
@@ -32,7 +32,7 @@ public static class GeometryArtifact
         ArgumentNullException.ThrowIfNull(data);
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write(C_MAGIC);
+        writer.Write(MAGIC);
         writer.Write(data.vertices.Count);
         writer.Write(data.indices.Count);
         writer.Write(data.sections.Count);
@@ -87,7 +87,7 @@ public static class GeometryArtifact
 
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         using var reader = new BinaryReader(stream);
-        if (reader.ReadUInt64() != C_MAGIC)
+        if (reader.ReadUInt64() != MAGIC)
         {
             throw new InvalidDataException("Mesh artifact magic is invalid.");
         }

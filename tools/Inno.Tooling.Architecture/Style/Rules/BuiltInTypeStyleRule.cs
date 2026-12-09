@@ -9,7 +9,7 @@ namespace Inno.Tooling.Architecture;
 // E-03: built-in types are written with their keywords, also when accessing static members.
 internal sealed class BuiltInTypeStyleRule : StyleRule
 {
-    private const string C_ID = "E-03";
+    private const string ID = "E-03";
 
     private static readonly Dictionary<string, string> KEYWORDS = new()
     {
@@ -32,7 +32,7 @@ internal sealed class BuiltInTypeStyleRule : StyleRule
         ["String"] = "string"
     };
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -46,7 +46,7 @@ internal sealed class BuiltInTypeStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     name.SpanStart,
                     $"Write `{KEYWORDS[name.Identifier.ValueText]}` instead of `{name.Identifier.ValueText}`."
                 )

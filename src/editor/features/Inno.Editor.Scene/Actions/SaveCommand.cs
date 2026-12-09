@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_SAVE, description = "Saves the modified scenes and prefabs in the Editor workspace.")]
+[EditorAction(SceneActionIDs.SAVE, description = "Saves the modified scenes and prefabs in the Editor workspace.")]
+[EditorMenu(SceneActionIDs.SAVE, "editor/main-menu", "File/Save", order: 100)]
+[EditorShortcut(SceneActionIDs.SAVE, KeyCode.S, primary: true)]
 internal sealed class SaveCommand(
     IEditorSceneWorkspace workspace,
     LogRouter logs

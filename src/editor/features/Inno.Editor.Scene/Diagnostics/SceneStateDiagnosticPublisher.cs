@@ -8,8 +8,8 @@ namespace Inno.Editor.Scene;
 
 internal static class SceneStateDiagnosticPublisher
 {
-    private const string C_MISSING_ELEMENTS = "Missing Scene Scripts";
-    private const string C_RELOAD = "Scene Reload";
+    private const string MISSING_ELEMENTS = "Missing Scene Scripts";
+    private const string RELOAD = "Scene Reload";
 
     internal static void PublishMissingElements(IReadOnlyList<GameScene> scenes)
     {
@@ -31,14 +31,14 @@ internal static class SceneStateDiagnosticPublisher
                 diagnostics.Add(CreateMissingDiagnostic(scene, missing.identity.persistentID, missing.missingTypeName));
             }
         }
-        Diagnostics.Set(C_MISSING_ELEMENTS, diagnostics);
+        Diagnostics.Set(MISSING_ELEMENTS, diagnostics);
     }
 
     internal static void PublishReload(IReadOnlyList<SceneReloadDiagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         Diagnostics.Set(
-            C_RELOAD,
+            RELOAD,
             diagnostics.Select(static diagnostic => diagnostic.severity switch
             {
                 DiagnosticSeverity.Warning => Diagnostic.Warning(diagnostic.code, diagnostic.message),
@@ -49,8 +49,8 @@ internal static class SceneStateDiagnosticPublisher
 
     internal static void ClearAll()
     {
-        Diagnostics.Clear(C_MISSING_ELEMENTS);
-        Diagnostics.Clear(C_RELOAD);
+        Diagnostics.Clear(MISSING_ELEMENTS);
+        Diagnostics.Clear(RELOAD);
     }
 
     private static Diagnostic CreateMissingDiagnostic(

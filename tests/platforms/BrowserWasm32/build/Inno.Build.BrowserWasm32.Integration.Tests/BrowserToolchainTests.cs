@@ -78,25 +78,25 @@ public sealed class BrowserToolchainTests : IDisposable
     [Fact]
     public async Task CapturePreservesStructuredArgumentsAndChildOnlyEnvironment()
     {
-        const string C_VARIABLE = "INNO_TOOLCHAIN_TEST_VALUE";
-        const string C_VALUE = "spaces and `literal` $characters";
-        string? parent = Environment.GetEnvironmentVariable(C_VARIABLE);
+        const string VARIABLE = "INNO_TOOLCHAIN_TEST_VALUE";
+        const string VALUE = "spaces and `literal` $characters";
+        string? parent = Environment.GetEnvironmentVariable(VARIABLE);
         Directory.CreateDirectory(m_root);
         string project = Path.Combine(m_root, "Environment.proj");
         new XDocument(
-            new XElement("Project", new XElement("PropertyGroup", new XElement("Result", "$(" + C_VARIABLE + ")")))
+            new XElement("Project", new XElement("PropertyGroup", new XElement("Result", "$(" + VARIABLE + ")")))
         ).Save(project);
 
         string output = await ToolchainEnvironment.CaptureOutputAsync(
             "dotnet",
             ["msbuild", project, "-nologo", "-nodeReuse:false", "-getProperty:Result"],
             m_root,
-            new Dictionary<string, string?> { [C_VARIABLE] = C_VALUE },
+            new Dictionary<string, string?> { [VARIABLE] = VALUE },
             CancellationToken.None
         );
 
-        Assert.Equal(C_VALUE, output.Trim());
-        Assert.Equal(parent, Environment.GetEnvironmentVariable(C_VARIABLE));
+        Assert.Equal(VALUE, output.Trim());
+        Assert.Equal(parent, Environment.GetEnvironmentVariable(VARIABLE));
     }
 
     [Fact]

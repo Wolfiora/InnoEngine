@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_STEP,
+    PlayModeInteractionIDs.STEP,
     description = "Simulates the requested number of fixed-delta frames of a paused Play session."
 )]
 internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : EditorArgumentAction<EditorFrameStep>
@@ -17,11 +17,11 @@ internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : Edito
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorFrameStep> context)
     {
-        if (context.argument.frames is < 1 or > EditorFrameStep.C_MAX_FRAMES)
+        if (context.argument.frames is < 1 or > EditorFrameStep.MAX_FRAMES)
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
-                $"Frames must be between 1 and {EditorFrameStep.C_MAX_FRAMES}."
+                $"Frames must be between 1 and {EditorFrameStep.MAX_FRAMES}."
             );
         }
         return playMode.Step(context.argument.frames)

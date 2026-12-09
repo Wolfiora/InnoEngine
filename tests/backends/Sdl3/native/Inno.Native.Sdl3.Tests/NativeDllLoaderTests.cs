@@ -11,15 +11,15 @@ namespace Inno.Native.Sdl3.Tests;
 public sealed class NativeDllLoaderTests
 {
 #if DEBUG
-    private const string C_LIBRARY_NAME = "SDL3-debug";
+    private const string LIBRARY_NAME = "SDL3-debug";
 #else
-    private const string C_LIBRARY_NAME = "SDL3-release";
+    private const string LIBRARY_NAME = "SDL3-release";
 #endif
 
     [Fact]
     public void ExplicitDeploymentSupportsIndependentLibraryOwners()
     {
-        string libraryPath = NativeDllLoader.FindNativeLibrary(C_LIBRARY_NAME);
+        string libraryPath = NativeDllLoader.FindNativeLibrary(LIBRARY_NAME);
         nint first = NativeLibrary.Load(libraryPath);
         try
         {
@@ -101,7 +101,7 @@ public sealed class NativeDllLoaderTests
         bool extendedRoot
     ) {
         string root = Path.Combine(Path.GetTempPath(), "InnoSdlDeployment", Guid.NewGuid().ToString("N"));
-        string source = NativeDllLoader.FindNativeLibrary(C_LIBRARY_NAME);
+        string source = NativeDllLoader.FindNativeLibrary(LIBRARY_NAME);
         string fileName = Path.GetFileName(source);
         string directory = Path.Combine(root, new string('a', pathLength - root.Length - fileName.Length - 2));
         Directory.CreateDirectory(directory);
@@ -112,11 +112,11 @@ public sealed class NativeDllLoaderTests
             Assert.Equal(pathLength, payload.Length);
             var deployment = new NativeDeploymentIndex(
                 "windows-x64",
-                new Dictionary<string, string> { [C_LIBRARY_NAME] = fileName },
+                new Dictionary<string, string> { [LIBRARY_NAME] = fileName },
                 new Dictionary<string, string>()
             );
             string selectedRoot = extendedRoot ? @"\\?\" + directory : directory;
-            string library = NativeDeploymentIndex.Decode(deployment.Encode()).ResolveLibrary(selectedRoot, C_LIBRARY_NAME);
+            string library = NativeDeploymentIndex.Decode(deployment.Encode()).ResolveLibrary(selectedRoot, LIBRARY_NAME);
             nint module = NativeLibrary.Load(library, typeof(SDL).Assembly, null);
             try
             {
@@ -127,7 +127,7 @@ public sealed class NativeDllLoaderTests
                 NativeLibrary.Free(module);
             }
             File.Delete(payload);
-            Assert.Throws<FileNotFoundException>(() => deployment.ResolveLibrary(selectedRoot, C_LIBRARY_NAME));
+            Assert.Throws<FileNotFoundException>(() => deployment.ResolveLibrary(selectedRoot, LIBRARY_NAME));
         }
         finally
         {

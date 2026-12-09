@@ -45,8 +45,8 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         Set(node, "operation", "multiply");
         ShaderGraphLiteral value = ShaderGraphLiteral.Zero(ShaderSourceType.Atomic("float"));
         value.scalarBits = [0x3F80_0000];
-        Set(node, ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "left", value);
-        Set(node, ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "right", value);
+        Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "left", value);
+        Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "right", value);
         GraphDocument restored = GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(graph, m_serialization), m_serialization);
         var catalog = new ShaderNodeCompilerCatalog([new ShaderBinaryNodeCompiler(), new ShaderConstantNodeCompiler()]);
         ShaderGraphLoweringResult missing = Lower(restored, catalog);
@@ -82,8 +82,8 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         graph.AddNode(node);
         graph.AddNode(constant);
         Set(node, "type", "float");
-        Set(node, ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "left", ShaderGraphLiteral.Zero(ShaderSourceType.Atomic("uint")));
-        Set(node, ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "right", ShaderGraphLiteral.Zero(ShaderSourceType.Atomic("float")));
+        Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "left", ShaderGraphLiteral.Zero(ShaderSourceType.Atomic("uint")));
+        Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "right", ShaderGraphLiteral.Zero(ShaderSourceType.Atomic("float")));
         var catalog = new ShaderNodeCompilerCatalog([new ShaderBinaryNodeCompiler(), new ShaderConstantNodeCompiler()]);
         Assert.Equal(2, Lower(graph, catalog).diagnostics.Count(value => value.code == "SHADER_GRAPH_INPUT_REQUIRED"));
         graph.AddEdge(
@@ -101,7 +101,7 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
             )
         );
         Assert.True(Lower(graph, catalog).succeeded);
-        Assert.True(node.TryGetValue(ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "left", out _));
+        Assert.True(node.TryGetValue(ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "left", out _));
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
             m_serialization,
             SerializationContext.empty
         );
-        var boundaryInput = new GraphNodeRecord(new GraphNodeID("node-inputs"), ShaderGraphNodes.C_INPUT_DEFINITION_ID);
-        var boundaryOutput = new GraphNodeRecord(new GraphNodeID("node-outputs"), ShaderGraphNodes.C_OUTPUT_DEFINITION_ID);
+        var boundaryInput = new GraphNodeRecord(new GraphNodeID("node-inputs"), ShaderGraphNodes.INPUT_DEFINITION_ID);
+        var boundaryOutput = new GraphNodeRecord(new GraphNodeID("node-outputs"), ShaderGraphNodes.OUTPUT_DEFINITION_ID);
         child.AddNode(boundaryInput);
         child.AddNode(boundaryOutput);
         var optional = new ShaderGraphNodePortDefinition
@@ -156,11 +156,11 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
             type = new() { id = "float3" },
             required = false
         };
-        Set(boundaryInput, ShaderGraphDocument.C_SETTINGS_KEY, new ShaderGraphNodeInputSettings
+        Set(boundaryInput, ShaderGraphDocument.SETTINGS_KEY, new ShaderGraphNodeInputSettings
         {
             ports = [optional]
         });
-        Set(boundaryOutput, ShaderGraphDocument.C_SETTINGS_KEY, new ShaderGraphNodeOutputSettings
+        Set(boundaryOutput, ShaderGraphDocument.SETTINGS_KEY, new ShaderGraphNodeOutputSettings
         {
             ports = [new ShaderGraphNodePortDefinition() { id = "value", type = new() { id = "float3" } }]
         });
@@ -177,13 +177,13 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
             m_serialization,
             SerializationContext.empty
         );
-        var call = new GraphNodeRecord(new GraphNodeID("call"), ShaderGraphNodes.C_CALL_DEFINITION_ID);
+        var call = new GraphNodeRecord(new GraphNodeID("call"), ShaderGraphNodes.CALL_DEFINITION_ID);
         parent.AddNode(call);
         Set(call, "sourceId", sourceID);
         Set(call, "sourcePath", "Optional.ishader");
         Set(
             call,
-            ShaderGraphNodes.C_INTERFACE_KEY,
+            ShaderGraphNodes.INTERFACE_KEY,
             ShaderGraphNodes.ReadInterface(child, m_serialization, SerializationContext.empty)
         );
 
@@ -198,8 +198,8 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         );
         GraphNodeRecord value = Assert.Single(expanded.nodes);
         Assert.Equal("inno.shader.reroute", value.definitionID);
-        Assert.False(value.TryGetValue(ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "input", out _));
-        Assert.False(value.TryGetValue(ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "value", out _));
+        Assert.False(value.TryGetValue(ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "input", out _));
+        Assert.False(value.TryGetValue(ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "value", out _));
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
 
         Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(value => value.message)));
         Assert.Empty(result.diagnostics);
-        Assert.False(reroute.TryGetValue(ShaderGraphDocument.C_INPUT_DEFAULT_PREFIX + "input", out _));
+        Assert.False(reroute.TryGetValue(ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "input", out _));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Editor.Core;
+using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
@@ -29,10 +30,7 @@ internal sealed partial class EditorExtensionCatalog
         if (previous is not null)
         {
             CapturePanelStates(previous);
-        }
-        if (previous is not null)
-        {
-            m_state.Save(GetAvailableState(previous), GetAvailablePanels(previous));
+            RunInGeneration(previous, () => m_state.Save(GetAvailableState(previous), GetAvailablePanels(previous)));
         }
         HashSet<object> existing = previous is null
                                    ? new HashSet<object>(ReferenceEqualityComparer.Instance)
@@ -76,8 +74,8 @@ internal sealed partial class EditorExtensionCatalog
                 continue;
             }
             activation.startedModules.Add(registration);
-            candidate.startedModules.Add(registration.module);
-            registration.module.Start(m_context);
+            RunInGeneration(candidate, () => m_state.RestoreModuleProperties(registration.attribute.id, registration.module));
+            StartModule(candidate, registration);
         }
 
         var retainedPanelIDs = new HashSet<string>(
@@ -98,14 +96,14 @@ internal sealed partial class EditorExtensionCatalog
             candidate.attachedPanels.Add(registration.panel);
             try
             {
-                registration.panel.Attach(m_context);
+                RunInGeneration(candidate, () => registration.panel.Attach(m_context));
                 m_diagnostics.ResolvePanel(registration.attribute.id);
             }
             catch (Exception exception)
             {
                 candidate.quarantinedPanels.Add(registration.panel);
                 registration.panel.SetOpen(false);
-                DetachPanel(registration, "failed activation cleanup");
+                RunInGeneration(candidate, () => DetachPanel(registration, "failed activation cleanup"));
                 candidate.attachedPanels.Remove(registration.panel);
                 activation.attachedPanels.Remove(registration);
                 m_diagnostics.ReportPanelFailure(registration.attribute.id, exception);
@@ -114,7 +112,7 @@ internal sealed partial class EditorExtensionCatalog
         }
 
         m_diagnostics.Commit();
-        m_state.Restore(GetAvailableState(candidate));
+        RunInGeneration(candidate, () => m_state.Restore(GetAvailableState(candidate)));
         m_active = candidate;
     }
 
@@ -144,14 +142,14 @@ internal sealed partial class EditorExtensionCatalog
         for (int i = activation.attachedPanels.Count - 1; i >= 0; i--)
         {
             PanelRegistration registration = activation.attachedPanels[i];
-            AttemptCleanup(() => DetachPanel(registration, "activation rollback"), failures);
+            AttemptCleanup(() => RunInGeneration(candidate, () => DetachPanel(registration, "activation rollback")), failures);
             candidate.attachedPanels.Remove(registration.panel);
         }
 
         for (int i = activation.startedModules.Count - 1; i >= 0; i--)
         {
             ModuleRegistration registration = activation.startedModules[i];
-            AttemptCleanup(() => StopModule(registration, "activation rollback"), failures);
+            AttemptCleanup(() => StopModule(candidate, registration, "activation rollback"), failures);
             candidate.startedModules.Remove(registration.module);
         }
 
@@ -186,6 +184,7 @@ internal sealed partial class EditorExtensionCatalog
         }
         activation.handlers.Complete();
         m_interactions.CompleteGenerationTransition();
+        RetireDrawers(previous);
         NotifyExtensionsChanged();
         m_staging = null;
         m_activation = null;
@@ -199,12 +198,14 @@ internal sealed partial class EditorExtensionCatalog
     /// </param>
     protected override void DisposeSnapshot(Snapshot snapshot)
     {
+        RetireDrawers(snapshot);
         HashSet<object>? retained = m_active is null ? null : new HashSet<object>(m_active.instances, ReferenceEqualityComparer.Instance);
         DisposeExtensions(snapshot.instances.Where(instance => retained?.Contains(instance) != true));
     }
 
     private void Deactivate(Snapshot snapshot)
     {
+        RetireDrawers(snapshot);
         List<Exception> failures = [];
         for (int i = snapshot.panels.Length - 1; i >= 0; i--)
         {
@@ -213,7 +214,7 @@ internal sealed partial class EditorExtensionCatalog
             {
                 continue;
             }
-            AttemptCleanup(() => DetachPanel(registration, "shutdown"), failures);
+            AttemptCleanup(() => RunInGeneration(snapshot, () => DetachPanel(registration, "shutdown")), failures);
             snapshot.attachedPanels.Remove(registration.panel);
         }
 
@@ -224,7 +225,7 @@ internal sealed partial class EditorExtensionCatalog
             {
                 continue;
             }
-            AttemptCleanup(() => StopModule(registration, "shutdown"), failures);
+            AttemptCleanup(() => StopModule(snapshot, registration, "shutdown"), failures);
             snapshot.startedModules.Remove(registration.module);
         }
 
@@ -251,7 +252,7 @@ internal sealed partial class EditorExtensionCatalog
                 continue;
             }
             activation.detachedPreviousPanels.Add(registration);
-            DetachPanel(registration, "generation retirement");
+            RunInGeneration(previous, () => DetachPanel(registration, "generation retirement"));
             previous.attachedPanels.Remove(registration.panel);
         }
 
@@ -260,7 +261,7 @@ internal sealed partial class EditorExtensionCatalog
             if (!retained.Contains(previous.modules[i].module) && previous.startedModules.Contains(previous.modules[i].module))
             {
                 activation.stoppedPreviousModules.Add(previous.modules[i]);
-                StopModule(previous.modules[i], "generation retirement");
+                StopModule(previous, previous.modules[i], "generation retirement");
                 previous.startedModules.Remove(previous.modules[i].module);
             }
         }
@@ -279,8 +280,7 @@ internal sealed partial class EditorExtensionCatalog
             ModuleRegistration registration = activation.stoppedPreviousModules[i];
             try
             {
-                previous.startedModules.Add(registration.module);
-                registration.module.Start(m_context);
+                StartModule(previous, registration);
             }
             catch (Exception exception)
             {
@@ -296,7 +296,7 @@ internal sealed partial class EditorExtensionCatalog
             try
             {
                 previous.attachedPanels.Add(registration.panel);
-                registration.panel.Attach(m_context);
+                RunInGeneration(previous, () => registration.panel.Attach(m_context));
             }
             catch (Exception exception)
             {
@@ -330,13 +330,46 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
+    private void RunInGeneration(
+        Snapshot snapshot,
+        Action callback
+    ) {
+        Snapshot? previous = m_callbackGeneration;
+        TypeCacheSnapshot? previousTypes = m_context.callbackTypes;
+        m_callbackGeneration = snapshot;
+        // The type catalog owns both snapshots during activation. Retained Editor views must not extend that lease.
+        _ = snapshot.typeSnapshot.TryGetTarget(out TypeCacheSnapshot? callbackTypes);
+        m_context.callbackTypes = callbackTypes;
+        try
+        {
+            callback();
+        }
+        finally
+        {
+            m_callbackGeneration = previous;
+            m_context.callbackTypes = previousTypes;
+        }
+    }
+
+    private void StartModule(
+        Snapshot snapshot,
+        ModuleRegistration registration
+    ) {
+        RunInGeneration(snapshot, () => registration.module.Start(m_context));
+        snapshot.startedModules.Add(registration.module);
+    }
+
     private void StopModule(
+        Snapshot snapshot,
         ModuleRegistration registration,
         string phase
     ) {
         try
         {
-            RetireResource($"module '{registration.attribute.id}' {phase}", () => registration.module.Stop(m_context));
+            RunInGeneration(
+                snapshot,
+                () => RetireResource($"module '{registration.attribute.id}' {phase}", () => registration.module.Stop(m_context))
+            );
         }
         catch (Exception exception)
         {

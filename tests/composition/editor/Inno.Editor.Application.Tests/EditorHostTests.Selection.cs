@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
         GameObject first = scene.CreateObject();
         GameObject second = scene.CreateObject();
         GameObject third = scene.CreateObject();
-        EditorInteractions actions = host.interactions;
+        IEditorInteractionHost actions = host.interactions;
         EditorObjectReference[] targets =
         [
             EditorObjectReference.Capture(first),

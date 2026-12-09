@@ -24,12 +24,17 @@ public sealed class EditorHostOptions
     public required string dotnetHost { get; init; }
 
     /// <summary>
+    /// Gets the optional script presentation compiler supplied by the interactive host.
+    /// </summary>
+    public IScriptPresentationCompiler? presentationCompiler { get; init; }
+
+    /// <summary>
     /// Gets product-selected keyboard conventions; no operating system is inferred by this host.
     /// </summary>
     public required EditorKeyboardPolicy keyboard { get; init; }
 
     /// <summary>
-    /// Gets the product-selected initial ImGui layout document, or null to use the Core default.
+    /// Gets the initial layout document supplied by the selected presentation.
     /// </summary>
     public string? initialLayoutDocument { get; init; }
 

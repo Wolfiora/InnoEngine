@@ -7,7 +7,7 @@ namespace Inno.Editor.Settings;
 
 internal static class EditorSettingsHistory
 {
-    internal const string C_KIND = "editor.settings.apply";
+    internal const string KIND = "editor.settings.apply";
 
     internal static EditorHistoryChange CreateChange(
         ReadOnlySpan<byte> before,
@@ -17,7 +17,7 @@ internal static class EditorSettingsHistory
         BinaryPrimitives.WriteInt32LittleEndian(payload, before.Length);
         before.CopyTo(payload.AsSpan(sizeof(int), before.Length));
         after.CopyTo(payload.AsSpan(sizeof(int) + before.Length));
-        return new EditorHistoryChange(C_KIND, EditorHistoryPayload.FromBytes(payload));
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(payload));
     }
 
     internal static (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) Read(EditorHistoryChange change)

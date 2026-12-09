@@ -6,9 +6,9 @@ namespace Inno.Editor.Automation;
 
 internal sealed class EditorAutomationArtifactStore
 {
-    private const int C_CONNECTION_RETAINED_BYTES = EditorAutomationProtocol.C_MAX_ARTIFACT_BYTES;
-    private const int C_HOST_RETAINED_BYTES = 4 * C_CONNECTION_RETAINED_BYTES;
-    private const int C_HOST_TRANSFERS = C_HOST_RETAINED_BYTES / C_CONNECTION_RETAINED_BYTES;
+    private const int CONNECTION_RETAINED_BYTES = EditorAutomationProtocol.MAX_ARTIFACT_BYTES;
+    private const int HOST_RETAINED_BYTES = 4 * CONNECTION_RETAINED_BYTES;
+    private const int HOST_TRANSFERS = HOST_RETAINED_BYTES / CONNECTION_RETAINED_BYTES;
     private static readonly TimeSpan LIFETIME = TimeSpan.FromSeconds(60);
     private readonly Dictionary<Guid, Artifact> m_artifacts = [];
     private readonly Dictionary<Guid, ArtifactOmission> m_omissions = [];
@@ -29,8 +29,8 @@ internal sealed class EditorAutomationArtifactStore
 
         int connectionBytes = m_connectionBytes.GetValueOrDefault(owner);
         int byteCount = payload.byteCount;
-        if (byteCount > C_CONNECTION_RETAINED_BYTES - connectionBytes
-            || byteCount > C_HOST_RETAINED_BYTES - m_hostBytes
+        if (byteCount > CONNECTION_RETAINED_BYTES - connectionBytes
+            || byteCount > HOST_RETAINED_BYTES - m_hostBytes
         ) {
             return new EditorAutomationArtifactDisposition.Omitted(
                 EditorAutomationArtifactOmissionReason.QuotaExhausted
@@ -78,7 +78,7 @@ internal sealed class EditorAutomationArtifactStore
             Retire(requestID, EditorAutomationArtifactOmissionReason.Expired);
             return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.Expired);
         }
-        if (m_transferring.Count >= C_HOST_TRANSFERS || !m_transferring.Add(connectionID))
+        if (m_transferring.Count >= HOST_TRANSFERS || !m_transferring.Add(connectionID))
         {
             return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted);
         }

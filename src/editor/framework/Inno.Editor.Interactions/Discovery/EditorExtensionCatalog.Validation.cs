@@ -106,8 +106,20 @@ internal sealed partial class EditorExtensionCatalog
         return left.IsInterface || right.IsInterface;
     }
 
-    private static void ValidateToolbars(IReadOnlyList<ActionRegistration> actions)
-    {
+    private static void ValidateToolbars(
+        IReadOnlyList<ActionRegistration> actions,
+        IReadOnlyList<EditorToolbarItemAttribute> toolbars
+    ) {
+        foreach (EditorToolbarItemAttribute toolbar in toolbars)
+        {
+            ActionRegistration[] matches = actions.Where(action => action.id == toolbar.action).ToArray();
+            if (matches.Length > 0 && matches.All(static action => action.targetType is not null || action.argumentType is not null))
+            {
+                throw new InvalidOperationException(
+                    $"Editor toolbar action '{toolbar.action}' must have a targetless overload without an argument."
+                );
+            }
+        }
         for (int actionIndex = 0; actionIndex < actions.Count; actionIndex++)
         {
             ActionRegistration registration = actions[actionIndex];
@@ -115,11 +127,6 @@ internal sealed partial class EditorExtensionCatalog
             {
                 continue;
             }
-            if (registration.targetType is not null || registration.argumentType is not null)
-            {
-                throw new InvalidOperationException($"Editor toolbar action '{registration.id}' must not require a target or argument.");
-            }
-
             for (int toolbarIndex = 0; toolbarIndex < registration.toolbars.Length; toolbarIndex++)
             {
                 EditorToolbarItemAttribute toolbar = registration.toolbars[toolbarIndex];
@@ -261,21 +268,21 @@ internal sealed partial class EditorExtensionCatalog
         object owner,
         Type baseType
     ) {
-        const BindingFlags C_FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags FLAGS = BindingFlags.Instance | BindingFlags.NonPublic;
         MethodInfo capture = type.GetMethod(
             "Capture",
-            C_FLAGS,
+            FLAGS,
             binder: null,
             [typeof(EditorState)],
             modifiers: null
         ) ?? throw new InvalidOperationException($"Editor extension '{type.FullName}' has no state capture hook.");
         if (capture.DeclaringType == baseType)
         {
-            return null;
+            return kind == StateOwnerKind.Module ? new StateRegistration(id, kind, owner, null, null) : null;
         }
         MethodInfo restore = type.GetMethod(
             "Restore",
-            C_FLAGS,
+            FLAGS,
             binder: null,
             [typeof(EditorState)],
             modifiers: null

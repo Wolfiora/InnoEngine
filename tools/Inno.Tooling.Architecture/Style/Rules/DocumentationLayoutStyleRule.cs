@@ -12,16 +12,16 @@ namespace Inno.Tooling.Architecture;
 // a block has no empty lines, and references use the short forms.
 internal sealed partial class DocumentationLayoutStyleRule : StyleRule
 {
-    private const string C_ID = "D-02";
+    private const string ID = "D-02";
 
-    private const string C_EXTERIOR = "///";
+    private const string EXTERIOR = "///";
 
     private static readonly string[] TAG_ORDER = ["summary", "typeparam", "param", "returns", "value", "exception", "remarks"];
 
     // Elements whose inner line breaks and indentation carry meaning.
     private static readonly string[] PRESERVED = ["<code", "<list", "<para", "<!--", "<![CDATA["];
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -33,7 +33,7 @@ internal sealed partial class DocumentationLayoutStyleRule : StyleRule
     ) {
         foreach (StyleEdit edit in Fix(source))
         {
-            findings.Add(source.Finding(C_ID, edit.start, "Expand the documentation elements, order them and remove empty lines."));
+            findings.Add(source.Finding(ID, edit.start, "Expand the documentation elements, order them and remove empty lines."));
         }
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class DocumentationLayoutStyleRule : StyleRule
             .OrderBy(static element => element.rank)
             .ThenBy(static element => element.order)
             .SelectMany(static element => element.lines)
-            .Select(static line => line.Length == 0 ? C_EXTERIOR : C_EXTERIOR + " " + line);
+            .Select(static line => line.Length == 0 ? EXTERIOR : EXTERIOR + " " + line);
         return string.Join("\n" + indent, ordered) + (original.EndsWith('\n') ? "\n" : string.Empty);
     }
 
@@ -119,7 +119,7 @@ internal sealed partial class DocumentationLayoutStyleRule : StyleRule
         foreach (string line in text.Split('\n'))
         {
             string trimmed = line.TrimStart();
-            yield return trimmed.StartsWith(C_EXTERIOR, StringComparison.Ordinal) ? trimmed[C_EXTERIOR.Length..] : line;
+            yield return trimmed.StartsWith(EXTERIOR, StringComparison.Ordinal) ? trimmed[EXTERIOR.Length..] : line;
         }
     }
 

@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // B-07: an empty type ends with a semicolon and has no braces.
 internal sealed class EmptyTypeStyleRule : StyleRule
 {
-    private const string C_ID = "B-07";
+    private const string ID = "B-07";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -22,7 +22,7 @@ internal sealed class EmptyTypeStyleRule : StyleRule
     ) {
         foreach (StyleEdit edit in Fix(source))
         {
-            findings.Add(source.Finding(C_ID, edit.end - 1, "End an empty type with a semicolon instead of braces."));
+            findings.Add(source.Finding(ID, edit.end - 1, "End an empty type with a semicolon instead of braces."));
         }
     }
 

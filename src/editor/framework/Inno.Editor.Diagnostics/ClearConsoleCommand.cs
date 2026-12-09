@@ -2,7 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Diagnostics;
 
-[EditorAction(EditorConsoleActionIDs.C_CLEAR, description = "Clears retained Console logs while keeping active diagnostics.")]
+[EditorAction(EditorConsoleActionIDs.CLEAR, description = "Clears retained Console logs while keeping active diagnostics.")]
 internal sealed class ClearConsoleCommand(IEditorConsole console) : EditorAction
 {
     /// <summary>

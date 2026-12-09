@@ -1,6 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <InnoNativeComponentId>cimguizmo</InnoNativeComponentId>
-    <InnoBindingConfig>bindgen.json</InnoBindingConfig>
-  </PropertyGroup>
-</Project>

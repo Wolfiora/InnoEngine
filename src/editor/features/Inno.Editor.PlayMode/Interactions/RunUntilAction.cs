@@ -13,7 +13,7 @@ using Inno.Scene;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_RUN_UNTIL,
+    PlayModeInteractionIDs.RUN_UNTIL,
     description = "Pauses the target's preview or Play world and steps fixed-delta frames until a property of the target "
                   + "satisfies the comparison, the frame limit is reached or the timeout elapses; the world stays paused."
 )]
@@ -28,7 +28,7 @@ internal sealed class RunUntilAction(
     {
         EditorRunUntil request = context.argument;
         if (string.IsNullOrWhiteSpace(request.property)
-            || request.maxFrames is < 1 or > EditorFrameStep.C_MAX_FRAMES
+            || request.maxFrames is < 1 or > EditorFrameStep.MAX_FRAMES
             || !float.IsFinite(request.timeoutSeconds)
             || request.timeoutSeconds <= 0f
             || !TryParse(request.value, out JsonNode? expected)
@@ -36,7 +36,7 @@ internal sealed class RunUntilAction(
             return EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
                 "Run-until requires a property, JSON value, 1.."
-                + EditorFrameStep.C_MAX_FRAMES
+                + EditorFrameStep.MAX_FRAMES
                 + " frames and a positive timeout."
             );
         }
@@ -56,7 +56,7 @@ internal sealed class RunUntilAction(
         }
         if (!play)
         {
-            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.C_PAUSE);
+            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.PAUSE);
             if (!paused.succeeded) return paused;
         }
         string[] path = request.property.Split('.');
@@ -135,12 +135,12 @@ internal sealed class RunUntilAction(
         EditorObjectReference subject,
         string name
     ) {
-        const int C_PAGE = 1000;
-        for (int offset = 0; ; offset += C_PAGE)
+        const int PAGE = 1000;
+        for (int offset = 0; ; offset += PAGE)
         {
-            IReadOnlyList<ScenePropertySnapshot> page = queries.GetProperties(subject, offset, C_PAGE);
+            IReadOnlyList<ScenePropertySnapshot> page = queries.GetProperties(subject, offset, PAGE);
             ScenePropertySnapshot? property = page.FirstOrDefault(candidate => candidate.inspection.name == name);
-            if (property is not null || page.Count < C_PAGE)
+            if (property is not null || page.Count < PAGE)
             {
                 return property;
             }

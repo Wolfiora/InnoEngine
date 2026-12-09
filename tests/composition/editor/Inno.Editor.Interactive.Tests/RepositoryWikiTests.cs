@@ -87,7 +87,9 @@ public sealed class RepositoryWikiTests
             }).ToArray();
             Assert.Contains("InnoEditor.Settings.EditorSetting", types);
             Assert.Contains("InnoEditor.Settings.ProjectSettingEditor`1", types);
-            Assert.Contains("InnoEditor.Shaders.ShaderNodeDrawer", types);
+            Assert.Contains("InnoEditor.Shaders.ShaderGraphDefinitions", types);
+            Assert.Contains("InnoEditor.Shaders.ShaderPreviewProvider", types);
+            Assert.DoesNotContain("InnoEditor.Shaders.ShaderNodeDrawer", types);
             Assert.DoesNotContain(types, static type => type.StartsWith("Inno.Editor.", StringComparison.Ordinal));
         }
         finally

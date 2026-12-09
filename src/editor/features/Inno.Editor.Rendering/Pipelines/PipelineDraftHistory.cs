@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Rendering;
 
-[EditorHistoryHandler(PipelineDocuments.C_HISTORY)]
+[EditorHistoryHandler(PipelineDocuments.HISTORY)]
 internal sealed class PipelineDraftHistory(PipelineDocuments documents) : EditorHistoryHandler
 {
     /// <summary>

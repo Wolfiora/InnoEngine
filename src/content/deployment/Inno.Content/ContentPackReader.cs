@@ -73,7 +73,7 @@ public static class ContentPackReader
             pack.Position = 0;
             archive = new ZipArchive(pack, ZipArchiveMode.Read, leaveOpen: false);
             Dictionary<ContentKey, ZipArchiveEntry> payloads = ReadInventory(archive, limits);
-            var indexKey = new ContentKey(ContentPackIndex.C_INDEX_KEY);
+            var indexKey = new ContentKey(ContentPackIndex.INDEX_KEY);
             if (!payloads.Remove(indexKey, out ZipArchiveEntry? indexEntry))
             {
                 throw new InvalidDataException("The content pack has no inventory document.");

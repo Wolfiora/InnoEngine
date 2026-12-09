@@ -1,0 +1,106 @@
+using System;
+using Inno.Build;
+
+namespace Inno.Editor.SettingsEditing;
+
+internal sealed class BuildSettingsField
+{
+    internal BuildSettingsField(
+        BuildSettingsKey key,
+        string path,
+        string section,
+        string description
+    ) {
+        this.key = key;
+        this.path = path;
+        this.pagePath = path[..path.LastIndexOf('/')];
+        this.label = path[(path.LastIndexOf('/') + 1)..];
+        this.section = section;
+        this.description = description;
+    }
+
+    internal BuildSettingsKey key { get; }
+    internal string path { get; }
+    internal string pagePath { get; }
+    internal string label { get; }
+    internal string section { get; }
+    internal string description { get; }
+
+    internal bool IsDefault(
+        BuildSettings settings,
+        BuildSettings defaults
+    ) => key switch
+    {
+        BuildSettingsKey.GameProductName => settings.gameProductName == defaults.gameProductName,
+        BuildSettingsKey.GamePersistentDataPath => settings.gamePersistentDataPath == defaults.gamePersistentDataPath,
+        BuildSettingsKey.GameStartupScene => settings.gameStartupScene == defaults.gameStartupScene,
+        BuildSettingsKey.GameWindowWidth => settings.gameWindowWidth == defaults.gameWindowWidth,
+        BuildSettingsKey.GameWindowHeight => settings.gameWindowHeight == defaults.gameWindowHeight,
+        BuildSettingsKey.GameTarget => settings.gameTarget == defaults.gameTarget,
+        BuildSettingsKey.GameManagedDeployment => settings.gameManagedDeployment == defaults.gameManagedDeployment,
+        BuildSettingsKey.GameOutputDirectory => settings.gameOutputDirectory == defaults.gameOutputDirectory,
+        BuildSettingsKey.PluginDisplayName => settings.pluginDisplayName == defaults.pluginDisplayName,
+        BuildSettingsKey.PluginOutputPath => settings.pluginOutputPath == defaults.pluginOutputPath,
+        BuildSettingsKey.IncludePluginDependencies => settings.includePluginDependencies == defaults.includePluginDependencies,
+        _ => throw new InvalidOperationException($"Unknown Build Settings field '{key}'.")
+    };
+
+    internal void Reset(
+        BuildSettings settings,
+        BuildSettings defaults
+    ) {
+        switch (key)
+        {
+            case BuildSettingsKey.GameProductName:
+                settings.gameProductName = defaults.gameProductName;
+                break;
+            case BuildSettingsKey.GamePersistentDataPath:
+                settings.gamePersistentDataPath = defaults.gamePersistentDataPath;
+                break;
+            case BuildSettingsKey.GameStartupScene:
+                settings.gameStartupScene = defaults.gameStartupScene;
+                break;
+            case BuildSettingsKey.GameWindowWidth:
+                settings.gameWindowWidth = defaults.gameWindowWidth;
+                break;
+            case BuildSettingsKey.GameWindowHeight:
+                settings.gameWindowHeight = defaults.gameWindowHeight;
+                break;
+            case BuildSettingsKey.GameManagedDeployment:
+                settings.gameManagedDeployment = defaults.gameManagedDeployment;
+                break;
+            case BuildSettingsKey.GameTarget:
+                settings.gameTarget = defaults.gameTarget;
+                break;
+            case BuildSettingsKey.GameOutputDirectory:
+                settings.gameOutputDirectory = defaults.gameOutputDirectory;
+                break;
+            case BuildSettingsKey.PluginDisplayName:
+                settings.pluginDisplayName = defaults.pluginDisplayName;
+                break;
+            case BuildSettingsKey.PluginOutputPath:
+                settings.pluginOutputPath = defaults.pluginOutputPath;
+                break;
+            case BuildSettingsKey.IncludePluginDependencies:
+                settings.includePluginDependencies = defaults.includePluginDependencies;
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown Build Settings field '{key}'.");
+        }
+    }
+
+    internal static bool ValuesEqual(
+        BuildSettings left,
+        BuildSettings right
+    ) => string.Equals(left.gameProductName, right.gameProductName, StringComparison.Ordinal)
+         && string.Equals(left.gamePersistentDataPath, right.gamePersistentDataPath, StringComparison.Ordinal)
+         && string.Equals(left.gameStartupScene, right.gameStartupScene, StringComparison.Ordinal)
+         && string.Equals(left.gameOutputDirectory, right.gameOutputDirectory, StringComparison.Ordinal)
+         && left.gameWindowWidth == right.gameWindowWidth
+         && left.gameWindowHeight == right.gameWindowHeight
+         && left.gameTarget == right.gameTarget
+         && left.gameManagedDeployment == right.gameManagedDeployment
+         && string.Equals(left.pluginDisplayName, right.pluginDisplayName, StringComparison.Ordinal)
+         && string.Equals(left.pluginOutputPath, right.pluginOutputPath, StringComparison.Ordinal)
+         && left.includePluginDependencies == right.includePluginDependencies;
+}

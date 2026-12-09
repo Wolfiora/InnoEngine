@@ -579,7 +579,7 @@ internal sealed class IdentityRegistry
 
         m_sparseToDense[slot] = -1;
         int nextGeneration = m_generations[slot] + 1;
-        if (nextGeneration > RuntimeIDCodec.C_GENERATION_MASK)
+        if (nextGeneration > RuntimeIDCodec.GENERATION_MASK)
         {
             nextGeneration = 1;
         }

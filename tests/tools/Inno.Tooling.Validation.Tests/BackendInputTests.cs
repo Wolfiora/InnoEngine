@@ -18,22 +18,22 @@ public sealed class BackendInputTests
     public async Task BindingRejectsMissingOwnersAndChangedInventoryBeforeWritingTheNativeSelection()
     {
         using var repository = new ValidationRepository();
-        const string C_STORE = "artifacts/backend-packages";
-        const string C_PROJECT = "backends/Probe/Probe.csproj";
+        const string STORE = "artifacts/backend-packages";
+        const string PROJECT = "backends/Probe/Probe.csproj";
         repository.Write(
             "entry/InnoEngine.Editor/InnoEngine.Editor.csproj",
             ValidationRepository.Project(
                 "<PropertyGroup><InnoDevelopmentTarget>fixture</InnoDevelopmentTarget></PropertyGroup>"
             )
         );
-        repository.Write(C_PROJECT, ValidationRepository.Project());
+        repository.Write(PROJECT, ValidationRepository.Project());
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Register host and backend");
         repository.Write("backends/Probe/Changed.cs", "class BackendChange {}");
-        using JsonDocument plan = await repository.PlanAsync(profile: "fast", backendStore: C_STORE);
+        using JsonDocument plan = await repository.PlanAsync(profile: "fast", backendStore: STORE);
         repository.Write("artifacts/packages.json", "[]");
         await Assert.ThrowsAsync<InvalidDataException>(BindAsync);
-        Assert.False(File.Exists(repository.PathOf(C_STORE + "/selection.json")));
+        Assert.False(File.Exists(repository.PathOf(STORE + "/selection.json")));
         string inputPath = repository.PathOf("artifacts/current.json");
         Assert.Equal(
             0,
@@ -52,7 +52,7 @@ public sealed class BackendInputTests
             ])
         );
         using JsonDocument inputs = JsonDocument.Parse(File.ReadAllBytes(inputPath));
-        string input = inputs.RootElement.GetProperty("projects").GetProperty(C_PROJECT).GetString()!;
+        string input = inputs.RootElement.GetProperty("projects").GetProperty(PROJECT).GetString()!;
         string native = """{"assets":[],"aggregates":[],"requests":[]}""";
         string inventory = JsonSerializer.Serialize(new
         {
@@ -67,22 +67,22 @@ public sealed class BackendInputTests
                     path = "native/selection.json",
                     sha256 = Digest(native)
                 },
-                new { owner = C_PROJECT, configuration = "Debug", input, path = "managed/probe.dll", sha256 = Digest("probe") }
+                new { owner = PROJECT, configuration = "Debug", input, path = "managed/probe.dll", sha256 = Digest("probe") }
             }
         });
         string receipt = JsonSerializer.Serialize(
             new { target = "fixture", sha256 = Digest("archive"), manifestSha256 = Digest(inventory) }
         );
         repository.Write("artifacts/packages.json", "[" + receipt + "]");
-        repository.Write(C_STORE + "/fixture/receipt.json", receipt);
-        repository.Write(C_STORE + "/fixture/native/selection.json", native);
-        repository.Write(C_STORE + "/fixture/manifest.json", inventory + " ");
+        repository.Write(STORE + "/fixture/receipt.json", receipt);
+        repository.Write(STORE + "/fixture/native/selection.json", native);
+        repository.Write(STORE + "/fixture/manifest.json", inventory + " ");
         await Assert.ThrowsAsync<InvalidDataException>(BindAsync);
-        repository.Write(C_STORE + "/fixture/manifest.json", inventory);
+        repository.Write(STORE + "/fixture/manifest.json", inventory);
         Assert.Equal(0, await BindAsync());
         using JsonDocument bound = JsonDocument.Parse(File.ReadAllBytes(repository.PathOf("artifacts/bound.json")));
         JsonElement owners = bound.RootElement.GetProperty("backendOwnerPayloads");
-        Assert.Equal("fixture/Debug/" + C_PROJECT, Assert.Single(owners.EnumerateObject()).Name);
+        Assert.Equal("fixture/Debug/" + PROJECT, Assert.Single(owners.EnumerateObject()).Name);
         Assert.Equal(Digest("archive"), bound.RootElement.GetProperty("backendPackages")[0].GetProperty("sha256").GetString());
 
         Task<int> BindAsync()
@@ -230,16 +230,16 @@ public sealed class BackendInputTests
     public async Task TestEditsRetainCompilerInputsAndSharedProductionChangesReachTheirConsumers()
     {
         using var repository = new ValidationRepository();
-        const string C_BACKEND = "backends/Probe/Probe.csproj";
-        const string C_INDEPENDENT = "backends/Independent/Independent.csproj";
-        const string C_TEST = "tests/backends/Probe.Tests/Probe.Tests.csproj";
+        const string BACKEND = "backends/Probe/Probe.csproj";
+        const string INDEPENDENT = "backends/Independent/Independent.csproj";
+        const string TEST = "tests/backends/Probe.Tests/Probe.Tests.csproj";
         repository.Write(
-            C_BACKEND,
+            BACKEND,
             ValidationRepository.Project("<ItemGroup><ProjectReference Include=\"../../src/Example/Example.csproj\" /></ItemGroup>")
         );
-        repository.Write(C_INDEPENDENT, ValidationRepository.Project());
+        repository.Write(INDEPENDENT, ValidationRepository.Project());
         repository.Write(
-            C_TEST,
+            TEST,
             ValidationRepository.Project("""
             <PropertyGroup><IsTestProject>true</IsTestProject><InnoValidationLayer>domain</InnoValidationLayer></PropertyGroup>
             <ItemGroup><ProjectReference Include="../../../backends/Probe/Probe.csproj" /></ItemGroup>
@@ -248,61 +248,61 @@ public sealed class BackendInputTests
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Add the backend fixture");
         using JsonDocument baseline = await InputsAsync(repository);
-        string original = Identity(baseline, C_BACKEND);
-        string independent = Identity(baseline, C_INDEPENDENT);
+        string original = Identity(baseline, BACKEND);
+        string independent = Identity(baseline, INDEPENDENT);
         repository.Write("tests/backends/Probe.Tests/Changed.cs", "class TestChange {}");
         using JsonDocument testOnly = await InputsAsync(repository);
-        Assert.Equal(original, Identity(testOnly, C_BACKEND));
-        Assert.Equal(independent, Identity(testOnly, C_INDEPENDENT));
-        Assert.Equal(new[] { C_TEST }, testOnly.RootElement.GetProperty("tests").EnumerateArray().Select(static item => item.GetString()));
+        Assert.Equal(original, Identity(testOnly, BACKEND));
+        Assert.Equal(independent, Identity(testOnly, INDEPENDENT));
+        Assert.Equal(new[] { TEST }, testOnly.RootElement.GetProperty("tests").EnumerateArray().Select(static item => item.GetString()));
         Assert.Equal(
-            new[] { C_BACKEND },
+            new[] { BACKEND },
             testOnly.RootElement.GetProperty("required").EnumerateArray().Select(static item => item.GetString())
         );
         repository.Write("src/Example/Changed.cs", "public class NewContract {}");
         using JsonDocument changed = await InputsAsync(repository);
-        Assert.NotEqual(original, Identity(changed, C_BACKEND));
-        Assert.Equal(independent, Identity(changed, C_INDEPENDENT));
+        Assert.NotEqual(original, Identity(changed, BACKEND));
+        Assert.Equal(independent, Identity(changed, INDEPENDENT));
     }
 
     [Fact]
     public async Task PlatformBuildDefinitionsAffectTheirImportsAndCopies()
     {
         using var repository = new ValidationRepository();
-        const string C_TOOL = "backends/Tool/Tool.csproj";
-        const string C_IMPORT = "backends/Consumer/Consumer.csproj";
-        const string C_COPY = "backends/Shipping/Shipping.csproj";
-        const string C_PROPS = "backends/Tool/Platform.props";
-        repository.Write(C_TOOL, ValidationRepository.Project());
-        repository.Write(C_IMPORT, ValidationRepository.Project("""<Import Project="../Tool/Platform.props" />"""));
+        const string TOOL = "backends/Tool/Tool.csproj";
+        const string IMPORT = "backends/Consumer/Consumer.csproj";
+        const string COPY = "backends/Shipping/Shipping.csproj";
+        const string PROPS = "backends/Tool/Platform.props";
+        repository.Write(TOOL, ValidationRepository.Project());
+        repository.Write(IMPORT, ValidationRepository.Project("""<Import Project="../Tool/Platform.props" />"""));
         repository.Write(
-            C_COPY,
+            COPY,
             ValidationRepository.Project("""
             <ItemGroup><None Include="../Tool/Platform.props" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
             """)
         );
-        repository.Write(C_PROPS, "<Project />");
+        repository.Write(PROPS, "<Project />");
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Add the platform build definition");
         using JsonDocument before = await InputsAsync(repository);
 
-        repository.Write(C_PROPS, "<Project><PropertyGroup><DefineConstants>FEATURE</DefineConstants></PropertyGroup></Project>");
+        repository.Write(PROPS, "<Project><PropertyGroup><DefineConstants>FEATURE</DefineConstants></PropertyGroup></Project>");
         using JsonDocument after = await InputsAsync(repository);
-        Assert.Equal(Identity(before, C_TOOL), Identity(after, C_TOOL));
-        Assert.NotEqual(Identity(before, C_IMPORT), Identity(after, C_IMPORT));
-        Assert.NotEqual(Identity(before, C_COPY), Identity(after, C_COPY));
+        Assert.Equal(Identity(before, TOOL), Identity(after, TOOL));
+        Assert.NotEqual(Identity(before, IMPORT), Identity(after, IMPORT));
+        Assert.NotEqual(Identity(before, COPY), Identity(after, COPY));
     }
 
     [Fact]
     public async Task NewPlatformProductDerivesItsConsumersFromItsRegisteredSdkEntry()
     {
         using var repository = new ValidationRepository();
-        const string C_BACKEND = "backends/NewAdapter/Adapter.csproj";
-        const string C_PLAYER = "platforms/Fixture/player/Player.csproj";
-        repository.Write(C_BACKEND, ValidationRepository.Project());
+        const string BACKEND = "backends/NewAdapter/Adapter.csproj";
+        const string PLAYER = "platforms/Fixture/player/Player.csproj";
+        repository.Write(BACKEND, ValidationRepository.Project());
         repository.Write("backends/Unrelated/Unrelated.csproj", ValidationRepository.Project());
         repository.Write(
-            C_PLAYER,
+            PLAYER,
             ValidationRepository.Project("""
             <PropertyGroup><InnoProductId>player</InnoProductId><InnoProductTarget>fixture</InnoProductTarget></PropertyGroup>
             <ItemGroup><ProjectReference Include="../../../backends/NewAdapter/Adapter.csproj" /></ItemGroup>
@@ -311,19 +311,19 @@ public sealed class BackendInputTests
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Register the fixture product");
         using JsonDocument first = await InputsAsync(repository);
-        JsonElement before = first.RootElement.GetProperty("consumers").GetProperty(C_PLAYER);
-        Assert.Equal(C_BACKEND, Assert.Single(before.GetProperty("backendOwners").EnumerateArray()).GetString());
+        JsonElement before = first.RootElement.GetProperty("consumers").GetProperty(PLAYER);
+        Assert.Equal(BACKEND, Assert.Single(before.GetProperty("backendOwners").EnumerateArray()).GetString());
         repository.Write("backends/Unrelated/Change.cs", "class Unrelated {}");
         using JsonDocument unrelated = await InputsAsync(repository);
         Assert.Equal(
             before.GetProperty("identity").GetString(),
-            unrelated.RootElement.GetProperty("consumers").GetProperty(C_PLAYER).GetProperty("identity").GetString()
+            unrelated.RootElement.GetProperty("consumers").GetProperty(PLAYER).GetProperty("identity").GetString()
         );
         repository.Write("backends/NewAdapter/Change.cs", "class Changed {}");
         using JsonDocument affected = await InputsAsync(repository);
         Assert.NotEqual(
             before.GetProperty("identity").GetString(),
-            affected.RootElement.GetProperty("consumers").GetProperty(C_PLAYER).GetProperty("identity").GetString()
+            affected.RootElement.GetProperty("consumers").GetProperty(PLAYER).GetProperty("identity").GetString()
         );
     }
 
@@ -331,10 +331,10 @@ public sealed class BackendInputTests
     public async Task AggregateChangesInvalidateUnboundBackendsOnlyInsideTheProductGraph()
     {
         using var repository = new ValidationRepository();
-        const string C_BACKEND = "backends/Interop/Loader.csproj";
-        const string C_UNRELATED = "backends/Other/Other.csproj";
-        repository.Write(C_BACKEND, ValidationRepository.Project());
-        repository.Write(C_UNRELATED, ValidationRepository.Project());
+        const string BACKEND = "backends/Interop/Loader.csproj";
+        const string UNRELATED = "backends/Other/Other.csproj";
+        repository.Write(BACKEND, ValidationRepository.Project());
+        repository.Write(UNRELATED, ValidationRepository.Project());
         repository.Write(
             "platforms/Fixture/player/Player.csproj",
             ValidationRepository.Project("""
@@ -347,8 +347,8 @@ public sealed class BackendInputTests
         using JsonDocument plan = await repository.PlanAsync(profile: "fast");
         using JsonDocument before = await EvaluateAsync('a');
         using JsonDocument after = await EvaluateAsync('b');
-        Assert.NotEqual(Identity(before, C_BACKEND), Identity(after, C_BACKEND));
-        Assert.Equal(Identity(before, C_UNRELATED), Identity(after, C_UNRELATED));
+        Assert.NotEqual(Identity(before, BACKEND), Identity(after, BACKEND));
+        Assert.Equal(Identity(before, UNRELATED), Identity(after, UNRELATED));
 
         async Task<JsonDocument> EvaluateAsync(char revision)
         {

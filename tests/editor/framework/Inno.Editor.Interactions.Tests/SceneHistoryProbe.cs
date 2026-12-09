@@ -1,4 +1,5 @@
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Interactions.Tests;

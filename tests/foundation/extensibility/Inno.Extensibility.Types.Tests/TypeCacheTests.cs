@@ -10,7 +10,7 @@ using Inno.Extensibility.Reload;
 
 namespace Inno.Extensibility.Types.Tests;
 
-[Collection(TypeCacheCollection.C_NAME)]
+[Collection(TypeCacheCollection.NAME)]
 public sealed class TypeCacheTests : IDisposable
 {
     private readonly string m_cacheDirectory = Path.Combine(

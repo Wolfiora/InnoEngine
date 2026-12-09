@@ -54,7 +54,7 @@ public sealed partial class SceneEdits
         RecordWithRollback(
             () => m_interactions.history.RecordApplied(
                 historyName,
-                new EditorHistoryChange(SceneHistoryKinds.C_ORDER, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(SceneHistoryKinds.ORDER, EditorHistoryPayload.FromBytes(data.Encode()))
             ),
             () => m_workspace.world.SetSceneIndex(scene, beforeIndex)
         );
@@ -115,7 +115,7 @@ public sealed partial class SceneEdits
         }
         var data = new SceneHierarchyHistoryData(before, after, gameObject.identity.persistentID);
         RecordWithRollback(
-            () => Record(historyName, SceneHistoryKinds.C_HIERARCHY, data.Encode()),
+            () => Record(historyName, SceneHistoryKinds.HIERARCHY, data.Encode()),
             () => RestorePlacements(before)
         );
         return true;

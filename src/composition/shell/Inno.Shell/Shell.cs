@@ -435,15 +435,22 @@ public abstract class Shell : IDisposable
         {
             return false;
         }
-        if (state == ShellState.Running)
+        if (state == ShellState.Running && IsScheduledFrameDue())
         {
             DrawFrame();
         }
-        else if (m_allowBlockingPacing)
+        else if (state != ShellState.Running && m_allowBlockingPacing)
         {
             Thread.Sleep(10);
         }
         return !m_exitRequested && !primaryWindow.isClosed;
+    }
+
+    private bool IsScheduledFrameDue()
+    {
+        int maximumRate = framePacing.maximumFrameRate;
+        return m_allowBlockingPacing || !hasCompletedFrame || maximumRate <= 0
+               || m_timer!.Elapsed.TotalSeconds >= m_previousTime + 1d / maximumRate;
     }
 
     private void PrepareRun(

@@ -143,7 +143,7 @@ public sealed partial class AssetLoader
         record.meta.importDependencies = dependencies;
         record.importerGeneration = m_importers.GetGeneration(importer.importerID);
         ApplySourceStamp(record.meta, sourceStamp);
-        record.meta.deploymentScope = (int)importer.deploymentScope;
+        record.meta.deploymentScope = (int)AssetScopeRules.GetEffectiveScope(AssetPath.Parse(relativePath), importer.deploymentScope);
         if (record.meta.stableAssetTypeId == Guid.Empty
             && m_types.TryGetTypeRef(importer.targetAssetType, out TypeRef importerTypeRef)
         ) {
@@ -200,7 +200,7 @@ public sealed partial class AssetLoader
             {
                 kind = (int)dependency.kind,
                 key = dependency.key,
-                fingerprint = C_REJECTED_SOURCE_REFERENCE + exception.Message
+                fingerprint = REJECTED_SOURCE_REFERENCE + exception.Message
             };
         }
     }

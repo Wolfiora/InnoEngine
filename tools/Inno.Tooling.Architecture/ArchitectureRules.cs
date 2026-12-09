@@ -55,12 +55,10 @@ internal static partial class ArchitectureRules
         "Inno.Adapter.Storage.FileSystem",
         "Inno.Adapter.Rendering.Bgfx",
         "Inno.Adapter.Audio.MiniAudio",
-        "Inno.Adapter.Presentation.ImGui",
         "Sdl3Platform",
         "FileSystemApplicationStorage",
         "BgfxDevice",
-        "MiniAudioDevice",
-        "PlatformImGuiContext"
+        "MiniAudioDevice"
     ];
 
     internal static void Validate(
@@ -520,18 +518,6 @@ internal static partial class ArchitectureRules
             failures.Add($"{sourcePath}: backend-neutral Animation cannot reference {targetPath}.");
         }
 
-        bool referencesWindowBackend = target.name.EndsWith(".Sdl3", StringComparison.Ordinal);
-        bool referencesRenderBackend = target.name.EndsWith(".Bgfx", StringComparison.Ordinal);
-        if ((project.name is "Inno.Editor.ImGui" or "Inno.Adapter.Presentation.ImGui"
-             && (referencesWindowBackend || referencesRenderBackend))
-            || (project.name == "Inno.Adapter.Presentation.ImGui.Bgfx" && referencesWindowBackend)
-            || (project.name == "Inno.Adapter.Presentation.ImGui.Sdl3" && referencesRenderBackend)
-            || (project.name == "Inno.Adapter.Authoring.Default"
-                && target.name.StartsWith("Inno.Adapter.Presentation.ImGui", StringComparison.Ordinal)))
-        {
-            failures.Add($"{sourcePath}: product composition must select the presentation backend instead of referencing {targetPath} here.");
-        }
-
         if (target.name.Contains("Inno.Native.Bgfx", StringComparison.Ordinal) && !IsAllowedBgfxConsumer(project.name))
         {
             failures.Add($"{sourcePath}: BGFX native code is restricted to BGFX adapters and toolchains.");
@@ -755,14 +741,12 @@ internal static partial class ArchitectureRules
 
     private static bool IsAllowedBgfxConsumer(string name)
         => name.StartsWith("Inno.Adapter.Rendering.Bgfx", StringComparison.Ordinal)
-           || name.StartsWith("Inno.Adapter.Presentation.ImGui.Bgfx", StringComparison.Ordinal)
            || name.StartsWith("Inno.Build.Toolchains.Bgfx", StringComparison.Ordinal)
            || name.StartsWith("Inno.Native.Bgfx", StringComparison.Ordinal)
            || name.EndsWith(".Tests", StringComparison.Ordinal);
 
     private static bool IsAllowedSdlConsumer(string name)
         => name.StartsWith("Inno.Adapter.Platform.Sdl3", StringComparison.Ordinal)
-           || name.StartsWith("Inno.Adapter.Presentation.ImGui.Sdl3", StringComparison.Ordinal)
            || name.StartsWith("Inno.Build.Toolchains.Sdl3", StringComparison.Ordinal)
            || name.StartsWith("Inno.Native.Sdl3", StringComparison.Ordinal)
            || name is "Inno.Integration.WindowsX64.Sdl3" or "Inno.Integration.MacOSArm64.Sdl3" or "Inno.Integration.BrowserWasm32.Sdl3"
@@ -804,7 +788,7 @@ internal static partial class ArchitectureRules
     [GeneratedRegex(@"\bLog\.(Debug|Info|Warn|Error|Fatal)\s*\(")]
     private static partial Regex StaticLogFacadeCallPattern();
 
-    [GeneratedRegex(@"\b(public|protected)\b[^\r\n;{]*(Inno\.Native\.|bgfx_|SDL[A-Z]|ImGuiPtr|Ma[A-Z]\w*)")]
+    [GeneratedRegex(@"\b(public|protected)\b[^\r\n;{]*(Inno\.Native\.|bgfx_|SDL[A-Z]|Ma[A-Z]\w*)")]
     private static partial Regex PublicNativeSignaturePattern();
 
     [GeneratedRegex(

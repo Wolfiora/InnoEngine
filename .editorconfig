@@ -127,9 +127,6 @@ dotnet_naming_style.owner_field.required_prefix = m_
 dotnet_naming_style.owner_field.capitalization = camel_case
 dotnet_naming_style.static_field.required_prefix = s_
 dotnet_naming_style.static_field.capitalization = camel_case
-dotnet_naming_style.constant_name.required_prefix = C_
-dotnet_naming_style.constant_name.capitalization = all_upper
-dotnet_naming_style.constant_name.word_separator = _
 dotnet_naming_style.upper_snake.capitalization = all_upper
 dotnet_naming_style.upper_snake.word_separator = _
 
@@ -162,10 +159,10 @@ dotnet_naming_rule.properties_are_camel_case.style = camel_case
 dotnet_naming_rule.properties_are_camel_case.severity = warning
 dotnet_naming_symbols.properties.applicable_kinds = property, event
 
-# NM-07: constants, including local constants.
-dotnet_naming_rule.constants_have_constant_prefix.symbols = constants
-dotnet_naming_rule.constants_have_constant_prefix.style = constant_name
-dotnet_naming_rule.constants_have_constant_prefix.severity = warning
+# NM-07: constants. 'InnoEngine.Build style' also rejects the old C_ prefix.
+dotnet_naming_rule.constants_are_upper_snake.symbols = constants
+dotnet_naming_rule.constants_are_upper_snake.style = upper_snake
+dotnet_naming_rule.constants_are_upper_snake.severity = warning
 dotnet_naming_symbols.constants.applicable_kinds = field, local
 dotnet_naming_symbols.constants.required_modifiers = const
 

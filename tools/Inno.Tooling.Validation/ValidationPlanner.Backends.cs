@@ -349,6 +349,7 @@ internal static partial class ValidationPlanner
         ) {
             developmentProperties = Path.GetRelativePath(plan.root, path).Replace('\\', '/');
             common["development-context:" + developmentProperties] = plan.inputs[developmentProperties];
+            common["development-product-variants"] = "1";
         }
         foreach (string compiler in new[] {
             "Microsoft.Build.dll",
@@ -438,13 +439,13 @@ internal static partial class ValidationPlanner
         {
             required.UnionWith(Closure(project).Where(IsBackend));
         }
-        const string C_BUILD = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
+        const string BUILD = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
         if ((plan.backendHost is null || target == plan.backendHost)
             && plan.nativeRequests is { Length: > 0 }
             && configuration == plan.configuration
-            && owners.ContainsKey(C_BUILD)
+            && owners.ContainsKey(BUILD)
         ) {
-            required.UnionWith(Closure(C_BUILD).Where(IsBackend));
+            required.UnionWith(Closure(BUILD).Where(IsBackend));
         }
         var productInputs = new Dictionary<string, BackendConsumerInputs>(StringComparer.Ordinal);
         foreach (JsonElement snapshot in graph.sdkGraph.EnumerateArray())

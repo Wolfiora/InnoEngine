@@ -55,7 +55,7 @@ public sealed partial class InputRuntimeTests
         InputSnapshot old = Input.snapshot;
         runtime.EndFrame(default);
         Assert.Equal(2, old.devices.Count);
-        Assert.Equal(Gamepad.C_TYPE_ID, old.devices[0].typeID);
+        Assert.Equal(Gamepad.TYPE_ID, old.devices[0].typeID);
         Assert.NotEqual(old.devices[0].instance, old.devices[1].instance);
         Assert.Equal(new[] { 1.0, 0.0 }, old.deviceChanges.Where(change => change.controlID == "South").Select(change => change.value));
         Assert.Equal(0.375, Gamepad.GetValue(old.devices[1], GamepadControl.LeftX, 0.2), precision: 8);

@@ -14,7 +14,7 @@ The following cases follow an external contract. Do not rename or reformat them 
 | Special CLR members | Names required by the language or runtime | operators, `GetEnumerator`, `Deconstruct`, `Dispose` |
 | Native interop signatures | Field names, enum values and imported function names from the native header | `SDL_Event`, bgfx enums |
 | Serialized wire names | The persisted key. The engine serializer and reflection-based JSON models write the member name as the key, so a serialized member keeps the name stored in existing assets, scenes, settings and manifests | `AssetMeta.persistentId`, `PluginManifest.pluginId` |
-| Third-party product names | The spelling used by the product | `RmlUi`, `ImGui`, `MiniAudio` |
+| Third-party product names | The spelling used by the product | `RmlUi`, `Avalonia`, `MiniAudio` |
 | Keyboard and input code enums | Single-letter and digit members | `KeyCode.A`, `KeyCode.F1` |
 | Numeric matrices and lookup tables | Several elements per line, column alignment (S-02) | a 4×4 matrix literal |
 | Unsplittable string literals | Length beyond the line width (F-04) | paths, URLs |

@@ -174,10 +174,10 @@ public sealed class PluginSourceServiceTests : IDisposable
     [Fact]
     public void RemovingAnActiveCodePackageKeepsTheLastGoodSnapshotUntilAtomicRemovalCommits()
     {
-        const string C_FILE_NAME = "active-code.iplugin";
-        string sourcePath = Path.Combine(m_plugins, C_FILE_NAME);
+        const string FILE_NAME = "active-code.iplugin";
+        string sourcePath = Path.Combine(m_plugins, FILE_NAME);
         WritePlugin(
-            C_FILE_NAME,
+            FILE_NAME,
             Manifest("tests.removed-package"),
             new Dictionary<string, byte[]>
             {
@@ -219,10 +219,10 @@ public sealed class PluginSourceServiceTests : IDisposable
     [Fact]
     public void StructurallyInvalidActivePluginStagesAnUnavailableGeneration()
     {
-        const string C_FILE_NAME = "invalidated-code.iplugin";
-        string sourcePath = Path.Combine(m_plugins, C_FILE_NAME);
+        const string FILE_NAME = "invalidated-code.iplugin";
+        string sourcePath = Path.Combine(m_plugins, FILE_NAME);
         WritePlugin(
-            C_FILE_NAME,
+            FILE_NAME,
             Manifest("tests.invalidated-package"),
             new Dictionary<string, byte[]>
             {
@@ -256,9 +256,9 @@ public sealed class PluginSourceServiceTests : IDisposable
     [Fact]
     public void InvalidAssetMetadataUpdateStagesAnUnavailableGenerationWithoutThrowing()
     {
-        const string C_FILE_NAME = "invalid-asset-metadata.iplugin";
+        const string FILE_NAME = "invalid-asset-metadata.iplugin";
         WritePlugin(
-            C_FILE_NAME,
+            FILE_NAME,
             Manifest("tests.invalid-asset-metadata"),
             new Dictionary<string, byte[]>
             {
@@ -272,7 +272,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         Assert.Single(m_environment!.activePlugins);
 
         WritePlugin(
-            C_FILE_NAME,
+            FILE_NAME,
             Manifest("tests.invalid-asset-metadata"),
             new Dictionary<string, byte[]>
             {
@@ -771,8 +771,8 @@ public sealed class PluginSourceServiceTests : IDisposable
     [Fact]
     public void SourceMountCandidateTransfersLiveIdentitiesOnlyDuringActivation()
     {
-        const string C_FILE_NAME = "identity-handoff.iplugin";
-        WritePlugin(C_FILE_NAME, Manifest("tests.identity-handoff"), new Dictionary<string, byte[]>
+        const string FILE_NAME = "identity-handoff.iplugin";
+        WritePlugin(FILE_NAME, Manifest("tests.identity-handoff"), new Dictionary<string, byte[]>
         {
             ["Assets/Plugin.cs"] = "public sealed class IdentityHandoffV1 { }"u8.ToArray(),
             ["Assets/Plugin.cs.imeta"] = CreateTextSourceMeta()
@@ -783,7 +783,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         Assert.True(m_assets!.TryGetFileSystemEntry(AssetPath.Project(string.Empty), out AssetFileEntry activeEntry));
         Assert.NotNull(activeEntry.identity.runtimeIdentity);
 
-        WritePlugin(C_FILE_NAME, Manifest("tests.identity-handoff"), new Dictionary<string, byte[]>
+        WritePlugin(FILE_NAME, Manifest("tests.identity-handoff"), new Dictionary<string, byte[]>
         {
             ["Assets/Plugin.cs"] = "public sealed class IdentityHandoffV2 { }"u8.ToArray(),
             ["Assets/Plugin.cs.imeta"] = CreateTextSourceMeta()

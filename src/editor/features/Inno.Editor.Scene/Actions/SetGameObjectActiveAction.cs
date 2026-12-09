@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_OBJECT_ACTIVE,
+    SceneActionIDs.SET_OBJECT_ACTIVE,
     transactional = true,
     description = "Activates or deactivates the target game objects."
 )]

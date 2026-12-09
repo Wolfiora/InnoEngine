@@ -12,5 +12,9 @@ public enum AssetDeploymentScope
     /// <summary>
     /// The asset exists only for authoring workflows and is omitted from deployed catalogs.
     /// </summary>
-    AuthoringOnly
+    AuthoringOnly,
+    /// <summary>
+    /// The asset is available to tests and is omitted from deployed catalogs.
+    /// </summary>
+    Tests
 }

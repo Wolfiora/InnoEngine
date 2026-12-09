@@ -21,6 +21,25 @@ namespace Inno.Assets.Pipeline;
 public sealed partial class AssetPipeline
 {
     /// <summary>
+    /// Creates a read-only view that applies asset visibility to a script execution scope.
+    /// </summary>
+    /// <param name="scope">
+    /// The scope allowed to see assets and their dependency closure.
+    /// </param>
+    /// <returns>
+    /// A borrowed view of this pipeline for the duration of the owning execution session.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public ScopedAssetLookup ForScope(AssetDeploymentScope scope)
+    {
+        if (!Enum.IsDefined(scope))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scope));
+        }
+        return new ScopedAssetLookup(this, scope);
+    }
+
+    /// <summary>
     /// Loads a canonical asset by isolated source path.
     /// </summary>
     /// <typeparam name="TAsset">
@@ -333,6 +352,12 @@ public sealed partial class AssetPipeline
             );
         }
     }
+
+    internal string? FindScopeViolation(
+        Guid persistentID,
+        AssetPath path,
+        AssetDeploymentScope scope
+    ) => GetLoader().FindScopeViolation(persistentID, path, scope);
 
     private AssetLoader GetLoader()
     {

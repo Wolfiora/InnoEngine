@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // group, System comes first, then other namespaces, then Inno, each tier in ordinal order.
 internal sealed class UsingOrderStyleRule : StyleRule
 {
-    private const string C_ID = "N-04";
+    private const string ID = "N-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Reorder;
 
@@ -27,7 +27,7 @@ internal sealed class UsingOrderStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     expected.start,
                     "Order the using directives: namespaces, static usings, aliases; System, others, Inno."
                 )

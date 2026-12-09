@@ -13,48 +13,48 @@ namespace Inno.Scene;
 
 internal static class SceneGraphSerialization
 {
-    internal const string C_SCENE_ID_KEY = "sceneId";
-    internal const string C_NAME_KEY = "name";
-    internal const string C_TAG_KEY = "tag";
-    internal const string C_LAYER_KEY = "layer";
-    internal const string C_OBJECTS_KEY = "objects";
-    internal const string C_SYSTEMS_KEY = "systems";
-    internal const string C_SYSTEM_ID_KEY = "systemId";
-    internal const string C_OBJECT_ID_KEY = "objectId";
-    internal const string C_ACTIVE_SELF_KEY = "activeSelf";
-    internal const string C_PARENT_ID_KEY = "parentId";
-    internal const string C_SIBLING_INDEX_KEY = "siblingIndex";
-    internal const string C_COMPONENTS_KEY = "components";
-    internal const string C_COMPONENT_ID_KEY = "componentId";
-    internal const string C_STABLE_TYPE_ID_KEY = "stableTypeId";
-    internal const string C_TYPE_NAME_KEY = "typeName";
-    internal const string C_STATE_KEY = "state";
-    internal const string C_STATE_DEPENDENCIES_KEY = "stateDependencies";
-    internal const string C_STATE_DEPENDENCY_ASSETS_KEY = "stateDependencyAssets";
-    internal const string C_MISSING_REFERENCE_SOURCE_IDS_KEY = "missingReferenceSourceIds";
-    internal const string C_MISSING_REFERENCE_TARGET_IDS_KEY = "missingReferenceTargetIds";
-    internal const string C_HAS_PREFAB_CONNECTION_KEY = "hasPrefabConnection";
-    internal const string C_PREFAB_SOURCE_ASSET_ID_KEY = "prefabSourceAssetId";
-    internal const string C_PREFAB_SOURCE_OBJECT_ID_KEY = "prefabSourceObjectId";
-    internal const string C_PREFAB_INSTANCE_ROOT_ID_KEY = "prefabInstanceRootId";
-    internal const string C_PREFAB_IS_VARIANT_KEY = "prefabIsVariant";
-    internal const string C_PREFAB_IS_MISSING_KEY = "prefabIsMissing";
-    internal const string C_PREFAB_OVERRIDE_COUNT_KEY = "prefabOverrideCount";
-    internal const string C_PREFAB_ORPHANED_OVERRIDE_COUNT_KEY = "prefabOrphanedOverrideCount";
-    internal const string C_PREFAB_SOURCE_ASSET_KEY = "prefabSourceAsset";
-    internal const string C_PREFAB_COMPONENT_MAPPINGS_KEY = "prefabComponentMappings";
-    internal const string C_PREFAB_MAPPING_SOURCE_ID_KEY = "sourceId";
-    internal const string C_PREFAB_MAPPING_INSTANCE_ID_KEY = "instanceId";
-    internal const string C_PREFAB_PROPERTY_OVERRIDES_KEY = "prefabPropertyOverrides";
-    internal const string C_PREFAB_PROPERTY_NAME_KEY = "propertyName";
-    internal const string C_PREFAB_PROPERTY_VALUE_KEY = "propertyValue";
-    internal const string C_PREFAB_OVERRIDE_ORPHANED_KEY = "isOrphaned";
-    internal const string C_PREFAB_STRUCTURE_OVERRIDES_KEY = "prefabStructureOverrides";
-    internal const string C_PREFAB_STRUCTURE_KIND_KEY = "structureKind";
-    internal const string C_PREFAB_REMOVED_OBJECTS_KEY = "prefabRemovedObjects";
-    internal const string C_PREFAB_REMOVED_COMPONENTS_KEY = "prefabRemovedComponents";
-    internal const string C_PREFAB_ADDED_OBJECTS_KEY = "prefabAddedObjects";
-    internal const string C_PREFAB_ADDED_COMPONENTS_KEY = "prefabAddedComponents";
+    internal const string SCENE_ID_KEY = "sceneId";
+    internal const string NAME_KEY = "name";
+    internal const string TAG_KEY = "tag";
+    internal const string LAYER_KEY = "layer";
+    internal const string OBJECTS_KEY = "objects";
+    internal const string SYSTEMS_KEY = "systems";
+    internal const string SYSTEM_ID_KEY = "systemId";
+    internal const string OBJECT_ID_KEY = "objectId";
+    internal const string ACTIVE_SELF_KEY = "activeSelf";
+    internal const string PARENT_ID_KEY = "parentId";
+    internal const string SIBLING_INDEX_KEY = "siblingIndex";
+    internal const string COMPONENTS_KEY = "components";
+    internal const string COMPONENT_ID_KEY = "componentId";
+    internal const string STABLE_TYPE_ID_KEY = "stableTypeId";
+    internal const string TYPE_NAME_KEY = "typeName";
+    internal const string STATE_KEY = "state";
+    internal const string STATE_DEPENDENCIES_KEY = "stateDependencies";
+    internal const string STATE_DEPENDENCY_ASSETS_KEY = "stateDependencyAssets";
+    internal const string MISSING_REFERENCE_SOURCE_IDS_KEY = "missingReferenceSourceIds";
+    internal const string MISSING_REFERENCE_TARGET_IDS_KEY = "missingReferenceTargetIds";
+    internal const string HAS_PREFAB_CONNECTION_KEY = "hasPrefabConnection";
+    internal const string PREFAB_SOURCE_ASSET_ID_KEY = "prefabSourceAssetId";
+    internal const string PREFAB_SOURCE_OBJECT_ID_KEY = "prefabSourceObjectId";
+    internal const string PREFAB_INSTANCE_ROOT_ID_KEY = "prefabInstanceRootId";
+    internal const string PREFAB_IS_VARIANT_KEY = "prefabIsVariant";
+    internal const string PREFAB_IS_MISSING_KEY = "prefabIsMissing";
+    internal const string PREFAB_OVERRIDE_COUNT_KEY = "prefabOverrideCount";
+    internal const string PREFAB_ORPHANED_OVERRIDE_COUNT_KEY = "prefabOrphanedOverrideCount";
+    internal const string PREFAB_SOURCE_ASSET_KEY = "prefabSourceAsset";
+    internal const string PREFAB_COMPONENT_MAPPINGS_KEY = "prefabComponentMappings";
+    internal const string PREFAB_MAPPING_SOURCE_ID_KEY = "sourceId";
+    internal const string PREFAB_MAPPING_INSTANCE_ID_KEY = "instanceId";
+    internal const string PREFAB_PROPERTY_OVERRIDES_KEY = "prefabPropertyOverrides";
+    internal const string PREFAB_PROPERTY_NAME_KEY = "propertyName";
+    internal const string PREFAB_PROPERTY_VALUE_KEY = "propertyValue";
+    internal const string PREFAB_OVERRIDE_ORPHANED_KEY = "isOrphaned";
+    internal const string PREFAB_STRUCTURE_OVERRIDES_KEY = "prefabStructureOverrides";
+    internal const string PREFAB_STRUCTURE_KIND_KEY = "structureKind";
+    internal const string PREFAB_REMOVED_OBJECTS_KEY = "prefabRemovedObjects";
+    internal const string PREFAB_REMOVED_COMPONENTS_KEY = "prefabRemovedComponents";
+    internal const string PREFAB_ADDED_OBJECTS_KEY = "prefabAddedObjects";
+    internal const string PREFAB_ADDED_COMPONENTS_KEY = "prefabAddedComponents";
 
     internal static void WriteObjects(
         SerializationWriter writer,
@@ -73,7 +73,7 @@ internal static class SceneGraphSerialization
         ) => WriteComponent(componentWriter, component, sourceIDs);
         WriteMissingReferenceAliases(writer, sourceIDs);
         writer.WriteObjectArray(
-            C_OBJECTS_KEY,
+            OBJECTS_KEY,
             entries,
             (
                 objectWriter,
@@ -83,31 +83,31 @@ internal static class SceneGraphSerialization
                 GameObject gameObject = entry.gameObject;
                 Transform? parent = gameObject.transform.parent;
                 bool parentIsIncluded = parent is not null && containsObject(parent.gameObject);
-                objectWriter.Write(C_OBJECT_ID_KEY, GetSourceID(sourceIDs, gameObject));
-                objectWriter.Write(C_NAME_KEY, gameObject.name);
-                objectWriter.Write(C_TAG_KEY, gameObject.tag);
-                objectWriter.Write(C_LAYER_KEY, gameObject.layer.index);
-                objectWriter.Write(C_ACTIVE_SELF_KEY, gameObject.activeSelf);
+                objectWriter.Write(OBJECT_ID_KEY, GetSourceID(sourceIDs, gameObject));
+                objectWriter.Write(NAME_KEY, gameObject.name);
+                objectWriter.Write(TAG_KEY, gameObject.tag);
+                objectWriter.Write(LAYER_KEY, gameObject.layer.index);
+                objectWriter.Write(ACTIVE_SELF_KEY, gameObject.activeSelf);
                 objectWriter.Write(
-                    C_PARENT_ID_KEY,
+                    PARENT_ID_KEY,
                     parentIsIncluded ? GetSourceID(sourceIDs, parent!.gameObject) : Guid.Empty
                 );
                 objectWriter.Write(
-                    C_SIBLING_INDEX_KEY,
+                    SIBLING_INDEX_KEY,
                     parentIsIncluded || preserveRootSiblingOrder ? gameObject.transform.siblingIndex : 0
                 );
                 PrefabInstanceInfo? prefab = gameObject.prefabInstance;
                 bool hasPrefabConnection = prefab is not null && containsObject(prefab.instanceRoot);
-                objectWriter.Write(C_HAS_PREFAB_CONNECTION_KEY, hasPrefabConnection);
+                objectWriter.Write(HAS_PREFAB_CONNECTION_KEY, hasPrefabConnection);
                 if (hasPrefabConnection)
                 {
                     AssetObject sourceAsset = prefab!.sourceAsset;
-                    objectWriter.Write(C_PREFAB_SOURCE_ASSET_KEY, sourceAsset);
-                    objectWriter.Write(C_PREFAB_SOURCE_ASSET_ID_KEY, prefab!.sourceAssetID);
-                    objectWriter.Write(C_PREFAB_SOURCE_OBJECT_ID_KEY, prefab.sourceObjectID);
-                    objectWriter.Write(C_PREFAB_INSTANCE_ROOT_ID_KEY, GetSourceID(sourceIDs, prefab.instanceRoot));
-                    objectWriter.Write(C_PREFAB_IS_VARIANT_KEY, prefab.isVariant);
-                    objectWriter.Write(C_PREFAB_IS_MISSING_KEY, prefab.isMissing);
+                    objectWriter.Write(PREFAB_SOURCE_ASSET_KEY, sourceAsset);
+                    objectWriter.Write(PREFAB_SOURCE_ASSET_ID_KEY, prefab!.sourceAssetID);
+                    objectWriter.Write(PREFAB_SOURCE_OBJECT_ID_KEY, prefab.sourceObjectID);
+                    objectWriter.Write(PREFAB_INSTANCE_ROOT_ID_KEY, GetSourceID(sourceIDs, prefab.instanceRoot));
+                    objectWriter.Write(PREFAB_IS_VARIANT_KEY, prefab.isVariant);
+                    objectWriter.Write(PREFAB_IS_MISSING_KEY, prefab.isMissing);
                     PrefabOverrideSet? capturedOverrides = null;
                     if (prefab.isRoot)
                     {
@@ -123,13 +123,13 @@ internal static class SceneGraphSerialization
                         );
                         WritePrefabConnection(objectWriter, connection, capturedOverrides, sourceIDs, gameObject.scene);
                     }
-                    objectWriter.Write(C_PREFAB_OVERRIDE_COUNT_KEY, capturedOverrides?.count ?? prefab.overrideCount);
+                    objectWriter.Write(PREFAB_OVERRIDE_COUNT_KEY, capturedOverrides?.count ?? prefab.overrideCount);
                     objectWriter.Write(
-                        C_PREFAB_ORPHANED_OVERRIDE_COUNT_KEY,
+                        PREFAB_ORPHANED_OVERRIDE_COUNT_KEY,
                         capturedOverrides?.orphanedCount ?? prefab.orphanedOverrideCount
                     );
                 }
-                objectWriter.WriteObjectArray(C_COMPONENTS_KEY, entry.components, writeComponent);
+                objectWriter.WriteObjectArray(COMPONENTS_KEY, entry.components, writeComponent);
             },
             captureKey: (
                 entry,
@@ -182,35 +182,35 @@ internal static class SceneGraphSerialization
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            Guid sourceObjectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
-            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(C_COMPONENTS_KEY);
+            Guid sourceObjectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
+            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(COMPONENTS_KEY);
             SerializationReader transformReader = componentReaders.Single(IsTransform);
-            Guid sourceTransformID = transformReader.Read<Guid>(C_COMPONENT_ID_KEY);
+            Guid sourceTransformID = transformReader.Read<Guid>(COMPONENT_ID_KEY);
             GameObject gameObject = scene.CreateObject(
-                objectReader.Read<string>(C_NAME_KEY),
+                objectReader.Read<string>(NAME_KEY),
                 preservePersistentIDs ? sourceObjectID : null,
                 preservePersistentIDs ? sourceTransformID : null,
                 invokeReset: false
             );
-            gameObject.SetTagDirect(objectReader.Read<string>(C_TAG_KEY));
-            gameObject.SetLayerDirect(new GameLayer(objectReader.Read<int>(C_LAYER_KEY)));
-            gameObject.SetActiveSelfDirect(objectReader.Read<bool>(C_ACTIVE_SELF_KEY));
+            gameObject.SetTagDirect(objectReader.Read<string>(TAG_KEY));
+            gameObject.SetLayerDirect(new GameLayer(objectReader.Read<int>(LAYER_KEY)));
+            gameObject.SetActiveSelfDirect(objectReader.Read<bool>(ACTIVE_SELF_KEY));
             gameObjectBySourceID.Add(sourceObjectID, gameObject);
             componentBySourceID.Add(sourceTransformID, gameObject.transform);
-            componentRestores.Add((gameObject.transform, transformReader.Read<byte[]>(C_STATE_KEY)));
+            componentRestores.Add((gameObject.transform, transformReader.Read<byte[]>(STATE_KEY)));
         }
 
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            Guid sourceObjectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
+            Guid sourceObjectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
             GameObject gameObject = gameObjectBySourceID[sourceObjectID];
-            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(C_COMPONENTS_KEY);
+            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(COMPONENTS_KEY);
             int transformIndex = -1;
             for (int componentIndex = 0; componentIndex < componentReaders.Count; componentIndex++)
             {
                 SerializationReader componentReader = componentReaders[componentIndex];
-                Guid stableTypeID = componentReader.Read<Guid>(C_STABLE_TYPE_ID_KEY);
+                Guid stableTypeID = componentReader.Read<Guid>(STABLE_TYPE_ID_KEY);
                 if (TryResolveComponentType(stableTypeID, componentReader.context, out Type? componentType)
                     && componentType == typeof(Transform)
                 ) {
@@ -218,8 +218,8 @@ internal static class SceneGraphSerialization
                     continue;
                 }
 
-                Guid sourceComponentID = componentReader.Read<Guid>(C_COMPONENT_ID_KEY);
-                byte[] state = componentReader.Read<byte[]>(C_STATE_KEY);
+                Guid sourceComponentID = componentReader.Read<Guid>(COMPONENT_ID_KEY);
+                byte[] state = componentReader.Read<byte[]>(STATE_KEY);
                 AssetDependency[] dependencies = ReadStateDependencies(componentReader);
                 GameComponent component;
                 if (componentType is null)
@@ -227,7 +227,7 @@ internal static class SceneGraphSerialization
                     component = scene.AddMissingComponent(
                         gameObject,
                         new TypeRef(stableTypeID),
-                        componentReader.Read<string>(C_TYPE_NAME_KEY),
+                        componentReader.Read<string>(TYPE_NAME_KEY),
                         state,
                         preservePersistentIDs ? sourceComponentID : null,
                         dependencies
@@ -284,8 +284,8 @@ internal static class SceneGraphSerialization
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            Guid sourceObjectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
-            Guid parentID = objectReader.Read<Guid>(C_PARENT_ID_KEY);
+            Guid sourceObjectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
+            Guid parentID = objectReader.Read<Guid>(PARENT_ID_KEY);
             Transform? parent = parentID == Guid.Empty
                                 ? null
                                 : gameObjectBySourceID.TryGetValue(parentID, out GameObject? parentObject)
@@ -297,14 +297,14 @@ internal static class SceneGraphSerialization
         }
 
         foreach (IGrouping<Guid, SerializationReader> siblingGroup in objectReaders.GroupBy(
-            objectReader => objectReader.Read<Guid>(C_PARENT_ID_KEY)
+            objectReader => objectReader.Read<Guid>(PARENT_ID_KEY)
         )) {
             foreach (SerializationReader objectReader in siblingGroup.OrderBy(
-                reader => reader.Read<int>(C_SIBLING_INDEX_KEY)
+                reader => reader.Read<int>(SIBLING_INDEX_KEY)
             )) {
                 scene.SetSiblingIndex(
-                    gameObjectBySourceID[objectReader.Read<Guid>(C_OBJECT_ID_KEY)].transform,
-                    objectReader.Read<int>(C_SIBLING_INDEX_KEY)
+                    gameObjectBySourceID[objectReader.Read<Guid>(OBJECT_ID_KEY)].transform,
+                    objectReader.Read<int>(SIBLING_INDEX_KEY)
                 );
             }
         }
@@ -313,12 +313,12 @@ internal static class SceneGraphSerialization
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            if (!objectReader.Read<bool>(C_HAS_PREFAB_CONNECTION_KEY))
+            if (!objectReader.Read<bool>(HAS_PREFAB_CONNECTION_KEY))
             {
                 continue;
             }
-            Guid serializedObjectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
-            Guid instanceRootID = objectReader.Read<Guid>(C_PREFAB_INSTANCE_ROOT_ID_KEY);
+            Guid serializedObjectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
+            Guid instanceRootID = objectReader.Read<Guid>(PREFAB_INSTANCE_ROOT_ID_KEY);
             if (serializedObjectID != instanceRootID)
             {
                 continue;
@@ -329,8 +329,8 @@ internal static class SceneGraphSerialization
                     $"Prefab instance root '{instanceRootID}' at '{objectReader.path}' is outside the restored graph."
                 );
             }
-            AssetObject sourceAsset = objectReader.Read<AssetObject>(C_PREFAB_SOURCE_ASSET_KEY);
-            Guid sourceAssetID = objectReader.Read<Guid>(C_PREFAB_SOURCE_ASSET_ID_KEY);
+            AssetObject sourceAsset = objectReader.Read<AssetObject>(PREFAB_SOURCE_ASSET_KEY);
+            Guid sourceAssetID = objectReader.Read<Guid>(PREFAB_SOURCE_ASSET_ID_KEY);
             if (sourceAsset.identity.persistentID != sourceAssetID)
             {
                 throw new InvalidDataException(
@@ -341,15 +341,15 @@ internal static class SceneGraphSerialization
             PrefabOverrideSet overrides = ReadPrefabOverrides(objectReader);
             var connection = new PrefabConnectionRecord(
                 sourceAsset,
-                objectReader.Read<Guid>(C_PREFAB_SOURCE_OBJECT_ID_KEY),
-                objectReader.Read<bool>(C_PREFAB_IS_VARIANT_KEY),
+                objectReader.Read<Guid>(PREFAB_SOURCE_OBJECT_ID_KEY),
+                objectReader.Read<bool>(PREFAB_IS_VARIANT_KEY),
                 overrides
             );
             foreach (SerializationReader mappingReader in
-                     objectReader.ReadObjectArray(C_PREFAB_COMPONENT_MAPPINGS_KEY)
+                     objectReader.ReadObjectArray(PREFAB_COMPONENT_MAPPINGS_KEY)
             ) {
-                Guid componentSourceID = mappingReader.Read<Guid>(C_PREFAB_MAPPING_SOURCE_ID_KEY);
-                Guid componentInstanceID = mappingReader.Read<Guid>(C_PREFAB_MAPPING_INSTANCE_ID_KEY);
+                Guid componentSourceID = mappingReader.Read<Guid>(PREFAB_MAPPING_SOURCE_ID_KEY);
+                Guid componentInstanceID = mappingReader.Read<Guid>(PREFAB_MAPPING_INSTANCE_ID_KEY);
                 if (!componentBySourceID.TryGetValue(componentInstanceID, out GameComponent? component))
                 {
                     throw new InvalidDataException(
@@ -365,12 +365,12 @@ internal static class SceneGraphSerialization
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            if (!objectReader.Read<bool>(C_HAS_PREFAB_CONNECTION_KEY))
+            if (!objectReader.Read<bool>(HAS_PREFAB_CONNECTION_KEY))
             {
                 continue;
             }
-            Guid serializedObjectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
-            Guid instanceRootID = objectReader.Read<Guid>(C_PREFAB_INSTANCE_ROOT_ID_KEY);
+            Guid serializedObjectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
+            Guid instanceRootID = objectReader.Read<Guid>(PREFAB_INSTANCE_ROOT_ID_KEY);
             if (!gameObjectBySourceID.TryGetValue(instanceRootID, out GameObject? instanceRoot)
                 || !connectionByRootID.TryGetValue(instanceRootID, out PrefabConnectionRecord? connection)
             ) {
@@ -379,7 +379,7 @@ internal static class SceneGraphSerialization
                 );
             }
             GameObject gameObject = gameObjectBySourceID[serializedObjectID];
-            Guid prefabSourceObjectID = objectReader.Read<Guid>(C_PREFAB_SOURCE_OBJECT_ID_KEY);
+            Guid prefabSourceObjectID = objectReader.Read<Guid>(PREFAB_SOURCE_OBJECT_ID_KEY);
             connection.MapObject(prefabSourceObjectID, gameObject);
             gameObject.SetPrefabInstanceDirect(
                 new PrefabInstanceInfo(
@@ -412,33 +412,33 @@ internal static class SceneGraphSerialization
 
     internal static void ValidateScene(SerializationReader reader)
     {
-        EnsurePersistentID(reader.Read<Guid>(C_SCENE_ID_KEY), $"{reader.path}.{C_SCENE_ID_KEY}");
-        _ = reader.Read<string>(C_NAME_KEY);
+        EnsurePersistentID(reader.Read<Guid>(SCENE_ID_KEY), $"{reader.path}.{SCENE_ID_KEY}");
+        _ = reader.Read<string>(NAME_KEY);
         ValidateMissingReferenceAliases(reader);
-        ValidateObjects(reader.ReadObjectArray(C_OBJECTS_KEY));
-        ValidateSystems(reader.ReadObjectArray(C_SYSTEMS_KEY));
+        ValidateObjects(reader.ReadObjectArray(OBJECTS_KEY));
+        ValidateSystems(reader.ReadObjectArray(SYSTEMS_KEY));
     }
 
     internal static void WriteSystems(
         SerializationWriter writer,
         IReadOnlyCollection<GameSystem> systems,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
-    ) => writer.WriteObjectArray(C_SYSTEMS_KEY, systems, (
+    ) => writer.WriteObjectArray(SYSTEMS_KEY, systems, (
         systemWriter,
         system
     ) =>
     {
-            systemWriter.Write(C_SYSTEM_ID_KEY, GetSourceID(sourceIDs, system));
+            systemWriter.Write(SYSTEM_ID_KEY, GetSourceID(sourceIDs, system));
             if (system is MissingGameSystem missing)
             {
-                systemWriter.Write(C_STABLE_TYPE_ID_KEY, missing.missingType.stableID);
-                systemWriter.Write(C_TYPE_NAME_KEY, missing.missingTypeName);
-                systemWriter.Write(C_STATE_KEY, missing.CaptureSerializedState());
+                systemWriter.Write(STABLE_TYPE_ID_KEY, missing.missingType.stableID);
+                systemWriter.Write(TYPE_NAME_KEY, missing.missingTypeName);
+                systemWriter.Write(STATE_KEY, missing.CaptureSerializedState());
                 WriteStateDependencies(systemWriter, missing.dependencies);
                 return;
             }
-            systemWriter.Write(C_STABLE_TYPE_ID_KEY, systemWriter.typeSnapshot.GetTypeRef(system.GetType()).stableID);
-            systemWriter.Write(C_TYPE_NAME_KEY, system.GetType().FullName ?? system.GetType().Name);
+            systemWriter.Write(STABLE_TYPE_ID_KEY, systemWriter.typeSnapshot.GetTypeRef(system.GetType()).stableID);
+            systemWriter.Write(TYPE_NAME_KEY, system.GetType().FullName ?? system.GetType().Name);
             AssetDependency[] dependencies = WriteState(systemWriter, system);
             WriteStateDependencies(systemWriter, dependencies);
         });
@@ -454,16 +454,16 @@ internal static class SceneGraphSerialization
         var result = new List<(GameSystem, byte[])>(systemReaders.Count);
         foreach (SerializationReader systemReader in systemReaders)
         {
-            Guid sourceID = systemReader.Read<Guid>(C_SYSTEM_ID_KEY);
-            Guid stableTypeID = systemReader.Read<Guid>(C_STABLE_TYPE_ID_KEY);
-            byte[] state = systemReader.Read<byte[]>(C_STATE_KEY);
+            Guid sourceID = systemReader.Read<Guid>(SYSTEM_ID_KEY);
+            Guid stableTypeID = systemReader.Read<Guid>(STABLE_TYPE_ID_KEY);
+            byte[] state = systemReader.Read<byte[]>(STATE_KEY);
             AssetDependency[] dependencies = ReadStateDependencies(systemReader);
             GameSystem system;
             if (!TryResolveSystemType(stableTypeID, systemReader.context, out Type? systemType) || systemType is null)
             {
                     system = scene.AddMissingSystem(
                         new TypeRef(stableTypeID),
-                        systemReader.Read<string>(C_TYPE_NAME_KEY),
+                        systemReader.Read<string>(TYPE_NAME_KEY),
                         state,
                         preservePersistentIDs ? sourceID : null,
                         dependencies
@@ -516,75 +516,75 @@ internal static class SceneGraphSerialization
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
             SerializationReader objectReader = objectReaders[objectIndex];
-            Guid objectID = objectReader.Read<Guid>(C_OBJECT_ID_KEY);
-            EnsurePersistentID(objectID, $"{objectReader.path}.{C_OBJECT_ID_KEY}");
+            Guid objectID = objectReader.Read<Guid>(OBJECT_ID_KEY);
+            EnsurePersistentID(objectID, $"{objectReader.path}.{OBJECT_ID_KEY}");
             if (!objectIDs.Add(objectID))
             {
                 throw new InvalidDataException($"Duplicate GameObject local identity '{objectID}' at '{objectReader.path}'.");
             }
-            _ = objectReader.Read<string>(C_NAME_KEY);
-            if (objectReader.Contains(C_TAG_KEY))
+            _ = objectReader.Read<string>(NAME_KEY);
+            if (objectReader.Contains(TAG_KEY))
             {
-                _ = GameObject.NormalizeTag(objectReader.Read<string>(C_TAG_KEY));
+                _ = GameObject.NormalizeTag(objectReader.Read<string>(TAG_KEY));
             }
-            _ = objectReader.Read<bool>(C_ACTIVE_SELF_KEY);
-            _ = objectReader.Read<Guid>(C_PARENT_ID_KEY);
-            _ = objectReader.Read<int>(C_SIBLING_INDEX_KEY);
-            bool hasPrefabConnection = objectReader.Read<bool>(C_HAS_PREFAB_CONNECTION_KEY);
+            _ = objectReader.Read<bool>(ACTIVE_SELF_KEY);
+            _ = objectReader.Read<Guid>(PARENT_ID_KEY);
+            _ = objectReader.Read<int>(SIBLING_INDEX_KEY);
+            bool hasPrefabConnection = objectReader.Read<bool>(HAS_PREFAB_CONNECTION_KEY);
             if (hasPrefabConnection)
             {
-                if (!objectReader.Contains(C_PREFAB_SOURCE_ASSET_KEY))
+                if (!objectReader.Contains(PREFAB_SOURCE_ASSET_KEY))
                 {
                     throw new InvalidDataException($"Prefab source token is missing at '{objectReader.path}'.");
                 }
                 EnsurePersistentID(
-                    objectReader.Read<Guid>(C_PREFAB_SOURCE_ASSET_ID_KEY),
-                    $"{objectReader.path}.{C_PREFAB_SOURCE_ASSET_ID_KEY}"
+                    objectReader.Read<Guid>(PREFAB_SOURCE_ASSET_ID_KEY),
+                    $"{objectReader.path}.{PREFAB_SOURCE_ASSET_ID_KEY}"
                 );
                 EnsurePersistentID(
-                    objectReader.Read<Guid>(C_PREFAB_SOURCE_OBJECT_ID_KEY),
-                    $"{objectReader.path}.{C_PREFAB_SOURCE_OBJECT_ID_KEY}"
+                    objectReader.Read<Guid>(PREFAB_SOURCE_OBJECT_ID_KEY),
+                    $"{objectReader.path}.{PREFAB_SOURCE_OBJECT_ID_KEY}"
                 );
                 EnsurePersistentID(
-                    objectReader.Read<Guid>(C_PREFAB_INSTANCE_ROOT_ID_KEY),
-                    $"{objectReader.path}.{C_PREFAB_INSTANCE_ROOT_ID_KEY}"
+                    objectReader.Read<Guid>(PREFAB_INSTANCE_ROOT_ID_KEY),
+                    $"{objectReader.path}.{PREFAB_INSTANCE_ROOT_ID_KEY}"
                 );
-                _ = objectReader.Read<bool>(C_PREFAB_IS_VARIANT_KEY);
-                _ = objectReader.Read<bool>(C_PREFAB_IS_MISSING_KEY);
-                _ = objectReader.Read<int>(C_PREFAB_OVERRIDE_COUNT_KEY);
-                _ = objectReader.Read<int>(C_PREFAB_ORPHANED_OVERRIDE_COUNT_KEY);
-                if (objectID == objectReader.Read<Guid>(C_PREFAB_INSTANCE_ROOT_ID_KEY))
+                _ = objectReader.Read<bool>(PREFAB_IS_VARIANT_KEY);
+                _ = objectReader.Read<bool>(PREFAB_IS_MISSING_KEY);
+                _ = objectReader.Read<int>(PREFAB_OVERRIDE_COUNT_KEY);
+                _ = objectReader.Read<int>(PREFAB_ORPHANED_OVERRIDE_COUNT_KEY);
+                if (objectID == objectReader.Read<Guid>(PREFAB_INSTANCE_ROOT_ID_KEY))
                 {
-                    _ = objectReader.ReadObjectArray(C_PREFAB_COMPONENT_MAPPINGS_KEY);
-                    _ = objectReader.ReadObjectArray(C_PREFAB_PROPERTY_OVERRIDES_KEY);
-                    _ = objectReader.ReadObjectArray(C_PREFAB_STRUCTURE_OVERRIDES_KEY);
-                    _ = objectReader.Read<Guid[]>(C_PREFAB_REMOVED_OBJECTS_KEY);
-                    _ = objectReader.Read<Guid[]>(C_PREFAB_REMOVED_COMPONENTS_KEY);
-                    _ = objectReader.Read<Guid[]>(C_PREFAB_ADDED_OBJECTS_KEY);
-                    _ = objectReader.Read<Guid[]>(C_PREFAB_ADDED_COMPONENTS_KEY);
+                    _ = objectReader.ReadObjectArray(PREFAB_COMPONENT_MAPPINGS_KEY);
+                    _ = objectReader.ReadObjectArray(PREFAB_PROPERTY_OVERRIDES_KEY);
+                    _ = objectReader.ReadObjectArray(PREFAB_STRUCTURE_OVERRIDES_KEY);
+                    _ = objectReader.Read<Guid[]>(PREFAB_REMOVED_OBJECTS_KEY);
+                    _ = objectReader.Read<Guid[]>(PREFAB_REMOVED_COMPONENTS_KEY);
+                    _ = objectReader.Read<Guid[]>(PREFAB_ADDED_OBJECTS_KEY);
+                    _ = objectReader.Read<Guid[]>(PREFAB_ADDED_COMPONENTS_KEY);
                 }
             }
 
-            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(C_COMPONENTS_KEY);
+            IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(COMPONENTS_KEY);
             int transformCount = 0;
             for (int componentIndex = 0; componentIndex < componentReaders.Count; componentIndex++)
             {
                 SerializationReader componentReader = componentReaders[componentIndex];
-                Guid componentID = componentReader.Read<Guid>(C_COMPONENT_ID_KEY);
-                EnsurePersistentID(componentID, $"{componentReader.path}.{C_COMPONENT_ID_KEY}");
+                Guid componentID = componentReader.Read<Guid>(COMPONENT_ID_KEY);
+                EnsurePersistentID(componentID, $"{componentReader.path}.{COMPONENT_ID_KEY}");
                 if (!componentIDs.Add(componentID))
                 {
                     throw new InvalidDataException($"Duplicate GameComponent local identity '{componentID}' at '{componentReader.path}'.");
                 }
-                Guid stableTypeID = componentReader.Read<Guid>(C_STABLE_TYPE_ID_KEY);
-                EnsurePersistentID(stableTypeID, $"{componentReader.path}.{C_STABLE_TYPE_ID_KEY}");
+                Guid stableTypeID = componentReader.Read<Guid>(STABLE_TYPE_ID_KEY);
+                EnsurePersistentID(stableTypeID, $"{componentReader.path}.{STABLE_TYPE_ID_KEY}");
                 if (TryResolveComponentType(stableTypeID, componentReader.context, out Type? componentType)
                     && componentType == typeof(Transform)
                 ) {
                     transformCount++;
                 }
-                EnsureTypeName(componentReader.Read<string>(C_TYPE_NAME_KEY), componentReader.path);
-                _ = componentReader.Read<byte[]>(C_STATE_KEY);
+                EnsureTypeName(componentReader.Read<string>(TYPE_NAME_KEY), componentReader.path);
+                _ = componentReader.Read<byte[]>(STATE_KEY);
                 _ = ReadStateDependencies(componentReader);
             }
 
@@ -598,7 +598,7 @@ internal static class SceneGraphSerialization
 
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
         {
-            Guid parentID = objectReaders[objectIndex].Read<Guid>(C_PARENT_ID_KEY);
+            Guid parentID = objectReaders[objectIndex].Read<Guid>(PARENT_ID_KEY);
             if (parentID != Guid.Empty && !objectIDs.Contains(parentID))
             {
                 throw new InvalidDataException(
@@ -610,8 +610,8 @@ internal static class SceneGraphSerialization
 
     internal static IReadOnlyList<KeyValuePair<Guid, Guid>> ReadMissingReferenceAliases(SerializationReader rootReader)
     {
-        Guid[] aliases = rootReader.Read<Guid[]>(C_MISSING_REFERENCE_SOURCE_IDS_KEY);
-        Guid[] targets = rootReader.Read<Guid[]>(C_MISSING_REFERENCE_TARGET_IDS_KEY);
+        Guid[] aliases = rootReader.Read<Guid[]>(MISSING_REFERENCE_SOURCE_IDS_KEY);
+        Guid[] targets = rootReader.Read<Guid[]>(MISSING_REFERENCE_TARGET_IDS_KEY);
         var result = new KeyValuePair<Guid, Guid>[aliases.Length];
         for (int i = 0; i < aliases.Length; i++)
         {
@@ -622,8 +622,8 @@ internal static class SceneGraphSerialization
 
     internal static void ValidateMissingReferenceAliases(SerializationReader reader)
     {
-        Guid[] aliases = reader.Read<Guid[]>(C_MISSING_REFERENCE_SOURCE_IDS_KEY);
-        Guid[] targets = reader.Read<Guid[]>(C_MISSING_REFERENCE_TARGET_IDS_KEY);
+        Guid[] aliases = reader.Read<Guid[]>(MISSING_REFERENCE_SOURCE_IDS_KEY);
+        Guid[] targets = reader.Read<Guid[]>(MISSING_REFERENCE_TARGET_IDS_KEY);
         if (aliases.Length != targets.Length)
         {
             throw new InvalidDataException($"Missing scene reference alias arrays disagree at '{reader.path}'.");
@@ -643,17 +643,17 @@ internal static class SceneGraphSerialization
         var identities = new HashSet<Guid>();
         foreach (SerializationReader systemReader in systemReaders)
         {
-            Guid systemID = systemReader.Read<Guid>(C_SYSTEM_ID_KEY);
-            EnsurePersistentID(systemID, $"{systemReader.path}.{C_SYSTEM_ID_KEY}");
+            Guid systemID = systemReader.Read<Guid>(SYSTEM_ID_KEY);
+            EnsurePersistentID(systemID, $"{systemReader.path}.{SYSTEM_ID_KEY}");
             if (!identities.Add(systemID))
             {
                 throw new InvalidDataException($"Duplicate GameSystem identity '{systemID}' at '{systemReader.path}'.");
             }
-            Guid stableTypeID = systemReader.Read<Guid>(C_STABLE_TYPE_ID_KEY);
-            EnsurePersistentID(stableTypeID, $"{systemReader.path}.{C_STABLE_TYPE_ID_KEY}");
+            Guid stableTypeID = systemReader.Read<Guid>(STABLE_TYPE_ID_KEY);
+            EnsurePersistentID(stableTypeID, $"{systemReader.path}.{STABLE_TYPE_ID_KEY}");
             _ = TryResolveSystemType(stableTypeID, systemReader.context, out _);
-            EnsureTypeName(systemReader.Read<string>(C_TYPE_NAME_KEY), systemReader.path);
-            _ = systemReader.Read<byte[]>(C_STATE_KEY);
+            EnsureTypeName(systemReader.Read<string>(TYPE_NAME_KEY), systemReader.path);
+            _ = systemReader.Read<byte[]>(STATE_KEY);
             _ = ReadStateDependencies(systemReader);
         }
     }
@@ -703,8 +703,8 @@ internal static class SceneGraphSerialization
             .ToArray();
         if (missing.Length == 0)
         {
-            writer.Write(C_MISSING_REFERENCE_SOURCE_IDS_KEY, Array.Empty<Guid>());
-            writer.Write(C_MISSING_REFERENCE_TARGET_IDS_KEY, Array.Empty<Guid>());
+            writer.Write(MISSING_REFERENCE_SOURCE_IDS_KEY, Array.Empty<Guid>());
+            writer.Write(MISSING_REFERENCE_TARGET_IDS_KEY, Array.Empty<Guid>());
             return;
         }
 
@@ -740,8 +740,8 @@ internal static class SceneGraphSerialization
         KeyValuePair<Guid, Guid>[] ordered = aliases
             .OrderBy(static pair => pair.Key)
             .ToArray();
-        writer.Write(C_MISSING_REFERENCE_SOURCE_IDS_KEY, ordered.Select(static pair => pair.Key).ToArray());
-        writer.Write(C_MISSING_REFERENCE_TARGET_IDS_KEY, ordered.Select(static pair => pair.Value).ToArray());
+        writer.Write(MISSING_REFERENCE_SOURCE_IDS_KEY, ordered.Select(static pair => pair.Key).ToArray());
+        writer.Write(MISSING_REFERENCE_TARGET_IDS_KEY, ordered.Select(static pair => pair.Value).ToArray());
     }
 
     private static void RestoreMissingReferenceAliases(
@@ -780,7 +780,7 @@ internal static class SceneGraphSerialization
             .Where(pair => scene.FindComponent(pair.Value) is not null)
             .ToArray();
         writer.WriteObjectArray(
-            C_PREFAB_COMPONENT_MAPPINGS_KEY,
+            PREFAB_COMPONENT_MAPPINGS_KEY,
             liveComponentMappings,
             (
                 mappingWriter,
@@ -788,80 +788,80 @@ internal static class SceneGraphSerialization
             ) =>
             {
                 GameComponent component = scene.FindComponent(pair.Value)!;
-                mappingWriter.Write(C_PREFAB_MAPPING_SOURCE_ID_KEY, pair.Key);
-                mappingWriter.Write(C_PREFAB_MAPPING_INSTANCE_ID_KEY, GetSourceID(serializedIDs, component));
+                mappingWriter.Write(PREFAB_MAPPING_SOURCE_ID_KEY, pair.Key);
+                mappingWriter.Write(PREFAB_MAPPING_INSTANCE_ID_KEY, GetSourceID(serializedIDs, component));
             }
         );
         writer.WriteObjectArray(
-            C_PREFAB_PROPERTY_OVERRIDES_KEY,
+            PREFAB_PROPERTY_OVERRIDES_KEY,
             overrides.properties,
             static (
                 overrideWriter,
                 property
             ) =>
             {
-                overrideWriter.Write(C_PREFAB_MAPPING_SOURCE_ID_KEY, property.sourceComponentID);
-                overrideWriter.Write(C_PREFAB_PROPERTY_NAME_KEY, property.propertyName);
-                overrideWriter.Write(C_PREFAB_PROPERTY_VALUE_KEY, property.value);
-                overrideWriter.Write(C_PREFAB_OVERRIDE_ORPHANED_KEY, property.isOrphaned);
+                overrideWriter.Write(PREFAB_MAPPING_SOURCE_ID_KEY, property.sourceComponentID);
+                overrideWriter.Write(PREFAB_PROPERTY_NAME_KEY, property.propertyName);
+                overrideWriter.Write(PREFAB_PROPERTY_VALUE_KEY, property.value);
+                overrideWriter.Write(PREFAB_OVERRIDE_ORPHANED_KEY, property.isOrphaned);
             }
         );
         writer.WriteObjectArray(
-            C_PREFAB_STRUCTURE_OVERRIDES_KEY,
+            PREFAB_STRUCTURE_OVERRIDES_KEY,
             overrides.structures,
             static (
                 overrideWriter,
                 structure
             ) =>
             {
-                overrideWriter.Write(C_PREFAB_MAPPING_SOURCE_ID_KEY, structure.sourceObjectID);
-                overrideWriter.Write(C_PREFAB_STRUCTURE_KIND_KEY, (int)structure.kind);
-                overrideWriter.Write(C_PREFAB_OVERRIDE_ORPHANED_KEY, structure.isOrphaned);
+                overrideWriter.Write(PREFAB_MAPPING_SOURCE_ID_KEY, structure.sourceObjectID);
+                overrideWriter.Write(PREFAB_STRUCTURE_KIND_KEY, (int)structure.kind);
+                overrideWriter.Write(PREFAB_OVERRIDE_ORPHANED_KEY, structure.isOrphaned);
             }
         );
-        writer.Write(C_PREFAB_REMOVED_OBJECTS_KEY, overrides.removedObjects.ToArray());
-        writer.Write(C_PREFAB_REMOVED_COMPONENTS_KEY, overrides.removedComponents.ToArray());
-        writer.Write(C_PREFAB_ADDED_OBJECTS_KEY, overrides.addedObjects.ToArray());
-        writer.Write(C_PREFAB_ADDED_COMPONENTS_KEY, overrides.addedComponents.ToArray());
+        writer.Write(PREFAB_REMOVED_OBJECTS_KEY, overrides.removedObjects.ToArray());
+        writer.Write(PREFAB_REMOVED_COMPONENTS_KEY, overrides.removedComponents.ToArray());
+        writer.Write(PREFAB_ADDED_OBJECTS_KEY, overrides.addedObjects.ToArray());
+        writer.Write(PREFAB_ADDED_COMPONENTS_KEY, overrides.addedComponents.ToArray());
     }
 
     private static PrefabOverrideSet ReadPrefabOverrides(SerializationReader reader)
     {
         var result = new PrefabOverrideSet();
         foreach (SerializationReader propertyReader in
-                 reader.ReadObjectArray(C_PREFAB_PROPERTY_OVERRIDES_KEY)
+                 reader.ReadObjectArray(PREFAB_PROPERTY_OVERRIDES_KEY)
         ) {
             result.SetProperty(
                 new PrefabPropertyOverride(
-                    propertyReader.Read<Guid>(C_PREFAB_MAPPING_SOURCE_ID_KEY),
-                    propertyReader.Read<string>(C_PREFAB_PROPERTY_NAME_KEY),
-                    propertyReader.Read<byte[]>(C_PREFAB_PROPERTY_VALUE_KEY),
-                    propertyReader.Read<bool>(C_PREFAB_OVERRIDE_ORPHANED_KEY)
+                    propertyReader.Read<Guid>(PREFAB_MAPPING_SOURCE_ID_KEY),
+                    propertyReader.Read<string>(PREFAB_PROPERTY_NAME_KEY),
+                    propertyReader.Read<byte[]>(PREFAB_PROPERTY_VALUE_KEY),
+                    propertyReader.Read<bool>(PREFAB_OVERRIDE_ORPHANED_KEY)
                 )
             );
         }
         foreach (SerializationReader structureReader in
-                 reader.ReadObjectArray(C_PREFAB_STRUCTURE_OVERRIDES_KEY)
+                 reader.ReadObjectArray(PREFAB_STRUCTURE_OVERRIDES_KEY)
         ) {
             result.SetStructure(
-                structureReader.Read<Guid>(C_PREFAB_MAPPING_SOURCE_ID_KEY),
-                (PrefabObjectOverrideKind)structureReader.Read<int>(C_PREFAB_STRUCTURE_KIND_KEY),
-                structureReader.Read<bool>(C_PREFAB_OVERRIDE_ORPHANED_KEY)
+                structureReader.Read<Guid>(PREFAB_MAPPING_SOURCE_ID_KEY),
+                (PrefabObjectOverrideKind)structureReader.Read<int>(PREFAB_STRUCTURE_KIND_KEY),
+                structureReader.Read<bool>(PREFAB_OVERRIDE_ORPHANED_KEY)
             );
         }
-        foreach (Guid sourceID in reader.Read<Guid[]>(C_PREFAB_REMOVED_OBJECTS_KEY))
+        foreach (Guid sourceID in reader.Read<Guid[]>(PREFAB_REMOVED_OBJECTS_KEY))
         {
             result.MarkObjectRemoved(sourceID);
         }
-        foreach (Guid sourceID in reader.Read<Guid[]>(C_PREFAB_REMOVED_COMPONENTS_KEY))
+        foreach (Guid sourceID in reader.Read<Guid[]>(PREFAB_REMOVED_COMPONENTS_KEY))
         {
             result.MarkComponentRemoved(sourceID);
         }
-        foreach (Guid instanceID in reader.Read<Guid[]>(C_PREFAB_ADDED_OBJECTS_KEY))
+        foreach (Guid instanceID in reader.Read<Guid[]>(PREFAB_ADDED_OBJECTS_KEY))
         {
             result.MarkObjectAdded(instanceID);
         }
-        foreach (Guid instanceID in reader.Read<Guid[]>(C_PREFAB_ADDED_COMPONENTS_KEY))
+        foreach (Guid instanceID in reader.Read<Guid[]>(PREFAB_ADDED_COMPONENTS_KEY))
         {
             result.MarkComponentAdded(instanceID);
         }
@@ -869,7 +869,7 @@ internal static class SceneGraphSerialization
     }
 
     private static bool IsTransform(SerializationReader reader)
-        => TryResolveComponentType(reader.Read<Guid>(C_STABLE_TYPE_ID_KEY), reader.context, out Type? type)
+        => TryResolveComponentType(reader.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
            && type == typeof(Transform);
 
     private static bool TryResolveComponentType(
@@ -919,17 +919,17 @@ internal static class SceneGraphSerialization
         GameComponent component,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
     ) {
-        writer.Write(C_COMPONENT_ID_KEY, GetSourceID(sourceIDs, component));
+        writer.Write(COMPONENT_ID_KEY, GetSourceID(sourceIDs, component));
         if (component is MissingGameComponent missing)
         {
-            writer.Write(C_STABLE_TYPE_ID_KEY, missing.missingType.stableID);
-            writer.Write(C_TYPE_NAME_KEY, missing.missingTypeName);
-            writer.Write(C_STATE_KEY, missing.CaptureSerializedState());
+            writer.Write(STABLE_TYPE_ID_KEY, missing.missingType.stableID);
+            writer.Write(TYPE_NAME_KEY, missing.missingTypeName);
+            writer.Write(STATE_KEY, missing.CaptureSerializedState());
             WriteStateDependencies(writer, missing.dependencies);
             return;
         }
-        writer.Write(C_STABLE_TYPE_ID_KEY, writer.typeSnapshot.GetTypeRef(component.GetType()).stableID);
-        writer.Write(C_TYPE_NAME_KEY, component.GetType().FullName ?? component.GetType().Name);
+        writer.Write(STABLE_TYPE_ID_KEY, writer.typeSnapshot.GetTypeRef(component.GetType()).stableID);
+        writer.Write(TYPE_NAME_KEY, component.GetType().FullName ?? component.GetType().Name);
         GameObject gameObject = component.gameObject;
         try
         {
@@ -955,7 +955,7 @@ internal static class SceneGraphSerialization
                                      || outerDependencies is null
                                      || outerDependencies.includeLastKnownPaths;
         var dependencies = new AssetDependencyCollection(includeLastKnownPaths);
-        writer.WritePropertiesData(C_STATE_KEY, value, outerContext.With(dependencies));
+        writer.WritePropertiesData(STATE_KEY, value, outerContext.With(dependencies));
         return dependencies.dependencies.ToArray();
     }
 
@@ -963,11 +963,11 @@ internal static class SceneGraphSerialization
         SerializationWriter writer,
         IReadOnlyList<AssetDependency> dependencies
     ) {
-        writer.Write(C_STATE_DEPENDENCIES_KEY, dependencies.ToArray());
+        writer.Write(STATE_DEPENDENCIES_KEY, dependencies.ToArray());
         IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
         if (dependencies.Count == 0)
         {
-            writer.Write(C_STATE_DEPENDENCY_ASSETS_KEY, Array.Empty<AssetObject>());
+            writer.Write(STATE_DEPENDENCY_ASSETS_KEY, Array.Empty<AssetObject>());
             return;
         }
         var assets = new AssetObject[dependencies.Count];
@@ -982,13 +982,13 @@ internal static class SceneGraphSerialization
                 "scene.state.dependencies"
             );
         }
-        writer.Write(C_STATE_DEPENDENCY_ASSETS_KEY, assets);
+        writer.Write(STATE_DEPENDENCY_ASSETS_KEY, assets);
     }
 
     private static AssetDependency[] ReadStateDependencies(SerializationReader reader)
     {
-        AssetDependency[] dependencies = reader.Read<AssetDependency[]>(C_STATE_DEPENDENCIES_KEY);
-        AssetObject[] assets = reader.Read<AssetObject[]>(C_STATE_DEPENDENCY_ASSETS_KEY);
+        AssetDependency[] dependencies = reader.Read<AssetDependency[]>(STATE_DEPENDENCIES_KEY);
+        AssetObject[] assets = reader.Read<AssetObject[]>(STATE_DEPENDENCY_ASSETS_KEY);
         if (dependencies.Length != assets.Length)
         {
             throw new InvalidDataException(

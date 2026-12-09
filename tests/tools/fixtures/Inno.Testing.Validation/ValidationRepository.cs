@@ -65,9 +65,15 @@ public sealed class ValidationRepository : IDisposable
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     File.Copy(original, destination, overwrite: true);
                 }
-                else
+                else if (File.Exists(destination))
                 {
                     File.Delete(destination);
+                }
+                else if (!Directory.Exists(original) && Directory.Exists(destination)
+                         && Git("ls-files", "--stage", "--", relative).StartsWith("160000 ", StringComparison.Ordinal)
+                ) {
+                    Directory.Delete(destination);
+                    Git("update-index", "--remove", "--", relative);
                 }
             }
             if (changed.Length != 0 || added.Length != 0)

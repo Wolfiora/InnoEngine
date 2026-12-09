@@ -7,7 +7,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_ELEMENT)]
+[EditorHistoryHandler(SceneHistoryKinds.ELEMENT)]
 internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
 {
     private readonly EditorSceneWorkspace m_workspace;

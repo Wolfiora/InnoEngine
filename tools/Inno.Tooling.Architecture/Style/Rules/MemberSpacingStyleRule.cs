@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // line. Enum members are never separated by blank lines.
 internal sealed class MemberSpacingStyleRule : StyleRule
 {
-    private const string C_ID = "S-03";
+    private const string ID = "S-03";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -24,7 +24,7 @@ internal sealed class MemberSpacingStyleRule : StyleRule
     ) {
         foreach ((StyleEdit edit, string message) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, edit.start, message));
+            findings.Add(source.Finding(ID, edit.start, message));
         }
     }
 

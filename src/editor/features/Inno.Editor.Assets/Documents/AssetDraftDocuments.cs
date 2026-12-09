@@ -27,7 +27,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     private readonly SerializationRegistry m_serialization;
     private readonly AssetSourceStore m_sources;
     private readonly AssetPipeline m_assets;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly string m_providerID;
     private readonly string m_historyKind;
     private readonly string m_extension;
@@ -62,7 +62,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     public AssetDraftDocuments(
         AssetPipeline assets,
         SerializationRegistry serialization,
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         string providerID,
         string historyKind,
         string extension,

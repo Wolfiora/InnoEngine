@@ -6,6 +6,7 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Plugins.Authoring;
 using Inno.Scripting.Compiler;
@@ -78,7 +79,12 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
     public override bool blocksFollowingUpdates => m_blockFollowingUpdates;
 
     /// <inheritdoc/>
-    public bool requiresExclusiveProgress => isCompiling && m_reloads.CanActivateReload(out _);
+    public bool requiresExclusiveProgress
+        // The workbench must keep its focus while an automatic request is waiting to start.
+        => isCompiling
+           && (m_compilation is not null || m_pendingCompletion is not null
+               || m_manager?.isUnloadVerificationPending == true || m_hideCompilationOnNextUpdate)
+           && m_reloads.CanActivateReload(out _);
 
     /// <summary>
     /// Gets the current lifecycle state observed by callers.

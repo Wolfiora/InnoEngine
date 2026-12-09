@@ -15,8 +15,8 @@ namespace Inno.Tooling.Documentation.Integration.Tests;
 
 public abstract class DocumentationApiFixture : IDisposable
 {
-    protected const string C_TYPE = "T:Inno.Probe.Value";
-    protected const string C_MEMBER = "P:Inno.Probe.Value.count";
+    protected const string TYPE = "T:Inno.Probe.Value";
+    protected const string MEMBER = "P:Inno.Probe.Value.count";
 
     protected readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoApiSynchronization", Guid.NewGuid().ToString("N"));
 

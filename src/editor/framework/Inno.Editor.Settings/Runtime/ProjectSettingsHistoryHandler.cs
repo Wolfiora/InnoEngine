@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Settings;
 
-[EditorHistoryHandler(ProjectSettingsHistory.C_KIND)]
+[EditorHistoryHandler(ProjectSettingsHistory.KIND)]
 internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settings) : EditorHistoryHandler
 {
     /// <summary>

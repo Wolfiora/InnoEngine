@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_IMPORT_SETTINGS,
+    AssetActionIDs.IMPORT_SETTINGS,
     transactional = true,
     description = "Applies edited importer settings to an asset sidecar and reimports the asset."
 )]

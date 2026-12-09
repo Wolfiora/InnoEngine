@@ -5,11 +5,11 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetPipelineDiagnosticPublisher
 {
-    private const string C_SOURCE_DATABASE_GROUP = "Asset Source Database";
+    private const string SOURCE_DATABASE_GROUP = "Asset Source Database";
 
     private static readonly DiagnosticSource SOURCE_DATABASE = new(
         "inno.assets.pipeline/source-database",
-        C_SOURCE_DATABASE_GROUP
+        SOURCE_DATABASE_GROUP
     );
 
     private readonly DiagnosticHub m_diagnostics;

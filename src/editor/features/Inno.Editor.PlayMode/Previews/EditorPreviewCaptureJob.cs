@@ -19,7 +19,7 @@ internal sealed class EditorPreviewCaptureJob(
     CancellationToken cancellationToken
 ) : IDisposable
 {
-    private const int C_SETTLED_FRAMES = 3;
+    private const int SETTLED_FRAMES = 3;
     private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(60);
     private readonly TaskCompletionSource<EditorActionResult> m_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource m_readbackCancellation = new();
@@ -133,7 +133,7 @@ internal sealed class EditorPreviewCaptureJob(
                     m_settledFrames = frame > 0 && m_lastObservedFrame == frame - 1 ? m_settledFrames + 1 : 1;
                     m_lastObservedFrame = frame;
                 }
-                if (m_settledFrames < C_SETTLED_FRAMES)
+                if (m_settledFrames < SETTLED_FRAMES)
                 {
                     CheckTimeout(waiting ?? "the rendered output to settle");
                     return;

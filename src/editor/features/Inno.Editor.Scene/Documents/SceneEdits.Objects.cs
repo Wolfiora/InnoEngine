@@ -197,7 +197,7 @@ public sealed partial class SceneEdits
                 selectedBefore,
                 selectedAfter: null
             );
-            Record(historyName, SceneHistoryKinds.C_SUBTREE, data.Encode());
+            Record(historyName, SceneHistoryKinds.SUBTREE, data.Encode());
         }
         catch (Exception exception)
         {

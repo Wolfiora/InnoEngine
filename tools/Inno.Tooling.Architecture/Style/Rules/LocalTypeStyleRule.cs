@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // E-01: a local variable states its type, and uses 'var' exactly when its value is 'new T(...)' or 'new T[...]'.
 internal sealed class LocalTypeStyleRule : StyleRule
 {
-    private const string C_ID = "E-01";
+    private const string ID = "E-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -24,7 +24,7 @@ internal sealed class LocalTypeStyleRule : StyleRule
     ) {
         foreach ((VariableDeclarationSyntax declaration, string message, string? _) in Violations(source.root))
         {
-            findings.Add(source.Finding(C_ID, declaration.SpanStart, message));
+            findings.Add(source.Finding(ID, declaration.SpanStart, message));
         }
     }
 

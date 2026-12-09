@@ -9,8 +9,8 @@ namespace Inno.Build.WindowsX64;
 
 internal sealed class WindowsToolchainDirectory : IDisposable
 {
-    private const uint C_MOUNT_POINT_TAG = 0xA000_0003;
-    private const uint C_SET_REPARSE_POINT = 0x0009_00A4;
+    private const uint MOUNT_POINT_TAG = 0xA000_0003;
+    private const uint SET_REPARSE_POINT = 0x0009_00A4;
     private readonly string m_physicalPath;
 
     private WindowsToolchainDirectory(
@@ -57,7 +57,7 @@ internal sealed class WindowsToolchainDirectory : IDisposable
             );
             byte[] printable = Encoding.Unicode.GetBytes(physicalPath);
             var data = new byte[20 + substitute.Length + printable.Length];
-            Write(data, 0, C_MOUNT_POINT_TAG);
+            Write(data, 0, MOUNT_POINT_TAG);
             Write(data, 4, checked((ushort)(data.Length - 8)));
             Write(data, 10, checked((ushort)substitute.Length));
             Write(data, 12, checked((ushort)(substitute.Length + 2)));
@@ -70,7 +70,7 @@ internal sealed class WindowsToolchainDirectory : IDisposable
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Cannot open the owned toolchain directory alias.");
             }
-            if (!DeviceIoControl(handle, C_SET_REPARSE_POINT, data, (uint)data.Length, nint.Zero, 0, out _, nint.Zero))
+            if (!DeviceIoControl(handle, SET_REPARSE_POINT, data, (uint)data.Length, nint.Zero, 0, out _, nint.Zero))
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Cannot create the owned toolchain directory alias.");
             }

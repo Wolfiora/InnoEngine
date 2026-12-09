@@ -9,7 +9,7 @@ namespace Inno.Core.IO;
 /// </summary>
 public static class AtomicFile
 {
-    private const string C_CANDIDATE_MARKER = ".staging-";
+    private const string CANDIDATE_MARKER = ".staging-";
 
     /// <summary>
     /// Recognizes the reserved temporary file names created by atomic byte publication.
@@ -30,9 +30,9 @@ public static class AtomicFile
     {
         ArgumentNullException.ThrowIfNull(path);
         ReadOnlySpan<char> name = Path.GetFileName(path.AsSpan());
-        int marker = name.Length - C_CANDIDATE_MARKER.Length - 32;
-        return marker > 0 && name.Slice(marker, C_CANDIDATE_MARKER.Length).SequenceEqual(C_CANDIDATE_MARKER)
-               && Guid.TryParseExact(name[(marker + C_CANDIDATE_MARKER.Length)..], "N", out _);
+        int marker = name.Length - CANDIDATE_MARKER.Length - 32;
+        return marker > 0 && name.Slice(marker, CANDIDATE_MARKER.Length).SequenceEqual(CANDIDATE_MARKER)
+               && Guid.TryParseExact(name[(marker + CANDIDATE_MARKER.Length)..], "N", out _);
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public static class AtomicFile
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         string destination = NormalizeFileDestination(path);
-        string candidate = destination + C_CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
+        string candidate = destination + CANDIDATE_MARKER + Guid.NewGuid().ToString("N");
         bool ownsCandidate = false;
         try
         {

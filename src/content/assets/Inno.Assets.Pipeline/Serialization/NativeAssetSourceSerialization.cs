@@ -50,7 +50,7 @@ public static partial class NativeAssetSourceSerialization
     /// Restores one concrete asset and its declared direct dependencies.
     /// </summary>
     /// <typeparam name="TAsset">
-    /// Concrete asset source type.
+    /// Concrete asset source type, or <see cref="AssetObject"/> to resolve the declared source type.
     /// </typeparam>
     /// <param name="bytes">
     /// Native source bytes.
@@ -75,16 +75,26 @@ public static partial class NativeAssetSourceSerialization
     {
         ArgumentNullException.ThrowIfNull(services);
         NativeAssetSourceDocument document = services.serialization.Deserialize<NativeAssetSourceDocument>(bytes);
-        TypeRef expectedType = services.types.GetTypeRef(typeof(TAsset));
-        if (document.stableAssetTypeId != expectedType.stableID)
+        Type assetType = typeof(TAsset);
+        if (assetType == typeof(AssetObject))
+        {
+            if (!services.types.TryResolve(new TypeRef(document.stableAssetTypeId), out Type? declaredType)
+                || declaredType is null || declaredType.IsAbstract || declaredType.ContainsGenericParameters
+                || !assetType.IsAssignableFrom(declaredType)
+            ) {
+                throw new InvalidOperationException($"Native asset source type '{document.stableAssetTypeId:D}' is unavailable.");
+            }
+            assetType = declaredType;
+        }
+        else if (document.stableAssetTypeId != services.types.GetTypeRef(assetType).stableID)
         {
             throw new InvalidOperationException(
                 $"Native asset source type '{document.stableAssetTypeId:D}' does not match "
-                + $"'{expectedType.stableID:D}'."
+                + $"'{services.types.GetTypeRef(assetType).stableID:D}'."
             );
         }
-        TAsset asset = (TAsset)(Activator.CreateInstance(typeof(TAsset), nonPublic: true)
-                                ?? throw new InvalidOperationException($"Asset type '{typeof(TAsset).FullName}' could not be created."));
+        TAsset asset = (TAsset)(Activator.CreateInstance(assetType, nonPublic: true)
+                                ?? throw new InvalidOperationException($"Asset type '{assetType.FullName}' could not be created."));
         SerializationContext context = AssetSerializationContext.Create(services.references);
         _ = services.serialization.Decode(document.propertyData, reader =>
         {

@@ -6,6 +6,7 @@ using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
@@ -111,7 +112,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
             }
         }
         GraphNodeRecord described = node;
-        if (node.definitionID == ShaderGraphNodes.C_CALL_DEFINITION_ID)
+        if (node.definitionID == ShaderGraphNodes.CALL_DEFINITION_ID)
         {
             Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, context);
             if (id != Guid.Empty && TryLoadGraphNodeInterface(id, out ShaderGraphNodeInterface? nodeInterface))
@@ -122,7 +123,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
                     described.SetValue(key, value);
                 }
                 described.SetValue(
-                    ShaderGraphNodes.C_INTERFACE_KEY,
+                    ShaderGraphNodes.INTERFACE_KEY,
                     ShaderGraphDocument.Encode(nodeInterface!, m_serialization, context)
                 );
             }

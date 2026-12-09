@@ -152,9 +152,9 @@ public sealed partial class AssetLoader
         IReadOnlyDictionary<string, int> ambiguousRenames = AssociateUntrackedRenamesLocked(changes);
         foreach (AssetChangedEvent change in changes)
         {
-            if (change.relativePath.EndsWith(C_META_POSTFIX, StringComparison.OrdinalIgnoreCase))
+            if (change.relativePath.EndsWith(META_POSTFIX, StringComparison.OrdinalIgnoreCase))
             {
-                string ownerPath = NormalizeRelativePath(change.relativePath[..^C_META_POSTFIX.Length]);
+                string ownerPath = NormalizeRelativePath(change.relativePath[..^META_POSTFIX.Length]);
                 AssetRecord? owner = FindRecordLocked(ownerPath);
                 if (owner is not null && !owner.meta.isDirectory && IsStale(owner, out _))
                 {
@@ -270,9 +270,11 @@ public sealed partial class AssetLoader
 
         bool catalogChanged = false;
         bool stale = importer is not null && IsStale(record, out catalogChanged);
+        bool scopeChanged = AssetScopeRules.ReadPathScope(AssetPath.Parse(oldNormalized))
+                            != AssetScopeRules.ReadPathScope(AssetPath.Parse(newNormalized));
         if (importer is not null
             && (!string.Equals(importer.importerID, record.meta.importerId, StringComparison.Ordinal)
-                || stale)
+                || stale || scopeChanged)
         ) {
             ImportLocked(newNormalized);
         }

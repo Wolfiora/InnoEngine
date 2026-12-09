@@ -160,20 +160,20 @@ public sealed class AtomicFilePublicationTests : IDisposable
     [Fact]
     public async Task ConcurrentCandidatesPublishExactlyOneCompleteFile()
     {
-        const int C_COUNT = 16;
+        const int COUNT = 16;
         for (int round = 0; round < 12; round++)
         {
             string destination = Path.Combine(m_root, "document-" + round);
-            string[] candidates = Enumerable.Range(0, C_COUNT).Select(index => destination + ".candidate-" + index).ToArray();
+            string[] candidates = Enumerable.Range(0, COUNT).Select(index => destination + ".candidate-" + index).ToArray();
             foreach (string candidate in candidates)
             {
                 File.WriteAllBytes(candidate, Enumerable.Repeat((byte)Array.IndexOf(candidates, candidate), 64 * 1024).ToArray());
             }
             int winner = -1;
             int successes = 0;
-            using var ready = new CountdownEvent(C_COUNT);
+            using var ready = new CountdownEvent(COUNT);
             using var start = new ManualResetEventSlim();
-            Task[] writers = Enumerable.Range(0, C_COUNT).Select(index => Task.Factory.StartNew(() =>
+            Task[] writers = Enumerable.Range(0, COUNT).Select(index => Task.Factory.StartNew(() =>
             {
                 ready.Signal();
                 start.Wait();
@@ -195,7 +195,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
             byte[] bytes = File.ReadAllBytes(destination);
             Assert.Equal(64 * 1024, bytes.Length);
             Assert.All(bytes, value => Assert.Equal((byte)winner, value));
-            for (int index = 0; index < C_COUNT; index++)
+            for (int index = 0; index < COUNT; index++)
             {
                 Assert.Equal(index != winner, File.Exists(candidates[index]));
             }

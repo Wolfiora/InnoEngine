@@ -139,15 +139,15 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
             runtime.RegisterContributor(contributor);
         }
 
-        const int C_FRAMES = 80;
-        for (int frame = 0; frame < C_FRAMES; frame++)
+        const int FRAMES = 80;
+        for (int frame = 0; frame < FRAMES; frame++)
         {
             CompleteContributorFrame(runtime, proxy);
         }
 
-        Assert.All(contributors, contributor => Assert.Equal(C_FRAMES, contributor.builds));
-        Assert.Equal(C_FRAMES, proxy.endFrameCount);
-        Assert.Equal(contributorCount != 0 && !fail ? C_FRAMES : 0, proxy.executeCount);
+        Assert.All(contributors, contributor => Assert.Equal(FRAMES, contributor.builds));
+        Assert.Equal(FRAMES, proxy.endFrameCount);
+        Assert.Equal(contributorCount != 0 && !fail ? FRAMES : 0, proxy.executeCount);
     }
 
     [Theory]
@@ -170,15 +170,15 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
             runtime.RegisterContributor(contributor);
         }
 
-        const int C_CYCLES = 80;
-        for (int cycle = 0; cycle < C_CYCLES; cycle++)
+        const int CYCLES = 80;
+        for (int cycle = 0; cycle < CYCLES; cycle++)
         {
             CompleteContributorRetirementCycle(runtime, proxy, contributors);
         }
 
-        Assert.All(contributors, contributor => Assert.Equal(C_CYCLES, contributor.builds));
-        Assert.Equal(2 * C_CYCLES, proxy.endFrameCount);
-        Assert.Equal(contributorCount == 0 ? 0 : C_CYCLES, proxy.executeCount);
+        Assert.All(contributors, contributor => Assert.Equal(CYCLES, contributor.builds));
+        Assert.Equal(2 * CYCLES, proxy.endFrameCount);
+        Assert.Equal(contributorCount == 0 ? 0 : CYCLES, proxy.executeCount);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

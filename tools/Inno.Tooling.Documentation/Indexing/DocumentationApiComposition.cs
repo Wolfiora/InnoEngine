@@ -28,10 +28,10 @@ internal static class DocumentationApiComposition
             StringComparer.Ordinal
         );
         List<DocumentationApiOrigin> origins = [];
-        string registryPath = DocumentationApiFacts.Resolve(root, DocumentationApiContent.C_REGISTRY);
+        string registryPath = DocumentationApiFacts.Resolve(root, DocumentationApiContent.REGISTRY);
         if (!File.Exists(registryPath)) return new(pages, inputs, origins);
         string registryText = File.ReadAllText(registryPath);
-        inputs.Add(DocumentationApiContent.C_REGISTRY, DocumentationMarkdown.Hash(registryText));
+        inputs.Add(DocumentationApiContent.REGISTRY, DocumentationMarkdown.Hash(registryText));
         DocumentationApiContentRegistry registry = JsonSerializer.Deserialize<DocumentationApiContentRegistry>(registryText)
                                                    ?? throw new InvalidDataException("Missing API content registry.");
         if (registry.schema != "inno-api-content/1")

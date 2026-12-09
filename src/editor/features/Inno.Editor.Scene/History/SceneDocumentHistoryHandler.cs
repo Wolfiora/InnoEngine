@@ -5,7 +5,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_DOCUMENT)]
+[EditorHistoryHandler(SceneHistoryKinds.DOCUMENT)]
 internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
 {
     private readonly Logger m_log;

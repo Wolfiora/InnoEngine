@@ -14,9 +14,7 @@ namespace Inno.Build.Integration.Tests;
 public sealed class NuGetBindingDependencyTests
 {
     [Theory]
-    [InlineData("backends/ImGui/native/Inno.Native.ImGui/Inno.Native.ImGui.csproj")]
     [InlineData("backends/Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj")]
-    [InlineData("backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Sdl3/Inno.Adapter.Presentation.ImGui.Sdl3.csproj")]
     public async Task RuntimeConsumptionUsesAnExactPackageWithoutARepositorySourceReference(string project)
     {
         string root = TestRepository.GetRoot(typeof(NuGetBindingDependencyTests).Assembly);
@@ -67,7 +65,7 @@ public sealed class NuGetBindingDependencyTests
                 host,
                 [
                     "msbuild",
-                    Path.Combine(root, "backends", "ImGui", "native", "Inno.Native.ImGui", "Inno.Native.ImGui.csproj"),
+                    Path.Combine(root, "backends", "Sdl3", "native", "Inno.Native.Sdl3", "Inno.Native.Sdl3.csproj"),
                     "-t:Restore",
                     "-p:ArtifactsPath=" + workspace,
                     "-getProperty:ProjectAssetsFile,InnoBgcsPackageVersion",

@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public abstract class EditorAction : IDisposable
 {
-    internal const string C_MISMATCH = "The action does not accept this target or argument.";
+    internal const string MISMATCH = "The action does not accept this target or argument.";
 
     private bool m_isDisposed;
 
@@ -120,7 +120,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
         => TryCreate(
             context,
             out EditorActionContext<TTarget, TArgument> typed
-        ) ? Query(typed) : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+        ) ? Query(typed) : new EditorActionAvailability(EditorActionStatus.InvalidArguments, MISMATCH);
 
     /// <summary>
     /// Evaluates the action for a typed target and argument.
@@ -234,7 +234,7 @@ public abstract class EditorAction<TTarget> : EditorAction
         ArgumentNullException.ThrowIfNull(context);
         return context.target is TTarget target
                ? Query(new EditorActionContext<TTarget>(context, target))
-               : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+               : new EditorActionAvailability(EditorActionStatus.InvalidArguments, MISMATCH);
     }
 
     /// <summary>

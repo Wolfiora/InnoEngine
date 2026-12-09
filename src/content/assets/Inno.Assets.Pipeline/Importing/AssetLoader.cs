@@ -29,8 +29,8 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, IAssetArtifactLookup, IAssetPropertyStateResolver
 {
-    internal const string C_META_POSTFIX = ".imeta";
-    private const string C_REJECTED_SOURCE_REFERENCE = "REJECTED_SOURCE_REFERENCE:";
+    internal const string META_POSTFIX = ".imeta";
+    private const string REJECTED_SOURCE_REFERENCE = "REJECTED_SOURCE_REFERENCE:";
 
     [ThreadStatic]
     private static AssetLoader? s_activeLoader;

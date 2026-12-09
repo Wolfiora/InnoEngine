@@ -40,7 +40,7 @@ public static class EditorWindowClose
             throw new PlatformNotSupportedException("The host has no Editor quit transport.");
         }
 
-        const string C_QUIT = """
+        const string QUIT = """
             use framework "AppKit"
             on run arguments
                 set ownedApplication to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:((item 1 of arguments) as integer)
@@ -54,7 +54,7 @@ public static class EditorWindowClose
             RedirectStandardError = true
         };
         start.ArgumentList.Add("-e");
-        start.ArgumentList.Add(C_QUIT);
+        start.ArgumentList.Add(QUIT);
         start.ArgumentList.Add("--");
         start.ArgumentList.Add(editor.Id.ToString(CultureInfo.InvariantCulture));
         using Process close = Process.Start(start) ?? throw new IOException("Cannot start the Editor quit transport.");
@@ -91,7 +91,7 @@ public static class EditorWindowClose
             {
                 var title = new StringBuilder(256);
                 GetWindowText(window, title, title.Capacity);
-                if (title.ToString() == "Inno Editor")
+                if (title.ToString() == "InnoEngine Editor")
                 {
                     windows.Add(window);
                 }

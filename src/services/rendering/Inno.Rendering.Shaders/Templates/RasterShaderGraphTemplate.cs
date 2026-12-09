@@ -3,7 +3,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Rendering.Shaders;
 
-[ShaderGraphTemplate(ShaderBuiltInIDs.C_RASTER_TEMPLATE, "Raster")]
+[ShaderGraphTemplate(ShaderBuiltInIDs.RASTER_TEMPLATE, "Raster")]
 internal sealed class RasterShaderGraphTemplate : ShaderGraphTemplate
 {
     /// <summary>

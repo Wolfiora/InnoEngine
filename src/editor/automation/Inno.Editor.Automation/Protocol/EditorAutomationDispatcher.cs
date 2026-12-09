@@ -20,7 +20,7 @@ namespace Inno.Editor.Automation;
 public sealed class EditorAutomationDispatcher : IDisposable
 {
     private readonly Guid m_sessionID;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly EditorActionClient m_client;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_disposed;
@@ -36,7 +36,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     /// </param>
     public EditorAutomationDispatcher(
         Guid sessionID,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         if (sessionID == Guid.Empty)
         {
@@ -167,7 +167,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     ) {
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(request);
-        if (request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+        if (request.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
             || request.sessionID != m_sessionID || request.requestID == Guid.Empty
         ) {
             return Reply(request, "InvalidRequest", "The protocol version, session or request identity is invalid.");

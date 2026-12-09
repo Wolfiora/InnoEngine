@@ -91,7 +91,7 @@ public sealed class ShaderTargetTests : IDisposable
         GraphDocument first = templates.Create("tests.surface-template", m_serialization, SerializationContext.empty);
         GraphDocument second = templates.Create("tests.surface-template", m_serialization, SerializationContext.empty);
         Assert.Equal("tests.surface-target", ShaderGraphDocument.ReadTarget(first, m_serialization, SerializationContext.empty));
-        first.RemoveMetadata(ShaderGraphDocument.C_TARGET_KEY);
+        first.RemoveMetadata(ShaderGraphDocument.TARGET_KEY);
         Assert.Equal("tests.surface-target", ShaderGraphDocument.ReadTarget(second, m_serialization, SerializationContext.empty));
         Assert.Throws<InvalidOperationException>(() => templates.Create("missing", m_serialization, SerializationContext.empty));
     }

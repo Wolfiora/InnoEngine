@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_OPEN,
+    AssetActionIDs.OPEN,
     priority: 100,
     description = "Opens the target asset with its registered Editor or the operating system."
 )]
@@ -58,12 +58,12 @@ internal sealed class OpenAssetCommand(
         if (edits.pipeline.TryLoad<AssetObject>(AssetPath.Parse(assetContext.relativePath), out AssetObject? asset)
             && asset is not null
         ) {
-            var request = new EditorActionRequest(AssetActionIDs.C_OPEN, [EditorObjectReference.Capture(asset)]);
+            var request = new EditorActionRequest(AssetActionIDs.OPEN, [EditorObjectReference.Capture(asset)]);
             return actions.Execute(request, context.cancellationToken);
         }
 
         return edits.Open(assetContext)
-               ? EditorActionResult.Success()
+               ? EditorActionResult.Success(EditorObjectReference.Capture(context.target))
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, "No available editor can open this asset.");
     }
 

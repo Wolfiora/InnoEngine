@@ -13,7 +13,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_CREATE_OUTPUT,
+    ShaderActionIDs.CREATE_OUTPUT,
     transactional = true,
     description = "Creates an output node in the open shader graph."
 )]
@@ -46,7 +46,7 @@ internal sealed class CreateShaderOutput(
             return EditorActionAvailability.Unavailable("A Shader with a selected target cannot add stage outputs.");
         }
         bool exists = graph.nodes
-            .Where(static node => node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Any(
                 node => (
                     ShaderGraphDocument.Read(
@@ -137,7 +137,7 @@ internal sealed class CreateShaderOutput(
             }
             definition.passes = [..definition.passes, new ShaderPassDefinition(name, kind)];
             graph.SetMetadata(
-                ShaderGraphDocument.C_DEFINITION_KEY,
+                ShaderGraphDocument.DEFINITION_KEY,
                 ShaderGraphDocument.Encode(
                     serialization.Serialize(definition, AssetSerializationContext.Create(assets)),
                     serialization,
@@ -148,7 +148,7 @@ internal sealed class CreateShaderOutput(
         }
 
         var id = new GraphNodeID(context.argument.nodeID);
-        var node = new GraphNodeRecord(id, ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+        var node = new GraphNodeRecord(id, ShaderGraphDocument.OUTPUT_DEFINITION_ID)
         {
             position = new GraphPosition(context.argument.x, context.argument.y)
         };

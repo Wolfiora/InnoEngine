@@ -17,7 +17,7 @@ public sealed record EditorAutomationRequest
     /// <summary>
     /// Gets or sets the required protocol version.
     /// </summary>
-    public int protocolVersion { get; set; } = EditorAutomationProtocol.C_PROTOCOL_VERSION;
+    public int protocolVersion { get; set; } = EditorAutomationProtocol.PROTOCOL_VERSION;
 
     /// <summary>
     /// Gets or sets a unique request identity used to retrieve a committed response without repeating a mutation.

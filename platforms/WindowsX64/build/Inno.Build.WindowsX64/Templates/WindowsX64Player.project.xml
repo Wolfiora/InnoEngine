@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Inno.Player.WindowsX64</AssemblyName>
+    <ApplicationIcon>logo.ico</ApplicationIcon>
     <InnoGeneratePlayerComposition>true</InnoGeneratePlayerComposition>
     <InnoAssemblyDomain>InnoInternal</InnoAssemblyDomain>
   </PropertyGroup>

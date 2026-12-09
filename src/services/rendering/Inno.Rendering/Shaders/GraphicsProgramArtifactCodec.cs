@@ -9,9 +9,9 @@ namespace Inno.Rendering;
 /// </summary>
 public static class GraphicsProgramArtifactCodec
 {
-    private const int C_MAX_STAGE_BYTES = 128 * 1024 * 1024;
-    private const int C_MAX_BINDINGS = 4096;
-    private const int C_MAX_NAME_BYTES = 8192;
+    private const int MAX_STAGE_BYTES = 128 * 1024 * 1024;
+    private const int MAX_BINDINGS = 4096;
+    private const int MAX_NAME_BYTES = 8192;
     private static readonly UTF8Encoding UTF8 = new(false, true);
     private static readonly byte[] MAGIC = "INNOGPU"u8.ToArray();
 
@@ -39,7 +39,7 @@ public static class GraphicsProgramArtifactCodec
         writer.Write(MAGIC);
         WriteStage(writer, descriptor.vertexShader.Span);
         WriteStage(writer, descriptor.fragmentShader.Span);
-        if (descriptor.bindings.Count > C_MAX_BINDINGS)
+        if (descriptor.bindings.Count > MAX_BINDINGS)
         {
             throw new InvalidDataException("The graphics program contains too many bindings.");
         }
@@ -78,7 +78,7 @@ public static class GraphicsProgramArtifactCodec
         ReadOnlySpan<byte> bytes,
         RenderVertexLayout? vertexLayout = null
     ) {
-        if (bytes.Length > 2L * C_MAX_STAGE_BYTES + 2L * C_MAX_BINDINGS * C_MAX_NAME_BYTES + 1024 * 1024)
+        if (bytes.Length > 2L * MAX_STAGE_BYTES + 2L * MAX_BINDINGS * MAX_NAME_BYTES + 1024 * 1024)
         {
             throw new InvalidDataException("The graphics program exceeds its input budget.");
         }
@@ -90,9 +90,9 @@ public static class GraphicsProgramArtifactCodec
             {
                 throw new InvalidDataException("The graphics program magic is invalid.");
             }
-            byte[] vertex = ReadBytes(reader, ReadCount(reader, C_MAX_STAGE_BYTES));
-            byte[] fragment = ReadBytes(reader, ReadCount(reader, C_MAX_STAGE_BYTES));
-            int count = ReadCount(reader, C_MAX_BINDINGS);
+            byte[] vertex = ReadBytes(reader, ReadCount(reader, MAX_STAGE_BYTES));
+            byte[] fragment = ReadBytes(reader, ReadCount(reader, MAX_STAGE_BYTES));
+            int count = ReadCount(reader, MAX_BINDINGS);
             var bindings = new RenderShaderBindingDescriptor[count];
             for (int index = 0; index < count; index++)
             {
@@ -127,7 +127,7 @@ public static class GraphicsProgramArtifactCodec
         BinaryWriter writer,
         ReadOnlySpan<byte> bytes
     ) {
-        if (bytes.IsEmpty || bytes.Length > C_MAX_STAGE_BYTES)
+        if (bytes.IsEmpty || bytes.Length > MAX_STAGE_BYTES)
         {
             throw new InvalidDataException("A graphics program stage has an invalid length.");
         }
@@ -140,7 +140,7 @@ public static class GraphicsProgramArtifactCodec
         string value
     ) {
         byte[] bytes = UTF8.GetBytes(value);
-        if (bytes.Length == 0 || bytes.Length > C_MAX_NAME_BYTES)
+        if (bytes.Length == 0 || bytes.Length > MAX_NAME_BYTES)
         {
             throw new InvalidDataException("A graphics program binding name has an invalid length.");
         }
@@ -149,7 +149,7 @@ public static class GraphicsProgramArtifactCodec
     }
 
     private static string ReadName(BinaryReader reader)
-        => UTF8.GetString(ReadBytes(reader, ReadCount(reader, C_MAX_NAME_BYTES)));
+        => UTF8.GetString(ReadBytes(reader, ReadCount(reader, MAX_NAME_BYTES)));
 
     private static int ReadCount(
         BinaryReader reader,

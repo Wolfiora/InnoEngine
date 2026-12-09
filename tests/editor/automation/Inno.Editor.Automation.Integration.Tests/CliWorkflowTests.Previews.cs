@@ -23,7 +23,7 @@ public sealed partial class CliWorkflowTests
             [EditorViewportContributorExtension("tests.cli.playtest-game-output", "inno.editor.viewport.game")]
             public sealed class PlayTestViewportContributor : EditorViewportContributor
             {
-                private const string C_PIPELINE_ID = "tests.cli.playtest-game-output";
+                private const string PIPELINE_ID = "tests.cli.playtest-game-output";
 
                 public override bool CanContribute(EditorViewportContext context)
                     => context.kind.value == "inno.editor.viewport.game"
@@ -35,7 +35,7 @@ public sealed partial class CliWorkflowTests
                     _ = context;
                     return new EditorViewportContribution(
                         new RenderFrameData(),
-                        new RenderPipelineAsset { pipelineTypeId = C_PIPELINE_ID }
+                        new RenderPipelineAsset { pipelineTypeId = PIPELINE_ID }
                     );
                 }
             }
@@ -352,6 +352,14 @@ public sealed partial class CliWorkflowTests
         });
         Succeeded(injected);
         await StepAndCheckNameAsync("Text received: 你好");
+        Succeeded(
+            await owner.SendAsync(new
+            {
+                operation = "execute",
+                action = "editor/open-panel",
+                arguments = "rendering.game-view"
+            })
+        );
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/enter" }));
         JsonElement playState = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
         Succeeded(playState);

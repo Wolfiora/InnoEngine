@@ -27,7 +27,7 @@ public sealed partial class EditorHostTests
             {
                 return;
             }
-            Assert.Equal(EditorActionStatus.Conflict, other.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).status);
+            Assert.Equal(EditorActionStatus.Conflict, other.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).status);
             attempts++;
             if (attempts == 1)
             {
@@ -35,11 +35,11 @@ public sealed partial class EditorHostTests
             }
         });
         Assert.Throws<RetirementPendingException>(client.Dispose);
-        Assert.Throws<ObjectDisposedException>(() => client.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)));
+        Assert.Throws<ObjectDisposedException>(() => client.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)));
         client.Dispose();
         Assert.Equal(2, attempts);
         client.Dispose();
-        Assert.True(other.Execute(new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
+        Assert.True(other.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).succeeded);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         using var gesture = new EditorEditGesture(host.interactions, "Owned presentation edit");
-        var create = new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE);
+        var create = new EditorActionRequest(SceneActionIDs.CREATE_SCENE);
         EditorActionResult scene = gesture.Execute(create);
         Assert.True(scene.succeeded, scene.message);
         int preparations = 0;
@@ -59,7 +59,7 @@ public sealed partial class EditorHostTests
                 return;
             }
             preparations++;
-            var add = new EditorActionRequest(SceneActionIDs.C_CREATE_GAME_OBJECT, scene.objects);
+            var add = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, scene.objects);
             EditorActionResult added = gesture.Execute(add);
             Assert.True(added.succeeded, added.message);
             gesture.Commit();
@@ -67,7 +67,7 @@ public sealed partial class EditorHostTests
         Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(create).status);
         Assert.Equal(0, preparations);
         Assert.True(gesture.isActive);
-        EditorActionResult presented = host.interactions.For("editor/global").Execute(SceneActionIDs.C_CREATE_SCENE);
+        EditorActionResult presented = host.interactions.For("editor/global").Execute(SceneActionIDs.CREATE_SCENE);
         Assert.True(presented.succeeded, presented.message);
         Assert.Equal(1, preparations);
         Assert.False(gesture.isActive);
@@ -84,7 +84,7 @@ public sealed partial class EditorHostTests
         using EditorActionClient owner = host.interactions.CreateClient();
         using EditorActionClient other = host.interactions.CreateClient();
         Guid operation = owner.BeginEdit("Owned scene").operationID;
-        var create = new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE);
+        var create = new EditorActionRequest(SceneActionIDs.CREATE_SCENE);
         EditorActionResult created = owner.Update(operation, create);
         Assert.True(created.succeeded, created.message);
         Guid scene = Assert.Single(created.objects).persistentID;
@@ -113,10 +113,10 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Incomplete scene").operationID;
-        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         Guid scene = Assert.Single(created.objects).persistentID;
-        var request = new EditorActionRequest(cancel ? SceneActionIDs.C_CREATE_GAME_OBJECT : "tests/unknown", created.objects);
+        var request = new EditorActionRequest(cancel ? SceneActionIDs.CREATE_GAME_OBJECT : "tests/unknown", created.objects);
         EditorActionResult rejected = client.Update(operation, request, new CancellationToken(cancel));
         Assert.Equal(cancel ? EditorActionStatus.Canceled : EditorActionStatus.NotFound, rejected.status);
         Assert.Null(host.identities.Get<GameScene>(scene));
@@ -130,12 +130,12 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         using EditorActionClient client = host.interactions.CreateClient();
-        Assert.False(Assert.Single(host.interactions.Describe(SceneActionIDs.C_SAVE)).transactional);
-        Assert.True(Assert.Single(host.interactions.Describe(SceneActionIDs.C_CREATE_SCENE)).transactional);
+        Assert.False(Assert.Single(host.interactions.Describe(SceneActionIDs.SAVE)).transactional);
+        Assert.True(Assert.Single(host.interactions.Describe(SceneActionIDs.CREATE_SCENE)).transactional);
         Guid operation = client.BeginEdit("Unsaved scene").operationID;
-        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
-        EditorActionResult rejected = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_SAVE));
+        EditorActionResult rejected = client.Update(operation, new EditorActionRequest(SceneActionIDs.SAVE));
         Assert.Equal(EditorActionStatus.Unavailable, rejected.status);
         Assert.Null(host.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
         Assert.Empty(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
@@ -147,7 +147,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Disconnected scene").operationID;
-        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE));
+        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(created.succeeded, created.message);
         client.Dispose();
         client.Dispose();
@@ -156,7 +156,7 @@ public sealed partial class EditorHostTests
         Assert.Throws<ObjectDisposedException>(() => client.BeginEdit("Already closed"));
         EditorActionClient last = host.interactions.CreateClient();
         Guid pending = last.BeginEdit("Host retirement").operationID;
-        Assert.True(last.Update(pending, new EditorActionRequest(SceneActionIDs.C_CREATE_SCENE)).succeeded);
+        Assert.True(last.Update(pending, new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).succeeded);
         host.Dispose();
         last.Dispose();
         using InteractionFixture reopened = OpenInteractions(CreateOptions());

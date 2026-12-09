@@ -5,7 +5,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Editor.Interactions;
 
-public sealed partial class EditorInteractions
+internal sealed partial class EditorInteractions
 {
     private readonly SerializationRegistry? m_actionSerialization;
     private int m_actionInvocations;

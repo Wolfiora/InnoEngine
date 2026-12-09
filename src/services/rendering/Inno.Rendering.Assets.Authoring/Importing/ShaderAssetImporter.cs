@@ -73,7 +73,7 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
                     }
                     using ArtifactLease sourceLease = context.AcquireArtifact(
                         source.identity.persistentID,
-                        ShaderSourceBundle.C_OUTPUT_NAME
+                        ShaderSourceBundle.OUTPUT_NAME
                     );
                     return sourceLease.ReadAllBytes();
                 },
@@ -94,7 +94,7 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
                     {
                         throw new InvalidDataException($"Shader graph node '{id}' is unavailable. Its graph reference is preserved.");
                     }
-                    using ArtifactLease graphLease = context.AcquireArtifact(node.identity.persistentID, ShaderGraphArtifact.C_OUTPUT_NAME);
+                    using ArtifactLease graphLease = context.AcquireArtifact(node.identity.persistentID, ShaderGraphArtifact.OUTPUT_NAME);
                     return ShaderGraphArtifact.ReadDocument(graphLease.ReadAllBytes(), context.serialization);
                 },
                 cancellationToken
@@ -127,7 +127,7 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
             ).ConfigureAwait(false);
         }
         await output.WriteArtifactAsync(
-            ShaderGraphArtifact.C_OUTPUT_NAME,
+            ShaderGraphArtifact.OUTPUT_NAME,
             captured,
             AssetDeploymentScope.AuthoringOnly,
             cancellationToken

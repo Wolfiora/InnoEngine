@@ -85,6 +85,10 @@ public sealed class WindowsX64GameBuildTarget : IGameBuildTarget
             throw new InvalidDataException("The Windows managed publication does not contain Inno.Player.WindowsX64.exe.");
         }
         File.Move(player, Path.Combine(application, context.profile.productName + ".exe"));
+        File.Copy(
+            Path.Combine(context.supportPackDirectory, "PlayerLink", "LICENSE.txt"),
+            Path.Combine(application, "LICENSE-InnoEngine-Branding.txt")
+        );
         await CopyDirectoryAsync(
             context.contentDirectory,
             Path.Combine(application, "Content"),

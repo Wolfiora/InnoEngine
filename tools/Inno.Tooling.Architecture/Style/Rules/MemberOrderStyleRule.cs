@@ -12,17 +12,17 @@ namespace Inno.Tooling.Architecture;
 // A type is left as written when moving its members could change a layout, a serialized order or an initialization order.
 internal sealed class MemberOrderStyleRule : StyleRule
 {
-    private const string C_ID = "O-01";
-    private const int C_CONSTANT = 1;
-    private const int C_STATIC_FIELD = 2;
-    private const int C_INSTANCE_FIELD = 3;
-    private const int C_CONSTRUCTOR = 4;
-    private const int C_PUBLIC = 5;
-    private const int C_SHARED = 6;
-    private const int C_PRIVATE = 7;
-    private const int C_NESTED_TYPE = 8;
+    private const string ID = "O-01";
+    private const int CONSTANT = 1;
+    private const int STATIC_FIELD = 2;
+    private const int INSTANCE_FIELD = 3;
+    private const int CONSTRUCTOR = 4;
+    private const int PUBLIC = 5;
+    private const int SHARED = 6;
+    private const int PRIVATE = 7;
+    private const int NESTED_TYPE = 8;
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Reorder;
 
@@ -44,7 +44,7 @@ internal sealed class MemberOrderStyleRule : StyleRule
 
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     type.Members[index].GetFirstToken().SpanStart,
                     "Order the members: constants, static fields, instance fields, constructors, public, protected and internal, "
                     + "private, nested types; keep overloads adjacent with the fewest parameters first."
@@ -111,15 +111,15 @@ internal sealed class MemberOrderStyleRule : StyleRule
         switch (member)
         {
             case FieldDeclarationSyntax when modifiers.Any(SyntaxKind.ConstKeyword):
-                return (C_CONSTANT, 0, 0);
+                return (CONSTANT, 0, 0);
             case FieldDeclarationSyntax when isStatic:
-                return (C_STATIC_FIELD, modifiers.Any(SyntaxKind.ReadOnlyKeyword) ? 0 : 1, 0);
+                return (STATIC_FIELD, modifiers.Any(SyntaxKind.ReadOnlyKeyword) ? 0 : 1, 0);
             case FieldDeclarationSyntax:
-                return (C_INSTANCE_FIELD, isLayoutBound || modifiers.Any(SyntaxKind.ReadOnlyKeyword) ? 0 : 1, 0);
+                return (INSTANCE_FIELD, isLayoutBound || modifiers.Any(SyntaxKind.ReadOnlyKeyword) ? 0 : 1, 0);
             case ConstructorDeclarationSyntax or DestructorDeclarationSyntax:
-                return (C_CONSTRUCTOR, 0, 0);
+                return (CONSTRUCTOR, 0, 0);
             case BaseTypeDeclarationSyntax or DelegateDeclarationSyntax:
-                return (C_NESTED_TYPE, 0, 0);
+                return (NESTED_TYPE, 0, 0);
         }
 
         int kindRank = member switch
@@ -134,20 +134,20 @@ internal sealed class MemberOrderStyleRule : StyleRule
                           or EventDeclarationSyntax { ExplicitInterfaceSpecifier: not null }
                           or OperatorDeclarationSyntax { ExplicitInterfaceSpecifier: not null }
                           or ConversionOperatorDeclarationSyntax { ExplicitInterfaceSpecifier: not null };
-        if (isExplicit) return (C_PUBLIC, kindRank, 1);
+        if (isExplicit) return (PUBLIC, kindRank, 1);
         bool isPublic = modifiers.Any(SyntaxKind.PublicKeyword);
         bool isProtected = modifiers.Any(SyntaxKind.ProtectedKeyword);
         bool isInternal = modifiers.Any(SyntaxKind.InternalKeyword);
         bool isPrivate = modifiers.Any(SyntaxKind.PrivateKeyword);
-        if (isPublic) return (C_PUBLIC, kindRank, 0);
-        if (isProtected && isInternal) return (C_SHARED, kindRank, 1);
-        if (isProtected && isPrivate) return (C_SHARED, kindRank, 3);
-        if (isProtected) return (C_SHARED, kindRank, 0);
-        if (isInternal) return (C_SHARED, kindRank, 2);
-        if (isPrivate) return (C_PRIVATE, kindRank, 0);
+        if (isPublic) return (PUBLIC, kindRank, 0);
+        if (isProtected && isInternal) return (SHARED, kindRank, 1);
+        if (isProtected && isPrivate) return (SHARED, kindRank, 3);
+        if (isProtected) return (SHARED, kindRank, 0);
+        if (isInternal) return (SHARED, kindRank, 2);
+        if (isPrivate) return (PRIVATE, kindRank, 0);
 
         // Without a modifier an interface member is public and any other member is private.
-        return type is InterfaceDeclarationSyntax ? (C_PUBLIC, kindRank, 0) : (C_PRIVATE, kindRank, 0);
+        return type is InterfaceDeclarationSyntax ? (PUBLIC, kindRank, 0) : (PRIVATE, kindRank, 0);
     }
 
     // Brings overloads next to the first of them and orders them by parameter count.

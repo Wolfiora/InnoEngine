@@ -49,7 +49,7 @@ List<RenderItem> items = [];
 string[] extensions = [".png", ".jpg", ".ktx"];
 List<string> all = [.. builtIn, .. custom, "fallback"];
 var byName = new Dictionary<string, AssetEntry>(StringComparer.Ordinal);
-var buffer = new byte[C_BUFFER_SIZE];
+var buffer = new byte[BUFFER_SIZE];
 ```
 
 Avoid:

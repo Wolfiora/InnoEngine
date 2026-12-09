@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_INSTANTIATE_PREFAB_ASSET,
+    SceneActionIDs.INSTANTIATE_PREFAB_ASSET,
     priority: 200,
     description = "Instantiates the target prefab asset into the active scene."
 )]

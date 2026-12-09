@@ -19,7 +19,7 @@ The original logo, derived formats and `InnoEngine-Icons.ttf` use the [separate 
 | `logo.icns` | macOS application icon, containing 16, 32, 64, 128, 256 and 512 px plus corresponding @2x entries. |
 | [InnoEngine-Icons.ttf](../fonts/icons/InnoEngine-Icons.ttf) | Separate glyph file merged into the default font. |
 
-This directory owns design sources and build icons. Windows entries and the macOS Editor publish target consume `logo.ico`/`logo.icns` directly without a second build-source copy or ordinary runtime-file deployment. macOS places the icon in `.app/Contents/Resources`. The TTF is distributed with the ImGui presentation assembly. See [engine glyph usage](https://github.com/Wolfiora/InnoEngine.Docs/blob/docs-modernization/content/en/backends/imgui-context.md).
+This directory owns design sources and build icons. Windows entries and the macOS Editor publish target consume `logo.ico`/`logo.icns` directly. Desktop Player Support Packs stage the target icon and this license for publication. Windows embeds the icon into the generated executable, and macOS places it in `.app/Contents/Resources`. The Avalonia Editor embeds `logo.png` and the icon font in its presentation assembly.
 
 ## Reproduction parameters
 

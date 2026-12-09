@@ -8,7 +8,7 @@ namespace Inno.Editor.Settings;
 /// Carries a versioned batch of detached Editor setting objects and explicit reset paths.
 /// </summary>
 /// <remarks>
-/// Execute through SettingsActionIDs.C_APPLY_EDITOR on the workspace thread. Capturing the request copies values through Core Serialization.
+/// Execute through SettingsActionIDs.APPLY_EDITOR on the workspace thread. Capturing the request copies values through Core Serialization.
 /// A changed owner revision or definition generation rejects the batch before persistence.
 /// </remarks>
 public sealed class EditorSettingsEdit : ISerializable

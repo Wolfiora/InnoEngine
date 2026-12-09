@@ -67,11 +67,11 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task ConsolePresentationKeepsItsContractsWithoutSelectingBuildIntegration()
     {
         using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationPlanFixture).Assembly));
-        const string C_STYLE = "src/editor/panels/Inno.Editor.Panel.Logging/Styling/ConsoleStyle.cs";
-        string original = File.ReadAllText(repository.PathOf(C_STYLE));
-        string changed = original.Replace("new(0.8f, 0.9f, 0.85f", "new(0.81f, 0.9f, 0.85f", StringComparison.Ordinal);
+        const string STYLE = "src/editor/presentation/Inno.Editor.Avalonia/Panels/Console/AvaloniaConsole.cs";
+        string original = File.ReadAllText(repository.PathOf(STYLE));
+        string changed = original.Replace("new Thickness(8, 4)", "new Thickness(9, 4)", StringComparison.Ordinal);
         Assert.NotEqual(original, changed);
-        repository.Write(C_STYLE, changed);
+        repository.Write(STYLE, changed);
         // Consume-only planning establishes scope without fetching source dependencies or preparing an Editor.
         string output = repository.PathOf("artifacts/console-selection");
         int status = await ValidationCommand.ExecuteAsync([
@@ -91,7 +91,13 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         Assert.False(File.Exists(Path.Combine(output, "preparation.json")));
         using JsonDocument selection = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "plan.json")));
         string[] owners = selection.RootElement.GetProperty("owners").EnumerateArray().Select(value => value.GetString()!).ToArray();
-        Assert.Contains("tests/editor/framework/Inno.Editor.Settings.Tests/Inno.Editor.Settings.Tests.csproj", owners);
+        Assert.Contains("src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj", owners);
+        Assert.Contains("entry/InnoEngine.Editor/InnoEngine.Editor.csproj", owners);
+        Assert.Contains(
+            selection.RootElement.GetProperty("checks").EnumerateArray(),
+            static check => check.GetProperty("id").GetString() == "editor-products"
+        );
+        Assert.DoesNotContain("tests/editor/framework/Inno.Editor.Settings.Tests/Inno.Editor.Settings.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Tests/Inno.Build.Tests.csproj", owners);
         Assert.DoesNotContain("tests/build/pipeline/Inno.Build.Integration.Tests/Inno.Build.Integration.Tests.csproj", owners);
         Assert.DoesNotContain("tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj", owners);
@@ -102,35 +108,35 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task SharedTestExecutorSelectsItsBehaviorContractAndRemainsAnExecutionInput()
     {
         using var repository = new ValidationRepository();
-        const string C_EXECUTOR = "tools/Inno.Tooling.Validation/ValidationTestExecution.cs";
-        const string C_UNRELATED = "tests/Unrelated.Tests/Unrelated.Tests.csproj";
+        const string EXECUTOR = "tools/Inno.Tooling.Validation/ValidationTestExecution.cs";
+        const string UNRELATED = "tests/Unrelated.Tests/Unrelated.Tests.csproj";
         repository.Write(
-            C_UNRELATED,
+            UNRELATED,
             ValidationRepository.Project(
                 "<PropertyGroup><IsTestProject>true</IsTestProject><InnoValidationLayer>contract</InnoValidationLayer></PropertyGroup>"
             )
         );
-        repository.Write(C_EXECUTOR, "// Original executor.");
-        const string C_SUBJECT = "tests/Example.Tests/Example.Tests.csproj";
+        repository.Write(EXECUTOR, "// Original executor.");
+        const string SUBJECT = "tests/Example.Tests/Example.Tests.csproj";
         repository.Write(
-            C_SUBJECT,
-            File.ReadAllText(repository.PathOf(C_SUBJECT)).Replace(
+            SUBJECT,
+            File.ReadAllText(repository.PathOf(SUBJECT)).Replace(
                 "</Project>",
                 "<ItemGroup><InnoValidationInput Include=\"../../tools/Inno.Tooling.Validation/ValidationTestExecution.cs\" /></ItemGroup></Project>",
                 StringComparison.Ordinal
             )
         );
-        repository.Git("add", C_EXECUTOR, C_UNRELATED, C_SUBJECT);
+        repository.Git("add", EXECUTOR, UNRELATED, SUBJECT);
         repository.Git("commit", "-m", "Declare the shared test executor");
         using JsonDocument initial = await repository.PlanAsync();
-        string original = initial.RootElement.GetProperty("inputs").GetProperty(C_EXECUTOR).GetString()!;
-        repository.Write(C_EXECUTOR, "// Changed executor.");
+        string original = initial.RootElement.GetProperty("inputs").GetProperty(EXECUTOR).GetString()!;
+        repository.Write(EXECUTOR, "// Changed executor.");
         using JsonDocument changed = await repository.PlanAsync();
         Assert.False(changed.RootElement.GetProperty("full").GetBoolean());
         Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(changed));
-        Assert.DoesNotContain(C_UNRELATED, Owners(changed));
+        Assert.DoesNotContain(UNRELATED, Owners(changed));
         Assert.DoesNotContain("src/Other/Other.csproj", Owners(changed));
-        Assert.NotEqual(original, changed.RootElement.GetProperty("inputs").GetProperty(C_EXECUTOR).GetString());
+        Assert.NotEqual(original, changed.RootElement.GetProperty("inputs").GetProperty(EXECUTOR).GetString());
         JsonElement[] checks = changed.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         Assert.All(
             checks.Where(
@@ -138,14 +144,14 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
             ),
             test =>
             {
-                Assert.Equal(C_SUBJECT, test.GetProperty("owner").GetString());
-                Assert.Contains(C_EXECUTOR, test.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString()));
+                Assert.Equal(SUBJECT, test.GetProperty("owner").GetString());
+                Assert.Contains(EXECUTOR, test.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString()));
             }
         );
         Assert.All(checks.Where(check => check.GetProperty("kind").GetString() == "build"), build =>
-            Assert.DoesNotContain(C_EXECUTOR, build.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString())));
+            Assert.DoesNotContain(EXECUTOR, build.GetProperty("inputs").EnumerateArray().Select(static value => value.GetString())));
         Assert.DoesNotContain(
-            C_EXECUTOR,
+            EXECUTOR,
             changed.RootElement.GetProperty("inputSets").GetProperty("tooling").EnumerateArray().Select(static value => value.GetString())
         );
     }
@@ -155,12 +161,12 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     {
         using var repository = new ValidationRepository();
         string other = OperatingSystem.IsWindows() ? "macos" : "windows";
-        const string C_OWNER = "tests/Host.Tests/Host.Tests.csproj";
+        const string OWNER = "tests/Host.Tests/Host.Tests.csproj";
         string definition = ValidationRepository.Project(
             "<PropertyGroup><IsTestProject>true</IsTestProject><InnoValidationLayer>native</InnoValidationLayer>"
             + "<InnoValidationEnvironment>" + other + "</InnoValidationEnvironment><InnoTestNativeProduct>editor</InnoTestNativeProduct></PropertyGroup>"
         );
-        repository.Write(C_OWNER, definition);
+        repository.Write(OWNER, definition);
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Declare native host requirement");
         repository.Write("tests/Host.Tests/Changed.cs", "// Actual host contract input.");
@@ -170,12 +176,12 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
             JsonElement check = plan.RootElement
                 .GetProperty("checks")
                 .EnumerateArray()
-                .Single(item => item.GetProperty("id").GetString() == "test:" + C_OWNER);
+                .Single(item => item.GetProperty("id").GetString() == "test:" + OWNER);
             Assert.Contains("requires OS environment", check.GetProperty("exclusion").GetString());
         }
         string current = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
         repository.Write(
-            C_OWNER,
+            OWNER,
             definition.Replace(
                 ">" + other + "</InnoValidationEnvironment>",
                 ">" + current + ";unknown</InnoValidationEnvironment>",
@@ -189,20 +195,20 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task TrackedContentSelectsConsumersDespitePreservedTimestampAndCachedIndex()
     {
         using var repository = new ValidationRepository();
-        const string C_PATH = "src/Example/Unicode 名称.cs";
-        const string C_ORIGINAL = "namespace Example; public class Changed { public const int Value = 1; }\n";
-        repository.Write(C_PATH, C_ORIGINAL);
+        const string PATH = "src/Example/Unicode 名称.cs";
+        const string ORIGINAL = "namespace Example; public class Changed { public const int Value = 1; }\n";
+        repository.Write(PATH, ORIGINAL);
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Track content probe");
-        repository.Git("update-index", "--assume-unchanged", C_PATH);
-        string path = repository.PathOf(C_PATH);
+        repository.Git("update-index", "--assume-unchanged", PATH);
+        string path = repository.PathOf(PATH);
         DateTime timestamp = File.GetLastWriteTimeUtc(path);
         long length = new FileInfo(path).Length;
-        repository.Write(C_PATH, C_ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
+        repository.Write(PATH, ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(path, timestamp);
         Assert.Equal(length, new FileInfo(path).Length);
         using JsonDocument plan = await repository.PlanAsync();
-        Assert.Contains(C_PATH, Changes(plan));
+        Assert.Contains(PATH, Changes(plan));
         Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
     }
 
@@ -210,16 +216,16 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task StagedChangesRemainSelectedWhenWorktreeMatchesHead()
     {
         using var repository = new ValidationRepository();
-        const string C_PATH = "src/Example/Staged.cs";
-        const string C_ORIGINAL = "namespace Example; public class Staged { public const int Value = 1; }\n";
-        repository.Write(C_PATH, C_ORIGINAL);
+        const string PATH = "src/Example/Staged.cs";
+        const string ORIGINAL = "namespace Example; public class Staged { public const int Value = 1; }\n";
+        repository.Write(PATH, ORIGINAL);
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Track staged probe");
-        repository.Write(C_PATH, C_ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
-        repository.Git("add", C_PATH);
-        repository.Write(C_PATH, C_ORIGINAL);
+        repository.Write(PATH, ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
+        repository.Git("add", PATH);
+        repository.Write(PATH, ORIGINAL);
         using JsonDocument plan = await repository.PlanAsync();
-        Assert.Contains(C_PATH, Changes(plan));
+        Assert.Contains(PATH, Changes(plan));
         Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
     }
 
@@ -260,27 +266,27 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task StaticContractRecognitionDoesNotHideAnExplicitProjectConsumer()
     {
         using var repository = new ValidationRepository();
-        const string C_SCRIPT = ".github/scripts/validation.py";
-        const string C_OWNER = "tests/Example.Tests/Example.Tests.csproj";
-        repository.Write(C_SCRIPT, "# Original\n");
+        const string SCRIPT = ".github/scripts/validation.py";
+        const string OWNER = "tests/Example.Tests/Example.Tests.csproj";
+        repository.Write(SCRIPT, "# Original\n");
         repository.Write(
-            C_OWNER,
-            File.ReadAllText(repository.PathOf(C_OWNER)).Replace(
+            OWNER,
+            File.ReadAllText(repository.PathOf(OWNER)).Replace(
                 "</Project>",
                 "<ItemGroup><InnoValidationInput Include=\"../../.github/scripts/validation.py\" /></ItemGroup></Project>",
                 StringComparison.Ordinal
             )
         );
-        repository.Git("add", C_SCRIPT, C_OWNER);
+        repository.Git("add", SCRIPT, OWNER);
         repository.Git("commit", "-m", "Declare the contract's additional runtime consumer");
-        repository.Write(C_SCRIPT, "# Changed\n");
+        repository.Write(SCRIPT, "# Changed\n");
         using JsonDocument plan = await repository.PlanAsync();
         Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains(C_OWNER, Owners(plan));
+        Assert.Contains(OWNER, Owners(plan));
         Assert.Contains(
             plan.RootElement.GetProperty("checks").EnumerateArray(),
             check => (
-                check.GetProperty("id").GetString() == "build:" + C_OWNER
+                check.GetProperty("id").GetString() == "build:" + OWNER
                 && check.GetProperty("exclusion").ValueKind == JsonValueKind.Null
             )
         );
@@ -309,25 +315,25 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     public async Task RemovedProjectSelectsSurvivingConsumerFromMergeBase()
     {
         using var repository = new ValidationRepository();
-        const string C_REMOVED = "src/Example/Example.csproj";
-        const string C_CONSUMER = "tests/Example.Tests/Example.Tests.csproj";
+        const string REMOVED = "src/Example/Example.csproj";
+        const string CONSUMER = "tests/Example.Tests/Example.Tests.csproj";
         repository.Write(
-            C_CONSUMER,
-            File.ReadAllText(repository.PathOf(C_CONSUMER)).Replace(
+            CONSUMER,
+            File.ReadAllText(repository.PathOf(CONSUMER)).Replace(
                 "<ProjectReference Include=",
                 "<ProjectReference Condition=\"Exists('../../src/Example/Example.csproj')\" Include=",
                 StringComparison.Ordinal
             )
         );
-        repository.Git("add", C_CONSUMER);
+        repository.Git("add", CONSUMER);
         repository.Git("commit", "-m", "Declare optional consumer");
-        File.Delete(repository.PathOf(C_REMOVED));
+        File.Delete(repository.PathOf(REMOVED));
         using JsonDocument plan = await repository.PlanAsync();
         Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains(C_CONSUMER, Owners(plan));
+        Assert.Contains(CONSUMER, Owners(plan));
         Assert.DoesNotContain("src/Other/Other.csproj", Owners(plan));
         Assert.Contains(plan.RootElement.GetProperty("checks").EnumerateArray(), check => (
-            check.GetProperty("kind").GetString() == "test" && check.GetProperty("owner").GetString() == C_CONSUMER
+            check.GetProperty("kind").GetString() == "test" && check.GetProperty("owner").GetString() == CONSUMER
             && check.GetProperty("exclusion").ValueKind == JsonValueKind.Null
         ));
     }

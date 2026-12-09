@@ -15,7 +15,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         var request = new AssetCreationRequest { template = "tests.action-text", directory = string.Empty };
-        host.interactions.For("panel/asset.file-browser", string.Empty).Enqueue(AssetActionIDs.C_CREATE_ASSET, request);
+        host.interactions.For("panel/asset.file-browser", string.Empty).Enqueue(AssetActionIDs.CREATE_ASSET, request);
         request.template = "tests.missing";
         host.Update(0);
         string path = Path.Combine(m_project, "Assets", "Action Text.txt");
@@ -30,13 +30,13 @@ public sealed partial class EditorHostTests
     public void FolderMoveAndExplicitDeletionShareTransactionalHistory()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        EditorActionRequest folder = host.interactions.CreateRequest(AssetActionIDs.C_CREATE_FOLDER, string.Empty);
+        EditorActionRequest folder = host.interactions.CreateRequest(AssetActionIDs.CREATE_FOLDER, string.Empty);
         EditorActionResult first = host.interactions.Execute(folder);
         EditorActionResult second = host.interactions.Execute(folder);
         Assert.True(first.succeeded, first.message);
         Assert.True(second.succeeded, second.message);
         EditorObjectReference source = Assert.Single(first.objects);
-        EditorActionRequest move = host.interactions.CreateRequest(AssetActionIDs.C_MOVE, "New Folder 1", [source]);
+        EditorActionRequest move = host.interactions.CreateRequest(AssetActionIDs.MOVE, "New Folder 1", [source]);
         int before = host.interactions.GetHistory().undoCount;
         EditorActionResult moved = host.interactions.Execute(move);
         Assert.True(moved.succeeded, moved.message);
@@ -47,7 +47,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out AssetFileEntry restored));
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Folder 1"), out AssetFileEntry destination));
         host.interactions.SetSelection(destination);
-        var delete = new EditorActionRequest(AssetActionIDs.C_DELETE, [EditorObjectReference.Capture(restored)]);
+        var delete = new EditorActionRequest(AssetActionIDs.DELETE, [EditorObjectReference.Capture(restored)]);
         EditorActionResult removed = host.interactions.Execute(delete);
         Assert.True(removed.succeeded, removed.message);
         Assert.False(Directory.Exists(Path.Combine(m_project, "Assets", "New Folder")));
@@ -65,10 +65,10 @@ public sealed partial class EditorHostTests
         AssetFileEntry folder = edits!.CreateDirectory(AssetPath.Project(string.Empty));
         EditorObjectReference reference = EditorObjectReference.Capture(folder);
         int before = host.interactions.GetHistory().undoCount;
-        EditorActionRequest invalid = host.interactions.CreateRequest(AssetActionIDs.C_RENAME, "../Outside", [reference]);
+        EditorActionRequest invalid = host.interactions.CreateRequest(AssetActionIDs.RENAME, "../Outside", [reference]);
         Assert.False(host.interactions.Execute(invalid).succeeded);
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
-        EditorActionRequest rename = host.interactions.CreateRequest(AssetActionIDs.C_RENAME, "Renamed", [reference]);
+        EditorActionRequest rename = host.interactions.CreateRequest(AssetActionIDs.RENAME, "Renamed", [reference]);
         EditorActionResult result = host.interactions.Execute(rename);
         Assert.True(result.succeeded, result.message);
         Assert.True(Directory.Exists(Path.Combine(m_project, "Assets", "Renamed")));

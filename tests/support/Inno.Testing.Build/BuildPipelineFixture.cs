@@ -230,6 +230,8 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
 
         public ManagedDeploymentCapabilities capabilities { get; }
 
+        public Action<ManagedDeploymentRequest>? inspectRequest { get; init; }
+
         public ValueTask<ManagedDeploymentResult> CompileAsync(
             ManagedDeploymentRequest request,
             CancellationToken cancellationToken = default
@@ -238,6 +240,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             string projectRoot = Path.GetDirectoryName(request.projectPath)!;
             Assert.True(File.Exists(Path.Combine(projectRoot, "PlayerDeploymentDefinition.g.cs")));
             Assert.NotEmpty(Directory.EnumerateFiles(request.codeInputDirectory, "*.dll"));
+            inspectRequest?.Invoke(request);
             Directory.CreateDirectory(request.outputDirectory);
             string executable = request.runtimeIdentifier == "win-x64" ? "Inno.Player.WindowsX64.exe" : "Inno.Player.MacOSArm64";
             File.Copy(Path.Combine(projectRoot, executable), Path.Combine(request.outputDirectory, executable));

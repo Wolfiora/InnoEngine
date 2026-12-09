@@ -69,7 +69,7 @@ internal sealed class HierarchyService
         }
         if (worldPositionStays
             && parent is not null
-            && MathF.Abs(Matrix.Determinant(parent.localToWorldMatrix)) < MathHelper.C_TOLERANCE
+            && MathF.Abs(Matrix.Determinant(parent.localToWorldMatrix)) < MathHelper.TOLERANCE
         ) {
             throw new InvalidOperationException(
                 "A transform cannot preserve world space under a parent hierarchy with zero scale."

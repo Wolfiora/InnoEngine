@@ -19,21 +19,19 @@
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />
     <None Include="../../../product/fixtures/plugin-contracts/*.cs.txt" Link="PluginContracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../services/text/fixtures/LatoLatin/LatoLatin-Regular.ttf" Link="TestData/LatoLatin-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../services/text/fixtures/LatoLatin/LatoLatin-Bold.ttf" Link="TestData/LatoLatin-Bold.ttf" CopyToOutputDirectory="PreserveNewest" />
     <InnoValidationSubject Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <InnoValidationSubject Include="../../../support/Inno.Testing.Scripting/Inno.Testing.Scripting.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Workbench/Inno.Editor.Workbench.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../backends/ImGui/native/Inno.Native.ImGui/Inno.Native.ImGui.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Assets.ImGui/Inno.Editor.Assets.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Shaders.ImGui/Inno.Editor.Shaders.ImGui.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Icons/Inno.Editor.Icons.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/services/text/Inno.Text.Assets/Inno.Text.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/contracts/Inno.Editor.Annotations/Inno.Editor.Annotations.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/panels/Inno.Editor.Panel.ShaderEditor/Inno.Editor.Panel.ShaderEditor.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" />
-    <ProjectReference Include="../../../../src/editor/panels/Inno.Editor.Panel.FileBrowser/Inno.Editor.Panel.FileBrowser.csproj" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Graph/Inno.Editor.Graph.csproj" />
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering.Assets/Inno.Rendering.Assets.csproj" />
     <ProjectReference Include="../../../../src/services/input/Inno.Input.Runtime/Inno.Input.Runtime.csproj" />
@@ -43,9 +41,7 @@
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Graphs/Inno.Core.Graphs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.ImGui/Inno.Editor.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Inspection.ImGui/Inno.Editor.Inspection.ImGui.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />

@@ -49,12 +49,12 @@ internal static class DocumentationProducer
         }
         string host = (string)plan["hostTarget"]!;
         string managed = Path.Combine(engine, "artifacts", "documentation-export", "managed", configuration, host);
-        const string C_ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
+        const string ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
         bool compileScripts = plan["reusedScripts"]!.AsObject().Count != 2;
         List<string> projects = plan["buildProjects"]!.Deserialize<List<string>>()!;
         if (compileScripts)
         {
-            projects.Add(C_ENTRY);
+            projects.Add(ENTRY);
         }
         if (projects.Count > 0)
         {
@@ -123,7 +123,7 @@ internal static class DocumentationProducer
         {
             string cli = await QueryAsync(sdk, [
                 "msbuild",
-                C_ENTRY,
+                ENTRY,
                 "-nologo",
                 "-p:Configuration=" + configuration,
                 "-p:ArtifactsPath=" + managed,
@@ -167,7 +167,7 @@ internal static class DocumentationProducer
                     "--runtime-reference",
                     references["runtime"],
                     "--framework-project",
-                    C_ENTRY,
+                    ENTRY,
                     ..editor,
                     ..sourceReferences,
                     "--output",

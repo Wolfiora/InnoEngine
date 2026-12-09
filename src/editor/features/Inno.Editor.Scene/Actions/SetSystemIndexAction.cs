@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_SYSTEM_INDEX,
+    SceneActionIDs.SET_SYSTEM_INDEX,
     transactional = true,
     description = "Moves the target game system to another position in its scene."
 )]

@@ -115,9 +115,9 @@ public sealed class ValidationProfileTests : ValidationPlanFixture
     public async Task ProducerRegressionsStayExcludedWithoutExplicitSourceProduction()
     {
         using var repository = new ValidationRepository();
-        const string C_OWNER = "tests/Producer/Suite.csproj";
+        const string OWNER = "tests/Producer/Suite.csproj";
         repository.Write(
-            C_OWNER,
+            OWNER,
             ValidationRepository.Project(
                 "<PropertyGroup><IsTestProject>true</IsTestProject><InnoValidationLayer>integration</InnoValidationLayer>"
                 + "<InnoValidationRequiresNativeProducer>true</InnoValidationRequiresNativeProducer></PropertyGroup>"
@@ -128,7 +128,7 @@ public sealed class ValidationProfileTests : ValidationPlanFixture
             using JsonDocument plan = await repository.PlanAsync(nativeDependencies: nativeDependencies);
             JsonElement check = plan.RootElement.GetProperty("checks")
                 .EnumerateArray()
-                .Single(item => item.GetProperty("id").GetString() == "test:" + C_OWNER);
+                .Single(item => item.GetProperty("id").GetString() == "test:" + OWNER);
             Assert.Contains("producer regression", check.GetProperty("exclusion").GetString());
             Assert.DoesNotContain(
                 plan.RootElement.GetProperty("checks").EnumerateArray(),

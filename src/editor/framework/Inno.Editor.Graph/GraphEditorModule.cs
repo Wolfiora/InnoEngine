@@ -18,7 +18,7 @@ namespace Inno.Editor.Graph;
 [EditorModule("graph.documents", order: 150)]
 public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 {
-    private const int C_DOCUMENT_CAPACITY = 128;
+    private const int DOCUMENT_CAPACITY = 128;
     private readonly IdentityAllocator m_identities = new();
     private readonly HashSet<Guid> m_documents = [];
     private readonly List<GraphDocumentSession> m_ownedSessions = [];
@@ -68,7 +68,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
         if (session is null)
         {
-            if (m_documents.Count >= C_DOCUMENT_CAPACITY)
+            if (m_documents.Count >= DOCUMENT_CAPACITY)
             {
                 throw new InvalidOperationException("Graph document capacity has been reached; close unused documents explicitly.");
             }

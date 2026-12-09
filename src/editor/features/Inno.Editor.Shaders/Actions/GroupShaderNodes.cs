@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_GROUP,
+    ShaderActionIDs.GROUP,
     transactional = true,
     description = "Places the selected shader nodes in a new group."
 )]

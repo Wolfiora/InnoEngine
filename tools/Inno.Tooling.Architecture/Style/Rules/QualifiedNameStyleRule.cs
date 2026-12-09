@@ -12,8 +12,8 @@ namespace Inno.Tooling.Architecture;
 // The check reads syntax only, so it recognizes a qualified name by its root namespace.
 internal sealed class QualifiedNameStyleRule : StyleRule
 {
-    private const string C_ID = "N-05";
-    private const string C_ALIAS_ID = "N-06";
+    private const string ID = "N-05";
+    private const string ALIAS_ID = "N-06";
 
     private static readonly string[] ROOT_NAMESPACES =
     [
@@ -23,12 +23,12 @@ internal sealed class QualifiedNameStyleRule : StyleRule
         "Xunit"
     ];
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
     internal override bool Covers(string ruleID)
-        => string.Equals(ruleID, C_ID, StringComparison.Ordinal) || string.Equals(ruleID, C_ALIAS_ID, StringComparison.Ordinal);
+        => string.Equals(ruleID, ID, StringComparison.Ordinal) || string.Equals(ruleID, ALIAS_ID, StringComparison.Ordinal);
 
     internal override void Check(
         StyleSource source,
@@ -49,7 +49,7 @@ internal sealed class QualifiedNameStyleRule : StyleRule
             else if (IsQualifiedUse(node, aliases))
             {
                 findings.Add(
-                    source.Finding(C_ID, node.SpanStart, "Import the namespace and use the short name. Found `" + node + "`.")
+                    source.Finding(ID, node.SpanStart, "Import the namespace and use the short name. Found `" + node + "`.")
                 );
             }
         }
@@ -69,13 +69,13 @@ internal sealed class QualifiedNameStyleRule : StyleRule
         string target = ShortName(directive.NamespaceOrType);
         if (!char.IsUpper(alias[0]) || alias.Contains('_', StringComparison.Ordinal))
         {
-            findings.Add(source.Finding(C_ALIAS_ID, directive.Alias.SpanStart, "Name an alias in PascalCase. Found `" + alias + "`."));
+            findings.Add(source.Finding(ALIAS_ID, directive.Alias.SpanStart, "Name an alias in PascalCase. Found `" + alias + "`."));
         }
         else if (string.Equals(alias, target, StringComparison.Ordinal))
         {
             findings.Add(
                 source.Finding(
-                    C_ALIAS_ID,
+                    ALIAS_ID,
                     directive.Alias.SpanStart,
                     "Name an alias after the role of its target, not after the target. Found `" + alias + "`."
                 )
@@ -85,7 +85,7 @@ internal sealed class QualifiedNameStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ALIAS_ID,
+                    ALIAS_ID,
                     directive.Alias.SpanStart,
                     "Declare one alias per target. `" + alias + "` repeats the target of an earlier alias."
                 )

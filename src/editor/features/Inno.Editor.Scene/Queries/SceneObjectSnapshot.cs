@@ -17,7 +17,11 @@ public sealed class SceneObjectSnapshot
         string typeName,
         string name,
         bool isEditable,
-        bool isMissing
+        bool isMissing,
+        bool? isEnabled,
+        string? tag,
+        int? layerIndex,
+        int? siblingIndex
     ) {
         this.reference = reference;
         this.scene = scene;
@@ -28,6 +32,10 @@ public sealed class SceneObjectSnapshot
         this.name = name;
         this.isEditable = isEditable;
         this.isMissing = isMissing;
+        this.isEnabled = isEnabled;
+        this.tag = tag;
+        this.layerIndex = layerIndex;
+        this.siblingIndex = siblingIndex;
     }
 
     /// <summary>
@@ -75,4 +83,26 @@ public sealed class SceneObjectSnapshot
     /// Gets whether the member preserves an unavailable component or system declaration.
     /// </summary>
     public bool isMissing { get; }
+
+    /// <summary>
+    /// Gets the local activation flag for an object or the enabled flag for a behavior or system.
+    /// Null indicates that this member has no activation control.
+    /// </summary>
+    public bool? isEnabled { get; }
+
+    /// <summary>
+    /// Gets the assigned scene tag for a game object, or null for other members.
+    /// </summary>
+    public string? tag { get; }
+
+    /// <summary>
+    /// Gets the assigned project layer slot for a game object, or null for other members.
+    /// </summary>
+    public int? layerIndex { get; }
+
+    /// <summary>
+    /// Gets the zero-based position of a game object among roots or children of the same parent.
+    /// Null indicates that the member is not a game object.
+    /// </summary>
+    public int? siblingIndex { get; }
 }

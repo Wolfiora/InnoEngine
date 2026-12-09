@@ -9,10 +9,10 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetDiagnosticPublisher : IDisposable
 {
-    private const string C_BUILD_GROUP = "Asset Build";
-    private const string C_CATALOG_GROUP = "Asset Catalog";
-    private const string C_IMPORT_GROUP = "Asset Import";
-    private const string C_REFERENCE_GROUP = "Asset Reference";
+    private const string BUILD_GROUP = "Asset Build";
+    private const string CATALOG_GROUP = "Asset Catalog";
+    private const string IMPORT_GROUP = "Asset Import";
+    private const string REFERENCE_GROUP = "Asset Reference";
 
     private readonly Dictionary<Guid, string> m_buildStates = [];
     private readonly DiagnosticHub m_diagnostics;
@@ -73,7 +73,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
                 continue;
             }
 
-            Set(CreateSource(C_IMPORT_GROUP, entry.persistentId, entry.relativePath), diagnostics);
+            Set(CreateSource(IMPORT_GROUP, entry.persistentId, entry.relativePath), diagnostics);
             m_importStates[entry.persistentId] = state;
         }
 
@@ -82,7 +82,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
             .ToArray();
         for (int i = 0; i < resolved.Length; i++)
         {
-            Clear(CreateSource(C_IMPORT_GROUP, resolved[i]));
+            Clear(CreateSource(IMPORT_GROUP, resolved[i]));
             m_importStates.Remove(resolved[i]);
         }
     }
@@ -119,7 +119,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         ) {
             return;
         }
-        Set(CreateSource(C_BUILD_GROUP, targetID, displayName), diagnostics);
+        Set(CreateSource(BUILD_GROUP, targetID, displayName), diagnostics);
         m_buildStates[targetID] = state;
     }
 
@@ -139,7 +139,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         ) {
             return;
         }
-        Set(CreateSource(C_BUILD_GROUP, targetID, displayName), [Diagnostic.Error("ASSET-BUILD", exception.Message)]);
+        Set(CreateSource(BUILD_GROUP, targetID, displayName), [Diagnostic.Error("ASSET-BUILD", exception.Message)]);
         m_buildStates[targetID] = state;
     }
 
@@ -151,7 +151,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Set(CreateSource(C_CATALOG_GROUP), [Diagnostic.Error("ASSET-CATALOG", exception.Message)]);
+        Set(CreateSource(CATALOG_GROUP), [Diagnostic.Error("ASSET-CATALOG", exception.Message)]);
         m_catalogState = state;
         return true;
     }
@@ -176,7 +176,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
             return;
         }
         Set(
-            CreateSource(C_REFERENCE_GROUP, targetID, resolvedDisplayName),
+            CreateSource(REFERENCE_GROUP, targetID, resolvedDisplayName),
             [Diagnostic.Warning(
                 "ASSET-REFERENCE",
                 $"Asset '{resolvedDisplayName}' required as '{expectedType.FullName}' is missing."
@@ -191,7 +191,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Clear(CreateSource(C_CATALOG_GROUP));
+        Clear(CreateSource(CATALOG_GROUP));
         m_catalogState = string.Empty;
     }
 
@@ -269,7 +269,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Clear(CreateSource(C_BUILD_GROUP, targetID));
+        Clear(CreateSource(BUILD_GROUP, targetID));
     }
 
     private void ResolveReference(Guid targetID)
@@ -278,7 +278,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Clear(CreateSource(C_REFERENCE_GROUP, targetID));
+        Clear(CreateSource(REFERENCE_GROUP, targetID));
     }
 
     private static DiagnosticSource CreateSource(

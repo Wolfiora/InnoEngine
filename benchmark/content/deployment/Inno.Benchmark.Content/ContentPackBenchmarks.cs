@@ -112,7 +112,7 @@ public class ContentPackBenchmarks
                 using Stream destination = archive.CreateEntry(name, CompressionLevel.Optimal).Open();
                 destination.Write(payload);
             }
-            using Stream indexStream = archive.CreateEntry(ContentPackIndex.C_INDEX_KEY).Open();
+            using Stream indexStream = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
             indexStream.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
         }
         byte[] bytes = output.ToArray();

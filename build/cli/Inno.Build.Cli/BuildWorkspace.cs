@@ -195,7 +195,7 @@ internal sealed class BuildWorkspace : IDisposable
             defaultTarget
         );
         var settings = new BuildSettingsStore(
-            Path.Combine(m_projectDirectory, SettingsFileNames.C_BUILD),
+            Path.Combine(m_projectDirectory, SettingsFileNames.BUILD),
             m_engine.serialization,
             defaults
         );
@@ -257,7 +257,7 @@ internal sealed class BuildWorkspace : IDisposable
                 }
             );
             settings = new ProjectSettingsStore(
-                new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.C_PROJECT))),
+                new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                 engine.types,
                 engine.serialization,
                 ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
@@ -335,6 +335,7 @@ internal sealed class BuildWorkspace : IDisposable
         domain = deployment.domain,
         scope = deployment.scope,
         preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+        managedDependencyNames = deployment.managedDependencyNames,
         upstreamModuleNames = deployment.upstreamModuleNames,
         assemblyScopes = deployment.assemblyScopes,
         collectible = true

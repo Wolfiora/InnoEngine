@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // A field or property initializer, an assignment and a directly returned object keep the target-typed form.
 internal sealed class ObjectCreationStyleRule : StyleRule
 {
-    private const string C_ID = "E-06";
+    private const string ID = "E-06";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,11 +26,11 @@ internal sealed class ObjectCreationStyleRule : StyleRule
         ) {
             if (IsLocalInitializer(creation))
             {
-                findings.Add(source.Finding(C_ID, creation.SpanStart, "Declare the local variable as `var x = new T(...)`."));
+                findings.Add(source.Finding(ID, creation.SpanStart, "Declare the local variable as `var x = new T(...)`."));
             }
             else if (IsInsideExpression(creation))
             {
-                findings.Add(source.Finding(C_ID, creation.SpanStart, "Write the type of the created object: `new T(...)`."));
+                findings.Add(source.Finding(ID, creation.SpanStart, "Write the type of the created object: `new T(...)`."));
             }
         }
     }

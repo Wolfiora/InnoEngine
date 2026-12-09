@@ -1,13 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Authoring.Default;
 using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Platform;
-using Inno.Adapter.Platform.Sdl3;
 using Inno.Adapter.Presentation;
-using Inno.Adapter.Presentation.ImGui;
 using Inno.Adapter.Rendering;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Adapter.Serialization.DotNet;
@@ -18,16 +19,15 @@ using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.MacOSArm64;
 using Inno.Build.Toolchains.Bgfx.Tools;
-using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Automation;
+using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
 using Inno.Editor.Interactive;
 using Inno.Extensibility.Modules;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx.Runtime;
-using Inno.Integration.MacOSArm64.Sdl3;
 using Inno.Platform;
 using Inno.Platform.MacOSArm64;
 using Inno.Runtime;
@@ -62,73 +62,7 @@ public static class MacOSArm64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length == 0)
-            {
-                using var picker = new Sdl3PlatformApplication(new MacOSArm64Sdl3HostIntegration());
-                string? selected = Sdl3FolderDialog.SelectFolder(picker);
-                if (selected is null)
-                {
-                    return 0;
-                }
-                arguments = [selected];
-            }
-            EditorCommandLineOptions command = EditorCommandLineOptions.Parse(arguments);
-            _ = MacOSArm64ApplicationLocations.userDataRoot;
-            string project = Path.GetFullPath(command.projectDirectory);
-            string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-            IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
-            BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
-                Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
-                MacOSArm64BuildModule.target.id,
-                nativeDependencies: command.nativeDependencies
-            );
-            var launch = new EditorLaunchOptions
-            {
-                defaultBuildTarget = MacOSArm64BuildModule.target.id,
-                projectDirectory = project,
-                automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
-                keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
-                adapterCatalog = adapters,
-                shell = new ShellOptions
-                {
-                    adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                    window = new PlatformWindowOptions
-                    {
-                        title = "Inno Editor",
-                        width = 1600,
-                        height = 900,
-                        visible = command.windowVisible,
-                        resizable = true,
-                        highPixelDensity = true
-                    },
-                    preferredGraphicsApi = command.graphicsApi,
-                    sRgbBackbuffer = true
-                },
-                presentation = PresentationBackendID.imGui,
-                frameDriver = new PollingShellFrameDriver(),
-                distribution = StandardBuildDistribution.Create(buildContext).build,
-                buildContext = buildContext,
-                supportPackRoot = Path.Combine(
-                    Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
-                    "SupportPacks"
-                ),
-                createEngineHost = CreateEngineHost,
-                createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
-                createSessionLogSink = (
-                    kind,
-                    session
-                ) => new FileLogSink(
-                    Path.Combine(
-                        persistentRoot,
-                        kind == RuntimeSessionKind.Play ? "inno.editor.play" : "inno.editor",
-                        "Logs",
-                        session.ToString()
-                    )
-                ),
-                createHostLogSink = () => new ConsoleLogSink(useColors: true),
-                smokeFrameLimit = command.smokeFrameLimit
-            };
-            return OwnerThreadExecution.Run(() => EditorApplication.RunAsync(launch, cancellationToken));
+            return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: true, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -146,20 +80,99 @@ public static class MacOSArm64EditorComposition
         }
     }
 
+    private static Task<int> RunProjectAsync(
+        string[] arguments,
+        Action<string> switchProject,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        EditorCommandLineOptions command = EditorCommandLineOptions.Parse(arguments);
+        _ = MacOSArm64ApplicationLocations.userDataRoot;
+        string project = Path.GetFullPath(command.projectDirectory);
+        string persistentRoot = Path.Combine(project, "Library", "PersistentData");
+        IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
+        BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
+            Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
+            MacOSArm64BuildModule.target.id,
+            nativeDependencies: command.nativeDependencies
+        );
+        var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
+        var launch = new EditorLaunchOptions
+        {
+            defaultBuildTarget = MacOSArm64BuildModule.target.id,
+            projectDirectory = project,
+            automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
+            keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
+            adapterCatalog = adapters,
+            shell = new ShellOptions
+            {
+                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem) with
+                {
+                    platform = AvaloniaPlatformProvider.backendID
+                },
+                window = new PlatformWindowOptions
+                {
+                    title = "InnoEngine Editor",
+                    width = 1600,
+                    height = 900,
+                    visible = command.windowVisible,
+                    resizable = true,
+                    highPixelDensity = true
+                },
+                preferredGraphicsApi = command.graphicsApi,
+                sRgbBackbuffer = true
+            },
+            presentation = AvaloniaPresentationProvider.backendID,
+            createPresentation = (
+                presentation,
+                createRuntime
+            ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
+            frameDriver = new ScheduledShellFrameDriver(
+                token => new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(16), token))
+            ),
+            distribution = StandardBuildDistribution.Create(buildContext).build,
+            buildContext = buildContext,
+            presentationCompiler = presentationCompiler,
+            supportPackRoot = Path.Combine(
+                Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
+                "SupportPacks"
+            ),
+            createEngineHost = CreateEngineHost,
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
+            createSessionLogSink = (
+                kind,
+                session
+            ) => new FileLogSink(
+                Path.Combine(
+                    persistentRoot,
+                    kind == RuntimeSessionKind.Play ? "inno.editor.play" : "inno.editor",
+                    "Logs",
+                    session.ToString()
+                )
+            ),
+            createHostLogSink = () => new ConsoleLogSink(useColors: true),
+            smokeFrameLimit = command.smokeFrameLimit
+        };
+        return EditorApplication.RunAsync(launch, cancellationToken);
+    }
+
     private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
         => new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {
-                platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new MacOSArm64Sdl3HostIntegration())]),
+                platform = new PlatformBackendCatalog(
+                    [new AvaloniaPlatformProvider(_ => MacOSArm64EditorMetalLayer.Create(), extendClientArea: true)]
+                ),
                 rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration())]),
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
             [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
             [
-                new ImGuiPresentationProvider(
-                    new ImGuiInteractionOptions(commandKeyBehavior: true, horizontalWheelDirection: -1),
-                    BgfxImGuiRenderer.Create,
-                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
+                new AvaloniaPresentationProvider(
+                    static device => ((BgfxDevice)device).DescribeTexture,
+                    static device => descriptor => new MacOSArm64EditorSharedImage((BgfxDevice)device, descriptor),
+                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
+                    raiseSettingsDuringAssetDrag: true
                 )
             ]
         );
@@ -173,7 +186,8 @@ public static class MacOSArm64EditorComposition
 
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment
+        ScriptModuleDeployment deployment,
+        IReadOnlyList<Assembly> editorSharedAssemblies
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),
@@ -182,8 +196,10 @@ public static class MacOSArm64EditorComposition
         domain = deployment.domain,
         scope = deployment.scope,
         preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+        managedDependencyNames = deployment.managedDependencyNames,
         upstreamModuleNames = deployment.upstreamModuleNames,
         assemblyScopes = deployment.assemblyScopes,
+        editorSharedAssemblies = editorSharedAssemblies,
         collectible = true
     };
 }

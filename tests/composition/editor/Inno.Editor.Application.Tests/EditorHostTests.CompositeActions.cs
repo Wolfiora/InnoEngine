@@ -26,7 +26,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
 
         EditorActionResult duplicated = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.C_DUPLICATE_GAME_OBJECT, [EditorObjectReference.Capture(parent)])
+            new EditorActionRequest(SceneActionIDs.DUPLICATE_GAME_OBJECT, [EditorObjectReference.Capture(parent)])
         );
 
         Assert.True(duplicated.succeeded, duplicated.message);
@@ -63,7 +63,7 @@ public sealed partial class EditorHostTests
 
         EditorActionResult copied = host.interactions.Execute(
             new EditorActionRequest(
-                SceneActionIDs.C_COPY_COMPONENT_VALUES,
+                SceneActionIDs.COPY_COMPONENT_VALUES,
                 [EditorObjectReference.Capture(source), EditorObjectReference.Capture(destination)]
             )
         );
@@ -78,7 +78,7 @@ public sealed partial class EditorHostTests
         Assert.Null(destination.linked);
         EditorActionResult mismatch = host.interactions.Execute(
             new EditorActionRequest(
-                SceneActionIDs.C_COPY_COMPONENT_VALUES,
+                SceneActionIDs.COPY_COMPONENT_VALUES,
                 [EditorObjectReference.Capture(source), EditorObjectReference.Capture(second.transform)]
             )
         );
@@ -99,7 +99,7 @@ public sealed partial class EditorHostTests
 
         EditorActionResult applied = host.interactions.Execute(
             host.interactions.CreateRequest(
-                SceneActionIDs.C_SET_PROPERTIES,
+                SceneActionIDs.SET_PROPERTIES,
                 new ScenePropertyAssignments
                 {
                     assignments =
@@ -123,7 +123,7 @@ public sealed partial class EditorHostTests
         target.rejectAnswer = true;
         EditorActionResult rejected = host.interactions.Execute(
             host.interactions.CreateRequest(
-                SceneActionIDs.C_SET_PROPERTIES,
+                SceneActionIDs.SET_PROPERTIES,
                 new ScenePropertyAssignments
                 {
                     assignments =

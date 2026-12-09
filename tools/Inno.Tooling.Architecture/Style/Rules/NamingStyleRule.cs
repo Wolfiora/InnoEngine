@@ -13,8 +13,8 @@ namespace Inno.Tooling.Architecture;
 // interop declarations and serialized members.
 internal sealed partial class NamingStyleRule : StyleRule
 {
-    private const string C_ID = "NM-02";
-    private const string C_PREFIX = "NM-";
+    private const string ID = "NM-02";
+    private const string PREFIX = "NM-";
 
     private static readonly string[] CONTRACT_ATTRIBUTES = ["DllImport", "LibraryImport", "UnmanagedCallersOnly", "JSImport", "JSExport"];
 
@@ -29,11 +29,11 @@ internal sealed partial class NamingStyleRule : StyleRule
     // Members that reflection-based JSON models and the engine serializer persist without a marking attribute.
     private static readonly string[] WIRE_NAMES = ["logicalId", "pageId", "processId", "productId", "rootId", "stableTypeId"];
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
-    internal override bool Covers(string ruleID) => ruleID.StartsWith(C_PREFIX, StringComparison.Ordinal);
+    internal override bool Covers(string ruleID) => ruleID.StartsWith(PREFIX, StringComparison.Ordinal);
 
     internal override void Check(
         StyleSource source,
@@ -314,9 +314,10 @@ internal sealed partial class NamingStyleRule : StyleRule
         ICollection<StyleFinding> findings,
         SyntaxToken identifier
     ) {
-        if (!ConstantName().IsMatch(identifier.ValueText))
+        string name = identifier.ValueText;
+        if (!SnakeName().IsMatch(name) || name.StartsWith("C_", StringComparison.Ordinal))
         {
-            Add(source, findings, "NM-07", identifier, "Name a constant `C_` plus UPPER_SNAKE.");
+            Add(source, findings, "NM-07", identifier, "Name a constant in UPPER_SNAKE without a C_ prefix.");
         }
     }
 
@@ -437,9 +438,6 @@ internal sealed partial class NamingStyleRule : StyleRule
 
     [GeneratedRegex("^T([A-Z0-9][A-Za-z0-9]*)?$")]
     private static partial Regex TypeParameterName();
-
-    [GeneratedRegex("^C_[A-Z0-9]+(_[A-Z0-9]+)*$")]
-    private static partial Regex ConstantName();
 
     [GeneratedRegex("^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")]
     private static partial Regex SnakeName();

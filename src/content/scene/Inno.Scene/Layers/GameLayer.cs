@@ -11,7 +11,7 @@ public readonly struct GameLayer : IEquatable<GameLayer>, IComparable<GameLayer>
     /// <summary>
     /// Defines the number of layer slots supported by the runtime bit-mask representation.
     /// </summary>
-    public const int C_MAX_COUNT = 32;
+    public const int MAX_COUNT = 32;
 
     /// <summary>
     /// Creates a layer identifier from a zero-based layer index.
@@ -24,7 +24,7 @@ public readonly struct GameLayer : IEquatable<GameLayer>, IComparable<GameLayer>
     /// </exception>
     public GameLayer(int index)
     {
-        if ((uint)index >= C_MAX_COUNT)
+        if ((uint)index >= MAX_COUNT)
         {
             throw new ArgumentOutOfRangeException(nameof(index), index, "A layer index must be between 0 and 31.");
         }

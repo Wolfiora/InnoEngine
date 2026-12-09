@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 [EditorAction(
-    AssetActionIDs.C_CREATE_ASSET,
+    AssetActionIDs.CREATE_ASSET,
     transactional = true,
     description = "Creates a new asset of the requested type in a project folder."
 )]

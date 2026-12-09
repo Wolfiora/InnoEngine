@@ -3,10 +3,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 
-[EditorHistoryHandler(NeutralHistoryHandler.C_KIND)]
+[EditorHistoryHandler(NeutralHistoryHandler.KIND)]
 public sealed class NeutralHistoryHandler : EditorHistoryHandler
 {
-    public const string C_KIND = "tests/neutral-value";
+    public const string KIND = "tests/neutral-value";
     public static int value;
     public static bool rejectUndo;
 
@@ -17,7 +17,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         var bytes = new byte[sizeof(int) * 2];
         BitConverter.GetBytes(before).CopyTo(bytes, 0);
         BitConverter.GetBytes(after).CopyTo(bytes, sizeof(int));
-        return new EditorHistoryChange(C_KIND, EditorHistoryPayload.FromBytes(bytes));
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(bytes));
     }
 
     protected override void Validate(EditorHistoryChange change)

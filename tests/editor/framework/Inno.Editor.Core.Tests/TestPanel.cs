@@ -8,7 +8,7 @@ namespace Inno.Editor.Core.Tests;
 [EditorPanel("tests.panel", "Test", defaultOpen: false, menuPath: "Testing")]
 public sealed class TestPanel(
     TestModule module,
-    EditorInteractions interactions
+    IEditorInteractionHost interactions
 ) : EditorPanel
 {
     public static int openCount;

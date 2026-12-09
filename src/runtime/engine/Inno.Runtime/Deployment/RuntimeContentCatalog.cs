@@ -41,7 +41,7 @@ public sealed class RuntimeContentCatalog : ISerializable
     public int artifactBundleCount { get; set; }
 
     /// <summary>
-    /// Gets or sets the number of runtime assemblies in the pack.
+    /// Gets or sets the number of module assemblies recorded in the runtime manifest.
     /// </summary>
     [SerializableProperty]
     public int runtimeAssemblyCount { get; set; }

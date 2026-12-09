@@ -12,7 +12,7 @@ namespace Inno.Build.TaskHosting;
 
 internal static class TaskRuntimeBuildScope
 {
-    private const string C_PREFIX = "Inno.TaskRuntime.Build/";
+    private const string PREFIX = "Inno.TaskRuntime.Build/";
 
     internal static ITaskItem[]? Read(
         IBuildEngine4 engine,
@@ -21,7 +21,7 @@ internal static class TaskRuntimeBuildScope
         bool verifyOutputs = true,
         CancellationToken cancellationToken = default
     ) {
-        if (engine.GetRegisteredTaskObject(C_PREFIX + identity, RegisteredTaskObjectLifetime.Build) is not string[][] rows)
+        if (engine.GetRegisteredTaskObject(PREFIX + identity, RegisteredTaskObjectLifetime.Build) is not string[][] rows)
         {
             return null;
         }
@@ -71,8 +71,8 @@ internal static class TaskRuntimeBuildScope
             )
             .ToArray()).ToArray();
         // Only BCL data crosses private task load boundaries. No leases or SDK owners enter the registry.
-        engine.UnregisterTaskObject(C_PREFIX + identity, RegisteredTaskObjectLifetime.Build);
-        engine.RegisterTaskObject(C_PREFIX + identity, rows, RegisteredTaskObjectLifetime.Build, allowEarlyCollection: false);
+        engine.UnregisterTaskObject(PREFIX + identity, RegisteredTaskObjectLifetime.Build);
+        engine.RegisterTaskObject(PREFIX + identity, rows, RegisteredTaskObjectLifetime.Build, allowEarlyCollection: false);
     }
 
     private static ITaskItem[] Restore(string[][] rows)

@@ -6,7 +6,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptApiMapBuilder
 {
-    internal const string C_FILE_EXTENSION = ".i-script-api";
+    internal const string FILE_EXTENSION = ".i-script-api";
 
     internal static string Build(ScriptApiProfile profile)
     {

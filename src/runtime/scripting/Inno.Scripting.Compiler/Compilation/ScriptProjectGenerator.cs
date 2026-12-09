@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -14,7 +15,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptProjectGenerator
 {
-    private const string C_EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
+    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
 
     private static readonly IReadOnlyList<string> IDE_CONTENT_FILE_EXTENSIONS =
     [
@@ -28,7 +29,16 @@ internal static class ScriptProjectGenerator
     ) {
         Directory.CreateDirectory(options.projectRootDirectory);
         RemoveStalePluginProjectionFiles(options);
-        ScriptSourceSet sources = ScriptSourceSet.Discover(assets, plugins, includeEditor: true);
+        ScriptSourceSet sources = ScriptSourceSet.Discover(
+            assets,
+            plugins,
+            includeEditor: true,
+            presentationCompiler: options.presentationCompiler
+        );
+        sources = ScriptPackageResolver.ResolveAsync(options.compilationEnvironment, sources, RuntimeInformation.RuntimeIdentifier)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
@@ -54,17 +64,20 @@ internal static class ScriptProjectGenerator
         string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);
         foreach (ScriptAssemblyInput assembly in userAssemblies)
         {
-            bool editor = assembly.scope == ScriptAssemblyScope.Editor;
+            bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor ? editorApi : runtimeApi;
             ScriptApiReferenceSet references = editor ? editorApiReferences : runtimeApiReferences;
-            string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.C_FILE_EXTENSION);
+            string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.FILE_EXTENSION);
             File.WriteAllText(apiMapPath, ScriptApiMapBuilder.Build(api));
             CreateProject(
                 assembly.name,
                 ToProjectRelativePaths(options, assembly.sources.Select(static source => source.sourcePath).ToArray()),
                 api,
                 references,
-                ResolvePluginReferences(sources, assembly, pluginReferences),
+                ResolvePluginReferences(sources, assembly, pluginReferences)
+                    .Concat(sources.GetManagedReferences(assembly).Select(static reference => reference.sourcePath))
+                    .Concat(assembly.editorPresentation ? options.presentationCompiler!.referencePaths : [])
+                    .ToArray(),
                 apiMapPath,
                 codeAnalysisPath,
                 assembly.references
@@ -76,12 +89,13 @@ internal static class ScriptProjectGenerator
                     .Select(static reference => reference + ".csproj")
                     .ToArray(),
                 assembly.defines
-                    .Concat(editor ? [C_EDITOR_COMPILATION_SYMBOL] : [])
+                    .Concat(editor ? [EDITOR_COMPILATION_SYMBOL] : [])
                     .Distinct(StringComparer.Ordinal)
                     .OrderBy(static value => value, StringComparer.Ordinal)
                     .ToArray(),
                 assembly.nullable,
                 assembly.allowUnsafe,
+                assembly.packageReferences,
                 ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
             )
                 .Save(Path.Combine(options.projectRootDirectory, assembly.name + ".csproj"));
@@ -147,7 +161,7 @@ internal static class ScriptProjectGenerator
         }
         foreach (string path in Directory.EnumerateFiles(
             apiMapDirectory,
-            "Inno.Plugin.*" + ScriptApiMapBuilder.C_FILE_EXTENSION,
+            "Inno.Plugin.*" + ScriptApiMapBuilder.FILE_EXTENSION,
             SearchOption.TopDirectoryOnly
         )) {
             File.Delete(path);
@@ -169,13 +183,14 @@ internal static class ScriptProjectGenerator
         IReadOnlyList<string> sourcePaths,
         ScriptApiProfile api,
         ScriptApiReferenceSet apiReferences,
-        IReadOnlyList<string> plugins,
+        IReadOnlyList<string> additionalReferences,
         string apiMapPath,
         string codeAnalysisPath,
         IReadOnlyList<string> projectReferences,
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
+        IReadOnlyList<ScriptPackageReference> packageReferences,
         string sourcePathMap
     ) {
         string frozenDefines = string.Join(
@@ -193,7 +208,7 @@ internal static class ScriptProjectGenerator
         );
         var propertyGroup = new XElement(
             "PropertyGroup",
-            new XElement("TargetFramework", ScriptCompilationEnvironment.C_TARGET_FRAMEWORK),
+            new XElement("TargetFramework", ScriptCompilationEnvironment.TARGET_FRAMEWORK),
             new XElement("AssemblyName", assemblyName),
             new XElement("DefaultItemExcludes", "$(DefaultItemExcludes);Library/**"),
             new XElement("EnableDefaultItems", "false"),
@@ -207,7 +222,7 @@ internal static class ScriptProjectGenerator
             new XElement("NoStdLib", "true"),
             new XElement("DefineConstants", frozenDefines),
             new XElement("PathMap", sourcePathMap),
-            new XElement("LangVersion", ScriptCompilationEnvironment.C_LANGUAGE_VERSION)
+            new XElement("LangVersion", ScriptCompilationEnvironment.LANGUAGE_VERSION)
         );
         var compileGroup = new XElement(
             "ItemGroup",
@@ -224,7 +239,7 @@ internal static class ScriptProjectGenerator
         {
             AddReference(referenceGroup, path);
         }
-        foreach (string path in plugins
+        foreach (string path in additionalReferences
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(static value => value, StringComparer.Ordinal)
         ) {
@@ -244,6 +259,15 @@ internal static class ScriptProjectGenerator
             propertyGroup,
             compileGroup,
             contentGroup,
+            new XElement(
+                "ItemGroup",
+                packageReferences.Select(static reference => new XElement(
+                    "PackageReference",
+                    new XAttribute("Include", reference.id),
+                    new XAttribute("Version", $"[{reference.version}]"),
+                    new XAttribute("ExcludeAssets", "build;buildTransitive;buildMultitargeting;analyzers;contentFiles")
+                ))
+            ),
             referenceGroup,
             codeAnalysisGroup
         );
@@ -268,8 +292,8 @@ internal static class ScriptProjectGenerator
         XElement validation = project.Elements("Target").Single();
         foreach ((string property, string expected) in new[]
         {
-            ("TargetFramework", ScriptCompilationEnvironment.C_TARGET_FRAMEWORK),
-            ("LangVersion", ScriptCompilationEnvironment.C_LANGUAGE_VERSION),
+            ("TargetFramework", ScriptCompilationEnvironment.TARGET_FRAMEWORK),
+            ("LangVersion", ScriptCompilationEnvironment.LANGUAGE_VERSION),
             ("ImplicitUsings", "disable"),
             ("DisableImplicitFrameworkReferences", "true"),
             ("DisableImplicitFrameworkDefines", "true"),

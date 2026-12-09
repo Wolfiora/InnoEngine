@@ -88,12 +88,12 @@ internal sealed class NativeBindingInputPaths
         {
             return declaration[..(declaration.IndexOf('=') + 1)] + "selected-generation";
         }
-        const string C_NATIVE_PREFIX = "bindingNativeRoot=";
-        if (declaration.StartsWith(C_NATIVE_PREFIX, StringComparison.Ordinal))
+        const string NATIVE_PREFIX = "bindingNativeRoot=";
+        if (declaration.StartsWith(NATIVE_PREFIX, StringComparison.Ordinal))
         {
-            string path = declaration[C_NATIVE_PREFIX.Length..];
+            string path = declaration[NATIVE_PREFIX.Length..];
             return path.Length > 0 && ResolveRelative(path) is { } native
-                   ? C_NATIVE_PREFIX + "workspace-input:" + native
+                   ? NATIVE_PREFIX + "workspace-input:" + native
                    : declaration;
         }
         int start = declaration.IndexOf("-D", StringComparison.Ordinal);

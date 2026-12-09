@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // T-01: every type and member states its accessibility; interface members do not write `public`.
 internal sealed class AccessModifierStyleRule : StyleRule
 {
-    private const string C_ID = "T-01";
+    private const string ID = "T-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -25,11 +25,11 @@ internal sealed class AccessModifierStyleRule : StyleRule
         {
             if (Missing(member) is not null)
             {
-                findings.Add(source.Finding(C_ID, Anchor(member).SpanStart, "State the accessibility of this declaration."));
+                findings.Add(source.Finding(ID, Anchor(member).SpanStart, "State the accessibility of this declaration."));
             }
             else if (Redundant(member) is { } token)
             {
-                findings.Add(source.Finding(C_ID, token.SpanStart, "Do not write `public` on an interface member."));
+                findings.Add(source.Finding(ID, token.SpanStart, "Do not write `public` on an interface member."));
             }
         }
     }

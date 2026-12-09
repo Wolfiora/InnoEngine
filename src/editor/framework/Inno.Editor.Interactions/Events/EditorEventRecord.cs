@@ -10,7 +10,7 @@ namespace Inno.Editor.Interactions;
 /// The monotonically increasing journal cursor.
 /// </param>
 /// <param name="kind">
-/// The event family, such as <see cref="EditorEventKinds.C_ACTION"/>.
+/// The event family, such as <see cref="EditorEventKinds.ACTION"/>.
 /// </param>
 /// <param name="utcTime">
 /// The UTC time the event was recorded.

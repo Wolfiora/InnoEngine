@@ -12,9 +12,9 @@ namespace Inno.Tooling.Architecture;
 // broken at its outermost argument list (A-02).
 internal sealed class LineWidthStyleRule : StyleRule
 {
-    private const string C_ID = "F-04";
+    private const string ID = "F-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -28,9 +28,9 @@ internal sealed class LineWidthStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
-                    line.Start + StyleLayout.C_HARD_WIDTH,
-                    $"Break the line: it is longer than {StyleLayout.C_HARD_WIDTH} columns."
+                    ID,
+                    line.Start + StyleLayout.HARD_WIDTH,
+                    $"Break the line: it is longer than {StyleLayout.HARD_WIDTH} columns."
                 )
             );
         }
@@ -124,7 +124,7 @@ internal sealed class LineWidthStyleRule : StyleRule
             if (source.LineNumber(arrow.SpanStart) != line.LineNumber || source.IsFirstOnLine(arrow)) continue;
             if (source.LineNumber(clause.Parent.GetFirstToken().SpanStart) != line.LineNumber) continue;
             if (!StyleLayout.IsBlank(source.content, previous.Span.End, arrow.SpanStart)) continue;
-            int indentation = source.Indentation(line.Start) + StyleLayout.C_INDENT;
+            int indentation = source.Indentation(line.Start) + StyleLayout.INDENT;
             return [new StyleEdit(previous.Span.End, arrow.SpanStart, "\n" + new string(' ', indentation))];
         }
 
@@ -246,7 +246,7 @@ internal sealed class LineWidthStyleRule : StyleRule
         IReadOnlyList<TextSpan> protectedSpans = source.ProtectedSpans();
         foreach (TextLine line in source.text.Lines)
         {
-            if (line.End - line.Start <= StyleLayout.C_HARD_WIDTH) continue;
+            if (line.End - line.Start <= StyleLayout.HARD_WIDTH) continue;
             if (protectedSpans.Any(span => span.Start < line.Start && span.End > line.Start)) continue;
             lists.TryGetValue(line.LineNumber, out StyleList? list);
             if (list is null && IsUnsplittable(source, line) && WrapArrow(source, line) is null) continue;
@@ -285,6 +285,6 @@ internal sealed class LineWidthStyleRule : StyleRule
             position = Math.Max(end, position + 1);
         }
 
-        return line.End - line.Start - longest <= StyleLayout.C_HARD_WIDTH - 20;
+        return line.End - line.Start - longest <= StyleLayout.HARD_WIDTH - 20;
     }
 }

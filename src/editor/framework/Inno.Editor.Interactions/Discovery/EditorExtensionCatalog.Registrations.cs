@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Editor.Core;
+using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog
 {
     internal sealed record Snapshot(
+        WeakReference<TypeCacheSnapshot> typeSnapshot,
         ModuleRegistration[] modules,
         ActionRegistration[] actions,
         MenuSourceRegistration[] menuSources,
@@ -16,6 +18,8 @@ internal sealed partial class EditorExtensionCatalog
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
         QueryRegistration[] queries,
+        Dictionary<(Type target, string property), DrawerRegistration> drawers,
+        Dictionary<Type, InspectorRegistration> inspectors,
         StateRegistration[] state,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
@@ -29,6 +33,8 @@ internal sealed partial class EditorExtensionCatalog
         internal HashSet<EditorModule> quarantinedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> quarantinedPanels { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModal> quarantinedModals { get; } = new(ReferenceEqualityComparer.Instance);
+        internal Dictionary<EditorPanelContent, (object extension, Func<bool> isCurrent)> openDrawers { get; } = [];
+        internal HashSet<object> quarantinedInspectors { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModule> startedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> attachedPanels { get; } = new(ReferenceEqualityComparer.Instance);
     }
@@ -36,7 +42,9 @@ internal sealed partial class EditorExtensionCatalog
     internal sealed record ModuleRegistration(
         EditorModuleAttribute attribute,
         Type type,
-        EditorModule module
+        EditorModule module,
+        bool isBuiltIn,
+        string? pluginID
     );
 
     internal sealed record ActionRegistration(
@@ -80,7 +88,8 @@ internal sealed partial class EditorExtensionCatalog
     internal sealed record PanelRegistration(
         EditorPanelAttribute attribute,
         Type type,
-        EditorPanel panel
+        EditorPanel panel,
+        string? iconID
     );
 
     internal sealed record ModalRegistration(
@@ -99,8 +108,8 @@ internal sealed partial class EditorExtensionCatalog
         string id,
         StateOwnerKind kind,
         object owner,
-        Action<EditorState> capture,
-        Action<EditorState> restore
+        Action<EditorState>? capture,
+        Action<EditorState>? restore
     );
 
     internal enum StateOwnerKind

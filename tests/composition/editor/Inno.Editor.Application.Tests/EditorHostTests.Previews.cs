@@ -44,16 +44,16 @@ public sealed partial class EditorHostTests
         inputs.Report(firstViewport, 1, Vector2.Zero, new Vector2(100), true, true);
         inputs.CompleteFrame();
         inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
-        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, two.objects)).succeeded);
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, one.objects)).succeeded);
+        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, two.objects)).succeeded);
         Assert.True(firstSystem.keyDown);
         Assert.False(secondSystem.keyDown);
         inputs.BeginFrame();
         inputs.Report(secondViewport, 1, Vector2.Zero, new Vector2(100), true, true);
         inputs.CompleteFrame();
         inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
-        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, two.objects)).succeeded);
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, one.objects)).succeeded);
+        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, two.objects)).succeeded);
         Assert.False(firstSystem.keyDown);
         Assert.True(secondSystem.keyDown);
         first.Dispose();
@@ -131,25 +131,25 @@ public sealed partial class EditorHostTests
         Assert.Equal(
             EditorActionStatus.Unavailable,
             first.Execute(
-                host.interactions.CreateRequest(EditorPreviewActionIDs.C_RENDER, new EditorPreviewRender(), one.objects)
+                host.interactions.CreateRequest(EditorPreviewActionIDs.RENDER, new EditorPreviewRender(), one.objects)
             ).status
         );
         Assert.False(previews.TryGetOutput(previews.Capture()[0].id, out _));
         Assert.Equal(
             EditorActionStatus.Conflict,
-            second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).status
+            second.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, one.objects)).status
         );
         inputs[0].ProcessEvent(new KeyPressedEvent(0, KeyCode.A));
-        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, one.objects)).succeeded);
         Assert.Equal(3, firstSystem.count);
         Assert.Equal(-1, firstSystem.previousSave);
         Assert.Equal(8, secondSystem.count);
-        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, two.objects)).succeeded);
+        Assert.True(second.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, two.objects)).succeeded);
         Assert.Equal(9, secondSystem.count);
         Assert.True(firstSystem.keyDown);
         Assert.False(secondSystem.keyDown);
         Assert.Equal(-1, secondSystem.previousSave);
-        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STEP, one.objects)).succeeded);
+        Assert.True(first.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, one.objects)).succeeded);
         Assert.Equal(4, firstSystem.count);
         Assert.Equal(3, firstSystem.previousSave);
         Assert.Equal(0, original.count);
@@ -162,7 +162,7 @@ public sealed partial class EditorHostTests
         Assert.False(secondScene.isDestroyed);
         Assert.Equal(
             EditorActionStatus.TargetUnavailable,
-            second.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_STOP, one.objects)).status
+            second.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, one.objects)).status
         );
         second.Dispose();
         Assert.True(secondScene.isDestroyed);
@@ -186,7 +186,7 @@ public sealed partial class EditorHostTests
             EditorActionStatus.InvalidArguments,
             client.Execute(
                 host.interactions.CreateRequest(
-                    EditorPreviewActionIDs.C_START,
+                    EditorPreviewActionIDs.START,
                     new EditorPreviewStart { initializer = Guid.NewGuid() },
                     [EditorObjectReference.Capture(source)]
                 )
@@ -194,7 +194,7 @@ public sealed partial class EditorHostTests
         );
         Assert.True(host.interactions.TryGetModule(out IEditorPreviewSessions? previews));
         Assert.Single(previews!.Capture());
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_RESUME, started.objects)).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, started.objects)).succeeded);
         host.Update(0.02f);
         Assert.Equal(11, Assert.IsType<PreviewCounterSystem>(Assert.Single(preview.GetSystems())).count);
         host.scenes.UnloadScene(source);
@@ -210,7 +210,7 @@ public sealed partial class EditorHostTests
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         EditorActionRequest request = host.interactions.CreateRequest(
-            EditorPreviewActionIDs.C_START,
+            EditorPreviewActionIDs.START,
             new EditorPreviewStart(),
             [EditorObjectReference.Capture(source)]
         );
@@ -239,7 +239,7 @@ public sealed partial class EditorHostTests
         GameScene source,
         byte initial
     ) => client.Execute(
-        host.interactions.CreateRequest(EditorPreviewActionIDs.C_START, new EditorPreviewStart
+        host.interactions.CreateRequest(EditorPreviewActionIDs.START, new EditorPreviewStart
         {
             initializer = Guid.Parse("f08f734d-3182-456e-bce0-e45f60211049"),
             initialState = [initial],

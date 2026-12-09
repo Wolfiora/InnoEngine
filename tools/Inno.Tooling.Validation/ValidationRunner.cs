@@ -17,9 +17,9 @@ namespace Inno.Tooling.Validation;
 
 internal static class ValidationRunner
 {
-    internal const string C_BUILD_CACHE = "tools/Inno.Tooling.Validation/ValidationBuildReuse.cs";
-    internal const string C_SUPPORT_PACK = "tools/Inno.Tooling.Validation/ValidationSupportPack.cs";
-    internal const string C_TEST_EXECUTOR = "tools/Inno.Tooling.Validation/ValidationTestExecution.cs";
+    internal const string BUILD_CACHE = "tools/Inno.Tooling.Validation/ValidationBuildReuse.cs";
+    internal const string SUPPORT_PACK = "tools/Inno.Tooling.Validation/ValidationSupportPack.cs";
+    internal const string TEST_EXECUTOR = "tools/Inno.Tooling.Validation/ValidationTestExecution.cs";
 
     internal static async Task<ValidationEvidence> RunAsync(
         ValidationPlan plan,
@@ -483,12 +483,12 @@ internal static class ValidationRunner
                                 Directory.CreateDirectory(productDirectory);
                                 // Each product step starts the Editor on its own empty project inside the results.
                                 string project = Path.Combine(productDirectory, "Smoke");
-                                const string C_JOURNEY = "tests/product/Inno.Testing.EditorJourney/Inno.Testing.EditorJourney.csproj";
+                                const string JOURNEY = "tests/product/Inno.Testing.EditorJourney/Inno.Testing.EditorJourney.csproj";
                                 string[] journey =
                                 [
                                     "run",
                                     "--project",
-                                    C_JOURNEY,
+                                    JOURNEY,
                                     "--artifacts-path",
                                     Path.Combine(plan.artifacts, "editor-journey"),
                                     "--"
@@ -817,7 +817,7 @@ internal static class ValidationRunner
                 plan.environment,
                 started,
                 OwnedResults(),
-                ValidationShards.C_EVIDENCE_VERSION,
+                ValidationShards.EVIDENCE_VERSION,
                 failures.ToArray(),
                 planIdentity,
                 shard: shard?.id,
@@ -850,7 +850,7 @@ internal static class ValidationRunner
             plan.environment,
             started,
             OwnedResults(),
-            ValidationShards.C_EVIDENCE_VERSION,
+            ValidationShards.EVIDENCE_VERSION,
             failures.ToArray(),
             planIdentity,
             completed: true,
@@ -1005,7 +1005,7 @@ internal static class ValidationRunner
                         plan.environment,
                         started,
                         OwnedResults(),
-                        ValidationShards.C_EVIDENCE_VERSION,
+                        ValidationShards.EVIDENCE_VERSION,
                         failures.ToArray(),
                         planIdentity,
                         completed,
@@ -1023,7 +1023,7 @@ internal static class ValidationRunner
         bool MatchesRetained(ValidationCheck candidate)
         {
             ValidationResult? retained = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))
-                && previous is { completed: true, version: ValidationShards.C_EVIDENCE_VERSION, failures: not null }
+                && previous is { completed: true, version: ValidationShards.EVIDENCE_VERSION, failures: not null }
                 && previous.environment == plan.environment
                 && previous.failures.All(fault => fault.stage switch
                 {

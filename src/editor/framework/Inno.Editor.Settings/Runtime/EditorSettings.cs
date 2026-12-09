@@ -50,7 +50,7 @@ public sealed partial class EditorSettings : EditorModule
     /// </exception>
     internal EditorSettings(
         EditorContext context,
-        EditorInteractions interactions,
+        IEditorInteractionHost interactions,
         TypeCatalog types,
         LogRouter logs,
         SerializationRegistry serialization

@@ -22,7 +22,7 @@ public sealed unsafe partial class MiniAudioDevice :
     IAudioStreamClipDevice,
     IAudioOfflineRenderer
 {
-    private const uint C_PROCESS_BLOCK_FRAMES = 4096;
+    private const uint PROCESS_BLOCK_FRAMES = 4096;
 
     private static int s_nextGeneration;
 
@@ -89,12 +89,12 @@ public sealed unsafe partial class MiniAudioDevice :
             this.capabilities = new AudioCapabilities(true, true, true, m_options.listenerCount, actualSampleRate)
             {
                 supportsExternalDecoders = true,
-                externalProcessorBufferFrames = MiniAudioBufferedProcessor.C_CAPACITY
+                externalProcessorBufferFrames = MiniAudioBufferedProcessor.CAPACITY
             };
             if (m_options.noDevice)
             {
                 m_processBuffer = (float*)NativeMemory.AllocZeroed(
-                    checked((nuint)(C_PROCESS_BLOCK_FRAMES * (uint)m_options.channels * sizeof(float)))
+                    checked((nuint)(PROCESS_BLOCK_FRAMES * (uint)m_options.channels * sizeof(float)))
                 );
                 m_state = AudioDeviceState.Offline;
             }
@@ -259,7 +259,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         while (!samples.IsEmpty)
         {
-            uint count = Math.Min((uint)(samples.Length / m_options.channels), C_PROCESS_BLOCK_FRAMES);
+            uint count = Math.Min((uint)(samples.Length / m_options.channels), PROCESS_BLOCK_FRAMES);
             PumpEffects(count);
             ulong read = 0;
             fixed (float* destination = samples)
@@ -744,7 +744,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         else
         {
-            PumpEffects(C_PROCESS_BLOCK_FRAMES);
+            PumpEffects(PROCESS_BLOCK_FRAMES);
             UpdateOutputDeviceState();
         }
 
@@ -1043,7 +1043,7 @@ public sealed unsafe partial class MiniAudioDevice :
         m_pendingProcessFrames += deltaTime * capabilities.sampleRate;
         while (m_pendingProcessFrames >= 1d)
         {
-            ulong requested = (ulong)Math.Min(Math.Floor(m_pendingProcessFrames), C_PROCESS_BLOCK_FRAMES);
+            ulong requested = (ulong)Math.Min(Math.Floor(m_pendingProcessFrames), PROCESS_BLOCK_FRAMES);
             ulong read = 0;
             PumpEffects((uint)requested);
             MaResult result = NativeApi.Raw.EngineReadPcmFrames(m_engine, m_processBuffer, requested, &read);

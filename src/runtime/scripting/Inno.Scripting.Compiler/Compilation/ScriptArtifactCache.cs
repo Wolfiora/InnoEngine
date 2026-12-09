@@ -7,8 +7,8 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptArtifactCache
 {
-    private const int C_BUILD_KEY_LENGTH = 64;
-    private const long C_DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
+    private const int BUILD_KEY_LENGTH = 64;
+    private const long DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
     private static readonly TimeSpan DEFAULT_GRACE_PERIOD = TimeSpan.FromDays(7);
 
     private readonly string m_root;
@@ -51,7 +51,7 @@ internal sealed class ScriptArtifactCache
             {
                 continue;
             }
-            if (entry.lastWriteUtc > cutoff && totalSize <= C_DEFAULT_MAXIMUM_SIZE)
+            if (entry.lastWriteUtc > cutoff && totalSize <= DEFAULT_MAXIMUM_SIZE)
             {
                 continue;
             }
@@ -111,7 +111,7 @@ internal sealed class ScriptArtifactCache
     private static bool IsArtifactDirectory(string path)
     {
         string name = Path.GetFileName(path);
-        return name.Length == C_BUILD_KEY_LENGTH
+        return name.Length == BUILD_KEY_LENGTH
                && name.All(static character => char.IsAsciiHexDigit(character));
     }
 

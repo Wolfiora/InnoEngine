@@ -39,7 +39,7 @@ public sealed partial class EditorHostTests : IDisposable
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
             assembly => (
-                assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+                assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
                 || assembly.GetName().Name!.StartsWith("Inno.Editor.Panel.", StringComparison.Ordinal)
             )
         );
@@ -107,6 +107,7 @@ public sealed partial class EditorHostTests : IDisposable
             domain = deployment.domain,
             scope = deployment.scope,
             preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+            managedDependencyNames = deployment.managedDependencyNames,
             upstreamModuleNames = deployment.upstreamModuleNames,
             assemblyScopes = deployment.assemblyScopes,
             collectible = true
@@ -158,7 +159,7 @@ public sealed partial class EditorHostTests : IDisposable
 
         internal IdentityAllocator identities => product.identities;
 
-        internal EditorInteractions interactions => runtime.interactions;
+        internal IEditorInteractionHost interactions => runtime.interactions;
 
         internal void PrepareShutdown() => runtime.PrepareShutdown();
 

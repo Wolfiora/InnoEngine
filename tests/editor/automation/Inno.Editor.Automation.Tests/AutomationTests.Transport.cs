@@ -76,7 +76,7 @@ public sealed partial class AutomationTests
         EditorActionArtifact payload = EditorActionArtifact.FromOwnedBytes("image/png", [1, 2, 3]);
         AutomationDeferredCompletionAction.Complete(
             EditorActionResult.SuccessWithArtifact(
-                new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.C_MAX_MESSAGE_BYTES) },
+                new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.MAX_MESSAGE_BYTES) },
                 payload
             )
         );
@@ -153,7 +153,7 @@ public sealed partial class AutomationTests
         };
         EditorAutomationResponse saved = await owner.SendAsync(oversized, budget.Token);
         Assert.Equal("Succeeded", saved.status);
-        Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, Assert.IsType<EditorAutomationArtifact>(saved.artifact).byteCount);
+        Assert.Equal(AutomationLargeArtifactAction.BYTE_COUNT, Assert.IsType<EditorAutomationArtifact>(saved.artifact).byteCount);
         Assert.Null(saved.artifact.base64);
         Assert.Equal(
             new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
@@ -193,7 +193,7 @@ public sealed partial class AutomationTests
         Assert.Equal("Succeeded", response.status);
         Assert.Equal(string.Empty, response.message);
         Assert.Equal("saved", response.data!.Value.GetProperty("values").GetProperty("publication").GetString());
-        Assert.Equal(AutomationMissingArtifactPayloadAction.C_BYTE_COUNT, response.artifact!.byteCount);
+        Assert.Equal(AutomationMissingArtifactPayloadAction.BYTE_COUNT, response.artifact!.byteCount);
         Assert.Null(response.artifact.base64);
         Assert.Equal(
             new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
@@ -291,17 +291,17 @@ public sealed partial class AutomationTests
             action = "tests/automation-retainable-artifact"
         };
 
-        const int C_CONNECTION_RETAINED_BYTES = 16 * 1024 * 1024;
+        const int CONNECTION_RETAINED_BYTES = 16 * 1024 * 1024;
         Guid firstRequestID = Guid.Empty;
         EditorAutomationResponse? firstResponse = null;
         EditorAutomationArtifact? firstArtifact = null;
-        for (int index = 0; index < C_CONNECTION_RETAINED_BYTES / AutomationRetainableArtifactAction.C_BYTE_COUNT; index++)
+        for (int index = 0; index < CONNECTION_RETAINED_BYTES / AutomationRetainableArtifactAction.BYTE_COUNT; index++)
         {
             Guid requestID = Guid.NewGuid();
             EditorAutomationResponse response = await owner.SendAsync(request with { requestID = requestID }, budget.Token);
             Assert.Equal("Succeeded", response.status);
             EditorAutomationArtifact artifact = Assert.IsType<EditorAutomationArtifact>(response.artifact);
-            Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, artifact.byteCount);
+            Assert.Equal(AutomationRetainableArtifactAction.BYTE_COUNT, artifact.byteCount);
             Assert.NotNull(artifact.base64);
             Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), artifact.disposition);
             if (index == 0)
@@ -316,7 +316,7 @@ public sealed partial class AutomationTests
         EditorAutomationResponse overflow = await owner.SendAsync(request with { requestID = overflowID }, budget.Token);
         Assert.Equal("Succeeded", overflow.status);
         EditorAutomationArtifact metadata = Assert.IsType<EditorAutomationArtifact>(overflow.artifact);
-        Assert.Equal(AutomationRetainableArtifactAction.C_BYTE_COUNT, metadata.byteCount);
+        Assert.Equal(AutomationRetainableArtifactAction.BYTE_COUNT, metadata.byteCount);
         Assert.Null(metadata.base64);
         Assert.Equal(
             new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.QuotaExhausted),
@@ -373,7 +373,7 @@ public sealed partial class AutomationTests
         Assert.IsType<EditorAutomationArtifactDisposition.InlineAvailable>(artifact.disposition);
         Assert.Contains("+", artifact.base64!);
         byte[] payload = Convert.FromBase64String(artifact.base64!);
-        Assert.Equal(AutomationLargeArtifactAction.C_BYTE_COUNT, payload.Length);
+        Assert.Equal(AutomationLargeArtifactAction.BYTE_COUNT, payload.Length);
         Assert.Equal(-1, payload.AsSpan().IndexOfAnyExcept((byte)0xFB));
     }
 
@@ -404,7 +404,7 @@ public sealed partial class AutomationTests
         EditorAutomationResponse firstReply = await ReadFrameAsync(pipe, budget.Token);
         Assert.Equal(first.requestID, firstReply.requestID);
         byte[] payload = Convert.FromBase64String(firstReply.artifact!.base64!);
-        Assert.Equal(AutomationStagingArtifactAction.C_BYTE_COUNT, payload.Length);
+        Assert.Equal(AutomationStagingArtifactAction.BYTE_COUNT, payload.Length);
         Assert.Equal(0xFB, payload[^1]);
         EditorAutomationResponse secondReply = await ReadFrameAsync(pipe, budget.Token);
         Assert.Equal(second.requestID, secondReply.requestID);
@@ -505,7 +505,7 @@ public sealed partial class AutomationTests
             sessionID = session.sessionID,
             requestID = Guid.NewGuid(),
             operation = "execute",
-            action = AutomationTransportProbe.C_CREATE
+            action = AutomationTransportProbe.CREATE
         };
         EditorAutomationResponse first = await client.SendAsync(create, budget.Token);
         Assert.Equal("Succeeded", first.status);
@@ -529,14 +529,14 @@ public sealed partial class AutomationTests
         Assert.Equal("Conflict", (await client.SendAsync(changed, budget.Token)).status);
         Assert.Equal("Succeeded", (await client.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
         Assert.Equal("Indeterminate", (await client.SendAsync(create, budget.Token)).status);
-        EditorAutomationRequest count = SessionRequest(session, "query", AutomationTransportProbe.C_COUNT);
+        EditorAutomationRequest count = SessionRequest(session, "query", AutomationTransportProbe.COUNT);
         EditorAutomationResponse counted = await client.SendAsync(count, budget.Token);
         Assert.Equal(1, counted.data!.Value.GetInt32());
         client.Dispose();
         using EditorAutomationClient reconnected = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         Assert.Equal("Indeterminate", (await reconnected.SendAsync(create, budget.Token)).status);
         EditorAutomationResponse afterReconnect = await reconnected.SendAsync(
-            SessionRequest(session, "query", AutomationTransportProbe.C_COUNT),
+            SessionRequest(session, "query", AutomationTransportProbe.COUNT),
             budget.Token
         );
         Assert.Equal(1, afterReconnect.data!.Value.GetInt32());
@@ -555,7 +555,7 @@ public sealed partial class AutomationTests
             sessionID = session.sessionID,
             requestID = Guid.NewGuid(),
             operation = "execute",
-            action = AutomationHoldClientRetirementAction.C_ID
+            action = AutomationHoldClientRetirementAction.ID
         }, budget.Token);
         Assert.Equal("Succeeded", held.status);
         Guid client = AutomationClientRetirementProbe.lastHeld;
@@ -597,7 +597,7 @@ public sealed partial class AutomationTests
                 sessionID = session.sessionID,
                 requestID = Guid.NewGuid(),
                 operation = "execute",
-                action = AutomationHoldClientRetirementAction.C_ID
+                action = AutomationHoldClientRetirementAction.ID
             }, budget.Token);
             Assert.Equal("Succeeded", held.status);
             client = AutomationClientRetirementProbe.lastHeld;
@@ -638,7 +638,7 @@ public sealed partial class AutomationTests
                 sessionID = session.sessionID,
                 requestID = Guid.NewGuid(),
                 operation = "execute",
-                action = AutomationTransportProbe.C_CREATE
+                action = AutomationTransportProbe.CREATE
             }, budget.Token);
             Assert.Equal("Succeeded", created.status);
             JsonElement reference = created.data!.Value.GetProperty("objects")[0];
@@ -664,11 +664,11 @@ public sealed partial class AutomationTests
                 requestID = Guid.NewGuid(),
                 operation = "execute",
                 operationID = operation,
-                action = AutomationTransportProbe.C_INCREMENT,
+                action = AutomationTransportProbe.INCREMENT,
                 targets = [target]
             }, budget.Token);
             Assert.Equal("Succeeded", pending.status);
-            EditorAutomationRequest readValue = SessionRequest(session, "query", AutomationTransportProbe.C_COUNT) with
+            EditorAutomationRequest readValue = SessionRequest(session, "query", AutomationTransportProbe.COUNT) with
             {
                 targets = [target]
             };
@@ -771,7 +771,7 @@ public sealed partial class AutomationTests
         var header = new byte[4];
         await stream.ReadExactlyAsync(header, cancellationToken);
         int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        Assert.InRange(length, 1, EditorAutomationProtocol.C_MAX_MESSAGE_BYTES);
+        Assert.InRange(length, 1, EditorAutomationProtocol.MAX_MESSAGE_BYTES);
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken);
         EditorAutomationResponse receipt = EditorAutomationProtocol.ReadResponse(payload);

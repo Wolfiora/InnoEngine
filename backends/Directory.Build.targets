@@ -31,7 +31,7 @@
       <!-- SDK output owners can differ between a Player Support Pack snapshot and a checkout. The
            package identifies the actual compiler variant independently of either output directory. -->
       <_InnoBackendProductProps Condition="'$(InnoProductBuildProperties)' != ''">$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)..', '$(InnoProductBuildProperties)').Replace('\', '/'))</_InnoBackendProductProps>
-      <_InnoBackendOptions>$(InnoNativeTarget)|$(InnoToolTarget)|$(_InnoBackendProductProps)|$(InnoNativeBuildFingerprint)|$(BindGenExpectedFingerprint)|$(InnoNativeLibraryKind)|$(InnoNativeRuntimeImports)|$(RuntimeIdentifier)|$(PlatformTarget)|$(Optimize)|$(DebugType)|$(DebugSymbols)|$(DefineConstants)|$(InnoBgfxShaderTarget)|$(InnoBgfxShaderApis)|$(InnoImGuiShaderTarget)|$(InnoImGuiShaderApis)</_InnoBackendOptions>
+      <_InnoBackendOptions>$(InnoNativeTarget)|$(InnoToolTarget)|$(_InnoBackendProductProps)|$(InnoNativeBuildFingerprint)|$(BindGenExpectedFingerprint)|$(InnoNativeLibraryKind)|$(InnoNativeRuntimeImports)|$(RuntimeIdentifier)|$(PlatformTarget)|$(Optimize)|$(DebugType)|$(DebugSymbols)|$(DefineConstants)|$(InnoBgfxShaderTarget)|$(InnoBgfxShaderApis)</_InnoBackendOptions>
       <_InnoBackendVariant>$(MSBuildProjectName)/$(Configuration)/$(TargetFramework)/$([MSBuild]::StableStringHash('$(_InnoBackendOptions)', 'Sha256'))</_InnoBackendVariant>
     </PropertyGroup>
   </Target>

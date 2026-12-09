@@ -3,13 +3,13 @@ namespace Inno.Rendering.Runtime.Reload.TestModule;
 /// <summary>
 /// Supplies a collectible Plugin-owned pipeline for rendering generation removal tests.
 /// </summary>
-[RenderPipelineExtension(C_EXTENSION_ID)]
+[RenderPipelineExtension(EXTENSION_ID)]
 internal sealed class ReloadableRenderPipeline : RenderPipeline
 {
     /// <summary>
     /// Identifies the pipeline independently of its collectible CLR generation.
     /// </summary>
-    internal const string C_EXTENSION_ID = "tests.runtime.reloadable-plugin";
+    internal const string EXTENSION_ID = "tests.runtime.reloadable-plugin";
 
     /// <summary>
     /// Adds observable render work to the frame graph.

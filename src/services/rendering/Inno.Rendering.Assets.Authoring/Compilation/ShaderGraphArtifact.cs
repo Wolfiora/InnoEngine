@@ -22,7 +22,7 @@ public static partial class ShaderGraphArtifact
     /// <summary>
     /// Identifies the authoring-only graph and frozen source output.
     /// </summary>
-    public const string C_OUTPUT_NAME = "shader-graph";
+    public const string OUTPUT_NAME = "shader-graph";
 
     /// <summary>
     /// Freezes an authored graph and its target-expanded function dependencies without publishing an asset.
@@ -127,7 +127,7 @@ public static partial class ShaderGraphArtifact
     ) {
         ArgumentNullException.ThrowIfNull(shader);
         ArgumentNullException.ThrowIfNull(artifacts);
-        using ArtifactLease lease = artifacts.AcquireArtifact(shader.identity.persistentID, C_OUTPUT_NAME);
+        using ArtifactLease lease = artifacts.AcquireArtifact(shader.identity.persistentID, OUTPUT_NAME);
         return lease.ReadAllBytes();
     }
 

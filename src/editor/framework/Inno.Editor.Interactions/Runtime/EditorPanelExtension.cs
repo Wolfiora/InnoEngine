@@ -18,6 +18,7 @@ public sealed class EditorPanelExtension
         string id,
         string title,
         int order,
+        string? iconID,
         EditorPanel panel,
         Func<bool> takeFocusRequest,
         Action<Exception> quarantine
@@ -26,6 +27,7 @@ public sealed class EditorPanelExtension
         this.id = id;
         this.title = title;
         this.order = order;
+        this.iconID = iconID;
         m_panel = panel;
         m_takeFocusRequest = takeFocusRequest;
         m_quarantine = quarantine;
@@ -47,6 +49,11 @@ public sealed class EditorPanelExtension
     public int order { get; }
 
     /// <summary>
+    /// Gets the declared Editor icon identifier, or null when the panel uses the host default.
+    /// </summary>
+    public string? iconID { get; }
+
+    /// <summary>
     /// Gets whether this panel is open in the current extension generation.
     /// </summary>
     public bool isOpen => m_panel.isOpen;
@@ -55,6 +62,53 @@ public sealed class EditorPanelExtension
     /// Gets whether resources from the previous visible interval have not yet retired.
     /// </summary>
     public bool isClosing => m_panel.isClosing;
+
+    /// <summary>
+    /// Determines whether the panel implements the selected presentation contract.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The presentation contract.
+    /// </typeparam>
+    /// <returns>
+    /// Whether the active panel implements the contract.
+    /// </returns>
+    public bool Supports<TPanel>()
+        where TPanel : class => m_panel is TPanel;
+
+    /// <summary>
+    /// Invokes a compatible presentation through the panel's quarantine boundary.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The presentation contract.
+    /// </typeparam>
+    /// <param name="present">
+    /// The callback that borrows the active panel.
+    /// </param>
+    /// <returns>
+    /// Whether a compatible panel completed the callback.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The callback is null.
+    /// </exception>
+    public bool TryPresent<TPanel>(Action<TPanel> present)
+        where TPanel : class
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        if (m_panel is not TPanel panel)
+        {
+            return false;
+        }
+        try
+        {
+            present(panel);
+            return true;
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        {
+            m_quarantine(exception);
+            return false;
+        }
+    }
 
     /// <summary>
     /// Consumes a pending request to focus this panel window.

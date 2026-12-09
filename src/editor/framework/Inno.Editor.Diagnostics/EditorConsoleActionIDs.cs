@@ -8,5 +8,5 @@ public static class EditorConsoleActionIDs
     /// <summary>
     /// Clears retained log entries while preserving current diagnostics.
     /// </summary>
-    public const string C_CLEAR = "console/clear";
+    public const string CLEAR = "console/clear";
 }

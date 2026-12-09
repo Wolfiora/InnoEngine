@@ -13,7 +13,7 @@ namespace Inno.Tooling.Documentation.Integration.Tests;
 
 public abstract class DocumentationSnapshotFixture : IDisposable
 {
-    protected const string C_SYMBOL = "M:Inno.Probe.Read(System.String)";
+    protected const string SYMBOL = "M:Inno.Probe.Read(System.String)";
     protected readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoDocumentationSnapshots", Guid.NewGuid().ToString("N"));
 
     protected DocumentationSnapshotFixture()
@@ -97,8 +97,8 @@ public abstract class DocumentationSnapshotFixture : IDisposable
     ) => Page(
         uid,
         "Probe API",
-        "## Read\n\n<!-- api: " + C_SYMBOL + " " + new string('a', 64)
-        + " -->\n\n| Declaration | Contract |\n| --- | --- |\n| <a id=\"api-" + Hash(Encoding.UTF8.GetBytes(C_SYMBOL))[..16]
+        "## Read\n\n<!-- api: " + SYMBOL + " " + new string('a', 64)
+        + " -->\n\n| Declaration | Contract |\n| --- | --- |\n| <a id=\"api-" + Hash(Encoding.UTF8.GetBytes(SYMBOL))[..16]
         + "\"></a>`Read(string key)` | Returns the value; caller owns the lease. |\n",
         "kind: api\nowners: [Inno.Probe]\napiSurface: " + surface + "\ncontracts: [probe#ownership]\n"
     );

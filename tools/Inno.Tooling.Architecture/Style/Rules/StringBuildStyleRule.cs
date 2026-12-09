@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // A format string that is itself a value, and the concatenation of one sequence, have no interpolated form.
 internal sealed class StringBuildStyleRule : StyleRule
 {
-    private const string C_ID = "E-09";
+    private const string ID = "E-09";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -35,7 +35,7 @@ internal sealed class StringBuildStyleRule : StyleRule
             bool isConcat = access.Name.Identifier.ValueText == "Concat" && arguments.Count >= 2;
             if (isFormat || isConcat)
             {
-                findings.Add(source.Finding(C_ID, call.SpanStart, "Build the string with interpolation: `$\"...\"`."));
+                findings.Add(source.Finding(ID, call.SpanStart, "Build the string with interpolation: `$\"...\"`."));
             }
         }
     }

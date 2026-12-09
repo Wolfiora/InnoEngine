@@ -11,7 +11,7 @@ namespace Inno.Editor.Shaders;
 /// </summary>
 public sealed class ShaderParameterPresentation : ISerializable
 {
-    private const string C_PREFIX = "inno.editor.parameter.";
+    private const string PREFIX = "inno.editor.parameter.";
 
     /// <summary>
     /// Gets or sets the Material Inspector section; empty uses the standard Parameters section.
@@ -74,7 +74,7 @@ public sealed class ShaderParameterPresentation : ISerializable
         SerializationContext context
     ) {
         ArgumentNullException.ThrowIfNull(graph);
-        return graph.metadata.TryGetValue(C_PREFIX + propertyID.value, out GraphSerializedValue? encoded)
+        return graph.metadata.TryGetValue(PREFIX + propertyID.value, out GraphSerializedValue? encoded)
                ? serialization.Deserialize<ShaderParameterPresentation>(
                    ShaderGraphDocument.Decode<byte[]>(encoded!, serialization, context),
                    context
@@ -119,7 +119,7 @@ public sealed class ShaderParameterPresentation : ISerializable
             throw new ArgumentException("Parameter presentation requires a stable identity and finite ordered Float bounds.");
         }
         graph.SetMetadata(
-            C_PREFIX + propertyID.value,
+            PREFIX + propertyID.value,
             ShaderGraphDocument.Encode(serialization.Serialize(presentation, context), serialization, context)
         );
     }

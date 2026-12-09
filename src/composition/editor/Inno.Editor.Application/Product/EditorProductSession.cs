@@ -7,6 +7,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
+using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -118,6 +119,7 @@ public sealed class EditorProductSession : IDisposable
             m_engine.diagnostics,
             m_engine.types,
             m_engine.serialization,
+            AssetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
             m_session,
             scenes,
             identities,
@@ -160,7 +162,7 @@ public sealed class EditorProductSession : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        project.Update();
+        project.Update(allowPluginRefresh: reloads.CanActivateReload(out _));
         EnsureActive();
         m_session.Tick(deltaTime);
     }
@@ -321,9 +323,15 @@ public sealed class EditorProductSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         EngineHost engine = resources.Own(options.createEngineHost());
         EditorProject project = resources.Own(
-            EditorProject.Open(options.projectDirectory, engine, options.dotnetHost, cancellationToken)
+            EditorProject.Open(
+                options.projectDirectory,
+                engine,
+                options.dotnetHost,
+                options.presentationCompiler,
+                cancellationToken
+            )
         );
-        _ = resources.Own(AssetExecutionContext.EnterScope(project.assets));
+        _ = resources.Own(AssetExecutionContext.EnterScope(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)));
         _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
         var frameBoundary = new Queue<Action>();
         EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary

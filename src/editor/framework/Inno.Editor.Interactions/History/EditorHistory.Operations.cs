@@ -183,7 +183,7 @@ internal sealed partial class EditorHistory
 
     private sealed class ValueOperation<T> : EditorHistoryOperation
     {
-        private const double C_MERGE_WINDOW_SECONDS = 1.0;
+        private const double MERGE_WINDOW_SECONDS = 1.0;
         private readonly T m_before;
         private readonly Action<T> m_apply;
         private readonly object m_mergeKey;
@@ -250,7 +250,7 @@ internal sealed partial class EditorHistory
                 || Stopwatch.GetElapsedTime(
                     m_lastEditTimestamp,
                     candidate.m_lastEditTimestamp
-                ).TotalSeconds > C_MERGE_WINDOW_SECONDS
+                ).TotalSeconds > MERGE_WINDOW_SECONDS
             ) {
                 return false;
             }

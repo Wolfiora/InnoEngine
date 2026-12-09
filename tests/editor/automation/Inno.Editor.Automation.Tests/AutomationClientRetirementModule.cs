@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Automation.Tests;
 
 [EditorModule("tests.automation.client-retirement")]
-public sealed class AutomationClientRetirementModule(EditorInteractions interactions) : EditorModule
+public sealed class AutomationClientRetirementModule(IEditorInteractionHost interactions) : EditorModule
 {
     private EventHub? m_events;
 

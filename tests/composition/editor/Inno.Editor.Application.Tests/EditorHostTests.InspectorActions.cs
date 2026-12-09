@@ -26,9 +26,9 @@ public sealed partial class EditorHostTests
         Guid operation = client.BeginEdit("Configure selected objects").operationID;
         foreach ((string action, object value) in new (string, object)[]
         {
-            (SceneActionIDs.C_SET_OBJECT_ACTIVE, false),
-            (SceneActionIDs.C_SET_OBJECT_TAG, "Enemy"),
-            (SceneActionIDs.C_SET_OBJECT_LAYER, 3)
+            (SceneActionIDs.SET_OBJECT_ACTIVE, false),
+            (SceneActionIDs.SET_OBJECT_TAG, "Enemy"),
+            (SceneActionIDs.SET_OBJECT_LAYER, 3)
         }) {
             EditorActionResult result = client.Update(operation, host.interactions.CreateRequest(action, value, targets));
             Assert.True(result.succeeded, result.message);
@@ -51,7 +51,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
         Assert.Equal("Enemy", second.tag);
         Assert.Equal(3, second.layer.index);
-        EditorActionRequest invalid = host.interactions.CreateRequest(SceneActionIDs.C_SET_OBJECT_LAYER, 32, targets);
+        EditorActionRequest invalid = host.interactions.CreateRequest(SceneActionIDs.SET_OBJECT_LAYER, 32, targets);
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(invalid).status);
         Assert.Equal(3, first.layer.index);
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
@@ -71,7 +71,7 @@ public sealed partial class EditorHostTests
         second.amount = 34;
         EditorObjectReference[] targets = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
         int historyCount = host.interactions.GetHistory().undoCount;
-        EditorActionResult reset = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_RESET_COMPONENT, targets));
+        EditorActionResult reset = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.RESET_COMPONENT, targets));
         Assert.True(reset.succeeded, reset.message);
         Assert.Equal(0, first.amount);
         Assert.Equal(0, second.amount);
@@ -79,13 +79,13 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(12, first.amount);
         Assert.Equal(34, second.amount);
-        EditorActionRequest reorder = host.interactions.CreateRequest(SceneActionIDs.C_SET_COMPONENT_INDEX, 0, [targets[1]]);
+        EditorActionRequest reorder = host.interactions.CreateRequest(SceneActionIDs.SET_COMPONENT_INDEX, 0, [targets[1]]);
         Assert.True(host.interactions.Execute(reorder).succeeded);
         Assert.Equal(0, other.GetComponentIndex(second));
         Assert.Equal(1, owner.GetComponentIndex(first));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(1, other.GetComponentIndex(second));
-        EditorActionResult removed = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.C_REMOVE_COMPONENT, targets));
+        EditorActionResult removed = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, targets));
         Assert.True(removed.succeeded, removed.message);
         Assert.Null(host.identities.Get<GameComponent>(targets[0].persistentID));
         Assert.Null(host.identities.Get<GameComponent>(targets[1].persistentID));
@@ -103,7 +103,7 @@ public sealed partial class EditorHostTests
         GameSystem first = edits!.AddSystem(scene, typeof(ActionWorkflowSystem));
         GameSystem second = edits.AddSystem(scene, typeof(OtherActionWorkflowSystem));
         EditorActionRequest reorder = host.interactions.CreateRequest(
-            SceneActionIDs.C_SET_SYSTEM_INDEX,
+            SceneActionIDs.SET_SYSTEM_INDEX,
             0,
             [EditorObjectReference.Capture(second)]
         );

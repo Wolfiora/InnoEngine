@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_REMOVE_SYSTEM,
+    SceneActionIDs.REMOVE_SYSTEM,
     priority: 100,
     transactional = true,
     description = "Removes the target game systems from their scene."

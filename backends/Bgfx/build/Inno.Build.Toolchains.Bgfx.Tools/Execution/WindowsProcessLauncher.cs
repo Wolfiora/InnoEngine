@@ -11,24 +11,24 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 
 internal static class WindowsProcessLauncher
 {
-    private const int C_MAX_PATH = 260;
-    private const int C_STANDARD_INPUT_HANDLE = -10;
-    private const uint C_CREATE_NO_WINDOW = 0x0800_0000;
-    private const uint C_CREATE_SUSPENDED = 0x0000_0004;
-    private const uint C_EXTENDED_STARTUPINFO_PRESENT = 0x0008_0000;
-    private const uint C_STARTF_USESTDHANDLES = 0x0000_0100;
-    private const uint C_HANDLE_FLAG_INHERIT = 0x0000_0001;
-    private const uint C_DUPLICATE_SAME_ACCESS = 0x0000_0002;
-    private const uint C_GENERIC_READ = 0x8000_0000;
-    private const uint C_FILE_SHARE_READ = 0x0000_0001;
-    private const uint C_FILE_SHARE_WRITE = 0x0000_0002;
-    private const uint C_OPEN_EXISTING = 3;
-    private const uint C_PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x0002_0002;
-    private const uint C_WAIT_OBJECT_0 = 0;
-    private const uint C_WAIT_FAILED = 0xFFFF_FFFF;
-    private const uint C_INFINITE = 0xFFFF_FFFF;
-    private const uint C_TERMINATION_EXIT_CODE = 1;
-    private const int C_PIPE_BUFFER_SIZE = 4096;
+    private const int MAX_PATH = 260;
+    private const int STANDARD_INPUT_HANDLE = -10;
+    private const uint CREATE_NO_WINDOW = 0x0800_0000;
+    private const uint CREATE_SUSPENDED = 0x0000_0004;
+    private const uint EXTENDED_STARTUPINFO_PRESENT = 0x0008_0000;
+    private const uint STARTF_USESTDHANDLES = 0x0000_0100;
+    private const uint HANDLE_FLAG_INHERIT = 0x0000_0001;
+    private const uint DUPLICATE_SAME_ACCESS = 0x0000_0002;
+    private const uint GENERIC_READ = 0x8000_0000;
+    private const uint FILE_SHARE_READ = 0x0000_0001;
+    private const uint FILE_SHARE_WRITE = 0x0000_0002;
+    private const uint OPEN_EXISTING = 3;
+    private const uint PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x0002_0002;
+    private const uint WAIT_OBJECT_0 = 0;
+    private const uint WAIT_FAILED = 0xFFFF_FFFF;
+    private const uint INFINITE = 0xFFFF_FFFF;
+    private const uint TERMINATION_EXIT_CODE = 1;
+    private const int PIPE_BUFFER_SIZE = 4096;
 
     internal static (Process process, StreamReader standardOutput, StreamReader standardError) Start(ProcessStartInfo startInfo)
     {
@@ -109,7 +109,7 @@ internal static class WindowsProcessLauncher
                 startupInfo = new StartupInfo
                 {
                     cb = (uint)Marshal.SizeOf<StartupInfoEx>(),
-                    dwFlags = C_STARTF_USESTDHANDLES,
+                    dwFlags = STARTF_USESTDHANDLES,
                     hStdInput = standardInputHandle.DangerousGetHandle(),
                     hStdOutput = standardOutputWriteHandle.DangerousGetHandle(),
                     hStdError = standardErrorWriteHandle.DangerousGetHandle()
@@ -123,9 +123,9 @@ internal static class WindowsProcessLauncher
                 nint.Zero,
                 nint.Zero,
                 true,
-                (startInfo.CreateNoWindow ? C_CREATE_NO_WINDOW : 0)
-                | C_CREATE_SUSPENDED
-                | C_EXTENDED_STARTUPINFO_PRESENT,
+                (startInfo.CreateNoWindow ? CREATE_NO_WINDOW : 0)
+                | CREATE_SUSPENDED
+                | EXTENDED_STARTUPINFO_PRESENT,
                 nint.Zero,
                 startInfo.WorkingDirectory,
                 ref startup,
@@ -176,7 +176,7 @@ internal static class WindowsProcessLauncher
             standardOutputStream = new FileStream(
                 standardOutputRead ?? throw new InvalidOperationException("The standard output read handle is unavailable."),
                 FileAccess.Read,
-                C_PIPE_BUFFER_SIZE,
+                PIPE_BUFFER_SIZE,
                 isAsync: false
             );
             standardOutputRead = null;
@@ -188,7 +188,7 @@ internal static class WindowsProcessLauncher
             standardErrorStream = new FileStream(
                 standardErrorRead ?? throw new InvalidOperationException("The standard error read handle is unavailable."),
                 FileAccess.Read,
-                C_PIPE_BUFFER_SIZE,
+                PIPE_BUFFER_SIZE,
                 isAsync: false
             );
             standardErrorRead = null;
@@ -198,7 +198,7 @@ internal static class WindowsProcessLauncher
             );
             standardErrorStream = null;
 
-            if (ResumeThread(threadHandle) == C_WAIT_FAILED)
+            if (ResumeThread(threadHandle) == WAIT_FAILED)
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "The created process could not be resumed.");
             }
@@ -264,12 +264,12 @@ internal static class WindowsProcessLauncher
         stream,
         encoding ?? Console.OutputEncoding,
         detectEncodingFromByteOrderMarks: true,
-        bufferSize: C_PIPE_BUFFER_SIZE
+        bufferSize: PIPE_BUFFER_SIZE
     );
 
     private static void SetReadHandleNonInheritable(SafeFileHandle readHandle)
     {
-        if (!SetHandleInformation(readHandle, C_HANDLE_FLAG_INHERIT, 0))
+        if (!SetHandleInformation(readHandle, HANDLE_FLAG_INHERIT, 0))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "A redirected read handle could not be isolated.");
         }
@@ -277,7 +277,7 @@ internal static class WindowsProcessLauncher
 
     private static SafeFileHandle DuplicateStandardInput()
     {
-        nint input = GetStdHandle(C_STANDARD_INPUT_HANDLE);
+        nint input = GetStdHandle(STANDARD_INPUT_HANDLE);
         if (input == nint.Zero || input == new nint(-1))
         {
             var security = new SecurityAttributes
@@ -287,10 +287,10 @@ internal static class WindowsProcessLauncher
             };
             SafeFileHandle nullInput = CreateFileW(
                 "NUL",
-                C_GENERIC_READ,
-                C_FILE_SHARE_READ | C_FILE_SHARE_WRITE,
+                GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
                 ref security,
-                C_OPEN_EXISTING,
+                OPEN_EXISTING,
                 0,
                 nint.Zero
             );
@@ -308,7 +308,7 @@ internal static class WindowsProcessLauncher
             out SafeFileHandle duplicate,
             0,
             true,
-            C_DUPLICATE_SAME_ACCESS
+            DUPLICATE_SAME_ACCESS
         )
         ) {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "The standard input handle could not be duplicated.");
@@ -350,7 +350,7 @@ internal static class WindowsProcessLauncher
             if (!UpdateProcThreadAttribute(
                 attributeList,
                 0,
-                new nint(C_PROC_THREAD_ATTRIBUTE_HANDLE_LIST),
+                new nint(PROC_THREAD_ATTRIBUTE_HANDLE_LIST),
                 inheritedHandles,
                 new nint(nint.Size * 3),
                 nint.Zero,
@@ -389,7 +389,7 @@ internal static class WindowsProcessLauncher
         ) {
             return path;
         }
-        if (path.Length < C_MAX_PATH)
+        if (path.Length < MAX_PATH)
         {
             return path;
         }
@@ -448,15 +448,15 @@ internal static class WindowsProcessLauncher
         {
             try
             {
-                if (!TerminateProcess(processHandle, C_TERMINATION_EXIT_CODE))
+                if (!TerminateProcess(processHandle, TERMINATION_EXIT_CODE))
                 {
                     int error = Marshal.GetLastWin32Error();
-                    if (WaitForSingleObject(processHandle, 0) != C_WAIT_OBJECT_0)
+                    if (WaitForSingleObject(processHandle, 0) != WAIT_OBJECT_0)
                     {
                         throw new Win32Exception(error, "The partially started process could not be terminated.");
                     }
                 }
-                if (WaitForSingleObject(processHandle, C_INFINITE) != C_WAIT_OBJECT_0)
+                if (WaitForSingleObject(processHandle, INFINITE) != WAIT_OBJECT_0)
                 {
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "The partially started process did not exit.");
                 }

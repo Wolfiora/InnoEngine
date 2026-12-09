@@ -10,9 +10,9 @@ namespace Inno.Tooling.Architecture;
 // wrapped in parentheses: '(' follows '=>', the expression is indented four spaces and ')' is on its own line.
 internal sealed class LambdaBodyStyleRule : StyleRule
 {
-    private const string C_ID = "B-04";
+    private const string ID = "B-04";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -26,7 +26,7 @@ internal sealed class LambdaBodyStyleRule : StyleRule
         {
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     lambda.ArrowToken.SpanStart,
                     "Wrap the lambda body in parentheses: it does not fit on the line of the lambda."
                 )
@@ -52,7 +52,7 @@ internal sealed class LambdaBodyStyleRule : StyleRule
             int lastLine = source.LineNumber(last.Span.End);
             if (protectedSpans.Any(span => span.Start < last.Span.End && span.End > first.SpanStart)) continue;
             int indentation = source.Indentation(arrow.SpanStart);
-            int inner = indentation + StyleLayout.C_INDENT;
+            int inner = indentation + StyleLayout.INDENT;
             int column = source.Column(first.SpanStart);
             bool isSameLine = source.LineNumber(arrow.SpanStart) == firstLine;
             edits.Add(new StyleEdit(arrow.Span.End, first.SpanStart, " (\n" + new string(' ', inner)));
@@ -60,7 +60,7 @@ internal sealed class LambdaBodyStyleRule : StyleRule
             {
                 // A line aligned with the body follows it; a line indented from its statement moves one level.
                 int current = source.Indentation(source.text.Lines[line].Start);
-                int delta = isSameLine && current < column ? StyleLayout.C_INDENT : inner - column;
+                int delta = isSameLine && current < column ? StyleLayout.INDENT : inner - column;
                 StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
                 if (shift is not null) edits.Add(shift);
             }

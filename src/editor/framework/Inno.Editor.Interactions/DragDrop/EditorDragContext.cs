@@ -1,5 +1,5 @@
 using System;
-using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -29,7 +29,7 @@ public sealed class EditorDragContext
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="area"/> is empty.
     /// </exception>
-    public EditorDragContext(
+    internal EditorDragContext(
         EditorContext editor,
         EditorInteractions interactions,
         string area,
@@ -53,7 +53,8 @@ public sealed class EditorDragContext
     /// <summary>
     /// Gets the active interaction entry point.
     /// </summary>
-    public EditorInteractions interactions { get; }
+    [ScriptingApiIgnore]
+    public IEditorInteractionHost interactions { get; }
 
     /// <summary>
     /// Gets the source interaction area.

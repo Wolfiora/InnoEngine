@@ -8,7 +8,7 @@ using Inno.Scene;
 namespace Inno.Editor.PlayMode;
 
 [EditorAction(
-    PlayModeInteractionIDs.C_INPUT,
+    PlayModeInteractionIDs.INPUT,
     description = "Acquires or releases client-scoped virtual focus, or injects a "
                   + "virtual key, pointer, text or gamepad event into the target preview or Play scene; "
                   + "the world reads input at its next frame, so step or resume afterwards."
@@ -120,7 +120,7 @@ internal sealed class InjectRuntimeInputAction(
         RuntimeSession? play = playMode.session;
         if (play is not null && play.scenes.loadedScenes.Contains(context.target))
         {
-            viewportID = EditorViewportInputs.C_GAME_VIEW;
+            viewportID = EditorViewportInputs.GAME_VIEW;
             return null;
         }
         return previews.FindViewport(context.target, context.clientID, out viewportID);

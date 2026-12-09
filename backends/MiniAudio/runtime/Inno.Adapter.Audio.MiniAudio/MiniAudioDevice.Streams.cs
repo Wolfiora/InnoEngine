@@ -41,7 +41,7 @@ public sealed unsafe partial class MiniAudioDevice
             if (voice.stream is null || voice.state == AudioPlaybackState.Paused) continue;
             try
             {
-                voice.stream.Fill(C_PROCESS_BLOCK_FRAMES, voice.loop);
+                voice.stream.Fill(PROCESS_BLOCK_FRAMES, voice.loop);
                 if (voice.startPending && voice.stream.ready)
                 {
                     if (NativeApi.Raw.SoundStart(voice.sound) != MaResult.MA_SUCCESS)

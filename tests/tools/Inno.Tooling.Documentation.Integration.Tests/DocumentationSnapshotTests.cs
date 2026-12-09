@@ -55,15 +55,15 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
     [Fact]
     public async Task ReferencePayloadsRemainReadableAfterCheckoutChangesAndShareImmutableStorage()
     {
-        const string C_REFERENCE = "reference/api/probe.json";
-        byte[] firstBytes = BindReference(C_REFERENCE, "initial");
+        const string REFERENCE = "reference/api/probe.json";
+        byte[] firstBytes = BindReference(REFERENCE, "initial");
         DocumentationResult first = await IndexAsync();
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, first.snapshot);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
         DocumentationReferenceInfo reference = Assert.Single(catalog.references, item => item.model == "host-runtime");
         Assert.Equal(new[] { "Inno.Probe" }, reference.projects);
         Assert.Equal(Hash(firstBytes), reference.identity);
-        Assert.Equal(firstBytes, await snapshot.ReadReferenceAsync(C_REFERENCE));
+        Assert.Equal(firstBytes, await snapshot.ReadReferenceAsync(REFERENCE));
         string payload = Path.Combine(cache, "references", reference.identity, "reference.json");
         DateTime timestamp = File.GetLastWriteTimeUtc(payload);
         Write("content/en/task.md", Page("task", "A new task", "Read the existing API contracts."));
@@ -71,30 +71,30 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
         Assert.NotEqual(first.snapshot, second.snapshot);
         Assert.Equal(timestamp, File.GetLastWriteTimeUtc(payload));
         Assert.Equal(2, Directory.GetDirectories(Path.Combine(cache, "references")).Length);
-        BindReference(C_REFERENCE, "updated");
+        BindReference(REFERENCE, "updated");
         DocumentationResult third = await IndexAsync();
         using DocumentationSnapshot refreshed = await DocumentationStore.OpenAsync(cache, third.snapshot);
-        Assert.Equal(firstBytes, await snapshot.ReadReferenceAsync(C_REFERENCE));
-        Assert.NotEqual(firstBytes, await refreshed.ReadReferenceAsync(C_REFERENCE));
+        Assert.Equal(firstBytes, await snapshot.ReadReferenceAsync(REFERENCE));
+        Assert.NotEqual(firstBytes, await refreshed.ReadReferenceAsync(REFERENCE));
         Dictionary<string, string> before = Files();
         Directory.Move(source, Path.Combine(m_root, "unavailable-reference-source"));
-        byte[][] readers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => snapshot.ReadReferenceAsync(C_REFERENCE)));
+        byte[][] readers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => snapshot.ReadReferenceAsync(REFERENCE)));
         Assert.All(readers, bytes => Assert.Equal(firstBytes, bytes));
         Assert.Equal(before.OrderBy(static pair => pair.Key), Files().OrderBy(static pair => pair.Key));
         await Assert.ThrowsAsync<ArgumentException>(() => snapshot.ReadReferenceAsync("../escape.json"));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => snapshot.ReadReferenceAsync(C_REFERENCE, new CancellationToken(true))
+            () => snapshot.ReadReferenceAsync(REFERENCE, new CancellationToken(true))
         );
     }
 
     [Fact]
     public async Task CorruptOrMismatchedReferencesCannotBecomePublishedFacts()
     {
-        const string C_REFERENCE = "reference/api/probe.json";
-        byte[] expected = BindReference(C_REFERENCE, "initial");
+        const string REFERENCE = "reference/api/probe.json";
+        byte[] expected = BindReference(REFERENCE, "initial");
         DocumentationResult first = await IndexAsync();
         byte[] pointer = File.ReadAllBytes(Path.Combine(cache, "current.json"));
-        string input = Path.Combine(source, C_REFERENCE);
+        string input = Path.Combine(source, REFERENCE);
         DateTime timestamp = File.GetLastWriteTimeUtc(input);
         File.WriteAllBytes(
             input,
@@ -107,11 +107,11 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache, first.snapshot);
         string payload = Path.Combine(cache, "references", Hash(expected), "reference.json");
         File.WriteAllText(payload, "corrupt");
-        await Assert.ThrowsAsync<InvalidDataException>(() => snapshot.ReadReferenceAsync(C_REFERENCE));
+        await Assert.ThrowsAsync<InvalidDataException>(() => snapshot.ReadReferenceAsync(REFERENCE));
         await IndexAsync();
-        Assert.Equal(expected, await snapshot.ReadReferenceAsync(C_REFERENCE));
+        Assert.Equal(expected, await snapshot.ReadReferenceAsync(REFERENCE));
         using DocumentationSnapshot mismatch = await DocumentationStore.OpenAsync(cache, first.snapshot, new string('c', 40));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => mismatch.ReadReferenceAsync(C_REFERENCE));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => mismatch.ReadReferenceAsync(REFERENCE));
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
                 "links",
                 "Links",
                 "[Ownership][target]\n\n[target]: probe.md#ownership\n\n[Self](#links)\n\n[API](api.md#api-"
-                + Hash(Encoding.UTF8.GetBytes(C_SYMBOL))[..16]
+                + Hash(Encoding.UTF8.GetBytes(SYMBOL))[..16]
                 + ")\n"
             )
         );
@@ -364,7 +364,7 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
                 (index % 3) switch
                 {
                     0 => new DocumentationRequest("search", "ownership"),
-                    1 => new DocumentationRequest("symbol", C_SYMBOL, "Inno.Probe", "host-runtime"),
+                    1 => new DocumentationRequest("symbol", SYMBOL, "Inno.Probe", "host-runtime"),
                     _ => new DocumentationRequest("read", "probe", section: "ownership")
                 }
             );
@@ -377,7 +377,7 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
             Assert.Equal(snapshot.identity, result.snapshot);
             if (index % 3 == 1)
             {
-                Assert.Equal(C_SYMBOL, Assert.Single(result.hits).symbol);
+                Assert.Equal(SYMBOL, Assert.Single(result.hits).symbol);
                 Assert.Equal("probe", Assert.Single(result.continuations).pageId);
                 Assert.Equal("ownership", result.continuations[0].section);
             }

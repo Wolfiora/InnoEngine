@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_FORMAT,
+    ShaderActionIDs.FORMAT,
     transactional = true,
     description = "Arranges the nodes of the open shader graph automatically."
 )]

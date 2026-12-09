@@ -15,7 +15,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Provides the single presentation-independent entry point for editor actions, menus, selection, focus, and drag-and-drop.
 /// </summary>
-public sealed partial class EditorInteractions : IEditorActions, IEditorQueries, IEditorSelectionCoordinator, IEditorHistoryIsolation
+internal sealed partial class EditorInteractions : IEditorInteractionHost
 {
     private readonly EditorContext m_editor;
     private readonly Dictionary<IdentityDomainID, IdentityAllocator> m_identityDomains;
@@ -30,7 +30,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     private EditorMenuCatalog? m_menus;
     private EditorToolbarCatalog? m_toolbars;
     private EditorDropRouter? m_drops;
-    private string m_focusedArea = EditorBuiltInInteractionIDs.C_GLOBAL_AREA;
+    private string m_focusedArea = EditorBuiltInInteractionIDs.GLOBAL_AREA;
     private EditorTargetReference? m_focus;
     private EditorTargetReference[]? m_previousGenerationSelection;
     private EditorTargetReference? m_previousGenerationFocus;
@@ -134,6 +134,16 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         return false;
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
+        => m_catalog?.GetModuleDeclarations() ?? [];
+
+    /// <inheritdoc/>
+    public EditorModule? FindModule(string id) => m_catalog?.FindModule(id);
+
+    /// <inheritdoc/>
+    public void NotifyModuleConfigurationChanged(EditorModule module) => module.ConfigurationChanged(m_editor);
+
     /// <summary>
     /// Starts an isolated temporary Undo and Redo branch while retaining the current editing branch.
     /// </summary>
@@ -157,6 +167,20 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     /// Current panel declarations; the snapshot contains no panel or extension instances.
     /// </returns>
     public IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations() => m_catalog?.GetPanelDeclarations() ?? [];
+
+    /// <summary>
+    /// Gets active panel declarations compatible with the requested presentation.
+    /// </summary>
+    /// <typeparam name="TPanel">
+    /// The panel base type supported by the presentation.
+    /// </typeparam>
+    /// <returns>
+    /// Declarations for matching, non-quarantined panels, without extension instances.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations<TPanel>()
+        where TPanel : EditorPanel
+            => m_catalog?.GetPanelDeclarations<TPanel>() ?? [];
 
     /// <summary>
     /// Reads whether one available panel is currently open.
@@ -276,7 +300,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
     public EditorActionResult ToggleSelection(IdentityObject target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return For(EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target).Execute(EditorBuiltInInteractionIDs.C_TOGGLE_SELECTION);
+        return For(EditorBuiltInInteractionIDs.GLOBAL_AREA, target).Execute(EditorBuiltInInteractionIDs.TOGGLE_SELECTION);
     }
 
     /// <summary>
@@ -343,8 +367,8 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
             additive = additive,
             selectionVersion = snapshot.version
         };
-        return new EditorInteraction(this, EditorBuiltInInteractionIDs.C_GLOBAL_AREA, target, values)
-            .Execute(EditorBuiltInInteractionIDs.C_SELECT_RANGE, range);
+        return new EditorInteraction(this, EditorBuiltInInteractionIDs.GLOBAL_AREA, target, values)
+            .Execute(EditorBuiltInInteractionIDs.SELECT_RANGE, range);
     }
 
     /// <summary>
@@ -604,7 +628,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         drops.Cancel();
         m_catalog = null;
         selection.Clear();
-        m_focusedArea = EditorBuiltInInteractionIDs.C_GLOBAL_AREA;
+        m_focusedArea = EditorBuiltInInteractionIDs.GLOBAL_AREA;
         m_focus = null;
         m_previousGenerationSelection = null;
         m_previousGenerationAnchor = null;
@@ -727,7 +751,7 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         }
         return drops.Query(
             identity,
-            new EditorDropContext(m_editor, this, area, new EditorDragData(source, string.Empty), source, target, placement)
+            new EditorDropContext(m_editor, this, area, drops.activeDrag!, source, target, placement)
         );
     }
 
@@ -743,8 +767,16 @@ public sealed partial class EditorInteractions : IEditorActions, IEditorQueries,
         }
         return drops.Drop(
             identity,
-            new EditorDropContext(m_editor, this, area, new EditorDragData(source, string.Empty), source, target, placement)
+            new EditorDropContext(m_editor, this, area, drops.activeDrag!, source, target, placement)
         );
+    }
+
+    internal void EndDrag(RuntimeIdentity identity)
+    {
+        if (drops.activeDrag?.sourceIdentity == identity)
+        {
+            drops.Cancel();
+        }
     }
 
     internal void EnsureOwnerThread()

@@ -9,7 +9,6 @@ using Inno.Adapter.Default;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Platform.Sdl3;
 using Inno.Adapter.Presentation;
-using Inno.Adapter.Presentation.ImGui;
 using Inno.Adapter.Rendering;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Adapter.Storage;
@@ -105,13 +104,7 @@ public sealed class EditorApplicationTests
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(Path.Combine(project, "Data"))])
             },
             [new BgfxAuthoringProvider(standard.ResolveShaderTarget(new BuildTargetID("windows-x64")))],
-            [
-                new ImGuiPresentationProvider(
-                    new ImGuiInteractionOptions(false, 1),
-                    BgfxImGuiRenderer.Create,
-                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
-                )
-            ]
+            [new PreflightPresentationProvider()]
         );
         return new EditorLaunchOptions
         {
@@ -120,7 +113,11 @@ public sealed class EditorApplicationTests
             keyboard = keyboard ? new EditorKeyboardPolicy(KeyModifier.Control, "Super") : null!,
             adapterCatalog = adapters,
             shell = new ShellOptions { adapters = selection ?? StandardAdapterSelection.Create(StorageBackendID.fileSystem) },
-            presentation = PresentationBackendID.imGui,
+            presentation = PreflightPresentationProvider.BACKEND_ID,
+            createPresentation = (
+                _,
+                _
+            ) => throw new InvalidOperationException("Preflight must not acquire a presentation."),
             frameDriver = new PollingShellFrameDriver(),
             distribution = standard.build,
             defaultBuildTarget = target ?? new BuildTargetID("windows-x64"),
@@ -130,5 +127,13 @@ public sealed class EditorApplicationTests
             createScriptModuleSource = _ => throw new InvalidOperationException("Preflight must not acquire a script source."),
             smokeFrameLimit = frameLimit
         };
+    }
+
+    private sealed class PreflightPresentationProvider() : PresentationBackendProvider(BACKEND_ID)
+    {
+        internal static readonly PresentationBackendID BACKEND_ID = new("tests.presentation");
+
+        public override IPresentationContext CreateContext(PresentationBackendOptions options)
+            => throw new InvalidOperationException("Preflight must not acquire a presentation context.");
     }
 }

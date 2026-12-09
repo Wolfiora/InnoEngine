@@ -17,7 +17,7 @@ internal sealed record GraphHistoryData(
     /// <summary>
     /// The c kind value used as part of this type's public representation.
     /// </summary>
-    public const string C_KIND = "editor.graph.document";
+    public const string KIND = "editor.graph.document";
 
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
@@ -72,7 +72,7 @@ internal sealed record GraphHistoryData(
         string? mergeKey
     ) {
         var data = new GraphHistoryData(documentID, before.ToArray(), after.ToArray(), Stopwatch.GetTimestamp());
-        return new EditorHistoryChange(C_KIND, EditorHistoryPayload.FromBytes(data.Encode()), mergeKey);
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(data.Encode()), mergeKey);
     }
 
     /// <summary>

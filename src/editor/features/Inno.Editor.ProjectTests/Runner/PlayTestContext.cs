@@ -40,7 +40,7 @@ public sealed class PlayTestContext
     /// Advances the preview world by fixed frames.
     /// </summary>
     /// <param name="frames">
-    /// The number of frames, from one through <see cref="EditorFrameStep.C_MAX_FRAMES"/>.
+    /// The number of frames, from one through <see cref="EditorFrameStep.MAX_FRAMES"/>.
     /// </param>
     public void Step(int frames = 1)
     {

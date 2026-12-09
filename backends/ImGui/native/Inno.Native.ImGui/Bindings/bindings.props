@@ -1,6 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <InnoNativeComponentId>cimgui</InnoNativeComponentId>
-    <InnoBindingConfig>bindgen.json</InnoBindingConfig>
-  </PropertyGroup>
-</Project>

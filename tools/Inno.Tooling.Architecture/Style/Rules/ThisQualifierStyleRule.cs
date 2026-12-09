@@ -12,10 +12,10 @@ namespace Inno.Tooling.Architecture;
 // the members that the same type declaration declares.
 internal sealed class ThisQualifierStyleRule : StyleRule
 {
-    private const string C_ID = "E-08";
-    private const string C_OWNER_PREFIX = "m_";
+    private const string ID = "E-08";
+    private const string OWNER_PREFIX = "m_";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Rewrite;
 
@@ -62,7 +62,7 @@ internal sealed class ThisQualifierStyleRule : StyleRule
                 if (!instanceMembers.Contains(name) || hidden.Contains(name)) continue;
                 findings.Add(
                     source.Finding(
-                        C_ID,
+                        ID,
                         target.SpanStart,
                         "Assign an instance member through `this.` inside a constructor. Found `" + name + "`."
                     )
@@ -85,7 +85,7 @@ internal sealed class ThisQualifierStyleRule : StyleRule
             if (!members.Contains(name) || hidden.Contains(name)) continue;
             findings.Add(
                 source.Finding(
-                    C_ID,
+                    ID,
                     access.SpanStart,
                     "Write `this.` only inside a constructor or to disambiguate. Found `this." + name + "`."
                 )
@@ -103,7 +103,7 @@ internal sealed class ThisQualifierStyleRule : StyleRule
                 )
             )
             .SelectMany(Names)
-            .Where(static name => !name.StartsWith(C_OWNER_PREFIX, StringComparison.Ordinal))
+            .Where(static name => !name.StartsWith(OWNER_PREFIX, StringComparison.Ordinal))
             .ToHashSet(StringComparer.Ordinal);
 
     private static IEnumerable<string> Names(MemberDeclarationSyntax member)

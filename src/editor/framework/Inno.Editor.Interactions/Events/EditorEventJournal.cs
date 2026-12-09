@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class EditorEventJournal : IEditorEvents
 {
-    internal const int C_CAPACITY = 4096;
+    internal const int CAPACITY = 4096;
 
     private static readonly IReadOnlyDictionary<string, string> EMPTY = new Dictionary<string, string>();
 
@@ -76,7 +76,7 @@ internal sealed class EditorEventJournal : IEditorEvents
         {
             var record = new EditorEventRecord(++m_latest, kind, DateTime.UtcNow, name, status, copy);
             m_records.Enqueue(record);
-            if (m_records.Count > C_CAPACITY)
+            if (m_records.Count > CAPACITY)
             {
                 m_records.Dequeue();
             }
@@ -95,6 +95,6 @@ internal sealed class EditorEventJournal : IEditorEvents
             ["area"] = completed.area,
             ["message"] = completed.result.message
         };
-        Append(EditorEventKinds.C_ACTION, completed.action, completed.result.status.ToString(), values);
+        Append(EditorEventKinds.ACTION, completed.action, completed.result.status.ToString(), values);
     }
 }

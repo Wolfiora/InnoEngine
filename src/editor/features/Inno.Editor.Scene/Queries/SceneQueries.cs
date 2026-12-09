@@ -26,13 +26,13 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 
     private readonly List<RuntimeSession> m_worlds = [];
     private readonly EditorSceneWorkspace m_workspace;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_active;
 
     internal SceneQueries(
         EditorSceneWorkspace workspace,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_workspace = workspace;
         m_interactions = interactions;
@@ -264,7 +264,17 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
-            target is MissingGameComponent or MissingGameSystem
+            target is MissingGameComponent or MissingGameSystem,
+            target switch
+            {
+                GameObject value => value.activeSelf,
+                GameBehavior value => value.enabled,
+                GameSystem value => value.enabled,
+                _ => null
+            },
+            (target as GameObject)?.tag,
+            (target as GameObject)?.layer.index,
+            (target as GameObject)?.transform.siblingIndex
         );
     }
 

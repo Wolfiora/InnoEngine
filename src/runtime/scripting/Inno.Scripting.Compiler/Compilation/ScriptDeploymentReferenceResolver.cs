@@ -17,7 +17,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptDeploymentReferenceResolver
 {
-    private const string C_GENERATOR_CONTRACT = "Inno.ScriptingGeneratorContract";
+    private const string GENERATOR_CONTRACT = "Inno.ScriptingGeneratorContract";
 
     internal static ScriptDeploymentReferenceSet Resolve(
         ScriptRuntimeDeploymentInputs inputs,
@@ -84,7 +84,7 @@ internal static class ScriptDeploymentReferenceResolver
             string name = generator.GetName().Name!;
             string path = Path.Combine(inputs.generatorDirectory, name + ".dll");
             string? expected = generator.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .SingleOrDefault(static attribute => attribute.Key == C_GENERATOR_CONTRACT)?.Value;
+                .SingleOrDefault(static attribute => attribute.Key == GENERATOR_CONTRACT)?.Value;
             ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(path));
             using var reader = new PEReader(image);
             MetadataReader metadata = ReadMetadata(reader, path);
@@ -144,7 +144,7 @@ internal static class ScriptDeploymentReferenceResolver
                 continue;
             }
             BlobReader value = metadata.GetBlobReader(attribute.Value);
-            if (value.ReadUInt16() != 1 || value.ReadSerializedString() != C_GENERATOR_CONTRACT)
+            if (value.ReadUInt16() != 1 || value.ReadSerializedString() != GENERATOR_CONTRACT)
             {
                 continue;
             }

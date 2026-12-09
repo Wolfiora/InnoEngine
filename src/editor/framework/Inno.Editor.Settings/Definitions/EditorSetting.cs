@@ -1,11 +1,14 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Settings;
 
 /// <summary>
-/// Defines one path-addressed Settings page or one custom-drawn Settings field.
+/// Defines one path-addressed Settings page or field.
 /// </summary>
 public abstract class EditorSetting
 {
@@ -89,6 +92,25 @@ public abstract class EditorSetting
     }
 
     /// <summary>
+    /// Supplies controls for the isolated field draft to the Settings frontend.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the displayed field.
+    /// </param>
+    /// <param name="setting">
+    /// The isolated staged value.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void DescribeContent(
+        EditorPanelContent content,
+        EditorSettingObject setting
+    ) {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(setting);
+        BuildContent(content, setting);
+    }
+
+    /// <summary>
     /// Determines whether a staged field object equals this definition's bound default value.
     /// </summary>
     /// <param name="setting">
@@ -115,12 +137,26 @@ public abstract class EditorSetting
 
     /// <summary>
     /// Draws the field using the staged JSON object owned by the Settings frontend.
-    /// A type that does not override this method describes a page.
+    /// A presentation may supply field controls separately.
     /// </summary>
     /// <param name="setting">
     /// The isolated mutable object being edited.
     /// </param>
     protected virtual void OnDraw(EditorSettingObject setting) {}
+
+    /// <summary>
+    /// Describes controls that edit this field's staged value. The Settings frontend applies changes.
+    /// </summary>
+    /// <param name="content">
+    /// The content builder for the field.
+    /// </param>
+    /// <param name="setting">
+    /// The isolated staged value to edit.
+    /// </param>
+    protected virtual void BuildContent(
+        EditorPanelContent content,
+        EditorSettingObject setting
+    ) {}
 
     internal EditorSettingObject CreateDefault()
         => m_boundDefaultValue?.Copy()
@@ -139,17 +175,15 @@ public abstract class EditorSetting
             );
         }
 
-        MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
-        isPageDefinition = drawMethod?.DeclaringType == typeof(EditorSetting);
         EditorSettingObject? declaredDefault = defaultValue;
+        isPageDefinition = declaredDefault is null;
         (string path, string parentPath, string label) = EditorSettingsPathUtility.Parse(normalized);
-        if (isPageDefinition == (declaredDefault is not null))
-        {
-            throw new InvalidOperationException(
-                isPageDefinition
-                ? $"Settings page '{path}' cannot declare a persisted default value."
-                : $"Settings field '{path}' must declare a persisted default value."
-            );
+        MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
+        MethodInfo? contentMethod = GetType().GetMethod(nameof(BuildContent), BindingFlags.Instance | BindingFlags.NonPublic);
+        if (isPageDefinition
+            && (drawMethod?.DeclaringType != typeof(EditorSetting) || contentMethod?.DeclaringType != typeof(EditorSetting))
+        ) {
+            throw new InvalidOperationException($"Settings field '{path}' must declare a persisted default value.");
         }
         if (!isPageDefinition && parentPath.Length == 0)
         {

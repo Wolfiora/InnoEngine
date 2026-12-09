@@ -1,13 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Authoring.Default;
 using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Platform;
-using Inno.Adapter.Platform.Sdl3;
 using Inno.Adapter.Presentation;
-using Inno.Adapter.Presentation.ImGui;
 using Inno.Adapter.Rendering;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Adapter.Serialization.DotNet;
@@ -18,18 +19,18 @@ using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Build.WindowsX64;
-using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Automation;
+using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
 using Inno.Editor.Interactive;
 using Inno.Extensibility.Modules;
 using Inno.Integration.WindowsX64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx.Runtime;
-using Inno.Integration.WindowsX64.Sdl3;
 using Inno.Platform;
 using Inno.Platform.WindowsX64;
+using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
 using Inno.Shell;
@@ -42,7 +43,7 @@ namespace Inno.Editor.WindowsX64;
 public static class WindowsX64EditorComposition
 {
     /// <summary>
-    /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
+    /// Runs the Editor on a Windows STA dispatcher. Omitting the project opens a folder dialog.
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options.
@@ -62,73 +63,33 @@ public static class WindowsX64EditorComposition
         {
             ArgumentNullException.ThrowIfNull(arguments);
             cancellationToken.ThrowIfCancellationRequested();
-            if (arguments.Length == 0)
+            if (!OperatingSystem.IsWindows())
             {
-                using var picker = new Sdl3PlatformApplication(new WindowsX64Sdl3HostIntegration());
-                string? selected = Sdl3FolderDialog.SelectFolder(picker);
-                if (selected is null)
-                {
-                    return 0;
-                }
-                arguments = [selected];
+                throw new PlatformNotSupportedException("The Windows Editor requires a Windows desktop.");
             }
-            EditorCommandLineOptions command = EditorCommandLineOptions.Parse(arguments);
-            _ = WindowsX64ApplicationLocations.userDataRoot;
-            string project = Path.GetFullPath(command.projectDirectory);
-            string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-            IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
-            BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
-                Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
-                WindowsX64BuildModule.target.id,
-                nativeDependencies: command.nativeDependencies
-            );
-            var launch = new EditorLaunchOptions
+            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
-                defaultBuildTarget = WindowsX64BuildModule.target.id,
-                projectDirectory = project,
-                automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
-                keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-                adapterCatalog = adapters,
-                shell = new ShellOptions
+                return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken);
+            }
+
+            var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var desktop = new Thread(() =>
+            {
+                try
                 {
-                    adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                    window = new PlatformWindowOptions
-                    {
-                        title = "Inno Editor",
-                        width = 1600,
-                        height = 900,
-                        visible = command.windowVisible,
-                        resizable = true,
-                        highPixelDensity = true
-                    },
-                    preferredGraphicsApi = command.graphicsApi,
-                    sRgbBackbuffer = true
-                },
-                presentation = PresentationBackendID.imGui,
-                frameDriver = new PollingShellFrameDriver(),
-                distribution = StandardBuildDistribution.Create(buildContext).build,
-                buildContext = buildContext,
-                supportPackRoot = Path.Combine(
-                    Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
-                    "SupportPacks"
-                ),
-                createEngineHost = CreateEngineHost,
-                createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
-                createSessionLogSink = (
-                    kind,
-                    session
-                ) => new FileLogSink(
-                    Path.Combine(
-                        persistentRoot,
-                        kind == RuntimeSessionKind.Play ? "inno.editor.play" : "inno.editor",
-                        "Logs",
-                        session.ToString()
-                    )
-                ),
-                createHostLogSink = () => new ConsoleLogSink(useColors: true),
-                smokeFrameLimit = command.smokeFrameLimit
-            };
-            return OwnerThreadExecution.Run(() => EditorApplication.RunAsync(launch, cancellationToken));
+                    result.SetResult(
+                        AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken)
+                    );
+                }
+                catch (Exception exception)
+                {
+                    result.SetException(exception);
+                }
+            });
+            desktop.SetApartmentState(ApartmentState.STA);
+            desktop.Start();
+            desktop.Join();
+            return result.Task.GetAwaiter().GetResult();
         }
         catch (OperationCanceledException)
         {
@@ -146,20 +107,104 @@ public static class WindowsX64EditorComposition
         }
     }
 
+    private static Task<int> RunProjectAsync(
+        string[] arguments,
+        Action<string> switchProject,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        EditorCommandLineOptions command = EditorCommandLineOptions.Parse(arguments);
+        if (command.graphicsApi is { } graphicsApi && graphicsApi != GraphicsApi.direct3D11)
+        {
+            throw new ArgumentException("The Windows Avalonia Editor requires the Direct3D 11 renderer.");
+        }
+        _ = WindowsX64ApplicationLocations.userDataRoot;
+        string project = Path.GetFullPath(command.projectDirectory);
+        string persistentRoot = Path.Combine(project, "Library", "PersistentData");
+        IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
+        BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
+            Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
+            WindowsX64BuildModule.target.id,
+            nativeDependencies: command.nativeDependencies
+        );
+        var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
+        var launch = new EditorLaunchOptions
+        {
+            defaultBuildTarget = WindowsX64BuildModule.target.id,
+            projectDirectory = project,
+            automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
+            keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"),
+            adapterCatalog = adapters,
+            shell = new ShellOptions
+            {
+                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem) with
+                {
+                    platform = AvaloniaPlatformProvider.backendID
+                },
+                window = new PlatformWindowOptions
+                {
+                    title = "InnoEngine Editor",
+                    width = 1600,
+                    height = 900,
+                    visible = command.windowVisible,
+                    resizable = true,
+                    highPixelDensity = true
+                },
+                preferredGraphicsApi = GraphicsApi.direct3D11,
+                // BGFX creates its D3D11 device with D3D11_CREATE_DEVICE_SINGLETHREADED.
+                forceSingleThreadedRendering = true,
+                sRgbBackbuffer = true
+            },
+            presentation = AvaloniaPresentationProvider.backendID,
+            createPresentation = (
+                presentation,
+                createRuntime
+            ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
+            frameDriver = new ScheduledShellFrameDriver(
+                token => new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(16), token))
+            ),
+            distribution = StandardBuildDistribution.Create(buildContext).build,
+            buildContext = buildContext,
+            presentationCompiler = presentationCompiler,
+            supportPackRoot = Path.Combine(
+                Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
+                "SupportPacks"
+            ),
+            createEngineHost = CreateEngineHost,
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
+            createSessionLogSink = (
+                kind,
+                session
+            ) => new FileLogSink(
+                Path.Combine(
+                    persistentRoot,
+                    kind == RuntimeSessionKind.Play ? "inno.editor.play" : "inno.editor",
+                    "Logs",
+                    session.ToString()
+                )
+            ),
+            createHostLogSink = () => new ConsoleLogSink(useColors: true),
+            smokeFrameLimit = command.smokeFrameLimit
+        };
+        return EditorApplication.RunAsync(launch, cancellationToken);
+    }
+
     private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
         => new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {
-                platform = new PlatformBackendCatalog([new Sdl3PlatformBackendProvider(new WindowsX64Sdl3HostIntegration())]),
+                platform = new PlatformBackendCatalog(
+                    [new AvaloniaPlatformProvider(_ => WindowsX64EditorRenderWindow.Create(), useWindowIcon: true)]
+                ),
                 rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
             [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
             [
-                new ImGuiPresentationProvider(
-                    new ImGuiInteractionOptions(commandKeyBehavior: false, horizontalWheelDirection: 1),
-                    BgfxImGuiRenderer.Create,
-                    Sdl3PlatformApplicationImGuiExtensions.CreatePresentationContext
+                new AvaloniaPresentationProvider(
+                    static device => ((BgfxDevice)device).DescribeTexture,
+                    static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
+                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements()
                 )
             ]
         );
@@ -173,7 +218,8 @@ public static class WindowsX64EditorComposition
 
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment
+        ScriptModuleDeployment deployment,
+        IReadOnlyList<Assembly> editorSharedAssemblies
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),
@@ -182,8 +228,10 @@ public static class WindowsX64EditorComposition
         domain = deployment.domain,
         scope = deployment.scope,
         preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+        managedDependencyNames = deployment.managedDependencyNames,
         upstreamModuleNames = deployment.upstreamModuleNames,
         assemblyScopes = deployment.assemblyScopes,
+        editorSharedAssemblies = editorSharedAssemblies,
         collectible = true
     };
 }

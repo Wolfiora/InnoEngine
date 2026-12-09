@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_ACTIVE_SCENE,
+    SceneActionIDs.SET_ACTIVE_SCENE,
     description = "Makes the target scene the active scene for new objects."
 )]
 internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : EditorAction<GameScene>

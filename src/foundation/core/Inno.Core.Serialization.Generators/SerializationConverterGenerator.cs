@@ -15,11 +15,11 @@ namespace Inno.Core.Serialization.Generators;
 [Generator(LanguageNames.CSharp)]
 public sealed class SerializationConverterGenerator : IIncrementalGenerator
 {
-    private const string C_GENERATE_ATTRIBUTE = "Inno.Core.Serialization.GenerateSerializationConverterAttribute";
+    private const string GENERATE_ATTRIBUTE = "Inno.Core.Serialization.GenerateSerializationConverterAttribute";
 
-    private const string C_PROPERTY_ATTRIBUTE = "Inno.Core.Serialization.SerializablePropertyAttribute";
+    private const string PROPERTY_ATTRIBUTE = "Inno.Core.Serialization.SerializablePropertyAttribute";
 
-    private const string C_SERIALIZABLE_INTERFACE = "Inno.Core.Serialization.ISerializable";
+    private const string SERIALIZABLE_INTERFACE = "Inno.Core.Serialization.ISerializable";
 
     private static readonly DiagnosticDescriptor INVALID_TYPE = new(
         "INNOSER001",
@@ -67,7 +67,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
     {
         IncrementalValuesProvider<INamedTypeSymbol> types = context.SyntaxProvider
             .ForAttributeWithMetadataName(
-                C_GENERATE_ATTRIBUTE,
+                GENERATE_ATTRIBUTE,
                 static (
                     node,
                     _
@@ -214,7 +214,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             foreach (ISymbol symbol in current.GetMembers().OrderBy(GetSourceOrder))
             {
                 AttributeData? attribute = symbol.GetAttributes().FirstOrDefault(static candidate => (
-                    candidate.AttributeClass?.ToDisplayString() == C_PROPERTY_ATTRIBUTE
+                    candidate.AttributeClass?.ToDisplayString() == PROPERTY_ATTRIBUTE
                 ));
                 if (attribute is null)
                 {
@@ -356,7 +356,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
     }
 
     private static bool ImplementsSerializable(INamedTypeSymbol type)
-        => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == C_SERIALIZABLE_INTERFACE);
+        => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == SERIALIZABLE_INTERFACE);
 
     private static bool HasAccessibleParameterlessConstructor(INamedTypeSymbol type)
         => type.InstanceConstructors.Any(static constructor => (

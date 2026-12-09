@@ -1,5 +1,4 @@
 using System;
-using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.References;
 using Inno.Rendering.Runtime;
@@ -13,7 +12,6 @@ public sealed class EditorViewportContext
 {
     internal EditorViewportContext(
         EditorContext editor,
-        EditorInteractions interactions,
         EditorViewportKindID kind,
         string viewportID,
         int pixelWidth,
@@ -26,7 +24,6 @@ public sealed class EditorViewportContext
         RenderOutputInput input
     ) {
         this.editor = editor;
-        this.interactions = interactions;
         this.kind = kind;
         this.viewportID = viewportID;
         this.pixelWidth = pixelWidth;
@@ -43,11 +40,6 @@ public sealed class EditorViewportContext
     /// Gets the current Editor context.
     /// </summary>
     public EditorContext editor { get; }
-
-    /// <summary>
-    /// Gets the shared Editor interaction and selection service.
-    /// </summary>
-    public EditorInteractions interactions { get; }
 
     /// <summary>
     /// Gets the open viewport purpose.
@@ -104,7 +96,6 @@ public sealed class EditorViewportContext
         ArgumentNullException.ThrowIfNull(layer);
         return new EditorViewportContext(
             editor,
-            interactions,
             kind,
             viewportID,
             pixelWidth,

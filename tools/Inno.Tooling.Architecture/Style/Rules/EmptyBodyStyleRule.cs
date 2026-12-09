@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // the header ends.
 internal sealed class EmptyBodyStyleRule : StyleRule
 {
-    private const string C_ID = "B-07";
+    private const string ID = "B-07";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -22,7 +22,7 @@ internal sealed class EmptyBodyStyleRule : StyleRule
     ) {
         foreach (StyleEdit edit in Fix(source))
         {
-            findings.Add(source.Finding(C_ID, edit.end - 1, "Write an empty body as '{}' on the line where the header ends."));
+            findings.Add(source.Finding(ID, edit.end - 1, "Write an empty body as '{}' on the line where the header ends."));
         }
     }
 

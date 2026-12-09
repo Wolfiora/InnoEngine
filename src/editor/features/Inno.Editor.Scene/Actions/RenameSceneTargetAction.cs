@@ -4,7 +4,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.C_RENAME, transactional = true, description = "Renames the target scene or game object.")]
+[EditorAction(SceneActionIDs.RENAME, transactional = true, description = "Renames the target scene or game object.")]
 internal sealed class RenameSceneTargetAction(SceneEdits edits) : EditorAction<EngineObject, string>
 {
     /// <inheritdoc/>

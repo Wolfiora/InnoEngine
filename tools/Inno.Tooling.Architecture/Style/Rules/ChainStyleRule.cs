@@ -11,9 +11,9 @@ namespace Inno.Tooling.Architecture;
 // chain starts, and consecutive calls after the first break each take their own line.
 internal sealed class ChainStyleRule : StyleRule
 {
-    private const string C_ID = "W-03";
+    private const string ID = "W-03";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -25,7 +25,7 @@ internal sealed class ChainStyleRule : StyleRule
     ) {
         foreach ((int position, string message, List<StyleEdit> _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, position, message));
+            findings.Add(source.Finding(ID, position, message));
         }
     }
 
@@ -66,7 +66,7 @@ internal sealed class ChainStyleRule : StyleRule
             int calls = links.Count(IsCall);
             if (IsCall(links[^1]) && Name(links[^1]) == "ConfigureAwait") calls--;
             if (calls < 2) continue;
-            int indent = source.Indentation(top.SpanStart) + StyleLayout.C_INDENT;
+            int indent = source.Indentation(top.SpanStart) + StyleLayout.INDENT;
             string lineBreak = "\n" + new string(' ', indent);
             int delta = indent - source.Indentation(line.Start);
             bool isFirstCall = true;
@@ -115,7 +115,7 @@ internal sealed class ChainStyleRule : StyleRule
             int lastLine = source.LineNumber(top.Span.End);
             if (firstLine == lastLine) continue;
             ExpressionSyntax[] links = chain.OrderBy(static link => Dot(link).SpanStart).ToArray();
-            int indent = source.Indentation(top.SpanStart) + StyleLayout.C_INDENT;
+            int indent = source.Indentation(top.SpanStart) + StyleLayout.INDENT;
             string lineBreak = "\n" + new string(' ', indent);
             List<StyleEdit> edits = [];
             string? message = null;

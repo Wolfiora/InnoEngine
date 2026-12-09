@@ -59,7 +59,7 @@ public readonly struct EditorInteraction
     /// <see langword="true"/> when the built-in selection action executed; otherwise, <see langword="false"/>.
     /// </returns>
     public bool Select()
-        => Execute(target is null ? EditorBuiltInInteractionIDs.C_CLEAR_SELECTION : EditorBuiltInInteractionIDs.C_SELECT).accepted;
+        => Execute(target is null ? EditorBuiltInInteractionIDs.CLEAR_SELECTION : EditorBuiltInInteractionIDs.SELECT).accepted;
 
     /// <summary>
     /// Queries an action for this area and target.
@@ -203,6 +203,14 @@ public readonly struct EditorInteraction
     /// The source object's domain-qualified transient identity.
     /// </returns>
     public RuntimeIdentity BeginDrag(EditorDragData data) => m_interactions.BeginDrag(area, data);
+
+    /// <summary>
+    /// Clears this native gesture if the matching managed drag is still active.
+    /// </summary>
+    /// <param name="identity">
+    /// The original identity returned by <see cref="BeginDrag"/>.
+    /// </param>
+    public void EndDrag(RuntimeIdentity identity) => m_interactions.EndDrag(identity);
 
     /// <summary>
     /// Queries this handle as a drop target.

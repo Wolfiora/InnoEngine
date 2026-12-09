@@ -106,7 +106,7 @@ public sealed class EditorAutomationClient : IDisposable
         try
         {
             if (request.sessionID != session.sessionID || request.requestID == Guid.Empty
-                || request.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+                || request.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
             ) {
                 throw new ArgumentException("The request must identify this exact live session and protocol.", nameof(request));
             }
@@ -154,7 +154,7 @@ public sealed class EditorAutomationClient : IDisposable
                                    ?? throw new EndOfStreamException("The Editor disconnected before returning an outcome.");
             EditorAutomationResponse response = EditorAutomationProtocol.ReadResponse(responseBytes);
             if (response.sessionID != session.sessionID || response.requestID != request.requestID
-                || response.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+                || response.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
             ) {
                 throw new InvalidDataException("The Editor response does not match the requested session and operation.");
             }
@@ -197,7 +197,7 @@ public sealed class EditorAutomationClient : IDisposable
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(session);
-        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.C_PROTOCOL_VERSION
+        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
             || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
         ) {
             throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));

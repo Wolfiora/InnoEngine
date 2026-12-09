@@ -13,7 +13,7 @@ public sealed class ShaderGraphNodeOutputsCompiler : IShaderNodeCompiler
     /// <summary>
     /// Gets the definition id text used by the current instance.
     /// </summary>
-    public string definitionID => ShaderGraphNodes.C_OUTPUT_DEFINITION_ID;
+    public string definitionID => ShaderGraphNodes.OUTPUT_DEFINITION_ID;
 
     /// <summary>
     /// Gets a ports required by the implemented contract.
@@ -25,7 +25,7 @@ public sealed class ShaderGraphNodeOutputsCompiler : IShaderNodeCompiler
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
-        => context.Read(ShaderGraphDocument.C_SETTINGS_KEY, new ShaderGraphNodeOutputSettings()).ports
+        => context.Read(ShaderGraphDocument.SETTINGS_KEY, new ShaderGraphNodeOutputSettings()).ports
             .Select(static value => value.ToPort(GraphPortDirection.Input))
             .ToArray();
 

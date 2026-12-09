@@ -20,7 +20,7 @@ namespace Inno.Rendering.Runtime;
 [RuntimeSubsystem("inno.runtime.rendering", order = 1000, lifetime = RuntimeSubsystemLifetime.Host)]
 public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink, IViewContentCollector
 {
-    private const int C_MAX_QUEUED_REQUESTS = 4096;
+    private const int MAX_QUEUED_REQUESTS = 4096;
 
     private static readonly RenderPhaseID PRESENTATION_BACKGROUND_PHASE = new("inno.runtime.presentation-background");
 
@@ -79,7 +79,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// Owner-bound structured diagnostic producer.
     /// </param>
     /// <param name="contributors">
-    /// Optional frame-final contributors such as an ImGui backend.
+    /// Optional frame-final contributors.
     /// </param>
     /// <param name="targetArtifacts">
     /// Provider of immutable target artifacts. Editor hosts may provide an asynchronous authoring-backed

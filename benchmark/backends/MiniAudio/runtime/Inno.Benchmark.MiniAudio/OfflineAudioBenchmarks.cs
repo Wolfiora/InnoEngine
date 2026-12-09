@@ -15,21 +15,21 @@ namespace Inno.Benchmark.MiniAudio;
 [MemoryDiagnoser]
 public class OfflineAudioBenchmarks
 {
-    private const int C_RATE = 48_000;
-    private const int C_FRAMES = 4800;
+    private const int RATE = 48_000;
+    private const int FRAMES = 4800;
 
     private readonly WaveSource m_source = new();
     private IAudioDevice m_device = null!;
     private AudioClipHandle m_clip;
 
     [IterationSetup(Target = nameof(DecodeToReady))]
-    public void Open() => m_device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true, sampleRate = C_RATE });
+    public void Open() => m_device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true, sampleRate = RATE });
 
     [Benchmark]
     public void DecodeToReady()
     {
         m_clip = m_device.CreateClip(
-            new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, C_RATE, C_FRAMES, m_source.length),
+            new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, RATE, FRAMES, m_source.length),
             m_source
         );
         if (!m_clip.isValid || !SpinWait.SpinUntil(
@@ -70,7 +70,7 @@ public class OfflineAudioBenchmarks
     [Benchmark]
     public AudioClipHandle StreamFirstBlock()
         => ((IAudioStreamClipDevice)m_device).CreateStreamClip(
-            new AudioClipDescriptor(new AudioCodecID("benchmark/pcm"), AudioClipLoadMode.Stream, 1, C_RATE, C_FRAMES, m_source.length),
+            new AudioClipDescriptor(new AudioCodecID("benchmark/pcm"), AudioClipLoadMode.Stream, 1, RATE, FRAMES, m_source.length),
             () => new WaveCursor(m_source.OpenRead())
         );
 
@@ -162,20 +162,20 @@ public class OfflineAudioBenchmarks
             using var memory = new MemoryStream();
             using var writer = new BinaryWriter(memory);
             writer.Write("RIFF"u8);
-            writer.Write(36 + C_FRAMES * 2);
+            writer.Write(36 + FRAMES * 2);
             writer.Write("WAVEfmt "u8);
             writer.Write(16);
             writer.Write((short)1);
             writer.Write((short)1);
-            writer.Write(C_RATE);
-            writer.Write(C_RATE * 2);
+            writer.Write(RATE);
+            writer.Write(RATE * 2);
             writer.Write((short)2);
             writer.Write((short)16);
             writer.Write("data"u8);
-            writer.Write(C_FRAMES * 2);
-            for (int i = 0; i < C_FRAMES; i++)
+            writer.Write(FRAMES * 2);
+            for (int i = 0; i < FRAMES; i++)
             {
-                writer.Write((short)(10_000 * Math.Sin(i * Math.Tau * 440 / C_RATE)));
+                writer.Write((short)(10_000 * Math.Sin(i * Math.Tau * 440 / RATE)));
             }
             m_bytes = memory.ToArray();
             this.contentHash = Convert.ToHexString(SHA256.HashData(m_bytes));

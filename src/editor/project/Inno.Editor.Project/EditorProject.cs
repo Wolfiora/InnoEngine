@@ -88,10 +88,21 @@ public sealed class EditorProject : IDisposable
     /// <summary>
     /// Advances plugin discovery and asset reconciliation on the owning editor thread.
     /// </summary>
-    public void Update()
+    public void Update() => Update(allowPluginRefresh: true);
+
+    /// <summary>
+    /// Advances asset reconciliation and, when allowed, processes pending Plugin source changes.
+    /// </summary>
+    /// <param name="allowPluginRefresh">
+    /// Whether the Editor currently permits publishing a Plugin generation.
+    /// </param>
+    public void Update(bool allowPluginRefresh)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        plugins.Update();
+        if (allowPluginRefresh)
+        {
+            plugins.Update();
+        }
         assets.Update();
     }
 
@@ -124,6 +135,36 @@ public sealed class EditorProject : IDisposable
         EngineHost engineHost,
         string dotnetHost,
         CancellationToken cancellationToken = default
+    ) => Open(projectDirectory, engineHost, dotnetHost, null, cancellationToken);
+
+    /// <summary>
+    /// Opens an editor project with the host's compiler for interactive presentation scripts.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The project root containing Assets, Plugins and Library.
+    /// </param>
+    /// <param name="engineHost">
+    /// The borrowed metadata-configured engine, which must outlive this project.
+    /// </param>
+    /// <param name="dotnetHost">
+    /// The explicit SDK executable used by formal script compilation.
+    /// </param>
+    /// <param name="presentationCompiler">
+    /// The optional host compiler for marked Editor presentation assemblies.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before acquiring project ownership.
+    /// </param>
+    /// <returns>
+    /// The independently owned project. Dispose it after sessions and compilation have retired.
+    /// </returns>
+    /// <seealso cref="Open(string, EngineHost, string, CancellationToken)"/>
+    public static EditorProject Open(
+        string projectDirectory,
+        EngineHost engineHost,
+        string dotnetHost,
+        IScriptPresentationCompiler? presentationCompiler,
+        CancellationToken cancellationToken
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         ArgumentNullException.ThrowIfNull(engineHost);
@@ -175,7 +216,7 @@ public sealed class EditorProject : IDisposable
             );
             ProjectSettingsStore settings = resources.Own(
                 new ProjectSettingsStore(
-                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.C_PROJECT))),
+                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                     engineHost.types,
                     engineHost.serialization,
                     ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
@@ -205,7 +246,8 @@ public sealed class EditorProject : IDisposable
                 new ScriptCompilerOptions
                 {
                     projectRootDirectory = projectRoot,
-                    compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
+                    compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
+                    presentationCompiler = presentationCompiler
                 },
                 assets,
                 plugins

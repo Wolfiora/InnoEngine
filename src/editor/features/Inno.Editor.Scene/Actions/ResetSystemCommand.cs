@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_RESET_SYSTEM,
+    SceneActionIDs.RESET_SYSTEM,
     priority: 100,
     transactional = true,
     description = "Resets the target game systems to their default property values."

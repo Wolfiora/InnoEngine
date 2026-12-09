@@ -33,10 +33,10 @@ public sealed class BuildCompositionTests
             new BuildTargetID("windows-x64")
         );
         BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
-        ProductNativeBuildStep editor = Assert.Single(
-            distribution.ResolveNativeProduct(target, "editor").plan.steps,
-            static step => step.id == "bgfx-tools"
-        );
+        ProductNativeBuildPlan editorPlan = distribution.ResolveNativeProduct(target, "editor").plan;
+        ProductNativeBuildPlan playerPlan = distribution.ResolveNativeProduct(target, "player").plan;
+        Assert.Equal(playerPlan.steps.Select(static step => step.id).Append("bgfx-tools"), editorPlan.steps.Select(static step => step.id));
+        ProductNativeBuildStep editor = Assert.Single(editorPlan.steps, static step => step.id == "bgfx-tools");
         ProductNativeBuildStep standalone = Assert.Single(distribution.ResolveNativeProduct(target, "shader-tools").plan.steps);
         Assert.Equal("release", editor.configuration);
         Assert.Equal(editor.configuration, standalone.configuration);

@@ -15,7 +15,7 @@ public sealed class ValidationDocumentationInputTests
     public async Task EmptyForeignSurfaceRetainsSourceProofWithoutRestoringOrBuildingTheProduct()
     {
         using var repository = new ValidationRepository();
-        const string C_FOREIGN = "src/Foreign/Foreign.Player/Foreign.Player.csproj";
+        const string FOREIGN = "src/Foreign/Foreign.Player/Foreign.Player.csproj";
         repository.Write("Product.props", "<Project />");
         repository.Write(
             "entry/InnoEngine.Editor/InnoEngine.Editor.csproj",
@@ -25,7 +25,7 @@ public sealed class ValidationDocumentationInputTests
             )
         );
         repository.Write(
-            C_FOREIGN,
+            FOREIGN,
             ValidationRepository.Project(
                 "<PropertyGroup><InnoProductId>player</InnoProductId><InnoProductTarget>foreign-fixture</InnoProductTarget></PropertyGroup>"
             )
@@ -55,9 +55,9 @@ public sealed class ValidationDocumentationInputTests
             .Single(check => check.GetProperty("id").GetString() == "documentation-api:source:default");
         Assert.Equal("Passed", source.GetProperty("status").GetString());
         JsonElement proof = Assert.Single(source.GetProperty("documentationInputs").EnumerateArray());
-        Assert.Equal(C_FOREIGN, proof.GetProperty("project").GetString());
+        Assert.Equal(FOREIGN, proof.GetProperty("project").GetString());
         Assert.Empty(proof.GetProperty("packages").EnumerateObject());
-        Assert.Matches("^[a-f0-9]{64}$", proof.GetProperty("sources").GetProperty(C_FOREIGN).GetString()!);
+        Assert.Matches("^[a-f0-9]{64}$", proof.GetProperty("sources").GetProperty(FOREIGN).GetString()!);
         Assert.Empty(Directory.EnumerateFiles(repository.PathOf("."), "project.assets.json", SearchOption.AllDirectories));
         Assert.Empty(Directory.EnumerateFiles(repository.PathOf("."), "Foreign.Player.dll", SearchOption.AllDirectories));
     }

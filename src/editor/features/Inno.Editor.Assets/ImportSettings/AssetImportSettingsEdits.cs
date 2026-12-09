@@ -17,11 +17,11 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.import-settings-edits", order: 60)]
 public sealed partial class AssetImportSettingsEdits : EditorModule
 {
-    internal const string C_HISTORY = "inno.assets/import-settings";
+    internal const string HISTORY = "inno.assets/import-settings";
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly TypeCatalog m_types;
-    private readonly EditorInteractions m_interactions;
+    private readonly IEditorInteractionHost m_interactions;
 
     /// <summary>
     /// Uses the authoring owners responsible for source identity, converter generations and shared undo.
@@ -43,7 +43,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         AssetPipeline assets,
         SerializationRegistry serialization,
         TypeCatalog types,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(serialization);
@@ -129,7 +129,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
             return m_assets.TryGetInfo(id, out AssetInfo? info) && info?.status == AssetImportStatus.Imported;
         }
         bool imported = m_assets.SaveImportSettings(path, settings, expectedFingerprint);
-        var change = new EditorHistoryChange(C_HISTORY, EditorHistoryPayload.FromBytes(m_serialization.Serialize(data)));
+        var change = new EditorHistoryChange(HISTORY, EditorHistoryPayload.FromBytes(m_serialization.Serialize(data)));
         try
         {
             m_interactions.history.RecordApplied("Change Import Settings", change);

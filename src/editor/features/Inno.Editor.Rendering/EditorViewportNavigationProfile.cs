@@ -29,12 +29,12 @@ public sealed class EditorViewportNavigationProfile
         {
             throw new ArgumentException("A valid navigation profile ID is required.", nameof(id));
         }
-        const EditorViewportNavigationCapabilities C_VALID_CAPABILITIES = EditorViewportNavigationCapabilities.Pan
-                                                                          | EditorViewportNavigationCapabilities.Zoom
-                                                                          | EditorViewportNavigationCapabilities.Orbit
-                                                                          | EditorViewportNavigationCapabilities.Fly
-                                                                          | EditorViewportNavigationCapabilities.FrameSelection;
-        if ((capabilities & ~C_VALID_CAPABILITIES) != 0)
+        const EditorViewportNavigationCapabilities VALID_CAPABILITIES = EditorViewportNavigationCapabilities.Pan
+                                                                        | EditorViewportNavigationCapabilities.Zoom
+                                                                        | EditorViewportNavigationCapabilities.Orbit
+                                                                        | EditorViewportNavigationCapabilities.Fly
+                                                                        | EditorViewportNavigationCapabilities.FrameSelection;
+        if ((capabilities & ~VALID_CAPABILITIES) != 0)
         {
             throw new ArgumentOutOfRangeException(nameof(capabilities));
         }
@@ -124,6 +124,17 @@ public sealed class EditorViewportNavigationProfile
         EditorViewportNavigationCapabilities.None,
         EditorViewportNavigationMode.Planar
     );
+
+    /// <summary>
+    /// Determines whether this profile supports the requested camera mode.
+    /// </summary>
+    /// <param name="mode">
+    /// The navigation mode to check.
+    /// </param>
+    /// <returns>
+    /// True when the profile enables the requested mode.
+    /// </returns>
+    public bool Supports(EditorViewportNavigationMode mode) => SupportsMode(capabilities, mode);
 
     private static bool SupportsMode(
         EditorViewportNavigationCapabilities capabilities,

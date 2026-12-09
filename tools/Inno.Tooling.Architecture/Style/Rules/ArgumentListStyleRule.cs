@@ -12,9 +12,9 @@ namespace Inno.Tooling.Architecture;
 // initializer, anonymous object, collection expression or multi-line string may instead hug the parentheses.
 internal sealed class ArgumentListStyleRule : StyleRule
 {
-    private const string C_ID = "A-02";
+    private const string ID = "A-02";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -27,7 +27,7 @@ internal sealed class ArgumentListStyleRule : StyleRule
         foreach (StyleList list in Violations(source))
         {
             findings.Add(
-                source.Finding(C_ID, list.open.SpanStart, "Expand the broken argument list: one argument per line and ')' on its own line.")
+                source.Finding(ID, list.open.SpanStart, "Expand the broken argument list: one argument per line and ')' on its own line.")
             );
         }
     }

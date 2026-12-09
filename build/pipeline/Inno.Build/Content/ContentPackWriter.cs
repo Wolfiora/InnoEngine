@@ -77,7 +77,7 @@ internal static class ContentPackWriter
                     }
                 }
                 var inventory = new ContentPackIndex(entries);
-                ZipArchiveEntry indexEntry = archive.CreateEntry(ContentPackIndex.C_INDEX_KEY, CompressionLevel.Optimal);
+                ZipArchiveEntry indexEntry = archive.CreateEntry(ContentPackIndex.INDEX_KEY, CompressionLevel.Optimal);
                 indexEntry.LastWriteTime = ARCHIVE_TIME;
                 await using Stream indexOutput = indexEntry.Open();
                 await indexOutput.WriteAsync(

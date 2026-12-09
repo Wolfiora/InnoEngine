@@ -37,7 +37,7 @@ public sealed partial class EditorHostTests
         Assert.Throws<InvalidOperationException>(() => definitions.Describe(retired));
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetName().Name!.Contains("ImGui", StringComparison.Ordinal)
+            assembly => assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
         );
     }
 }

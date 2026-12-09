@@ -126,7 +126,7 @@ public sealed partial class AssetLoader
         if (sourceMount.isReadOnly && !IOFile.Exists(GetMetaPath(relativePath)))
         {
             throw new InvalidDataException(
-                $"Read-only source '{relativePath}' requires a valid '{C_META_POSTFIX}' sidecar."
+                $"Read-only source '{relativePath}' requires a valid '{META_POSTFIX}' sidecar."
             );
         }
         Guid persistentID = existingRecord?.persistentID
@@ -313,21 +313,21 @@ public sealed partial class AssetLoader
             .AsTask()
             .GetAwaiter()
             .GetResult();
-        AssetDeploymentScope deploymentScope = product.deploymentScope ?? importer.deploymentScope;
-        if (!Enum.IsDefined(deploymentScope))
+        AssetDeploymentScope declaredScope = product.deploymentScope ?? importer.deploymentScope;
+        if (!Enum.IsDefined(declaredScope))
         {
             throw new InvalidOperationException(
                 $"Importer '{importer.GetType().FullName}' declares an unsupported deployment scope."
             );
         }
         bool hasRuntimeOutput = product.outputs.ContainsKey("runtime");
-        if (deploymentScope == AssetDeploymentScope.Runtime && !hasRuntimeOutput)
+        if (declaredScope == AssetDeploymentScope.Runtime && !hasRuntimeOutput)
         {
             throw new InvalidOperationException(
                 $"Runtime importer '{importer.GetType().FullName}' must write a 'runtime' artifact output."
             );
         }
-        if (deploymentScope == AssetDeploymentScope.AuthoringOnly && hasRuntimeOutput)
+        if (declaredScope != AssetDeploymentScope.Runtime && hasRuntimeOutput)
         {
             throw new InvalidOperationException(
                 $"Authoring-only importer '{importer.GetType().FullName}' cannot write a 'runtime' artifact output."
@@ -369,7 +369,7 @@ public sealed partial class AssetLoader
             relativePath = relativePath,
             sourceHash = sourceHash,
             importerId = importer.importerID,
-            deploymentScope = (int)deploymentScope,
+            deploymentScope = (int)AssetScopeRules.GetEffectiveScope(context.assetPath, declaredScope),
             stableAssetTypeId = assetTypeRef.stableID,
             assetStateBytes = state,
             runtimeDependencies = runtimeDependencies.Select(ToData).ToArray(),

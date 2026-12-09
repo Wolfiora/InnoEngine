@@ -6,7 +6,7 @@ using Inno.Scene.Components;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SET_TRANSFORM,
+    SceneActionIDs.SET_TRANSFORM,
     transactional = true,
     description = "Assigns position, rotation or scale on the target game object transforms."
 )]

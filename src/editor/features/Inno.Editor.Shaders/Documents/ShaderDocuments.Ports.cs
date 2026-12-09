@@ -52,7 +52,7 @@ public sealed partial class ShaderDocuments
             {
                 draft.portSnapshots[node.id] = ShaderGraphDocument.Read(
                     node,
-                    C_PORT_SNAPSHOT,
+                    PORT_SNAPSHOT,
                     Array.Empty<ShaderPortSnapshot>(),
                     m_serialization,
                     context
@@ -61,7 +61,7 @@ public sealed partial class ShaderDocuments
             List<ShaderNodePort> ports = [];
             try
             {
-                if (node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+                if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 {
                     ShaderGraphStageSettings settings = ShaderGraphDocument.Read(
                         node,
@@ -161,6 +161,6 @@ public sealed partial class ShaderDocuments
                 )
             )
             .ToArray();
-        Diagnostics.Set(draft.id, C_NODE_DIAGNOSTIC_GROUP, diagnostics, draft.path.ToString());
+        Diagnostics.Set(draft.id, NODE_DIAGNOSTIC_GROUP, diagnostics, draft.path.ToString());
     }
 }

@@ -5,7 +5,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorHistoryHandler(SceneHistoryKinds.C_ORDER)]
+[EditorHistoryHandler(SceneHistoryKinds.ORDER)]
 internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
 {
     private readonly EditorSceneWorkspace m_workspace;

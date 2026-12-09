@@ -211,9 +211,9 @@ public sealed class NativeDependencyManifestTests : IDisposable
     public async Task IndexFlagsCannotHideChangedConsumerSourceBytes()
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();
-        const string C_RELATIVE = "component/Source/source.h";
-        await GitAsync(fixture.consumer, "update-index", "--assume-unchanged", C_RELATIVE);
-        string source = Path.Combine(fixture.consumer, C_RELATIVE);
+        const string RELATIVE = "component/Source/source.h";
+        await GitAsync(fixture.consumer, "update-index", "--assume-unchanged", RELATIVE);
+        string source = Path.Combine(fixture.consumer, RELATIVE);
         DateTime timestamp = File.GetLastWriteTimeUtc(source);
         File.WriteAllText(source, "native other");
         File.SetLastWriteTimeUtc(source, timestamp);

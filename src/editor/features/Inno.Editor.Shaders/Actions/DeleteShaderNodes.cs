@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Shaders;
 
 [EditorAction(
-    ShaderActionIDs.C_DELETE,
+    ShaderActionIDs.DELETE,
     transactional = true,
     description = "Deletes the selected shader nodes and their connections."
 )]

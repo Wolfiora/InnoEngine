@@ -45,7 +45,7 @@ internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
         EngineResourceEnvelope envelope = context.serialization.Deserialize<EngineResourceEnvelope>(
             context.sourceBytes.ToArray()
         );
-        envelope.Validate(EngineResourceEnvelope.C_PREFAB_KIND);
+        envelope.Validate(EngineResourceEnvelope.PREFAB_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
         PrefabAsset asset = PrefabAsset.CreateImported(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
@@ -81,7 +81,7 @@ internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
             context.serialization.Serialize(
                 new EngineResourceEnvelope
                 {
-                    resourceKind = EngineResourceEnvelope.C_PREFAB_KIND,
+                    resourceKind = EngineResourceEnvelope.PREFAB_KIND,
                     payload = content.GetPayload(),
                     dependencies = content.GetDependencies()
                 }

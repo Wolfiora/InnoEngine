@@ -11,7 +11,7 @@ namespace Inno.Editor.Exporting;
 /// </summary>
 /// <remarks>
 /// All calls run on the workspace owner thread. The host owns the borrowed store and History.
-/// Capture before staging; submit the edited value through BuildSettingsActionIDs.C_APPLY.
+/// Capture before staging; submit the edited value through BuildSettingsActionIDs.APPLY.
 /// </remarks>
 [EditorModule("build-settings")]
 public sealed class BuildSettingsEdits : EditorModule
@@ -21,7 +21,7 @@ public sealed class BuildSettingsEdits : EditorModule
 
     internal BuildSettingsEdits(
         BuildSettingsStore settings,
-        EditorInteractions interactions
+        IEditorInteractionHost interactions
     ) {
         m_settings = settings;
         m_history = interactions.history;

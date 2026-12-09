@@ -8,9 +8,9 @@ namespace Inno.Tooling.Architecture;
 // exactly one final newline and at most one consecutive blank line.
 internal sealed class FileTextStyleRule : StyleRule
 {
-    private const string C_ID = "F-01";
+    private const string ID = "F-01";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -22,7 +22,7 @@ internal sealed class FileTextStyleRule : StyleRule
     ) {
         foreach (Violation violation in Scan(source))
         {
-            findings.Add(source.Finding(C_ID, violation.start, violation.message));
+            findings.Add(source.Finding(ID, violation.start, violation.message));
         }
     }
 

@@ -30,11 +30,6 @@ public readonly record struct PresentationBackendID
     }
 
     /// <summary>
-    /// Gets the identifier of the bundled ImGui implementation.
-    /// </summary>
-    public static PresentationBackendID imGui { get; } = new("inno.presentation.imgui");
-
-    /// <summary>
     /// Gets the stable identifier; a default value is unassigned.
     /// </summary>
     public string value { get; } = string.Empty;

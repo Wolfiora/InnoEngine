@@ -54,7 +54,7 @@ public static class EditorAutomationSessions
                     EditorAutomationJsonContext.Default.EditorAutomationSession
                 );
                 if (session is not null
-                    && session.protocolVersion == EditorAutomationProtocol.C_PROTOCOL_VERSION
+                    && session.protocolVersion == EditorAutomationProtocol.PROTOCOL_VERSION
                     && session.sessionID != Guid.Empty
                     && session.pipeName == PipeName(session.sessionID) && Path.IsPathFullyQualified(session.projectDirectory)
                     && Path.GetFileNameWithoutExtension(path) == session.sessionID.ToString("N")

@@ -181,7 +181,7 @@ internal static partial class ValidationPlanner
             if (owners.Length == 0
                 && inputs.GetValueOrDefault(change, "missing") != "missing"
                 && !IsDocumentation(change)
-                && change != ValidationRunner.C_TEST_EXECUTOR
+                && change != ValidationRunner.TEST_EXECUTOR
                 && !IsWorkflowInput(change) && !IsEditorProductInput(change) && IsExecutable(change)
             ) {
                 if (change is "global.json" or "Directory.Solution.targets" or "InnoEngine.sln")
@@ -364,7 +364,7 @@ internal static partial class ValidationPlanner
         {
             affected.UnionWith(paths);
         }
-        const string C_EDITOR = "entry/InnoEngine.Editor/InnoEngine.Editor.csproj";
+        const string EDITOR = "entry/InnoEngine.Editor/InnoEngine.Editor.csproj";
         bool releaseConfiguration = full
             || changes.Any(
                 path => path == "Directory.Build.targets" || path.EndsWith(".Release.props", StringComparison.OrdinalIgnoreCase)
@@ -374,7 +374,7 @@ internal static partial class ValidationPlanner
                 path => (
                     path.StartsWith("build/support/", StringComparison.Ordinal)
                     || path.Contains("SupportPack", StringComparison.Ordinal) && path.StartsWith("build/", StringComparison.Ordinal)
-                    || path == ValidationRunner.C_SUPPORT_PACK
+                    || path == ValidationRunner.SUPPORT_PACK
                 )
             );
         bool playerExport = releaseConfiguration
@@ -387,14 +387,14 @@ internal static partial class ValidationPlanner
                 )
             );
         bool releaseProduct = supportPack || playerExport;
-        bool hotBuild = extended || changes.Contains(ValidationRunner.C_BUILD_CACHE);
+        bool hotBuild = extended || changes.Contains(ValidationRunner.BUILD_CACHE);
         bool editorProduct = changes.Any(path => (
-            IsEditorProductInput(path) || path.StartsWith(DirectoryOf(C_EDITOR), StringComparison.Ordinal)
-            || path.StartsWith("src/editor/panels/", StringComparison.Ordinal)
+            IsEditorProductInput(path) || path.StartsWith(DirectoryOf(EDITOR), StringComparison.Ordinal)
+            || IsEditorPresentationInput(path)
         ));
-        if (byPath.ContainsKey(C_EDITOR) && (editorProduct || hotBuild || releaseProduct))
+        if (byPath.ContainsKey(EDITOR) && (editorProduct || hotBuild || releaseProduct))
         {
-            affected.Add(C_EDITOR);
+            affected.Add(EDITOR);
         }
         if (byPath.ContainsKey("entry/InnoEngine.Build/InnoEngine.Build.csproj") && releaseProduct)
         {
@@ -565,22 +565,22 @@ internal static partial class ValidationPlanner
         bool scriptExamples = scriptPages.Count != 0;
         if (scriptExamples)
         {
-            const string C_BUILD_ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
-            if (!byPath.ContainsKey(C_BUILD_ENTRY))
+            const string BUILD_ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
+            if (!byPath.ContainsKey(BUILD_ENTRY))
             {
                 throw new InvalidDataException(
                     "Script documentation examples require the existing Build entry and its evaluated projection closure."
                 );
             }
-            documentationOwners.Add(C_BUILD_ENTRY);
-            const string C_EDITOR_ENTRY = "entry/InnoEngine.Editor/InnoEngine.Editor.csproj";
-            if (!byPath.ContainsKey(C_EDITOR_ENTRY))
+            documentationOwners.Add(BUILD_ENTRY);
+            const string EDITOR_ENTRY = "entry/InnoEngine.Editor/InnoEngine.Editor.csproj";
+            if (!byPath.ContainsKey(EDITOR_ENTRY))
             {
                 throw new InvalidDataException(
                     "Script documentation examples require the declared Editor product and its public script closure."
                 );
             }
-            documentationOwners.Add(C_EDITOR_ENTRY);
+            documentationOwners.Add(EDITOR_ENTRY);
         }
 
         var nativeOwners = new HashSet<string>(
@@ -768,9 +768,9 @@ internal static partial class ValidationPlanner
             pair => new ValidationEntryInputs(root, pair.Value.sdkGraph, pair.Key, inputSets, CapturedInputs),
             StringComparer.Ordinal
         );
-        const string C_VALIDATOR = "tools/Inno.Tooling.Validation/Inno.Tooling.Validation.csproj";
-        IEnumerable<string> validatorInputs = byPath.ContainsKey(C_VALIDATOR)
-                                              ? entryInputs["managed"].Sources(C_VALIDATOR).SelectMany(key => inputSets[key])
+        const string VALIDATOR = "tools/Inno.Tooling.Validation/Inno.Tooling.Validation.csproj";
+        IEnumerable<string> validatorInputs = byPath.ContainsKey(VALIDATOR)
+                                              ? entryInputs["managed"].Sources(VALIDATOR).SelectMany(key => inputSets[key])
                                               : [];
         string[] toolingInputs = CapturedInputs(
             validatorInputs.Concat(
@@ -787,10 +787,10 @@ internal static partial class ValidationPlanner
         );
         bool toolingChanged = toolingInputs.Any(changes.Contains)
                               || removedEntries.TryGetValue("managed", out HashSet<string>? priorTooling)
-                                 && priorTooling.Contains(C_VALIDATOR);
+                                 && priorTooling.Contains(VALIDATOR);
         bool effectiveBuildChange = changes.Count > 0
                                     && changes.All(path => (
-                                        path != ValidationRunner.C_TEST_EXECUTOR && !IsWorkflowInput(path) && !IsEditorProductInput(path)
+                                        path != ValidationRunner.TEST_EXECUTOR && !IsWorkflowInput(path) && !IsEditorProductInput(path)
                                         && (removedEntries.Count > 0 && removed.Contains(path, StringComparer.Ordinal)
                                             || inputs.TryGetValue(path, out string? value)
                                                && value != "missing"
@@ -800,11 +800,11 @@ internal static partial class ValidationPlanner
         inputSets.Add("native-sources", submoduleInputs);
         // Style and XML documentation rules judge one file at a time. An incremental profile checks the changed sources;
         // a changed validator can alter any verdict, so it selects every source again.
-        const string C_ARCHITECTURE = "tools/Inno.Tooling.Architecture/Inno.Tooling.Architecture.csproj";
+        const string ARCHITECTURE = "tools/Inno.Tooling.Architecture/Inno.Tooling.Architecture.csproj";
         bool architectureChanged = changes.Overlaps(
             ["global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Solution.targets", "InnoEngine.sln"]
         )
-                                   || changes.Any(path => path.StartsWith(DirectoryOf(C_ARCHITECTURE), StringComparison.Ordinal));
+                                   || changes.Any(path => path.StartsWith(DirectoryOf(ARCHITECTURE), StringComparison.Ordinal));
         string[]? changedSources = full
                                    || architectureChanged
                                    || profile is not (ValidationProfile.PullRequest or ValidationProfile.Fast or ValidationProfile.Master)
@@ -930,7 +930,7 @@ internal static partial class ValidationPlanner
             bool baselineMatch = removed.Length > 0
                                  && (removedEntries.TryGetValue(context, out HashSet<string>? priorEntries)
                                      && priorEntries.Contains(project.path));
-            if (selected && !full && effectiveBuildChange && sourceSets is not null && project.path != C_EDITOR
+            if (selected && !full && effectiveBuildChange && sourceSets is not null && project.path != EDITOR
                 && profile is ValidationProfile.PullRequest or ValidationProfile.Fast or ValidationProfile.Master
                 && matchedSet is null && !baselineMatch && !toolingChanged
             ) {
@@ -987,7 +987,7 @@ internal static partial class ValidationPlanner
                     : "No affected input in its evaluated closure.",
                         environment,
                         ["build:" + project.path],
-                        [..selectedInputs, ValidationRunner.C_TEST_EXECUTOR],
+                        [..selectedInputs, ValidationRunner.TEST_EXECUTOR],
                         project.reusable && project.layer != "product",
                         selected ? exclusion : "Outside the affected evaluated dependency closure.",
                         context,
@@ -1019,7 +1019,7 @@ internal static partial class ValidationPlanner
         if (profile != ValidationProfile.Fast
             && checks.Any(check => check.kind == "build" && check.exclusion is null && affected.Contains(check.owner))
             && sharedManaged && !checks.Any(static check => check.kind is "products" or "test" && check.exclusion is null)
-            && !affected.Contains(C_EDITOR) && !changes.Any(IsWorkflowInput)
+            && !affected.Contains(EDITOR) && !changes.Any(IsWorkflowInput)
         ) {
             throw new InvalidDataException(
                 "Affected production inputs have no selected behavior tests. Declare their real public contract consumers."
@@ -1090,8 +1090,8 @@ internal static partial class ValidationPlanner
                         full || changes.Any(path => (
                             path.StartsWith("tests/product/Inno.Testing.EditorJourney/", StringComparison.Ordinal)
                             || path.StartsWith("tests/support/Inno.Testing.Processes/", StringComparison.Ordinal)
-                            || scenario == "Lifecycle" && (path.EndsWith("PanelLifecycle.editor.cs", StringComparison.Ordinal)
-                                                           || path.StartsWith("src/editor/panels/", StringComparison.Ordinal))
+                            || IsEditorPresentationInput(path)
+                            || scenario == "Lifecycle" && path.EndsWith("PanelLifecycle.editor.cs", StringComparison.Ordinal)
                             || scenario == "Workflows" && (path.Contains("/Workflow", StringComparison.Ordinal)
                                                            || path.StartsWith("src/editor/features/", StringComparison.Ordinal))
                         ))
@@ -1110,7 +1110,7 @@ internal static partial class ValidationPlanner
                     "native-host",
                     [editorBuild.id],
                     editorBuild.inputs
-                        .Append(ValidationRunner.C_BUILD_CACHE)
+                        .Append(ValidationRunner.BUILD_CACHE)
                         .ToArray(),
                     false,
                     null,
@@ -1140,8 +1140,8 @@ internal static partial class ValidationPlanner
         }
         if (releaseProduct && editorBuild?.context == "native")
         {
-            const string C_BUILD_ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
-            if (!byPath.ContainsKey(C_BUILD_ENTRY))
+            const string BUILD_ENTRY = "entry/InnoEngine.Build/InnoEngine.Build.csproj";
+            if (!byPath.ContainsKey(BUILD_ENTRY))
             {
                 throw new InvalidDataException("Complete product acceptance requires the declared Build entry.");
             }
@@ -1206,7 +1206,7 @@ internal static partial class ValidationPlanner
             }
             var releaseInputs = new HashSet<string>(StringComparer.Ordinal) { "@tooling", "@native-sources" };
             List<string> releaseBuilds = [];
-            string[] releaseRoots = releaseConfiguration ? [editorBuild.owner, C_BUILD_ENTRY] : [C_BUILD_ENTRY];
+            string[] releaseRoots = releaseConfiguration ? [editorBuild.owner, BUILD_ENTRY] : [BUILD_ENTRY];
             foreach (string owner in releaseRoots)
             {
                 VisitRelease(owner);
@@ -1284,7 +1284,7 @@ internal static partial class ValidationPlanner
                 new ValidationCheck(
                     "support-pack",
                     "support-pack",
-                    C_BUILD_ENTRY,
+                    BUILD_ENTRY,
                     "Publish and verify the source-independent Release Player Support Pack under its existing read lease.",
                     "native-host",
                     releaseBuilds.ToArray(),
@@ -1888,6 +1888,10 @@ internal static partial class ValidationPlanner
            || path is ".github/scripts/routing.py" or ".github/scripts/validation.py" or ".github/scripts/backend_artifacts.py"
               or ".github/scripts/documentation_artifacts.py" or ".github/scripts/github_artifacts.py"
               or ".github/native-targets.json" or ".github/validation-hosts.json";
+
+    private static bool IsEditorPresentationInput(string path)
+        => path.StartsWith("src/editor/presentation/", StringComparison.Ordinal)
+           || path.StartsWith("src/editor/panels/", StringComparison.Ordinal);
 
     private static bool IsEditorProductInput(string path)
         => path.StartsWith("tests/product/Inno.Testing.EditorJourney/", StringComparison.Ordinal)

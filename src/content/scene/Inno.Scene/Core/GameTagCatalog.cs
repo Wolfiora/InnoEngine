@@ -11,21 +11,21 @@ namespace Inno.Scene;
 /// Stores the project-wide tag definitions used to author and validate scene object assignments.
 /// </summary>
 [StableTypeID("5bd9122b-8ce7-4ddd-8c47-32e4235f819e")]
-[ProjectSettingDefinition(GameTagCatalog.C_SETTING_PROTOCOL_ID)]
+[ProjectSettingDefinition(GameTagCatalog.SETTING_PROTOCOL_ID)]
 public sealed class GameTagCatalog : ISerializable
 {
     /// <summary>
     /// Gets the immutable project-setting protocol value used by discovery metadata.
     /// </summary>
-    public const string C_SETTING_PROTOCOL_ID = "inno.scene.tags";
+    public const string SETTING_PROTOCOL_ID = "inno.scene.tags";
 
     [SerializableProperty]
-    private string[] m_tags = [GameObject.C_DEFAULT_TAG];
+    private string[] m_tags = [GameObject.DEFAULT_TAG];
 
     /// <summary>
     /// Gets the stable project setting protocol for the project-wide tag catalog.
     /// </summary>
-    public static ProjectSettingID settingID => new(C_SETTING_PROTOCOL_ID);
+    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
 
     /// <summary>
     /// Gets the defined tags with the immutable default tag first.
@@ -116,7 +116,7 @@ public sealed class GameTagCatalog : ISerializable
         }
         m_tags = m_tags
             .Append(normalized)
-            .OrderBy(static value => string.Equals(value, GameObject.C_DEFAULT_TAG, StringComparison.Ordinal) ? 0 : 1)
+            .OrderBy(static value => string.Equals(value, GameObject.DEFAULT_TAG, StringComparison.Ordinal) ? 0 : 1)
             .ThenBy(static value => value, StringComparer.Ordinal)
             .ToArray();
         return true;
@@ -138,7 +138,7 @@ public sealed class GameTagCatalog : ISerializable
     {
         string normalized = Normalize(tag);
         ValidateState();
-        if (string.Equals(normalized, GameObject.C_DEFAULT_TAG, StringComparison.Ordinal))
+        if (string.Equals(normalized, GameObject.DEFAULT_TAG, StringComparison.Ordinal))
         {
             return false;
         }
@@ -188,10 +188,10 @@ public sealed class GameTagCatalog : ISerializable
         }
         string[] normalized = m_tags
             .Select(Normalize)
-            .OrderBy(static value => string.Equals(value, GameObject.C_DEFAULT_TAG, StringComparison.Ordinal) ? 0 : 1)
+            .OrderBy(static value => string.Equals(value, GameObject.DEFAULT_TAG, StringComparison.Ordinal) ? 0 : 1)
             .ThenBy(static value => value, StringComparer.Ordinal)
             .ToArray();
-        if (!string.Equals(normalized[0], GameObject.C_DEFAULT_TAG, StringComparison.Ordinal))
+        if (!string.Equals(normalized[0], GameObject.DEFAULT_TAG, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("The built-in default tag must be the first project tag.");
         }

@@ -5,7 +5,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_SAVE_SCENE_TO_DIRECTORY,
+    SceneActionIDs.SAVE_SCENE_TO_DIRECTORY,
     description = "Saves the target scene as a new scene asset in a project folder."
 )]
 internal sealed class SaveSceneToDirectoryAction(IEditorSceneWorkspace workspace) : EditorAction<GameScene, string>
@@ -21,7 +21,7 @@ internal sealed class SaveSceneToDirectoryAction(IEditorSceneWorkspace workspace
     {
         string path = workspace.SaveToDirectory(context.target, context.argument);
         return EditorActionResult.SuccessWithValues(
-            new Dictionary<string, string> { [SceneActionIDs.C_PATH_VALUE] = path },
+            new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path },
             EditorObjectReference.Capture(context.target)
         );
     }

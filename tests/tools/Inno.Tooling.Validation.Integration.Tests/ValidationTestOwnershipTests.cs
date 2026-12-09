@@ -46,7 +46,7 @@ public sealed class ValidationTestOwnershipTests
         JsonElement failed = results.RootElement
             .GetProperty("results")
             .EnumerateArray()
-            .Single(item => item.GetProperty("id").GetString() == "test:" + ManagedValidationFixture.C_TEST);
+            .Single(item => item.GetProperty("id").GetString() == "test:" + ManagedValidationFixture.TEST);
         Assert.Equal("Failed", failed.GetProperty("status").GetString());
         Assert.Contains("Intentional engine test failure", failed.GetProperty("detail").GetString());
         await Assert.ThrowsAsync<InvalidDataException>(() => repository.EvidenceAsync(repository.PathOf("artifacts/run/results.json")));

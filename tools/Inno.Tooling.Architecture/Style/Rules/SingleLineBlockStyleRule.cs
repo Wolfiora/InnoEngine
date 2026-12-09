@@ -9,9 +9,9 @@ namespace Inno.Tooling.Architecture;
 // accessors have bodies is expanded with one accessor per line.
 internal sealed class SingleLineBlockStyleRule : StyleRule
 {
-    private const string C_ID = "B-09";
+    private const string ID = "B-09";
 
-    internal override string id => C_ID;
+    internal override string id => ID;
 
     internal override StyleRuleKind kind => StyleRuleKind.Layout;
 
@@ -23,7 +23,7 @@ internal sealed class SingleLineBlockStyleRule : StyleRule
     ) {
         foreach ((SyntaxToken open, List<StyleEdit> _) in Violations(source))
         {
-            findings.Add(source.Finding(C_ID, open.SpanStart, "Expand the braces: a body with content is not written on one line."));
+            findings.Add(source.Finding(ID, open.SpanStart, "Expand the braces: a body with content is not written on one line."));
         }
     }
 
@@ -70,7 +70,7 @@ internal sealed class SingleLineBlockStyleRule : StyleRule
             SyntaxToken previous = open.GetPreviousToken();
             int indentation = source.Indentation(open.SpanStart);
             string outer = "\n" + new string(' ', indentation);
-            string inner = "\n" + new string(' ', indentation + StyleLayout.C_INDENT);
+            string inner = "\n" + new string(' ', indentation + StyleLayout.INDENT);
             List<StyleEdit> edits = [];
             if (!source.IsFirstOnLine(open) && !StyleLayout.ClosesMultiLineHeader(source, previous))
             {

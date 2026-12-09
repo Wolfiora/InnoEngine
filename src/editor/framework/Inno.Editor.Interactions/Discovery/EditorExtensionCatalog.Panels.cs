@@ -37,6 +37,18 @@ internal sealed partial class EditorExtensionCatalog
 
     internal IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations() => extensions.panelDeclarations;
 
+    internal IReadOnlyList<EditorPanelAttribute> GetPanelDeclarations<TPanel>()
+        where TPanel : EditorPanel
+    {
+        Snapshot snapshot = extensions;
+        return Array.AsReadOnly(
+            snapshot.panels
+                .Where(registration => registration.panel is TPanel && !snapshot.quarantinedPanels.Contains(registration.panel))
+                .Select(static registration => registration.attribute)
+                .ToArray()
+        );
+    }
+
     internal IReadOnlyList<EditorPanelSnapshot> CapturePanels(
         int offset,
         int count

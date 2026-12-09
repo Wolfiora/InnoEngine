@@ -2,6 +2,7 @@ using System;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
+using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 
 namespace Inno.Editor.Application;

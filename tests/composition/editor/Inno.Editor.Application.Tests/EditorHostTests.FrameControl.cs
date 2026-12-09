@@ -35,7 +35,7 @@ public sealed partial class EditorHostTests
         using EditorActionClient client = host.interactions.CreateClient();
         EditorActionResult started = client.Execute(
             host.interactions.CreateRequest(
-                EditorPreviewActionIDs.C_START,
+                EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 42 },
                 [EditorObjectReference.Capture(source)]
             )
@@ -47,18 +47,18 @@ public sealed partial class EditorHostTests
         int before = system.count;
         Assert.True(
             client.Execute(
-                host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 3 }, started.objects)
+                host.interactions.CreateRequest(EditorPreviewActionIDs.STEP, new EditorFrameStep { frames = 3 }, started.objects)
             ).succeeded
         );
         Assert.Equal(before + 3, system.count);
         Assert.Equal(
             EditorActionStatus.InvalidArguments,
             client.Execute(
-                host.interactions.CreateRequest(EditorPreviewActionIDs.C_STEP, new EditorFrameStep { frames = 0 }, started.objects)
+                host.interactions.CreateRequest(EditorPreviewActionIDs.STEP, new EditorFrameStep { frames = 0 }, started.objects)
             ).status
         );
         EditorObjectReference counter = EditorObjectReference.Capture(system);
-        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.C_RESUME, started.objects)).succeeded);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, started.objects)).succeeded);
         EditorActionResult alreadyMet = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, system.count, 1));
         Assert.True(alreadyMet.succeeded, alreadyMet.message);
         Assert.Equal("0", alreadyMet.values["frames"]);

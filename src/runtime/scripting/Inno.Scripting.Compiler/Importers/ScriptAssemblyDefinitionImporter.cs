@@ -49,14 +49,7 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         {
             output.DependsOnAsset(dependency);
         }
-        if (string.IsNullOrWhiteSpace(asset.assemblyName))
-        {
-            throw new InvalidOperationException("Assembly definition name is required.");
-        }
-        if (!Enum.IsDefined(asset.scope))
-        {
-            throw new InvalidOperationException("Assembly definition scope must be Runtime or Editor.");
-        }
+        Validate(asset);
         output.SetAsset(asset);
         await output.WriteArtifactAsync("source", context.sourceBytes, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -83,12 +76,27 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
+        Validate(asset);
+        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
+            NativeAssetSourceSerialization.Export(asset, context.services)
+        );
+    }
+
+    private static void Validate(ScriptAssemblyDefinitionAsset asset)
+    {
         if (string.IsNullOrWhiteSpace(asset.assemblyName))
         {
             throw new InvalidOperationException("Assembly definition name is required.");
         }
-        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
-            NativeAssetSourceSerialization.Export(asset, context.services)
-        );
+        if (!Enum.IsDefined(asset.scope))
+        {
+            throw new InvalidOperationException("Assembly definition scope must be Runtime or Editor.");
+        }
+        if (asset.editorPresentation && asset.scope != ScriptAssemblyScope.Editor)
+        {
+            throw new InvalidOperationException("Presentation assemblies require Editor scope.");
+        }
+        asset.ValidateManagedReferences();
+        _ = asset.GetPackageReferences();
     }
 }

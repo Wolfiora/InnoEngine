@@ -105,7 +105,7 @@ public sealed class ShaderCompilerTests : IDisposable
             {
                 node.SetValue(key, value.Clone());
             }
-            if (node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             {
                 ShaderGraphStageSettings settings = ShaderGraphDocument.Read<ShaderGraphStageSettings>(
                     node,
@@ -149,7 +149,7 @@ public sealed class ShaderCompilerTests : IDisposable
             definition.passes[0]
         ];
         graph.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         graph = ShaderGraphPrograms.Bind(

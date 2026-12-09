@@ -24,7 +24,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     protected sealed override EditorActionAvailability Query(EditorActionContext context)
         => context.argument is TArgument argument
            ? Query(new EditorActionArgumentContext<TArgument>(context, argument))
-           : new EditorActionAvailability(EditorActionStatus.InvalidArguments, C_MISMATCH);
+           : new EditorActionAvailability(EditorActionStatus.InvalidArguments, MISMATCH);
 
     /// <summary>
     /// Evaluates the action for a typed argument.

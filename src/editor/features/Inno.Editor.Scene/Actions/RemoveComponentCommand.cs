@@ -6,7 +6,7 @@ using Inno.Scene.Components;
 namespace Inno.Editor.Scene;
 
 [EditorAction(
-    SceneActionIDs.C_REMOVE_COMPONENT,
+    SceneActionIDs.REMOVE_COMPONENT,
     priority: 100,
     transactional = true,
     description = "Removes the target components from their game objects."

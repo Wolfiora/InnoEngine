@@ -139,10 +139,10 @@ public static class NativeCMakeExecutor
             Directory.CreateDirectory(buildDirectory);
             string requirements = Path.Combine(buildDirectory, "BindingInputs.cmake");
             NativeBindingCMake.Write(context, sources, requirements, component, target, cancellationToken);
-            const string C_HOOK = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=";
-            string[] hooks = configure.Where(argument => argument.StartsWith(C_HOOK, StringComparison.Ordinal)).ToArray();
-            configure.RemoveAll(argument => argument.StartsWith(C_HOOK, StringComparison.Ordinal));
-            configure.Add(C_HOOK + string.Join(';', hooks.Select(argument => argument[C_HOOK.Length..]).Append(requirements)));
+            const string HOOK = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=";
+            string[] hooks = configure.Where(argument => argument.StartsWith(HOOK, StringComparison.Ordinal)).ToArray();
+            configure.RemoveAll(argument => argument.StartsWith(HOOK, StringComparison.Ordinal));
+            configure.Add(HOOK + string.Join(';', hooks.Select(argument => argument[HOOK.Length..]).Append(requirements)));
         }
         var environment = new Dictionary<string, string>(selection.environment, StringComparer.Ordinal);
         if (selection.TryResolveExecutable("python", out _))

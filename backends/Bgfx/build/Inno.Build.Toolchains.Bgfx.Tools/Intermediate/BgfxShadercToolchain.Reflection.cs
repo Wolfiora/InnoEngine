@@ -22,15 +22,15 @@ public sealed partial class BgfxShadercToolchain
         IReadOnlyList<ShaderStageBinding> bindings
     ) {
         HashSet<string> activeNames = ReadReflectedUniformNames(binary, GraphicsApi.openGL);
-        ushort count = BinaryPrimitives.ReadUInt16LittleEndian(binary.AsSpan(C_SHADER_BINARY_HEADER_SIZE));
-        int offset = C_SHADER_BINARY_HEADER_SIZE + sizeof(ushort);
+        ushort count = BinaryPrimitives.ReadUInt16LittleEndian(binary.AsSpan(SHADER_BINARY_HEADER_SIZE));
+        int offset = SHADER_BINARY_HEADER_SIZE + sizeof(ushort);
         var records = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int index = 0; index < count; index++)
         {
             int start = offset;
             int nameLength = binary[offset++];
             string name = Encoding.UTF8.GetString(binary, offset, nameLength);
-            offset += nameLength + C_SHADER_UNIFORM_METADATA_SIZE;
+            offset += nameLength + SHADER_UNIFORM_METADATA_SIZE;
             if (activeNames.Contains(name))
             {
                 records.Add(name, binary.AsSpan(start, offset - start).ToArray());
@@ -53,7 +53,7 @@ public sealed partial class BgfxShadercToolchain
             throw new InvalidDataException("The compiled GLSL uniform table exceeds the BGFX binary limit.");
         }
         using var output = new MemoryStream();
-        output.Write(binary.AsSpan(0, C_SHADER_BINARY_HEADER_SIZE));
+        output.Write(binary.AsSpan(0, SHADER_BINARY_HEADER_SIZE));
         Span<byte> encodedCount = stackalloc byte[sizeof(ushort)];
         BinaryPrimitives.WriteUInt16LittleEndian(encodedCount, (ushort)records.Count);
         output.Write(encodedCount);
@@ -86,7 +86,7 @@ public sealed partial class BgfxShadercToolchain
             throw new InvalidDataException($"The compiled GLSL uniform '{nativeName}' exceeds the BGFX binary limits.");
         }
         int registerCount = count * (type == ShaderUniformType.Mat3 ? 3 : type == ShaderUniformType.Mat4 ? 4 : 1);
-        var record = new byte[1 + name.Length + C_SHADER_UNIFORM_METADATA_SIZE];
+        var record = new byte[1 + name.Length + SHADER_UNIFORM_METADATA_SIZE];
         record[0] = (byte)name.Length;
         name.CopyTo(record, 1);
         Span<byte> metadata = record.AsSpan(1 + name.Length);

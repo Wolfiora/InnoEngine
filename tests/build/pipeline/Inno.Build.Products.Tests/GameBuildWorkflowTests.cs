@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Xunit;
 using Inno.Adapter.Content.FileSystem;
 using Inno.Adapter.Modules.DotNet;
@@ -64,6 +65,17 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
                             ? Path.Combine(outputPath, "Contents", "MacOS", "Test Game")
                             : Path.Combine(outputPath, "Test Game.exe");
         Assert.True(File.Exists(executable));
+        if (target == new BuildTargetID("macos-arm64"))
+        {
+            string contents = Path.Combine(outputPath, "Contents");
+            Assert.Contains(
+                "<key>CFBundleIconFile</key><string>logo.icns</string>",
+                File.ReadAllText(Path.Combine(contents, "Info.plist")),
+                StringComparison.Ordinal
+            );
+            Assert.True(File.Exists(Path.Combine(contents, "Resources", "logo.icns")));
+        }
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(packagedContent)!, "LICENSE-InnoEngine-Branding.txt")));
         string playerRoot = target == new BuildTargetID("macos-arm64")
                             ? Path.Combine(outputPath, "Contents", "MacOS")
                             : outputPath;
@@ -198,6 +210,56 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         );
         Assert.Equal(1, result.assetCount);
         Assert.Equal(1, result.runtimeAssemblyCount);
+    }
+
+    [Fact]
+    public async Task GameBuildRootsManagedDependenciesWithoutRegisteringThemAsModules()
+    {
+        SaveStartupScene();
+        string librarySource = typeof(Assert).Assembly.Location;
+        string libraryFileName = Path.GetFileName(librarySource);
+        string libraryName = Path.GetFileNameWithoutExtension(librarySource);
+        File.Copy(librarySource, Path.Combine(m_projectRoot, "Assets", libraryFileName));
+        m_assets.Rescan();
+        Assert.True(
+            m_assets.Save(
+                AssetPath.Project("Runtime.iasmdef"),
+                new ScriptAssemblyDefinitionAsset("ProjectRuntime", ScriptAssemblyScope.Runtime, managedReferences: [libraryFileName])
+            )
+        );
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Runtime.cs"), "public sealed class RuntimeScript {}");
+        m_assets.Rescan();
+
+        var compiler = new FixtureManagedDeploymentCompiler
+        {
+            inspectRequest = request =>
+            {
+                Assert.True(File.Exists(Path.Combine(request.codeInputDirectory, libraryFileName)));
+                XDocument project = XDocument.Load(request.projectPath);
+                Assert.Contains(project.Descendants("TrimmerRootAssembly"), item => (string?)item.Attribute("Include") == libraryName);
+            }
+        };
+        using SerializationGeneration serialization = m_engine.serialization.CaptureGeneration();
+        BuildResult result = await CreatePipeline(managedDeployments: new ManagedDeploymentCatalog([compiler])).BuildGameAsync(
+            new GameBuildRequest
+            {
+                profile = CreateProfile(new BuildTargetID("macos-arm64")),
+                outputDirectory = Path.Combine(m_root, "Builds", "ManagedDependency")
+            }
+        );
+        Assert.True(result.succeeded, string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message)));
+        string content = Path.Combine(Assert.IsType<string>(result.outputPath), "Contents", "Resources", "Content");
+        RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(
+            File.ReadAllBytes(Path.Combine(content, "catalog.inno"))
+        );
+        GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(
+            File.ReadAllBytes(Path.Combine(content, "runtime.manifest")),
+            serialization
+        );
+        GameRuntimeAssembly[] modules = manifest.modules.SelectMany(static module => module.assemblies).ToArray();
+        Assert.Contains(modules, static assembly => assembly.name == "ProjectRuntime");
+        Assert.DoesNotContain(modules, assembly => assembly.name == libraryName);
+        Assert.Equal(modules.Length, catalog.runtimeAssemblyCount);
     }
 
     [Fact]
@@ -463,6 +525,87 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         Assert.Equal("tests.export", candidate.manifest.pluginId);
         Assert.Empty(candidate.manifest.dependencies);
         Assert.Equal(PluginSourceKind.Package, candidate.sourceKind);
+    }
+
+    [Fact]
+    public async Task PluginBuildPreservesEditorMarkupAndCodeBehind()
+    {
+        const string MARKUP = "<UserControl xmlns=\"https://github.com/avaloniaui\" />";
+        const string CODE = "internal sealed partial class ExampleView : Avalonia.Controls.UserControl {}";
+        m_assets.CreateDirectory(AssetPath.Project("Editor"));
+        Assert.True(
+            m_assets.Save(
+                AssetPath.Project("Editor/Views.iasmdef"),
+                new ScriptAssemblyDefinitionAsset("Views", ScriptAssemblyScope.Editor, editorPresentation: true)
+            )
+        );
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml"), MARKUP);
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Editor", "ExampleView.axaml.cs"), CODE);
+        m_assets.Rescan();
+
+        string package = Path.Combine(m_root, "views.iplugin");
+        BuildResult result = await m_pipeline.BuildPluginAsync(new PluginBuildRequest
+        {
+            pluginID = "tests.views",
+            displayName = "Views",
+            outputPath = package
+        });
+        Assert.True(result.succeeded);
+
+        string install = Path.Combine(m_root, "Install");
+        Directory.CreateDirectory(install);
+        File.Copy(package, Path.Combine(install, "views.iplugin"));
+        PluginScanResult scan = new PluginSourceService(
+            m_engine.serialization,
+            install,
+            Path.Combine(m_root, "InstallLibrary")
+        ).Scan();
+        Assert.Empty(scan.diagnostics);
+        PluginCandidate candidate = Assert.Single(scan.candidates);
+        Assert.Equal("Assets/Editor/Views.iasmdef", Assert.Single(candidate.manifest.assemblyDefinitions));
+        Assert.Equal(MARKUP, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml")));
+        Assert.Equal(CODE, File.ReadAllText(candidate.sourceMount.Resolve("Editor/ExampleView.axaml.cs")));
+    }
+
+    [Fact]
+    public async Task PluginBuildIncludesOnlyDeclaredPortableManagedLibraries()
+    {
+        string librarySource = Path.Combine(AppContext.BaseDirectory, "Inno.Core.Graphs.dll");
+        string libraryPath = Path.Combine(m_projectRoot, "Assets", Path.GetFileName(librarySource));
+        File.Copy(librarySource, libraryPath);
+        var request = new PluginBuildRequest
+        {
+            pluginID = "tests.managedexport",
+            displayName = "Managed Export Test",
+            outputPath = Path.Combine(m_root, "managed.iplugin")
+        };
+        m_assets.Rescan();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_pipeline.BuildPluginAsync(request).AsTask());
+
+        Assert.True(
+            m_assets.Save(
+                AssetPath.Project("Runtime.iasmdef"),
+                new ScriptAssemblyDefinitionAsset(
+                    "PluginRuntimeScripts",
+                    ScriptAssemblyScope.Runtime,
+                    managedReferences: [Path.GetFileName(libraryPath)]
+                )
+            )
+        );
+        BuildResult build = await m_pipeline.BuildPluginAsync(request);
+        Assert.True(build.succeeded, string.Join(Environment.NewLine, build.diagnostics.Select(static diagnostic => diagnostic.message)));
+        string install = Path.Combine(m_root, "Install");
+        Directory.CreateDirectory(install);
+        File.Copy(request.outputPath, Path.Combine(install, "managed.iplugin"));
+        PluginScanResult scan = new PluginSourceService(
+            m_engine.serialization,
+            install,
+            Path.Combine(m_root, "InstallLibrary")
+        ).Scan();
+        Assert.Empty(scan.diagnostics);
+        PluginCandidate candidate = Assert.Single(scan.candidates);
+        Assert.Equal("Assets/" + Path.GetFileName(libraryPath), Assert.Single(candidate.manifest.managedDependencies));
+        Assert.Equal(File.ReadAllBytes(libraryPath), File.ReadAllBytes(candidate.sourceMount.Resolve(Path.GetFileName(libraryPath))));
     }
 
     [Fact]

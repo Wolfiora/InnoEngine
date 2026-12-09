@@ -8,7 +8,7 @@ using Inno.Scene;
 
 namespace Inno.Editor.Application.Tests;
 
-[EditorViewportContributorExtension(CaptureRetirementPipeline.C_CONTRIBUTOR_ID, "inno.editor.viewport.game")]
+[EditorViewportContributorExtension(CaptureRetirementPipeline.CONTRIBUTOR_ID, "inno.editor.viewport.game")]
 public sealed class CaptureRetirementViewportContributor : EditorViewportContributor
 {
     public override bool CanContribute(EditorViewportContext context)
@@ -20,7 +20,7 @@ public sealed class CaptureRetirementViewportContributor : EditorViewportContrib
         _ = context;
         return new EditorViewportContribution(
             new RenderFrameData(),
-            new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.C_ID }
+            new RenderPipelineAsset { pipelineTypeId = CaptureRetirementPipeline.ID }
         );
     }
 }

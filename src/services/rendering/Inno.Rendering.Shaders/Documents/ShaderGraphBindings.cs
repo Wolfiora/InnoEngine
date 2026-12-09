@@ -51,7 +51,7 @@ public static class ShaderGraphBindings
         }
         GraphDocument candidate = graph.Clone();
         HashSet<string> stages = graph.nodes
-            .Where(node => removed.Contains(node.id) && node.definitionID == ShaderGraphDocument.C_OUTPUT_DEFINITION_ID)
+            .Where(node => removed.Contains(node.id) && node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Select(static node => node.id.value)
             .ToHashSet(StringComparer.Ordinal);
         foreach (GraphNodeRecord node in graph.nodes)
@@ -62,7 +62,7 @@ public static class ShaderGraphBindings
             }
         }
 
-        ShaderGraphPassProgram[] programs = graph.metadata.ContainsKey(ShaderGraphPrograms.C_BINDINGS_KEY)
+        ShaderGraphPassProgram[] programs = graph.metadata.ContainsKey(ShaderGraphPrograms.BINDINGS_KEY)
                                             ? ShaderGraphPrograms.Read(graph, serialization, context)
                                             : [];
         HashSet<string> affectedPasses = programs.Where(program => program.stages.Any(stages.Contains))
@@ -108,7 +108,7 @@ public static class ShaderGraphBindings
         {
             candidate.RemoveNode(id);
         }
-        if (!candidate.metadata.ContainsKey(ShaderGraphDocument.C_DEFINITION_KEY))
+        if (!candidate.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY))
         {
             return candidate;
         }
@@ -157,7 +157,7 @@ public static class ShaderGraphBindings
             })
             .ToArray();
         candidate.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
         );
         return candidate;
@@ -299,7 +299,7 @@ public static class ShaderGraphBindings
         }
         definition.properties = properties.ToArray();
         candidate.SetMetadata(
-            ShaderGraphDocument.C_DEFINITION_KEY,
+            ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
         );
         return candidate;

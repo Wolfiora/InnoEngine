@@ -26,6 +26,7 @@ public sealed class FilePlayerSupportPackPreparation
     private readonly INativeProductExecutor m_nativeExecutor;
     private readonly INativeToolchainProvider m_toolchainProvider;
     private readonly IReadOnlyList<string> m_preparationInputs;
+    private readonly IReadOnlyList<string> m_linkInputs;
     private readonly BuildHostDescriptor m_host;
     private readonly INativeBindingGenerator m_bindingGenerator;
 
@@ -71,6 +72,9 @@ public sealed class FilePlayerSupportPackPreparation
     /// <param name="preparationInputs">
     /// The platform-owned preparation and validator implementation files included in source identity.
     /// </param>
+    /// <param name="linkInputs">
+    /// Checkout-relative platform files to freeze and stage alongside the publication template.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// A platform identifier or required target string is blank.
     /// </exception>
@@ -90,7 +94,8 @@ public sealed class FilePlayerSupportPackPreparation
         INativeToolchainProvider toolchainProvider,
         BuildHostDescriptor host,
         INativeBindingGenerator bindingGenerator,
-        IReadOnlyList<string> preparationInputs
+        IReadOnlyList<string> preparationInputs,
+        params string[] linkInputs
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(target.value);
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
@@ -110,7 +115,9 @@ public sealed class FilePlayerSupportPackPreparation
         m_toolchainProvider = toolchainProvider;
         ArgumentNullException.ThrowIfNull(bindingGenerator);
         ArgumentNullException.ThrowIfNull(preparationInputs);
+        ArgumentNullException.ThrowIfNull(linkInputs);
         m_preparationInputs = Array.AsReadOnly(preparationInputs.ToArray());
+        m_linkInputs = Array.AsReadOnly(linkInputs.ToArray());
         m_bindingGenerator = bindingGenerator;
         m_host = host;
         m_target = target;
@@ -149,7 +156,7 @@ public sealed class FilePlayerSupportPackPreparation
         {
             throw new FileNotFoundException("The Player publication template is absent.", template);
         }
-        NativeBuildContext native = new NativeBuildContext(context.engineRoot, ToolchainLayout.C_RELEASE_CONFIGURATION)
+        NativeBuildContext native = new NativeBuildContext(context.engineRoot, ToolchainLayout.RELEASE_CONFIGURATION)
             .WithBindingGenerator(m_bindingGenerator);
         if (context.nativeDependencies is null)
         {
@@ -187,7 +194,7 @@ public sealed class FilePlayerSupportPackPreparation
             sdk,
             project,
             properties,
-            m_preparationInputs.Append(template).ToArray(),
+            m_preparationInputs.Concat(m_linkInputs).Append(template).ToArray(),
             cancellationToken
         ).ConfigureAwait(false);
         return new PreparationPlan(this, context.engineRoot, project, sdk, native, identity);
@@ -242,30 +249,23 @@ public sealed class FilePlayerSupportPackPreparation
                 ) => products[index].bindingGeneration is not null)
                 .ToDictionary(static step => step.component.nativeProject, static step => step.options.libraryKind, StringComparer.Ordinal)
         );
+        string[] properties =
+        [
+            "-p:Configuration=Release",
+            "-p:RuntimeIdentifier=" + m_runtimeIdentifier,
+            "-p:DebugType=None",
+            "-p:DebugSymbols=false",
+            "-p:InnoNativeTarget=" + m_target.value,
+            "-p:InnoPrepareProductNative=false",
+            "-p:InnoShaderToolSourceRoot=" + native.engineRoot,
+            "-p:InnoNativeBindingSelection=" + bindingSelection,
+            ..(identity.nativeDependencies is string selection
+               ? new[] { "-p:InnoNativeDependencyManifest=" + selection }
+               : Array.Empty<string>())
+        ];
         await ToolchainEnvironment.RunAsync(
             context.sdk.hostPath,
-            [
-                context.sdk.cliPath,
-                "build",
-                project,
-                "--disable-build-servers",
-                "-m:1",
-                "-nodeReuse:false",
-                "--configuration",
-                "Release",
-                "--runtime",
-                m_runtimeIdentifier,
-                "--nologo",
-                "-p:DebugType=None",
-                "-p:DebugSymbols=false",
-                "-p:InnoNativeTarget=" + m_target.value,
-                "-p:InnoPrepareProductNative=false",
-                "-p:InnoShaderToolSourceRoot=" + native.engineRoot,
-                "-p:InnoNativeBindingSelection=" + bindingSelection,
-                ..(identity.nativeDependencies is string selection
-                   ? new[] { "-p:InnoNativeDependencyManifest=" + selection }
-                   : Array.Empty<string>())
-            ],
+            [context.sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", .. properties],
             context.engineRoot,
             DotNetSdkEnvironment.Create(context.sdk.hostPath),
             cancellationToken
@@ -277,12 +277,9 @@ public sealed class FilePlayerSupportPackPreparation
                 "msbuild",
                 project,
                 "-getProperty:TargetDir",
-                "-p:Configuration=Release",
-                "-p:RuntimeIdentifier="
-                + m_runtimeIdentifier,
-                "-p:InnoNativeTarget=" + m_target.value,
                 "-p:DesignTimeBuild=true",
-                "-nologo"
+                "-nologo",
+                .. properties
             ],
             context.engineRoot,
             DotNetSdkEnvironment.Create(context.sdk.hostPath),
@@ -297,13 +294,25 @@ public sealed class FilePlayerSupportPackPreparation
         string link = Path.Combine(context.stagingDirectory, "PlayerLink");
         Directory.CreateDirectory(link);
         File.Copy(PathBoundary.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
+        foreach (string input in m_linkInputs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string source = PathBoundary.Resolve(context.engineRoot, input);
+            File.Copy(source, Path.Combine(link, Path.GetFileName(source)));
+        }
         await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,
             link,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        PlayerSupportPackFiles.CopyCompositionInputs(context.engineRoot, link);
+        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+            context,
+            project,
+            link,
+            properties,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
         string references = Path.Combine(link, "References");
         Directory.CreateDirectory(references);
         foreach (string reference in Directory.EnumerateFiles(Path.Combine(context.stagingDirectory, "References"), "*.dll"))

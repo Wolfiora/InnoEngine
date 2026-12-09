@@ -8,9 +8,9 @@ namespace Inno.Native.Text;
 public static unsafe partial class TextNative
 {
 #if DEBUG
-    internal const string C_LIB_NAME = "inno-text-debug";
+    internal const string LIB_NAME = "inno-text-debug";
 #else
-    internal const string C_LIB_NAME = "inno-text-release";
+    internal const string LIB_NAME = "inno-text-release";
 #endif
 
     static TextNative()
@@ -20,7 +20,7 @@ public static unsafe partial class TextNative
 #elif INNO_STATIC_NATIVE
         FromStatic();
 #else
-        Load(NativeDllLoader.FindNativeLibrary(C_LIB_NAME));
+        Load(NativeDllLoader.FindNativeLibrary(LIB_NAME));
 #endif
     }
 }

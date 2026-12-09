@@ -19,7 +19,7 @@ namespace Inno.Build.Toolchains.Bgfx.Native.Tests;
 
 public sealed class ToolRunnerTests
 {
-    private const int C_OUTPUT_LINE_COUNT = 12_000;
+    private const int OUTPUT_LINE_COUNT = 12_000;
     private readonly ITestOutputHelper m_output;
 
     public ToolRunnerTests(ITestOutputHelper output)
@@ -174,7 +174,7 @@ public sealed class ToolRunnerTests
 
         using var temporary = new TemporaryDirectory();
         ToolRunner runner = CreateToolRunner(GetCommandInterpreterPath());
-        string command = $"@echo off & for /L %i in (1,1,{C_OUTPUT_LINE_COUNT}) do (echo stdout&echo stderr 1>&2)";
+        string command = $"@echo off & for /L %i in (1,1,{OUTPUT_LINE_COUNT}) do (echo stdout&echo stderr 1>&2)";
         string[] arguments = ["/d", "/c", command];
         using var cancellation = new CancellationTokenSource();
         Task<ToolRunResult>[] launches = Enumerable.Range(0, 4)
@@ -188,8 +188,8 @@ public sealed class ToolRunnerTests
             foreach (ToolRunResult result in results)
             {
                 Assert.Equal(0, result.exitCode);
-                Assert.Equal(C_OUTPUT_LINE_COUNT, CountLines(result.standardOutput));
-                Assert.Equal(C_OUTPUT_LINE_COUNT, CountLines(result.standardError));
+                Assert.Equal(OUTPUT_LINE_COUNT, CountLines(result.standardOutput));
+                Assert.Equal(OUTPUT_LINE_COUNT, CountLines(result.standardError));
             }
         }
         finally
@@ -829,17 +829,17 @@ public sealed class ToolRunnerTests
         string temporaryPath,
         string executablePath
     ) {
-        const string C_JUNCTION_NAME = "leased-deployment";
+        const string JUNCTION_NAME = "leased-deployment";
         int executableSuffixLength = 1 + Path.GetFileName(executablePath).Length;
         int junctionLength = 260 - executableSuffixLength + 1;
-        int directoryNameLength = junctionLength - temporaryPath.Length - C_JUNCTION_NAME.Length - 2;
+        int directoryNameLength = junctionLength - temporaryPath.Length - JUNCTION_NAME.Length - 2;
         if (directoryNameLength is <= 0 or > 255)
         {
             throw new InvalidOperationException("The test temporary root cannot contain a long executable alias.");
         }
         string parent = Path.Combine(temporaryPath, new string('a', directoryNameLength));
         Directory.CreateDirectory(parent);
-        string junctionPath = Path.Combine(parent, C_JUNCTION_NAME);
+        string junctionPath = Path.Combine(parent, JUNCTION_NAME);
         if (junctionPath.Length + executableSuffixLength <= 260 || junctionPath.Length >= 260)
         {
             throw new InvalidOperationException("The test junction does not create a path beyond MAX_PATH.");

@@ -23,7 +23,6 @@
     <InnoValidationInput Include="../../../../backends/Sdl3/runtime/Inno.Adapter.Platform.Sdl3/Inno.Adapter.Platform.Sdl3.csproj" />
     <InnoValidationInput Include="../../../../backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx/Inno.Adapter.Rendering.Bgfx.csproj" />
     <InnoValidationInput Include="../../../../backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj;../../../../backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props" />
-    <InnoValidationInput Include="../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" />
     <InnoValidationInput Include="../../../../backends/Directory.Build.props;../../../../backends/Directory.Build.targets;../../../../src/Directory.Build.props" />
   </ItemGroup>
   <ItemGroup>

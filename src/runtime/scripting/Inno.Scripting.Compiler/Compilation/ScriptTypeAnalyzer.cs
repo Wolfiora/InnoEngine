@@ -14,7 +14,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptTypeAnalyzer
 {
-    private const string C_STABLE_TYPE_ID_ATTRIBUTE = "Inno.Extensibility.Types.StableTypeIDAttribute";
+    private const string STABLE_TYPE_ID_ATTRIBUTE = "Inno.Extensibility.Types.StableTypeIDAttribute";
 
     internal static ScriptTypeAnalysisResult Analyze(
         CSharpCompilation compilation,
@@ -232,7 +232,7 @@ internal static class ScriptTypeAnalyzer
     {
         AttributeData? attribute = symbol.GetAttributes().FirstOrDefault(value => string.Equals(
             value.AttributeClass?.ToDisplayString(),
-            C_STABLE_TYPE_ID_ATTRIBUTE,
+            STABLE_TYPE_ID_ATTRIBUTE,
             StringComparison.Ordinal
         ));
         return attribute?.ConstructorArguments.Length > 0

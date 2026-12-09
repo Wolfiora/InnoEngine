@@ -1,9 +1,9 @@
 namespace Inno.Rendering.Runtime.Reload.TestModule;
 
-[RenderFeatureExtension(C_EXTENSION_ID)]
+[RenderFeatureExtension(EXTENSION_ID)]
 internal sealed class ReloadableRenderFeature : RenderPipelineFeature
 {
-    internal const string C_EXTENSION_ID = "tests.runtime.reloadable-plugin-feature";
+    internal const string EXTENSION_ID = "tests.runtime.reloadable-plugin-feature";
 
     /// <summary>
     /// Adds observable feature work to the active pipeline graph.

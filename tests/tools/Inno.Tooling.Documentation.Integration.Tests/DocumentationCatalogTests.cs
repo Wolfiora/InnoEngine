@@ -52,7 +52,7 @@ public sealed class DocumentationCatalogTests : DocumentationSnapshotFixture
         DocumentationPageInfo page = Assert.Single(first.pages, item => item.id == "probe");
         Assert.Contains("ownership", page.sections.Keys);
         Assert.Equal("Unverified", first.sourceApiStatus);
-        DocumentationSymbolInfo symbol = Assert.Single(first.pages, item => item.id == "probe-api").symbols[C_SYMBOL];
+        DocumentationSymbolInfo symbol = Assert.Single(first.pages, item => item.id == "probe-api").symbols[SYMBOL];
         Assert.Equal(new string('a', 64), symbol.signatureIdentity);
         Assert.Contains("Read(string key)", symbol.code);
         Directory.Move(source, Path.Combine(m_root, "unavailable-source"));
@@ -66,14 +66,14 @@ public sealed class DocumentationCatalogTests : DocumentationSnapshotFixture
     [Fact]
     public async Task CatalogPreservesSectionDeclarationsWithoutTreatingExamplesAsCertification()
     {
-        const string C_DECLARATION = "public string? Read(string key = \"default\");";
+        const string DECLARATION = "public string? Read(string key = \"default\");";
         Write(
             "content/en/api.md",
             Page(
                 "probe-api",
                 "Probe API",
-                "## Read\n\n<!-- api: " + C_SYMBOL + " " + Hash(Encoding.UTF8.GetBytes(C_DECLARATION))
-                + " -->\n\n```csharp\n" + C_DECLARATION + "\n```\n\nThe caller retains ownership.\n"
+                "## Read\n\n<!-- api: " + SYMBOL + " " + Hash(Encoding.UTF8.GetBytes(DECLARATION))
+                + " -->\n\n```csharp\n" + DECLARATION + "\n```\n\nThe caller retains ownership.\n"
                 + "\n## Other task\n\n```csharp\nUnrelatedExample();\n```\n",
                 "kind: api\nowners: [Inno.Probe]\napiSurface: host-runtime\ncontracts: [probe#ownership]\n"
             )
@@ -82,18 +82,18 @@ public sealed class DocumentationCatalogTests : DocumentationSnapshotFixture
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync();
         DocumentationPageInfo page = Assert.Single(catalog.pages, page => page.id == "probe-api");
-        DocumentationSymbolInfo symbol = page.symbols[C_SYMBOL];
+        DocumentationSymbolInfo symbol = page.symbols[SYMBOL];
         Assert.Equal("public string? Read(string key = \"default\");", Assert.Single(symbol.code));
         Assert.Equal(2, page.codeBlocks.Count);
-        Assert.Equal(C_SYMBOL, Assert.Single(page.codeBlocks[0].declarationSymbols));
-        Assert.Equal(C_DECLARATION, page.codeBlocks[0].text);
+        Assert.Equal(SYMBOL, Assert.Single(page.codeBlocks[0].declarationSymbols));
+        Assert.Equal(DECLARATION, page.codeBlocks[0].text);
         Assert.Empty(page.codeBlocks[1].declarationSymbols);
         Assert.Equal("UnrelatedExample();", page.codeBlocks[1].text);
         Assert.Equal("other-task", page.codeBlocks[1].section);
         Assert.Equal("csharp", page.codeBlocks[1].language);
         Assert.True(page.codeBlocks[1].line > page.codeBlocks[0].line);
         Assert.Equal("Unverified", catalog.sourceApiStatus);
-        DocumentationResult result = await snapshot.QueryAsync(new DocumentationRequest("symbol", C_SYMBOL, "Inno.Probe", "host-runtime"));
+        DocumentationResult result = await snapshot.QueryAsync(new DocumentationRequest("symbol", SYMBOL, "Inno.Probe", "host-runtime"));
         Assert.Contains("caller retains ownership", Assert.Single(result.hits).text);
         Assert.DoesNotContain("UnrelatedExample", Assert.Single(result.hits).text);
         Assert.Single(result.continuations);

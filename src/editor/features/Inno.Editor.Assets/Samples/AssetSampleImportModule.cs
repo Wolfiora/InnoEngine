@@ -192,7 +192,7 @@ public sealed class AssetSampleImportModule : EditorModule
                 m_assets.interactions.history.RecordApplied(
                     "Import Sample",
                     new EditorHistoryChange(
-                        AssetHistoryKinds.C_SOURCE_OPERATION,
+                        AssetHistoryKinds.SOURCE_OPERATION,
                         m_historyPayload ?? throw new InvalidOperationException("Validated sample history is missing.")
                     )
                 );

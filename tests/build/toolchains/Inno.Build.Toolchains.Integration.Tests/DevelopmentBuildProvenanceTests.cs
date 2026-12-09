@@ -59,8 +59,8 @@ public sealed class DevelopmentBuildProvenanceTests
                   <PropertyGroup><TargetFramework>net10.0</TargetFramework><DebugType>portable</DebugType></PropertyGroup>
                 </Project>
                 """);
-            const string C_SOURCE = "namespace Fixture; public static class Contract { public static int Read() => 1; }\n";
-            await File.WriteAllTextAsync(Path.Combine(root, "Contract.cs"), C_SOURCE);
+            const string SOURCE = "namespace Fixture; public static class Contract { public static int Read() => 1; }\n";
+            await File.WriteAllTextAsync(Path.Combine(root, "Contract.cs"), SOURCE);
             await RunAsync("git", "init", "-b", "master");
             await RunAsync("git", "remote", "add", "origin", "https://github.com/Wolfiora/InnoEngine.git");
             await CommitAsync("Initial source snapshot");
@@ -82,7 +82,7 @@ public sealed class DevelopmentBuildProvenanceTests
                 Assert.Equal(beforeAssembly, afterAssembly);
                 Assert.Equal(beforeSymbols, afterSymbols);
                 Assert.Equal(beforeTimestamp, File.GetLastWriteTimeUtc(assembly));
-                Assert.Equal(C_SOURCE, ReadEmbeddedSource(symbols, "Contract.cs"));
+                Assert.Equal(SOURCE, ReadEmbeddedSource(symbols, "Contract.cs"));
                 Assert.DoesNotContain(
                     commit,
                     await File.ReadAllTextAsync(Path.Combine(root, "obj", effectiveConfiguration, "net10.0", "Fixture.AssemblyInfo.cs")),

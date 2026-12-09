@@ -18,7 +18,7 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class InputPluginTests : ScriptingPipelineFixture
 {
-    private const string C_SOURCE = """
+    private const string SOURCE = """
         using System;
         using InnoEngine.Input;
         using InnoEngine.Reflection;
@@ -38,7 +38,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
                     || frame.changes[1].kind != InputChangeKind.TextCommitted || frame.WasKeyPressed(KeyCode.Enter))
                     throw new InvalidOperationException("Text ownership or ordering was lost.");
                 InputDeviceState controller = frame.devices[0];
-                if (controller.typeID != Gamepad.C_TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
+                if (controller.typeID != Gamepad.TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
                     || frame.deviceChanges[1].controlID != Gamepad.GetControlID(GamepadControl.South))
                     throw new InvalidOperationException("The standard device did not reach the plugin.");
                 m_text = Input.BeginTextInput(new TextInputArea(4f, 8f, 1f, 18f));
@@ -61,7 +61,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
             new PluginManifest { pluginId = "tests.input", displayName = "Input contracts" },
             new Dictionary<string, byte[]>
             {
-                ["Assets/InputSystem.cs"] = Encoding.UTF8.GetBytes(C_SOURCE),
+                ["Assets/InputSystem.cs"] = Encoding.UTF8.GetBytes(SOURCE),
                 ["Assets/InputSystem.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }
         ));

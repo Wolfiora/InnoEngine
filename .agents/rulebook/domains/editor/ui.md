@@ -1,5 +1,5 @@
 ---
-paths: ["src/editor/presentation/**", "src/editor/panels/**", "**/*ImGui*", "**/*ImGui*/**"]
+paths: ["src/editor/presentation/**"]
 tags: [editor-layout, editor-acceptance, editor-standard]
 ---
 # Editor UI
@@ -7,17 +7,16 @@ tags: [editor-layout, editor-acceptance, editor-standard]
 ## 24. Editor forms and scrolling
 
 - Each visible region has one scrolling owner. Parent Panel/Modal, layout Child and content Child must not produce scrollbars in the same direction for the same content. A parent hosting a fill-area scrollable Child disables the corresponding scrolling.
-- Editor fields with labels on the left and inputs on the right reuse ImGuiWidget.SetupPropertyColumns() and PropertyLabel(), dividing available width 2:3 after deducting any action column. Labels wrap within their own column and row height grows with content.
-- Do not patch layouts with fixed label-pixel widths, unconditional scrollbar flags, fictitious content sizes or extra nested scrolling Children. After form/Panel/Popup changes, verify at small window sizes, with long text and at different zoom levels that ScrollMaxX/ScrollMaxY are positive only for actual overflow.
-- Editor dropdowns use BeginBoundedCombo/EndBoundedCombo or BeginMenuSelector/EndMenuSelector. Popups open downward from the triggering control's bottom edge. Their width is bounded by the owning window; height is bounded by both remaining window space and a proportion of window height. Do not directly use native Combo automatic flipped placement.
-- Align Popup size constraints to pixels at the Widget boundary: floor upper bounds and ceil required content sizes to prevent false overflow when ImGui truncates fractional padding. Regressions cover fractional zoom such as 85%, 90% and 110%, not only integer/half-integer padding. Do not conceal failures with NoScrollbar.
-- Custom hit regions check both rectangle containment and whether their owning ImGui window is the currently interactive foreground window. Floating windows, Popups and Modals must block underlying Panel close actions, canvas gestures and game input. Platform events still use Inno.Core.Events; ImGui determines visible-UI hits/focus only. Play Sessions have an independent Input backend receiving events filtered by Game View focus policy, without a second event bus.
-- Tree-row disclosure controls, text and overlay buttons each own an independent hit region. Native TreeNodes must not cover custom text using full-row SpanFullWidth/AllowOverlap. Regressions cover prior hover and same-frame move/press, text double-click, arrow expansion and overlay buttons. Clicking must not require an extra hover frame.
+- Editor forms share label and input columns. Allocate their available width in a 2:3 ratio after deducting any action column. Labels wrap and row height follows content.
+- Verify actual overflow and responsive layout at small window sizes, with long text and at different zoom levels.
+- Shared Editor dropdowns constrain popups to the available screen space.
+- Floating windows, popups and modals must block underlying panel actions and canvas gestures. The presentation layer filters Play input according to the Game View focus policy. Platform events use Inno.Core.Events.
+- Tree disclosure controls, text and overlay buttons each own an independent hit region. Verify same-frame move and press, text double-click, disclosure expansion and overlay buttons. The expanded disclosure tip and connector use the same drawing origin.
 
 ## 32. Editor UI ownership and acceptance
 
-- Domain editing in `features` must remain independent from native UI, Panels and Workbench. Panels compose feature APIs; they do not reference other Panels. Reusable controls belong to the session-owned ImGui adapter, and generic Graph presentation cannot depend on Shader semantics.
-- Every interactive host owns one `EditorUISession`. Transient widget/menu state belongs to its session and stable presentation owner. Native drawing borrows cannot survive their frame, window, context or owner thread. `current` is only a synchronous scoped accessor, never a global state owner.
+- Domain editing in features remains independent of Avalonia and Dock. The presentation assembly composes their APIs. Generic Graph mechanisms remain independent of Shader semantics.
+- Each workbench owns its dock layout and floating windows. Docking transfers each panel view to its new host, and shutdown detaches views before retiring their owners.
 - Continuous Inspector and viewport edits use one `EditorEditGesture` over a client-owned shared action operation. Each sample submits a transactional action immediately; Escape, client disposal and generation retirement roll back unfinished work before releasing domain owners. Explicit Save and unrelated presentation commands finish the current gesture before their own operation. Preparation inside an owned update or rollback must not reenter presentation and prematurely commit that operation. No feature may delay History publication behind a separate UI-active flag.
 - Selection, deferred commands and cross-frame tools resolve identities through Core Identity. Batch operations validate the complete selection, normalize overlapping roots and roll back atomically. Mixed, Missing, read-only and unassigned states remain distinct.
 - Final delivery must evaluate architecture, organization, state/lifetime cleanliness, abstraction, reuse, visual consistency, extensibility, interaction, Undo/Redo, menu clarity and component granularity individually. Each evaluation must identify actual evidence, limitations and remaining improvements; directory changes and interface counts alone are insufficient.
@@ -26,10 +25,6 @@ tags: [editor-layout, editor-acceptance, editor-standard]
 - Temporary presentation worlds register their borrowed Core allocator through the existing selection coordinator's routing lease. Restore Edit selection before releasing that lease; failed retirement must preserve its owner. The routing table never becomes a second live-object authority.
 - Boxed value types are not automatically neutral: a host struct may contain extension objects. Cross-callback targets retain only known neutral scalars strongly; all other non-identity objects use weak references, including boxed structs. Selection, focus and snapshots must not prolong their referenced objects' lifetime.
 - The formal script SDK host references the actual exported API owners directly, including reusable presentation libraries when required. It must not use concrete Panels as transitive dependency carriers for asset, shader or graph authoring APIs.
-- Session-owned zoom and density requests commit through the presentation preparation phase after selecting the owned context and display metrics, before native frame creation. Repeated preparation during the same drawing frame cannot publish a new metric snapshot. Standalone metrics remain usable without native UI.
-- Presentation preparation, drawing and publication form one owned operation. Reentry and retirement during that operation must fail before releasing resources. A callback failure ends only its owned native frame, preserves the original failure and never publishes partial draw data; it must not clear another context's stacks or lower native assertions.
-- Native presentation fixtures must create and enter an `EditorUISession`, explicitly compose their feature/presentation owners, and resolve the exact service under test. Asynchronous shutdown fixtures must retry the public Pending retirement protocol until owned cleanup completes; they cannot rely on continuation timing or remove resource-release assertions.
-- Presentation input snapshots expose physical Core modifier semantics. Reverse native shortcut normalization at the presentation boundary using the owned context configuration; do not interpret normalized Control/Super flags as physical keys or add shared-layer OS detection. Native input fixtures explicitly select their conventions and cover both modifier policies and native modes.
 
 - Content-sized modals prepare one coherent frame snapshot and measure it before opening. Explicitly sized resizable windows prepare after current native input establishes their content bounds. Never invoke arbitrary drawing callbacks twice for measurement or rely on the previous message height.
 - Shared dialog widgets own text wrapping, progress, bounded body scrolling and action spacing. Domain callers consume those controls and shared metrics; they must not compensate with empty lines, arbitrary padding or a second scroll owner. Escape action behavior is explicit.
@@ -47,9 +42,7 @@ One Settings Apply reuses one History transaction and accepts a new baseline onl
 
 Acceptance orchestration obtains actual Native target, tool target and product properties from the official Editor entry, without globally overriding InnoTestNativeProduct. Tests requiring native deployment declare their own products/targets. Pure contract tests do not automatically prepare a complete product merely because their transitive references include a Native assembly. Ordinary execution, isolated discovery and isolated execution use the same SDK inputs.
 
-Distinguish native-borrow verification from pure value conversion according to actual contracts. Every EditorDrawList operation validates its original window, frame, Context and thread. Color conversion retains existing Session/Context/thread admission. Verify saturation, rounding and nonfinite color behavior against the actual native oracle; ordinary numeric equality does not establish agreement at every boundary.
 
-EditorUIInput Control/Super values mean physical modifiers, not native controls' internal shortcut normalization. The presentation boundary reconstructs them from the current Context's keyboard configuration. List selection reuses those snapshot semantics; platforms still choose primary modifiers through EditorKeyboardPolicy. Native text controls retain that Context's input conventions. Tests explicitly declare their keyboard configuration and cover Control/Super combined with both native modes rather than relying on runner defaults.
 
 Final reports separately assess architecture, organization, state/lifetimes, abstraction, reuse, style, extensibility, interaction, Undo/Redo, menus and granularity, with evidence and limitations for each. Neat directories, test counts or successful startup do not replace visual/input acceptance, repeated reload, resource convergence and paired performance measurements.
 

@@ -27,15 +27,7 @@
     <ProjectReference Include="../../../../../src/foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../../backends/Bgfx/build/Inno.Build.Toolchains.Bgfx.Tools/Inno.Build.Toolchains.Bgfx.Tools.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../../backends/Bgfx/runtime/Inno.Adapter.Rendering.Bgfx/Inno.Adapter.Rendering.Bgfx.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Inno.Adapter.Presentation.ImGui.Bgfx.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../../backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj" PrivateAssets="compile" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None
-      Include="../../../../../backends/ImGui/runtime/Inno.Adapter.Presentation.ImGui.Bgfx/Shaders/Fragment.ishadersource"
-      Link="ShaderFixtures/ImGuiFragment.ishadersource"
-      CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
