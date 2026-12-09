@@ -17,9 +17,9 @@ internal sealed partial class AvaloniaGraphCanvas
     private const double FIELD_PADDING = 8;
     private const double SOCKET_HEIGHT = 15;
     private const double DISCLOSURE_SIZE = 22;
-    private readonly Canvas m_fields = new();
+    private readonly Canvas m_nodeLayers = new();
     private readonly HashSet<GraphNodeID> m_collapsedNodes = [];
-    private readonly Dictionary<GraphNodeID, Button> m_disclosures = [];
+    private readonly Dictionary<GraphNodeID, NodeLayer> m_layers = [];
     private DrawingLayer? m_canvasDrawing;
     private DrawingLayer? m_minimap;
 
@@ -29,7 +29,7 @@ internal sealed partial class AvaloniaGraphCanvas
         m_canvasDrawing = new DrawingLayer(DrawCanvas);
         m_minimap = new DrawingLayer(DrawMinimap);
         Children.Add(m_canvasDrawing);
-        Children.Add(m_fields);
+        Children.Add(m_nodeLayers);
         Children.Add(m_minimap);
     }
 
@@ -40,28 +40,31 @@ internal sealed partial class AvaloniaGraphCanvas
         int caret = (focused as TextBox)?.CaretIndex ?? 0;
         HashSet<GraphNodeID> live = m_nodes.Select(static node => node.record.id).ToHashSet();
         m_collapsedNodes.IntersectWith(live);
-        foreach (GraphNodeID id in m_disclosures.Keys.Where(id => !live.Contains(id)).ToArray())
+        foreach (GraphNodeID id in m_layers.Keys.Where(id => !live.Contains(id)).ToArray())
         {
-            m_fields.Children.Remove(m_disclosures[id]);
-            m_disclosures.Remove(id);
+            m_nodeLayers.Children.Remove(m_layers[id]);
+            m_layers.Remove(id);
         }
-        foreach (Control control in m_fields.Children.Where(static child => !child.Classes.Contains("graph-disclosure")).ToArray())
+        for (int index = 0; index < m_nodes.Length; index++)
         {
-            m_fields.Children.Remove(control);
-        }
-        foreach (Node node in m_nodes)
-        {
-            if (!m_disclosures.ContainsKey(node.record.id))
+            Node node = m_nodes[index];
+            if (!m_layers.TryGetValue(node.record.id, out NodeLayer? layer))
             {
-                m_disclosures.Add(node.record.id, AddDisclosure(node.record.id));
+                layer = new NodeLayer(this, node);
+                m_layers.Add(node.record.id, layer);
+                m_nodeLayers.Children.Add(layer);
             }
+            if (layer.node.fields is { } previous)
+            {
+                layer.Children.Remove(previous);
+            }
+            layer.node = node;
+            layer.ZIndex = index;
             if (node.fields is not { } fields)
             {
                 continue;
             }
             fields.Width = NODE_WIDTH - 2 * SOCKET_INSET;
-            fields.RenderTransformOrigin = RelativePoint.TopLeft;
-            fields.RenderTransform = new ScaleTransform();
             fields.AddHandler(PointerPressedEvent, (
                 _,
                 args
@@ -72,7 +75,7 @@ internal sealed partial class AvaloniaGraphCanvas
                     SelectFieldNode(node.record.id);
                 }
             }, RoutingStrategies.Tunnel);
-            m_fields.Children.Add(fields);
+            layer.Children.Add(fields);
             fields.Measure(new Size(fields.Width, double.PositiveInfinity));
         }
         if (focusedNode is not null && focused is not null && AutomationProperties.GetName(focused) is { } name
@@ -94,16 +97,17 @@ internal sealed partial class AvaloniaGraphCanvas
             GraphNodeID id = node.record.id;
             bool collapsed = m_collapsedNodes.Contains(id);
             Rect box = NodeBounds(node);
-            if (m_disclosures.TryGetValue(id, out Button? disclosure))
+            if (!m_layers.TryGetValue(id, out NodeLayer? layer))
             {
-                string label = collapsed ? $"Expand {node.title}" : $"Collapse {node.title}";
-                disclosure.Content = collapsed ? "›" : "⌄";
-                AutomationProperties.SetName(disclosure, label);
-                ToolTip.SetTip(disclosure, label);
-                PlaceControl(disclosure, box.Left + 4, box.Top + (HEADER_HEIGHT - DISCLOSURE_SIZE) / 2);
+                continue;
             }
+            string label = collapsed ? $"Expand {node.title}" : $"Collapse {node.title}";
+            layer.disclosure.Content = collapsed ? "›" : "⌄";
+            AutomationProperties.SetName(layer.disclosure, label);
+            ToolTip.SetTip(layer.disclosure, label);
             if (node.fields is not { } fields)
             {
+                PlaceNodeLayer(layer, box);
                 continue;
             }
             fields.IsVisible = !collapsed;
@@ -112,9 +116,9 @@ internal sealed partial class AvaloniaGraphCanvas
                 fields.Measure(new Size(fields.Width, double.PositiveInfinity));
             }
             int outputs = node.ports.Count(static port => port.direction == GraphPortDirection.Output);
-            double x = box.Left + SOCKET_INSET;
-            double y = box.Top + HEADER_HEIGHT + outputs * PORT_HEIGHT + FIELD_PADDING / 2;
-            PlaceControl(fields, x, y);
+            Canvas.SetLeft(fields, SOCKET_INSET);
+            Canvas.SetTop(fields, HEADER_HEIGHT + outputs * PORT_HEIGHT + FIELD_PADDING / 2);
+            PlaceNodeLayer(layer, NodeBounds(node));
         }
         m_ports = PortPositions();
         InvalidateCanvas();
@@ -124,6 +128,10 @@ internal sealed partial class AvaloniaGraphCanvas
     {
         m_canvasDrawing?.InvalidateVisual();
         m_minimap?.InvalidateVisual();
+        foreach (NodeLayer layer in m_layers.Values)
+        {
+            layer.drawing.InvalidateVisual();
+        }
     }
 
     private void SelectFieldNode(GraphNodeID id)
@@ -135,15 +143,13 @@ internal sealed partial class AvaloniaGraphCanvas
         }
     }
 
-    private Button AddDisclosure(GraphNodeID id)
+    private Button CreateDisclosure(GraphNodeID id)
     {
         var button = new Button
         {
             Classes = { "graph-disclosure" },
             Width = DISCLOSURE_SIZE,
-            Height = DISCLOSURE_SIZE,
-            RenderTransformOrigin = RelativePoint.TopLeft,
-            RenderTransform = new ScaleTransform()
+            Height = DISCLOSURE_SIZE
         };
         button.Click += (
             _,
@@ -156,24 +162,64 @@ internal sealed partial class AvaloniaGraphCanvas
             }
             UpdateLayoutAndDrawing();
         };
-        m_fields.Children.Add(button);
         return button;
     }
 
-    private void PlaceControl(
-        Control control,
-        double x,
-        double y
+    private void PlaceNodeLayer(
+        NodeLayer layer,
+        Rect box
     ) {
-        Canvas.SetLeft(control, x * m_state.zoom + m_state.pan.x);
-        Canvas.SetTop(control, y * m_state.zoom + m_state.pan.y);
-        ScaleTransform scale = (ScaleTransform)control.RenderTransform!;
+        Canvas.SetLeft(layer, box.Left * m_state.zoom + m_state.pan.x);
+        Canvas.SetTop(layer, box.Top * m_state.zoom + m_state.pan.y);
+        layer.Height = box.Height;
+        layer.drawing.Height = box.Height + 2;
+        ScaleTransform scale = (ScaleTransform)layer.RenderTransform!;
         scale.ScaleX = m_state.zoom;
         scale.ScaleY = m_state.zoom;
     }
 
+    private bool IsCanvasSurface(object? source) => ReferenceEquals(source, this) || source is NodeLayer;
+
     private static double FieldHeight(Node node)
         => node.fields is { } fields ? fields.DesiredSize.Height + FIELD_PADDING : 0;
+
+    private sealed class NodeLayer : Canvas
+    {
+        private readonly AvaloniaGraphCanvas m_owner;
+
+        internal NodeLayer(
+            AvaloniaGraphCanvas owner,
+            Node node
+        ) {
+            m_owner = owner;
+            this.node = node;
+            Background = Brushes.Transparent;
+            Width = NODE_WIDTH;
+            RenderTransformOrigin = RelativePoint.TopLeft;
+            RenderTransform = new ScaleTransform();
+            drawing = new DrawingLayer(Draw) { Width = NODE_WIDTH + 2 * SOCKET_INSET };
+            Canvas.SetLeft(drawing, -SOCKET_INSET);
+            Canvas.SetTop(drawing, -1);
+            disclosure = owner.CreateDisclosure(node.record.id);
+            Canvas.SetLeft(disclosure, 4);
+            Canvas.SetTop(disclosure, (HEADER_HEIGHT - DISCLOSURE_SIZE) / 2);
+            Children.Add(drawing);
+            Children.Add(disclosure);
+        }
+
+        internal Node node { get; set; }
+        internal DrawingLayer drawing { get; }
+        internal Button disclosure { get; }
+
+        private void Draw(DrawingContext context)
+        {
+            Rect box = m_owner.NodeBounds(node);
+            using DrawingContext.PushedState transform = context.PushTransform(
+                Matrix.CreateTranslation(SOCKET_INSET - box.Left, 1 - box.Top)
+            );
+            m_owner.DrawNode(context, node);
+        }
+    }
 
     private sealed class DrawingLayer : Control
     {

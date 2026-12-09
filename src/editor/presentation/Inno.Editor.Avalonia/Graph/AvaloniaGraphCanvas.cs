@@ -79,7 +79,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }
         else if (pointer.Properties.IsLeftButtonPressed)
         {
-            if (!ReferenceEquals(e.Source, this))
+            if (!IsCanvasSurface(e.Source))
             {
                 return;
             }
@@ -115,7 +115,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         SetMinimapHover(e.Pointer.Captured != this && MinimapBounds().Contains(position));
         if (e.Pointer.Captured != this)
         {
-            HoverPort(m_minimapHovered || !ReferenceEquals(e.Source, this) ? null : HitPort(ToGraph(position)));
+            HoverPort(m_minimapHovered || !IsCanvasSurface(e.Source) ? null : HitPort(ToGraph(position)));
             return;
         }
         if (m_panning)
@@ -347,10 +347,6 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             {
                 DrawEdge(context, endpoint, cursor, Brush("EditorFocusBrush"));
             }
-        }
-        foreach (Node node in m_nodes)
-        {
-            DrawNode(context, node);
         }
     }
 
