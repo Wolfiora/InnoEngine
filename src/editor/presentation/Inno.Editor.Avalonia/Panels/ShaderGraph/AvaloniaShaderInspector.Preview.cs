@@ -80,12 +80,13 @@ internal sealed partial class AvaloniaShaderInspector
                 StopPreview(reason);
                 return;
             }
-            PreviewStatus.Text = string.Join(
+            string status = string.Join(
                 "\n",
                 m_previewDiagnostics.Capture()
                     .SelectMany(report => report.diagnostics)
                     .Select(diagnostic => diagnostic.message)
             );
+            SetPreviewStatus(status);
         }
         catch (Exception failure) when (IsPreviewFailure(failure))
         {
@@ -97,7 +98,7 @@ internal sealed partial class AvaloniaShaderInspector
     {
         ReleasePreviewTarget();
         m_previewCandidate = null;
-        PreviewStatus.Text = reason;
+        SetPreviewStatus(reason);
         PreviewPlaceholder.Text = "Preview unavailable";
         PreviewPlaceholder.IsVisible = true;
         PreviewSurface.IsVisible = false;
@@ -111,7 +112,13 @@ internal sealed partial class AvaloniaShaderInspector
         PreviewPlaceholder.Text = "Check the draft to render a preview";
         PreviewPlaceholder.IsVisible = true;
         PreviewSurface.IsVisible = false;
-        PreviewStatus.Text = null;
+        SetPreviewStatus(null);
+    }
+
+    private void SetPreviewStatus(string? message)
+    {
+        PreviewStatus.Text = message;
+        PreviewStatus.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
     private void ReleasePreviewTarget()

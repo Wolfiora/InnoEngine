@@ -10,6 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
@@ -184,9 +185,15 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         ClearPropertyDrawers();
 
         (EditorObjectReference target, string property, string axis)? focus = null;
+        ToggleButton? focusedDisclosure = null;
         int caret = 0;
         if (sameSelection)
         {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is ToggleButton
+                { Tag: EditorObjectReference } disclosure && m_inspectorProperties.IsVisualAncestorOf(disclosure)
+            ) {
+                focusedDisclosure = disclosure;
+            }
             foreach (var entry in m_inspectorInputs)
             {
                 if (entry.Value.IsFocused)
@@ -225,6 +232,16 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
         {
             input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
+        }
+        else if (focusedDisclosure is not null)
+        {
+            NavigationMethod navigation = focusedDisclosure.Classes.Contains(":focus-visible")
+                                          ? NavigationMethod.Tab
+                                          : NavigationMethod.Unspecified;
+            m_inspectorProperties.GetVisualDescendants()
+                .OfType<ToggleButton>()
+                .FirstOrDefault(button => Equals(button.Tag, focusedDisclosure.Tag))
+                ?.Focus(navigation);
         }
     }
 
@@ -408,11 +425,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         var header = new Grid { Classes = { "inspector-section" }, ColumnDefinitions = new ColumnDefinitions("20,Auto,*,Auto") };
         var disclosure = new ToggleButton
         {
-            Classes = { "inspector-disclosure" },
+            Classes = { "editor-disclosure" },
+            Tag = item.reference,
             IsChecked = !m_collapsedInspectorSections.Contains(item.reference)
         };
-        var arrow = new PathIcon { Classes = { "editor-disclosure" }, Width = 7, Height = 7 };
-        disclosure.Content = arrow;
         AutomationProperties.SetName(disclosure, title);
         AddInspectorCell(header, disclosure, 0);
         AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.COMPONENT), 1);

@@ -9,13 +9,6 @@ internal sealed class EditorTreeGuide : Control
 {
     private const double DISCLOSURE_OFFSET = 5;
     private const double DISCLOSURE_CLEARANCE = 2;
-    private static readonly Geometry COLLAPSED_DISCLOSURE = Geometry.Parse("M 0,-3.5 L 6,0 L 0,3.5 Z");
-    private static readonly Geometry EXPANDED_DISCLOSURE = Geometry.Parse("M -3.5,-6 L 3.5,-6 L 0,0 Z");
-
-    [SuppressMessage("InnoStyle", "NM-08", Justification = "Avalonia XAML requires the field name to match disclosureBrush plus Property.")]
-    internal static readonly StyledProperty<IBrush?> disclosureBrushProperty = AvaloniaProperty.Register<EditorTreeGuide, IBrush?>(
-        nameof(disclosureBrush)
-    );
 
     [SuppressMessage("InnoStyle", "NM-08", Justification = "Avalonia XAML requires the field name to match guideBrush plus Property.")]
     internal static readonly StyledProperty<IBrush?> guideBrushProperty = AvaloniaProperty.Register<EditorTreeGuide, IBrush?>(
@@ -27,7 +20,7 @@ internal sealed class EditorTreeGuide : Control
 
     static EditorTreeGuide()
     {
-        AffectsRender<EditorTreeGuide>(disclosureBrushProperty, guideBrushProperty, indentProperty);
+        AffectsRender<EditorTreeGuide>(guideBrushProperty, indentProperty);
     }
 
     /// <inheritdoc/>
@@ -66,23 +59,6 @@ internal sealed class EditorTreeGuide : Control
             }
             child = parent;
         }
-        if (row.ItemCount > 0 && disclosureBrush is { } fill)
-        {
-            // Render the disclosure and guides in the same coordinate space before pixel scaling.
-            Point origin = row.IsExpanded
-                           ? disclosureCenter.WithY(center + DISCLOSURE_OFFSET)
-                           : disclosureCenter.WithX(disclosureCenter.X - DISCLOSURE_OFFSET);
-            using (context.PushTransform(Matrix.CreateTranslation(origin.X, origin.Y)))
-            {
-                context.DrawGeometry(fill, null, row.IsExpanded ? EXPANDED_DISCLOSURE : COLLAPSED_DISCLOSURE);
-            }
-        }
-    }
-
-    internal IBrush? disclosureBrush
-    {
-        get => GetValue(disclosureBrushProperty);
-        set => SetValue(disclosureBrushProperty, value);
     }
 
     internal IBrush? guideBrush

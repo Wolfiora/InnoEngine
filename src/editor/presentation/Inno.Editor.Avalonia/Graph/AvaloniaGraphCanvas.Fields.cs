@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -81,7 +82,8 @@ internal sealed partial class AvaloniaGraphCanvas
         if (focusedNode is not null && focused is not null && AutomationProperties.GetName(focused) is { } name
             && Array.Find(m_nodes, node => node.record.id == focusedNode.record.id)?.fields is { } replacement
         ) {
-            Control? field = replacement.GetVisualDescendants().OfType<Control>()
+            Control? field = replacement.GetVisualDescendants()
+                .OfType<Control>()
                 .FirstOrDefault(control => control.GetType() == focused.GetType() && AutomationProperties.GetName(control) == name);
             if (field?.Focus() == true && field is TextBox input)
             {
@@ -102,7 +104,6 @@ internal sealed partial class AvaloniaGraphCanvas
                 continue;
             }
             string label = collapsed ? $"Expand {node.title}" : $"Collapse {node.title}";
-            layer.disclosure.Content = collapsed ? "›" : "⌄";
             AutomationProperties.SetName(layer.disclosure, label);
             ToolTip.SetTip(layer.disclosure, label);
             if (node.fields is not { } fields)
@@ -143,20 +144,25 @@ internal sealed partial class AvaloniaGraphCanvas
         }
     }
 
-    private Button CreateDisclosure(GraphNodeID id)
+    private ToggleButton CreateDisclosure(GraphNodeID id)
     {
-        var button = new Button
+        var button = new ToggleButton
         {
-            Classes = { "graph-disclosure" },
+            Classes = { "editor-disclosure" },
             Width = DISCLOSURE_SIZE,
-            Height = DISCLOSURE_SIZE
+            Height = DISCLOSURE_SIZE,
+            IsChecked = !m_collapsedNodes.Contains(id)
         };
-        button.Click += (
+        button.IsCheckedChanged += (
             _,
             _
         ) =>
         {
-            if (!m_collapsedNodes.Remove(id))
+            if (button.IsChecked == true)
+            {
+                m_collapsedNodes.Remove(id);
+            }
+            else
             {
                 m_collapsedNodes.Add(id);
             }
@@ -197,10 +203,10 @@ internal sealed partial class AvaloniaGraphCanvas
             Width = NODE_WIDTH;
             RenderTransformOrigin = RelativePoint.TopLeft;
             RenderTransform = new ScaleTransform();
-            drawing = new DrawingLayer(Draw) { Width = NODE_WIDTH + 2 * SOCKET_INSET };
+            this.drawing = new DrawingLayer(Draw) { Width = NODE_WIDTH + 2 * SOCKET_INSET };
             Canvas.SetLeft(drawing, -SOCKET_INSET);
             Canvas.SetTop(drawing, -1);
-            disclosure = owner.CreateDisclosure(node.record.id);
+            this.disclosure = owner.CreateDisclosure(node.record.id);
             Canvas.SetLeft(disclosure, 4);
             Canvas.SetTop(disclosure, (HEADER_HEIGHT - DISCLOSURE_SIZE) / 2);
             Children.Add(drawing);
@@ -209,7 +215,7 @@ internal sealed partial class AvaloniaGraphCanvas
 
         internal Node node { get; set; }
         internal DrawingLayer drawing { get; }
-        internal Button disclosure { get; }
+        internal ToggleButton disclosure { get; }
 
         private void Draw(DrawingContext context)
         {

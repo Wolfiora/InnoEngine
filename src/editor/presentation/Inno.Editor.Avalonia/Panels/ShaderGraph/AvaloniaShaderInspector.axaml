@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderInspector">
-  <StackPanel Margin="12,8,12,16" Spacing="14">
+  <StackPanel Margin="12,8,12,16" Spacing="8">
     <StackPanel x:Name="DraftPreview" Spacing="8">
       <WrapPanel ItemSpacing="8" LineSpacing="4">
         <TextBlock Text="Preview" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -17,7 +17,7 @@
           <ContentControl x:Name="PreviewSurface" HorizontalContentAlignment="Stretch" IsVisible="False" />
         </Grid>
       </Border>
-      <TextBlock x:Name="PreviewStatus" Classes="secondary" TextWrapping="Wrap" />
+      <TextBlock x:Name="PreviewStatus" Classes="secondary" TextWrapping="Wrap" IsVisible="False" />
       <StackPanel x:Name="CheckResult" Spacing="4" IsVisible="False">
         <TextBlock x:Name="CheckStatus" Classes="secondary" TextWrapping="Wrap" />
         <StackPanel x:Name="CheckDiagnostics" Spacing="4" />
