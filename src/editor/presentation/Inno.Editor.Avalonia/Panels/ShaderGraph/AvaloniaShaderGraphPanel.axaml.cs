@@ -109,7 +109,9 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     }
 
     internal Guid activeAssetID { get; private set; }
-    internal bool handlesDocumentShortcuts => m_snapshot?.isAvailable == true && Canvas.IsKeyboardFocusWithin;
+
+    internal bool handlesDocumentShortcuts
+        => SourceText.IsKeyboardFocusWithin || m_snapshot?.isAvailable == true && Canvas.IsKeyboardFocusWithin;
 
     internal void Open(
         Guid document,
@@ -219,7 +221,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             if (documents.TryOpen(entry, out ShaderDocument source))
             {
-                Open(source.documentID);
+                ShowDocument(source.documentID, inspect: false);
             }
         }
         catch (Exception failure) when ((failure is IOException

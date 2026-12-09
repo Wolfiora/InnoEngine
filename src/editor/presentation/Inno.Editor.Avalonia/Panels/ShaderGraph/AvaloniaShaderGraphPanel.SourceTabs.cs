@@ -20,6 +20,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
     private bool m_syncingSource;
     private bool m_sourceReadFailed;
     private string m_sourceLanguage = string.Empty;
+    private string m_sourceLanguageFailure = string.Empty;
     private string m_sourceFailure = string.Empty;
     private AssetDraftAssignment? m_pendingSource;
 
@@ -27,6 +28,16 @@ internal sealed partial class AvaloniaShaderGraphPanel
     {
         SourceTabs.SelectionChanged += OnSourceTabChanged;
         SourceText.TextChanging += OnSourceTextChanging;
+        SourceText.PropertyChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Property == IsKeyboardFocusWithinProperty)
+            {
+                m_refreshShortcuts();
+            }
+        };
         SourceText.AddHandler(KeyDownEvent, OnSourceKeyDown, RoutingStrategies.Tunnel);
         SaveSource.Click += (
             _,
@@ -110,6 +121,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         m_sourceDocument = document;
         m_sourceRevision = Guid.Empty;
         m_sourceReadFailed = false;
+        m_sourceLanguageFailure = string.Empty;
         m_sourceFailure = string.Empty;
         GraphPage.IsVisible = document == Guid.Empty;
         SourcePage.IsVisible = document != Guid.Empty;
@@ -158,8 +170,8 @@ internal sealed partial class AvaloniaShaderGraphPanel
                 {
                     SourceText.Text = text;
                 }
-                m_sourceLanguage = documents.ReadLanguage(draft.path);
                 m_sourceReadFailed = false;
+                ReadSourceLanguage(documents, draft);
             }
             catch (Exception failure) when ((failure is ArgumentException or InvalidOperationException or IOException)
                                             && RetirementPendingException.Find(failure) is null)
@@ -181,8 +193,26 @@ internal sealed partial class AvaloniaShaderGraphPanel
         string state = draft.readOnly ? "Read-only" : draft.isDirty ? "Unsaved" : "Saved";
         SourceStatus.Text = string.Join(
             " · ",
-            new[] { state, m_sourceLanguage, draft.error, m_sourceFailure }.Where(static value => value.Length > 0)
+            new[] { state, m_sourceLanguage, m_sourceLanguageFailure, draft.error, m_sourceFailure }.Where(static value => value.Length > 0)
         );
+    }
+
+    private void ReadSourceLanguage(
+        ShaderFunctionDocuments documents,
+        AssetDraftDocuments<string>.Draft draft
+    ) {
+        try
+        {
+            m_sourceLanguage = documents.ReadLanguage(draft.path);
+            m_sourceLanguageFailure = string.Empty;
+        }
+        catch (Exception failure) when ((failure is InvalidDataException
+                                         or NotSupportedException or IOException or UnauthorizedAccessException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            m_sourceLanguage = string.Empty;
+            m_sourceLanguageFailure = failure.Message;
+        }
     }
 
     private void OnSourceTextChanging(
@@ -254,7 +284,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         }
         string? command = args.Key switch
         {
-            Key.S when SaveSource.IsEnabled => EditorDocumentActionIDs.SAVE,
+            Key.S => EditorDocumentActionIDs.SAVE,
             Key.Z when args.KeyModifiers.HasFlag(KeyModifiers.Shift) => AvaloniaInspector.REDO,
             Key.Y => AvaloniaInspector.REDO,
             Key.Z => AvaloniaInspector.UNDO,
@@ -264,7 +294,10 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             return;
         }
-        QueueSourceCommand(command);
+        if (command != EditorDocumentActionIDs.SAVE || SaveSource.IsEnabled)
+        {
+            QueueSourceCommand(command);
+        }
         args.Handled = true;
     }
 
