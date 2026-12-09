@@ -67,7 +67,10 @@ internal sealed partial class AvaloniaShaderInspector
         CheckStatus.Text = result.state == EditorShaderCompilationState.Succeeded ? "Draft compiled successfully." : "Draft compilation failed.";
         foreach (ShaderDiagnostic diagnostic in result.diagnostics)
         {
-            AddInspectorText(CheckDiagnostics, diagnostic.message, secondary: true);
+            string text = diagnostic.location is { line: > 0 } location
+                          ? $"{location.assetPath}:{location.line}:{location.column} · {diagnostic.message}"
+                          : diagnostic.message;
+            AddInspectorText(CheckDiagnostics, text, secondary: true);
         }
         if (result.state == EditorShaderCompilationState.Succeeded && result.artifact is { } artifact)
         {

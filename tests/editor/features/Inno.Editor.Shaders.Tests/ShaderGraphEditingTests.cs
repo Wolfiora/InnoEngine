@@ -506,6 +506,32 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Contains(controller.document.edges, value => value.id == edge.id);
         Assert.Null(m_source.Read(entry.assetPath).document.FindNode(node.id));
+
+        Assert.True(documents.TryGetSourceFunctionFile(node, out AssetFileEntry sourceFile));
+        Assert.Equal(source, sourceFile.assetPath);
+        string sourcePath = Path.Combine(m_root, "Assets", source.localPath);
+        var renamed = new GraphEndpoint(node.id, new GraphPortID("input.tint"));
+        File.WriteAllText(sourcePath, "float Evaluate(float tint) { return tint; }\nfloat Secondary(float input) { return input; }");
+        Assert.True(m_assets.Import(source));
+        ShaderGraphInspection renamedPorts = documents.Inspect(draft);
+        Assert.Contains(edge.input, renamedPorts.missingPorts);
+        Assert.DoesNotContain(renamed, renamedPorts.missingPorts);
+        Assert.Contains(renamedPorts.ports[node.id], port => port.id == renamed.portID.value);
+        Assert.Contains(controller.document.edges, value => value.id == edge.id && value.input == edge.input);
+
+        File.WriteAllText(sourcePath, "\n\nfloat Evaluate(float !) { return 0.0; }");
+        AssetImportSettingsSnapshot settings = m_assets.GetImportSettings(source);
+        Assert.False(m_assets.SaveImportSettings(source, settings.value, settings.fingerprint));
+        Assert.True(documents.TryGetSourceFunctionFile(node, out sourceFile));
+        Assert.Equal(source, sourceFile.assetPath);
+        Assert.Contains("Function.ishadersource:3:", documents.Inspect(draft).nodeErrors[node.id]);
+
+        File.WriteAllText(sourcePath, "float Evaluate(float input) { return input; }\nfloat Secondary(float input) { return input; }");
+        Assert.True(m_assets.Import(source));
+        ShaderGraphInspection repaired = documents.Inspect(draft);
+        Assert.DoesNotContain(edge.input, repaired.missingPorts);
+        Assert.DoesNotContain(node.id, repaired.nodeErrors.Keys);
+        Assert.Contains(controller.document.edges, value => value.id == edge.id && value.input == edge.input);
     }
 
     [Fact]

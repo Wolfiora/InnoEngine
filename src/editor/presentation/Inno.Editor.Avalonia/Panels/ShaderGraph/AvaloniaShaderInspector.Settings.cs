@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Core.Graphs;
+using Inno.Editor.Assets;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 
@@ -62,6 +67,10 @@ internal sealed partial class AvaloniaShaderInspector
             var content = new StackPanel { Spacing = 6 };
             string title = nodeLabels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID);
             AddSectionTitle(content, title);
+            if (nodes.Count == 1 && documents is not null && documents.TryGetSourceFunctionFile(node, out AssetFileEntry entry))
+            {
+                AddSourceFunction(content, node, entry);
+            }
             if (inspection.nodeErrors.TryGetValue(node.id, out string? error))
             {
                 AddInspectorText(content, error, secondary: true);
@@ -93,6 +102,60 @@ internal sealed partial class AvaloniaShaderInspector
                 }
             }
             GraphInspector.Children.Add(content);
+        }
+    }
+
+    private void AddSourceFunction(
+        StackPanel content,
+        GraphNodeRecord node,
+        AssetFileEntry entry
+    ) {
+        AddInspectorText(content, entry.assetPath.ToString(), secondary: true);
+        var open = new Button { Content = entry.isReadOnly ? "Open Source Folder" : "Open Source File" };
+        var status = new TextBlock { Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        open.Click += async (
+            _,
+            _
+        ) => await OpenSourceFunctionAsync(node, status);
+        content.Children.Add(open);
+        content.Children.Add(status);
+    }
+
+    private async Task OpenSourceFunctionAsync(
+        GraphNodeRecord node,
+        TextBlock status
+    ) {
+        status.IsVisible = false;
+        if (!m_interactions.TryGetModule(out ShaderDocuments? documents) || documents is null
+            || !documents.TryGetSourceFunctionFile(node, out AssetFileEntry entry)
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || assets.pipeline.sourceMounts.FirstOrDefault(mount => mount.id == entry.source) is not { } source
+            || TopLevel.GetTopLevel(this)?.Launcher is not { } launcher
+        ) {
+            status.Text = "The ShaderSource file is unavailable.";
+            status.IsVisible = true;
+            return;
+        }
+        try
+        {
+            var file = new FileInfo(source.Resolve(entry.assetPath.localPath));
+            if (!entry.isReadOnly && await launcher.LaunchFileInfoAsync(file))
+            {
+                return;
+            }
+            bool openedFolder = file.Directory is { } folder && await launcher.LaunchDirectoryInfoAsync(folder);
+            if (!entry.isReadOnly || !openedFolder)
+            {
+                status.Text = openedFolder
+                              ? "No associated editor opened the file. Open it from the source folder."
+                              : "Could not open the ShaderSource file or folder.";
+                status.IsVisible = true;
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException || IsPreviewFailure(failure))
+        {
+            status.Text = failure.Message;
+            status.IsVisible = true;
         }
     }
 
