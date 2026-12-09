@@ -171,8 +171,8 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         ShowDiagnostics.Content = $"Diagnostics ({snapshot.diagnostics.Count})";
         int scheduled = snapshot.passes.Count - snapshot.culledPassCount;
         Status.Text = snapshot.succeeded
-                      ? $"Frame {snapshot.frameIndex:N0} · {scheduled} scheduled"
-                      : $"Frame {snapshot.frameIndex:N0} · Compilation failed";
+                      ? $"Frame {snapshot.frameIndex:N0}\n{scheduled} scheduled"
+                      : $"Frame {snapshot.frameIndex:N0}\nCompilation failed";
 
         RenderGraphPassSnapshot[] passes = snapshot.passes.Where(pass => MatchesPass(snapshot, pass)).ToArray();
         int[] resources = Enumerable.Range(0, snapshot.resources.Count)
@@ -183,10 +183,9 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         {
             (passes, resources) = SearchMatrix(snapshot, passes, resources, query);
         }
-        Matrix.IsVisible = passes.Length != 0 || resources.Length != 0;
-        EmptyState.IsVisible = !Matrix.IsVisible;
-        Legend.IsVisible = Matrix.IsVisible;
-        if (!Matrix.IsVisible)
+        bool hasMatches = passes.Length != 0 || resources.Length != 0;
+        MatrixScroll.IsVisible = hasMatches;
+        if (!hasMatches)
         {
             EmptyTitle.Text = snapshot.passes.Count + snapshot.resources.Count == 0 ? "This frame is empty" : "No matching passes or resources";
             EmptyMessage.Text = snapshot.passes.Count + snapshot.resources.Count == 0
