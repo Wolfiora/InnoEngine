@@ -88,6 +88,7 @@ internal sealed partial class EditorWorkbench : UserControl
         );
         m_inspector = new AvaloniaInspector(
             interactions,
+            presentation,
             m_pending.Enqueue,
             (
                 request,
@@ -189,6 +190,8 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
+        m_inspector.ResetSelectionLock();
+        m_inspector.DisposeShaderInspector();
         m_interactions.events.dispatched -= OnEditorEvent;
         m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
         CloseWorkspaceWindows();
@@ -225,7 +228,9 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         UpdateHierarchyPlayState();
         AdvanceWorkspaceToolbar();
-        m_inspector.AdvancePropertyDrawers(m_hierarchy.IsEnabled && m_selectionVersion == m_interactions.selection.version);
+        m_inspector.AdvancePropertyDrawers(
+            m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
+        );
         if (m_hierarchy.IsEnabled && m_refreshPending)
         {
             m_refreshPending = false;
@@ -238,6 +243,7 @@ internal sealed partial class EditorWorkbench : UserControl
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
+        m_inspector.AdvanceShaderInspector();
         m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
@@ -329,14 +335,14 @@ internal sealed partial class EditorWorkbench : UserControl
     private void RefreshHierarchy()
     {
         m_hierarchy.Refresh();
-        SyncSelection();
+        SyncSelection(refreshLockedInspector: true);
     }
 
-    private void SyncSelection()
+    private void SyncSelection(bool refreshLockedInspector = false)
     {
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        m_inspector.RefreshSelection(m_hierarchy.SyncSelection());
+        m_inspector.RefreshSelection(m_hierarchy.SyncSelection(), m_hierarchy.FindSceneSelection, refreshLockedInspector);
         UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.UNDO)).canExecute;
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.REDO)).canExecute;
     }

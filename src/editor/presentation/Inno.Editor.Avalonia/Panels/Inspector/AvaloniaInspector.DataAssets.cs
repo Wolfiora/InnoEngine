@@ -18,16 +18,17 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshDataAsset()
-    {
-        object? selected = m_interactions.selection.selectedTarget;
+    private bool TryRefreshDataAsset(
+        object? selected,
+        int count
+    ) {
         AssetPath path = selected switch
         {
             AssetFileEntry { isDirectory: false } file => file.assetPath,
             AssetObject asset => asset.assetPath,
             _ => default
         };
-        if (m_interactions.selection.count != 1 || !path.isValid
+        if (count != 1 || !path.isValid
             || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
             || AssetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
             || !m_interactions.TryGetModule(out DataAssetDocuments? documents) || documents is null

@@ -11,9 +11,9 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshModule()
+    private bool TryRefreshModule(object? selected)
     {
-        if (m_interactions.selection.selectedTarget is not string selection
+        if (selected is not string selection
             || !selection.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
             || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
             || configuration is null

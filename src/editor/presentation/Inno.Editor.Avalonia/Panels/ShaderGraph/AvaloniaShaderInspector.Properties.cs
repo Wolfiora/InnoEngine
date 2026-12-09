@@ -11,7 +11,7 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderGraphPanel
+internal sealed partial class AvaloniaShaderInspector
 {
     private void AddNodeProperties(
         StackPanel content,
@@ -195,7 +195,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             ItemsSource = options,
             SelectedItem = Array.IndexOf(options, current) >= 0 ? current : null,
             PlaceholderText = current,
-            IsEnabled = Canvas.canEdit
+            IsEnabled = m_canEdit
         };
         AutomationProperties.SetName(choice, label);
         choice.SelectionChanged += (
@@ -223,7 +223,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             Classes = { "inspector-toggle" },
             Content = label,
             IsChecked = current,
-            IsEnabled = Canvas.canEdit
+            IsEnabled = m_canEdit
         };
         toggle.IsCheckedChanged += (
             _,
@@ -255,7 +255,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             Classes = { "inspector-input" },
             Text = formatted,
-            IsReadOnly = !Canvas.canEdit
+            IsReadOnly = !m_canEdit
         };
         AutomationProperties.SetName(input, label);
         var error = new TextBlock

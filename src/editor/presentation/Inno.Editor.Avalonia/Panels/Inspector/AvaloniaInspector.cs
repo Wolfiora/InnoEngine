@@ -44,6 +44,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal AvaloniaInspector(
         IEditorInteractionHost interactions,
+        AvaloniaPresentationContext presentation,
         Action<Action> enqueue,
         Action<EditorActionRequest, string?> execute,
         Action requestRefresh,
@@ -52,6 +53,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Func<DragEventArgs, AssetPath?> resolveAssetDrag
     ) {
         m_interactions = interactions;
+        m_shaderInspector = new AvaloniaShaderInspector(interactions, presentation, enqueue);
         m_enqueue = enqueue;
         m_execute = execute;
         m_requestRefresh = requestRefresh;
@@ -60,6 +62,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_resolveAssetDrag = resolveAssetDrag;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
+        this.panel = CreatePanel();
     }
 
     /// <inheritdoc/>
@@ -75,13 +78,45 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
-    internal void RefreshSelection(SceneObjectSnapshot[] sceneSelection)
-    {
-        if (TryRefreshModule() || TryRefreshDataAsset() || TryRefreshAssetSelection())
+    internal void RefreshSelection(
+        SceneObjectSnapshot[] sceneSelection,
+        Func<EditorObjectReference, SceneObjectSnapshot?> findScene,
+        bool refreshLockedSelection
+    ) {
+        object? selected = m_interactions.selection.selectedTarget;
+        if (!ReferenceEquals(selected, m_activeShaderSelection))
+        {
+            m_activeShaderSelection = null;
+        }
+        int count = m_interactions.selection.count;
+        if (m_selectionLock.target is { } locked)
+        {
+            if (!refreshLockedSelection)
+            {
+                return;
+            }
+            (selected, count, sceneSelection) = ResolveLockedSelection(locked, findScene);
+        }
+        RefreshLockButton(selected, sceneSelection);
+        if (TryRefreshShader(selected, count))
+        {
+            return;
+        }
+        if (m_inspectorProperties.Children.Contains(m_shaderInspector))
+        {
+            m_shaderInspector.Reset();
+        }
+        if (TryRefreshModule(selected) || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count))
         {
             return;
         }
         Refresh(sceneSelection);
+    }
+
+    internal void ResetSelectionLock()
+    {
+        m_selectionLock.Unlock();
+        m_lockVersion++;
     }
 
     internal void AdvancePropertyDrawers(bool selectionIsCurrent)
@@ -158,7 +193,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             {
                 Classes = { "secondary" },
                 Margin = new Thickness(10, 8),
-                Text = "Select an item to inspect",
+                Text = isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect",
                 TextWrapping = TextWrapping.Wrap
             });
             return;

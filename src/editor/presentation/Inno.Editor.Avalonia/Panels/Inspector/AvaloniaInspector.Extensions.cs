@@ -28,8 +28,7 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
 
-        ulong version = m_interactions.selection.version;
-        EditorPanelContent? content = m_interactions.OpenInspector(targetType, target, () => IsInspectorTargetCurrent(target, version));
+        EditorPanelContent? content = m_interactions.OpenInspector(targetType, target, TrackInspectorTarget(target));
         return CreateRegisteredControls(content, target);
     }
 
@@ -45,14 +44,13 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
 
-        ulong version = m_interactions.selection.version;
         EditorPanelContent? content = m_interactions.OpenPropertyDrawer(
             targetType,
             target,
             property,
             valueJson,
             submit,
-            () => IsInspectorTargetCurrent(target, version)
+            TrackInspectorTarget(target)
         );
         return CreateRegisteredControls(content, target);
     }
@@ -73,14 +71,19 @@ internal sealed partial class AvaloniaInspector
         return controls;
     }
 
-    private bool IsInspectorTargetCurrent(
-        EditorInspectorTarget target,
-        ulong version
-    ) {
-        if (m_interactions.selection.version != version)
-        {
-            return false;
-        }
+    private Func<bool> TrackInspectorTarget(EditorInspectorTarget target)
+    {
+        ulong lockVersion = m_lockVersion;
+        ulong selectionVersion = m_interactions.selection.version;
+        return () => (
+            m_lockVersion == lockVersion
+            && (isSelectionLocked || m_interactions.selection.version == selectionVersion)
+            && IsInspectorTargetAvailable(target)
+        );
+    }
+
+    private bool IsInspectorTargetAvailable(EditorInspectorTarget target)
+    {
         if (target.reference is { } reference)
         {
             return ResolveSceneInspectorType(reference) is not null;

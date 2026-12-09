@@ -86,6 +86,9 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 
     internal EditorPlayModeState playState { get; set; }
 
+    internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
+        => m_items.GetValueOrDefault(reference)?.Tag as SceneObjectSnapshot;
+
     internal SceneObjectSnapshot[] SyncSelection()
     {
         EditorSelectionSnapshot selection = m_interactions.GetSelection();

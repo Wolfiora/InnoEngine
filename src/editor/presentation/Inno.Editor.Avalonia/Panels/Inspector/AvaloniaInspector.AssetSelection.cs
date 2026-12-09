@@ -10,9 +10,10 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshAssetSelection()
-    {
-        object? selected = m_interactions.selection.selectedTarget;
+    private bool TryRefreshAssetSelection(
+        object? selected,
+        int count
+    ) {
         if (selected is not (AssetFileEntry or AssetObject))
         {
             return false;
@@ -24,13 +25,10 @@ internal sealed partial class AvaloniaInspector
         m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
-        if (m_interactions.selection.count > 1)
+        if (count > 1)
         {
             m_inspectorProperties.Children.Add(
-                CreateInspectorTitleHeader(
-                    EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
-                    $"{m_interactions.selection.count} selected"
-                )
+                CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), $"{count} selected")
             );
             return true;
         }

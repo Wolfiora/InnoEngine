@@ -11,7 +11,7 @@ using Inno.Editor.Graph;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AvaloniaGraphCanvas : Control
+internal sealed partial class AvaloniaGraphCanvas : Control
 {
     private const double NODE_WIDTH = 204;
     private const double HEADER_HEIGHT = 30;
@@ -48,37 +48,8 @@ internal sealed class AvaloniaGraphCanvas : Control
     {
         context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
         DrawGrid(context);
-        using DrawingContext.PushedState transform = context.PushTransform(
-            Matrix.CreateScale(m_state.zoom, m_state.zoom) * Matrix.CreateTranslation(m_state.pan.x, m_state.pan.y)
-        );
-        m_ports = PortPositions();
-        DrawGroups(context);
-        foreach (GraphEdgeRecord edge in m_edges)
-        {
-            if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
-                && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
-            ) {
-                DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
-            }
-        }
-        if (m_state.pendingConnection is { } source && m_state.pendingConnectionDirection is { } direction
-            && m_ports.TryGetValue((source, direction), out Point endpoint)
-        ) {
-            GraphPosition pointer = ToGraph(m_pointer);
-            var cursor = new Point(pointer.x, pointer.y);
-            if (direction == GraphPortDirection.Input)
-            {
-                DrawEdge(context, cursor, endpoint, Brush("EditorFocusBrush"));
-            }
-            else
-            {
-                DrawEdge(context, endpoint, cursor, Brush("EditorFocusBrush"));
-            }
-        }
-        foreach (Node node in m_nodes)
-        {
-            DrawNode(context, node);
-        }
+        DrawGraph(context);
+        DrawMinimap(context);
     }
 
     internal bool canEdit { get; set; }
@@ -138,11 +109,12 @@ internal sealed class AvaloniaGraphCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        Point position = e.GetPosition(this);
+        SetMinimapHover(e.Pointer.Captured != this && MinimapBounds().Contains(position));
         if (e.Pointer.Captured != this)
         {
             return;
         }
-        Point position = e.GetPosition(this);
         if (m_panning)
         {
             Vector delta = position - m_pointer;
@@ -159,6 +131,13 @@ internal sealed class AvaloniaGraphCanvas : Control
         }
         m_pointer = position;
         InvalidateVisual();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        SetMinimapHover(false);
     }
 
     /// <inheritdoc/>
@@ -279,21 +258,56 @@ internal sealed class AvaloniaGraphCanvas : Control
         Present([], [], []);
     }
 
+    internal GraphPosition ToGraph(Point point)
+        => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
+
+    private void DrawGraph(DrawingContext context)
+    {
+        using DrawingContext.PushedState transform = context.PushTransform(
+            Matrix.CreateScale(m_state.zoom, m_state.zoom) * Matrix.CreateTranslation(m_state.pan.x, m_state.pan.y)
+        );
+        m_ports = PortPositions();
+        DrawGroups(context);
+        foreach (GraphEdgeRecord edge in m_edges)
+        {
+            if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
+                && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
+            ) {
+                DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
+            }
+        }
+        if (m_state.pendingConnection is { } source && m_state.pendingConnectionDirection is { } direction
+            && m_ports.TryGetValue((source, direction), out Point endpoint)
+        ) {
+            GraphPosition pointer = ToGraph(m_pointer);
+            var cursor = new Point(pointer.x, pointer.y);
+            if (direction == GraphPortDirection.Input)
+            {
+                DrawEdge(context, cursor, endpoint, Brush("EditorFocusBrush"));
+            }
+            else
+            {
+                DrawEdge(context, endpoint, cursor, Brush("EditorFocusBrush"));
+            }
+        }
+        foreach (Node node in m_nodes)
+        {
+            DrawNode(context, node);
+        }
+    }
+
     private void Frame(Size viewport)
     {
         if (m_nodes.Length == 0 || viewport.Width <= 0 || viewport.Height <= 0)
         {
             return;
         }
-        double left = m_nodes.Min(node => NodeBounds(node).Left);
-        double top = m_nodes.Min(node => NodeBounds(node).Top);
-        double right = m_nodes.Max(node => NodeBounds(node).Right);
-        double bottom = m_nodes.Max(node => NodeBounds(node).Bottom);
-        float zoom = (float)Math.Clamp(Math.Min((viewport.Width - 64) / (right - left), (viewport.Height - 64) / (bottom - top)), 0.1, 1);
+        Rect graph = GraphBounds();
+        float zoom = (float)Math.Clamp(Math.Min((viewport.Width - 64) / graph.Width, (viewport.Height - 64) / graph.Height), 0.1, 1);
         m_state.SetViewport(
             new GraphPosition(
-                (float)((viewport.Width - (left + right) * zoom) / 2),
-                (float)((viewport.Height - (top + bottom) * zoom) / 2)
+                (float)(viewport.Width / 2 - graph.Center.X * zoom),
+                (float)(viewport.Height / 2 - graph.Center.Y * zoom)
             ),
             zoom
         );
@@ -336,9 +350,6 @@ internal sealed class AvaloniaGraphCanvas : Control
         m_state.CancelConnection();
         InvalidateVisual();
     }
-
-    private GraphPosition ToGraph(Point point)
-        => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
 
     private Rect NodeBounds(Node node)
     {

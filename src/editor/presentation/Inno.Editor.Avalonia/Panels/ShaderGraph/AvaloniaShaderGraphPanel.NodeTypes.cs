@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using Inno.Core.Graphs;
 
 namespace Inno.Editor.Avalonia;
 
@@ -15,7 +16,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
 {
     private readonly Flyout m_nodeTypeFlyout;
     private NodeTypeChoice[] m_nodeTypes = [];
-    private NodeTypeChoice? m_selectedNodeType;
+    private GraphPosition m_nodeInsertion;
 
     private void ConfigureNodeTypePicker()
     {
@@ -48,7 +49,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             ListBoxItem? item = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
             if (item?.DataContext is NodeTypeChoice choice)
             {
-                SelectNodeType(choice);
+                QueueNode(choice.id, m_nodeInsertion);
                 m_nodeTypeFlyout.Hide();
             }
         };
@@ -60,9 +61,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             return;
         }
-        string? selected = m_selectedNodeType?.id;
         m_nodeTypes = definitions.Select(static id => new NodeTypeChoice(id, NodeTitle(id))).ToArray();
-        SelectNodeType(Array.Find(m_nodeTypes, choice => choice.id == selected));
         FilterNodeTypes();
     }
 
@@ -78,7 +77,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             )
             .ToArray();
         NodeTypeResults.ItemsSource = matches;
-        NodeTypeResults.SelectedItem = matches.Contains(m_selectedNodeType) ? m_selectedNodeType : null;
+        NodeTypeResults.SelectedIndex = matches.Length == 0 ? -1 : 0;
         NodeTypeResults.IsVisible = matches.Length != 0;
         NoNodeTypeResults.IsVisible = matches.Length == 0;
     }
@@ -96,7 +95,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             if ((NodeTypeResults.SelectedItem ?? NodeTypeResults.Items.FirstOrDefault()) is NodeTypeChoice choice)
             {
-                SelectNodeType(choice);
+                QueueNode(choice.id, m_nodeInsertion);
                 m_nodeTypeFlyout.Hide();
             }
             args.Handled = true;
@@ -111,12 +110,6 @@ internal sealed partial class AvaloniaShaderGraphPanel
             (row ?? NodeTypeResults).Focus(NavigationMethod.Directional);
             args.Handled = true;
         }
-    }
-
-    private void SelectNodeType(NodeTypeChoice? choice)
-    {
-        m_selectedNodeType = choice;
-        NodeTypeLabel.Text = choice?.title ?? "Node type";
     }
 
     private sealed record NodeTypeChoice(

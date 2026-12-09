@@ -11,7 +11,7 @@ using Inno.Rendering.Runtime;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderGraphPanel
+internal sealed partial class AvaloniaShaderInspector
 {
     private readonly AvaloniaViewport m_preview;
     private readonly DiagnosticHub m_previewDiagnostics = new();
@@ -30,15 +30,16 @@ internal sealed partial class AvaloniaShaderGraphPanel
             if (!m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
                 || !assets.pipeline.TryLoad(shaderID, out ShaderAsset? shader) || shader is null || shader.isMissing
             ) {
-                PreviewStatus.Text = "Preview requires an available Shader.";
+                StopPreview("Preview requires an available Shader.");
                 return;
             }
             m_previewCandidate = (artifact, compiler.ReadDefinition(artifact), new MaterialAsset { shader = shader });
+            PreviewPlaceholder.IsVisible = false;
             PreviewSurface.IsVisible = true;
         }
         catch (Exception failure) when (IsPreviewFailure(failure))
         {
-            PreviewStatus.Text = failure.Message;
+            StopPreview(failure.Message);
         }
     }
 
@@ -97,6 +98,8 @@ internal sealed partial class AvaloniaShaderGraphPanel
         ReleasePreviewTarget();
         m_previewCandidate = null;
         PreviewStatus.Text = reason;
+        PreviewPlaceholder.Text = "Preview unavailable";
+        PreviewPlaceholder.IsVisible = true;
         PreviewSurface.IsVisible = false;
     }
 
@@ -105,7 +108,8 @@ internal sealed partial class AvaloniaShaderGraphPanel
         ReleasePreviewTarget();
         m_previewCandidate = null;
         m_previewReporter.Replace([]);
-        DraftPreview.IsVisible = false;
+        PreviewPlaceholder.Text = "Check the draft to render a preview";
+        PreviewPlaceholder.IsVisible = true;
         PreviewSurface.IsVisible = false;
         PreviewStatus.Text = null;
     }

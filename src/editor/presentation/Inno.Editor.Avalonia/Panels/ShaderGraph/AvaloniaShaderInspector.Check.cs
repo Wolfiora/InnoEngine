@@ -7,7 +7,7 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderGraphPanel
+internal sealed partial class AvaloniaShaderInspector
 {
     private readonly Guid m_checkOwner = Guid.NewGuid();
     private Guid m_checkedToken;
@@ -17,7 +17,8 @@ internal sealed partial class AvaloniaShaderGraphPanel
 
     private void BeginCheck()
     {
-        if (m_snapshot is not { isAvailable: true } snapshot || m_checkedToken == snapshot.token && m_checkPending
+        if (m_snapshot is not { isAvailable: true } snapshot || ShaderGraphNodes.IsNodeGraph(snapshot.document)
+            || m_checkedToken == snapshot.token && m_checkPending
             || !m_interactions.TryGetModule(out AvaloniaShaderCompilation? compiler) || compiler is null
         ) {
             return;
@@ -26,22 +27,22 @@ internal sealed partial class AvaloniaShaderGraphPanel
         m_checkedToken = snapshot.token;
         m_checkedCompiler = compiler;
         m_checkPending = true;
-        ShowGraphInspector.IsChecked = true;
         CheckResult.IsVisible = true;
         CheckStatus.Text = "Checking draft…";
     }
 
-    private void AdvanceCheck(Guid shaderID = default)
+    private void AdvanceCheck(Guid shaderID)
     {
         ShaderGraphSnapshot? snapshot = m_snapshot;
+        if (m_checkedCompiler is { } current && (m_checkedToken != snapshot?.token
+            || !m_interactions.TryGetModule(out AvaloniaShaderCompilation? available) || available != current)
+        ) {
+            ClearCheck();
+        }
         CheckGraph.IsEnabled = snapshot?.isAvailable == true
                                && !ShaderGraphNodes.IsNodeGraph(snapshot.document)
                                && !m_checkPending
                                && m_interactions.TryGetModule(out AvaloniaShaderCompilation? _);
-        if (m_checkedToken != snapshot?.token && m_checkedCompiler is not null)
-        {
-            ClearCheck();
-        }
         if (!m_checkPending || snapshot is null || m_checkedCompiler is not { } compiler)
         {
             return;
@@ -83,6 +84,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         m_checkedToken = Guid.Empty;
         m_checkPending = false;
         CheckResult.IsVisible = false;
+        CheckStatus.Text = null;
         CheckDiagnostics.Children.Clear();
     }
 }

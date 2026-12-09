@@ -1,0 +1,67 @@
+using System;
+using Inno.Assets.Pipeline;
+using Inno.Editor.Shaders;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class AvaloniaInspector
+{
+    private readonly AvaloniaShaderInspector m_shaderInspector;
+    private ShaderGraphInspectionTarget? m_activeShaderSelection;
+    private Guid m_requestedShaderCheck;
+
+    internal void RequestShaderCheck(Guid assetID) => m_requestedShaderCheck = assetID;
+
+    internal void PublishShaderSelection(ShaderGraphInspectionTarget selection)
+    {
+        // The shared selection holds non-identity objects weakly. Keep its neutral payload alive for the visible interval.
+        m_activeShaderSelection = selection;
+        m_interactions.SetSelection(selection);
+    }
+
+    internal void AdvanceShaderInspector()
+    {
+        if (m_requestedShaderCheck != Guid.Empty)
+        {
+            m_shaderInspector.RequestCheck(m_requestedShaderCheck);
+            m_requestedShaderCheck = Guid.Empty;
+        }
+        m_shaderInspector.Advance();
+    }
+
+    internal void DisposeShaderInspector()
+    {
+        m_activeShaderSelection = null;
+        m_shaderInspector.Dispose();
+    }
+
+    private bool TryRefreshShader(
+        object? selected,
+        int count
+    ) {
+        ShaderGraphInspectionTarget? target = selected as ShaderGraphInspectionTarget;
+        if (target is null && selected is AssetFileEntry file && count == 1
+            && m_interactions.TryGetModule(out ShaderDocuments? documents) && documents is not null
+            && documents.TryGet(file, out ShaderDocument source)
+        ) {
+            target = new ShaderGraphInspectionTarget(new ShaderInspectionSelection(source.id, []), null);
+        }
+        if (target is null)
+        {
+            return false;
+        }
+
+        if (!m_inspectorProperties.Children.Contains(m_shaderInspector))
+        {
+            FinishInspectorEdit();
+            ClearPropertyDrawers();
+            m_inspectorSelection = [];
+            m_typeIcons.Clear();
+            m_inspectorInputs.Clear();
+            m_inspectorProperties.Children.Clear();
+            m_inspectorProperties.Children.Add(m_shaderInspector);
+        }
+        m_shaderInspector.Show(target);
+        return true;
+    }
+}

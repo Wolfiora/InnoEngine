@@ -13,7 +13,7 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderGraphPanel
+internal sealed partial class AvaloniaShaderInspector
 {
     private void RefreshInspector()
     {
@@ -25,35 +25,44 @@ internal sealed partial class AvaloniaShaderGraphPanel
         }
 
         GraphDocument graph = snapshot.document;
-        if (Canvas.selectedEdge is { } edgeID && graph.edges.FirstOrDefault(edge => edge.id == edgeID) is { } connection)
+        if (m_target?.edge is { } edgeID)
         {
-            AddInspectorText(GraphInspector, "Connection");
-            AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output), secondary: true);
-            AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input), secondary: true);
+            if (graph.edges.FirstOrDefault(edge => edge.id == edgeID) is { } connection)
+            {
+                AddSectionTitle(GraphInspector, "Connection");
+                AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output), secondary: true);
+                AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input), secondary: true);
+            }
+            else
+            {
+                AddInspectorText(GraphInspector, "The selected connection is unavailable.", secondary: true);
+            }
             return;
         }
 
-        if (Canvas.selectedNodes.Count == 0)
+        IReadOnlyList<GraphNodeID> nodes = m_target?.selection.nodes ?? [];
+        if (nodes.Count == 0)
         {
             AddGraphSettings(snapshot);
             return;
         }
 
         var missingPorts = new HashSet<GraphEndpoint>(inspection.missingPorts);
-        foreach (GraphNodeID nodeID in Canvas.selectedNodes)
+        foreach (GraphNodeID nodeID in nodes)
         {
             if (graph.FindNode(nodeID) is not { } node)
             {
+                AddInspectorText(GraphInspector, "A selected node is unavailable.", secondary: true);
                 continue;
             }
 
-            var content = new StackPanel { Spacing = 4 };
-            AddInspectorText(content, NodeTitle(node.definitionID));
+            var content = new StackPanel { Spacing = 6 };
+            AddSectionTitle(content, AvaloniaShaderGraphPanel.NodeTitle(node.definitionID));
             if (inspection.nodeErrors.TryGetValue(node.id, out string? error))
             {
                 AddInspectorText(content, error, secondary: true);
             }
-            else if (Canvas.selectedNodes.Count == 1
+            else if (nodes.Count == 1
                      && m_interactions.TryGetModule(out ShaderDocuments? documents)
                      && documents is not null
             ) {
@@ -77,7 +86,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
     {
         GraphDocument graph = snapshot.document;
         bool nodeGraph = ShaderGraphNodes.IsNodeGraph(graph);
-        AddInspectorText(GraphInspector, nodeGraph ? "Reusable Shader Node" : "Shader Graph");
+        AddSectionTitle(GraphInspector, nodeGraph ? "Reusable Shader Node" : "Graph Settings");
         AddInspectorText(GraphInspector, $"{graph.nodes.Count} nodes · {graph.edges.Count} connections", secondary: true);
         if (nodeGraph)
         {
@@ -113,7 +122,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             Classes = { "inspector-input" },
             Text = name,
-            IsReadOnly = !Canvas.canEdit
+            IsReadOnly = !m_canEdit
         };
         var error = new TextBlock
         {
@@ -199,7 +208,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             ItemsSource = options,
             SelectedItem = options.FirstOrDefault(option => Equals(option.Tag, current)),
             PlaceholderText = current,
-            IsEnabled = Canvas.canEdit
+            IsEnabled = m_canEdit
         };
         ToolTip.SetTip(choice, choice.SelectedItem is ComboBoxItem selectedOption ? selectedOption.Content : current);
         choice.SelectionChanged += (
@@ -241,7 +250,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         GraphDocument graph,
         GraphEndpoint endpoint
     ) => graph.FindNode(endpoint.nodeID) is { } node
-         ? NodeTitle(node.definitionID) + " · " + endpoint.portID.value
+         ? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID) + " · " + endpoint.portID.value
          : endpoint.portID.value;
 
     private static void AddInspectorText(
@@ -256,4 +265,9 @@ internal sealed partial class AvaloniaShaderGraphPanel
         }
         content.Children.Add(label);
     }
+
+    private static void AddSectionTitle(
+        StackPanel content,
+        string title
+    ) => content.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
 }

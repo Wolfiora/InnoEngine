@@ -10,7 +10,8 @@ internal sealed partial class EditorWorkbench
 {
     private Guid m_shaderDocumentToOpen;
 
-    internal AvaloniaShaderGraphPanel CreateShaderGraph() => new(m_interactions, m_presentation, m_pending.Enqueue);
+    internal AvaloniaShaderGraphPanel CreateShaderGraph()
+        => new(m_interactions, m_pending.Enqueue, m_inspector.PublishShaderSelection, m_inspector.RequestShaderCheck);
 
     internal Guid TakeShaderDocumentToOpen()
     {
