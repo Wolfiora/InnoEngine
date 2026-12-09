@@ -2,6 +2,7 @@ using System;
 using Inno.Core.Graphs;
 using Inno.Editor.Rendering;
 using Inno.Editor.Shaders;
+using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Shaders;
 
@@ -67,13 +68,33 @@ internal sealed partial class AvaloniaShaderInspector
         CheckStatus.Text = result.state == EditorShaderCompilationState.Succeeded ? "Draft compiled successfully." : "Draft compilation failed.";
         foreach (ShaderDiagnostic diagnostic in result.diagnostics)
         {
-            string text = diagnostic.location is { line: > 0 } location
-                          ? $"{location.assetPath}:{location.line}:{location.column} · {diagnostic.message}"
-                          : diagnostic.message;
+            ShaderSourceLocation location = diagnostic.location.GetValueOrDefault();
+            string stage = location.stage == ShaderStage.None ? string.Empty : $"{location.passName} · {location.stage} · ";
+            string text = location.line > 0
+                          ? $"{location.assetPath}:{location.line}:{location.column} · {stage}{diagnostic.message}"
+                          : stage + diagnostic.message;
             AddInspectorText(CheckDiagnostics, text, secondary: true);
         }
         if (result.state == EditorShaderCompilationState.Succeeded && result.artifact is { } artifact)
         {
+            foreach (RenderShaderPassArtifact pass in artifact.passes)
+            {
+                if (pass.programKind != ShaderProgramKind.Compute)
+                {
+                    continue;
+                }
+                foreach (ShaderInterfaceBinding binding in pass.shaderInterface.bindings)
+                {
+                    string slot = binding.location is { } index ? $" · Slot {index}" : string.Empty;
+                    bool storage = binding.bindingKind
+                                   is ShaderPropertyBindingKind.StorageTexture or ShaderPropertyBindingKind.StorageBuffer;
+                    string access = storage
+                                    ? $" · {binding.storageAccess}"
+                                    : string.Empty;
+                    string text = $"{pass.name} · {binding.id.value} · {binding.bindingKind}{slot}{access}";
+                    AddInspectorText(CheckDiagnostics, text, secondary: true);
+                }
+            }
             PreparePreview(compiler, artifact, shaderID);
         }
     }

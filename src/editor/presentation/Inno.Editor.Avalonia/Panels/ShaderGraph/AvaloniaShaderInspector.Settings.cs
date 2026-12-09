@@ -14,6 +14,7 @@ using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Editor.Assets;
 using Inno.Editor.Shaders;
+using Inno.Rendering;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
@@ -77,6 +78,7 @@ internal sealed partial class AvaloniaShaderInspector
             }
             else if (nodes.Count == 1 && documents is not null)
             {
+                AddComputeSettings(content, documents, graph, node);
                 var fields = new AvaloniaShaderNodeFields(m_canEdit, false, () => ReferenceEquals(m_snapshot, snapshot), QueueEdit);
                 fields.Add(content, documents, graph, node);
             }
@@ -102,6 +104,47 @@ internal sealed partial class AvaloniaShaderInspector
                 }
             }
             GraphInspector.Children.Add(content);
+        }
+    }
+
+    private void AddComputeSettings(
+        StackPanel content,
+        ShaderDocuments documents,
+        GraphDocument graph,
+        GraphNodeRecord node
+    ) {
+        try
+        {
+            if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
+            {
+                if (documents.ReadNodeValue<ShaderGraphStageSettings?>(node, ShaderGraphDocument.SETTINGS_KEY, null)
+                    is { stage: ShaderStage.Compute } stage
+                ) {
+                    AddInspectorText(content, $"Workgroup · {stage.threadsX} × {stage.threadsY} × {stage.threadsZ}", secondary: true);
+                }
+                return;
+            }
+            if (node.definitionID != "inno.shader.stage-input")
+            {
+                return;
+            }
+            string owner = documents.ReadNodeValue(node, ShaderGraphDocument.STAGE_KEY, string.Empty);
+            if (string.IsNullOrWhiteSpace(owner)
+                || graph.FindNode(new GraphNodeID(owner)) is not { definitionID: ShaderGraphDocument.OUTPUT_DEFINITION_ID } output
+                || documents.ReadNodeValue<ShaderGraphStageSettings?>(output, ShaderGraphDocument.SETTINGS_KEY, null)
+                    is not { stage: ShaderStage.Compute }
+                || documents.ReadNodeValue<ShaderGraphInputSettings?>(node, ShaderGraphDocument.SETTINGS_KEY, null) is not { } input
+            ) {
+                return;
+            }
+            ShaderIrStageInput binding = input.CreateBinding();
+            string access = binding.type.storage is { } storage ? $" · {storage.access}" : string.Empty;
+            AddInspectorText(content, $"Binding · {binding.id} · {binding.kind} · {binding.type.id}{access}", secondary: true);
+        }
+        catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            AddInspectorText(content, failure.Message, secondary: true);
         }
     }
 
