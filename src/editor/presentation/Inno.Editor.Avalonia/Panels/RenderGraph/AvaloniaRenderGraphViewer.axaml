@@ -76,18 +76,18 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="WrapPanel.graph-filters">
-            <Setter Property="Grid.Column" Value="2" />
+        <Style Selector="TextBox#Search">
+            <Setter Property="Grid.Column" Value="1" />
             <Setter Property="Margin" Value="6,0,0,0" />
         </Style>
-        <ContainerQuery Name="GraphViewer" Query="max-width:430">
-            <Style Selector="TextBox#Search">
+        <ContainerQuery Name="GraphViewer" Query="max-width:500">
+            <Style Selector="WrapPanel.graph-actions">
                 <Setter Property="Grid.ColumnSpan" Value="2" />
             </Style>
-            <Style Selector="WrapPanel.graph-filters">
+            <Style Selector="TextBox#Search">
                 <Setter Property="Grid.Row" Value="1" />
                 <Setter Property="Grid.Column" Value="0" />
-                <Setter Property="Grid.ColumnSpan" Value="3" />
+                <Setter Property="Grid.ColumnSpan" Value="2" />
                 <Setter Property="Margin" Value="0,4,0,0" />
             </Style>
         </ContainerQuery>
@@ -95,30 +95,31 @@
     <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}"
           Container.Name="GraphViewer" Container.Sizing="Width">
         <Border BorderBrush="{DynamicResource EditorDividerBrush}" BorderThickness="0,0,0,1" Padding="8,5">
-            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                <Button x:Name="CaptureButton" Content="Capture frame" VerticalAlignment="Center"
-                        ToolTip.Tip="Capture the next compiled Render Graph frame" />
-                <TextBox Grid.Column="1" x:Name="Search" IsVisible="False" Margin="6,0,0,0"
-                         PlaceholderText="Find pass or resource" AutomationProperties.Name="Find pass or resource" />
-                <WrapPanel Classes="graph-filters" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4"
-                           IsVisible="{Binding #Search.IsVisible}">
-                    <ComboBox x:Name="PassFilter" AutomationProperties.Name="Pass filter" SelectedIndex="0"
-                              ToolTip.Tip="Filter by pass type">
-                        <ComboBoxItem Content="All passes" />
-                        <ComboBoxItem Content="Raster" />
-                        <ComboBoxItem Content="Compute" />
-                        <ComboBoxItem Content="Copy" />
-                    </ComboBox>
-                    <ComboBox x:Name="ResourceFilter" AutomationProperties.Name="Resource filter" SelectedIndex="0"
-                              ToolTip.Tip="Filter by resource type or ownership">
-                        <ComboBoxItem Content="All resources" />
-                        <ComboBoxItem Content="Textures" />
-                        <ComboBoxItem Content="Buffers" />
-                        <ComboBoxItem Content="Imported" />
-                        <ComboBoxItem Content="Transient" />
-                    </ComboBox>
+            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+                <WrapPanel Classes="graph-actions" ItemSpacing="6" LineSpacing="4">
+                    <Button x:Name="CaptureButton" Content="Capture frame" VerticalAlignment="Center"
+                            ToolTip.Tip="Capture the next compiled Render Graph frame" />
+                    <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding #Search.IsVisible}">
+                        <ComboBox x:Name="PassFilter" AutomationProperties.Name="Pass filter" SelectedIndex="0"
+                                  ToolTip.Tip="Filter by pass type">
+                            <ComboBoxItem Content="All passes" />
+                            <ComboBoxItem Content="Raster" />
+                            <ComboBoxItem Content="Compute" />
+                            <ComboBoxItem Content="Copy" />
+                        </ComboBox>
+                        <ComboBox x:Name="ResourceFilter" AutomationProperties.Name="Resource filter" SelectedIndex="0"
+                                  ToolTip.Tip="Filter by resource type or ownership">
+                            <ComboBoxItem Content="All resources" />
+                            <ComboBoxItem Content="Textures" />
+                            <ComboBoxItem Content="Buffers" />
+                            <ComboBoxItem Content="Imported" />
+                            <ComboBoxItem Content="Transient" />
+                        </ComboBox>
+                    </WrapPanel>
                 </WrapPanel>
-                <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
+                <TextBox x:Name="Search" IsVisible="False"
+                         PlaceholderText="Find pass or resource" AutomationProperties.Name="Find pass or resource" />
+                <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
                     <CheckBox x:Name="ShowCulled" Content="Culled passes" IsVisible="False" Margin="0,4,0,0" />
                     <Button x:Name="ShowDiagnostics" IsVisible="False" Margin="0,4,0,0" />
                 </WrapPanel>
