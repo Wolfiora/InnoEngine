@@ -185,13 +185,13 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         }
         bool hasMatches = passes.Length != 0 || resources.Length != 0;
         MatrixScroll.IsVisible = hasMatches;
+        ClearFilters.IsVisible = !hasMatches && snapshot.passes.Count + snapshot.resources.Count != 0;
         if (!hasMatches)
         {
             EmptyTitle.Text = snapshot.passes.Count + snapshot.resources.Count == 0 ? "This frame is empty" : "No matching passes or resources";
             EmptyMessage.Text = snapshot.passes.Count + snapshot.resources.Count == 0
                                 ? "The captured graph declared no passes or resources."
                                 : "Adjust the pass filter, resource filter, or search.";
-            ClearFilters.IsVisible = snapshot.passes.Count + snapshot.resources.Count != 0;
         }
         VisibleCounts.Text = $"{resources.Length} of {snapshot.resources.Count} resources";
         BuildMatrix(snapshot, passes, resources);
