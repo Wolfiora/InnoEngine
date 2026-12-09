@@ -4,9 +4,6 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Markup.Xaml.MarkupExtensions;
-using Avalonia.Media;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Rendering;
@@ -15,32 +12,33 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaRenderGraphViewer : UserControl
 {
-    private const int RESOURCE_WIDTH = 240;
-    private const int PASS_WIDTH = 138;
-
     private readonly IEditorModules m_modules;
     private RenderGraphSnapshot? m_snapshot;
-    private Button? m_selected;
+    private GraphSelection? m_selection;
 
     internal AvaloniaRenderGraphViewer(IEditorModules modules)
     {
         m_modules = modules;
         InitializeComponent();
-        Status.Text = "Capture a frame to inspect pass order and resource access.";
         CaptureButton.Click += OnCapture;
-        ShowCulled.IsCheckedChanged += (
+        PassFilter.SelectionChanged += OnFilterChanged;
+        ResourceFilter.SelectionChanged += OnFilterChanged;
+        Search.TextChanged += OnFilterChanged;
+        ShowCulled.IsCheckedChanged += OnFilterChanged;
+        ShowDiagnostics.Click += OnShowDiagnostics;
+        CloseDetails.Click += OnCloseDetails;
+        ClearFilters.Click += OnClearFilters;
+        MatrixScroll.ScrollChanged += OnMatrixScrolled;
+        Workspace.SizeChanged += OnWorkspaceResized;
+        Matrix.SizeChanged += (
             _,
-            _
-        ) => Present();
-        ShowDiagnostics.Click += (
-            _,
-            _
-        ) => ShowDetails(DescribeDiagnostics());
+            args
+        ) => SetResourceWidth(args.NewSize.Width);
         if (m_modules.TryGet(out EditorRenderingModule? rendering))
         {
             m_snapshot = rendering.graphCapture?.latestGraphCapture;
-            Present();
         }
+        Present();
     }
 
     private async void OnCapture(
@@ -49,7 +47,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
     ) {
         if (!m_modules.TryGet(out EditorRenderingModule? rendering) || rendering.graphCapture is not { } capture)
         {
-            Status.Text = "Frame capture is unavailable in this workspace.";
+            Status.Text = "Frame capture unavailable";
             return;
         }
         CaptureButton.IsEnabled = false;
@@ -57,20 +55,102 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         try
         {
             m_snapshot = await capture.CaptureGraphAsync();
+            m_selection = null;
             Present();
+            if (!m_snapshot.succeeded)
+            {
+                OnShowDiagnostics(sender, args);
+            }
         }
         catch (OperationCanceledException)
         {
-            Status.Text = "Frame capture canceled.";
+            Status.Text = "Frame capture canceled";
         }
         catch (Exception exception)
         {
-            Status.Text = "Frame capture failed.";
-            ShowDetails(exception.Message);
+            Status.Text = "Frame capture failed";
+            Select(null);
+            OpenDetails("Capture error", exception.Message);
         }
         finally
         {
             CaptureButton.IsEnabled = true;
+        }
+    }
+
+    private void OnFilterChanged(
+        object? sender,
+        RoutedEventArgs args
+    ) => Present();
+
+    private void OnClearFilters(
+        object? sender,
+        RoutedEventArgs args
+    ) {
+        Search.Clear();
+        PassFilter.SelectedIndex = 0;
+        ResourceFilter.SelectedIndex = 0;
+        ShowCulled.IsChecked = false;
+    }
+
+    private void OnCloseDetails(
+        object? sender,
+        RoutedEventArgs args
+    ) => Select(null);
+
+    private void OnShowDiagnostics(
+        object? sender,
+        RoutedEventArgs args
+    ) {
+        if (m_snapshot is not { } snapshot)
+        {
+            return;
+        }
+        Select(null);
+        OpenDetails("Frame diagnostics", $"Frame {snapshot.frameIndex:N0}");
+        foreach (RenderGraphDiagnostic diagnostic in snapshot.diagnostics)
+        {
+            AddDetail(diagnostic.severity.ToString(), $"{diagnostic.code} · {diagnostic.message}");
+        }
+    }
+
+    private void OnWorkspaceResized(
+        object? sender,
+        SizeChangedEventArgs args
+    ) {
+        double width = args.NewSize.Width;
+        bool side = width >= 700;
+        Grid.SetColumn(DetailsPane, side ? 1 : 0);
+        Grid.SetRow(DetailsPane, side ? 0 : 1);
+        DetailsPane.Width = side ? 262 : double.NaN;
+        DetailsPane.MaxHeight = side ? double.PositiveInfinity : 108;
+        DetailsPane.BorderThickness = side ? new Thickness(1, 0, 0, 0) : new Thickness(0, 1, 0, 0);
+    }
+
+    private void OnMatrixScrolled(
+        object? sender,
+        ScrollChangedEventArgs args
+    ) => SyncMatrixHeaders();
+
+    private void SyncMatrixHeaders()
+    {
+        if (Headers.Children.Count != 0)
+        {
+            Canvas.SetLeft(Headers.Children[0], -MatrixScroll.Offset.X);
+        }
+        if (ResourceHeaders.Children.Count != 0)
+        {
+            Canvas.SetTop(ResourceHeaders.Children[0], -MatrixScroll.Offset.Y);
+        }
+    }
+
+    private void SetResourceWidth(double available)
+    {
+        double width = Math.Clamp(Math.Floor(available * 0.32), 100, 240);
+        Matrix.ColumnDefinitions[0].Width = new GridLength(width);
+        if (ResourceHeaders.Children.FirstOrDefault() is Panel rows)
+        {
+            rows.Width = width;
         }
     }
 
@@ -80,154 +160,104 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         {
             return;
         }
-        m_selected = null;
-        ShowCulled.IsVisible = snapshot.culledPassCount > 0;
+        Search.IsVisible = true;
+        PassFilter.IsVisible = true;
+        ResourceFilter.IsVisible = true;
+        ShowCulled.IsVisible = snapshot.succeeded && snapshot.culledPassCount > 0;
         ShowDiagnostics.IsVisible = snapshot.diagnostics.Count > 0;
         ShowDiagnostics.Content = $"Diagnostics ({snapshot.diagnostics.Count})";
         int scheduled = snapshot.passes.Count - snapshot.culledPassCount;
         Status.Text = snapshot.succeeded
-                      ? $"Frame {snapshot.frameIndex}  ·  {scheduled} scheduled  ·  {snapshot.culledPassCount} culled"
-                      : $"Frame {snapshot.frameIndex}  ·  Compilation failed";
-        var matrix = new Grid();
-        matrix.ColumnDefinitions.Add(new ColumnDefinition(RESOURCE_WIDTH, GridUnitType.Pixel));
-        matrix.RowDefinitions.Add(new RowDefinition(50, GridUnitType.Pixel));
-        AddCell(matrix, 0, 0, "Resources", "Resource name / kind", null, "EditorRaisedBrush");
-        for (int index = 0; index < snapshot.resources.Count; index++)
-        {
-            RenderGraphResourceSnapshot resource = snapshot.resources[index];
-            matrix.RowDefinitions.Add(new RowDefinition(28, GridUnitType.Pixel));
-            string description = DescribeResource(resource);
-            AddCell(matrix, index + 1, 0, resource.name, description, description, "EditorInlineBrush");
-        }
+                      ? $"Frame {snapshot.frameIndex:N0} · {scheduled} scheduled"
+                      : $"Frame {snapshot.frameIndex:N0} · Compilation failed";
 
-        int column = 0;
-        foreach (RenderGraphPassSnapshot pass in snapshot.passes)
+        RenderGraphPassSnapshot[] passes = snapshot.passes.Where(pass => MatchesPass(snapshot, pass)).ToArray();
+        int[] resources = Enumerable.Range(0, snapshot.resources.Count)
+            .Where(index => MatchesResource(snapshot.resources[index]))
+            .ToArray();
+        string query = Search.Text?.Trim() ?? string.Empty;
+        if (query.Length != 0)
         {
-            if (snapshot.succeeded && pass.executionIndex is null && ShowCulled.IsChecked != true)
-            {
-                continue;
-            }
-            column++;
-            matrix.ColumnDefinitions.Add(new ColumnDefinition(PASS_WIDTH, GridUnitType.Pixel));
-            string stage = pass.executionIndex is int order
-                           ? $"{order + 1} · {pass.kind}"
-                           : snapshot.succeeded ? $"Culled · {pass.kind}" : $"Unscheduled · {pass.kind}";
-            string description = DescribePass(snapshot, pass, stage);
-            string displayName = pass.name[(pass.name.LastIndexOf('/') + 1)..];
-            AddCell(matrix, 0, column, $"{displayName}\n{stage}", description, description, "EditorRaisedBrush");
-            foreach (IGrouping<int, RenderGraphResourceUseSnapshot> uses in pass.uses.GroupBy(static use => use.resourceIndex))
-            {
-                int index = uses.Key;
-                if ((uint)index >= (uint)snapshot.resources.Count)
-                {
-                    continue;
-                }
-                bool reads = uses.Any(static use => use.reads);
-                bool writes = uses.Any(static use => use.writes);
-                string label = reads && writes ? "R/W" : writes ? "W" : "R";
-                string access = reads && writes ? "Read / Write" : writes ? "Write" : "Read";
-                string roles = string.Join(", ", uses.Select(static use => use.kind).Distinct());
-                string detail = $"{pass.name}  ·  {access} ({roles})\n{DescribeResource(snapshot.resources[index])}";
-                string brush = reads && writes ? "EditorFocusBrush" : writes ? "EditorConsoleWarningBrush" : "EditorGraphVectorBrush";
-                AddCell(matrix, index + 1, column, label, detail, detail, foreground: brush);
-            }
+            (passes, resources) = SearchMatrix(snapshot, passes, resources, query);
         }
-
-        MatrixScroll.Content = matrix;
+        Matrix.IsVisible = passes.Length != 0 || resources.Length != 0;
+        EmptyState.IsVisible = !Matrix.IsVisible;
+        Legend.IsVisible = Matrix.IsVisible;
+        if (!Matrix.IsVisible)
+        {
+            EmptyTitle.Text = snapshot.passes.Count + snapshot.resources.Count == 0 ? "This frame is empty" : "No matching passes or resources";
+            EmptyMessage.Text = snapshot.passes.Count + snapshot.resources.Count == 0
+                                ? "The captured graph declared no passes or resources."
+                                : "Adjust the pass filter, resource filter, or search.";
+            ClearFilters.IsVisible = snapshot.passes.Count + snapshot.resources.Count != 0;
+        }
+        VisibleCounts.Text = $"{resources.Length} of {snapshot.resources.Count} resources";
+        BuildMatrix(snapshot, passes, resources);
         MatrixScroll.Offset = default;
-        ShowDetails(DescribeDiagnostics());
-    }
+        SyncMatrixHeaders();
 
-    private string DescribeDiagnostics()
-        => m_snapshot is { } snapshot
-           ? string.Join("\n", snapshot.diagnostics.Select(static diagnostic => $"{diagnostic.code}  {diagnostic.message}"))
-           : string.Empty;
-
-    private void AddCell(
-        Grid matrix,
-        int row,
-        int column,
-        string label,
-        string tooltip,
-        string? description,
-        string background = "EditorPanelBrush",
-        string foreground = "EditorTextBrush"
-    ) {
-        var text = new TextBlock
-        {
-            Text = label,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        text.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension(foreground));
-        var button = new Button
-        {
-            Content = text,
-            Padding = new Thickness(8, 0),
-            CornerRadius = new CornerRadius(0),
-            BorderThickness = new Thickness(0, 0, 1, 1),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            IsHitTestVisible = description is not null,
-            Focusable = description is not null
-        };
-        button.Bind(BackgroundProperty, new DynamicResourceExtension(background));
-        button.Bind(BorderBrushProperty, new DynamicResourceExtension("EditorDividerBrush"));
-        ToolTip.SetTip(button, tooltip);
-        if (description is not null)
-        {
-            button.Click += (
-                _,
-                _
-            ) =>
-            {
-                if (m_selected is not null)
-                {
-                    m_selected.Bind(BackgroundProperty, new DynamicResourceExtension((string)m_selected.Tag!));
-                }
-                button.Bind(BackgroundProperty, new DynamicResourceExtension("EditorSelectionBrush"));
-                m_selected = button;
-                ShowDetails(description);
-            };
-            button.Tag = background;
+        if (m_selection is { } selection && (
+            (selection.pass is { } pass && !passes.Contains(pass))
+            || (selection.resource is int resource && !resources.Contains(resource))
+        )) {
+            Select(null);
         }
-        Grid.SetRow(button, row);
-        Grid.SetColumn(button, column);
-        matrix.Children.Add(button);
+        else
+        {
+            UpdateSelection();
+        }
     }
 
-    private void ShowDetails(string description)
-    {
-        DetailsBar.IsVisible = !string.IsNullOrWhiteSpace(description);
-        Details.Text = description;
-    }
-
-    private static string DescribeResource(RenderGraphResourceSnapshot resource)
-    {
-        string ownership = resource.imported ? "Imported" : "Transient";
-        string slot = resource.physicalSlot is int index ? $"  ·  Slot {index}" : string.Empty;
-        string shape = resource.texture is { } texture
-                       ? $"Texture  ·  {texture.width} × {texture.height}  ·  {texture.format}"
-                       : $"Buffer  ·  {resource.buffer?.elementCount} × {resource.buffer?.elementStride} bytes";
-        return $"{resource.name}\n{shape}  ·  {ownership}{slot}";
-    }
-
-    private static string DescribePass(
+    private bool MatchesPass(
         RenderGraphSnapshot snapshot,
-        RenderGraphPassSnapshot pass,
-        string stage
+        RenderGraphPassSnapshot pass
     ) {
-        string description = $"{pass.name}\n{stage}  ·  {pass.phase}  ·  {pass.uses.Count} resource accesses";
-        foreach (RenderGraphAttachmentSnapshot attachment in pass.attachments)
+        if (snapshot.succeeded && pass.executionIndex is null && ShowCulled.IsChecked != true)
         {
-            int index = attachment.resourceIndex;
-            if ((uint)index < (uint)snapshot.resources.Count)
-            {
-                string target = attachment.isDepth ? "Depth" : $"Color {attachment.slot}";
-                description += $"\n{target} · {snapshot.resources[index].name} · {attachment.loadAction} / {attachment.storeAction}";
-            }
+            return false;
         }
-        return pass.clearsPresentationTarget ? description + "\nClears presentation target" : description;
+        return PassFilter.SelectedIndex switch
+        {
+            1 => pass.kind == RenderPassKind.Raster,
+            2 => pass.kind == RenderPassKind.Compute,
+            3 => pass.kind == RenderPassKind.Copy,
+            _ => true
+        };
     }
+
+    private bool MatchesResource(RenderGraphResourceSnapshot resource)
+        => ResourceFilter.SelectedIndex switch
+    {
+        1 => resource.texture is not null,
+        2 => resource.buffer is not null,
+        3 => resource.imported,
+        4 => !resource.imported,
+        _ => true
+    };
+
+    private static (RenderGraphPassSnapshot[] passes, int[] resources) SearchMatrix(
+        RenderGraphSnapshot snapshot,
+        RenderGraphPassSnapshot[] passes,
+        int[] resources,
+        string query
+    ) {
+        HashSet<RenderGraphPassSnapshot> namedPasses = passes
+            .Where(pass => pass.name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToHashSet();
+        HashSet<int> namedResources = resources
+            .Where(index => snapshot.resources[index].name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToHashSet();
+        HashSet<int> passResources = namedPasses.SelectMany(static pass => pass.uses)
+            .Select(static use => use.resourceIndex)
+            .ToHashSet();
+        return (
+            passes.Where(pass => namedPasses.Contains(pass) || pass.uses.Any(use => namedResources.Contains(use.resourceIndex))).ToArray(),
+            resources.Where(index => namedResources.Contains(index) || passResources.Contains(index)).ToArray()
+        );
+    }
+
+    private readonly record struct GraphSelection(
+        RenderGraphPassSnapshot? pass,
+        int? resource
+    );
 }
