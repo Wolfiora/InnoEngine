@@ -3,8 +3,6 @@
              xmlns:editor="using:Inno.Editor.Avalonia"
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderGraphPanel">
   <Grid RowDefinitions="Auto,*">
-    <TabStrip x:Name="SourceTabs" IsVisible="False" AutomationProperties.Name="Shader workbench tabs" />
-    <Grid Grid.Row="1" x:Name="GraphPage" RowDefinitions="Auto,*">
     <Border Classes="editor-panel" Padding="8,4">
       <Grid>
         <Grid.ColumnDefinitions>
@@ -58,18 +56,5 @@
         </Flyout>
       </FlyoutBase.AttachedFlyout>
     </editor:AvaloniaGraphCanvas>
-    </Grid>
-    <Grid Grid.Row="1" x:Name="SourcePage" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="8">
-      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
-        <Button x:Name="SaveSource" Content="Save" />
-        <Button x:Name="UndoSource" Content="Undo" />
-        <Button x:Name="RedoSource" Content="Redo" />
-        <Button x:Name="ReloadSource" Content="Reload" />
-      </StackPanel>
-      <TextBox Grid.Row="1" x:Name="SourceText" FontFamily="monospace" AcceptsReturn="True" AcceptsTab="True"
-               IsUndoEnabled="False" TextWrapping="NoWrap" AutomationProperties.Name="ShaderSource code"
-               ScrollViewer.HorizontalScrollBarVisibility="Auto" />
-      <TextBlock Grid.Row="2" x:Name="SourceStatus" Classes="secondary" Margin="0,6,0,0" TextWrapping="Wrap" />
-    </Grid>
   </Grid>
 </UserControl>

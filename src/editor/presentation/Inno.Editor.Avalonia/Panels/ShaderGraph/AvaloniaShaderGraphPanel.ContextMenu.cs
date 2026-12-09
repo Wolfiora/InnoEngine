@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Inno.Assets.Pipeline;
 using Inno.Core.Graphs;
-using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
@@ -55,7 +54,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             && documents.TryGetSourceFunctionFile(selected, out AssetFileEntry sourceFile)
         ) {
             EditorObjectReference reference = EditorObjectReference.Capture(sourceFile);
-            menu.Items.Add(Item("Open Source Code", () => m_enqueue(() => OpenSourceCode(reference, sourceFile.assetPath.ToString()))));
+            menu.Items.Add(Item("Open Source Code", () => m_enqueue(() => m_openSource(reference))));
         }
         AddCrossStageLinks(menu);
         menu.Items.Add(new Separator());
@@ -113,24 +112,6 @@ internal sealed partial class AvaloniaShaderGraphPanel
         );
         args.Handled = true;
         menu.Open(Canvas);
-    }
-
-    private void OpenSourceCode(
-        EditorObjectReference reference,
-        string path
-    ) {
-        EditorActionResult result = m_interactions.Execute(new EditorActionRequest(AssetActionIDs.OPEN, [reference]));
-        EditorDocumentContext? source = m_interactions.documents.documents.FirstOrDefault(
-            document => document.assetPath == path && document.providerID == ShaderFunctionDocuments.PROVIDER_ID
-        );
-        if (result.succeeded && source is not null)
-        {
-            _ = OpenSourceTab(source.documentID);
-        }
-        else
-        {
-            GraphStatus.Text = result.succeeded ? "The ShaderSource document is unavailable." : result.message;
-        }
     }
 
     private void RequestDraftCheck()

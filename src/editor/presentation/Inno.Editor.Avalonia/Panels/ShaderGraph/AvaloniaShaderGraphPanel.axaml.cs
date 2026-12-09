@@ -29,6 +29,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private readonly Action<ShaderGraphInspectionTarget> m_publishSelection;
     private readonly Func<Guid, string?> m_getCheckUnavailableReason;
     private readonly Action<Guid> m_requestCheck;
+    private readonly Action<EditorObjectReference> m_openSource;
     private readonly Action m_refreshShortcuts;
     private EditorDocumentContext[] m_documents = [];
     private Guid m_document;
@@ -52,6 +53,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Action<ShaderGraphInspectionTarget> publishSelection,
         Func<Guid, string?> getCheckUnavailableReason,
         Action<Guid> requestCheck,
+        Action<EditorObjectReference> openSource,
         Action refreshShortcuts
     ) {
         m_interactions = interactions;
@@ -59,9 +61,9 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         m_publishSelection = publishSelection;
         m_getCheckUnavailableReason = getCheckUnavailableReason;
         m_requestCheck = requestCheck;
+        m_openSource = openSource;
         m_refreshShortcuts = refreshShortcuts;
         InitializeComponent();
-        InitializeSourceTabs();
         m_nodeTypeFlyout = FlyoutBase.GetAttachedFlyout(Canvas) as Flyout
                            ?? throw new InvalidOperationException("Missing node type picker Flyout.");
         ConfigureNodeTypePicker();
@@ -110,18 +112,12 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     internal Guid activeAssetID { get; private set; }
 
-    internal bool handlesDocumentShortcuts
-        => SourceText.IsKeyboardFocusWithin || m_snapshot?.isAvailable == true && Canvas.IsKeyboardFocusWithin;
+    internal bool handlesDocumentShortcuts => m_snapshot?.isAvailable == true && Canvas.IsKeyboardFocusWithin;
 
     internal void Open(
         Guid document,
         bool inspect = false
     ) {
-        if (OpenSourceTab(document))
-        {
-            return;
-        }
-        ShowGraphTab();
         m_graphTrail.Clear();
         BackToParent.IsVisible = false;
         ShowDocument(document, inspect);
@@ -129,7 +125,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     internal void Advance(Guid restoreAssetID)
     {
-        RefreshSourceTabs();
         if (m_document == Guid.Empty && restoreAssetID != Guid.Empty)
         {
             TryRestoreDocument(restoreAssetID);

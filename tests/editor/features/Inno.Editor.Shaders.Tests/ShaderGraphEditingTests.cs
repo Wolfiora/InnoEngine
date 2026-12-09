@@ -13,6 +13,7 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
+using Inno.Editor.Core;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -578,6 +579,34 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Equal(UPDATED, File.ReadAllText(filename));
         Assert.False(draft.isDirty);
         Assert.True(m_assets.TryLoad<ShaderFunctionAsset>(assetID, out _));
+    }
+
+    [Fact]
+    public void CodeEditorAnalyzesUnsavedShaderTextAndRejectsAnOldRevision()
+    {
+        AssetPath path = CreateFunction("Evaluate");
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        Assert.True(interactions.TryGetModule(out ShaderFunctionDocuments? documents));
+        Guid assetID = documents!.drafts.Open(path);
+        EditorDocumentContext document = Assert.Single(interactions.documents.documents, item => item.assetID == assetID);
+        IEditorTextDocumentProvider provider = Assert.IsAssignableFrom<IEditorTextDocumentProvider>(
+            EditorTextDocuments.Find(interactions, document)
+        );
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? original));
+        EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, original!));
+        Assert.Contains(analysis.symbols, static item => item.name == "Evaluate" && item.description.Contains("float"));
+        Assert.Empty(analysis.diagnostics);
+
+        const string BROKEN = "\nfloat Evaluate(float !) { return 0.0; }";
+        Assert.True(interactions.Execute(provider.CreateEdit(original!, BROKEN)!).succeeded);
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? updated));
+        EditorTextAnalysis broken = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, updated!));
+
+        Assert.Contains(broken.diagnostics, static item => item.isError && item.range.offset > 0);
+        Assert.False(interactions.Execute(provider.CreateEdit(original!, original!.text)!).succeeded);
+        Assert.True(interactions.history.Undo().succeeded);
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? restored));
+        Assert.Equal(original!.text, restored!.text);
     }
 
     [Fact]

@@ -17,6 +17,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
 {
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
+    private readonly Action<EditorObjectReference> m_openSource;
     private ShaderGraphInspectionTarget? m_target;
     private ShaderGraphSnapshot? m_snapshot;
     private ShaderGraphInspection? m_inspection;
@@ -28,10 +29,12 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
     internal AvaloniaShaderInspector(
         IEditorInteractionHost interactions,
         AvaloniaPresentationContext presentation,
-        Action<Action> enqueue
+        Action<Action> enqueue,
+        Action<EditorObjectReference> openSource
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
+        m_openSource = openSource;
         InitializeComponent();
         m_preview = new AvaloniaViewport(interactions, presentation, $"shader-graph-preview/{m_checkOwner:N}") { Height = 160 };
         m_previewReporter = m_previewDiagnostics.CreateReporter(new DiagnosticSource("shader-graph-preview", "Shader Graph Preview"));

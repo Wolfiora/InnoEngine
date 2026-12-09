@@ -53,10 +53,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Action requestRefresh,
         Func<string?> readStatus,
         Action<string?> reportStatus,
-        Func<DragEventArgs, AssetPath?> resolveAssetDrag
+        Func<DragEventArgs, AssetPath?> resolveAssetDrag,
+        Action<EditorObjectReference> openSource
     ) {
         m_interactions = interactions;
-        m_shaderInspector = new AvaloniaShaderInspector(interactions, presentation, enqueue);
+        m_shaderInspector = new AvaloniaShaderInspector(interactions, presentation, enqueue, openSource);
         m_enqueue = enqueue;
         m_execute = execute;
         m_requestRefresh = requestRefresh;

@@ -19,6 +19,7 @@ internal sealed partial class EditorWorkbench
             m_inspector.PublishShaderSelection,
             m_inspector.GetShaderCheckUnavailableReason,
             m_inspector.RequestShaderCheck,
+            OpenCodeAsset,
             () => m_menuNeedsRefresh = true
         );
 
@@ -47,11 +48,13 @@ internal sealed partial class EditorWorkbench
             return;
         }
         EditorDocumentContext? document = m_interactions.documents.documents.FirstOrDefault(
-            candidate => (
-                candidate.assetPath == path.ToString()
-                && candidate.providerID == ShaderFunctionDocuments.PROVIDER_ID
-            )
+            candidate => candidate.assetPath == path.ToString() && EditorTextDocuments.Find(m_interactions, candidate) is not null
         );
+        if (document is not null)
+        {
+            OpenCodeDocument(document.documentID);
+            return;
+        }
         if (document is null && m_interactions.TryGetModule(out ShaderDocuments? documents)
             && value is AssetFileEntry entry && documents is not null && documents.TryGet(entry, out ShaderDocument source)
         ) {

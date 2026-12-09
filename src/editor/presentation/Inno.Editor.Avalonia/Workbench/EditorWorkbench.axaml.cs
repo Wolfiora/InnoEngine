@@ -97,7 +97,8 @@ internal sealed partial class EditorWorkbench : UserControl
             () => m_refreshPending = true,
             () => Status.Text,
             message => Status.Text = message,
-            m_fileBrowser.ResolveDraggedAsset
+            m_fileBrowser.ResolveDraggedAsset,
+            OpenCodeAsset
         );
         m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
