@@ -17,7 +17,7 @@ internal sealed partial class AvaloniaGraphCanvas
         if (m_minimapHovered != hovered)
         {
             m_minimapHovered = hovered;
-            InvalidateVisual();
+            m_minimap?.InvalidateVisual();
         }
     }
 

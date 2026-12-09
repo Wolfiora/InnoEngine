@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Core.Execution;
 using Inno.Core.Graphs;
@@ -11,9 +12,13 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaShaderInspector
-{
-    private void AddNodeProperties(
+internal sealed class AvaloniaShaderNodeFields(
+    bool canEdit,
+    bool inline,
+    Func<bool> isCurrent,
+    Action<string, Action<ShaderDocuments, GraphDocument>> queueEdit
+) {
+    internal void Add(
         StackPanel content,
         ShaderDocuments documents,
         GraphNodeRecord node
@@ -75,7 +80,7 @@ internal sealed partial class AvaloniaShaderInspector
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
                                         && RetirementPendingException.Find(failure) is null)
         {
-            AddInspectorText(content, failure.Message, secondary: true);
+            content.Children.Add(new TextBlock { Classes = { "inspector-validation" }, Text = failure.Message });
         }
 
         void Choice(
@@ -97,7 +102,7 @@ internal sealed partial class AvaloniaShaderInspector
         GraphNodeRecord node
     ) {
         string type = documents.ReadNodeValue(node, "type", "float");
-        AddChoice(content, "Type", type, ["float", "int", "uint", "bool"], value => QueueEdit("Change Constant Type", (
+        AddChoice(content, "Type", type, ["float", "int", "uint", "bool"], value => queueEdit("Change Constant Type", (
             owner,
             graph
         ) =>
@@ -171,7 +176,7 @@ internal sealed partial class AvaloniaShaderInspector
         GraphNodeID id,
         string key,
         T value
-    ) => QueueEdit("Edit Shader Node", (
+    ) => queueEdit("Edit Shader Node", (
         documents,
         graph
     ) =>
@@ -195,7 +200,7 @@ internal sealed partial class AvaloniaShaderInspector
             ItemsSource = options,
             SelectedItem = Array.IndexOf(options, current) >= 0 ? current : null,
             PlaceholderText = current,
-            IsEnabled = m_canEdit
+            IsEnabled = canEdit
         };
         AutomationProperties.SetName(choice, label);
         choice.SelectionChanged += (
@@ -203,13 +208,12 @@ internal sealed partial class AvaloniaShaderInspector
             _
         ) =>
         {
-            if (choice.SelectedItem is string selected && selected != current)
+            if (isCurrent() && choice.SelectedItem is string selected && selected != current)
             {
                 change(selected);
             }
         };
-        AddInspectorText(content, label, secondary: true);
-        content.Children.Add(choice);
+        AddField(content, label, choice);
     }
 
     private void AddToggle(
@@ -223,14 +227,14 @@ internal sealed partial class AvaloniaShaderInspector
             Classes = { "inspector-toggle" },
             Content = label,
             IsChecked = current,
-            IsEnabled = m_canEdit
+            IsEnabled = canEdit
         };
         toggle.IsCheckedChanged += (
             _,
             _
         ) =>
         {
-            if (toggle.IsChecked is bool selected && selected != current)
+            if (isCurrent() && toggle.IsChecked is bool selected && selected != current)
             {
                 change(selected);
             }
@@ -247,7 +251,6 @@ internal sealed partial class AvaloniaShaderInspector
         Action<double> change,
         bool integral = true
     ) {
-        ShaderGraphSnapshot? snapshot = m_snapshot;
         string formatted = integral
                            ? current.ToString(CultureInfo.InvariantCulture)
                            : ((float)current).ToString(CultureInfo.InvariantCulture);
@@ -255,7 +258,7 @@ internal sealed partial class AvaloniaShaderInspector
         {
             Classes = { "inspector-input" },
             Text = formatted,
-            IsReadOnly = !m_canEdit
+            IsReadOnly = !canEdit
         };
         AutomationProperties.SetName(input, label);
         var error = new TextBlock
@@ -296,13 +299,15 @@ internal sealed partial class AvaloniaShaderInspector
                 args.Handled = true;
             }
         };
-        AddInspectorText(content, label, secondary: true);
-        content.Children.Add(input);
-        content.Children.Add(error);
+        AddField(content, label, input);
+        if (!inline)
+        {
+            content.Children.Add(error);
+        }
 
         void Commit()
         {
-            if (input.IsReadOnly || !ReferenceEquals(m_snapshot, snapshot) || input.Text == formatted)
+            if (input.IsReadOnly || !isCurrent() || input.Text == formatted)
             {
                 return;
             }
@@ -337,7 +342,28 @@ internal sealed partial class AvaloniaShaderInspector
             error.Text = message;
             error.IsVisible = message is not null;
             AutomationProperties.SetHelpText(input, message);
+            ToolTip.SetTip(input, message);
+            input.Classes.Set("invalid", message is not null);
             return message is null;
         }
+    }
+
+    private static void AddField(
+        StackPanel content,
+        string label,
+        Control field
+    ) {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 6 };
+        var caption = new TextBlock
+        {
+            Classes = { "secondary" },
+            Text = label,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(field, 1);
+        row.Children.Add(caption);
+        row.Children.Add(field);
+        content.Children.Add(row);
     }
 }

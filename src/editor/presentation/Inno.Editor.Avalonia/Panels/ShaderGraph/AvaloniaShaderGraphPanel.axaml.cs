@@ -65,6 +65,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Canvas.ContextRequested += OnCanvasContextRequested;
         Canvas.nodesMoved += MoveNodes;
         Canvas.portsConnected += ConnectPorts;
+        Canvas.portDisconnected += DisconnectPort;
+        Canvas.canConnectPorts = CanConnectPorts;
         Canvas.selectionChanged += SelectNodes;
         m_interactions.events.dispatched += OnEditorEvent;
     }
@@ -126,7 +128,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         }
         if (m_refresh || m_assetRevision != assetRevision || m_typeVersion != definitions.typeVersion)
         {
-            RefreshGraph(documents, source, definitions);
+            RefreshGraph(documents, source, definitions, m_assetRevision != assetRevision || m_typeVersion != definitions.typeVersion);
             m_assetRevision = assetRevision;
             m_typeVersion = definitions.typeVersion;
             m_refresh = false;
@@ -238,43 +240,14 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private void RefreshGraph(
         ShaderDocuments documents,
         ShaderDocument source,
-        ShaderGraphDefinitions definitions
+        ShaderGraphDefinitions definitions,
+        bool refreshDefinitions
     ) {
         ShaderGraphSnapshot snapshot = documents.Read(source);
-        ShaderGraphInspection inspection = documents.Inspect(source);
-        AvaloniaGraphCanvas.Node[] nodes = snapshot.document.nodes.Select(node =>
+        bool editable = !source.readOnly && snapshot.isAvailable;
+        if (m_snapshot?.token != snapshot.token || refreshDefinitions || Canvas.canEdit != editable)
         {
-            IReadOnlyList<ShaderNodePort> ports = inspection.ports.GetValueOrDefault(node.id) ?? [];
-            return new AvaloniaGraphCanvas.Node(
-                node,
-                NodeTitle(node.definitionID),
-                ports.Select(port => new AvaloniaGraphCanvas.Port(
-                    new GraphEndpoint(node.id, new GraphPortID(port.id)),
-                    port.direction,
-                    port.id + "  " + port.type.id
-                )).ToArray()
-            );
-        }).ToArray();
-        AvaloniaGraphCanvas.Group[] groups = documents.ReadGroups(snapshot.document)
-            .Select(static group => new AvaloniaGraphCanvas.Group(
-                group.title,
-                group.nodes.Select(static node => new GraphNodeID(node)).ToHashSet()
-            ))
-            .ToArray();
-        Canvas.canEdit = !source.readOnly && snapshot.isAvailable;
-        Canvas.Present(nodes, snapshot.document.edges, groups);
-        m_snapshot = snapshot;
-        m_inspection = inspection;
-        if (m_nodeToReveal is { } nodeToReveal)
-        {
-            m_nodeToReveal = null;
-            Canvas.RevealNode(nodeToReveal);
-        }
-        if (m_newSelection is { } selection)
-        {
-            m_newSelection = null;
-            Canvas.SelectNodes(selection);
-            SelectNodes();
+            RefreshCanvas(documents, source, snapshot, editable);
         }
         RefreshNodeTypes(definitions.nodes.definitionIDs);
         UnsavedIndicator.IsVisible = snapshot.isDirty;
@@ -287,6 +260,59 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             _ when source.readOnly => "Read-only",
             _ => "Saved"
         };
+    }
+
+    private void RefreshCanvas(
+        ShaderDocuments documents,
+        ShaderDocument source,
+        ShaderGraphSnapshot snapshot,
+        bool editable
+    ) {
+        ShaderGraphInspection inspection = documents.Inspect(source);
+        var nodeFields = new AvaloniaShaderNodeFields(
+            editable,
+            true,
+            () => ReferenceEquals(m_snapshot, snapshot),
+            QueueEdit
+        );
+        AvaloniaGraphCanvas.Node[] nodes = snapshot.document.nodes.Select(CreateNode).ToArray();
+        AvaloniaGraphCanvas.Group[] groups = documents.ReadGroups(snapshot.document)
+            .Select(static group => new AvaloniaGraphCanvas.Group(
+                group.title,
+                group.nodes.Select(static node => new GraphNodeID(node)).ToHashSet()
+            ))
+            .ToArray();
+        Canvas.canEdit = editable;
+        m_snapshot = snapshot;
+        m_inspection = inspection;
+        Canvas.Present(nodes, snapshot.document.edges, groups);
+        if (m_nodeToReveal is { } nodeToReveal)
+        {
+            m_nodeToReveal = null;
+            Canvas.RevealNode(nodeToReveal);
+        }
+        if (m_newSelection is { } selection)
+        {
+            m_newSelection = null;
+            Canvas.SelectNodes(selection);
+            SelectNodes();
+        }
+
+        AvaloniaGraphCanvas.Node CreateNode(GraphNodeRecord node)
+        {
+            IReadOnlyList<ShaderNodePort> ports = inspection.ports.GetValueOrDefault(node.id) ?? [];
+            var fields = new StackPanel { Spacing = 3 };
+            if (!inspection.nodeErrors.ContainsKey(node.id))
+            {
+                nodeFields.Add(fields, documents, node);
+            }
+            return new AvaloniaGraphCanvas.Node(
+                node,
+                NodeTitle(node.definitionID),
+                ports.Select(port => CreatePort(node.id, port)).ToArray(),
+                fields.Children.Count == 0 ? null : fields
+            );
+        }
     }
 
     private void OnEditorEvent(Event evnt)
@@ -444,14 +470,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     private void ConnectPorts(
         GraphEndpoint output,
-        GraphEndpoint input
+        GraphEndpoint input,
+        GraphEdgeID? replacing
     ) {
-        ShaderNodePort? from = FindPort(output, GraphPortDirection.Output);
-        ShaderNodePort? to = FindPort(input, GraphPortDirection.Input);
-        if (from is null || to is null || output.nodeID == input.nodeID
-            || (!from.type.IsEquivalentTo(to.type) && to.type.id != "any")
-        ) {
-            GraphStatus.Text = "Choose a compatible port on another node.";
+        if (!CanConnectPorts(output, input))
+        {
             return;
         }
         QueueEdit("Connect Shader Nodes", (
@@ -459,12 +482,30 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             graph
         ) =>
         {
-            foreach (GraphEdgeRecord edge in graph.edges.Where(edge => edge.input == input).ToArray())
+            foreach (GraphEdgeRecord edge in graph.edges.Where(edge => edge.input == input || edge.id == replacing).ToArray())
             {
                 graph.RemoveEdge(edge.id);
             }
-            graph.AddEdge(new GraphEdgeRecord(new GraphEdgeID(Guid.NewGuid().ToString("N")), output, input));
+            graph.AddEdge(new GraphEdgeRecord(replacing ?? new GraphEdgeID(Guid.NewGuid().ToString("N")), output, input));
         });
+    }
+
+    private void DisconnectPort(GraphEdgeID edge)
+        => QueueEdit("Disconnect Shader Input", (
+            _,
+            graph
+        ) => graph.RemoveEdge(edge));
+
+    private bool CanConnectPorts(
+        GraphEndpoint output,
+        GraphEndpoint input
+    ) {
+        ShaderNodePort? from = FindPort(output, GraphPortDirection.Output);
+        ShaderNodePort? to = FindPort(input, GraphPortDirection.Input);
+        return from is not null && to is not null
+               && output.nodeID != input.nodeID
+               && from.type.id != "missing"
+               && (from.type.IsEquivalentTo(to.type) || to.type.id == "any");
     }
 
     private ShaderNodePort? FindPort(
@@ -530,6 +571,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         object? sender,
         KeyEventArgs e
     ) {
+        if (!Canvas.IsFocused)
+        {
+            return;
+        }
         bool command = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         switch (e.Key)
@@ -566,6 +611,34 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 return;
         }
         e.Handled = true;
+    }
+
+    private static AvaloniaGraphCanvas.Port CreatePort(
+        GraphNodeID node,
+        ShaderNodePort port
+    ) {
+        string type = port.type.id;
+        string brush = type switch
+        {
+            "bool" => "EditorFocusBrush",
+            "int" or "uint" => "EditorConsoleInfoBrush",
+            "float" or "any" or "missing" => "EditorSecondaryTextBrush",
+            _ when type.Contains("texture", StringComparison.Ordinal) || type.Contains("sampler", StringComparison.Ordinal)
+                => "EditorGraphTextureBrush",
+            _ => "EditorGraphVectorBrush"
+        };
+        string label = port.id;
+        string prefix = port.direction == GraphPortDirection.Input ? "input_" : "output_";
+        if (label.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            label = label[prefix.Length..];
+        }
+        label = label.Replace('_', ' ');
+        if (label.Length > 0)
+        {
+            label = char.ToUpperInvariant(label[0]) + label[1..];
+        }
+        return new AvaloniaGraphCanvas.Port(new GraphEndpoint(node, new GraphPortID(port.id)), port.direction, label, type, brush);
     }
 
     private static string ActiveStage(GraphDocument graph)

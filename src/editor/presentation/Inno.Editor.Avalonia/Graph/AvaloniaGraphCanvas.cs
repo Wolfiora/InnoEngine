@@ -11,12 +11,13 @@ using Inno.Editor.Graph;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaGraphCanvas : Control
+internal sealed partial class AvaloniaGraphCanvas : Panel
 {
     private const double NODE_WIDTH = 204;
     private const double HEADER_HEIGHT = 30;
     private const double PORT_HEIGHT = 23;
     private const double NODE_GAP = 24;
+    private const double SOCKET_INSET = 12;
     private const int GRID_SPACING = 24;
     private readonly GraphCanvasState m_state = new();
     private readonly Dictionary<GraphNodeID, GraphPosition> m_preview = [];
@@ -29,6 +30,8 @@ internal sealed partial class AvaloniaGraphCanvas : Control
     private bool m_panning;
     private bool m_moving;
     private bool m_framed;
+    private Port? m_hoveredPort;
+    private GraphEdgeRecord? m_reconnecting;
 
     /// <summary>
     /// Initializes the focusable canvas for XAML.
@@ -37,28 +40,22 @@ internal sealed partial class AvaloniaGraphCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
+        InitializeLayers();
         ActualThemeVariantChanged += (
             _,
             _
-        ) => InvalidateVisual();
-    }
-
-    /// <inheritdoc/>
-    public override void Render(DrawingContext context)
-    {
-        context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
-        DrawGrid(context);
-        DrawGraph(context);
-        DrawMinimap(context);
+        ) => UpdateLayoutAndDrawing();
     }
 
     internal bool canEdit { get; set; }
     internal IReadOnlyCollection<GraphNodeID> selectedNodes => m_state.selectedNodes;
     internal GraphEdgeID? selectedEdge { get; private set; }
+    internal Func<GraphEndpoint, GraphEndpoint, bool>? canConnectPorts { get; set; }
 
     internal event Action? selectionChanged;
     internal event Action<IReadOnlyDictionary<GraphNodeID, GraphPosition>>? nodesMoved;
-    internal event Action<GraphEndpoint, GraphEndpoint>? portsConnected;
+    internal event Action<GraphEndpoint, GraphEndpoint, GraphEdgeID?>? portsConnected;
+    internal event Action<GraphEdgeID>? portDisconnected;
 
     /// <inheritdoc/>
     protected override Size ArrangeOverride(Size finalSize)
@@ -82,11 +79,15 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         }
         else if (pointer.Properties.IsLeftButtonPressed)
         {
+            if (!ReferenceEquals(e.Source, this))
+            {
+                return;
+            }
             GraphPosition graph = ToGraph(position);
             Port? port = HitPort(graph);
             if (canEdit && port is not null)
             {
-                m_state.BeginConnection(port.endpoint, port.direction);
+                BeginConnection(port);
             }
             else
             {
@@ -99,10 +100,11 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         }
         m_press = position;
         m_pointer = position;
+        HoverPort(null);
         Focus();
         e.Pointer.Capture(this);
         e.Handled = true;
-        InvalidateVisual();
+        InvalidateCanvas();
     }
 
     /// <inheritdoc/>
@@ -113,6 +115,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         SetMinimapHover(e.Pointer.Captured != this && MinimapBounds().Contains(position));
         if (e.Pointer.Captured != this)
         {
+            HoverPort(m_minimapHovered || !ReferenceEquals(e.Source, this) ? null : HitPort(ToGraph(position)));
             return;
         }
         if (m_panning)
@@ -130,7 +133,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
             }
         }
         m_pointer = position;
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     /// <inheritdoc/>
@@ -138,6 +141,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
     {
         base.OnPointerExited(e);
         SetMinimapHover(false);
+        HoverPort(null);
     }
 
     /// <inheritdoc/>
@@ -148,13 +152,9 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         {
             return;
         }
-        if (m_state.pendingConnection is { } first && HitPort(ToGraph(e.GetPosition(this))) is { } second
-            && m_state.pendingConnectionDirection != second.direction
-        ) {
-            bool forward = second.direction == GraphPortDirection.Input;
-            portsConnected?.Invoke(forward ? first : second.endpoint, forward ? second.endpoint : first);
-        }
-        Vector movement = m_pointer - m_press;
+        Point end = e.GetPosition(this);
+        CompleteConnection(end);
+        Vector movement = end - m_press;
         if (m_moving && movement.Length >= 3)
         {
             nodesMoved?.Invoke(new Dictionary<GraphNodeID, GraphPosition>(m_preview));
@@ -177,7 +177,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         Point pivot = e.GetPosition(this);
         m_state.ZoomAt((float)Math.Pow(1.14, e.Delta.Y), (float)pivot.X, (float)pivot.Y);
         e.Handled = true;
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     internal void Present(
@@ -186,9 +186,13 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         Group[] groups
     ) {
         CancelGesture();
-        m_nodes = nodes;
+        m_nodes = nodes.Select(static node => node with
+        {
+            ports = node.ports.OrderBy(static port => port.direction == GraphPortDirection.Input).ToArray()
+        }).ToArray();
         m_edges = edges;
         m_groups = groups;
+        PresentFields(m_nodes);
         if (selectedEdge is { } edge && !edges.Any(candidate => candidate.id == edge))
         {
             selectedEdge = null;
@@ -198,14 +202,14 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         {
             FrameAll();
         }
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     internal void SelectNodes(IEnumerable<GraphNodeID> nodes)
     {
         selectedEdge = null;
         m_state.SelectNodes(nodes);
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     internal GraphPosition FindInsertionPosition()
@@ -243,7 +247,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
                 ),
                 m_state.zoom
             );
-            InvalidateVisual();
+            UpdateLayoutAndDrawing();
         }
     }
 
@@ -255,22 +259,70 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         m_state.ClearSelection();
         m_state.SetViewport(new GraphPosition(32, 32), 1);
         selectedEdge = null;
+        m_collapsedNodes.Clear();
         Present([], [], []);
     }
 
     internal GraphPosition ToGraph(Point point)
         => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
 
+    private void DrawCanvas(DrawingContext context)
+    {
+        context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
+        DrawGrid(context);
+        DrawGraph(context);
+    }
+
+    private void BeginConnection(Port port)
+    {
+        if (port.direction == GraphPortDirection.Input)
+        {
+            m_reconnecting = m_edges.FirstOrDefault(edge => edge.input == port.endpoint);
+        }
+        if (m_reconnecting is { } edge)
+        {
+            m_state.BeginConnection(edge.output, GraphPortDirection.Output);
+        }
+        else
+        {
+            m_state.BeginConnection(port.endpoint, port.direction);
+        }
+    }
+
+    private void CompleteConnection(Point end)
+    {
+        Vector movement = end - m_press;
+        if (m_state.pendingConnection is not { } first || movement.Length < 4)
+        {
+            return;
+        }
+        GraphPosition position = ToGraph(end);
+        Port? second = HitPort(position);
+        if (second is not null && CanConnect(first, second))
+        {
+            bool forward = second.direction == GraphPortDirection.Input;
+            GraphEndpoint input = forward ? second.endpoint : first;
+            if (m_reconnecting?.input != input)
+            {
+                portsConnected?.Invoke(forward ? first : second.endpoint, input, m_reconnecting?.id);
+            }
+        }
+        else if (second is null && m_reconnecting is { } edge && new Rect(Bounds.Size).Contains(end)
+                 && !m_nodes.Any(node => NodeBounds(node).Contains(new Point(position.x, position.y)))
+        ) {
+            portDisconnected?.Invoke(edge.id);
+        }
+    }
+
     private void DrawGraph(DrawingContext context)
     {
         using DrawingContext.PushedState transform = context.PushTransform(
             Matrix.CreateScale(m_state.zoom, m_state.zoom) * Matrix.CreateTranslation(m_state.pan.x, m_state.pan.y)
         );
-        m_ports = PortPositions();
         DrawGroups(context);
         foreach (GraphEdgeRecord edge in m_edges)
         {
-            if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
+            if (edge.id != m_reconnecting?.id && m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
                 && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
             ) {
                 DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
@@ -280,7 +332,9 @@ internal sealed partial class AvaloniaGraphCanvas : Control
             && m_ports.TryGetValue((source, direction), out Point endpoint)
         ) {
             GraphPosition pointer = ToGraph(m_pointer);
-            var cursor = new Point(pointer.x, pointer.y);
+            Port? target = HitPort(pointer);
+            bool compatible = target is not null && CanConnect(source, target);
+            Point cursor = compatible ? m_ports[(target!.endpoint, target.direction)] : new Point(pointer.x, pointer.y);
             if (direction == GraphPortDirection.Input)
             {
                 DrawEdge(context, cursor, endpoint, Brush("EditorFocusBrush"));
@@ -312,7 +366,7 @@ internal sealed partial class AvaloniaGraphCanvas : Control
             zoom
         );
         m_framed = true;
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     private void SelectAt(
@@ -347,14 +401,21 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         m_panning = false;
         m_moving = false;
         m_preview.Clear();
+        m_reconnecting = null;
         m_state.CancelConnection();
-        InvalidateVisual();
+        UpdateLayoutAndDrawing();
     }
 
     private Rect NodeBounds(Node node)
     {
         GraphPosition point = m_preview.GetValueOrDefault(node.record.id, node.record.position);
-        return new Rect(point.x, point.y, NODE_WIDTH, HEADER_HEIGHT + Math.Max(1, node.ports.Length) * PORT_HEIGHT);
+        double body = m_collapsedNodes.Contains(node.record.id)
+                      ? Math.Max(
+                          node.ports.Count(static port => port.direction == GraphPortDirection.Input),
+                          node.ports.Count(static port => port.direction == GraphPortDirection.Output)
+                      ) * SOCKET_HEIGHT
+                      : node.ports.Length * PORT_HEIGHT + FieldHeight(node);
+        return new Rect(point.x, point.y, NODE_WIDTH, HEADER_HEIGHT + Math.Max(PORT_HEIGHT, body));
     }
 
     private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> PortPositions()
@@ -363,11 +424,18 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         foreach (Node node in m_nodes)
         {
             Rect box = NodeBounds(node);
+            bool collapsed = m_collapsedNodes.Contains(node.record.id);
+            int inputs = 0;
+            int outputs = 0;
             for (int index = 0; index < node.ports.Length; index++)
             {
                 Port port = node.ports[index];
-                double x = port.direction == GraphPortDirection.Input ? box.Left : box.Right;
-                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + HEADER_HEIGHT + (index + 0.5) * PORT_HEIGHT);
+                bool input = port.direction == GraphPortDirection.Input;
+                double x = input ? box.Left : box.Right;
+                double offset = collapsed
+                                ? ((input ? inputs++ : outputs++) + 0.5) * SOCKET_HEIGHT
+                                : (index + 0.5) * PORT_HEIGHT + (input ? FieldHeight(node) : 0);
+                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + HEADER_HEIGHT + offset);
             }
         }
         return positions;
@@ -377,16 +445,44 @@ internal sealed partial class AvaloniaGraphCanvas : Control
     {
         for (int index = m_nodes.Length - 1; index >= 0; index--)
         {
+            Port? hit = null;
+            double limit = Math.Clamp(8 / m_state.zoom, 6, SOCKET_INSET);
             foreach (Port port in m_nodes[index].ports)
             {
-                if (m_ports.TryGetValue((port.endpoint, port.direction), out Point center)
-                    && new Vector(center.X - position.x, center.Y - position.y).Length < 10
-                ) {
-                    return port;
+                Point center = m_ports[(port.endpoint, port.direction)];
+                double distance = new Vector(center.X - position.x, center.Y - position.y).Length;
+                if (distance < limit)
+                {
+                    hit = port;
+                    limit = distance;
                 }
+            }
+            if (hit is not null || NodeBounds(m_nodes[index]).Contains(new Point(position.x, position.y)))
+            {
+                return hit;
             }
         }
         return null;
+    }
+
+    private bool CanConnect(
+        GraphEndpoint first,
+        Port second
+    ) => m_state.pendingConnectionDirection != second.direction
+         && first.nodeID != second.endpoint.nodeID
+         && (second.direction == GraphPortDirection.Input
+             ? canConnectPorts?.Invoke(first, second.endpoint) != false
+             : canConnectPorts?.Invoke(second.endpoint, first) != false);
+
+    private void HoverPort(Port? port)
+    {
+        if (m_hoveredPort == port)
+        {
+            return;
+        }
+        m_hoveredPort = port;
+        ToolTip.SetTip(this, port is null ? null : $"{port.label} · {port.typeLabel}");
+        InvalidateCanvas();
     }
 
     private GraphEdgeID? HitEdge(Point point)
@@ -432,14 +528,34 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         bool selected = selectedNodes.Contains(node.record.id);
         IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
         context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
+        using (context.PushClip(new Rect(box.Left + 1, box.Top + 1, box.Width - 2, HEADER_HEIGHT - 1)))
+        {
+            context.FillRectangle(Brush(selected ? "EditorTabSelectionBrush" : "EditorInspectorSectionBrush"), box.Deflate(1), 5);
+        }
         context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + HEADER_HEIGHT), new Point(box.Right, box.Top + HEADER_HEIGHT));
-        DrawLabel(context, node.title, new Point(box.Left + 12, box.Top + 7), "EditorTextBrush", box.Width - 24);
+        DrawLabel(context, node.title, new Point(box.Left + 29, box.Top + 7), "EditorTextBrush", box.Width - 41);
+        bool collapsed = m_collapsedNodes.Contains(node.record.id);
         foreach (Port port in node.ports)
         {
             Point center = m_ports[(port.endpoint, port.direction)];
-            double x = port.direction == GraphPortDirection.Input ? box.Left + 12 : box.Left + 36;
-            DrawLabel(context, port.label, new Point(x, center.Y - 8), "EditorSecondaryTextBrush", box.Right - x - 12);
-            context.DrawEllipse(Brush("EditorPanelBrush"), new Pen(Brush("EditorFocusBrush"), 1.5), center, 4, 4);
+            bool input = port.direction == GraphPortDirection.Input;
+            double width = box.Width - 2 * SOCKET_INSET;
+            if (!collapsed)
+            {
+                DrawLabel(
+                    context,
+                    port.label,
+                    new Point(box.Left + SOCKET_INSET, center.Y - 8),
+                    "EditorTextBrush",
+                    width,
+                    input ? TextAlignment.Left : TextAlignment.Right
+                );
+            }
+            IBrush socket = Brush(port.brushResource);
+            bool connected = input ? m_edges.Any(edge => edge.input == port.endpoint) : m_edges.Any(edge => edge.output == port.endpoint);
+            bool highlighted = m_hoveredPort == port
+                               || (m_state.pendingConnection is { } first && CanConnect(first, port));
+            context.DrawEllipse(connected ? socket : Brush("EditorPanelBrush"), new Pen(socket, highlighted ? 2.5 : 1.5), center, 4.5, 4.5);
         }
     }
 
@@ -467,13 +583,15 @@ internal sealed partial class AvaloniaGraphCanvas : Control
         string label,
         Point position,
         string color,
-        double width
+        double width,
+        TextAlignment alignment = TextAlignment.Left
     ) {
         var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 13, Brush(color))
         {
             MaxTextWidth = width,
             MaxLineCount = 1,
-            Trimming = TextTrimming.CharacterEllipsis
+            Trimming = TextTrimming.CharacterEllipsis,
+            TextAlignment = alignment
         };
         context.DrawText(text, position);
     }
@@ -501,13 +619,16 @@ internal sealed partial class AvaloniaGraphCanvas : Control
     internal sealed record Port(
         GraphEndpoint endpoint,
         GraphPortDirection direction,
-        string label
+        string label,
+        string typeLabel,
+        string brushResource
     );
 
     internal sealed record Node(
         GraphNodeRecord record,
         string title,
-        Port[] ports
+        Port[] ports,
+        Control? fields
     );
 
     internal sealed record Group(

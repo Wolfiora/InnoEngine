@@ -66,7 +66,8 @@ internal sealed partial class AvaloniaShaderInspector
                      && m_interactions.TryGetModule(out ShaderDocuments? documents)
                      && documents is not null
             ) {
-                AddNodeProperties(content, documents, node);
+                var fields = new AvaloniaShaderNodeFields(m_canEdit, false, () => ReferenceEquals(m_snapshot, snapshot), QueueEdit);
+                fields.Add(content, documents, node);
             }
             if (inspection.ports.TryGetValue(node.id, out IReadOnlyList<ShaderNodePort>? ports))
             {

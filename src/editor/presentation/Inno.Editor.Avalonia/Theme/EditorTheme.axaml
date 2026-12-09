@@ -50,6 +50,8 @@
           <SolidColorBrush x:Key="EditorAccentPointerOverBrush">#B44B60</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentPressedBrush">#96374B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFocusBrush">#DF7689</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphVectorBrush">#91A8DC</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphTextureBrush">#C499DC</SolidColorBrush>
           <SolidColorBrush x:Key="EditorProjectBadgeBrush">#6558D3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBrush">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#33353B</SolidColorBrush>
@@ -192,6 +194,8 @@
           <SolidColorBrush x:Key="EditorAccentPointerOverBrush">#F08BB3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentPressedBrush">#DF5E92</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFocusBrush">#AE3A68</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphVectorBrush">#3F64A3</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphTextureBrush">#7A4592</SolidColorBrush>
           <SolidColorBrush x:Key="EditorProjectBadgeBrush">#564AC0</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#E9EAEE</SolidColorBrush>
@@ -632,6 +636,17 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource EditorDisabledTextBrush}" />
   </Style>
+  <Style Selector="Button.graph-disclosure">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+  </Style>
+
   <Style Selector="Button.toolbar.icon">
     <Setter Property="Width" Value="30" />
     <Setter Property="Padding" Value="7" />
