@@ -17,6 +17,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
     private const int PASS_LABEL_WIDTH = 148;
     private const int PASS_LABEL_HEIGHT = 18;
     private const int PASS_LABEL_ANGLE = -40;
+    private const int PASS_LABEL_TRAILING_SPACE = 92;
     private const int PASS_ORDER_TOP = 112;
     private const int ROW_HEIGHT = 28;
 
@@ -39,7 +40,9 @@ internal sealed partial class AvaloniaRenderGraphViewer
         var matrix = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top
+            VerticalAlignment = VerticalAlignment.Top,
+            // The rotated last title can extend past its column when scrolled to the end.
+            Margin = new Thickness(0, 0, passes.Length > 0 ? PASS_LABEL_TRAILING_SPACE : 0, 0)
         };
         Headers.Children.Add(headings);
         ResourceHeaders.Children.Add(rows);
@@ -76,11 +79,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
                 }
             }
         }
-        if (passes.Length != 0)
-        {
-            matrix.ColumnDefinitions.Add(new ColumnDefinition(92, GridUnitType.Pixel));
-        }
-        else
+        if (passes.Length == 0)
         {
             var empty = new TextBlock { Text = "No matching passes", Margin = new Thickness(9, 0) };
             empty.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("EditorSecondaryTextBrush"));
@@ -285,6 +284,10 @@ internal sealed partial class AvaloniaRenderGraphViewer
         int columns,
         int rows
     ) {
+        if (columns == 0 || rows == 0)
+        {
+            return;
+        }
         for (int row = 0; row < rows; row++)
         {
             var rule = new Border
@@ -293,7 +296,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 IsHitTestVisible = false
             };
-            Grid.SetColumnSpan(rule, columns + 1);
+            Grid.SetColumnSpan(rule, columns);
             Place(matrix, rule, row, 0);
         }
         for (int column = 0; column < columns; column++)
@@ -304,7 +307,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
                 BorderThickness = new Thickness(0, 0, 1, 0),
                 IsHitTestVisible = false
             };
-            Grid.SetRowSpan(rule, Math.Max(rows, 1));
+            Grid.SetRowSpan(rule, rows);
             Place(matrix, rule, 0, column);
         }
     }

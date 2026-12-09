@@ -306,7 +306,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
 
     private void DrawCanvas(DrawingContext context)
     {
-        context.FillRectangle(Brush("EditorPanelBrush"), new Rect(Bounds.Size));
+        context.FillRectangle(Brush("EditorCanvasBrush"), new Rect(Bounds.Size));
         DrawGrid(context);
         DrawGraph(context);
         Vector movement = m_pointer - m_press;
@@ -628,7 +628,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         {
             spacing *= 4;
         }
-        var pen = new Pen(Brush("EditorDividerBrush"));
+        var pen = new Pen(Brush("EditorCanvasGridBrush"));
         for (double x = m_state.pan.x % spacing; x < Bounds.Width; x += spacing)
         {
             context.DrawLine(pen, new Point(x, 0), new Point(x, Bounds.Height));
