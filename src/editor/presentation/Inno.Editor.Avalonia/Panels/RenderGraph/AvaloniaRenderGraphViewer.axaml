@@ -12,11 +12,11 @@
             <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
             <Setter Property="FontSize" Value="11" />
         </Style>
-        <Style Selector="Button.graph-cell:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.graph-cell:pointerover:not(.selected):not(.related) /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource EditorHoverBrush}" />
         </Style>
         <Style Selector="Button.graph-cell.related">
-            <Setter Property="Background" Value="{DynamicResource EditorModuleSelectionBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorSelectionBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
         </Style>
         <Style Selector="Button.graph-cell.selected">

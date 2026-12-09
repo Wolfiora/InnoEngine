@@ -55,7 +55,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         try
         {
             m_snapshot = await capture.CaptureGraphAsync();
-            m_selection = null;
+            Select(null);
             Present();
             if (!m_snapshot.succeeded)
             {
