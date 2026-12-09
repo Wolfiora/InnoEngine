@@ -186,13 +186,14 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Group[] groups
     ) {
         CancelGesture();
+        Node[] previousNodes = m_nodes;
         m_nodes = nodes.Select(static node => node with
         {
             ports = node.ports.OrderBy(static port => port.direction == GraphPortDirection.Input).ToArray()
         }).ToArray();
         m_edges = edges;
         m_groups = groups;
-        PresentFields(m_nodes);
+        PresentFields(previousNodes);
         if (selectedEdge is { } edge && !edges.Any(candidate => candidate.id == edge))
         {
             selectedEdge = null;

@@ -33,11 +33,12 @@ internal sealed partial class AvaloniaGraphCanvas
         Children.Add(m_minimap);
     }
 
-    private void PresentFields(Node[] nodes)
+    private void PresentFields(Node[] previousNodes)
     {
-        bool restoreFocus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused
-                            && m_fields.IsVisualAncestorOf(focused);
-        HashSet<GraphNodeID> live = nodes.Select(static node => node.record.id).ToHashSet();
+        Control? focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        Node? focusedNode = focused is null ? null : Array.Find(previousNodes, node => node.fields?.IsVisualAncestorOf(focused) == true);
+        int caret = (focused as TextBox)?.CaretIndex ?? 0;
+        HashSet<GraphNodeID> live = m_nodes.Select(static node => node.record.id).ToHashSet();
         m_collapsedNodes.IntersectWith(live);
         foreach (GraphNodeID id in m_disclosures.Keys.Where(id => !live.Contains(id)).ToArray())
         {
@@ -48,7 +49,7 @@ internal sealed partial class AvaloniaGraphCanvas
         {
             m_fields.Children.Remove(control);
         }
-        foreach (Node node in nodes)
+        foreach (Node node in m_nodes)
         {
             if (!m_disclosures.ContainsKey(node.record.id))
             {
@@ -74,9 +75,15 @@ internal sealed partial class AvaloniaGraphCanvas
             m_fields.Children.Add(fields);
             fields.Measure(new Size(fields.Width, double.PositiveInfinity));
         }
-        if (restoreFocus && !IsKeyboardFocusWithin)
-        {
-            Focus();
+        if (focusedNode is not null && focused is not null && AutomationProperties.GetName(focused) is { } name
+            && Array.Find(m_nodes, node => node.record.id == focusedNode.record.id)?.fields is { } replacement
+        ) {
+            Control? field = replacement.GetVisualDescendants().OfType<Control>()
+                .FirstOrDefault(control => control.GetType() == focused.GetType() && AutomationProperties.GetName(control) == name);
+            if (field?.Focus() == true && field is TextBox input)
+            {
+                input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
+            }
         }
     }
 
