@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Rendering;
@@ -146,6 +147,6 @@ public sealed partial class ShaderDocuments
     }
 
     private static bool IsUnavailableLabel(Exception failure)
-        => (failure is InvalidOperationException or ArgumentException or FormatException)
+        => (failure is InvalidOperationException or ArgumentException or FormatException or InvalidDataException)
            && RetirementPendingException.Find(failure) is null;
 }

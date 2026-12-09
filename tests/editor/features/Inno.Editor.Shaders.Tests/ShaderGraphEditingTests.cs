@@ -75,6 +75,25 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     }
 
     [Fact]
+    public void MalformedDefinitionLeavesStructuralInterfaceLabelsAvailable()
+    {
+        GraphDocument graph = m_source.Read(Create("DamagedDefinition.ishader").assetPath).document;
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        graph.SetMetadata(
+            ShaderGraphDocument.DEFINITION_KEY,
+            ShaderGraphDocument.Encode(new byte[] { 1, 2, 3 }, m_serialization, context)
+        );
+
+        Assert.Throws<InvalidDataException>(() => ShaderGraphDocument.ReadDefinition(graph, m_serialization, context));
+
+        ShaderGraphLabels labels = documents!.ReadLabels(graph);
+        Assert.Equal("Position", labels.titles[new GraphNodeID("position")]);
+        Assert.Equal("Color", labels.titles[new GraphNodeID("color")]);
+        Assert.Equal("Fragment Output", labels.titles[new GraphNodeID("fragment")]);
+    }
+
+    [Fact]
     public void ParameterPresentationRoundTripsWithoutChangingTheRuntimeDefinitionOrSemanticProgram()
     {
         AssetFileEntry entry = Create("Presentation.ishader");
