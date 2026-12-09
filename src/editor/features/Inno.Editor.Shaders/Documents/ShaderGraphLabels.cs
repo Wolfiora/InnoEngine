@@ -23,7 +23,7 @@ public sealed class ShaderGraphLabels
     public IReadOnlyDictionary<GraphNodeID, string> titles { get; }
 
     /// <summary>
-    /// Gets semantic labels for declared stage outputs without changing the underlying port identities.
+    /// Gets display labels for stage and source ports without changing the underlying port identities.
     /// </summary>
     public IReadOnlyDictionary<GraphEndpoint, string> ports { get; }
 }

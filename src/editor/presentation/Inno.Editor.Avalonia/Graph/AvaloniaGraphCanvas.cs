@@ -590,6 +590,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }
         m_hoveredPort = port;
         string? tip = port is null ? null : $"{port.label} · {port.typeLabel}";
+        if (port is not null && port.label != port.endpoint.portID.value)
+        {
+            tip += $"\n{port.endpoint.portID.value}";
+        }
         if (port is not null && m_hiddenNodes is { } hidden && m_edges.Any(edge => (
             (edge.input == port.endpoint && hidden.Contains(edge.output.nodeID))
             || (edge.output == port.endpoint && hidden.Contains(edge.input.nodeID))

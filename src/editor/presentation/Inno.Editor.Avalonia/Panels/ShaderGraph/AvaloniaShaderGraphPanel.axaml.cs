@@ -319,7 +319,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         bool editable
     ) {
         ShaderGraphInspection inspection = documents.Inspect(source);
-        ShaderGraphLabels labels = documents.ReadLabels(snapshot.document);
+        ShaderGraphLabels labels = documents.ReadLabels(snapshot.document, inspection);
         ShaderGraphView? view = UpdateViews(documents, snapshot);
         var nodeFields = new AvaloniaShaderNodeFields(
             editable,

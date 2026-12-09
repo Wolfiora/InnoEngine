@@ -436,6 +436,11 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         Assert.Contains(ports, port => port.direction == GraphPortDirection.Input);
         Assert.Contains(ports, port => port.direction == GraphPortDirection.Output);
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument draft = documents!.Open(entry);
+        ShaderGraphLabels labels = documents.ReadLabels(controller.document, documents.Inspect(draft));
+        Assert.Equal("Input", labels.ports[new GraphEndpoint(node.id, new GraphPortID("input.input"))]);
+        Assert.Equal("Result", labels.ports[new GraphEndpoint(node.id, new GraphPortID("return"))]);
         GraphNodeID constant = controller.AddNode("inno.shader.constant", new GraphPosition(0, 0));
         GraphDocument candidate = controller.document.Clone();
         var edge = new GraphEdgeRecord(
