@@ -108,7 +108,7 @@
 
         <Grid Grid.Row="1" x:Name="Workspace" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
             <Grid x:Name="Matrix" RowDefinitions="134,*" ColumnDefinitions="208,*" IsVisible="False" ClipToBounds="True">
-                <Border Classes="matrix-rule" BorderThickness="0,0,1,1" Background="{DynamicResource EditorCanvasBrush}">
+                <Border Classes="matrix-rule" BorderThickness="0,0,1,1" Background="{DynamicResource EditorInlineBrush}">
                     <StackPanel Margin="9,0,8,7" Spacing="2" VerticalAlignment="Bottom">
                         <TextBlock Text="Resources" FontWeight="SemiBold" />
                         <TextBlock x:Name="VisibleCounts" FontSize="11" TextTrimming="CharacterEllipsis"
@@ -116,7 +116,7 @@
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Classes="matrix-rule" BorderThickness="0,0,0,1"
-                        Background="{DynamicResource EditorCanvasBrush}">
+                        Background="{DynamicResource EditorInlineBrush}">
                     <Canvas x:Name="Headers" ClipToBounds="True" />
                 </Border>
                 <Border Grid.Row="1" Classes="matrix-rule" BorderThickness="0,0,1,0"
