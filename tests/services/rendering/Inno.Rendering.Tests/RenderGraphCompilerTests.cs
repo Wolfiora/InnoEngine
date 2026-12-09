@@ -165,6 +165,7 @@ public sealed class RenderGraphCompilerTests
         );
         RenderTextureHandle source = graph.CreateTexture("Source", descriptor);
         RenderTextureHandle destination = graph.CreateTexture("Destination", descriptor);
+        RenderTextureHandle external = graph.ImportTexture("External", DeviceHandles.texture, descriptor);
         graph
             .AddRasterPass("Scratch", GEOMETRY, 0, static (
                 _,
@@ -176,6 +177,7 @@ public sealed class RenderGraphCompilerTests
                 _,
                 _
             ) => {})
+            .ReadWriteStorageTexture(external)
             .WriteStorageTexture(source);
         graph
             .AddCopyPass("Copy", FINAL, 0, static (
@@ -198,6 +200,13 @@ public sealed class RenderGraphCompilerTests
         );
         Assert.Equal(result.graph!.textures[1].physicalSlot, snapshot.resources[1].physicalSlot);
         Assert.Null(snapshot.resources[0].physicalSlot);
+        Assert.False(snapshot.resources[1].imported);
+        Assert.NotNull(snapshot.resources[1].physicalSlot);
+        Assert.True(snapshot.resources[3].imported);
+        Assert.Null(snapshot.resources[3].physicalSlot);
+        RenderGraphResourceUseSnapshot externalUse = Assert.Single(snapshot.passes[0].uses, static use => use.resourceIndex == 3);
+        Assert.True(externalUse.reads);
+        Assert.True(externalUse.writes);
         Assert.Equal(0, Assert.Single(snapshot.passes[2].attachments).resourceIndex);
         Assert.Collection(
             snapshot.passes[1].uses,
@@ -293,9 +302,17 @@ public sealed class RenderGraphCompilerTests
             .ReadTexture(second);
         graph.MarkOutput(output);
 
-        CompiledRenderGraph compiled = graph.Compile().graph!;
+        RenderGraphCompileResult result = graph.CompileWithSnapshot(43, out RenderGraphSnapshot snapshot);
 
+        Assert.True(result.succeeded);
+        CompiledRenderGraph compiled = result.graph!;
         Assert.Equal(compiled.textures[0].physicalSlot, compiled.textures[2].physicalSlot);
+        Assert.Equal(new[] { "A", "B", "C", "D" }, PassNames(compiled));
+        Assert.Equal(new int?[] { 0, 1, 2, 3 }, snapshot.passes.Select(static pass => pass.executionIndex));
+        Assert.All(snapshot.passes, static pass => Assert.Equal(RenderPassKind.Raster, pass.kind));
+        Assert.NotNull(snapshot.resources[0].physicalSlot);
+        Assert.Equal(snapshot.resources[0].physicalSlot, snapshot.resources[2].physicalSlot);
+        Assert.NotEqual(snapshot.resources[0].physicalSlot, snapshot.resources[1].physicalSlot);
     }
 
     [Fact]
@@ -805,6 +822,11 @@ public sealed class RenderGraphCompilerTests
         }
 
         return names;
+    }
+
+    private sealed class DeviceHandles : RenderDevice
+    {
+        internal static PersistentTextureHandle texture => CreatePersistentTextureHandle(1, 1);
     }
 
     private sealed class RecordingBackend : IRenderGraphBackend

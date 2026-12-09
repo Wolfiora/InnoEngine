@@ -83,8 +83,12 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
         using IDisposable executionScope = runtime.EnterExecutionScope();
         runtime.Attach();
+
+        RenderFrameWithoutCapture();
+
         Task<RenderGraphSnapshot> capture = runtime.RequestGraphCaptureAsync();
         Assert.Same(capture, runtime.RequestGraphCaptureAsync());
+        Assert.False(capture.IsCompleted);
         ulong frameIndex = runtime.currentFrameIndex;
 
         BeginRenderFrame(runtime, 0f);
@@ -96,11 +100,26 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         Assert.True(snapshot.succeeded);
         Assert.Equal(frameIndex, snapshot.frameIndex);
         Assert.Equal(1, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).graphCompileCount);
+
+        RenderFrameWithoutCapture();
+        Assert.Same(snapshot, await capture);
+        Assert.Equal(frameIndex, snapshot.frameIndex);
+
         Task<RenderGraphSnapshot> next = runtime.RequestGraphCaptureAsync();
         Assert.NotSame(capture, next);
         Assert.False(next.IsCompleted);
         runtime.Detach();
         Assert.True(next.IsCanceled);
+
+        void RenderFrameWithoutCapture()
+        {
+            ulong before = runtime.currentFrameIndex;
+            BeginRenderFrame(runtime, 0f);
+            runtime.AfterRender(default);
+            runtime.EndFrame(default);
+            Assert.Equal(before + 1, runtime.currentFrameIndex);
+            Assert.Equal(1, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).graphCompileCount);
+        }
     }
 
     [Fact]
