@@ -67,7 +67,12 @@ public sealed partial class ShaderDocuments
             return;
         }
         ShaderDefinition definition = property.definition;
-        definition.properties[property.index].defaultValue = MaterialValue.FromColor(color);
+        MaterialValue next = MaterialValue.FromColor(color);
+        if (definition.properties[property.index].defaultValue.vector.Equals(next.vector))
+        {
+            return;
+        }
+        definition.properties[property.index].defaultValue = next;
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
             ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)

@@ -58,6 +58,15 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(white, documents.ReadColorDefault(documents.Read(source).document, colorNode));
+        ShaderGraphSnapshot undone = documents.Read(source);
+        GraphDocument unchanged = undone.document.Clone();
+        documents.WriteColorDefault(unchanged, colorNode, new EngineColor(white.x, white.y, white.z, white.w));
+        var sameColor = new ShaderGraphEdit
+        {
+            assignment = documents.CaptureAssignment(source, unchanged, undone.token),
+            name = "Edit Shader Color Default"
+        };
+        Assert.True(m_runtime.interactions.Execute(m_runtime.interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, sameColor)).succeeded);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal(tint, documents.ReadColorDefault(documents.Read(source).document, colorNode));
 
