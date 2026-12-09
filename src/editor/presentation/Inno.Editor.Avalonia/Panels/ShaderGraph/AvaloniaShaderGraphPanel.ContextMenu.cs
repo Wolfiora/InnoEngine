@@ -48,6 +48,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             menu.Items.Add(Item("Open Subgraph", () => QueueOpenSubgraph(call)));
         }
+        AddCrossStageLinks(menu);
         menu.Items.Add(new Separator());
         menu.Items.Add(
             Group(

@@ -4,14 +4,16 @@
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderGraphPanel">
   <Grid RowDefinitions="Auto,*">
     <Border Classes="editor-panel" Padding="8,4">
-      <Grid ColumnDefinitions="Auto,1.4*,Auto,*">
+      <Grid ColumnDefinitions="Auto,1.4*,Auto,Auto,*">
         <Button x:Name="BackToParent" Content="‹ Back" IsVisible="False" Margin="0,0,6,0"
                 ToolTip.Tip="Back to the calling Shader graph" AutomationProperties.Name="Back to parent graph" />
         <ComboBox x:Name="Documents" Grid.Column="1" PlaceholderText="Open a shader" AutomationProperties.Name="Shader document"
                   HorizontalAlignment="Stretch" />
         <Button x:Name="FormatButton" Grid.Column="2" Content="Format" IsEnabled="False" Margin="8,0"
-                VerticalAlignment="Center" ToolTip.Tip="Arrange nodes automatically. You can undo this change." />
-        <Grid Grid.Column="3" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                VerticalAlignment="Center" ToolTip.Tip="Arrange the entire Shader graph. You can undo this change." />
+        <ComboBox x:Name="GraphViewPicker" Grid.Column="3" IsVisible="False" MaxWidth="170" Margin="0,0,8,0"
+                  ToolTip.Tip="Focus a Shader pass or stage" AutomationProperties.Name="Shader pass and stage" />
+        <Grid Grid.Column="4" ColumnDefinitions="Auto,*" ColumnSpacing="6"
               HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding #GraphStatus.Text}">
           <Ellipse x:Name="UnsavedIndicator" Width="6" Height="6" VerticalAlignment="Center"
                    Fill="{DynamicResource EditorConsoleWarningBrush}" IsVisible="False" />

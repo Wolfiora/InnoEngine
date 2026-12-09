@@ -75,6 +75,38 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     }
 
     [Fact]
+    public void PassViewsShareTheSameAuthoredStageAndExcludeOtherStages()
+    {
+        GraphDocument graph = m_source.Read(Create("PassViews.ishader").assetPath).document;
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        ShaderPassDefinition main = Assert.Single(definition.passes);
+        ShaderPassDefinition shared = main.Copy();
+        shared.name = "Alternate";
+        definition.passes = [main, shared];
+        graph.SetMetadata(
+            ShaderGraphDocument.DEFINITION_KEY,
+            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+        );
+        var vertex = new GraphNodeID("vertex");
+        var fragment = new GraphNodeID("fragment");
+        graph = ShaderGraphPrograms.Bind(graph, shared.name, [vertex], m_serialization, context);
+        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
+
+        IReadOnlyList<ShaderGraphView> views = documents!.ReadViews(graph);
+        ShaderGraphView mainVertex = Assert.Single(views, view => view.pass == main.name && view.stageID == vertex);
+        ShaderGraphView alternateVertex = Assert.Single(views, view => view.pass == shared.name && view.stageID == vertex);
+        ShaderGraphView alternatePass = Assert.Single(views, view => view.pass == shared.name && view.stageID is null);
+        Assert.Equal(ShaderStage.Vertex, mainVertex.stage);
+        Assert.Contains(new GraphNodeID("position"), mainVertex.nodes);
+        Assert.DoesNotContain(fragment, mainVertex.nodes);
+        Assert.True(mainVertex.nodes.SetEquals(alternateVertex.nodes));
+        Assert.True(mainVertex.nodes.SetEquals(alternatePass.nodes));
+        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+    }
+
+    [Fact]
     public void MalformedDefinitionLeavesStructuralInterfaceLabelsAvailable()
     {
         GraphDocument graph = m_source.Read(Create("DamagedDefinition.ishader").assetPath).document;
@@ -91,6 +123,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Equal("Position", labels.titles[new GraphNodeID("position")]);
         Assert.Equal("Color", labels.titles[new GraphNodeID("color")]);
         Assert.Equal("Fragment Output", labels.titles[new GraphNodeID("fragment")]);
+        Assert.Contains(documents.ReadViews(graph), static view => view.pass.Length == 0 && view.stage == ShaderStage.Fragment);
     }
 
     [Fact]

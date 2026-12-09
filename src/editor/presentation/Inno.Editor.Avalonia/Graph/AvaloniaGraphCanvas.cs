@@ -24,6 +24,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private Node[] m_nodes = [];
     private Group[] m_groups = [];
     private IReadOnlyList<GraphEdgeRecord> m_edges = [];
+    private IReadOnlySet<GraphNodeID>? m_hiddenNodes;
     private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> m_ports = [];
     private Point m_press;
     private Point m_pointer;
@@ -197,7 +198,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     internal void Present(
         Node[] nodes,
         IReadOnlyList<GraphEdgeRecord> edges,
-        Group[] groups
+        Group[] groups,
+        IReadOnlySet<GraphNodeID>? hiddenNodes = null
     ) {
         CancelGesture();
         Node[] previousNodes = m_nodes;
@@ -207,6 +209,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }).ToArray();
         m_edges = edges;
         m_groups = groups;
+        m_hiddenNodes = hiddenNodes;
         PresentFields(previousNodes);
         if (selectedEdge is { } edge && !edges.Any(candidate => candidate.id == edge))
         {
@@ -231,6 +234,13 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     {
         SelectNodes(m_nodes.Select(static node => node.record.id));
         selectionChanged?.Invoke();
+    }
+
+    internal void SelectEdge(GraphEdgeID edge)
+    {
+        m_state.ClearSelection();
+        selectedEdge = edge;
+        UpdateLayoutAndDrawing();
     }
 
     internal GraphPosition FindInsertionPosition()
@@ -353,10 +363,23 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         DrawGroups(context);
         foreach (GraphEdgeRecord edge in m_edges)
         {
-            if (edge.id != m_reconnecting?.id && m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
-                && m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input)
-            ) {
+            if (edge.id == m_reconnecting?.id)
+            {
+                continue;
+            }
+            bool hasOutput = m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output);
+            bool hasInput = m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input);
+            if (hasOutput && hasInput)
+            {
                 DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
+            }
+            else if (hasOutput && m_hiddenNodes?.Contains(edge.input.nodeID) == true)
+            {
+                DrawBoundary(context, output, 24);
+            }
+            else if (hasInput && m_hiddenNodes?.Contains(edge.output.nodeID) == true)
+            {
+                DrawBoundary(context, input, -24);
             }
         }
         if (m_state.pendingConnection is { } source && m_state.pendingConnectionDirection is { } direction
@@ -553,6 +576,12 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         return output.nodeID != input.nodeID && canConnectPorts?.Invoke(output, input) != false;
     }
 
+    private void DrawBoundary(
+        DrawingContext context,
+        Point socket,
+        double offset
+    ) => context.DrawLine(new Pen(Brush("EditorSecondaryTextBrush"), 1.5, DashStyle.Dash), socket, socket + new Vector(offset, 0));
+
     private void HoverPort(Port? port)
     {
         if (m_hoveredPort == port)
@@ -560,7 +589,14 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             return;
         }
         m_hoveredPort = port;
-        ToolTip.SetTip(this, port is null ? null : $"{port.label} · {port.typeLabel}");
+        string? tip = port is null ? null : $"{port.label} · {port.typeLabel}";
+        if (port is not null && m_hiddenNodes is { } hidden && m_edges.Any(edge => (
+            (edge.input == port.endpoint && hidden.Contains(edge.output.nodeID))
+            || (edge.output == port.endpoint && hidden.Contains(edge.input.nodeID))
+        ))) {
+            tip += " · Linked outside this view";
+        }
+        ToolTip.SetTip(this, tip);
         InvalidateCanvas();
     }
 

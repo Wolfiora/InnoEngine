@@ -36,6 +36,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private GraphNodeID? m_nodeToReveal;
     private ShaderGraphSnapshot? m_snapshot;
     private ShaderGraphInspection? m_inspection;
+    private ShaderGraphLabels? m_graphLabels;
     private GraphClipboard? m_clipboard;
     private bool m_updatingDocuments;
     private bool m_frameAfterRefresh;
@@ -67,6 +68,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             _,
             _
         ) => ChangeDocument();
+        GraphViewPicker.SelectionChanged += (
+            _,
+            _
+        ) => ChangeGraphView();
         FormatButton.Click += (
             _,
             _
@@ -131,6 +136,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 m_inspection = null;
             }
             Canvas.canEdit = false;
+            GraphViewPicker.IsVisible = false;
             FormatButton.IsEnabled = false;
             UnsavedIndicator.IsVisible = false;
             m_refresh = true;
@@ -165,6 +171,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     ) {
         if (m_document != document)
         {
+            SetDocumentView(document);
             m_nodeTypeFlyout.Hide();
             m_restoreError = null;
             m_document = document;
@@ -283,7 +290,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     ) {
         ShaderGraphSnapshot snapshot = documents.Read(source);
         bool editable = !source.readOnly && snapshot.isAvailable;
-        if (m_snapshot?.token != snapshot.token || refreshDefinitions || Canvas.canEdit != editable)
+        if (m_snapshot?.token != snapshot.token || refreshDefinitions || Canvas.canEdit != editable || m_applyViewState)
         {
             RefreshCanvas(documents, source, snapshot, editable);
         }
@@ -313,6 +320,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     ) {
         ShaderGraphInspection inspection = documents.Inspect(source);
         ShaderGraphLabels labels = documents.ReadLabels(snapshot.document);
+        ShaderGraphView? view = UpdateViews(documents, snapshot);
         var nodeFields = new AvaloniaShaderNodeFields(
             editable,
             true,
@@ -320,7 +328,13 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             QueueEdit,
             HandleDocumentShortcut
         );
-        AvaloniaGraphCanvas.Node[] nodes = snapshot.document.nodes.Select(CreateNode).ToArray();
+        AvaloniaGraphCanvas.Node[] nodes = snapshot.document.nodes.Where(node => view?.nodes.Contains(node.id) != false)
+            .Select(CreateNode)
+            .ToArray();
+        HashSet<GraphNodeID> visible = nodes.Select(static node => node.record.id).ToHashSet();
+        GraphEdgeRecord[] edges = snapshot.document.edges.Where(edge => (
+            visible.Contains(edge.input.nodeID) && visible.Contains(edge.output.nodeID)
+        )).ToArray();
         AvaloniaGraphCanvas.Group[] groups = documents.ReadGroups(snapshot.document)
             .Select(static group => new AvaloniaGraphCanvas.Group(
                 group.title,
@@ -330,7 +344,17 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Canvas.canEdit = editable;
         SetSnapshot(snapshot);
         m_inspection = inspection;
-        Canvas.Present(nodes, snapshot.document.edges, groups);
+        m_graphLabels = labels;
+        HashSet<GraphNodeID>? hidden = null;
+        if (view is not null)
+        {
+            hidden = snapshot.document.nodes
+                .Select(static node => node.id)
+                .Where(id => !visible.Contains(id))
+                .ToHashSet();
+        }
+        Canvas.Present(nodes, snapshot.document.edges, groups, hidden);
+        ApplyGraphViewState(visible, edges);
         if (m_nodeToReveal is { } nodeToReveal)
         {
             m_nodeToReveal = null;
@@ -339,7 +363,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         if (m_newSelection is { } selection)
         {
             m_newSelection = null;
-            Canvas.SelectNodes(selection);
+            Canvas.SelectNodes(selection.Where(visible.Contains));
             SelectNodes();
         }
 
@@ -700,6 +724,15 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         args.Handled = true;
     }
 
+    private string ActiveStage(GraphDocument graph)
+    {
+        GraphNodeID? scoped = m_viewKey.stage
+                              ?? m_views.FirstOrDefault(view => view.stageID is not null && view.pass == m_viewKey.pass)?.stageID;
+        return scoped?.value
+               ?? graph.nodes.FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)?.id.value
+               ?? string.Empty;
+    }
+
     private static IBrush NodeAccent(string definitionID)
     {
         // This hue must stay stable when the workspace or process is reopened.
@@ -741,10 +774,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         var endpoint = new GraphEndpoint(node, new GraphPortID(port.id));
         return new AvaloniaGraphCanvas.Port(endpoint, port.direction, labels.ports.GetValueOrDefault(endpoint) ?? label, type, brush);
     }
-
-    private static string ActiveStage(GraphDocument graph)
-        => graph.nodes
-            .FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)?.id.value ?? string.Empty;
 
     private sealed record GraphClipboard(
         byte[] data,
