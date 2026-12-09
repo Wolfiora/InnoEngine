@@ -34,6 +34,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly Action m_requestRefresh;
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
+    private readonly ContentControl m_inspectorHeader = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel m_inspectorProperties = new();
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
@@ -64,6 +65,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
         this.panel = CreatePanel();
+        ShowEmptyInspector();
     }
 
     /// <inheritdoc/>
@@ -106,6 +108,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         if (m_inspectorProperties.Children.Contains(m_shaderInspector))
         {
             m_shaderInspector.Reset();
+            m_shaderHeaderTitle = null;
         }
         if (TryRefreshModule(selected) || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count))
         {
@@ -190,13 +193,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_inspectorProperties.Children.Clear();
         if (selection.Length == 0)
         {
-            m_inspectorProperties.Children.Add(new TextBlock
-            {
-                Classes = { "secondary" },
-                Margin = new Thickness(10, 8),
-                Text = isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect",
-                TextWrapping = TextWrapping.Wrap
-            });
+            ShowEmptyInspector();
             return;
         }
 
@@ -217,7 +214,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private void AddSingleInspector(SceneObjectSnapshot target)
     {
-        m_inspectorProperties.Children.Add(CreateInspectorHeader(target));
+        m_inspectorHeader.Content = CreateInspectorHeader(target);
         if (CreateSceneInspector(target) is { } custom)
         {
             m_inspectorProperties.Children.Add(custom);
@@ -655,7 +652,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return toggle;
     }
 
-    private static StackPanel CreateInspectorHeaderSurface(
+    private StackPanel CreateInspectorHeaderSurface(
         TextBlock icon,
         Control title,
         Control? toggle = null
@@ -663,7 +660,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*" : "32,Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "32,Auto,*,Auto"),
             ColumnSpacing = 4
         };
         icon.Classes.Add("object-icon");
@@ -673,19 +670,30 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             Grid.SetColumn(toggle, 1);
             row.Children.Add(toggle);
         }
-        Grid.SetColumn(title, row.ColumnDefinitions.Count - 1);
+        Grid.SetColumn(title, row.ColumnDefinitions.Count - 2);
         row.Children.Add(title);
+        if (m_lockButton.Parent is Grid previous)
+        {
+            previous.Children.Remove(m_lockButton);
+        }
+        Grid.SetColumn(m_lockButton, row.ColumnDefinitions.Count - 1);
+        row.Children.Add(m_lockButton);
         header.Children.Add(row);
         return header;
     }
 
-    private static Control CreateInspectorTitleHeader(
+    private Control CreateInspectorTitleHeader(
         TextBlock icon,
         string name,
         string? details = null
+    ) => CreateInspectorTitleHeader(icon, InspectorLabel(name), details);
+
+    private Control CreateInspectorTitleHeader(
+        TextBlock icon,
+        TextBlock title,
+        string? details = null
     ) {
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        TextBlock title = InspectorLabel(name);
         title.FontWeight = FontWeight.SemiBold;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         labels.Children.Add(title);
@@ -696,6 +704,13 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         return CreateInspectorHeaderSurface(icon, labels);
     }
+
+    private void ShowEmptyInspector()
+        => m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            EditorIcons.Create(EditorIcons.INSPECTOR),
+            "Inspector",
+            isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
+        );
 
     private static ComboBox CreateInspectorChoice(
         IReadOnlyList<string> items,

@@ -16,8 +16,9 @@ internal sealed partial class AvaloniaInspector
     private void AddBatchInspector(SceneObjectSnapshot[] selection)
     {
         string fallback = selection[0].kind == SceneObjectKind.Scene ? IconIDs.SCENE : IconIDs.OBJECT;
-        m_inspectorProperties.Children.Add(
-            CreateInspectorTitleHeader(CreateTypeIcon(selection[0].typeID, fallback), $"{selection.Length} selected")
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            CreateTypeIcon(selection[0].typeID, fallback),
+            $"{selection.Length} selected"
         );
         var header = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(header);

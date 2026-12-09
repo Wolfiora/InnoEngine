@@ -8,6 +8,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     private readonly AvaloniaShaderInspector m_shaderInspector;
+    private TextBlock? m_shaderHeaderTitle;
     private ShaderGraphInspectionTarget? m_activeShaderSelection;
     private Guid m_requestedShaderCheck;
 
@@ -71,6 +72,7 @@ internal sealed partial class AvaloniaInspector
             return false;
         }
 
+        m_shaderInspector.Show(target);
         if (!m_inspectorProperties.Children.Contains(m_shaderInspector))
         {
             FinishInspectorEdit();
@@ -79,9 +81,18 @@ internal sealed partial class AvaloniaInspector
             m_typeIcons.Clear();
             m_inspectorInputs.Clear();
             m_inspectorProperties.Children.Clear();
+            m_shaderHeaderTitle = InspectorLabel(m_shaderInspector.title);
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.SHADER),
+                m_shaderHeaderTitle,
+                "Shader Graph"
+            );
             m_inspectorProperties.Children.Add(m_shaderInspector);
         }
-        m_shaderInspector.Show(target);
+        else if (m_shaderHeaderTitle is { } title)
+        {
+            title.Text = m_shaderInspector.title;
+        }
         return true;
     }
 }

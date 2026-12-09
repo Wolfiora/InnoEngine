@@ -27,23 +27,25 @@ internal sealed partial class AvaloniaInspector
         m_inspectorProperties.Children.Clear();
         if (count > 1)
         {
-            m_inspectorProperties.Children.Add(
-                CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), $"{count} selected")
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
+                $"{count} selected"
             );
             return true;
         }
 
         if (selected is AssetFileEntry { isDirectory: true } folder)
         {
-            m_inspectorProperties.Children.Add(CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder"));
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder");
             return true;
         }
 
         AssetPath path = selected is AssetFileEntry file ? file.assetPath : ((AssetObject)selected).assetPath;
         if (!path.isValid)
         {
-            m_inspectorProperties.Children.Add(
-                CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), selected.GetType().Name)
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
+                selected.GetType().Name
             );
             return true;
         }
@@ -58,7 +60,7 @@ internal sealed partial class AvaloniaInspector
                 kind = type.Name;
             }
         }
-        m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(path, kind));
+        m_inspectorHeader.Content = CreateInspectorAssetHeader(path, kind);
         if (info?.diagnostics.Count > 0)
         {
             var diagnostics = new StackPanel { Classes = { "inspector-fields" } };

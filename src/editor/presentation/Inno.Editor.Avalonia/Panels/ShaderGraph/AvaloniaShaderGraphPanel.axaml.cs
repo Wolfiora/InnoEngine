@@ -57,10 +57,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         m_nodeTypeFlyout = FlyoutBase.GetAttachedFlyout(Canvas) as Flyout
                            ?? throw new InvalidOperationException("Missing node type picker Flyout.");
         ConfigureNodeTypePicker();
-        SaveGraph.Click += (
-            _,
-            _
-        ) => QueueTargetAction(ShaderActionIDs.SAVE);
         Documents.SelectionChanged += (
             _,
             _
@@ -120,7 +116,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 m_inspection = null;
             }
             Canvas.canEdit = false;
-            SaveGraph.IsEnabled = false;
+            UnsavedIndicator.IsVisible = false;
             m_refresh = true;
             string emptyStatus = m_document == Guid.Empty && restoreAssetID == Guid.Empty
                                  ? "Open a Shader asset from File."
@@ -136,7 +132,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             m_refresh = false;
         }
         Canvas.canEdit = !source.readOnly && m_snapshot?.isAvailable == true;
-        SaveGraph.IsEnabled = Canvas.canEdit;
     }
 
     internal static string NodeTitle(string definition)
@@ -282,7 +277,16 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             SelectNodes();
         }
         RefreshNodeTypes(definitions.nodes.definitionIDs);
-        GraphStatus.Text = !string.IsNullOrEmpty(source.error) ? source.error : snapshot.isDirty ? "Unsaved changes" : source.status;
+        UnsavedIndicator.IsVisible = snapshot.isDirty;
+        GraphStatus.Text = snapshot switch
+        {
+            _ when !string.IsNullOrEmpty(source.error) => source.error,
+            { isAvailable: false } => "Shader source is unavailable.",
+            { isDirty: true } => "Unsaved changes",
+            _ when !string.IsNullOrEmpty(source.status) => source.status,
+            _ when source.readOnly => "Read-only",
+            _ => "Saved"
+        };
     }
 
     private void OnEditorEvent(Event evnt)

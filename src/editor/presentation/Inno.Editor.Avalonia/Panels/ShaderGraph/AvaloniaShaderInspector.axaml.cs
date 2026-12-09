@@ -42,6 +42,8 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         ) => m_enqueue(BeginCheck);
     }
 
+    internal string title { get; private set; } = "Unavailable Shader";
+
     internal void Show(ShaderGraphInspectionTarget target)
     {
         if (m_target is null || m_target.selection.assetID != target.selection.assetID
@@ -108,7 +110,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
             m_snapshot = null;
             m_inspection = null;
             m_document = Guid.Empty;
-            ShaderTitle.Text = "Unavailable Shader";
+            title = "Unavailable Shader";
             DraftPreview.IsVisible = false;
             PreviewDivider.IsVisible = false;
             ClearCheck();
@@ -116,6 +118,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
             return;
         }
 
+        title = Path.GetFileName(source.path.localPath);
         ShaderGraphSnapshot snapshot = documents.Read(source);
         bool canEdit = !source.readOnly && snapshot.isAvailable;
         if (m_document == source.documentID && m_snapshot?.token == snapshot.token && m_inspection is not null
@@ -129,7 +132,6 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
             ClearCheck();
         }
         m_document = source.documentID;
-        ShaderTitle.Text = Path.GetFileName(source.path.localPath);
         m_snapshot = snapshot;
         m_inspection = documents.Inspect(source);
         m_assetRevision = assetRevision;

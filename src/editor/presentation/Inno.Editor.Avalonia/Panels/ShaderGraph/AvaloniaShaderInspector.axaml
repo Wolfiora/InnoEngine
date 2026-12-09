@@ -2,10 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderInspector">
   <StackPanel Margin="12,8,12,16" Spacing="14">
-    <StackPanel Spacing="3">
-      <TextBlock x:Name="ShaderTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-      <TextBlock Classes="secondary" Text="Shader Graph" />
-    </StackPanel>
     <StackPanel x:Name="DraftPreview" Spacing="8">
       <WrapPanel ItemSpacing="8" LineSpacing="4">
         <TextBlock Text="Preview" FontWeight="SemiBold" VerticalAlignment="Center" />

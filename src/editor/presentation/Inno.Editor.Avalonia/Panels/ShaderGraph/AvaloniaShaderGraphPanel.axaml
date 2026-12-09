@@ -4,15 +4,16 @@
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderGraphPanel">
   <Grid RowDefinitions="Auto,*">
     <Border Classes="editor-panel" Padding="8,4">
-      <Grid ColumnDefinitions="1.4*,Auto,*" ColumnSpacing="6">
+      <Grid ColumnDefinitions="1.4*,*" ColumnSpacing="12">
         <ComboBox x:Name="Documents" PlaceholderText="Open a shader" AutomationProperties.Name="Shader document"
                   HorizontalAlignment="Stretch" />
-        <Button Grid.Column="1" x:Name="SaveGraph" Classes="toolbar icon" ToolTip.Tip="Save Shader"
-                AutomationProperties.Name="Save Shader">
-          <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.SAVE}" />
-        </Button>
-        <TextBlock Grid.Column="2" x:Name="GraphStatus" Classes="secondary" TextTrimming="CharacterEllipsis"
-                   HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding #GraphStatus.Text}" />
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+              HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding #GraphStatus.Text}">
+          <Ellipse x:Name="UnsavedIndicator" Width="6" Height="6" VerticalAlignment="Center"
+                   Fill="{DynamicResource EditorConsoleWarningBrush}" IsVisible="False" />
+          <TextBlock Grid.Column="1" x:Name="GraphStatus" Classes="secondary" FontSize="12"
+                     TextTrimming="CharacterEllipsis" />
+        </Grid>
       </Grid>
     </Border>
     <editor:AvaloniaGraphCanvas Grid.Row="1" x:Name="Canvas" AutomationProperties.Name="Shader graph canvas">

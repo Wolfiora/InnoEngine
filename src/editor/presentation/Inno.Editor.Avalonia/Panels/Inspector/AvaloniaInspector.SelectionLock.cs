@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -17,7 +16,7 @@ internal sealed partial class AvaloniaInspector
 {
     private readonly PanelSelectionLock<InspectionSelection> m_selectionLock = new();
     private readonly TextBlock m_lockIcon = new() { Classes = { "editor-glyph" } };
-    private readonly Button m_lockButton = new() { Classes = { "toolbar", "icon" }, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly Button m_lockButton = new() { Classes = { "toolbar", "icon" }, VerticalAlignment = VerticalAlignment.Top };
     private InspectionSelection? m_pinnableSelection;
     private ulong m_lockVersion;
 
@@ -28,7 +27,6 @@ internal sealed partial class AvaloniaInspector
     private Control CreatePanel()
     {
         m_lockButton.Content = m_lockIcon;
-        m_lockButton.Margin = new Thickness(0, 0, 4, 0);
         m_lockButton.Click += (
             _,
             _
@@ -36,7 +34,7 @@ internal sealed partial class AvaloniaInspector
         SetLockButton();
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         Grid.SetRow(this, 1);
-        layout.Children.Add(m_lockButton);
+        layout.Children.Add(m_inspectorHeader);
         layout.Children.Add(this);
         return layout;
     }

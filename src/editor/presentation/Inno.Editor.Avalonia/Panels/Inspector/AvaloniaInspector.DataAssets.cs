@@ -50,7 +50,7 @@ internal sealed partial class AvaloniaInspector
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(path, "Data Asset"));
+            m_inspectorHeader.Content = CreateInspectorAssetHeader(path, "Data Asset");
             m_inspectorProperties.Children.Add(InspectorLabel(error.Message));
         }
         return true;
@@ -61,7 +61,7 @@ internal sealed partial class AvaloniaInspector
         Guid assetID,
         DataAssetInspection data
     ) {
-        m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(data.path, data.readOnly ? "Data Asset (Read-only)" : "Data Asset"));
+        m_inspectorHeader.Content = CreateInspectorAssetHeader(data.path, data.readOnly ? "Data Asset (Read-only)" : "Data Asset");
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
         if (data.error.Length > 0)

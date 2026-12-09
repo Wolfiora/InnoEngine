@@ -31,12 +31,14 @@ internal sealed partial class AvaloniaInspector
         string id = selection[EditorModulesPanel.SELECTION_PREFIX.Length..];
         if (m_interactions.FindModule(id) is not { } module)
         {
-            m_inspectorProperties.Children.Add(InspectorLabel("Editor module is unavailable"));
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.INSPECTOR),
+                id,
+                "Editor module is unavailable"
+            );
             return true;
         }
-        m_inspectorProperties.Children.Add(
-            CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id)
-        );
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id);
 
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
