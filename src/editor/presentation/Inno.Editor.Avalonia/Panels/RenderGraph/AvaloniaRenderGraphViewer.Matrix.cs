@@ -17,11 +17,12 @@ internal sealed partial class AvaloniaRenderGraphViewer
     private const int PASS_LABEL_WIDTH = 148;
     private const int PASS_LABEL_HEIGHT = 18;
     private const int PASS_LABEL_ANGLE = -40;
-    private const int PASS_LABEL_TRAILING_SPACE = 92;
     private const int PASS_ORDER_TOP = 112;
     private const int ROW_HEIGHT = 28;
 
-    private static readonly double PASS_LABEL_HORIZONTAL_SCALE = Math.Cos(PASS_LABEL_ANGLE * Math.PI / 180);
+    private static readonly double PASS_LABEL_ANGLE_RADIANS = PASS_LABEL_ANGLE * Math.PI / 180;
+    private static readonly double PASS_LABEL_HORIZONTAL_SCALE = Math.Cos(PASS_LABEL_ANGLE_RADIANS);
+    private static readonly double PASS_LABEL_RIGHT_INSET = 1 + Math.Abs(Math.Sin(PASS_LABEL_ANGLE_RADIANS)) * PASS_LABEL_HEIGHT / 2;
 
     private readonly List<(Button button, GraphSelection target)> m_cells = [];
     private readonly List<Button> m_passLabels = [];
@@ -37,18 +38,21 @@ internal sealed partial class AvaloniaRenderGraphViewer
         ResourceHeaders.Children.Clear();
         var headings = new Canvas();
         var rows = new StackPanel { Width = Matrix.ColumnDefinitions[0].Width.Value };
+        int passWidth = passes.Length <= 5 ? 76 : 49;
+        double trailingSpace = passes.Length == 0
+                               ? 0
+                               : Math.Ceiling(PASS_LABEL_WIDTH * PASS_LABEL_HORIZONTAL_SCALE + PASS_LABEL_RIGHT_INSET - passWidth / 2.0);
         var matrix = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             // The rotated last title can extend past its column when scrolled to the end.
-            Margin = new Thickness(0, 0, passes.Length > 0 ? PASS_LABEL_TRAILING_SPACE : 0, 0)
+            Margin = new Thickness(0, 0, trailingSpace, 0)
         };
         Headers.Children.Add(headings);
         ResourceHeaders.Children.Add(rows);
         MatrixScroll.Content = matrix;
 
-        int passWidth = passes.Length <= 5 ? 76 : 49;
         IReadOnlyDictionary<string, string> resourceLabels = ShortNames(snapshot.resources.Select(static resource => resource.name));
         IReadOnlyDictionary<string, string> passLabels = ShortNames(snapshot.passes.Select(static pass => pass.name));
         var visibleRows = new Dictionary<int, int>(resources.Length);
@@ -106,13 +110,12 @@ internal sealed partial class AvaloniaRenderGraphViewer
         label.Classes.Add("pass-header");
         label.Width = PASS_LABEL_WIDTH;
         label.Height = PASS_LABEL_HEIGHT;
-        label.Padding = new Thickness(2, 0, 0, 0);
         label.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        label.RenderTransformOrigin = new RelativePoint(0, 1, RelativeUnit.Relative);
+        label.RenderTransformOrigin = new RelativePoint(0, 0.5, RelativeUnit.Relative);
         label.RenderTransform = new RotateTransform(PASS_LABEL_ANGLE);
-        // Rotate from just above the order row so its buttons cannot cover the start of the title.
-        Canvas.SetLeft(label, x + 13);
-        Canvas.SetTop(label, PASS_ORDER_TOP - PASS_LABEL_HEIGHT - 1);
+        // Anchor the text's leading edge above the center of the order cell.
+        Canvas.SetLeft(label, x + width / 2.0);
+        Canvas.SetTop(label, PASS_ORDER_TOP - PASS_LABEL_HEIGHT);
         headings.Children.Add(label);
         m_passLabels.Add(label);
 
@@ -132,7 +135,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         double right = Headers.Bounds.Width + MatrixScroll.Offset.X;
         foreach (Button label in m_passLabels)
         {
-            double available = (right - Canvas.GetLeft(label) - 1) / PASS_LABEL_HORIZONTAL_SCALE;
+            double available = (right - Canvas.GetLeft(label) - PASS_LABEL_RIGHT_INSET) / PASS_LABEL_HORIZONTAL_SCALE;
             label.Width = Math.Clamp(Math.Floor(available), 0, PASS_LABEL_WIDTH);
         }
     }
