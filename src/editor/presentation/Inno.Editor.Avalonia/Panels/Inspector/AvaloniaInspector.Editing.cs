@@ -2,13 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Mathematics;
+using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -151,6 +155,12 @@ internal sealed partial class AvaloniaInspector
                         return members;
                     }
                     break;
+                case EditorActionValueKind.Reference when targets.Length == 1:
+                    if (CreateSceneAssetField(target, property, label, value) is { } assetField)
+                    {
+                        return assetField;
+                    }
+                    break;
             }
         }
 
@@ -159,6 +169,45 @@ internal sealed partial class AvaloniaInspector
             Text = mixed ? MIXED_VALUE : InspectorValueText(value),
             TextWrapping = TextWrapping.Wrap
         };
+    }
+
+    private ComboBox? CreateSceneAssetField(
+        EditorObjectReference target,
+        ScenePropertySnapshot property,
+        string label,
+        JsonElement value
+    ) {
+        string name = property.inspection.name;
+        if (ResolveSceneInspectorType(target) is not { } ownerType)
+        {
+            return null;
+        }
+        Type? type = InspectionMetadata.Resolve(ownerType, name) switch
+        {
+            FieldInfo field => field.FieldType,
+            PropertyInfo member => member.PropertyType,
+            _ => null
+        };
+        if (type is null || !typeof(AssetObject).IsAssignableFrom(type))
+        {
+            return null;
+        }
+
+        var assetType = new WeakReference<Type>(type);
+        ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+            label,
+            value.GetString(),
+            () => (
+                assetType.TryGetTarget(out Type? declared)
+                && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+                ? assets.GetReferenceChoices(declared, AssetDeploymentScope.Runtime)
+                : []
+            ),
+            m_resolveAssetDrag,
+            token => ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token))
+        );
+        picker.Classes.Add("inspector-input");
+        return picker;
     }
 
     private Grid? CreateNumericMembers(

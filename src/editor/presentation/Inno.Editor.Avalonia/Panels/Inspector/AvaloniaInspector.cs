@@ -14,6 +14,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
 using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Editor.Settings;
@@ -566,6 +567,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         bool allowDrawers = true
     ) {
         IEnumerable<ScenePropertySnapshot> properties = CaptureInspectorProperties(target.reference);
+        Type? ownerType = ResolveSceneInspectorType(target.reference);
         if (isTransform)
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
@@ -583,6 +585,23 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
 
             string title = InspectorPropertyTitle(property, isTransform);
+            if (ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member)
+            {
+                foreach (HeaderAttribute header in InspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
+                {
+                    var heading = new TextBlock
+                    {
+                        Text = header.title,
+                        FontWeight = FontWeight.SemiBold,
+                        Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 8, 0, 2)
+                    };
+                    if (header.description.Length != 0)
+                    {
+                        ToolTip.SetTip(heading, header.description);
+                    }
+                    rows.Children.Add(heading);
+                }
+            }
             Control field = CreateInspectorDrawer(target, property, allowDrawers)
                             ?? CreatePropertyField(
                                 [target.reference],
