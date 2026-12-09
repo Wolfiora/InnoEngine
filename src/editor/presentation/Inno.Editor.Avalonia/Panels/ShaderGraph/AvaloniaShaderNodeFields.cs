@@ -298,6 +298,7 @@ internal sealed class AvaloniaShaderNodeFields(
             else if (args.Key == Key.Escape)
             {
                 input.Text = formatted;
+                ResetTextHistory();
                 args.Handled = true;
             }
         };
@@ -313,11 +314,12 @@ internal sealed class AvaloniaShaderNodeFields(
 
         void Commit()
         {
-            if (input.IsReadOnly || !isCurrent() || input.Text == formatted)
+            if (input.IsReadOnly || !isCurrent() || !ReadNumber(out double value))
             {
                 return;
             }
-            if (!ReadNumber(out double value))
+            ResetTextHistory();
+            if (input.Text == formatted)
             {
                 return;
             }
@@ -348,7 +350,7 @@ internal sealed class AvaloniaShaderNodeFields(
             else if (args.Key is Key.Z or Key.Y)
             {
                 bool redo = args.Key == Key.Y || (args.KeyModifiers & KeyModifiers.Shift) != 0;
-                if (input.Text != formatted || (redo && input.CanRedo))
+                if (input.Text != formatted || (redo ? input.CanRedo : input.CanUndo))
                 {
                     // Keep uncommitted edits in the text box's history.
                     if (redo)
@@ -364,6 +366,16 @@ internal sealed class AvaloniaShaderNodeFields(
                 }
             }
             handleDocumentShortcut?.Invoke(args);
+        }
+
+        void ResetTextHistory()
+        {
+            if (handleDocumentShortcut is not null)
+            {
+                // The document owns history after an inline edit is committed or cancelled.
+                input.IsUndoEnabled = false;
+                input.IsUndoEnabled = true;
+            }
         }
 
         bool ReadNumber(out double value)
