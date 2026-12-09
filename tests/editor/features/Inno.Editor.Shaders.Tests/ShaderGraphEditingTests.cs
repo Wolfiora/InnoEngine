@@ -12,6 +12,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Graphs;
 using Inno.Core.Serialization;
+using Inno.Editor.Assets;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -532,6 +533,51 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.DoesNotContain(edge.input, repaired.missingPorts);
         Assert.DoesNotContain(node.id, repaired.nodeErrors.Keys);
         Assert.Contains(controller.document.edges, value => value.id == edge.id && value.input == edge.input);
+
+        GraphDocument malformed = controller.document.Clone();
+        GraphNodeRecord malformedNode = malformed.FindNode(node.id)!;
+        documents.WriteNodeValue(malformedNode, "sourceId", "not an asset ID");
+        controller.ReplaceDocument(malformed, "Break Source Reference");
+        Assert.Contains(node.id, documents.Inspect(draft).nodeErrors.Keys);
+        Assert.False(documents.TryGetSourceFunctionFile(malformedNode, out _));
+    }
+
+    [Fact]
+    public void ShaderFunctionTextUsesSharedDraftHistoryAndProtectsExternalEdits()
+    {
+        AssetPath path = CreateFunction("Evaluate");
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderFunctionDocuments? documents));
+        Guid assetID = documents!.drafts.Open(path);
+        Assert.Equal(assetID, documents.drafts.Open(path));
+        AssetDraftDocuments<string>.Draft draft = documents.drafts.GetDraft(assetID);
+        string original = documents.drafts.Read(assetID);
+        string filename = Path.Combine(m_root, "Assets", path.localPath);
+        const string UPDATED = "float Evaluate(float tone) { return tone; }";
+        var edit = new AssetDraftEdit { entries = [documents.drafts.CaptureAssignment(assetID, UPDATED, draft.revision)] };
+        Assert.True(m_runtime.interactions.Execute(m_runtime.interactions.CreateRequest(ShaderActionIDs.EDIT_SOURCE_TEXT, edit)).succeeded);
+        Assert.True(draft.isDirty);
+        Assert.Equal(original, File.ReadAllText(filename));
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(original, documents.drafts.Read(assetID));
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.Equal(UPDATED, documents.drafts.Read(assetID));
+
+        const string EXTERNAL = "float Evaluate(float external) { return external; }";
+        File.WriteAllText(filename, EXTERNAL);
+        Assert.False(m_runtime.interactions.documents.Save(draft.documentID));
+        Assert.Equal(EXTERNAL, File.ReadAllText(filename));
+        Assert.Equal(UPDATED, documents.drafts.Read(assetID));
+        Assert.Contains("changed externally", draft.error);
+        Assert.True(m_runtime.interactions.documents.Revert(draft.documentID));
+        Assert.Equal(EXTERNAL, documents.drafts.Read(assetID));
+
+        edit.entries = [documents.drafts.CaptureAssignment(assetID, UPDATED, draft.revision)];
+        Assert.True(m_runtime.interactions.Execute(m_runtime.interactions.CreateRequest(ShaderActionIDs.EDIT_SOURCE_TEXT, edit)).succeeded);
+        Assert.True(m_runtime.interactions.documents.Save(draft.documentID));
+        Tick();
+        Assert.Equal(UPDATED, File.ReadAllText(filename));
+        Assert.False(draft.isDirty);
+        Assert.True(m_assets.TryLoad<ShaderFunctionAsset>(assetID, out _));
     }
 
     [Fact]

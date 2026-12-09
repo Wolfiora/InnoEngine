@@ -61,6 +61,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         m_requestCheck = requestCheck;
         m_refreshShortcuts = refreshShortcuts;
         InitializeComponent();
+        InitializeSourceTabs();
         m_nodeTypeFlyout = FlyoutBase.GetAttachedFlyout(Canvas) as Flyout
                            ?? throw new InvalidOperationException("Missing node type picker Flyout.");
         ConfigureNodeTypePicker();
@@ -114,6 +115,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         Guid document,
         bool inspect = false
     ) {
+        if (OpenSourceTab(document))
+        {
+            return;
+        }
+        ShowGraphTab();
         m_graphTrail.Clear();
         BackToParent.IsVisible = false;
         ShowDocument(document, inspect);
@@ -121,6 +127,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     internal void Advance(Guid restoreAssetID)
     {
+        RefreshSourceTabs();
         if (m_document == Guid.Empty && restoreAssetID != Guid.Empty)
         {
             TryRestoreDocument(restoreAssetID);

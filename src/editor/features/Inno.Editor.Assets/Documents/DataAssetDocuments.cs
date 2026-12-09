@@ -30,7 +30,18 @@ public sealed class DataAssetDocuments : EditorModule
     ) {
         m_assets = assets;
         m_serialization = serialization;
-        m_drafts = new(assets, serialization, interactions, "inno.data-asset", HISTORY, ".iasset", "Data Asset");
+        AssetSourceStore sources = assets.CreateSourceStore();
+        m_drafts = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.data-asset",
+            HISTORY,
+            ".iasset",
+            "Data Asset",
+            bytes => sources.Decode<AssetObject>(bytes),
+            sources.Encode
+        );
     }
 
     /// <summary>

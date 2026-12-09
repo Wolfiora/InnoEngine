@@ -14,18 +14,20 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Assets;
 
 /// <summary>
-/// Owns detached native asset drafts with shared document, History, recovery and explicit-save semantics.
+/// Owns detached asset drafts with shared document, History, recovery and explicit-save semantics.
 /// </summary>
 /// <typeparam name="TAsset">
-/// Native source type edited by the consuming feature.
+/// Detached source value edited by the consuming feature.
 /// </typeparam>
 public sealed class AssetDraftDocuments<TAsset> : IDisposable
-    where TAsset : AssetObject
+    where TAsset : class
 {
     private readonly Dictionary<Guid, Draft> m_drafts = [];
     private readonly HashSet<AssetPath> m_imports = [];
     private readonly SerializationRegistry m_serialization;
     private readonly AssetSourceStore m_sources;
+    private readonly Func<byte[], TAsset> m_decode;
+    private readonly Func<TAsset, byte[]> m_encode;
     private readonly AssetPipeline m_assets;
     private readonly IEditorInteractionHost m_interactions;
     private readonly string m_providerID;
@@ -54,10 +56,16 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     /// Stable protocol handled by the feature's registered History handler.
     /// </param>
     /// <param name="extension">
-    /// Native source extension including its leading dot.
+    /// Source extension including its leading dot.
     /// </param>
     /// <param name="label">
     /// Human-readable singular asset kind.
+    /// </param>
+    /// <param name="decode">
+    /// Decodes caller-owned source bytes into a detached draft value.
+    /// </param>
+    /// <param name="encode">
+    /// Encodes a detached draft into independently owned source bytes.
     /// </param>
     public AssetDraftDocuments(
         AssetPipeline assets,
@@ -66,11 +74,15 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         string providerID,
         string historyKind,
         string extension,
-        string label
+        string label,
+        Func<byte[], TAsset> decode,
+        Func<TAsset, byte[]> encode
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentNullException.ThrowIfNull(decode);
+        ArgumentNullException.ThrowIfNull(encode);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerID);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyKind);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
@@ -86,6 +98,8 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         m_interactions = interactions;
         m_serialization = serialization;
         m_sources = m_assets.CreateSourceStore();
+        m_decode = decode;
+        m_encode = encode;
         m_providerID = providerID;
         m_historyKind = historyKind;
         m_extension = extension;
@@ -135,7 +149,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     /// <returns>
     /// A detached editable asset whose changes have not been published.
     /// </returns>
-    public TAsset Read(Guid assetID) => m_sources.Decode<TAsset>(m_drafts[assetID].bytes);
+    public TAsset Read(Guid assetID) => m_decode(m_drafts[assetID].bytes.ToArray());
 
     /// <summary>
     /// Encodes a detached candidate without changing its document, source file or history.
@@ -164,7 +178,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             assetID = assetID,
             documentID = draft.documentID,
             revision = revision,
-            data = m_sources.Encode(candidate)
+            data = m_encode(candidate)
         };
     }
 
@@ -216,15 +230,15 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             {
                 return EditorActionResult.Failure(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
             }
-            if (assignment.data is null || assignment.data.Length == 0 || prepared.ContainsKey(assignment.assetID))
+            if (assignment.data is null || prepared.ContainsKey(assignment.assetID))
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
                     "Draft assignments require data and distinct sources."
                 );
             }
-            TAsset candidate = m_sources.Decode<TAsset>(assignment.data);
-            prepared.Add(assignment.assetID, m_sources.Encode(candidate));
+            TAsset candidate = m_decode(assignment.data.ToArray());
+            prepared.Add(assignment.assetID, m_encode(candidate));
         }
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Edit " + m_label + " Selection");
         foreach ((Guid id, byte[] data) in prepared)

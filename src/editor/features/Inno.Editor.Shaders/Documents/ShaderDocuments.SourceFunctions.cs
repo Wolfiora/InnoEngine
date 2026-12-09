@@ -1,6 +1,7 @@
 using System;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 using Inno.Core.Graphs;
 using Inno.Scripting.Api;
 
@@ -31,7 +32,16 @@ public sealed partial class ShaderDocuments
         {
             return false;
         }
-        Guid sourceID = ReadNodeValue(node, "sourceId", Guid.Empty);
+        Guid sourceID;
+        try
+        {
+            sourceID = ReadNodeValue(node, "sourceId", Guid.Empty);
+        }
+        catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
+                                        && RetirementPendingException.Find(failure) is null)
+        {
+            return false;
+        }
         return sourceID != Guid.Empty && m_assets.TryGetInfo(sourceID, out AssetInfo? info) && info is not null
                && info.status is not (AssetImportStatus.Missing or AssetImportStatus.Conflict)
                && m_assets.TryGetFileSystemEntry(info.assetPath, out entry) && !entry.isDirectory;

@@ -38,7 +38,18 @@ public sealed partial class MaterialDocuments : EditorModule
         this.assets = assets;
         this.interactions = interactions;
         m_serialization = serialization;
-        m_documents = new(assets, serialization, interactions, "inno.material", HISTORY, ".imaterial", "Material");
+        AssetSourceStore sources = assets.CreateSourceStore();
+        m_documents = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.material",
+            HISTORY,
+            ".imaterial",
+            "Material",
+            bytes => sources.Decode<MaterialAsset>(bytes),
+            sources.Encode
+        );
     }
 
     /// <summary>
