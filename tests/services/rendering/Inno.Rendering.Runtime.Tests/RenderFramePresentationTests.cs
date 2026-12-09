@@ -77,6 +77,33 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public async Task GraphCaptureCapturesOneCompilationAndCancelsPendingRequestOnRetirementAsync()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out _);
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        using IDisposable executionScope = runtime.EnterExecutionScope();
+        runtime.Attach();
+        Task<RenderGraphSnapshot> capture = runtime.RequestGraphCaptureAsync();
+        Assert.Same(capture, runtime.RequestGraphCaptureAsync());
+        ulong frameIndex = runtime.currentFrameIndex;
+
+        BeginRenderFrame(runtime, 0f);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.True(capture.IsCompletedSuccessfully);
+        RenderGraphSnapshot snapshot = await capture;
+        Assert.True(snapshot.succeeded);
+        Assert.Equal(frameIndex, snapshot.frameIndex);
+        Assert.Equal(1, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).graphCompileCount);
+        Task<RenderGraphSnapshot> next = runtime.RequestGraphCaptureAsync();
+        Assert.NotSame(capture, next);
+        Assert.False(next.IsCompleted);
+        runtime.Detach();
+        Assert.True(next.IsCanceled);
+    }
+
+    [Fact]
     public void GraphicsFacadeResolvesTheCurrentlyBoundRenderingRuntime()
     {
         IRenderDevice firstDevice = TestDeviceProxy.Create(out TestDeviceProxy firstProxy);

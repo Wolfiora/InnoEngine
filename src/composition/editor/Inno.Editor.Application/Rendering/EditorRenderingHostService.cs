@@ -24,6 +24,7 @@ namespace Inno.Editor.Application;
 /// </summary>
 public sealed class EditorRenderingHostService :
     IEditorRenderingHost,
+    IRenderGraphCapture,
     IEditorPreviewService,
     IEditorShaderArtifactValidator,
     IRenderFrameGraphContributor,
@@ -47,6 +48,8 @@ public sealed class EditorRenderingHostService :
     private readonly Dictionary<Guid, ShaderValidationState> m_shaderValidations = [];
     private ulong m_nextPreviewID;
     private ulong m_nextOutputGeneration;
+    private Task<RenderGraphSnapshot>? m_pendingGraphCapture;
+    private RenderGraphSnapshot? m_latestGraphCapture;
     private bool m_retiring;
     private bool m_disposed;
 
@@ -107,6 +110,29 @@ public sealed class EditorRenderingHostService :
     /// Gets the current frame index scalar measured or assigned by the current instance.
     /// </summary>
     public ulong currentFrameIndex => m_runtime.currentFrameIndex;
+
+    /// <inheritdoc/>
+    public RenderGraphSnapshot? latestGraphCapture
+    {
+        get
+        {
+            if (m_pendingGraphCapture is { IsCompletedSuccessfully: true } completed)
+            {
+                m_latestGraphCapture = completed.Result;
+                m_pendingGraphCapture = null;
+            }
+            return m_latestGraphCapture;
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task<RenderGraphSnapshot> CaptureGraphAsync()
+    {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        _ = latestGraphCapture;
+        m_pendingGraphCapture = m_runtime.RequestGraphCaptureAsync();
+        return m_pendingGraphCapture;
+    }
 
     /// <inheritdoc/>
     public RenderTargetArtifactStatus? GetCaptureReadiness(
@@ -696,6 +722,8 @@ public sealed class EditorRenderingHostService :
             return;
         }
         m_retiring = true;
+        m_pendingGraphCapture = null;
+        m_latestGraphCapture = null;
         _ = m_runtime.UnregisterContributor(this);
         m_reloadRegistration.Dispose();
         try

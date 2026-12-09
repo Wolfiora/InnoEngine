@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Inno.Editor.Avalonia.AvaloniaRenderGraphViewer">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}">
+        <Border BorderBrush="{DynamicResource EditorDividerBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="CaptureButton" DockPanel.Dock="Left" Content="Capture frame" />
+                <CheckBox x:Name="ShowCulled" DockPanel.Dock="Right" Content="Show culled" IsVisible="False" />
+                <Button x:Name="ShowDiagnostics" DockPanel.Dock="Right" IsVisible="False" />
+                <TextBlock x:Name="Status" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource EditorSecondaryTextBrush}" />
+            </DockPanel>
+        </Border>
+        <ScrollViewer Grid.Row="1" x:Name="MatrixScroll" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto" />
+        <Border Grid.Row="2" x:Name="DetailsBar" BorderBrush="{DynamicResource EditorDividerBrush}"
+                BorderThickness="0,1,0,0" Padding="10,6" IsVisible="False">
+            <ScrollViewer MaxHeight="108" VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="Details" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

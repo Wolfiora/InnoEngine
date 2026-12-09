@@ -95,7 +95,12 @@ public sealed partial class RenderRuntime
         }
         if (m_retirement is null)
         {
-            m_retirement = new RenderRetirementQueue();
+            lock (m_requestLock)
+            {
+                m_retirement = new RenderRetirementQueue();
+                m_graphCapture?.TrySetCanceled();
+                m_graphCapture = null;
+            }
             m_retirement.Add(() => m_reloadSession?.Rollback());
             m_retirement.Add(RetireGenerations);
             m_retirement.Add(m_extensions.Dispose);

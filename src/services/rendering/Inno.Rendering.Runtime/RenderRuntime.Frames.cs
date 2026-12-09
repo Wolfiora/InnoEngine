@@ -307,7 +307,7 @@ public sealed partial class RenderRuntime
 
             AddContributors(graph, m_scratch.contributors);
             graphCompileCount++;
-            RenderGraphCompileResult result = graph.Compile();
+            RenderGraphCompileResult result = CompileFrameGraph(graph);
             culledPassCount = result.culledPassCount;
             PublishGraphDiagnostics(result.diagnostics, "Frame");
             if (result.graph is not null)

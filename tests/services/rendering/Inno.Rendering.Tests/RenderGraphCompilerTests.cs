@@ -141,10 +141,80 @@ public sealed class RenderGraphCompilerTests
             .ReadTexture(input)
             .HasSideEffect();
 
-        RenderGraphCompileResult result = graph.Compile();
+        RenderGraphCompileResult result = graph.CompileWithSnapshot(37, out RenderGraphSnapshot snapshot);
 
         Assert.False(result.succeeded);
         Assert.Contains(result.diagnostics, diagnostic => diagnostic.code == "RENDER_GRAPH_UNINITIALIZED_READ");
+        Assert.False(snapshot.succeeded);
+        Assert.Equal(37UL, snapshot.frameIndex);
+        Assert.Equal(result.diagnostics, snapshot.diagnostics);
+        Assert.Null(Assert.Single(snapshot.passes).executionIndex);
+        Assert.Null(Assert.Single(snapshot.resources).physicalSlot);
+    }
+
+    [Fact]
+    public void SnapshotIncludesScheduleAccessAndCulledDeclarations()
+    {
+        RenderGraphBuilder graph = CreateGraph();
+        RenderTextureHandle scratch = graph.CreateTexture("Scratch", ColorDescriptor());
+        var descriptor = new RenderTextureDescriptor(
+            64,
+            64,
+            RenderTextureFormat.RGBA16Float,
+            RenderTextureUsage.Storage | RenderTextureUsage.CopySource | RenderTextureUsage.CopyDestination
+        );
+        RenderTextureHandle source = graph.CreateTexture("Source", descriptor);
+        RenderTextureHandle destination = graph.CreateTexture("Destination", descriptor);
+        graph
+            .AddRasterPass("Scratch", GEOMETRY, 0, static (
+                _,
+                _
+            ) => {})
+            .UseColorAttachment(scratch, 0, RenderLoadAction.Clear);
+        graph
+            .AddComputePass("Produce", PROCESS, 0, static (
+                _,
+                _
+            ) => {})
+            .WriteStorageTexture(source);
+        graph
+            .AddCopyPass("Copy", FINAL, 0, static (
+                _,
+                _
+            ) => {})
+            .CopyTexture(source, destination);
+        graph.MarkOutput(destination);
+
+        RenderGraphCompileResult result = graph.CompileWithSnapshot(42, out RenderGraphSnapshot snapshot);
+
+        Assert.True(result.succeeded);
+        Assert.True(snapshot.succeeded);
+        Assert.Equal(new[] { "Produce", "Copy" }, PassNames(result.graph!));
+        Assert.Equal(1, snapshot.culledPassCount);
+        Assert.Equal(new int?[] { 0, 1, null }, snapshot.passes.Select(static pass => pass.executionIndex));
+        Assert.Equal(
+            new[] { RenderPassKind.Compute, RenderPassKind.Copy, RenderPassKind.Raster },
+            snapshot.passes.Select(static pass => pass.kind)
+        );
+        Assert.Equal(result.graph!.textures[1].physicalSlot, snapshot.resources[1].physicalSlot);
+        Assert.Null(snapshot.resources[0].physicalSlot);
+        Assert.Equal(0, Assert.Single(snapshot.passes[2].attachments).resourceIndex);
+        Assert.Collection(
+            snapshot.passes[1].uses,
+            sourceUse =>
+            {
+                Assert.Equal(1, sourceUse.resourceIndex);
+                Assert.True(sourceUse.reads);
+                Assert.False(sourceUse.writes);
+            },
+            destinationUse =>
+            {
+                Assert.Equal(2, destinationUse.resourceIndex);
+                Assert.False(destinationUse.reads);
+                Assert.True(destinationUse.writes);
+            }
+        );
+        Assert.Throws<InvalidOperationException>(() => graph.Compile());
     }
 
     [Fact]

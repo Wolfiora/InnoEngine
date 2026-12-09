@@ -71,6 +71,12 @@ public sealed class EditorRenderingModule : EditorModule
     }
 
     /// <summary>
+    /// Gets the host's optional graph inspection capability.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public IRenderGraphCapture? graphCapture => m_host as IRenderGraphCapture;
+
+    /// <summary>
     /// Gets the recorded readiness outcome for an output snapshot.
     /// </summary>
     /// <param name="output">
