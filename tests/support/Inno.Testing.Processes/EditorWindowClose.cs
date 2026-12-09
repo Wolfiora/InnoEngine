@@ -91,7 +91,7 @@ public static class EditorWindowClose
             {
                 var title = new StringBuilder(256);
                 GetWindowText(window, title, title.Capacity);
-                if (title.ToString() == "Inno Editor")
+                if (title.ToString() == "InnoEngine Editor")
                 {
                     windows.Add(window);
                 }
