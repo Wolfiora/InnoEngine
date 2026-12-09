@@ -283,6 +283,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         bool editable
     ) {
         ShaderGraphInspection inspection = documents.Inspect(source);
+        ShaderGraphLabels labels = documents.ReadLabels(snapshot.document);
         var nodeFields = new AvaloniaShaderNodeFields(
             editable,
             true,
@@ -323,8 +324,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             }
             return new AvaloniaGraphCanvas.Node(
                 node,
-                NodeTitle(node.definitionID),
-                ports.Select(port => CreatePort(node.id, port)).ToArray(),
+                labels.titles.GetValueOrDefault(node.id) ?? NodeTitle(node.definitionID),
+                ports.Select(port => CreatePort(node.id, port, labels)).ToArray(),
                 fields.Children.Count == 0 ? null : fields
             );
         }
@@ -659,7 +660,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     private static AvaloniaGraphCanvas.Port CreatePort(
         GraphNodeID node,
-        ShaderNodePort port
+        ShaderNodePort port,
+        ShaderGraphLabels labels
     ) {
         string type = port.type.id;
         string brush = type switch
@@ -682,7 +684,8 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             label = char.ToUpperInvariant(label[0]) + label[1..];
         }
-        return new AvaloniaGraphCanvas.Port(new GraphEndpoint(node, new GraphPortID(port.id)), port.direction, label, type, brush);
+        var endpoint = new GraphEndpoint(node, new GraphPortID(port.id));
+        return new AvaloniaGraphCanvas.Port(endpoint, port.direction, labels.ports.GetValueOrDefault(endpoint) ?? label, type, brush);
     }
 
     private static string ActiveStage(GraphDocument graph)

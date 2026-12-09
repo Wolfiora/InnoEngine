@@ -25,13 +25,15 @@ internal sealed partial class AvaloniaShaderInspector
         }
 
         GraphDocument graph = snapshot.document;
+        _ = m_interactions.TryGetModule(out ShaderDocuments? documents);
         if (m_target?.edge is { } edgeID)
         {
             if (graph.edges.FirstOrDefault(edge => edge.id == edgeID) is { } connection)
             {
                 AddSectionTitle(GraphInspector, "Connection");
-                AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output), secondary: true);
-                AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input), secondary: true);
+                ShaderGraphLabels? labels = documents?.ReadLabels(graph);
+                AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output, labels), secondary: true);
+                AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input, labels), secondary: true);
             }
             else
             {
@@ -47,6 +49,7 @@ internal sealed partial class AvaloniaShaderInspector
             return;
         }
 
+        ShaderGraphLabels? nodeLabels = documents?.ReadLabels(graph);
         var missingPorts = new HashSet<GraphEndpoint>(inspection.missingPorts);
         foreach (GraphNodeID nodeID in nodes)
         {
@@ -57,15 +60,14 @@ internal sealed partial class AvaloniaShaderInspector
             }
 
             var content = new StackPanel { Spacing = 6 };
-            AddSectionTitle(content, AvaloniaShaderGraphPanel.NodeTitle(node.definitionID));
+            string title = nodeLabels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID);
+            AddSectionTitle(content, title);
             if (inspection.nodeErrors.TryGetValue(node.id, out string? error))
             {
                 AddInspectorText(content, error, secondary: true);
             }
-            else if (nodes.Count == 1
-                     && m_interactions.TryGetModule(out ShaderDocuments? documents)
-                     && documents is not null
-            ) {
+            else if (nodes.Count == 1 && documents is not null)
+            {
                 var fields = new AvaloniaShaderNodeFields(m_canEdit, false, () => ReferenceEquals(m_snapshot, snapshot), QueueEdit);
                 fields.Add(content, documents, node);
             }
@@ -76,7 +78,9 @@ internal sealed partial class AvaloniaShaderInspector
                     var endpoint = new GraphEndpoint(node.id, new GraphPortID(port.id));
                     string direction = port.direction == GraphPortDirection.Input ? "Input" : "Output";
                     string availability = missingPorts.Contains(endpoint) ? " · Unavailable" : string.Empty;
-                    AddInspectorText(content, $"{direction} · {port.id} · {port.type.id}{availability}", secondary: true);
+                    string? semantic = nodeLabels?.ports.GetValueOrDefault(endpoint);
+                    string displayPort = semantic is null || semantic == port.id ? port.id : $"{semantic} ({port.id})";
+                    AddInspectorText(content, $"{direction} · {displayPort} · {port.type.id}{availability}", secondary: true);
                 }
             }
             GraphInspector.Children.Add(content);
@@ -249,10 +253,14 @@ internal sealed partial class AvaloniaShaderInspector
 
     private static string DescribeEndpoint(
         GraphDocument graph,
-        GraphEndpoint endpoint
-    ) => graph.FindNode(endpoint.nodeID) is { } node
-         ? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID) + " · " + endpoint.portID.value
-         : endpoint.portID.value;
+        GraphEndpoint endpoint,
+        ShaderGraphLabels? labels
+    ) {
+        string port = labels?.ports.GetValueOrDefault(endpoint) ?? endpoint.portID.value;
+        return graph.FindNode(endpoint.nodeID) is { } node
+               ? $"{labels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID)} · {port}"
+               : port;
+    }
 
     private static void AddInspectorText(
         StackPanel content,

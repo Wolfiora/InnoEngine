@@ -31,6 +31,50 @@ namespace Inno.Editor.Shaders.Tests;
 public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 {
     [Fact]
+    public void InterfaceLabelsFollowDeclarationsWithoutChangingTheGraph()
+    {
+        AssetFileEntry entry = Create("InterfaceLabels.ishader");
+        GraphDocument graph = m_source.Read(entry.assetPath).document;
+        Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
+
+        var vertex = new GraphNodeID("vertex");
+        var fragment = new GraphNodeID("fragment");
+        var color = new GraphNodeID("color");
+        var position = new GraphNodeID("position");
+        var clipPosition = new GraphEndpoint(vertex, new GraphPortID("position"));
+        var targetColor = new GraphEndpoint(fragment, new GraphPortID("color"));
+        ShaderGraphLabels labels = documents!.ReadLabels(graph);
+        Assert.Equal("Vertex Output", labels.titles[vertex]);
+        Assert.Equal("Fragment Output", labels.titles[fragment]);
+        Assert.Equal("Position", labels.titles[position]);
+        Assert.Equal("Color", labels.titles[color]);
+        Assert.Equal("Clip Position", labels.ports[clipPosition]);
+        Assert.Equal("Color 0", labels.ports[targetColor]);
+
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        definition.properties[0].displayName = "Ambient Tint";
+        graph.SetMetadata(
+            ShaderGraphDocument.DEFINITION_KEY,
+            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+        );
+        GraphNodeRecord fragmentNode = graph.FindNode(fragment)!;
+        ShaderGraphStageSettings settings = documents.ReadNodeValue(
+            fragmentNode,
+            ShaderGraphDocument.SETTINGS_KEY,
+            new ShaderGraphStageSettings()
+        );
+        settings.outputs[0].location = 2;
+        documents.WriteNodeValue(fragmentNode, ShaderGraphDocument.SETTINGS_KEY, settings);
+
+        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
+        labels = documents.ReadLabels(graph);
+        Assert.Equal("Ambient Tint", labels.titles[color]);
+        Assert.Equal("Color 2", labels.ports[targetColor]);
+        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+    }
+
+    [Fact]
     public void ParameterPresentationRoundTripsWithoutChangingTheRuntimeDefinitionOrSemanticProgram()
     {
         AssetFileEntry entry = Create("Presentation.ishader");
