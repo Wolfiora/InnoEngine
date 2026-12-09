@@ -101,20 +101,15 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             (selected, count, sceneSelection) = ResolveLockedSelection(locked, findScene);
         }
         RefreshLockButton(selected, sceneSelection);
-        if (TryRefreshShader(selected, count))
+        bool restoreLockFocus = m_lockButton.IsFocused;
+        NavigationMethod lockNavigation = m_lockButton.Classes.Contains(":focus-visible")
+                                          ? NavigationMethod.Tab
+                                          : NavigationMethod.Unspecified;
+        RefreshInspectorContent(selected, count, sceneSelection);
+        if (restoreLockFocus && !m_lockButton.IsFocused)
         {
-            return;
+            m_lockButton.Focus(lockNavigation);
         }
-        if (m_inspectorProperties.Children.Contains(m_shaderInspector))
-        {
-            m_shaderInspector.Reset();
-            m_shaderHeaderTitle = null;
-        }
-        if (TryRefreshModule(selected) || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count))
-        {
-            return;
-        }
-        Refresh(sceneSelection);
     }
 
     internal void ResetSelectionLock()
@@ -153,6 +148,27 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             field.Children.Clear();
         }
         m_propertyDrawers.Clear();
+    }
+
+    private void RefreshInspectorContent(
+        object? selected,
+        int count,
+        SceneObjectSnapshot[] sceneSelection
+    ) {
+        if (TryRefreshShader(selected, count))
+        {
+            return;
+        }
+        if (m_inspectorProperties.Children.Contains(m_shaderInspector))
+        {
+            m_shaderInspector.Reset();
+            m_shaderHeaderTitle = null;
+        }
+        if (TryRefreshModule(selected) || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count))
+        {
+            return;
+        }
+        Refresh(sceneSelection);
     }
 
     private void Refresh(SceneObjectSnapshot[] selection)
