@@ -166,8 +166,6 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
             return;
         }
         Search.IsVisible = true;
-        PassFilter.IsVisible = true;
-        ResourceFilter.IsVisible = true;
         ShowCulled.IsVisible = snapshot.succeeded && snapshot.culledPassCount > 0;
         ShowDiagnostics.IsVisible = snapshot.diagnostics.Count > 0;
         ShowDiagnostics.Content = $"Diagnostics ({snapshot.diagnostics.Count})";

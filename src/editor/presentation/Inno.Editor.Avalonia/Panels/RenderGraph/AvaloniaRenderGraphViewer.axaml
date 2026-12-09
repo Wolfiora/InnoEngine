@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:Avalonia.Data.Converters"
              x:Class="Inno.Editor.Avalonia.AvaloniaRenderGraphViewer">
     <UserControl.Styles>
         <Style Selector="Button.graph-cell">
@@ -75,35 +76,63 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <Style Selector="WrapPanel.graph-filters">
+            <Setter Property="Grid.Column" Value="2" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+        <Style Selector="TextBlock.graph-status">
+            <Setter Property="Grid.Column" Value="1" />
+        </Style>
+        <ContainerQuery Name="GraphViewer" Query="max-width:430">
+            <Style Selector="TextBox#Search">
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+            </Style>
+            <Style Selector="WrapPanel.graph-filters">
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="3" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+            </Style>
+        </ContainerQuery>
+        <ContainerQuery Name="GraphViewer" Query="max-width:540">
+            <Style Selector="TextBlock.graph-status">
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+            </Style>
+        </ContainerQuery>
     </UserControl.Styles>
-    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}"
+          Container.Name="GraphViewer" Container.Sizing="Width">
         <Border BorderBrush="{DynamicResource EditorDividerBrush}" BorderThickness="0,0,0,1" Padding="8,5">
-            <WrapPanel ItemSpacing="6" LineSpacing="4">
-                <Button x:Name="CaptureButton" Content="Capture frame"
+            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+                <Button x:Name="CaptureButton" Content="Capture frame" VerticalAlignment="Center"
                         ToolTip.Tip="Capture the next compiled Render Graph frame" />
-                <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="4,0"
-                           Foreground="{DynamicResource EditorSecondaryTextBrush}" FontSize="11"
-                           AutomationProperties.LiveSetting="Polite" />
-                <TextBox x:Name="Search" IsVisible="False" Width="168" PlaceholderText="Find pass or resource"
-                         AutomationProperties.Name="Find pass or resource" />
-                <ComboBox x:Name="PassFilter" IsVisible="False" AutomationProperties.Name="Pass filter" SelectedIndex="0"
-                          ToolTip.Tip="Filter by pass type">
-                    <ComboBoxItem Content="All passes" />
-                    <ComboBoxItem Content="Raster" />
-                    <ComboBoxItem Content="Compute" />
-                    <ComboBoxItem Content="Copy" />
-                </ComboBox>
-                <ComboBox x:Name="ResourceFilter" IsVisible="False" AutomationProperties.Name="Resource filter" SelectedIndex="0"
-                          ToolTip.Tip="Filter by resource type or ownership">
-                    <ComboBoxItem Content="All resources" />
-                    <ComboBoxItem Content="Textures" />
-                    <ComboBoxItem Content="Buffers" />
-                    <ComboBoxItem Content="Imported" />
-                    <ComboBoxItem Content="Transient" />
-                </ComboBox>
-                <CheckBox x:Name="ShowCulled" Content="Culled passes" IsVisible="False" />
-                <Button x:Name="ShowDiagnostics" IsVisible="False" />
-            </WrapPanel>
+                <TextBox Grid.Column="1" x:Name="Search" IsVisible="False" Margin="6,0,0,0"
+                         PlaceholderText="Find pass or resource" AutomationProperties.Name="Find pass or resource" />
+                <WrapPanel Classes="graph-filters" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4"
+                           IsVisible="{Binding #Search.IsVisible}">
+                    <ComboBox x:Name="PassFilter" AutomationProperties.Name="Pass filter" SelectedIndex="0"
+                              ToolTip.Tip="Filter by pass type">
+                        <ComboBoxItem Content="All passes" />
+                        <ComboBoxItem Content="Raster" />
+                        <ComboBoxItem Content="Compute" />
+                        <ComboBoxItem Content="Copy" />
+                    </ComboBox>
+                    <ComboBox x:Name="ResourceFilter" AutomationProperties.Name="Resource filter" SelectedIndex="0"
+                              ToolTip.Tip="Filter by resource type or ownership">
+                        <ComboBoxItem Content="All resources" />
+                        <ComboBoxItem Content="Textures" />
+                        <ComboBoxItem Content="Buffers" />
+                        <ComboBoxItem Content="Imported" />
+                        <ComboBoxItem Content="Transient" />
+                    </ComboBox>
+                </WrapPanel>
+                <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
+                    <CheckBox x:Name="ShowCulled" Content="Culled passes" IsVisible="False" Margin="0,4,0,0" />
+                    <Button x:Name="ShowDiagnostics" IsVisible="False" Margin="0,4,0,0" />
+                </WrapPanel>
+            </Grid>
         </Border>
 
         <Grid Grid.Row="1" x:Name="Workspace" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
@@ -155,26 +184,31 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" x:Name="Legend" IsVisible="False"
-                Classes="matrix-rule" BorderThickness="0,1,0,0" Padding="8,4">
-            <WrapPanel Classes="graph-legend" ItemSpacing="13" LineSpacing="3">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Border Classes="access-mark read"><TextBlock Text="R" /></Border>
-                    <TextBlock Text="Read" Classes="legend-label" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Border Classes="access-mark write"><TextBlock Text="W" /></Border>
-                    <TextBlock Text="Write" Classes="legend-label" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Border Classes="access-mark read-write"><TextBlock Text="RW" /></Border>
-                    <TextBlock Text="Read and write" Classes="legend-label" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Border Width="18" Height="3" Background="{DynamicResource EditorTreeGuideBrush}" CornerRadius="1" />
-                    <TextBlock Text="Between accesses" Classes="legend-label" />
-                </StackPanel>
-            </WrapPanel>
+        <Border Grid.Row="2" Classes="matrix-rule" BorderThickness="0,1,0,0" Padding="8,4"
+                IsVisible="{Binding #Status.Text, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                <WrapPanel x:Name="Legend" IsVisible="False" Classes="graph-legend" ItemSpacing="13" LineSpacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Border Classes="access-mark read"><TextBlock Text="R" /></Border>
+                        <TextBlock Text="Read" Classes="legend-label" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Border Classes="access-mark write"><TextBlock Text="W" /></Border>
+                        <TextBlock Text="Write" Classes="legend-label" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Border Classes="access-mark read-write"><TextBlock Text="RW" /></Border>
+                        <TextBlock Text="Read and write" Classes="legend-label" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Border Width="18" Height="3" Background="{DynamicResource EditorTreeGuideBrush}" CornerRadius="1" />
+                        <TextBlock Text="Between accesses" Classes="legend-label" />
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock x:Name="Status" Classes="graph-status" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           TextAlignment="Right" TextWrapping="Wrap" Margin="6,0,0,0" FontSize="11"
+                           Foreground="{DynamicResource EditorSecondaryTextBrush}" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

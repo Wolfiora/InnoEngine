@@ -417,6 +417,9 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <Style Selector="TextBox[AcceptsReturn=False]">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
   <Style Selector="ComboBox:focus-visible:not(:error) /template/ Border#HighlightBackground">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
@@ -509,9 +512,6 @@
     <Setter Property="Padding" Value="4,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-  </Style>
-  <Style Selector="TextBox.inspector-input">
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="ComboBox.inspector-input /template/ PathIcon#DropDownGlyph">
     <Setter Property="Margin" Value="2,0,3,0" />
@@ -674,7 +674,6 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Margin" Value="4,0,0,0" />
     <Setter Property="Padding" Value="0,0,7,0" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBox.asset-location.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorErrorBrush}" />
