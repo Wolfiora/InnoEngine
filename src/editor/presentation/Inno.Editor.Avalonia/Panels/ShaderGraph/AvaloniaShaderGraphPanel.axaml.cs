@@ -27,6 +27,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private readonly Action<ShaderGraphInspectionTarget> m_publishSelection;
     private readonly Func<Guid, string?> m_getCheckUnavailableReason;
     private readonly Action<Guid> m_requestCheck;
+    private readonly Action m_refreshShortcuts;
     private EditorDocumentContext[] m_documents = [];
     private Guid m_document;
     private GraphNodeID[]? m_newSelection;
@@ -54,6 +55,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         m_publishSelection = publishSelection;
         m_getCheckUnavailableReason = getCheckUnavailableReason;
         m_requestCheck = requestCheck;
+        m_refreshShortcuts = refreshShortcuts;
         InitializeComponent();
         m_nodeTypeFlyout = FlyoutBase.GetAttachedFlyout(Canvas) as Flyout
                            ?? throw new InvalidOperationException("Missing node type picker Flyout.");
@@ -70,7 +72,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             if (args.Property == IsKeyboardFocusWithinProperty)
             {
-                refreshShortcuts();
+                m_refreshShortcuts();
             }
         };
         Canvas.ContextRequested += OnCanvasContextRequested;
@@ -89,7 +91,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     }
 
     internal Guid activeAssetID { get; private set; }
-    internal bool isCanvasFocused => Canvas.IsKeyboardFocusWithin;
+    internal bool handlesDocumentShortcuts => m_snapshot?.isAvailable == true && Canvas.IsKeyboardFocusWithin;
 
     internal void Open(
         Guid document,
@@ -100,7 +102,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             m_nodeTypeFlyout.Hide();
             m_restoreError = null;
             m_document = document;
-            m_snapshot = null;
+            SetSnapshot(null);
             m_inspection = null;
             m_newSelection = null;
             m_nodeToReveal = null;
@@ -126,7 +128,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             if (m_snapshot is not null)
             {
                 Canvas.Present([], [], []);
-                m_snapshot = null;
+                SetSnapshot(null);
                 m_inspection = null;
             }
             Canvas.canEdit = false;
@@ -296,7 +298,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             ))
             .ToArray();
         Canvas.canEdit = editable;
-        m_snapshot = snapshot;
+        SetSnapshot(snapshot);
         m_inspection = inspection;
         Canvas.Present(nodes, snapshot.document.edges, groups);
         if (m_nodeToReveal is { } nodeToReveal)
@@ -325,6 +327,16 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 ports.Select(port => CreatePort(node.id, port)).ToArray(),
                 fields.Children.Count == 0 ? null : fields
             );
+        }
+    }
+
+    private void SetSnapshot(ShaderGraphSnapshot? snapshot)
+    {
+        bool handledShortcuts = handlesDocumentShortcuts;
+        m_snapshot = snapshot;
+        if (handledShortcuts != handlesDocumentShortcuts)
+        {
+            m_refreshShortcuts();
         }
     }
 
@@ -623,7 +635,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
 
     private void HandleDocumentShortcut(KeyEventArgs args)
     {
-        if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
+        if (!handlesDocumentShortcuts || (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0)
         {
             return;
         }
