@@ -134,6 +134,60 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void InstalledMixedScopePluginsResolveUpstreamEditorTypes()
+    {
+        using var fixture = new ScriptingFixture(Install);
+        using ScriptReloadHost reload = fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+
+        AssertConsumerUsesSharedView(fixture);
+
+        static void Install(
+            string root,
+            SerializationRegistry serialization
+        ) {
+            Write(
+                "tests.shared",
+                [],
+                "public class SharedRuntime { }",
+                "public class SharedView<T> { public int version => 1; }"
+            );
+            Write(
+                "tests.consumer",
+                ["tests.shared"],
+                "public sealed class ConsumerRuntime : SharedRuntime { }",
+                "public sealed class ConsumerView : SharedView<ConsumerRuntime> { }"
+            );
+
+            void Write(
+                string id,
+                string[] dependencies,
+                string runtime,
+                string editor
+            ) => WritePluginPackage(
+                root,
+                id + ".iplugin",
+                serialization,
+                new PluginManifest { pluginId = id, displayName = id, dependencies = dependencies },
+                new Dictionary<string, byte[]>
+                {
+                    ["Assets/Runtime.cs"] = Encoding.UTF8.GetBytes(runtime),
+                    ["Assets/Runtime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                    ["Assets/View.editor.cs"] = Encoding.UTF8.GetBytes(editor),
+                    ["Assets/View.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+                }
+            );
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AssertConsumerUsesSharedView(ScriptingFixture fixture)
+        => Assert.Equal(1, ReadVersion(fixture.ResolveActiveType("ConsumerView")));
+
+    [Fact]
     public void SceneReloadParticipantSurvivesCollectionAndMigratesLiveScriptComponents()
     {
         m_fixture.Write("ReloadableBehavior.cs", """
