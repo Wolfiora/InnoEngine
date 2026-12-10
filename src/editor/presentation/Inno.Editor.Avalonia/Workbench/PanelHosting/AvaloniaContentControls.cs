@@ -21,8 +21,31 @@ internal static class AvaloniaContentControls
         Func<string, Control?>? createPropertyRow = null
     ) {
         var items = new StackPanel { Spacing = 8 };
+        Populate(items, content, interactions, resolveDrag, scope, dispatch, createPropertyRow);
+        return items;
+    }
+
+    internal static Control CreateWorkspace(
+        EditorPanelContent content,
+        IEditorInteractionHost interactions,
+        Func<DragEventArgs, Guid?> resolveDrag
+    ) {
+        var workspace = new DockPanel { LastChildFill = true };
+        Populate(workspace, content, interactions, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
+        return workspace;
+    }
+
+    private static void Populate(
+        Panel items,
+        EditorPanelContent content,
+        IEditorInteractionHost interactions,
+        Func<DragEventArgs, Guid?> resolveDrag,
+        AssetDeploymentScope scope,
+        Action<Action>? dispatch,
+        Func<string, Control?>? createPropertyRow
+    ) {
         content.Present(
-            text => items.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
+            text => Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
             (
                 label,
                 activate
@@ -33,7 +56,7 @@ internal static class AvaloniaContentControls
                     _,
                     _
                 ) => Dispatch(activate);
-                items.Children.Add(button);
+                Add(button);
             },
             (
                 label,
@@ -56,7 +79,7 @@ internal static class AvaloniaContentControls
                     resolveDrag,
                     value => Dispatch(() => update(value))
                 );
-                items.Children.Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
+                Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
             },
             (
                 type,
@@ -77,7 +100,7 @@ internal static class AvaloniaContentControls
                 }
                 AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
                 var host = new Decorator { Child = view };
-                items.Children.Add(host);
+                Add(host);
                 return () =>
                 {
                     try
@@ -95,11 +118,19 @@ internal static class AvaloniaContentControls
             {
                 if (createPropertyRow?.Invoke(name) is { } row)
                 {
-                    items.Children.Add(row);
+                    Add(row);
                 }
             }
         );
-        return items;
+
+        void Add(Control control)
+        {
+            if (items is DockPanel)
+            {
+                DockPanel.SetDock(control, global::Avalonia.Controls.Dock.Top);
+            }
+            items.Children.Add(control);
+        }
 
         void Dispatch(Action action)
         {

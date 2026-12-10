@@ -86,7 +86,7 @@ internal sealed partial class EditorWorkbench
                 {
                     if (view.content is { } content)
                     {
-                        PresentPanel(panel, content, () => CreatePanelContent(content));
+                        PresentPanel(panel, content, () => CreatePanelContent(content, view.fillsPanel));
                     }
                 });
             }
@@ -205,10 +205,14 @@ internal sealed partial class EditorWorkbench
         m_dock.Show(panel.id, panel.title, mounted.control, home, panel.TakeFocusRequest());
     }
 
-    private ScrollViewer CreatePanelContent(EditorPanelContent content)
-        => new()
-    {
-        Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
-        Padding = new Thickness(12)
-    };
+    private Control CreatePanelContent(
+        EditorPanelContent content,
+        bool fillsPanel
+    ) => fillsPanel
+        ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
+        : new ScrollViewer
+        {
+            Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+            Padding = new Thickness(12)
+        };
 }

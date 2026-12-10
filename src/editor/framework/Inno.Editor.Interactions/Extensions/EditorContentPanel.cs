@@ -17,6 +17,11 @@ public abstract class EditorContentPanel : EditorPanel
     protected EditorContentPanel() {}
 
     /// <summary>
+    /// Gets whether the final view should fill the panel and manage its own scrolling.
+    /// </summary>
+    public virtual bool fillsPanel => false;
+
+    /// <summary>
     /// The current visible interval's content, or null when the panel is closed.
     /// </summary>
     [ScriptingApiIgnore]
