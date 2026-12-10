@@ -86,7 +86,10 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Gets the current immutable creation menu declarations without retaining template instances.
     /// </summary>
     public IReadOnlyList<AssetCreationMenuAttribute> creationTemplates
-        => m_creations.templates.Select(static registration => registration.declaration).ToArray();
+        => m_creations.templates
+            .Where(static registration => registration.declaration.showInCreateMenu)
+            .Select(static registration => registration.declaration)
+            .ToArray();
 
     /// <summary>
     /// Lists selectable references for a declared asset type in the supplied deployment scope.
