@@ -142,7 +142,7 @@ internal sealed partial class AvaloniaCodeEditor
 
     private (int, int)? FindMatchingBraces()
     {
-        if (m_colors.analysis is not { } analysis || m_snapshot?.text != m_buffer.Text)
+        if (m_syncing || m_colors.analysis is not { } analysis || m_snapshot?.text != m_buffer.Text)
         {
             return null;
         }
