@@ -7,6 +7,8 @@ using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.Settings;
+using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
 
@@ -40,14 +42,17 @@ internal sealed partial class AvaloniaCodeEditor
         var request = new SemanticRequest(snapshot, provider, revision);
         m_semantic = request;
         RefreshLanguageStatus();
-        _ = AnalyzeSemanticAsync(request);
+        _ = m_interactions.TryGetModule(out EditorSettings? settings);
+        _ = AnalyzeSemanticAsync(request, CodeAnalysisDelaySetting.Get(settings));
     }
 
-    private async Task AnalyzeSemanticAsync(SemanticRequest request)
-    {
+    private async Task AnalyzeSemanticAsync(
+        SemanticRequest request,
+        int delayMilliseconds
+    ) {
         try
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(400), request.token).ConfigureAwait(false);
+            await Task.Delay(delayMilliseconds, request.token).ConfigureAwait(false);
             Task<IEditorTextSemanticRevision?> work = await Dispatcher.UIThread.InvokeAsync<Task<IEditorTextSemanticRevision?>>(
                 request.OpenAsync,
                 DispatcherPriority.Background,

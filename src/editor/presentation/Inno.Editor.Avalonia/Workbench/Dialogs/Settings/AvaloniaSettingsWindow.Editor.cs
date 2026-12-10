@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Inno.Editor.Settings;
@@ -26,7 +27,18 @@ internal sealed partial class AvaloniaSettingsWindow
                 ClearConsoleOnPlaySetting.Set(value, enabled);
                 m_session.UpdateDirty(field);
             }),
-            MaximumFrameRateSetting => CreateFrameRateField(field, value),
+            MaximumFrameRateSetting => CreateIntegerField(
+                field,
+                MaximumFrameRateSetting.Get(value),
+                MaximumFrameRateSetting.LIMIT,
+                rate => MaximumFrameRateSetting.Set(value, rate)
+            ),
+            CodeAnalysisDelaySetting => CreateIntegerField(
+                field,
+                CodeAnalysisDelaySetting.Get(value),
+                CodeAnalysisDelaySetting.LIMIT,
+                milliseconds => CodeAnalysisDelaySetting.Set(value, milliseconds)
+            ),
             _ => null
         };
         if (control is not null)
@@ -36,15 +48,17 @@ internal sealed partial class AvaloniaSettingsWindow
         return control;
     }
 
-    private NumericUpDown CreateFrameRateField(
+    private NumericUpDown CreateIntegerField(
         SettingsField field,
-        EditorSettingObject value
+        int value,
+        int maximum,
+        Action<int> update
     ) {
         var control = new NumericUpDown
         {
             Minimum = 0,
-            Maximum = MaximumFrameRateSetting.LIMIT,
-            Value = MaximumFrameRateSetting.Get(value),
+            Maximum = maximum,
+            Value = value,
             Increment = 1,
             FormatString = "0"
         };
@@ -53,9 +67,9 @@ internal sealed partial class AvaloniaSettingsWindow
             args
         ) =>
         {
-            if (args.NewValue is decimal rate)
+            if (args.NewValue is decimal current)
             {
-                MaximumFrameRateSetting.Set(value, (int)rate);
+                update((int)current);
                 m_session.UpdateDirty(field);
                 UpdateButtons();
             }
