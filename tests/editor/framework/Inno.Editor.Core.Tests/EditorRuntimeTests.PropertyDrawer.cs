@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Xunit;
 using Inno.Assets;
 using Inno.Editor.Core;
@@ -66,6 +67,45 @@ public sealed partial class EditorRuntimeTests
         Assert.False(interactions.AdvancePropertyDrawer(exact));
         Assert.False(interactions.AdvancePropertyDrawer(inherited));
         Assert.Null(interactions.OpenInspector(typeof(ExactInspectorTarget), target, () => current));
+    }
+
+    [Fact]
+    public void CustomInspectorDeclaresHostPropertyRowsInOrderUntilRetirement()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new EditorInspectorTarget(moduleID: "test.inspector");
+        bool current = true;
+        EditorPanelContent content = Assert.IsType<EditorPanelContent>(
+            interactions.OpenInspector(typeof(CustomViewInspectorTarget), target, () => current)
+        );
+        List<string> items = [];
+        PresentRows();
+        Assert.Equal(new[] { "row:range", "label:Custom layout", "row:offset" }, items);
+        Assert.Throws<InvalidOperationException>(() => content.AddPropertyRow("extra"));
+
+        current = false;
+        Assert.False(interactions.AdvancePropertyDrawer(content));
+        items.Clear();
+        PresentRows();
+        Assert.Empty(items);
+
+        void PresentRows()
+            => content.Present(
+                text => items.Add($"label:{text}"),
+                (
+                    _,
+                    _
+                ) => throw new InvalidOperationException(),
+                (
+                    _,
+                    _,
+                    _,
+                    _,
+                    _
+                ) => throw new InvalidOperationException(),
+                mountView: null,
+                addPropertyRow: name => items.Add($"row:{name}")
+            );
     }
 
     [Fact]
@@ -232,7 +272,12 @@ public sealed partial class EditorRuntimeTests
             EditorPanelContent content,
             EditorInspectorTarget target,
             EditorContext context
-        ) => content.AddView(static _ => new object());
+        ) {
+            content.AddPropertyRow("range");
+            content.AddLabel("Custom layout");
+            content.AddView(static _ => new object());
+            content.AddPropertyRow("offset");
+        }
     }
 
     [EditorInspector(typeof(InspectorTarget), includeDerived: true)]

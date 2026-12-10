@@ -11,17 +11,41 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private Control? CreateSceneInspector(SceneObjectSnapshot target)
-        => target.isEditable && !target.isMissing
-           ? CreateRegisteredInspector(
-               ResolveSceneInspectorType(target.reference),
-               new EditorInspectorTarget(reference: target.reference)
-           )
-           : null;
+    private Control? CreateSceneInspector(
+        SceneObjectSnapshot target,
+        bool isTransform
+    ) {
+        if (!target.isEditable || target.isMissing)
+        {
+            return null;
+        }
+
+        ScenePropertySnapshot[]? properties = null;
+        return CreateRegisteredInspector(
+            ResolveSceneInspectorType(target.reference),
+            new EditorInspectorTarget(reference: target.reference),
+            name =>
+            {
+                properties ??= CaptureInspectorProperties(target.reference)
+                    .Where(property => IsInspectorPropertyVisible(target, property))
+                    .ToArray();
+                foreach (ScenePropertySnapshot property in properties)
+                {
+                    if (property.inspection.name == name)
+                    {
+                        string title = InspectorPropertyTitle(property, isTransform);
+                        return CreateScenePropertyRow(target, property, title, isTransform, allowDrawers: true);
+                    }
+                }
+                return null;
+            }
+        );
+    }
 
     private Control? CreateRegisteredInspector(
         Type? targetType,
-        EditorInspectorTarget target
+        EditorInspectorTarget target,
+        Func<string, Control?>? createPropertyRow = null
     ) {
         if (targetType is null || !IsInspectorVisible())
         {
@@ -29,7 +53,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         EditorPanelContent? content = m_interactions.OpenInspector(targetType, target, TrackInspectorTarget(target));
-        return CreateRegisteredControls(content, target);
+        return CreateRegisteredControls(content, target, createPropertyRow);
     }
 
     private Control? CreateRegisteredField(
@@ -57,7 +81,8 @@ internal sealed partial class AvaloniaInspector
 
     private Control? CreateRegisteredControls(
         EditorPanelContent? content,
-        EditorInspectorTarget target
+        EditorInspectorTarget target,
+        Func<string, Control?>? createPropertyRow = null
     ) {
         if (content is null)
         {
@@ -66,7 +91,13 @@ internal sealed partial class AvaloniaInspector
         AssetDeploymentScope scope = target.assetPath is { } path
                                      ? AssetScopeRules.ReadPathScope(path)
                                      : target.reference.HasValue ? AssetDeploymentScope.Runtime : AssetDeploymentScope.AuthoringOnly;
-        StackPanel controls = AvaloniaContentControls.Create(content, m_interactions, m_resolveAssetDrag, scope);
+        StackPanel controls = AvaloniaContentControls.Create(
+            content,
+            m_interactions,
+            m_resolveAssetDrag,
+            scope,
+            createPropertyRow: createPropertyRow
+        );
         m_propertyDrawers.Add(content, controls);
         return controls;
     }

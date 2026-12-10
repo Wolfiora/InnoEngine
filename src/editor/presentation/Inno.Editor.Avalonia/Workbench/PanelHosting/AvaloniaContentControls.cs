@@ -18,7 +18,8 @@ internal static class AvaloniaContentControls
         IEditorInteractionHost interactions,
         Func<DragEventArgs, AssetPath?> resolveDrag,
         AssetDeploymentScope scope = AssetDeploymentScope.AuthoringOnly,
-        Action<Action>? dispatch = null
+        Action<Action>? dispatch = null,
+        Func<string, Control?>? createPropertyRow = null
     ) {
         var items = new StackPanel { Spacing = 8 };
         content.Present(
@@ -99,6 +100,13 @@ internal static class AvaloniaContentControls
                         (view as IDisposable)?.Dispose();
                     }
                 };
+            },
+            name =>
+            {
+                if (createPropertyRow?.Invoke(name) is { } row)
+                {
+                    items.Children.Add(row);
+                }
             }
         );
         return items;

@@ -36,6 +36,23 @@ public sealed class EditorPanelContent
     }
 
     /// <summary>
+    /// Places an existing host property row in a custom scene Inspector layout.
+    /// </summary>
+    /// <param name="propertyName">
+    /// The exact, case-sensitive name of a property on the inspected target, not its display label.
+    /// </param>
+    /// <remarks>
+    /// The host keeps ownership of the field, registered drawer, validation and edit history.
+    /// Hidden or unknown properties and presentations without host property rows are omitted.
+    /// </remarks>
+    public void AddPropertyRow(string propertyName)
+    {
+        EnsureBuilding();
+        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
+        m_items.Add(new PropertyRowItem(propertyName));
+    }
+
+    /// <summary>
     /// Adds a button that queues its callback for the next presentation frame.
     /// </summary>
     /// <param name="label">
@@ -169,12 +186,16 @@ public sealed class EditorPanelContent
     /// Checks the declared view type before invoking its factory, mounts the created view,
     /// and returns an unmount callback. Return null for unsupported types.
     /// </param>
+    /// <param name="addPropertyRow">
+    /// Places a named row from the current target's host properties, when supported.
+    /// </param>
     [ScriptingApiIgnore]
     public void Present(
         Action<string> addLabel,
         Action<string, Action> addButton,
         Action<string, Type, AssetPath?, string?, Action<string?>> addAssetReference,
-        Func<Type, Func<Action<Action>, object>, Action<Action>, Action?>? mountView
+        Func<Type, Func<Action<Action>, object>, Action<Action>, Action?>? mountView,
+        Action<string>? addPropertyRow = null
     ) {
         ArgumentNullException.ThrowIfNull(addLabel);
         ArgumentNullException.ThrowIfNull(addButton);
@@ -207,6 +228,9 @@ public sealed class EditorPanelContent
                     {
                         m_unmount.Add(unmount);
                     }
+                    break;
+                case PropertyRowItem property:
+                    addPropertyRow?.Invoke(property.text);
                     break;
             }
         }
@@ -300,6 +324,8 @@ public sealed class EditorPanelContent
     private abstract record ContentItem(string text);
 
     private sealed record LabelItem(string text) : ContentItem(text);
+
+    private sealed record PropertyRowItem(string text) : ContentItem(text);
 
     private sealed record ButtonItem(
         string text,

@@ -267,7 +267,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void AddSingleInspector(SceneObjectSnapshot target)
     {
         m_inspectorHeader.Content = CreateInspectorHeader(target);
-        if (CreateSceneInspector(target) is { } custom)
+        if (CreateSceneInspector(target, isTransform: false) is { } custom)
         {
             m_inspectorProperties.Children.Add(custom);
             return;
@@ -420,13 +420,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             else
             {
                 bool expanded = !m_collapsedInspectorSections.Contains(item.reference);
-                if (expanded && CreateSceneInspector(item) is { } custom)
+                bool isTransform = item.typeName == typeof(SceneTransform).FullName;
+                if (expanded && CreateSceneInspector(item, isTransform) is { } custom)
                 {
                     rows.Children.Add(custom);
                 }
                 else
                 {
-                    AddPropertyRows(rows, item, item.typeName == typeof(SceneTransform).FullName, allowDrawers: expanded);
+                    AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
                 }
             }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
@@ -623,12 +624,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         foreach (ScenePropertySnapshot property in properties)
         {
             string name = property.inspection.name;
-            if (!property.inspection.isVisible
-                || (target.kind is SceneObjectKind.Scene or SceneObjectKind.Object
-                    && name.Equals("name", StringComparison.OrdinalIgnoreCase))
-                || (target.isEnabled is not null && name is "activeSelf" or "enabled")
-                || (target.kind == SceneObjectKind.Object && name is "tag" or "layer")
-            ) {
+            if (!IsInspectorPropertyVisible(target, property))
+            {
                 continue;
             }
 
@@ -650,16 +647,26 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     rows.Children.Add(heading);
                 }
             }
-            Control field = CreateInspectorDrawer(target, property, allowDrawers)
-                            ?? CreatePropertyField(
-                                [target.reference],
-                                property,
-                                title,
-                                isTransform && name == "localRotation",
-                                target.isEditable
-                            );
-            rows.Children.Add(CreateInspectorPropertyRow(property, title, field));
+            rows.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers));
         }
+    }
+
+    private Control CreateScenePropertyRow(
+        SceneObjectSnapshot target,
+        ScenePropertySnapshot property,
+        string title,
+        bool isTransform,
+        bool allowDrawers
+    ) {
+        Control field = CreateInspectorDrawer(target, property, allowDrawers)
+                        ?? CreatePropertyField(
+                            [target.reference],
+                            property,
+                            title,
+                            isTransform && property.inspection.name == "localRotation",
+                            target.isEditable
+                        );
+        return CreateInspectorPropertyRow(property, title, field);
     }
 
     private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
@@ -791,6 +798,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         Grid.SetColumn(content, column);
         grid.Children.Add(content);
+    }
+
+    private static bool IsInspectorPropertyVisible(
+        SceneObjectSnapshot target,
+        ScenePropertySnapshot property
+    ) {
+        string name = property.inspection.name;
+        return property.inspection.isVisible
+               && !(target.kind is SceneObjectKind.Scene or SceneObjectKind.Object
+                    && name.Equals("name", StringComparison.OrdinalIgnoreCase))
+               && !(target.isEnabled is not null && name is "activeSelf" or "enabled")
+               && !(target.kind == SceneObjectKind.Object && name is "tag" or "layer");
     }
 
     private static string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
