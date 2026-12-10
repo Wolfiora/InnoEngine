@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
@@ -378,6 +379,31 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     EditorPanelContent? OpenInspector(
         Type targetType,
         EditorInspectorTarget target,
+        Func<bool> isCurrent
+    );
+
+    /// <summary>
+    /// Opens a registered Inspector for an editable asset owned by a current document provider.
+    /// </summary>
+    /// <param name="targetType">
+    /// The imported asset type used to resolve the Inspector registration.
+    /// </param>
+    /// <param name="path">
+    /// The current source path of the selected asset.
+    /// </param>
+    /// <param name="assetID">
+    /// The persistent source asset identity.
+    /// </param>
+    /// <param name="isCurrent">
+    /// Whether the presentation still owns this selection interval.
+    /// </param>
+    /// <returns>
+    /// The host-owned content with its document identity, or null for the standard Inspector.
+    /// </returns>
+    (EditorPanelContent content, Guid documentID)? OpenDocumentInspector(
+        Type targetType,
+        AssetPath path,
+        Guid assetID,
         Func<bool> isCurrent
     );
 

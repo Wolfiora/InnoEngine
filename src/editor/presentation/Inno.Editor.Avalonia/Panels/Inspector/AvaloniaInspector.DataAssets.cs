@@ -143,23 +143,28 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private Control CreateDataAssetActions(Guid documentID)
-    {
-        bool isDirty = m_interactions.documents.documents.Any(document => document.documentID == documentID && document.isDirty);
+    private Control CreateDataAssetActions(
+        Guid documentID,
+        bool nativeDocument = false
+    ) {
         EditorActionRequest revertRequest = m_interactions.CreateRequest(EditorDocumentActionIDs.REVERT, new[] { documentID });
         EditorActionRequest applyRequest = m_interactions.CreateRequest(EditorDocumentActionIDs.SAVE, documentID);
         var revert = new Button
         {
             Classes = { "inspector-asset-action" },
-            Content = "Revert",
-            IsEnabled = isDirty && m_interactions.Query(revertRequest).canExecute
+            Content = "Revert"
         };
         var apply = new Button
         {
             Classes = { "inspector-asset-action" },
-            Content = "Apply",
-            IsEnabled = isDirty && m_interactions.Query(applyRequest).canExecute
+            Content = nativeDocument ? "Save" : "Apply"
         };
+        bool? wasDirty = null;
+        UpdateActions();
+        if (nativeDocument)
+        {
+            m_updateNativeDocumentActions = UpdateActions;
+        }
         revert.Click += (
             _,
             _
@@ -175,6 +180,18 @@ internal sealed partial class AvaloniaInspector
             HorizontalAlignment = HorizontalAlignment.Right,
             Children = { revert, apply }
         };
+
+        void UpdateActions()
+        {
+            bool isDirty = m_interactions.documents.documents.Any(document => document.documentID == documentID && document.isDirty);
+            if (wasDirty == isDirty)
+            {
+                return;
+            }
+            wasDirty = isDirty;
+            revert.IsEnabled = isDirty && m_interactions.Query(revertRequest).canExecute;
+            apply.IsEnabled = isDirty && m_interactions.Query(applyRequest).canExecute;
+        }
     }
 
     private void ExecuteDataAssetRequest(EditorActionRequest request)

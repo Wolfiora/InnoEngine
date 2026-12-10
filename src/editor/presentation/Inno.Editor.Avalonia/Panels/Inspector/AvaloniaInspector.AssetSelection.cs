@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Avalonia.Controls;
@@ -6,11 +7,14 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
+    private Action? m_updateNativeDocumentActions;
+
     private bool TryRefreshAssetSelection(
         object? selected,
         int count
@@ -50,8 +54,44 @@ internal sealed partial class AvaloniaInspector
         m_inspectorHeader.Content = path.isValid
                                     ? CreateInspectorAssetHeader(path, kind)
                                     : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+        if (TryAddDocumentInspector(path, selected))
+        {
+            return true;
+        }
         AddFallbackRows(rows, diagnostics);
         return true;
+    }
+
+    private bool TryAddDocumentInspector(
+        AssetPath path,
+        object selected
+    ) {
+        if (
+            !path.isValid || path.source != AssetSourceID.project || !IsInspectorVisible()
+            || Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
+            || selected is AssetFileEntry { isReadOnly: true }
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || !assets.pipeline.TryGetInfo(path, out AssetInfo? info) || info is null || info.status == AssetImportStatus.Missing
+            || !assets.pipeline.TryGetAssetType(path, out Type? assetType) || assetType is null
+        ) {
+            return false;
+        }
+        try
+        {
+            if (m_interactions.OpenDocumentInspector(assetType, path, info.persistentID, TrackInspectorSelection()) is not { } inspector)
+            {
+                return false;
+            }
+            var target = new EditorInspectorTarget(assetPath: path, documentID: inspector.documentID, assetID: info.persistentID);
+            m_inspectorProperties.Children.Add(CreateRegisteredControls(inspector.content, target)!);
+            m_inspectorProperties.Children.Add(CreateDataAssetActions(inspector.documentID, nativeDocument: true));
+            return true;
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            m_inspectorProperties.Children.Add(InspectorLabel(error.Message));
+            return false;
+        }
     }
 
     private void AddFallbackRows(

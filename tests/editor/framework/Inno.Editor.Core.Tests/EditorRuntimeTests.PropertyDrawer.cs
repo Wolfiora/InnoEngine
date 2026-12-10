@@ -1,5 +1,6 @@
 using System;
 using Xunit;
+using Inno.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -7,6 +8,40 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
+    [Fact]
+    public void NativeDocumentInspectorRequiresBothRegistrationsAndRetiresWithTheProvider()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        IEditorDocumentService documents = interactions.documents;
+        AssetPath path = AssetPath.Project("Assets/Example.ispriteatlas2d");
+        Guid assetID = Guid.NewGuid();
+        Assert.Null(interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => true));
+
+        var provider = new TestDocumentProvider();
+        using IDisposable lease = documents.RegisterProvider(provider);
+        Assert.Null(interactions.OpenDocumentInspector(typeof(string), path, assetID, () => true));
+        Assert.Null(interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => false));
+        Assert.Empty(documents.documents);
+        Assert.Equal(0, provider.openCount);
+
+        var (content, documentID) = interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => true)!.Value;
+        EditorDocumentContext document = Assert.Single(documents.documents);
+        Assert.Equal(document.documentID, documentID);
+        Assert.Equal(assetID, document.assetID);
+        Assert.Equal(path.ToString(), document.assetPath);
+        Assert.Equal(1, provider.openCount);
+        content.Present(text => Assert.Equal($"Native layout: {path} ({documentID})", text), (
+            _,
+            _
+        ) => throw new InvalidOperationException());
+        Assert.True(interactions.AdvancePropertyDrawer(content));
+
+        lease.Dispose();
+        Assert.False(interactions.AdvancePropertyDrawer(content));
+        Assert.Null(interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => true));
+        Assert.Same(document, Assert.Single(documents.documents));
+    }
+
     [Fact]
     public void InspectorUsesExactThenInheritedRegistrationAndRetiresClosedTargets()
     {
@@ -217,7 +252,7 @@ public sealed partial class EditorRuntimeTests
             EditorPanelContent content,
             EditorInspectorTarget target,
             EditorContext context
-        ) => content.AddLabel("Exact layout");
+        ) => content.AddLabel(target.assetPath is { } path ? $"Native layout: {path} ({target.documentID})" : "Exact layout");
     }
 
     [EditorPropertyDrawer(typeof(ExactInspectorTarget), "value")]

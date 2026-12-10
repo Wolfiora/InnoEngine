@@ -73,13 +73,15 @@ internal sealed partial class AvaloniaInspector
 
     private Func<bool> TrackInspectorTarget(EditorInspectorTarget target)
     {
+        Func<bool> isCurrent = TrackInspectorSelection();
+        return () => isCurrent() && IsInspectorTargetAvailable(target);
+    }
+
+    private Func<bool> TrackInspectorSelection()
+    {
         ulong lockVersion = m_lockVersion;
         ulong selectionVersion = m_interactions.selection.version;
-        return () => (
-            m_lockVersion == lockVersion
-            && (isSelectionLocked || m_interactions.selection.version == selectionVersion)
-            && IsInspectorTargetAvailable(target)
-        );
+        return () => m_lockVersion == lockVersion && (isSelectionLocked || m_interactions.selection.version == selectionVersion);
     }
 
     private bool IsInspectorTargetAvailable(EditorInspectorTarget target)

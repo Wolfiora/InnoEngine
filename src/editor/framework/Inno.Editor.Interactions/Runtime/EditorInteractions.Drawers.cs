@@ -1,4 +1,5 @@
 using System;
+using Inno.Assets;
 using Inno.Editor.Core;
 using Inno.Scripting.Api;
 
@@ -55,6 +56,34 @@ internal sealed partial class EditorInteractions
     ) {
         using ActionInvocation invocation = EnterActionScope();
         return m_catalog?.OpenInspector(targetType, target, isCurrent);
+    }
+
+    /// <inheritdoc/>
+    public (EditorPanelContent content, Guid documentID)? OpenDocumentInspector(
+        Type targetType,
+        AssetPath path,
+        Guid assetID,
+        Func<bool> isCurrent
+    ) {
+        using ActionInvocation invocation = EnterActionScope();
+        if (
+            !path.isValid || path.source != AssetSourceID.project || string.IsNullOrWhiteSpace(path.localPath) || assetID == Guid.Empty
+            || m_catalog is not { } catalog || !catalog.HasInspector(targetType) || !isCurrent()
+        ) {
+            return null;
+        }
+        if (m_documents.OpenDocument(path.localPath, assetID, requireActiveProvider: true) is not { } document)
+        {
+            return null;
+        }
+        string source = document.assetPath;
+        var target = new EditorInspectorTarget(assetPath: path, documentID: document.documentID, assetID: assetID);
+        EditorPanelContent? content = catalog.OpenInspector(
+            targetType,
+            target,
+            () => isCurrent() && m_documents.IsOpenForInspection(document, source)
+        );
+        return content is null ? null : (content, document.documentID);
     }
 
     /// <summary>

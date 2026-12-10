@@ -141,10 +141,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_requestRefresh();
             }
         }
+        m_updateNativeDocumentActions?.Invoke();
     }
 
     internal void ClearPropertyDrawers()
     {
+        m_updateNativeDocumentActions = null;
         foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
         {
             m_interactions.ClosePropertyDrawer(content);
