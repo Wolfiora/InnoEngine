@@ -107,6 +107,7 @@ internal sealed partial class AvaloniaInspector
             scope,
             createPropertyRow: createPropertyRow
         );
+        controls.Classes.Add("inspector-extension-content");
         m_propertyDrawers.Add(content, controls);
         return controls;
     }

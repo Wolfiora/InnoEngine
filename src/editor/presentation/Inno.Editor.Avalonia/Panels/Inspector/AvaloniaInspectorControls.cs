@@ -20,6 +20,7 @@ public sealed class AvaloniaInspectorControls
     private const double DEFAULT_LABEL_FRACTION = 0.4;
     private const double NARROW_WIDTH = 208;
     private const double DIVIDER_WIDTH = 8;
+    private const double MINIMUM_LABEL_WIDTH = 72;
 
     private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
         "LabelFraction",
@@ -53,6 +54,25 @@ public sealed class AvaloniaInspectorControls
         TView field,
         string tooltip = ""
     ) where TView : class => RequireView<TView>(CreatePropertyRow(title, RequireView<Control>(field), tooltip));
+
+    /// <summary>
+    /// Creates an inset help box for Inspector guidance or diagnostics.
+    /// </summary>
+    /// <typeparam name="TView">
+    /// The Avalonia view base type, normally Control.
+    /// </typeparam>
+    /// <param name="message">
+    /// The help text.
+    /// </param>
+    /// <returns>
+    /// An unparented Inspector help box.
+    /// </returns>
+    public static TView CreateHelpBox<TView>(string message)
+        where TView : class => RequireView<TView>(new Border
+        {
+            Classes = { "inspector-help-box" },
+            Child = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }
+        });
 
     /// <summary>
     /// Wraps content in a keyboard-accessible Inspector foldout.
@@ -108,6 +128,14 @@ public sealed class AvaloniaInspectorControls
         if (tooltip.Length != 0)
         {
             ToolTip.SetTip(label, tooltip);
+        }
+        if (field is NumericUpDown number)
+        {
+            number.ShowButtonSpinner = false;
+            if (!number.IsReadOnly)
+            {
+                BindSpinnerlessNumber(label, number);
+            }
         }
         configureLabel?.Invoke(label);
         return new PropertyRow(label, field);
@@ -167,6 +195,120 @@ public sealed class AvaloniaInspectorControls
         return new StackPanel { Classes = { "inspector-group" }, Children = { header, content } };
     }
 
+    internal static void BindNumericLabel(
+        TextBlock label,
+        Func<decimal?> readValue,
+        Action<decimal, double> update,
+        Action finish
+    ) {
+        label.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+        IPointer? pointer = null;
+        double startX = 0;
+        double distance = 0;
+        decimal initial = 0;
+        label.PointerPressed += (
+            _,
+            args
+        ) =>
+        {
+            if (pointer is not null || !args.GetCurrentPoint(label).Properties.IsLeftButtonPressed
+                || readValue() is not decimal value
+            ) {
+                return;
+            }
+            initial = value;
+            startX = args.GetPosition(label).X;
+            distance = 0;
+            pointer = args.Pointer;
+            pointer.Capture(label);
+            args.Handled = true;
+        };
+        label.PointerMoved += (
+            _,
+            args
+        ) =>
+        {
+            if (pointer != args.Pointer)
+            {
+                return;
+            }
+            double x = args.GetPosition(label).X;
+            distance += (x - startX) * (args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 0.1 : 1);
+            startX = x;
+            update(initial, distance);
+            args.Handled = true;
+        };
+        label.PointerReleased += (
+            _,
+            args
+        ) =>
+        {
+            if (pointer == args.Pointer)
+            {
+                pointer.Capture(null);
+                args.Handled = true;
+            }
+        };
+        label.PointerCaptureLost += (
+            _,
+            _
+        ) =>
+        {
+            if (pointer is not null)
+            {
+                pointer = null;
+                finish();
+            }
+        };
+    }
+
+    internal static decimal ClampNumericOffset(
+        decimal initial,
+        decimal offset,
+        decimal minimum,
+        decimal maximum
+    ) {
+        try
+        {
+            return Math.Clamp(initial + offset, minimum, maximum);
+        }
+        catch (OverflowException)
+        {
+            return offset > 0 ? maximum : minimum;
+        }
+    }
+
+    private static void BindSpinnerlessNumber(
+        TextBlock label,
+        NumericUpDown number
+    ) {
+        decimal? next = null;
+        BindNumericLabel(
+            label,
+            () => number.IsEnabled && !number.IsReadOnly ? number.Value : null,
+            (
+                initial,
+                distance
+            ) =>
+            {
+                decimal steps = (decimal)distance;
+                if (number.Increment == decimal.Truncate(number.Increment))
+                {
+                    steps = decimal.Truncate(steps);
+                }
+                next = ClampNumericOffset(initial, steps * number.Increment, number.Minimum, number.Maximum);
+            },
+            () =>
+            {
+                if (next is decimal value)
+                {
+                    next = null;
+                    number.SetCurrentValue(NumericUpDown.ValueProperty, value);
+                }
+            }
+        );
+    }
+
     private static TView RequireView<TView>(object? view)
         where TView : class
             => view as TView ?? throw new ArgumentException("The requested Inspector view type is not supported.");
@@ -219,6 +361,7 @@ public sealed class AvaloniaInspectorControls
         {
             bool narrow = width > 0 && width < NARROW_WIDTH;
             double fraction = GetValue(LABEL_FRACTION_PROPERTY);
+            ColumnDefinitions[0].MinWidth = narrow ? 0 : MINIMUM_LABEL_WIDTH;
             ColumnDefinitions[0].Width = new GridLength(narrow ? 0 : fraction, GridUnitType.Star);
             ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : DIVIDER_WIDTH);
             ColumnDefinitions[2].Width = new GridLength(narrow ? 1 : 1 - fraction, GridUnitType.Star);

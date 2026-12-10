@@ -266,7 +266,7 @@ internal sealed partial class AvaloniaInspector
             fields.SizeChanged += (
                 _,
                 args
-            ) => LayoutInspectorAxes(fields, args.NewSize.Width >= 61 * editable.Count);
+            ) => LayoutInspectorAxes(fields, args.NewSize.Width >= 46 * editable.Count);
         }
         else
         {
@@ -305,7 +305,9 @@ internal sealed partial class AvaloniaInspector
             string memberLabel = inline ? name.ToUpperInvariant() : name;
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
-            TextBox input = CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original);
+            var input = new ScrubbableNumberInput(kind, property.inspection, m_enqueue, CompleteInspectorInput);
+            CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original, input);
+            input.ConfigureLabel(axis);
             ShowMixedValue(input, mixedAxes.Contains(name));
             if (inline)
             {

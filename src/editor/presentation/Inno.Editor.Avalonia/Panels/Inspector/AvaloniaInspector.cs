@@ -37,7 +37,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
     private readonly ContentControl m_inspectorHeader = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly StackPanel m_inspectorProperties = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE } };
+    private readonly StackPanel m_inspectorProperties = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE, "inspector-body" } };
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
@@ -444,7 +444,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string title = ShortTypeName(item.name);
         bool isTransform = item.typeName == typeof(SceneTransform).FullName;
         var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
-        var header = new Grid { Classes = { "inspector-section" }, ColumnDefinitions = new ColumnDefinitions("20,Auto,*,Auto") };
+        var header = new Grid
+        {
+            Classes = { "inspector-section", "inspector-component-header" },
+            ColumnDefinitions = new ColumnDefinitions("18,Auto,*,Auto")
+        };
         var disclosure = new ToggleButton
         {
             Classes = { "editor-disclosure" },

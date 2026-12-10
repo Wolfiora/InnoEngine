@@ -521,6 +521,10 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorModuleIconBrush}" />
   </Style>
 
+  <Style Selector="StackPanel.inspector-body">
+    <Setter Property="Margin" Value="8,0" />
+    <Setter Property="Spacing" Value="3" />
+  </Style>
   <Style Selector="StackPanel.inspector-header">
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
     <Setter Property="Margin" Value="0" />
@@ -531,6 +535,10 @@
   <Style Selector="Grid.inspector-section">
     <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
     <Setter Property="MinHeight" Value="27" />
+  </Style>
+  <Style Selector="Grid.inspector-component-header">
+    <Setter Property="Margin" Value="0,1,0,0" />
+    <Setter Property="ColumnSpacing" Value="3" />
   </Style>
   <Style Selector="TextBlock.inspector-section-title">
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
@@ -548,7 +556,7 @@
   <Style Selector="Border.inspector-group-body">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="0,4,0,5" />
+    <Setter Property="Padding" Value="15,3,0,4" />
   </Style>
   <Style Selector="StackPanel.inspector-group-fields">
     <Setter Property="Spacing" Value="4" />
@@ -558,15 +566,29 @@
     <Setter Property="Margin" Value="0,2,0,2" />
   </Style>
   <Style Selector="Border.inspector-label-divider">
-    <Setter Property="Background" Value="{DynamicResource EditorDividerBrush}" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="Margin" Value="2,2" />
   </Style>
   <Style Selector="Border.inspector-label-divider:pointerover">
     <Setter Property="Background" Value="{DynamicResource EditorDockSplitterHoverBrush}" />
   </Style>
   <Style Selector="StackPanel.inspector-fields">
-    <Setter Property="Margin" Value="10,5,8,6" />
-    <Setter Property="Spacing" Value="4" />
+    <Setter Property="Margin" Value="0,3,0,4" />
+    <Setter Property="Spacing" Value="3" />
+  </Style>
+  <Style Selector="Border.inspector-help-box">
+    <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="Border.inspector-help-box > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="StackPanel.inspector-extension-content > Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="StackPanel.inspector-asset-actions">
     <Setter Property="Margin" Value="0,8,0,2" />
