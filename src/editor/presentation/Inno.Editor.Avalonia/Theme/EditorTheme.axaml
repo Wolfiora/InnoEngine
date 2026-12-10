@@ -853,15 +853,24 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="5" />
   </Style>
-  <Style Selector="ToolTip.code-hover">
+  <Style Selector="ToolTip.code-hover, completion|CompletionTipContentControl">
+    <Setter Property="MaxWidth" Value="486" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Content="{TemplateBinding Content}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.code-doc-surface">
     <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorPopupBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
+    <Setter Property="Padding" Value="12,10" />
   </Style>
-  <Style Selector="StackPanel.code-doc">
-    <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
-    <Setter Property="Margin" Value="4" />
+  <Style Selector="Border.code-doc-divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource EditorPopupBorderBrush}" />
   </Style>
   <Style Selector="StackPanel.code-doc TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />

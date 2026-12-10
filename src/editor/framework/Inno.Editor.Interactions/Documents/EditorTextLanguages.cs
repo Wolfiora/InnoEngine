@@ -53,8 +53,33 @@ public static class EditorTextLanguages
     public static IEditorTextLanguage? Find(
         IEditorInteractionHost interactions,
         string languageID
+    ) => Find(interactions, languageID, out _);
+
+    /// <summary>
+    /// Finds the provider and its presentation name in the active Editor generation.
+    /// </summary>
+    /// <param name="interactions">
+    /// The workspace owning the generation.
+    /// </param>
+    /// <param name="languageID">
+    /// The stable language identifier.
+    /// </param>
+    /// <param name="displayName">
+    /// The declared presentation name, or null when no provider matches.
+    /// </param>
+    /// <returns>
+    /// The active provider, or null if none is registered.
+    /// </returns>
+    public static IEditorTextLanguage? Find(
+        IEditorInteractionHost interactions,
+        string languageID,
+        out string? displayName
     ) {
-        if (string.IsNullOrEmpty(languageID)) return null;
+        displayName = null;
+        if (string.IsNullOrEmpty(languageID))
+        {
+            return null;
+        }
 
         IEditorTextLanguage? selected = null;
         foreach ((string id, _, _, _) in interactions.GetModuleDeclarations())
@@ -70,6 +95,7 @@ public static class EditorTextLanguages
                 throw new InvalidOperationException($"Multiple Editor modules declared language '{languageID}'.");
             }
             selected = language;
+            displayName = declaration.displayName;
         }
         return selected;
     }

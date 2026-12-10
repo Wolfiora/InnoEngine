@@ -16,7 +16,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorModule("scripting.csharp-text-language")]
-[EditorTextLanguage("inno.csharp")]
+[EditorTextLanguage("inno.csharp", "C#")]
 internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, IEditorTextSemanticLanguage
 {
     private readonly object m_gate = new();

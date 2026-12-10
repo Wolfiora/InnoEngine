@@ -57,6 +57,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             string.Empty
         );
         var cache = new EditorTextAnalysisCache();
+        Assert.Equal("First", ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
         Assert.True(cache.Update(runtime.interactions, snapshot));
         Assert.Equal("First", Assert.Single(cache.analysis!.symbols).name);
         Assert.False(cache.Update(runtime.interactions, snapshot));
@@ -66,6 +67,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         Assert.True(cache.Update(runtime.interactions, snapshot));
         Assert.Equal("Replacement", Assert.Single(cache.analysis!.symbols).name);
+        Assert.Equal("Replacement", ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
         CompleteUnloadVerification(reload);
 
         m_fixture.Write(SOURCE, string.Empty);
@@ -73,6 +75,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         Assert.True(cache.Update(runtime.interactions, snapshot));
         Assert.Null(cache.analysis);
+        Assert.Null(ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
         CompleteUnloadVerification(reload);
     }
 
@@ -537,13 +540,22 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadLanguageDisplayName(
+        IEditorInteractionHost interactions,
+        string languageID
+    ) {
+        _ = EditorTextLanguages.Find(interactions, languageID, out string? displayName);
+        return displayName;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static string TextProvider(string symbol) => $$"""
         using System.Threading;
         using InnoEditor.Core;
         using InnoEditor.Interactions;
 
         [EditorModule("tests.cache-provider")]
-        [EditorTextLanguage("tests.cache")]
+        [EditorTextLanguage("tests.cache", "{{symbol}}")]
         public sealed class TextProvider : EditorModule, IEditorTextLanguage
         {
             public EditorTextAnalysis Analyze(EditorTextSnapshot snapshot, CancellationToken cancellationToken)

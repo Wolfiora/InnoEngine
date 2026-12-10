@@ -210,10 +210,11 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             { isDirty: true } => "Unsaved",
             _ => "Saved"
         };
+        string? languageName = snapshot is null ? null : m_languageName ?? "Plain Text";
         CompleteCode.IsEnabled = !Code.IsReadOnly && (m_semantic is not null || m_colors.analysis is { symbols.Count: > 0 });
         CodeStatus.Text = string.Join(
             " · ",
-            new[] { state, snapshot?.languageID, snapshot?.message, m_failure, m_languageStatus }
+            new[] { state, languageName, snapshot?.message, m_failure, m_languageStatus }
                 .Where(static value => !string.IsNullOrEmpty(value))
         );
     }

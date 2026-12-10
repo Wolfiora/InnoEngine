@@ -63,6 +63,10 @@ internal static partial class CodeDocumentationCard
         if (summary.Count > 0)
         {
             card.Children.Add(Body(string.Join('\n', summary)));
+            if (parameters.Count > 0 || returns.Count > 0)
+            {
+                card.Children.Add(new Border { Classes = { "code-doc-divider" } });
+            }
         }
         if (parameters.Count > 0)
         {
@@ -84,7 +88,7 @@ internal static partial class CodeDocumentationCard
                 Children = { SectionTitle("Returns"), Body(string.Join('\n', returns)) }
             });
         }
-        return card;
+        return new Border { Classes = { "code-doc-surface" }, Child = card };
 
         void AddRun(
             string text,

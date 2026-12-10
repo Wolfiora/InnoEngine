@@ -16,7 +16,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Editor.Shaders;
 
 [EditorModule("rendering.shader-source-text-language")]
-[EditorTextLanguage(ShaderFunctionDocuments.LANGUAGE_ID)]
+[EditorTextLanguage(ShaderFunctionDocuments.LANGUAGE_ID, "ShaderSource")]
 internal sealed partial class ShaderSourceTextLanguage(
     AssetPipeline assets,
     IEditorInteractionHost interactions

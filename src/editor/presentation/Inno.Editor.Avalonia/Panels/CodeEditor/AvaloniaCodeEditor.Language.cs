@@ -15,6 +15,7 @@ internal sealed partial class AvaloniaCodeEditor
 {
     private CodeSyntaxColors m_colors = null!;
     private EditorTextAnalysisCache m_analysis = new();
+    private string? m_languageName;
     private string m_languageStatus = string.Empty;
     private CompletionWindow? m_completion;
     private bool m_completionQueued;
@@ -85,9 +86,14 @@ internal sealed partial class AvaloniaCodeEditor
 
     private void RefreshLanguage(EditorTextSnapshot? snapshot)
     {
+        m_languageName = null;
         try
         {
-            IEditorTextLanguage? provider = snapshot is null ? null : EditorTextLanguages.Find(m_interactions, snapshot.languageID);
+            IEditorTextLanguage? provider = null;
+            if (snapshot is not null)
+            {
+                provider = EditorTextLanguages.Find(m_interactions, snapshot.languageID, out m_languageName);
+            }
             if (snapshot is not null && provider is IEditorTextSemanticLanguage semantic)
             {
                 RefreshSemantic(snapshot, semantic);
