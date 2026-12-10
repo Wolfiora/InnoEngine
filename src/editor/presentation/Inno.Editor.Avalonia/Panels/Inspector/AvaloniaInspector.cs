@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
+using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
@@ -168,6 +169,21 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (TryRefreshModule(selected) || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count))
         {
+            return;
+        }
+        if (count == 1 && sceneSelection.Length == 0 && selected is not null
+            && m_interactions.TryGetModule(out AssetFallbackInspection? fallback)
+            && fallback is not null
+        ) {
+            FinishInspectorEdit();
+            ClearPropertyDrawers();
+            m_inspectorSelection = [];
+            m_typeIcons.Clear();
+            m_inspectorInputs.Clear();
+            m_inspectorProperties.Children.Clear();
+            var (kind, rows, diagnostics) = fallback.Inspect(default, selected);
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+            AddFallbackRows(rows, diagnostics);
             return;
         }
         Refresh(sceneSelection);

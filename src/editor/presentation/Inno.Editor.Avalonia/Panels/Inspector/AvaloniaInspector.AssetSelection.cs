@@ -1,6 +1,7 @@
-using System;
+using System.Collections.Generic;
 using System.IO;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
@@ -41,36 +42,38 @@ internal sealed partial class AvaloniaInspector
         }
 
         AssetPath path = selected is AssetFileEntry file ? file.assetPath : ((AssetObject)selected).assetPath;
-        if (!path.isValid)
+        if (!m_interactions.TryGetModule(out AssetFallbackInspection? inspection) || inspection is null)
         {
-            m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
-                selected.GetType().Name
-            );
-            return true;
+            return false;
         }
-
-        AssetInfo? info = null;
-        string kind = "File";
-        if (m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null)
-        {
-            _ = assets.pipeline.TryGetInfo(path, out info);
-            if (assets.pipeline.TryGetAssetType(path, out Type? type) && type is not null)
-            {
-                kind = type.Name;
-            }
-        }
-        m_inspectorHeader.Content = CreateInspectorAssetHeader(path, kind);
-        if (info?.diagnostics.Count > 0)
-        {
-            var diagnostics = new StackPanel { Classes = { "inspector-fields" } };
-            foreach (string diagnostic in info.diagnostics)
-            {
-                diagnostics.Children.Add(InspectorLabel(diagnostic));
-            }
-            m_inspectorProperties.Children.Add(diagnostics);
-        }
+        var (kind, rows, diagnostics) = inspection.Inspect(path, selected as AssetObject);
+        m_inspectorHeader.Content = path.isValid
+                                    ? CreateInspectorAssetHeader(path, kind)
+                                    : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+        AddFallbackRows(rows, diagnostics);
         return true;
+    }
+
+    private void AddFallbackRows(
+        IReadOnlyList<(string label, string value)> rows,
+        IReadOnlyList<string> diagnostics
+    ) {
+        if (rows.Count == 0 && diagnostics.Count == 0)
+        {
+            return;
+        }
+        var fields = new StackPanel { Classes = { "inspector-fields" } };
+        foreach ((string label, string value) in rows)
+        {
+            fields.Children.Add(
+                CreateInspectorPropertyRow(label, new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap })
+            );
+        }
+        foreach (string diagnostic in diagnostics)
+        {
+            fields.Children.Add(new TextBlock { Text = diagnostic, TextWrapping = TextWrapping.Wrap });
+        }
+        m_inspectorProperties.Children.Add(fields);
     }
 
     private Control CreateInspectorAssetHeader(
