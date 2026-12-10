@@ -21,6 +21,44 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
 {
     [Fact]
+    public void EditorAssetsUseAuthoringLookupButRejectRuntimeLookup()
+    {
+        using var workspace = new TestWorkspace();
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        var value = new MutableAsset { value = "draft" };
+        AssetPath path = AssetPath.Project("draft.mutableasset");
+        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.Runtime)))
+        {
+            Assert.Throws<InvalidOperationException>(() => EditorAssets.EncodeNative(value));
+            Assert.Throws<InvalidOperationException>(() => EditorAssets.Save(path, value));
+        }
+
+        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly)))
+        {
+            byte[] snapshot = EditorAssets.EncodeNative(value);
+            MutableAsset draft = EditorAssets.DecodeNative<MutableAsset>(snapshot);
+            Assert.NotSame(value, draft);
+            Assert.Equal("draft", draft.value);
+            Assert.False(EditorAssets.CaptureProperties(draft).data.IsEmpty);
+            Assert.True(EditorAssets.Save(path, draft));
+        }
+        Assert.Equal("draft", workspace.ReadText("draft.mutableasset"));
+    }
+
+    [Fact]
     public async Task FilenameScopesApplyToLookupsAndExportWithoutChangingImporters()
     {
         using var workspace = new TestWorkspace();

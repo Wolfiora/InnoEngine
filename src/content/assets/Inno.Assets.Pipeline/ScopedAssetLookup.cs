@@ -135,6 +135,9 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         return IsVisible(persistentID, default) && m_pipeline.TryGetArtifact(persistentID, outputName, out artifact);
     }
 
+    internal AssetPipeline? authoringPipeline
+        => m_scope is AssetDeploymentScope.AuthoringOnly or AssetDeploymentScope.Tests ? m_pipeline : null;
+
     private bool IsVisible(
         Guid persistentID,
         AssetPath path

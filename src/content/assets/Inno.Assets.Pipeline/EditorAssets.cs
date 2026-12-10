@@ -21,13 +21,7 @@ public static class EditorAssets
     public static byte[] EncodeNative(AssetObject asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Encoding an authoring asset requires an asset pipeline execution context."
-            );
-        }
-        return pipeline.CreateSourceStore().Encode(asset);
+        return RequireAuthoringPipeline().CreateSourceStore().Encode(asset);
     }
 
     /// <summary>
@@ -46,13 +40,7 @@ public static class EditorAssets
         where TAsset : AssetObject
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Decoding an authoring asset requires an asset pipeline execution context."
-            );
-        }
-        return pipeline.CreateSourceStore().Decode<TAsset>(bytes);
+        return RequireAuthoringPipeline().CreateSourceStore().Decode<TAsset>(bytes);
     }
 
     /// <summary>
@@ -68,14 +56,7 @@ public static class EditorAssets
     /// Native properties, stable type identity and automatically collected dependencies.
     /// </returns>
     public static AssetPropertySnapshot CaptureProperties<TValue>(TValue value)
-        where TValue : class, ISerializable
-    {
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException("Capturing authoring settings requires an asset pipeline execution context.");
-        }
-        return pipeline.CaptureProperties(value);
-    }
+        where TValue : class, ISerializable => RequireAuthoringPipeline().CaptureProperties(value);
 
     /// <summary>
     /// Creates or replaces a writable project asset source and imports the committed result.
@@ -100,12 +81,14 @@ public static class EditorAssets
         AssetObject asset
     ) {
         ArgumentNullException.ThrowIfNull(asset);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Editor asset mutation requires an authoring asset pipeline execution context."
-            );
-        }
-        return pipeline.Save(path, asset);
+        return RequireAuthoringPipeline().Save(path, asset);
     }
+
+    private static AssetPipeline RequireAuthoringPipeline()
+        => AssetExecutionContext.current switch
+    {
+        AssetPipeline pipeline => pipeline,
+        ScopedAssetLookup { authoringPipeline: { } pipeline } => pipeline,
+        _ => throw new InvalidOperationException("Editor asset operations require an authoring asset pipeline execution context.")
+    };
 }
