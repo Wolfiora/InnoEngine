@@ -30,6 +30,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private Point m_pointer;
     private bool m_panning;
     private bool m_moving;
+    private bool m_movePending;
     private bool m_selectingRegion;
     private bool m_extendRegionSelection;
     private bool m_framed;
@@ -56,9 +57,9 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     internal (GraphPosition pan, float zoom) viewport => (m_state.pan, m_state.zoom);
     internal Func<GraphEndpoint, GraphEndpoint, bool>? canConnectPorts { get; set; }
     internal Func<GraphNodeID, bool>? openNode { get; set; }
+    internal Func<IReadOnlyDictionary<GraphNodeID, GraphPosition>, bool>? moveNodes { get; set; }
 
     internal event Action? selectionChanged;
-    internal event Action<IReadOnlyDictionary<GraphNodeID, GraphPosition>>? nodesMoved;
     internal event Action<GraphEndpoint, GraphEndpoint, GraphEdgeID?>? portsConnected;
     internal event Action<GraphEdgeID>? portDisconnected;
 
@@ -84,7 +85,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }
         else if (pointer.Properties.IsLeftButtonPressed)
         {
-            if (!IsCanvasSurface(e.Source))
+            if (m_movePending || !IsCanvasSurface(e.Source))
             {
                 return;
             }
@@ -136,12 +137,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }
         if (m_moving)
         {
-            Vector offset = (position - m_press) / m_state.zoom;
-            foreach (Node node in m_nodes.Where(node => selectedNodes.Contains(node.record.id)))
-            {
-                GraphPosition origin = node.record.position;
-                m_preview[node.record.id] = new GraphPosition(origin.x + (float)offset.X, origin.y + (float)offset.Y);
-            }
+            PreviewMove(position);
         }
         m_pointer = position;
         UpdateLayoutAndDrawing();
@@ -172,7 +168,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         }
         if (m_moving && movement.Length >= 3)
         {
-            nodesMoved?.Invoke(new Dictionary<GraphNodeID, GraphPosition>(m_preview));
+            PreviewMove(end);
+            m_movePending = moveNodes?.Invoke(new Dictionary<GraphNodeID, GraphPosition>(m_preview)) == true;
         }
         e.Pointer.Capture(null);
         e.Handled = true;
@@ -183,6 +180,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     {
         base.OnPointerCaptureLost(e);
         CancelGesture();
+        UpdateLayoutAndDrawing();
     }
 
     /// <inheritdoc/>
@@ -201,6 +199,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Group[] groups,
         IReadOnlySet<GraphNodeID>? hiddenNodes = null
     ) {
+        m_movePending = false;
         CancelGesture();
         Node[] previousNodes = m_nodes;
         m_nodes = nodes.Select(static node => node with
@@ -220,6 +219,13 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         {
             FrameAll();
         }
+        UpdateLayoutAndDrawing();
+    }
+
+    internal void RejectMove()
+    {
+        m_movePending = false;
+        m_preview.Clear();
         UpdateLayoutAndDrawing();
     }
 
@@ -482,10 +488,22 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         m_panning = false;
         m_moving = false;
         m_selectingRegion = false;
-        m_preview.Clear();
+        if (!m_movePending)
+        {
+            m_preview.Clear();
+        }
         m_reconnecting = null;
         m_state.CancelConnection();
-        UpdateLayoutAndDrawing();
+    }
+
+    private void PreviewMove(Point position)
+    {
+        Vector offset = (position - m_press) / m_state.zoom;
+        foreach (Node node in m_nodes.Where(node => selectedNodes.Contains(node.record.id)))
+        {
+            GraphPosition origin = node.record.position;
+            m_preview[node.record.id] = new GraphPosition(origin.x + (float)offset.X, origin.y + (float)offset.Y);
+        }
     }
 
     private Rect NodeBounds(Node node)

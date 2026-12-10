@@ -101,6 +101,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     public void Dispose()
     {
         m_disposed = true;
+        m_completionIdle.Stop();
         CancelSemantic();
         m_completion?.Close();
     }
@@ -150,6 +151,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         if (selected == m_document) return;
 
         m_document = selected;
+        m_completionIdle.Stop();
         m_completion?.Close();
         m_snapshot = null;
         m_failure = string.Empty;
@@ -306,6 +308,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
 
         if (args.Key == Key.Escape)
         {
+            m_completionIdle.Stop();
             m_completionQueued = false;
             m_completionRequest++;
             StopQuery(ref m_completionCancellation);

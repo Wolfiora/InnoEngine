@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
@@ -13,6 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaCodeEditor
 {
+    private readonly DispatcherTimer m_completionIdle = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private CodeSyntaxColors m_colors = null!;
     private EditorTextAnalysisCache m_analysis = new();
     private string? m_languageName;
@@ -31,6 +33,10 @@ internal sealed partial class AvaloniaCodeEditor
             _
         ) => RefreshBraces();
         Code.TextArea.TextEntered += OnCodeTextEntered;
+        m_completionIdle.Tick += (
+            _,
+            _
+        ) => QueueCompletion();
         Code.TextArea.TextView.PointerMoved += OnCodePointerMoved;
         Code.ActualThemeVariantChanged += (
             _,
@@ -52,12 +58,17 @@ internal sealed partial class AvaloniaCodeEditor
     ) {
         if (args.Text is { Length: 1 } text && (text[0] == '.' || IsIdentifier(text[0])))
         {
-            QueueCompletion();
+            m_completionIdle.Stop();
+            if (m_completion is null || text[0] == '.')
+            {
+                m_completionIdle.Start();
+            }
         }
     }
 
     private void QueueCompletion()
     {
+        m_completionIdle.Stop();
         if (m_completionQueued) return;
 
         m_completionRequest++;

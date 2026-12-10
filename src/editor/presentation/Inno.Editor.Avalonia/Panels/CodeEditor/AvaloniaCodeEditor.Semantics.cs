@@ -30,12 +30,14 @@ internal sealed partial class AvaloniaCodeEditor
         ) {
             return;
         }
+        bool changedSource = m_semantic is not { } previousRequest || previousRequest.snapshot.documentID != snapshot.documentID;
         CancelSemantic();
-        _ = m_analysis.Update(m_interactions, snapshot);
-        PublishAnalysis(m_analysis.analysis);
+        if (changedSource)
+        {
+            PublishAnalysis(null);
+        }
         var request = new SemanticRequest(snapshot, provider, revision);
         m_semantic = request;
-        request.work = provider.OpenAsync(snapshot, request.token);
         RefreshLanguageStatus();
         _ = AnalyzeSemanticAsync(request);
     }
@@ -44,11 +46,25 @@ internal sealed partial class AvaloniaCodeEditor
     {
         try
         {
-            IEditorTextSemanticRevision? revision = await request.work.ConfigureAwait(false);
-            EditorTextAnalysis? analysis = revision is null ? null : await Task.Run(
-                () => revision.AnalyzeAsync(request.token),
+            await Task.Delay(TimeSpan.FromMilliseconds(400), request.token).ConfigureAwait(false);
+            Task<IEditorTextSemanticRevision?> work = await Dispatcher.UIThread.InvokeAsync<Task<IEditorTextSemanticRevision?>>(
+                request.OpenAsync,
+                DispatcherPriority.Background,
                 request.token
-            ).ConfigureAwait(false);
+            );
+            IEditorTextSemanticRevision? revision = await work.ConfigureAwait(false);
+            EditorTextAnalysis? analysis = null;
+            if (revision is not null)
+            {
+                analysis = await Task.Run(() => revision.AnalyzeAsync(request.token), request.token).ConfigureAwait(false);
+            }
+            else if (request.provider.TryGetTarget(out IEditorTextSemanticLanguage? provider) && provider is IEditorTextLanguage syntax)
+            {
+                analysis = await Task.Run(
+                    () => syntax.Analyze(request.snapshot, request.token),
+                    request.token
+                ).ConfigureAwait(false);
+            }
             Dispatcher.UIThread.Post(() =>
             {
                 if (analysis is not null && IsCurrent(request))
@@ -81,7 +97,7 @@ internal sealed partial class AvaloniaCodeEditor
         CancellationToken token = m_completionCancellation.Token;
         try
         {
-            IEditorTextSemanticRevision? revision = await request.work.WaitAsync(token).ConfigureAwait(false);
+            IEditorTextSemanticRevision? revision = await request.OpenAsync().WaitAsync(token).ConfigureAwait(false);
             IReadOnlyList<EditorTextCompletion>? items = revision is null ? null : await Task.Run(
                 () => revision.CompleteAsync(offset, token),
                 token
@@ -158,7 +174,7 @@ internal sealed partial class AvaloniaCodeEditor
     ) {
         try
         {
-            IEditorTextSemanticRevision? revision = await request.work.WaitAsync(cancellationToken).ConfigureAwait(false);
+            IEditorTextSemanticRevision? revision = await request.OpenAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
             string? text = revision is null ? null : await Task.Run(
                 () => revision.HoverAsync(offset, cancellationToken),
                 cancellationToken
@@ -204,6 +220,7 @@ internal sealed partial class AvaloniaCodeEditor
     private sealed class SemanticRequest
     {
         private readonly CancellationTokenSource m_cancellation = new();
+        private Task<IEditorTextSemanticRevision?>? m_work;
 
         internal SemanticRequest(
             EditorTextSnapshot snapshot,
@@ -220,7 +237,11 @@ internal sealed partial class AvaloniaCodeEditor
         internal WeakReference<IEditorTextSemanticLanguage> provider { get; }
         internal long inputRevision { get; }
         internal CancellationToken token { get; }
-        internal Task<IEditorTextSemanticRevision?> work { get; set; } = null!;
+
+        internal Task<IEditorTextSemanticRevision?> OpenAsync()
+            => m_work ??= provider.TryGetTarget(out IEditorTextSemanticLanguage? language)
+                          ? language.OpenAsync(snapshot, token)
+                          : Task.FromResult<IEditorTextSemanticRevision?>(null);
 
         internal void Cancel()
         {

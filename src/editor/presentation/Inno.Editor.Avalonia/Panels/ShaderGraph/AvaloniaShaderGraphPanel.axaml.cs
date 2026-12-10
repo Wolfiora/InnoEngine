@@ -91,7 +91,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             }
         };
         Canvas.ContextRequested += OnCanvasContextRequested;
-        Canvas.nodesMoved += MoveNodes;
+        Canvas.moveNodes = MoveNodes;
         Canvas.portsConnected += ConnectPorts;
         Canvas.portDisconnected += DisconnectPort;
         Canvas.canConnectPorts = CanConnectPorts;
@@ -540,7 +540,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         }
     });
 
-    private void MoveNodes(IReadOnlyDictionary<GraphNodeID, GraphPosition> positions)
+    private bool MoveNodes(IReadOnlyDictionary<GraphNodeID, GraphPosition> positions)
         => QueueEdit("Move Shader Nodes", (
             _,
             graph
@@ -553,7 +553,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                     record.position = position;
                 }
             }
-        });
+        }, Canvas.RejectMove);
 
     private void ConnectPorts(
         GraphEndpoint output,
@@ -605,10 +605,16 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     private void QueueEdit(
         string name,
         Action<ShaderDocuments, GraphDocument> change
+    ) => QueueEdit(name, change, null);
+
+    private bool QueueEdit(
+        string name,
+        Action<ShaderDocuments, GraphDocument> change,
+        Action? rejected
     ) {
         if (m_snapshot is not { } snapshot)
         {
-            return;
+            return false;
         }
         Guid document = m_document;
         m_enqueue(() =>
@@ -618,19 +624,24 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 GraphDocument graph = snapshot.document.Clone();
                 change(documents, graph);
                 var edit = new ShaderGraphEdit { name = name, assignment = documents.CaptureAssignment(source, graph, snapshot.token) };
-                Execute(m_interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit));
+                if (Execute(m_interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit)))
+                {
+                    return;
+                }
             }
+            rejected?.Invoke();
         });
+        return true;
     }
 
-    private void Execute(EditorActionRequest request)
+    private bool Execute(EditorActionRequest request)
     {
         EditorActionResult result = m_interactions.Execute(request);
         if (!result.succeeded)
         {
             m_refresh = false;
             GraphStatus.Text = result.message;
-            return;
+            return false;
         }
         if (result.values.TryGetValue("clipboard", out string? copied)
             && result.values.TryGetValue("sourceAssetID", out string? asset)
@@ -656,6 +667,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             m_frameAfterRefresh = true;
         }
         m_refresh = true;
+        return true;
     }
 
     private void OnCanvasKeyDown(
