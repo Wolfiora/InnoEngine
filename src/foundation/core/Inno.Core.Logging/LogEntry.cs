@@ -10,10 +10,10 @@ namespace Inno.Core.Logging;
 /// The severity of the log message.
 /// </param>
 /// <param name="domain">
-/// The resolved assembly ownership domain.
+/// The explicitly resolved assembly ownership domain, if available.
 /// </param>
 /// <param name="scope">
-/// The resolved runtime or editor scope.
+/// The explicitly resolved runtime or editor scope, if available.
 /// </param>
 /// <param name="category">
 /// The log category, typically the declaring type name.
@@ -35,8 +35,8 @@ namespace Inno.Core.Logging;
 /// </param>
 public readonly struct LogEntry(
     LogLevel level,
-    AssemblyDomain domain,
-    AssemblyScope scope,
+    AssemblyDomain? domain,
+    AssemblyScope? scope,
     string category,
     string message,
     string file,
@@ -50,14 +50,14 @@ public readonly struct LogEntry(
     public readonly LogLevel level = level;
 
     /// <summary>
-    /// Gets the assembly ownership domain for this entry.
+    /// Gets the explicitly resolved assembly ownership domain, if available.
     /// </summary>
-    public readonly AssemblyDomain domain = domain;
+    public readonly AssemblyDomain? domain = domain;
 
     /// <summary>
-    /// Gets the runtime or editor scope for this entry.
+    /// Gets the explicitly resolved runtime or editor scope, if available.
     /// </summary>
-    public readonly AssemblyScope scope = scope;
+    public readonly AssemblyScope? scope = scope;
 
     /// <summary>
     /// Gets the category name for this entry.
@@ -93,4 +93,9 @@ public readonly struct LogEntry(
     /// Gets the isolated runtime session that produced this entry.
     /// </summary>
     public readonly LogSessionID sessionID = sessionID;
+
+    /// <summary>
+    /// Gets the display label for the recorded assembly ownership, or Unclassified when it is unavailable.
+    /// </summary>
+    public string origin => domain is { } owner && scope is { } ownerScope ? $"{owner}/{ownerScope}" : "Unclassified";
 }

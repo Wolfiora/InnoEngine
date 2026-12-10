@@ -36,7 +36,7 @@ public sealed class LoggingBehaviorTests : IDisposable
         ) => failure = exception;
         router.RegisterSink(failing);
         router.RegisterSink(healthy);
-        Log.Warn(typeof(LoggingBehaviorTests), "inline message");
+        Log.Warn("inline message");
         Assert.NotNull(failure);
         Assert.Single(healthy.entries);
         router.Flush();
@@ -45,16 +45,15 @@ public sealed class LoggingBehaviorTests : IDisposable
     }
 
     [Fact]
-    public void ExplicitOwnershipAcceptsStaticSourcesAndRejectsMissingTypes()
+    public void RouterLoggerRetainsExplicitAssemblyOwnership()
     {
         using var sink = new ProbeSink();
         m_router.RegisterSink(sink);
-        Log.Info(typeof(StaticLogSource), "Explicit static source");
-        Assert.Throws<ArgumentNullException>(() => Log.Info(null!, "Missing source"));
+        m_router.CreateLogger<LoggingBehaviorTests>().Write(LogLevel.Info, "Explicit source");
         m_router.Flush();
         LogEntry entry = Assert.Single(sink.entries);
         Assert.Equal(AssemblyDomain.InnoInternal, entry.domain);
-        Assert.Equal("Explicit static source", entry.message);
+        Assert.Equal("Explicit source", entry.message);
         m_router.UnregisterSink(sink);
     }
 
@@ -71,7 +70,7 @@ public sealed class LoggingBehaviorTests : IDisposable
     {
         using var sink = new ProbeSink();
         m_router.RegisterSink(sink);
-        Log.Info(typeof(LoggingBehaviorTests), "Portable source", filePath: sourcePath, lineNumber: 42);
+        Log.Info("Portable source", filePath: sourcePath, lineNumber: 42);
         m_router.Flush();
 
         LogEntry entry = Assert.Single(sink.entries);
@@ -113,8 +112,8 @@ public sealed class LoggingBehaviorTests : IDisposable
         try
         {
             Console.SetError(broken);
-            Log.Info(typeof(LoggingBehaviorTests), "first");
-            Log.Info(typeof(LoggingBehaviorTests), "second");
+            Log.Info("first");
+            Log.Info("second");
             await Task.Run(router.Flush).WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.Equal(1, failing.receiveCount);
@@ -134,7 +133,7 @@ public sealed class LoggingBehaviorTests : IDisposable
         using var sink = new ProbeSink();
         m_router.RegisterSink(sink);
 
-        Log.Info(typeof(LoggingBehaviorTests), "message-{0}", [42]);
+        Log.Info("message-{0}", [42]);
 
         Assert.True(sink.WaitForCount(1, TimeSpan.FromSeconds(2)));
         Assert.Contains(sink.entries, e => e.message == "message-42" && e.level == LogLevel.Info);
@@ -145,10 +144,12 @@ public sealed class LoggingBehaviorTests : IDisposable
     public void CallSiteIsCapturedForPlainAndFormattedMessagesWithoutMethodReflection()
     {
         using var sink = new ProbeSink();
+        LogSessionID session = LogSessionID.Create();
+        using IDisposable scope = LogSessionContext.Enter(session);
         m_router.RegisterSink(sink);
 
-        Log.Info(typeof(LoggingBehaviorTests), "plain");
-        Log.Warn(typeof(LoggingBehaviorTests), "formatted-{0}", [73]);
+        Log.Info("plain");
+        Log.Warn("formatted-{0}", [73]);
         m_router.Flush();
 
         Assert.Equal(2, sink.entries.Length);
@@ -157,7 +158,10 @@ public sealed class LoggingBehaviorTests : IDisposable
             Assert.Equal(nameof(LoggingBehaviorTests), entry.category);
             Assert.Equal("LoggingBehaviorTests.cs", Path.GetFileName(entry.file));
             Assert.True(entry.line > 0);
-            Assert.Equal(AssemblyDomain.InnoInternal, entry.domain);
+            Assert.Null(entry.domain);
+            Assert.Null(entry.scope);
+            Assert.Equal("Unclassified", entry.origin);
+            Assert.Equal(session, entry.sessionID);
         });
         Assert.Equal("plain", sink.entries[0].message);
         Assert.Equal("formatted-73", sink.entries[1].message);
@@ -172,8 +176,8 @@ public sealed class LoggingBehaviorTests : IDisposable
         m_router.RegisterSink(sink);
         m_router.SetMinimumLevel(LogLevel.Warn);
 
-        Log.Info(typeof(LoggingBehaviorTests), "suppressed");
-        Log.Warn(typeof(LoggingBehaviorTests), "visible");
+        Log.Info("suppressed");
+        Log.Warn("visible");
 
         Assert.True(sink.WaitForCount(1, TimeSpan.FromSeconds(2)));
         Assert.Single(sink.entries);
@@ -188,8 +192,8 @@ public sealed class LoggingBehaviorTests : IDisposable
         using var sink = new ProbeSink();
         m_router.RegisterSink(sink);
 
-        Log.Info(typeof(LoggingBehaviorTests), "before-flush-1");
-        Log.Info(typeof(LoggingBehaviorTests), "before-flush-2");
+        Log.Info("before-flush-1");
+        Log.Info("before-flush-2");
         m_router.Flush();
 
         Assert.Contains(sink.entries, static entry => entry.message == "before-flush-1");
@@ -200,7 +204,7 @@ public sealed class LoggingBehaviorTests : IDisposable
     [Fact]
     public void LogRouterFlushCompletesWithoutRegisteredSinks()
     {
-        Log.Info(typeof(LoggingBehaviorTests), "discarded-before-flush");
+        Log.Info("discarded-before-flush");
 
         m_router.Flush();
     }
@@ -220,8 +224,8 @@ public sealed class LoggingBehaviorTests : IDisposable
         try
         {
             Console.SetOut(output);
-            Log.Warn(typeof(LoggingBehaviorTests), "console-warning");
-            Log.Error(typeof(LoggingBehaviorTests), "console-error");
+            Log.Warn("console-warning");
+            Log.Error("console-error");
             m_router.Flush();
 
             Assert.Null(failure);
@@ -253,8 +257,8 @@ public sealed class LoggingBehaviorTests : IDisposable
         m_router.RegisterSink(failing);
         m_router.RegisterSink(healthy);
 
-        Log.Info(typeof(LoggingBehaviorTests), "first");
-        Log.Info(typeof(LoggingBehaviorTests), "second");
+        Log.Info("first");
+        Log.Info("second");
         m_router.Flush();
 
         Assert.Same(failing, reportedSink);
@@ -275,7 +279,7 @@ public sealed class LoggingBehaviorTests : IDisposable
 
         for (int i = 0; i < 80; i++)
         {
-            Log.Warn(typeof(LoggingBehaviorTests), "line-{0}", [i]);
+            Log.Warn("line-{0}", [i]);
         }
 
         m_router.Flush();
@@ -348,6 +352,4 @@ public sealed class LoggingBehaviorTests : IDisposable
 
         internal int receiveCount { get; private set; }
     }
-
-    private static class StaticLogSource;
 }

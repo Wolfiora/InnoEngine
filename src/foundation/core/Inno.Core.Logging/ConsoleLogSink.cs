@@ -55,5 +55,5 @@ public sealed class ConsoleLogSink : ILogSink
     }
 
     private static void WriteEntry(LogEntry entry)
-        => Console.WriteLine($"[{entry.time:HH:mm:ss}] <{entry.domain}/{entry.scope}> [{entry.category}]: {entry.message}");
+        => Console.WriteLine($"[{entry.time:HH:mm:ss}] <{entry.origin}> [{entry.category}]: {entry.message}");
 }

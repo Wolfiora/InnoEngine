@@ -46,11 +46,11 @@ public sealed partial class PlayerWithoutFileSystemTests
         });
         using (first.EnterExecutionScope())
         {
-            Log.Info(typeof(PlayerWithoutFileSystemTests), "first");
+            Log.Info("first");
         }
         using (second.EnterExecutionScope())
         {
-            Log.Info(typeof(PlayerWithoutFileSystemTests), "second");
+            Log.Info("second");
         }
         first.Tick(0.01f);
         second.Tick(0.02f);

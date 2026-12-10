@@ -133,6 +133,26 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void RuntimeScriptProjectionSupportsMessageOnlyLogging()
+    {
+        m_fixture.Write(
+            "LogProbe.cs",
+            """
+            using InnoEngine.Logging;
+            internal static class LogProbe
+            {
+                public static void Run() => Log.Info("test");
+            }
+            """
+        );
+        m_fixture.Rescan();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(autoCompile: false);
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, string.Join(Environment.NewLine, result.diagnostics));
+    }
+
+    [Fact]
     public void AutomaticPublicationDoesNotQueueItselfButExternalMountChangesStillDo()
     {
         m_fixture.WriteVersionedBehavior(1);

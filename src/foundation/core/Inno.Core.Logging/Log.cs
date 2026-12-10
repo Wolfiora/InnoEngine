@@ -4,362 +4,260 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Inno.Extensibility.Modules;
 
 namespace Inno.Core.Logging;
 
 /// <summary>
-/// Writes logs with compiler-provided locations and explicitly declared type ownership across managed deployments.
+/// Writes logs with compiler-provided source locations and the current log session.
 /// </summary>
+/// <remarks>
+/// Use <see cref="LogRouter.CreateLogger{TOwner}"/> for a logger with explicit assembly ownership.
+/// </remarks>
 public static class Log
 {
     private const string DEFAULT_CATEGORY = "Unknown";
 
     /// <summary>
-    /// Writes a debug-level message using the object's string representation.
+    /// Writes a debug-level message with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="obj">
-    /// The object to log; null produces an empty message.
+    /// <param name="message">
+    /// The object to log. A null value produces an empty message.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
+    [Conditional("DEBUG")]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Debug(
+        object? message,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0
+    ) => Write(LogLevel.Debug, $"{message}", null, filePath, lineNumber);
+
+    /// <summary>
+    /// Writes a formatted message at debug level with its source location.
+    /// </summary>
+    /// <param name="message">
+    /// The composite format string.
+    /// </param>
+    /// <param name="arguments">
+    /// The composite-format arguments. An empty or null list preserves the message verbatim.
+    /// </param>
+    /// <param name="filePath">
+    /// The caller's source file path supplied by the compiler.
+    /// </param>
+    /// <param name="lineNumber">
+    /// The caller's source line supplied by the compiler.
+    /// </param>
+    /// <exception cref="FormatException">
+    /// The composite format string is invalid for the supplied arguments.
     /// </exception>
     [Conditional("DEBUG")]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Debug(
-        Type sourceType,
-        object? obj,
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Debug, $"{obj}", null, sourceType, filePath, lineNumber);
-
-    /// <summary>
-    /// Writes a formatted debug-level message with its source location.
-    /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="message">
-    /// The composite format string or final message.
-    /// </param>
-    /// <param name="arguments">
-    /// Optional composite-format arguments; null preserves the message verbatim.
-    /// </param>
-    /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
-    /// </param>
-    /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
-    /// </param>
-    /// <exception cref="FormatException">
-    /// The composite format string is invalid for the supplied arguments.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
-    [Conditional("DEBUG")]
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Debug(
-        Type sourceType,
         string message,
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Debug, message, arguments, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Debug, message, arguments, filePath, lineNumber);
 
     /// <summary>
-    /// Writes a info-level message using the object's string representation.
+    /// Writes a message at informational level with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="obj">
-    /// The object to log; null produces an empty message.
+    /// <param name="message">
+    /// The object to log. A null value produces an empty message.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Info(
+        object? message,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0
+    ) => Write(LogLevel.Info, $"{message}", null, filePath, lineNumber);
+
+    /// <summary>
+    /// Writes a formatted message at informational level with its source location.
+    /// </summary>
+    /// <param name="message">
+    /// The composite format string.
+    /// </param>
+    /// <param name="arguments">
+    /// The composite-format arguments. An empty or null list preserves the message verbatim.
+    /// </param>
+    /// <param name="filePath">
+    /// The caller's source file path supplied by the compiler.
+    /// </param>
+    /// <param name="lineNumber">
+    /// The caller's source line supplied by the compiler.
+    /// </param>
+    /// <exception cref="FormatException">
+    /// The composite format string is invalid for the supplied arguments.
     /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Info(
-        Type sourceType,
-        object? obj,
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Info, $"{obj}", null, sourceType, filePath, lineNumber);
-
-    /// <summary>
-    /// Writes a formatted info-level message with its source location.
-    /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="message">
-    /// The composite format string or final message.
-    /// </param>
-    /// <param name="arguments">
-    /// Optional composite-format arguments; null preserves the message verbatim.
-    /// </param>
-    /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
-    /// </param>
-    /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
-    /// </param>
-    /// <exception cref="FormatException">
-    /// The composite format string is invalid for the supplied arguments.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Info(
-        Type sourceType,
         string message,
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Info, message, arguments, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Info, message, arguments, filePath, lineNumber);
 
     /// <summary>
-    /// Writes a warn-level message using the object's string representation.
+    /// Writes a warning-level message with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="obj">
-    /// The object to log; null produces an empty message.
+    /// <param name="message">
+    /// The object to log. A null value produces an empty message.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Warn(
+        object? message,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0
+    ) => Write(LogLevel.Warn, $"{message}", null, filePath, lineNumber);
+
+    /// <summary>
+    /// Writes a formatted message at warning level with its source location.
+    /// </summary>
+    /// <param name="message">
+    /// The composite format string.
+    /// </param>
+    /// <param name="arguments">
+    /// The composite-format arguments. An empty or null list preserves the message verbatim.
+    /// </param>
+    /// <param name="filePath">
+    /// The caller's source file path supplied by the compiler.
+    /// </param>
+    /// <param name="lineNumber">
+    /// The caller's source line supplied by the compiler.
+    /// </param>
+    /// <exception cref="FormatException">
+    /// The composite format string is invalid for the supplied arguments.
     /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Warn(
-        Type sourceType,
-        object? obj,
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Warn, $"{obj}", null, sourceType, filePath, lineNumber);
-
-    /// <summary>
-    /// Writes a formatted warn-level message with its source location.
-    /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="message">
-    /// The composite format string or final message.
-    /// </param>
-    /// <param name="arguments">
-    /// Optional composite-format arguments; null preserves the message verbatim.
-    /// </param>
-    /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
-    /// </param>
-    /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
-    /// </param>
-    /// <exception cref="FormatException">
-    /// The composite format string is invalid for the supplied arguments.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Warn(
-        Type sourceType,
         string message,
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Warn, message, arguments, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Warn, message, arguments, filePath, lineNumber);
 
     /// <summary>
-    /// Writes a error-level message using the object's string representation.
+    /// Writes a message at error level with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="obj">
-    /// The object to log; null produces an empty message.
+    /// <param name="message">
+    /// The object to log. A null value produces an empty message.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Error(
+        object? message,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0
+    ) => Write(LogLevel.Error, $"{message}", null, filePath, lineNumber);
+
+    /// <summary>
+    /// Writes a formatted message at error level with its source location.
+    /// </summary>
+    /// <param name="message">
+    /// The composite format string.
+    /// </param>
+    /// <param name="arguments">
+    /// The composite-format arguments. An empty or null list preserves the message verbatim.
+    /// </param>
+    /// <param name="filePath">
+    /// The caller's source file path supplied by the compiler.
+    /// </param>
+    /// <param name="lineNumber">
+    /// The caller's source line supplied by the compiler.
+    /// </param>
+    /// <exception cref="FormatException">
+    /// The composite format string is invalid for the supplied arguments.
     /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Error(
-        Type sourceType,
-        object? obj,
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Error, $"{obj}", null, sourceType, filePath, lineNumber);
-
-    /// <summary>
-    /// Writes a formatted error-level message with its source location.
-    /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="message">
-    /// The composite format string or final message.
-    /// </param>
-    /// <param name="arguments">
-    /// Optional composite-format arguments; null preserves the message verbatim.
-    /// </param>
-    /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
-    /// </param>
-    /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
-    /// </param>
-    /// <exception cref="FormatException">
-    /// The composite format string is invalid for the supplied arguments.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Error(
-        Type sourceType,
         string message,
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Error, message, arguments, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Error, message, arguments, filePath, lineNumber);
 
     /// <summary>
-    /// Writes a fatal-level message using the object's string representation.
+    /// Writes a fatal-level message with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
-    /// <param name="obj">
-    /// The object to log; null produces an empty message.
+    /// <param name="message">
+    /// The object to log. A null value produces an empty message.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Fatal(
-        Type sourceType,
-        object? obj,
+        object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Fatal, $"{obj}", null, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Fatal, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
-    /// Writes a formatted fatal-level message with its source location.
+    /// Writes a formatted message at fatal level with its source location.
     /// </summary>
-    /// <param name="sourceType">
-    /// The declaring type whose assembly supplies domain and scope metadata; it is borrowed only for this call.
-    /// </param>
     /// <param name="message">
-    /// The composite format string or final message.
+    /// The composite format string.
     /// </param>
     /// <param name="arguments">
-    /// Optional composite-format arguments; null preserves the message verbatim.
+    /// The composite-format arguments. An empty or null list preserves the message verbatim.
     /// </param>
     /// <param name="filePath">
-    /// The source file supplied by the compiler; its file name is the category.
+    /// The caller's source file path supplied by the compiler.
     /// </param>
     /// <param name="lineNumber">
-    /// The source line supplied by the compiler.
+    /// The caller's source line supplied by the compiler.
     /// </param>
     /// <exception cref="FormatException">
     /// The composite format string is invalid for the supplied arguments.
     /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The source type is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The source assembly lacks valid domain or scope metadata.
-    /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Fatal(
-        Type sourceType,
         string message,
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Fatal, message, arguments, sourceType, filePath, lineNumber);
+    ) => Write(LogLevel.Fatal, message, arguments, filePath, lineNumber);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Write(
         LogLevel level,
         string message,
         IReadOnlyList<object?>? arguments,
-        Type sourceType,
         string filePath,
         int lineNumber
     ) {
-        ArgumentNullException.ThrowIfNull(sourceType);
         LogRouter router = LogRouter.current;
         if (!router.IsEnabled(level))
         {
             return;
         }
 
-        AssemblyDomain domain = sourceType.Assembly.GetInnoAssemblyDomain();
-        AssemblyScope scope = sourceType.Assembly.GetInnoAssemblyScope();
         string category = GetCategory(filePath);
         string rendered = arguments is null || arguments.Count == 0
                           ? message
@@ -367,8 +265,8 @@ public static class Log
         router.Dispatch(
             new LogEntry(
                 level,
-                domain,
-                scope,
+                null,
+                null,
                 category,
                 rendered,
                 string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
