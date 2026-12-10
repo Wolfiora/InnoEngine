@@ -106,6 +106,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorSceneOverlayLine), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorSceneCommand), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorSceneMode), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(IEditorSceneModeAffinity), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorSceneModeAffinityContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorSceneModeSession), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorSceneTool), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorSceneToolSession), ScriptingApiScope.Editor)]

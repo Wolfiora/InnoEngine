@@ -64,6 +64,44 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     IReadOnlyList<EditorSceneModeAttribute> GetSceneModes();
 
     /// <summary>
+    /// Updates a viewport's mode when its active scene changes or its previous mode retires.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="activeSceneID">
+    /// The active scene's persistent identity, or null if there is no active scene.
+    /// </param>
+    /// <param name="containsComponent">
+    /// A synchronous query of whether the active scene contains a component assignable to a type.
+    /// </param>
+    /// <returns>
+    /// The active mode ID, or null when no eligible mode is installed.
+    /// </returns>
+    string? UpdateSceneMode(
+        EditorSceneViewportSession viewport,
+        Guid? activeSceneID,
+        Func<Type, bool> containsComponent
+    );
+
+    /// <summary>
+    /// Activates a mode and remembers it as the explicit choice for this viewport and active scene.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="modeID">
+    /// The stable ID of an installed mode.
+    /// </param>
+    /// <returns>
+    /// True if the requested mode is available and active.
+    /// </returns>
+    bool SelectSceneMode(
+        EditorSceneViewportSession viewport,
+        string modeID
+    );
+
+    /// <summary>
     /// Gets the current generation's tools registered for a Scene mode.
     /// </summary>
     /// <param name="modeID">

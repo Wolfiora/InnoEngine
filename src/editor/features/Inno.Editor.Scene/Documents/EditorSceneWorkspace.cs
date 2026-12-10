@@ -186,6 +186,20 @@ internal sealed partial class EditorSceneWorkspace :
         return SceneContentSource.CreateScope(scenes, activeScene);
     }
 
+    /// <inheritdoc/>
+    public bool ContainsActiveSceneComponent(
+        ContentReadScope content,
+        Type componentType
+    ) {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(componentType);
+        if (content.activeContent is not Guid id || !content.TryGetValue(id, out GameScene? scene) || scene is null)
+        {
+            return false;
+        }
+        return scene.GetObjects().Any(owner => owner.GetComponents().Any(componentType.IsInstanceOfType));
+    }
+
     /// <summary>
     /// Makes one loaded scene the active editor document without changing scene order.
     /// </summary>

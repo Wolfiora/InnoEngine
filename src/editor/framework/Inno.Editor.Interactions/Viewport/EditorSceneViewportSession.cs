@@ -219,6 +219,10 @@ public sealed class EditorSceneViewportSession : IDisposable
 
     internal string? registeredModeID { get; set; }
 
+    internal string viewportID => m_viewportID;
+
+    internal Guid? activeSceneID { get; set; }
+
     internal bool IsOwnedBy(IEditorInteractionHost host) => ReferenceEquals(m_host, host) && !m_disposed;
 
     private EditorSceneInputResult RouteInput(

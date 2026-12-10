@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Xunit;
 using Inno.Core.Input;
@@ -94,6 +95,50 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
+    public void SceneModeResolutionUsesManualAffinityProjectDefaultThenRegistrationOrder()
+    {
+        Guid platformer = Guid.NewGuid();
+        Guid novel = Guid.NewGuid();
+        Guid empty = Guid.NewGuid();
+        Guid mixed = Guid.NewGuid();
+        var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        context.SetLayoutSection("SceneModes", new Dictionary<string, string> { ["defaultMode"] = "tests.scene.page" });
+        _ = context.SaveLayoutIfChanged();
+        using EditorInteractionRuntime runtime = CreateRuntime(context);
+        runtime.Start();
+        IEditorInteractionHost host = runtime.interactions;
+        using var viewport = new EditorSceneViewportSession("resolution", host);
+        using var other = new EditorSceneViewportSession("other", host);
+        Assert.Equal("tests.scene.platformer", host.UpdateSceneMode(viewport, platformer, IsPlatformer));
+        Assert.Equal("tests.scene.page", host.UpdateSceneMode(viewport, novel, IsNovel));
+        Assert.Equal("tests.scene.page", host.UpdateSceneMode(viewport, mixed, type => IsNovel(type) || IsPlatformer(type)));
+        Assert.Equal("tests.scene.page", host.UpdateSceneMode(viewport, empty, static _ => false));
+
+        Assert.Equal("tests.scene.platformer", host.UpdateSceneMode(viewport, platformer, IsPlatformer));
+        Assert.True(host.SelectSceneMode(viewport, "tests.scene.page"));
+        Assert.Equal("tests.scene.platformer", host.UpdateSceneMode(other, platformer, IsPlatformer));
+        Assert.Equal("tests.scene.page", host.UpdateSceneMode(viewport, novel, IsNovel));
+        Assert.Equal("tests.scene.page", host.UpdateSceneMode(viewport, platformer, IsPlatformer));
+
+        _ = context.SaveLayoutIfChanged();
+        var reloaded = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        Assert.True(reloaded.TryGetLayoutSection("SceneModes", out IReadOnlyDictionary<string, string> saved));
+        var settings = new Dictionary<string, string>(saved) { ["defaultMode"] = "removed.mode" };
+        reloaded.SetLayoutSection("SceneModes", settings);
+        using EditorInteractionRuntime restarted = CreateRuntime(reloaded);
+        restarted.Start();
+        IEditorInteractionHost newHost = restarted.interactions;
+        using var reopened = new EditorSceneViewportSession("resolution", newHost);
+        Assert.Equal("tests.scene.page", newHost.UpdateSceneMode(reopened, platformer, IsPlatformer));
+        Assert.Equal("tests.scene.platformer", newHost.UpdateSceneMode(reopened, empty, static _ => false));
+
+        m_types.Rebuild();
+        _ = restarted.panelCount;
+        Assert.False(reopened.hasMode);
+        Assert.Equal("tests.scene.page", newHost.UpdateSceneMode(reopened, platformer, IsPlatformer));
+    }
+
+    [Fact]
     public void DiscoveredSceneSessionsRetireWithTheActualExtensionGeneration()
     {
         IEditorInteractionHost host = m_runtime.interactions;
@@ -118,9 +163,27 @@ public sealed partial class EditorRuntimeTests
         Assert.Equal("page", viewport.DescribeView(default)?.outputKind);
     }
 
-    [EditorSceneMode("tests.scene.page", "Page")]
-    private sealed class RegisteredSceneMode : IEditorSceneMode
+    private static bool IsPlatformer(Type type) => type == typeof(SideScrollCamera);
+
+    private static bool IsNovel(Type type) => type == typeof(NovelStage);
+
+    private sealed class SideScrollCamera;
+
+    private sealed class NovelStage;
+
+    [EditorSceneMode("tests.scene.platformer", "Platformer", order = -1)]
+    private sealed class RegisteredSideScrollMode : IEditorSceneMode, IEditorSceneModeAffinity
     {
+        public int Rate(EditorSceneModeAffinityContext context) => context.Contains<SideScrollCamera>() ? 10 : 0;
+
+        public IEditorSceneModeSession Open(EditorSceneModeContext context) => new SceneModeProbe("platformer");
+    }
+
+    [EditorSceneMode("tests.scene.page", "Page")]
+    private sealed class RegisteredSceneMode : IEditorSceneMode, IEditorSceneModeAffinity
+    {
+        public int Rate(EditorSceneModeAffinityContext context) => context.Contains<NovelStage>() ? 20 : 0;
+
         public IEditorSceneModeSession Open(EditorSceneModeContext context) => new SceneModeProbe("page");
     }
 

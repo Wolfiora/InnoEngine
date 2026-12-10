@@ -10,6 +10,8 @@ using Avalonia.VisualTree;
 using Inno.Core.Input;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
+using Inno.Editor.Scene;
+using Inno.References;
 
 using EngineVector2 = Inno.Core.Mathematics.Vector2;
 
@@ -17,14 +19,14 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaViewport
 {
-    private const string DEFAULT_MODE = "inno.editor.scene.3d";
     private readonly HashSet<PhysicalKey> m_pressedSceneKeys = [];
     private readonly StackPanel? m_sceneToolbar;
     private readonly SceneOverlay? m_sceneOverlay;
     private EditorSceneViewportSession? m_scene;
     private IPointer? m_scenePointer;
-    private string m_sceneModeID = DEFAULT_MODE;
+    private string? m_sceneModeID;
     private string? m_sceneToolID;
+    private bool m_sceneSelectorsReady;
     private ulong m_sceneOutputGeneration;
     private EditorSceneCommand[] m_commands = [];
     private StackPanel? m_commandBar;
@@ -117,10 +119,9 @@ internal sealed partial class AvaloniaViewport
         ReleasePointer();
     }
 
-    private EditorSceneViewPlan? DescribeSceneView(
-        int width,
-        int height,
-        float deltaTime
+    private void UpdateSceneMode(
+        IEditorGameScenePresentation scenes,
+        ContentReadScope content
     ) {
         if (m_scene is null)
         {
@@ -128,15 +129,34 @@ internal sealed partial class AvaloniaViewport
             m_scene.interactionCancelled += OnSceneInteractionCancelled;
             m_scene.modeRetired += ReleaseSceneOutput;
         }
-        if (!m_scene.hasMode)
+        bool hadMode = m_scene.hasMode;
+        string? previous = m_sceneModeID;
+        m_sceneModeID = m_interactions.UpdateSceneMode(
+            m_scene,
+            content.activeContent,
+            type => scenes.ContainsActiveSceneComponent(content, type)
+        );
+        if (previous != m_sceneModeID)
         {
-            if (m_interactions.OpenSceneMode(m_scene, m_sceneModeID) && m_sceneToolID is not null)
-            {
-                _ = m_interactions.OpenSceneTool(m_scene, m_sceneToolID);
-            }
-            PopulateSelectors();
+            m_sceneToolID = null;
         }
-        EditorSceneViewPlan? plan = m_scene.DescribeView(
+        if ((!hadMode || !m_sceneSelectorsReady) && m_sceneToolID is not null && m_sceneModeID is not null)
+        {
+            _ = m_interactions.OpenSceneTool(m_scene, m_sceneToolID);
+        }
+        if (!m_sceneSelectorsReady || hadMode != m_scene.hasMode || previous != m_sceneModeID)
+        {
+            PopulateSelectors();
+            m_sceneSelectorsReady = true;
+        }
+    }
+
+    private EditorSceneViewPlan? DescribeSceneView(
+        int width,
+        int height,
+        float deltaTime
+    ) {
+        EditorSceneViewPlan? plan = m_scene?.DescribeView(
             new EditorSceneViewSample(
                 new EngineVector2((float)Bounds.Width, (float)Bounds.Height),
                 width,
@@ -166,6 +186,7 @@ internal sealed partial class AvaloniaViewport
     {
         m_scene?.Dispose();
         m_scene = null;
+        m_sceneSelectorsReady = false;
         OnSceneInteractionCancelled();
     }
 
@@ -177,6 +198,7 @@ internal sealed partial class AvaloniaViewport
 
     private void ReleaseSceneOutput()
     {
+        m_sceneSelectorsReady = false;
         m_sceneOutputGeneration = 0;
         m_sceneOverlay?.SetLines([]);
         SetCommands([]);
@@ -322,7 +344,7 @@ internal sealed partial class AvaloniaViewport
         ) => SelectMode(modes);
         m_sceneToolbar.Children.Add(modes);
 
-        IReadOnlyList<EditorSceneToolAttribute> compatible = m_interactions.GetSceneTools(m_sceneModeID);
+        IReadOnlyList<EditorSceneToolAttribute> compatible = m_sceneModeID is { } modeID ? m_interactions.GetSceneTools(modeID) : [];
         if (compatible.Count != 0)
         {
             var tools = new ComboBox();
@@ -353,7 +375,7 @@ internal sealed partial class AvaloniaViewport
     private void SelectMode(ComboBox selector)
     {
         if (m_scene is not null && selector.SelectedItem is ComboBoxItem { Tag: string id }
-            && id != m_sceneModeID && m_interactions.OpenSceneMode(m_scene, id)
+            && id != m_sceneModeID && m_interactions.SelectSceneMode(m_scene, id)
         ) {
             m_sceneModeID = id;
             m_sceneToolID = null;

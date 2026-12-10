@@ -8,6 +8,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
+using Inno.References;
 using Inno.Runtime;
 
 using EngineColor = Inno.Core.Mathematics.Color;
@@ -96,10 +97,23 @@ internal sealed partial class AvaloniaViewport : Border
         width = region.width;
         height = region.height;
         imageRegion = new Rect(region.x / scale, region.y / scale, width / scale, height / scale);
-        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(BACKGROUND, (float)scale));
-        rendering.SetContentScope(m_viewportID, scenes.Capture());
         EditorSceneViewPlan? plan = null;
         EditorViewportKindID kind = GAME;
+        ContentReadScope content = scenes.Capture();
+        if (m_viewportID == SCENE_VIEW_ID)
+        {
+            try
+            {
+                UpdateSceneMode(scenes, content);
+            }
+            catch
+            {
+                content.Dispose();
+                throw;
+            }
+        }
+        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(BACKGROUND, (float)scale));
+        rendering.SetContentScope(m_viewportID, content);
         if (m_viewportID == SCENE_VIEW_ID)
         {
             plan = DescribeSceneView(width, height, topLevel.IsActive ? deltaTime : 0f);
