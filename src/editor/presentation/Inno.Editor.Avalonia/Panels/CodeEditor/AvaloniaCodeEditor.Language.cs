@@ -23,12 +23,26 @@ internal sealed partial class AvaloniaCodeEditor
     {
         m_colors = new CodeSyntaxColors(FindBrush);
         Code.TextArea.TextView.LineTransformers.Add(m_colors);
+        Code.TextArea.TextView.BackgroundRenderers.Add(new CodeDiagnosticMarks(() => m_colors.analysis, FindBrush));
+        Code.Options.HighlightCurrentLine = true;
+        Code.TextArea.Caret.PositionChanged += (
+            _,
+            _
+        ) => RefreshBraces();
         Code.TextArea.TextEntered += OnCodeTextEntered;
         Code.TextArea.TextView.PointerMoved += OnCodePointerMoved;
         Code.ActualThemeVariantChanged += (
             _,
             _
-        ) => Code.TextArea.TextView.Redraw();
+        ) => ApplyCodeTheme();
+    }
+
+    private void ApplyCodeTheme()
+    {
+        Code.TextArea.SelectionBrush = FindBrush("EditorCodeSelection");
+        Code.TextArea.CaretBrush = FindBrush("EditorCodeCaret");
+        Code.TextArea.TextView.CurrentLineBackground = FindBrush("EditorCodeCurrentLine");
+        Code.TextArea.TextView.Redraw();
     }
 
     private void OnCodeTextEntered(
@@ -80,7 +94,64 @@ internal sealed partial class AvaloniaCodeEditor
         }
         m_completion?.Close();
         ToolTip.SetTip(Code.TextArea.TextView, null);
+        RefreshBraces();
         Code.TextArea.TextView.Redraw();
+    }
+
+    private void RefreshBraces()
+    {
+        (int, int)? match = FindMatchingBraces();
+        if (m_colors.matchingBraces != match)
+        {
+            m_colors.matchingBraces = match;
+            Code.TextArea.TextView.Redraw();
+        }
+    }
+
+    private (int, int)? FindMatchingBraces()
+    {
+        if (m_colors.analysis is not { } analysis || m_snapshot?.text != m_buffer.Text)
+        {
+            return null;
+        }
+        int caret = Code.CaretOffset;
+        int index = -1;
+        for (int i = 0; i < analysis.spans.Count; i++)
+        {
+            EditorTextSpan span = analysis.spans[i];
+            if (span.style != EditorTextStyle.Delimiter) continue;
+            if (span.range.offset == caret - 1) index = i;
+            if (span.range.offset == caret)
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return null;
+
+        int offset = analysis.spans[index].range.offset;
+        char brace = m_buffer.GetCharAt(offset);
+        int direction = "{([".Contains(brace) ? 1 : -1;
+        char other = brace switch
+        {
+            '{' => '}',
+            '}' => '{',
+            '(' => ')',
+            ')' => '(',
+            '[' => ']',
+            ']' => '[',
+            _ => '\0'
+        };
+        int depth = 1;
+        for (int i = index + direction; i >= 0 && i < analysis.spans.Count; i += direction)
+        {
+            EditorTextSpan span = analysis.spans[i];
+            if (span.style != EditorTextStyle.Delimiter) continue;
+            char item = m_buffer.GetCharAt(span.range.offset);
+            if (item == brace) depth++;
+            if (item == other && --depth == 0) return (offset, span.range.offset);
+        }
+        return null;
     }
 
     private void ShowCompletion()
@@ -102,6 +173,7 @@ internal sealed partial class AvaloniaCodeEditor
         if (matching.Length == 0) return;
 
         var window = new CompletionWindow(Code.TextArea) { StartOffset = start, EndOffset = offset };
+        window.CompletionList.Classes.Add("code-completion");
         m_completion = window;
         window.Closed += (
             _,
@@ -131,9 +203,18 @@ internal sealed partial class AvaloniaCodeEditor
             ));
             text = diagnostic is not null ? FormatDiagnostic(diagnostic) : FindSymbol(analysis, offset);
         }
-        if (!Equals(ToolTip.GetTip(Code.TextArea.TextView), text))
+        Control view = Code.TextArea.TextView;
+        if (!Equals((ToolTip.GetTip(view) as ToolTip)?.Tag, text))
         {
-            ToolTip.SetTip(Code.TextArea.TextView, text);
+            ToolTip.SetTip(
+                view,
+                text is null ? null : new ToolTip
+                {
+                    Classes = { "code-hover" },
+                    Tag = text,
+                    Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 }
+                }
+            );
         }
     }
 

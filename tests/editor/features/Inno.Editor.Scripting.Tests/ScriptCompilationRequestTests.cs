@@ -44,7 +44,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             "inno.csharp",
             "Draft.cs",
-            "class Example { int Evaluate() => ; }",
+            "class Example {\n/// <summary>Example</summary>\nint count = 1;\nstring label = \"draft\";\nint Evaluate() => ;\n}",
             false,
             true,
             string.Empty
@@ -53,6 +53,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             EditorTextLanguages.Analyze(runtime.interactions, snapshot)
         );
         Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Keyword && span.range.offset == 0);
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.Number && snapshot.text[span.range.offset] == '1');
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.String);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Documentation);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Field);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Method);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Delimiter);
         Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
     }

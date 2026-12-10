@@ -16,5 +16,29 @@ public enum EditorTextStyle
     /// <summary>
     /// A source comment.
     /// </summary>
-    Comment
+    Comment,
+    /// <summary>
+    /// A string or character literal.
+    /// </summary>
+    String,
+    /// <summary>
+    /// A numeric literal.
+    /// </summary>
+    Number,
+    /// <summary>
+    /// A documentation comment.
+    /// </summary>
+    Documentation,
+    /// <summary>
+    /// A method declaration name.
+    /// </summary>
+    Method,
+    /// <summary>
+    /// A field declaration name.
+    /// </summary>
+    Field,
+    /// <summary>
+    /// A brace, bracket, or parenthesis outside comments and literals.
+    /// </summary>
+    Delimiter
 }

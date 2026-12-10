@@ -38,7 +38,19 @@ internal sealed partial class ShaderSourceTextLanguage(
         foreach (Match match in SourceTokens().Matches(snapshot.text))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EditorTextStyle style = match.Groups["comment"].Success ? EditorTextStyle.Comment : EditorTextStyle.Literal;
+            EditorTextStyle style = EditorTextStyle.String;
+            if (match.Groups["comment"].Success)
+            {
+                style = EditorTextStyle.Comment;
+            }
+            else if (match.Groups["number"].Success)
+            {
+                style = EditorTextStyle.Number;
+            }
+            else if (match.Groups["delimiter"].Success)
+            {
+                style = EditorTextStyle.Delimiter;
+            }
             if (match.Groups["keyword"].Success)
             {
                 style = EditorTextStyle.Keyword;
@@ -116,7 +128,7 @@ internal sealed partial class ShaderSourceTextLanguage(
     }
 
     [GeneratedRegex(
-        """(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|$))|"(?:\\.|[^"\\\r\n])*"|\b\d+(?:\.\d+)?\b|(?<keyword>\b(?:return|void|if|else|for|while|in|out|inout|float|int|bool|true|false)\b)""",
+        """(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|$))|"(?:\\.|[^"\\\r\n])*"|(?<number>(?<!\w)(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFuU]?\b)|(?<keyword>\b(?:return|void|if|else|for|while|in|out|inout|float[2-4]?|int[2-4]?|bool[2-4]?|vec[2-4]|true|false)\b)|(?<delimiter>[{}()\[\]])""",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex SourceTokens();

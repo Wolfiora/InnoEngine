@@ -9,6 +9,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentColorizingTransformer
 {
     internal EditorTextAnalysis? analysis { get; set; }
+    internal (int first, int second)? matchingBraces { get; set; }
 
     /// <inheritdoc/>
     protected override void ColorizeLine(DocumentLine line)
@@ -17,32 +18,34 @@ internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentCo
 
         foreach (EditorTextSpan span in analysis.spans)
         {
-            string key = span.style switch
+            string? key = span.style switch
             {
-                EditorTextStyle.Keyword => "EditorGraphVectorBrush",
-                EditorTextStyle.Literal => "EditorGraphTextureBrush",
-                _ => "EditorConsoleInfoBrush"
+                EditorTextStyle.Keyword => "EditorCodeKeyword",
+                EditorTextStyle.Literal or EditorTextStyle.String => "EditorCodeString",
+                EditorTextStyle.Number => "EditorCodeNumber",
+                EditorTextStyle.Documentation => "EditorCodeDocumentation",
+                EditorTextStyle.Method => "EditorCodeMethod",
+                EditorTextStyle.Field => "EditorCodeField",
+                EditorTextStyle.Delimiter => null,
+                _ => "EditorCodeComment"
             };
-            if (brush(key) is { } foreground)
+            if (key is not null && brush(key) is { } foreground)
             {
-                ColorRange(line, span.range, element => element.TextRunProperties.SetForegroundBrush(foreground));
+                ColorRange(line, span.range, element =>
+                {
+                    element.TextRunProperties.SetForegroundBrush(foreground);
+                    if (span.style == EditorTextStyle.Documentation)
+                    {
+                        Typeface typeface = element.TextRunProperties.Typeface;
+                        element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily, FontStyle.Italic, typeface.Weight));
+                    }
+                });
             }
         }
-        foreach (EditorTextDiagnostic diagnostic in analysis.diagnostics)
+        if (matchingBraces is { } braces && brush("EditorCodeBrace") is { } background)
         {
-            string key = diagnostic.isError ? "EditorErrorBrush" : "EditorConsoleWarningBrush";
-            if (diagnostic.range.offset >= 0 && brush(key) is { } foreground)
-            {
-                ColorRange(
-                    line,
-                    diagnostic.range with { length = Math.Max(1, diagnostic.range.length) },
-                    element =>
-                    {
-                        element.TextRunProperties.SetForegroundBrush(foreground);
-                        element.TextRunProperties.SetTextDecorations(TextDecorations.Underline);
-                    }
-                );
-            }
+            ColorRange(line, new EditorTextRange(braces.first, 1), element => element.BackgroundBrush = background);
+            ColorRange(line, new EditorTextRange(braces.second, 1), element => element.BackgroundBrush = background);
         }
     }
 

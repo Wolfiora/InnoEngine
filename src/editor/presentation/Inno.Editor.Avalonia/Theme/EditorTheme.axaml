@@ -1,11 +1,34 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:docksplit="using:Dock.Controls.ProportionalStackPanel"
+        xmlns:edit="using:AvaloniaEdit"
+        xmlns:editing="using:AvaloniaEdit.Editing"
+        xmlns:rendering="using:AvaloniaEdit.Rendering"
+        xmlns:completion="using:AvaloniaEdit.CodeCompletion"
         xmlns:editor="using:Inno.Editor.Avalonia">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="EditorCodeBackground">#2B2B2B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeHeader">#313335</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBorder">#45474A</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeForeground">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLineNumber">#606366</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCurrentLine">#323232</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeSelection">#214283</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCaret">#BBBBBB</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeKeyword">#CC7832</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeString">#6A8759</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeNumber">#6897BB</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeComment">#808080</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeDocumentation">#629755</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeMethod">#FFC66D</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeField">#9876AA</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeError">#BC3F3C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeWarning">#BE9117</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBrace">#3B514D</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodePopup">#46484A</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#26282C" />
             <GradientStop Offset="0.16" Color="#343D5E" />
@@ -153,6 +176,25 @@
           <SolidColorBrush x:Key="ToolTipForeground">#D1D3D9</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="EditorCodeBackground">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeHeader">#F5F6F7</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBorder">#DFE1E5</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeForeground">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLineNumber">#75777A</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCurrentLine">#F5F8FE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeSelection">#C6DBFF</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCaret">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeKeyword">#000080</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeString">#008000</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeNumber">#0000FF</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeComment">#808080</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeDocumentation">#3F7F5F</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeMethod">#7A3E00</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeField">#660E7A</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeError">#C7222B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeWarning">#8F6400</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBrace">#D9EBE1</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodePopup">#F5F6F7</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#E9EAEE" />
             <GradientStop Offset="0.16" Color="#DADAF7" />
@@ -801,6 +843,23 @@
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="8,6" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
+  </Style>
+  <Style Selector="edit|TextEditor.code-editor editing|TextArea /template/ ItemsControl">
+    <Setter Property="Background" Value="{DynamicResource EditorCodeHeader}" />
+    <Setter Property="Padding" Value="6,0,4,0" />
+  </Style>
+  <Style Selector="completion|CompletionList.code-completion /template/ completion|CompletionListBox">
+    <Setter Property="Background" Value="{DynamicResource EditorCodePopup}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorCodeForeground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorCodeBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="ToolTip.code-hover">
+    <Setter Property="Background" Value="{DynamicResource EditorCodePopup}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorCodeForeground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorCodeBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="DocumentControl">
     <Style.Resources>

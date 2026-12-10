@@ -41,14 +41,33 @@ internal sealed class CSharpTextLanguage : EditorModule, IEditorTextLanguage
             {
                 spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Keyword));
             }
-            else if (token.Parent is LiteralExpressionSyntax or InterpolatedStringTextSyntax)
+            else if (kind == SyntaxKind.NumericLiteralToken)
             {
-                spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Literal));
+                spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Number));
+            }
+            else if (token.Parent is LiteralExpressionSyntax or InterpolatedStringTextSyntax or InterpolatedStringExpressionSyntax)
+            {
+                spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.String));
+            }
+            else if (!token.IsMissing
+                     && kind is (SyntaxKind.OpenBraceToken or SyntaxKind.CloseBraceToken
+                                 or SyntaxKind.OpenBracketToken or SyntaxKind.CloseBracketToken
+                                 or SyntaxKind.OpenParenToken or SyntaxKind.CloseParenToken)
+            ) {
+                spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Delimiter));
             }
             else if (kind == SyntaxKind.IdentifierToken && token.Parent is
                 (VariableDeclaratorSyntax or BaseTypeDeclarationSyntax or MethodDeclarationSyntax or ParameterSyntax)
             ) {
                 symbols[token.Text] = new EditorTextSymbol(token.Text, token.Parent.Kind().ToString());
+                if (token.Parent is MethodDeclarationSyntax)
+                {
+                    spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Method));
+                }
+                else if (token.Parent.Parent?.Parent is FieldDeclarationSyntax)
+                {
+                    spans.Add(new EditorTextSpan(ToRange(token.Span), EditorTextStyle.Field));
+                }
             }
         }
         foreach (SyntaxTrivia trivia in root.DescendantTrivia())
@@ -58,7 +77,8 @@ internal sealed class CSharpTextLanguage : EditorModule, IEditorTextLanguage
             bool isDocLine = kind == SyntaxKind.SingleLineDocumentationCommentTrivia;
             if (isComment || isDocLine || kind == SyntaxKind.MultiLineDocumentationCommentTrivia)
             {
-                spans.Add(new EditorTextSpan(ToRange(trivia.Span), EditorTextStyle.Comment));
+                EditorTextStyle style = isComment ? EditorTextStyle.Comment : EditorTextStyle.Documentation;
+                spans.Add(new EditorTextSpan(ToRange(trivia.FullSpan), style));
             }
         }
         EditorTextDiagnostic[] diagnostics = tree.GetDiagnostics(cancellationToken)

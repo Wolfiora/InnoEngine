@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -54,6 +55,18 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             }
         };
         Documents.SelectionChanged += OnDocumentChanged;
+        AttachedToVisualTree += (
+            _,
+            _
+        ) =>
+        {
+            KeyModifiers primary = this.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers
+                                   ?? KeyModifiers.Control;
+            SaveCode.InputGesture = new KeyGesture(Key.S, primary);
+            UndoCode.InputGesture = new KeyGesture(Key.Z, primary);
+            RedoCode.InputGesture = new KeyGesture(Key.Z, primary | KeyModifiers.Shift);
+            ApplyCodeTheme();
+        };
         SaveCode.Click += (
             _,
             _

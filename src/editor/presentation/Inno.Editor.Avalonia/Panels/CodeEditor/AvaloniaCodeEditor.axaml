@@ -2,20 +2,36 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:edit="using:AvaloniaEdit"
              x:Class="Inno.Editor.Avalonia.AvaloniaCodeEditor">
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <ComboBox x:Name="Documents" HorizontalAlignment="Stretch" Margin="6,4"
-              AutomationProperties.Name="Open code documents" />
-    <WrapPanel Grid.Row="1" Margin="6,0,6,4" Orientation="Horizontal">
-      <Button x:Name="SaveCode" Content="Save" />
-      <Button x:Name="UndoCode" Content="Undo" />
-      <Button x:Name="RedoCode" Content="Redo" />
-      <Button x:Name="ReloadCode" Content="Reload" />
-      <Button x:Name="CompleteCode" Content="Complete" />
-      <Button x:Name="ExternalCode" Content="Open in External IDE" />
-    </WrapPanel>
-    <edit:TextEditor Grid.Row="2" x:Name="Code" FontFamily="monospace" FontSize="13"
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorCodeBackground}">
+    <Border Background="{DynamicResource EditorCodeHeader}" BorderBrush="{DynamicResource EditorCodeBorder}"
+            BorderThickness="0,0,0,1" Padding="8,5">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <ComboBox x:Name="Documents" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Open code documents" />
+        <Button Grid.Column="1" x:Name="ReloadCode" Content="Reload" />
+        <Button Grid.Column="2" x:Name="CompleteCode" Content="Complete" />
+      </Grid>
+    </Border>
+    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="monospace" FontSize="13"
+                     Background="{DynamicResource EditorCodeBackground}"
+                     Foreground="{DynamicResource EditorCodeForeground}"
+                     LineNumbersForeground="{DynamicResource EditorCodeLineNumber}"
                      ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
-                     AutomationProperties.Name="Source code" />
-    <TextBlock Grid.Row="3" x:Name="CodeStatus" Classes="secondary" Margin="6,4" TextWrapping="Wrap" />
+                     AutomationProperties.Name="Source code">
+      <edit:TextEditor.ContextMenu>
+        <ContextMenu>
+          <MenuItem x:Name="SaveCode" Header="Save" />
+          <Separator />
+          <MenuItem x:Name="UndoCode" Header="Undo" />
+          <MenuItem x:Name="RedoCode" Header="Redo" />
+          <Separator />
+          <MenuItem x:Name="ExternalCode" Header="Open in External IDE" />
+        </ContextMenu>
+      </edit:TextEditor.ContextMenu>
+    </edit:TextEditor>
+    <Border Grid.Row="2" Background="{DynamicResource EditorCodeHeader}"
+            BorderBrush="{DynamicResource EditorCodeBorder}" BorderThickness="0,1,0,0" Padding="8,4">
+      <TextBlock x:Name="CodeStatus" Classes="secondary" TextWrapping="Wrap" />
+    </Border>
   </Grid>
 </UserControl>

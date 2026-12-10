@@ -122,6 +122,7 @@ internal static class EditorIcons
         new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
         new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
         new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
+        new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\uf573"),
         new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
         new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
         new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
