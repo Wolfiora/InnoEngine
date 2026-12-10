@@ -10,9 +10,6 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="EditorCodeBackground">#2B2B2B</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodeHeader">#313335</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodeBorder">#45474A</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeForeground">#A9B7C6</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeLineNumber">#606366</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeCurrentLine">#323232</SolidColorBrush>
@@ -31,7 +28,6 @@
           <SolidColorBrush x:Key="EditorCodeError">#BC3F3C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeWarning">#BE9117</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeBrace">#3B514D</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodePopup">#46484A</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#26282C" />
             <GradientStop Offset="0.16" Color="#343D5E" />
@@ -179,9 +175,6 @@
           <SolidColorBrush x:Key="ToolTipForeground">#D1D3D9</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="EditorCodeBackground">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodeHeader">#F5F6F7</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodeBorder">#DFE1E5</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeForeground">#202124</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeLineNumber">#75777A</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeCurrentLine">#F5F8FE</SolidColorBrush>
@@ -200,7 +193,6 @@
           <SolidColorBrush x:Key="EditorCodeError">#C7222B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeWarning">#8F6400</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeBrace">#D9EBE1</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorCodePopup">#F5F6F7</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#E9EAEE" />
             <GradientStop Offset="0.16" Color="#DADAF7" />
@@ -736,7 +728,7 @@
   <Style Selector="Grid.asset-grid-pane">
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
   </Style>
-  <Style Selector="Slider.asset-grid-zoom">
+  <Style Selector="Slider.editor-zoom">
     <Setter Property="Width" Value="56" />
     <Setter Property="Height" Value="20" />
     <Setter Property="Margin" Value="8,0,8,2" />
@@ -774,10 +766,10 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Slider.asset-grid-zoom:pointerover /template/ Thumb">
+  <Style Selector="Slider.editor-zoom:pointerover /template/ Thumb">
     <Setter Property="Background" Value="{DynamicResource EditorToolbarIconBrush}" />
   </Style>
-  <Style Selector="Slider.asset-grid-zoom:focus-visible /template/ Thumb">
+  <Style Selector="Slider.editor-zoom:focus-visible /template/ Thumb">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
   </Style>
   <Style Selector="ListBox.asset-grid">
@@ -851,21 +843,41 @@
     <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
   </Style>
   <Style Selector="edit|TextEditor.code-editor editing|TextArea /template/ ItemsControl">
-    <Setter Property="Background" Value="{DynamicResource EditorCodeHeader}" />
+    <Setter Property="Background" Value="{DynamicResource EditorCanvasBrush}" />
     <Setter Property="Padding" Value="6,0,4,0" />
   </Style>
   <Style Selector="completion|CompletionList.code-completion /template/ completion|CompletionListBox">
-    <Setter Property="Background" Value="{DynamicResource EditorCodePopup}" />
-    <Setter Property="Foreground" Value="{DynamicResource EditorCodeForeground}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorCodeBorder}" />
+    <Setter Property="Background" Value="{DynamicResource EditorRaisedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="5" />
   </Style>
   <Style Selector="ToolTip.code-hover">
-    <Setter Property="Background" Value="{DynamicResource EditorCodePopup}" />
-    <Setter Property="Foreground" Value="{DynamicResource EditorCodeForeground}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorCodeBorder}" />
+    <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorPopupBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="StackPanel.code-doc">
+    <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
+    <Setter Property="Margin" Value="4" />
+  </Style>
+  <Style Selector="StackPanel.code-doc TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
+  <Style Selector="TextBlock.code-doc-signature">
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.code-doc-section">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Run.code-doc-parameter">
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorCodeParameter}" />
   </Style>
   <Style Selector="DocumentControl">
     <Style.Resources>

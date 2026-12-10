@@ -28,7 +28,7 @@ internal sealed partial class AvaloniaFileBrowser
 
     private readonly Slider m_tileSize = new()
     {
-        Classes = { "asset-grid-zoom" },
+        Classes = { "editor-zoom" },
         Minimum = 72,
         Maximum = 152,
         Value = 88,

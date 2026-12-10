@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -40,6 +41,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         m_interactions = interactions;
         m_enqueue = enqueue;
         InitializeComponent();
+        Code.TextArea.TextView.Bind(FontSizeProperty, CodeZoom.GetObservable(Slider.ValueProperty));
         m_buffer.UndoStack.SizeLimit = 0;
         Code.Document = m_buffer;
         Code.TextChanged += OnTextChanged;

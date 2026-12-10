@@ -76,12 +76,15 @@
     <AvaloniaResource Include="../../../../assets/branding/logo.png" Link="Branding/logo.png" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/FA-Solid-900.ttf" Link="Icons/FA-Solid-900.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/InnoEngine-Icons.ttf" Link="Icons/InnoEngine-Icons.ttf" />
+    <AvaloniaResource Include="../../../../assets/fonts/JetBrainsMono-*.ttf" Link="Fonts/%(Filename)%(Extension)" />
     <InnoValidationInput Include="@(AvaloniaXaml);@(AvaloniaResource)" />
     <None Include="../../../../assets/branding/LICENSE.txt" Link="Theme/LICENSE-InnoEngine-Branding.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="Theme/LICENSE-FontAwesome.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Theme/LICENSE-Inter.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../../../assets/fonts/LICENSE-JetBrainsMono.txt" Link="Theme/LICENSE-JetBrainsMono.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Theme/LICENSE-Dock.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgAvalonia)/tools/netstandard2.0/Avalonia.Build.Tasks.dll" Link="ScriptPresentation/Avalonia.Build.Tasks.dll"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

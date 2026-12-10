@@ -124,8 +124,9 @@ internal sealed partial class AvaloniaCodeEditor
             range.offset,
             range.offset + range.length,
             m_buffer.GetText(range.offset, offset - range.offset),
-            items.Where(item => item.range == range).Select(static item => new CodeCompletionItem(
+            items.Where(item => item.range == range).Select(item => new CodeCompletionItem(
                 new EditorTextSymbol(item.label, item.description),
+                CreateCodeDocumentation,
                 item.replacement
             ))
         );

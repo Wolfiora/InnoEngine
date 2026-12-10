@@ -1,4 +1,5 @@
 using System;
+using Avalonia.Controls;
 using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
@@ -9,6 +10,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class CodeCompletionItem(
     EditorTextSymbol symbol,
+    Func<string, Control?> createDocumentation,
     string? replacement = null
 ) : ICompletionData
 {
@@ -22,7 +24,7 @@ internal sealed class CodeCompletionItem(
     public object Content => symbol.name;
 
     /// <inheritdoc/>
-    public object Description => symbol.description;
+    public object? Description => createDocumentation(symbol.description);
 
     /// <inheritdoc/>
     public double Priority => 0;

@@ -198,7 +198,7 @@ internal sealed partial class AvaloniaCodeEditor
             .ToArray();
         if (matching.Length == 0) return;
 
-        ShowCompletion(start, offset, prefix, matching.Select(static symbol => new CodeCompletionItem(symbol)));
+        ShowCompletion(start, offset, prefix, matching.Select(symbol => new CodeCompletionItem(symbol, CreateCodeDocumentation)));
     }
 
     private void ShowCompletion(
@@ -255,19 +255,31 @@ internal sealed partial class AvaloniaCodeEditor
     private void SetCodeHover(string? text)
     {
         Control view = Code.TextArea.TextView;
-        if (!Equals((ToolTip.GetTip(view) as ToolTip)?.Tag, text))
+        ToolTip? tip = ToolTip.GetTip(view) as ToolTip;
+        if (text is null)
         {
-            ToolTip.SetTip(
-                view,
-                text is null ? null : new ToolTip
-                {
-                    Classes = { "code-hover" },
-                    Tag = text,
-                    Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 }
-                }
-            );
+            ToolTip.SetTip(view, null);
+        }
+        else if (tip is not null)
+        {
+            if (!Equals(tip.Tag, text))
+            {
+                tip.Tag = text;
+                tip.Content = CreateCodeDocumentation(text);
+            }
+        }
+        else
+        {
+            ToolTip.SetTip(view, new ToolTip
+            {
+                Classes = { "code-hover" },
+                Tag = text,
+                Content = CreateCodeDocumentation(text)
+            });
         }
     }
+
+    private Control? CreateCodeDocumentation(string description) => CodeDocumentationCard.Create(description, FindBrush);
 
     private string? FindSymbol(
         EditorTextAnalysis analysis,

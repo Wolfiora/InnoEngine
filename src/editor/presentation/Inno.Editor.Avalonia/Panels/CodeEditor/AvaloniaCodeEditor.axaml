@@ -1,9 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:edit="using:AvaloniaEdit"
+             xmlns:editor="using:Inno.Editor.Avalonia"
              x:Class="Inno.Editor.Avalonia.AvaloniaCodeEditor">
-  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorCodeBackground}">
-    <Border Background="{DynamicResource EditorCodeHeader}" BorderBrush="{DynamicResource EditorCodeBorder}"
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}">
+    <Border Background="{DynamicResource EditorInlineBrush}" BorderBrush="{DynamicResource EditorDividerBrush}"
             BorderThickness="0,0,0,1" Padding="8,5">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
         <ComboBox x:Name="Documents" HorizontalAlignment="Stretch"
@@ -12,8 +13,8 @@
         <Button Grid.Column="2" x:Name="CompleteCode" Content="Complete" />
       </Grid>
     </Border>
-    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="monospace" FontSize="13"
-                     Background="{DynamicResource EditorCodeBackground}"
+    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorFonts.code}"
+                     Background="{DynamicResource EditorCanvasBrush}"
                      Foreground="{DynamicResource EditorCodeForeground}"
                      LineNumbersForeground="{DynamicResource EditorCodeLineNumber}"
                      ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
@@ -29,9 +30,15 @@
         </ContextMenu>
       </edit:TextEditor.ContextMenu>
     </edit:TextEditor>
-    <Border Grid.Row="2" Background="{DynamicResource EditorCodeHeader}"
-            BorderBrush="{DynamicResource EditorCodeBorder}" BorderThickness="0,1,0,0" Padding="8,4">
-      <TextBlock x:Name="CodeStatus" Classes="secondary" TextWrapping="Wrap" />
+    <Border Grid.Row="2" BorderBrush="{DynamicResource EditorDividerBrush}" BorderThickness="0,1,0,0" Padding="8,4">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+        <TextBlock x:Name="CodeStatus" Classes="secondary" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding #CodeZoom.Value, StringFormat='{}{0:0}'}"
+                   VerticalAlignment="Center" />
+        <Slider Grid.Column="2" x:Name="CodeZoom" Classes="editor-zoom" Minimum="9" Maximum="28" Value="13"
+                SmallChange="1" LargeChange="3" TickFrequency="1" IsSnapToTickEnabled="True"
+                AutomationProperties.Name="Code font size" />
+      </Grid>
     </Border>
   </Grid>
 </UserControl>
