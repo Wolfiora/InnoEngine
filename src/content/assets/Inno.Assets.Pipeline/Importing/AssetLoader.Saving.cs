@@ -69,6 +69,11 @@ public sealed partial class AssetLoader
         string relativePath,
         AssetObject asset
     ) {
+        if (m_recordsByID.TryGetValue(asset.identity.persistentID, out AssetRecord? record)
+            && record.meta.parentPersistentId != Guid.Empty
+        ) {
+            return false;
+        }
         if (GetMount(relativePath).isReadOnly)
         {
             throw new InvalidOperationException($"Asset source '{relativePath}' is read-only.");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Inno.Assets;
 using Inno.Core.Serialization;
 
@@ -17,4 +18,7 @@ internal sealed class AssetSourceMeta : ISerializable
 
     [SerializableProperty]
     internal byte[] importerSettingsBytes { get; set; } = [];
+
+    [SerializableProperty]
+    internal Dictionary<string, byte[]> childContributorSettings { get; set; } = new(StringComparer.Ordinal);
 }

@@ -65,7 +65,7 @@ public sealed class EditorModuleConfiguration : EditorModule
     /// The matching mounted paths and their serialized reference tokens.
     /// </returns>
     [ScriptingApiIgnore]
-    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(string contract)
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(string contract)
         => AssetReferenceChoices.Read(
             m_pipeline,
             AssetDeploymentScope.AuthoringOnly,

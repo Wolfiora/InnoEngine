@@ -53,12 +53,7 @@ public sealed partial class AssetPipeline
     /// <returns>
     /// The settings copy and the fingerprint required for saving it.
     /// </returns>
-    public AssetImportSettingsSnapshot GetImportSettings(AssetPath path)
-    {
-        EnsureOwnerThread();
-        using IDisposable operationScope = AcquireOperation();
-        return GetLoader().GetImportSettings(path);
-    }
+    public AssetImportSettingsSnapshot GetImportSettings(AssetPath path) => GetImportSettings(path, null);
 
     /// <summary>
     /// Saves import settings with conflict detection and immediately attempts to reimport the source.
@@ -82,17 +77,7 @@ public sealed partial class AssetPipeline
         AssetPath path,
         ISerializable? settings,
         string expectedFingerprint
-    ) {
-        EnsureOwnerThread();
-        using IDisposable operationScope = AcquireOperation();
-        _ = NormalizeMutationPath(path, nameof(path));
-        AssetLoader loader = GetLoader();
-        bool imported = loader.SaveImportSettings(path, settings, expectedFingerprint);
-        GetFileSystem().Refresh();
-        _ = loader.TryGetPersistentID(path, out Guid persistentID);
-        PublishMutation(new AssetChange(AssetChangeKind.Modified, persistentID, path));
-        return imported;
-    }
+    ) => SaveImportSettings(path, settings, expectedFingerprint, null);
 
     /// <summary>
     /// Saves an asset to its current source path.
@@ -375,6 +360,32 @@ public sealed partial class AssetPipeline
                 fileSystem.Start();
             }
         }
+    }
+
+    internal AssetImportSettingsSnapshot GetImportSettings(
+        AssetPath path,
+        string? childContributorID
+    ) {
+        EnsureOwnerThread();
+        using IDisposable operationScope = AcquireOperation();
+        return GetLoader().GetImportSettings(path, childContributorID);
+    }
+
+    internal bool SaveImportSettings(
+        AssetPath path,
+        ISerializable? settings,
+        string expectedFingerprint,
+        string? childContributorID
+    ) {
+        EnsureOwnerThread();
+        using IDisposable operationScope = AcquireOperation();
+        _ = NormalizeMutationPath(path, nameof(path));
+        AssetLoader loader = GetLoader();
+        bool imported = loader.SaveImportSettings(path, settings, expectedFingerprint, childContributorID);
+        GetFileSystem().Refresh();
+        _ = loader.TryGetPersistentID(path, out Guid persistentID);
+        PublishMutation(new AssetChange(AssetChangeKind.Modified, persistentID, path));
+        return imported;
     }
 
     private string NormalizeMutationPath(

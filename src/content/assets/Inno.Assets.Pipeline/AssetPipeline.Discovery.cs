@@ -21,6 +21,28 @@ namespace Inno.Assets.Pipeline;
 public sealed partial class AssetPipeline
 {
     /// <summary>
+    /// Gets the last successfully published children of the specified primary asset.
+    /// </summary>
+    /// <param name="parentID">
+    /// The persistent identity assigned to the source asset.
+    /// </param>
+    /// <returns>
+    /// Child descriptors without loading the child objects.
+    /// </returns>
+    public IReadOnlyList<AssetChildInfo> GetChildren(Guid parentID) => GetLoader().GetChildren(parentID);
+
+    /// <summary>
+    /// Gets a child descriptor, including its last display metadata if the child is now missing.
+    /// </summary>
+    /// <param name="persistentID">
+    /// The child asset identity.
+    /// </param>
+    /// <returns>
+    /// The descriptor, or null if the identity does not belong to a known child.
+    /// </returns>
+    public AssetChildInfo? GetChildInfo(Guid persistentID) => GetLoader().GetChildInfo(persistentID);
+
+    /// <summary>
     /// Ends initial authoring extension discovery and strictly retries dependent imports.
     /// </summary>
     /// <remarks>
@@ -51,6 +73,23 @@ public sealed partial class AssetPipeline
         AssetPath path,
         out Type? assetType
     ) => GetLoader().TryGetAssetType(path, out assetType);
+
+    /// <summary>
+    /// Resolves the published type of a primary or child without loading it.
+    /// </summary>
+    /// <param name="persistentID">
+    /// The asset's persistent identity.
+    /// </param>
+    /// <param name="assetType">
+    /// The concrete type when available.
+    /// </param>
+    /// <returns>
+    /// Whether the published asset type is available.
+    /// </returns>
+    public bool TryGetAssetType(
+        Guid persistentID,
+        out Type? assetType
+    ) => GetLoader().TryGetAssetType(persistentID, out assetType);
 
     /// <summary>
     /// Tries to resolve a persistent identity without loading the asset.

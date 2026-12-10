@@ -104,7 +104,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Mounted paths and persistent asset reference tokens.
     /// </returns>
     [ScriptingApiIgnore]
-    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         Type assetType,
         AssetDeploymentScope scope,
         AssetPath? owner = null

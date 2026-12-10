@@ -30,6 +30,7 @@ internal sealed partial class AvaloniaFileBrowser
     private readonly HashSet<AssetSourceID> m_writableSources = [];
     private readonly Stack<AssetPath?> m_backHistory = new();
     private readonly Stack<AssetPath?> m_forwardHistory = new();
+    private HashSet<Guid> m_expandedAssets = [];
 
     private void AddBrowserPanes()
     {
@@ -51,7 +52,14 @@ internal sealed partial class AvaloniaFileBrowser
                     return;
                 }
                 Navigate(entry.parent);
-                Enqueue(new EditorActionRequest("editor/select", [entry.reference]));
+                if (entry.child is not null)
+                {
+                    SelectChild(entry);
+                }
+                else
+                {
+                    Enqueue(new EditorActionRequest("editor/select", [entry.reference]));
+                }
             }
             else
             {
@@ -116,6 +124,9 @@ internal sealed partial class AvaloniaFileBrowser
         m_updating = true;
         try
         {
+            m_expandedAssets = m_assetItems.Values.Where(static item => item.IsExpanded)
+                .Select(static item => ((EntryRow)item.Tag!).reference.persistentID)
+                .ToHashSet();
             m_folderItems.Clear();
             m_assetItems.Clear();
             m_fileMounts.Clear();
@@ -226,6 +237,17 @@ internal sealed partial class AvaloniaFileBrowser
             {
                 EntryRow entry = CreateEntry(icons, child);
                 var asset = new TreeViewItem { Tag = entry, Header = EditorIcons.Label(entry.icon, entry.name) };
+                if (pipeline.TryGetPersistentID(entry.path, out Guid parentID))
+                {
+                    foreach (AssetChildInfo descriptor in pipeline.GetChildren(parentID))
+                    {
+                        EntryRow row = CreateChildEntry(icons, entry, descriptor);
+                        var childItem = new TreeViewItem { Tag = row, Header = EditorIcons.Label(row.icon, row.name) };
+                        AutomationProperties.SetName(childItem, row.name);
+                        asset.Items.Add(childItem);
+                    }
+                }
+                asset.IsExpanded = m_expandedAssets.Contains(entry.reference.persistentID);
                 AutomationProperties.SetName(asset, entry.name);
                 m_assetItems.Add(entry.path, asset);
                 item.Items.Add(asset);

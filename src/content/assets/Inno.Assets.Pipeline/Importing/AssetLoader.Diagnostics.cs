@@ -101,7 +101,7 @@ public sealed partial class AssetLoader
         string? settingsFailure = null;
         try
         {
-            settingsHash = ComputeSha256Hex(ReadImportSettingsBytesLocked(relativePath, importer));
+            settingsHash = GetImportSettingsHash(importer, ReadMetadata(GetMetaPath(relativePath)));
         }
         catch (Exception secondaryFailure) when (
             secondaryFailure is not OutOfMemoryException

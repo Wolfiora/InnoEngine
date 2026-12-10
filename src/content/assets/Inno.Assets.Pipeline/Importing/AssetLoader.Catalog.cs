@@ -221,6 +221,18 @@ public sealed partial class AssetLoader
             }
         });
 
+    internal bool TryGetAssetType(
+        Guid persistentID,
+        out Type? assetType
+    ) {
+        assetType = Execute(() => (
+            m_recordsByID.TryGetValue(persistentID, out AssetRecord? record) && !record.meta.isTombstone
+            ? ResolveRecordType(record)
+            : null
+        ));
+        return assetType is not null;
+    }
+
     private void LoadCatalogLocked()
     {
         AssetMeta[] catalogEntries;
@@ -366,6 +378,17 @@ public sealed partial class AssetLoader
 
     private void AddOrReplaceRecordLocked(AssetRecord record)
     {
+        if (record.meta.parentPersistentId != Guid.Empty)
+        {
+            m_recordsByID[record.persistentID] = record;
+            if (!m_childrenByParent.TryGetValue(record.meta.parentPersistentId, out HashSet<Guid>? children))
+            {
+                children = [];
+                m_childrenByParent.Add(record.meta.parentPersistentId, children);
+            }
+            children.Add(record.persistentID);
+            return;
+        }
         if (record.persistentID == Guid.Empty)
         {
             m_recordsByPath[record.relativePath] = record;
@@ -423,7 +446,9 @@ public sealed partial class AssetLoader
             return record.asset.GetType();
         }
         var typeRef = new TypeRef(record.stableTypeID);
-        Type? importerType = m_importers.FindByID(record.meta.importerId)?.targetAssetType;
+        Type? importerType = record.meta.parentPersistentId == Guid.Empty
+                             ? m_importers.FindByID(record.meta.importerId)?.targetAssetType
+                             : null;
         return m_types.TryResolve(typeRef, out Type? type) && typeof(AssetObject).IsAssignableFrom(type)
                ? type
                : importerType is { IsAbstract: false } ? importerType : null;
@@ -478,18 +503,23 @@ public sealed partial class AssetLoader
         );
     }
 
-    private void CommitCatalogLocked()
-    {
-        AssetMeta[] entries = m_recordsByID.Values
+    private IEnumerable<AssetMeta> EnumerateCatalogEntriesLocked()
+        => m_recordsByID.Values
             .Concat(m_recordsByPath.Values.Where(static record => record.persistentID == Guid.Empty))
             .Distinct()
-            .Select(static record => record.meta)
+            .Select(static record => record.meta);
+
+    private void CommitCatalogLocked() => SynchronizeCatalogDiagnostics(PersistCatalogLocked(EnumerateCatalogEntriesLocked()));
+
+    private AssetMeta[] PersistCatalogLocked(IEnumerable<AssetMeta> catalog)
+    {
+        AssetMeta[] entries = catalog
             .OrderBy(static meta => meta.relativePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static meta => meta.persistentId)
             .ToArray();
         try
         {
             m_catalog.Commit(entries);
-            m_diagnostics.ResolveCatalog();
         }
         catch (Exception exception)
         {
@@ -499,6 +529,12 @@ public sealed partial class AssetLoader
             }
             throw;
         }
+        return entries;
+    }
+
+    private void SynchronizeCatalogDiagnostics(AssetMeta[] entries)
+    {
+        m_diagnostics.ResolveCatalog();
         m_diagnostics.SynchronizeImports(entries);
     }
 
@@ -526,7 +562,14 @@ public sealed partial class AssetLoader
             tombstone.stableTypeID = meta.stableAssetTypeId;
             tombstone.meta = meta;
             tombstone.payload = [];
-            m_recordsByID[meta.persistentId] = tombstone;
+            if (meta.parentPersistentId != Guid.Empty)
+            {
+                AddOrReplaceRecordLocked(tombstone);
+            }
+            else
+            {
+                m_recordsByID[meta.persistentId] = tombstone;
+            }
             return;
         }
         AssetRecord record = meta.persistentId == Guid.Empty

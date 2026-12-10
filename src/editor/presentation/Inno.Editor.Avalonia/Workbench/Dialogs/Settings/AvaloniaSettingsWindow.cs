@@ -20,7 +20,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
     private readonly IEditorInteractionHost m_interactions;
-    private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
+    private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
     private readonly TextBlock m_noResults = new() { Classes = { "secondary" }, Text = "No matching settings", Margin = new Thickness(8) };
@@ -36,7 +36,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     internal AvaloniaSettingsWindow(
         SettingsEditSession session,
         IEditorInteractionHost interactions,
-        Func<DragEventArgs, AssetPath?> resolveAssetDrag,
+        Func<DragEventArgs, Guid?> resolveAssetDrag,
         Action<Action> enqueue
     ) {
         m_session = session;

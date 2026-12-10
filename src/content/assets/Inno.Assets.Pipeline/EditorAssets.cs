@@ -10,6 +10,54 @@ namespace Inno.Assets.Pipeline;
 public static class EditorAssets
 {
     /// <summary>
+    /// Reads a detached copy of an asset child's producer settings from the source sidecar.
+    /// </summary>
+    /// <param name="path">
+    /// The primary asset's source path.
+    /// </param>
+    /// <param name="contributorID">
+    /// The producer registration ID.
+    /// </param>
+    /// <returns>
+    /// The current producer settings and the source metadata fingerprint.
+    /// </returns>
+    public static AssetImportSettingsSnapshot GetChildSettings(
+        AssetPath path,
+        string contributorID
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return RequireAuthoringPipeline().GetImportSettings(path, contributorID);
+    }
+
+    /// <summary>
+    /// Saves producer settings and immediately reimports the source.
+    /// </summary>
+    /// <param name="path">
+    /// The writable primary asset's source path.
+    /// </param>
+    /// <param name="contributorID">
+    /// The producer registration ID.
+    /// </param>
+    /// <param name="settings">
+    /// Updated settings of the producer's declared type, or null to restore defaults.
+    /// </param>
+    /// <param name="expectedFingerprint">
+    /// The source metadata fingerprint read with the settings.
+    /// </param>
+    /// <returns>
+    /// True when the import succeeded; false when the saved settings failed import.
+    /// </returns>
+    public static bool SaveChildSettings(
+        AssetPath path,
+        string contributorID,
+        ISerializable? settings,
+        string expectedFingerprint
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return RequireAuthoringPipeline().SaveImportSettings(path, settings, expectedFingerprint, contributorID);
+    }
+
+    /// <summary>
     /// Encodes a detached native asset with the current authoring pipeline's converters and reference context.
     /// </summary>
     /// <param name="asset">

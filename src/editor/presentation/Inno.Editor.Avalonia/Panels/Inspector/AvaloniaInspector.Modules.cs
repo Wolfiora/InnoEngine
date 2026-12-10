@@ -104,7 +104,7 @@ internal sealed partial class AvaloniaInspector
         return true;
     }
 
-    private IReadOnlyList<(AssetPath path, string token)> ReadModuleReferenceChoices(string contract)
+    private IReadOnlyList<AssetReferenceChoice> ReadModuleReferenceChoices(string contract)
         => m_interactions.TryGetModule(out EditorModuleConfiguration? configuration) && configuration is not null
            ? configuration.GetReferenceChoices(contract)
            : [];

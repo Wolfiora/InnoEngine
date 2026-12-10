@@ -98,7 +98,7 @@ public sealed class DataAssetDocuments : EditorModule
     /// <returns>
     /// Mounted paths and neutral asset reference tokens.
     /// </returns>
-    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         AssetPath owner,
         string contract
     ) => AssetReferenceChoices.Read(m_assets, AssetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));

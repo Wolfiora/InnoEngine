@@ -212,8 +212,8 @@ internal sealed partial class AvaloniaInspector
         JsonNode? value,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
-        Func<string, IReadOnlyList<(AssetPath path, string token)>> references,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<string, IReadOnlyList<AssetReferenceChoice>> references,
+        Func<DragEventArgs, Guid?> resolveDrag,
         Action<JsonNode?> commit
     ) {
         if (schema.kind == EditorActionValueKind.Nullable)
@@ -326,8 +326,8 @@ internal sealed partial class AvaloniaInspector
         JsonNode? value,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
-        Func<string, IReadOnlyList<(AssetPath path, string token)>> references,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<string, IReadOnlyList<AssetReferenceChoice>> references,
+        Func<DragEventArgs, Guid?> resolveDrag,
         Action<JsonNode?> commit
     ) {
         EditorActionValueContract key = contracts[schema.keyContract];
@@ -391,8 +391,8 @@ internal sealed partial class AvaloniaInspector
         JsonArray values,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
-        Func<string, IReadOnlyList<(AssetPath path, string token)>> references,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<string, IReadOnlyList<AssetReferenceChoice>> references,
+        Func<DragEventArgs, Guid?> resolveDrag,
         Action<JsonNode?> commit
     ) => CreateDataRows(
         values,

@@ -224,6 +224,7 @@ public sealed partial class AssetLoader
         m_importGraph.RemoveNode(oldNormalized);
         record.relativePath = newNormalized;
         record.meta.relativePath = newNormalized;
+        RelocateChildrenLocked(record, newNormalized);
         AssetImporter? importer = m_importers.FindByPath(newNormalized);
         if (importer is null)
         {
@@ -313,24 +314,11 @@ public sealed partial class AssetLoader
                 continue;
             }
 
-            record.meta.isTombstone = true;
-            record.meta.importStatus = (int)AssetImportStatus.Missing;
-            record.meta.diagnostics = [$"Source '{recordPath}' was removed."];
-            record.meta.artifactKey = string.Empty;
-            // A returning source must be recoverable without the retired managed generation.
-            record.payload = [];
-            m_runtimeGraph.ReplaceDependencies(record.persistentID, []);
+            string diagnostic = $"Source '{recordPath}' was removed.";
+            RetireChildrenLocked(record.persistentID, diagnostic);
+            MarkRecordMissingLocked(record, diagnostic);
             if (record.asset is not null)
             {
-                m_dependencyRetention.Remove(record.asset);
-                m_runtimeOwner.Initialize(
-                    record.asset,
-                    AssetPath.Parse(recordPath),
-                    record.meta.sourceHash,
-                    ReadOnlyMemory<byte>.Empty,
-                    true,
-                    record.asset.contentVersion + 1
-                );
                 PublishReloaded(record.asset);
             }
         }
@@ -424,6 +412,7 @@ public sealed partial class AssetLoader
             m_importGraph.RemoveNode(record.relativePath);
             record.relativePath = destination;
             record.meta.relativePath = destination;
+            RelocateChildrenLocked(record, destination);
             record.meta.importStatus = (int)AssetImportStatus.Imported;
             record.meta.diagnostics = [];
             if (record.asset is not null)

@@ -15,6 +15,41 @@ internal sealed partial class AvaloniaInspector
 {
     private Action? m_updateNativeDocumentActions;
 
+    private bool TryRefreshAssetChild(
+        object? selected,
+        int count
+    ) {
+        if (count != 1 || selected is not AssetObject asset
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || assets.pipeline.GetChildInfo(asset.identity.persistentID) is not { } child
+            || !m_interactions.TryGetModule(out AssetFallbackInspection? fallback) || fallback is null
+        ) {
+            return false;
+        }
+        FinishInspectorEdit();
+        ClearPropertyDrawers();
+        m_inspectorSelection = [];
+        m_typeIcons.Clear();
+        m_inspectorInputs.Clear();
+        m_inspectorProperties.Children.Clear();
+
+        var (kind, rows, _) = fallback.Inspect(default, asset);
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            CreateTrackedIcon(
+                icons => (
+                    child.presentation.iconID is { } iconID
+                    ? icons.Resolve(iconID)
+                    : icons.GetTypeIcon(child.stableTypeID)
+                ),
+                IconIDs.FILE
+            ),
+            child.presentation.displayName,
+            asset.isMissing ? "Missing · " + kind : kind
+        );
+        AddFallbackRows([("Source", child.sourcePath.ToString()), .. rows], []);
+        return true;
+    }
+
     private bool TryRefreshAssetSelection(
         object? selected,
         int count

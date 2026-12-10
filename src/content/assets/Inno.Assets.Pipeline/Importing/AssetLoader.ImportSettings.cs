@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Inno.Assets;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
@@ -27,18 +29,7 @@ public sealed partial class AssetLoader
     /// <exception cref="InvalidDataException">
     /// The persisted settings cannot be restored by the current importer.
     /// </exception>
-    public AssetImportSettingsSnapshot GetImportSettings(AssetPath path)
-        => Execute(() =>
-        {
-            string normalized = NormalizeAssetPath(path);
-            AssetImporter importer = RequireSettingsImporterLocked(normalized);
-            byte[]? metadata = ReadMetadata(GetMetaPath(normalized));
-            byte[] settings = ReadImportSettingsBytes(importer, metadata);
-            return new AssetImportSettingsSnapshot(
-                RestoreImportSettingsLocked(importer, settings, null, normalized),
-                ComputeSha256Hex(metadata ?? [])
-            );
-        });
+    public AssetImportSettingsSnapshot GetImportSettings(AssetPath path) => GetImportSettings(path, null);
 
     /// <summary>
     /// Atomically saves importer settings and reimports the source. Failed imports retain both the saved settings
@@ -69,6 +60,35 @@ public sealed partial class AssetLoader
         AssetPath path,
         ISerializable? settings,
         string expectedFingerprint
+    ) => SaveImportSettings(path, settings, expectedFingerprint, null);
+
+    internal AssetImportSettingsSnapshot GetImportSettings(
+        AssetPath path,
+        string? childContributorID
+    ) => Execute(() =>
+    {
+        string normalized = NormalizeAssetPath(path);
+        AssetImporter importer = RequireSettingsImporterLocked(normalized);
+        byte[]? metadata = ReadMetadata(GetMetaPath(normalized));
+        byte[] settings = ReadImportSettingsBytes(importer, metadata);
+        return new AssetImportSettingsSnapshot(
+            childContributorID is null
+            ? RestoreImportSettingsLocked(importer, settings, null, normalized)
+            : RestoreSettingsLocked(
+                GetContributorLocked(importer, childContributorID).CreateSettings(),
+                ReadContributorSettings(metadata, childContributorID),
+                null,
+                normalized
+            ),
+            ComputeSha256Hex(metadata ?? [])
+        );
+    });
+
+    internal bool SaveImportSettings(
+        AssetPath path,
+        ISerializable? settings,
+        string expectedFingerprint,
+        string? childContributorID
     ) => Execute(() =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
@@ -78,10 +98,12 @@ public sealed partial class AssetLoader
             throw new InvalidOperationException("Import settings can only be edited in the active writable source mount.");
         }
         AssetImporter importer = RequireSettingsImporterLocked(normalized);
-        ISerializable? defaults = importer.CreateImportSettings();
+        ISerializable? defaults = childContributorID is null
+                                  ? importer.CreateImportSettings()
+                                  : GetContributorLocked(importer, childContributorID).CreateSettings();
         if (settings is not null && (defaults is null || settings.GetType() != defaults.GetType()))
         {
-            throw new ArgumentException($"Settings do not match importer '{importer.importerID}'.", nameof(settings));
+            throw new ArgumentException($"Settings do not match producer '{childContributorID ?? importer.importerID}'.", nameof(settings));
         }
         byte[] encoded = settings is null ? [] : CaptureImportSettingsLocked(settings, normalized, null);
         string metaPath = GetMetaPath(normalized);
@@ -102,7 +124,18 @@ public sealed partial class AssetLoader
         ) {
             throw new InvalidDataException($"Source metadata for '{normalized}' does not match its importer.");
         }
-        source.importerSettingsBytes = encoded;
+        if (childContributorID is null)
+        {
+            source.importerSettingsBytes = encoded;
+        }
+        else if (encoded.Length == 0)
+        {
+            source.childContributorSettings.Remove(childContributorID);
+        }
+        else
+        {
+            source.childContributorSettings[childContributorID] = encoded;
+        }
         WriteAtomic(metaPath, m_serialization.Serialize(source));
         try
         {
@@ -142,10 +175,41 @@ public sealed partial class AssetLoader
                ?? throw new NotSupportedException($"No importer is registered for '{path}'.");
     }
 
-    private byte[] ReadImportSettingsBytesLocked(
-        string path,
-        AssetImporter importer
-    ) => ReadImportSettingsBytes(importer, ReadMetadata(GetMetaPath(path)));
+    private AssetChildContributor GetContributorLocked(
+        AssetImporter importer,
+        string contributorID
+    ) {
+        foreach (AssetChildContributorRegistry.Entry entry in m_childContributors.For(importer.targetAssetType))
+        {
+            if (string.Equals(entry.id, contributorID, StringComparison.Ordinal))
+            {
+                return entry.contributor;
+            }
+        }
+        throw new NotSupportedException($"Contributor '{contributorID}' does not support importer '{importer.importerID}'.");
+    }
+
+    private byte[] ReadContributorSettings(
+        byte[]? metadata,
+        string contributorID
+    ) => metadata is null
+         ? []
+         : m_serialization.Deserialize<AssetSourceMeta>(metadata).childContributorSettings
+             .GetValueOrDefault(contributorID) ?? [];
+
+    private string GetImportSettingsHash(
+        AssetImporter importer,
+        byte[]? metadata
+    ) {
+        string primaryHash = ComputeSha256Hex(ReadImportSettingsBytes(importer, metadata));
+        string childHashes = string.Concat(
+            m_childContributors.For(importer.targetAssetType).Select(entry =>
+                $"\n{entry.id}:{ComputeSha256Hex(ReadContributorSettings(metadata, entry.id))}")
+        );
+        return childHashes.Length == 0
+               ? primaryHash
+               : ComputeSha256Hex(Encoding.UTF8.GetBytes(primaryHash + childHashes));
+    }
 
     private byte[] ReadImportSettingsBytes(
         AssetImporter importer,
@@ -169,14 +233,20 @@ public sealed partial class AssetLoader
         byte[] bytes,
         AssetImportContext? context,
         string? ownerPath = null
+    ) => RestoreSettingsLocked(importer.CreateImportSettings(), bytes, context, ownerPath);
+
+    private ISerializable? RestoreSettingsLocked(
+        ISerializable? value,
+        byte[] bytes,
+        AssetImportContext? context,
+        string? ownerPath = null
     ) {
-        ISerializable? value = importer.CreateImportSettings();
         ownerPath ??= context!.assetPath.ToString();
         if (value is null)
         {
             if (bytes.Length != 0)
             {
-                throw new InvalidDataException($"Importer '{importer.importerID}' no longer declares the persisted settings type.");
+                throw new InvalidDataException("The producer no longer declares the persisted settings type.");
             }
             return null;
         }
@@ -251,7 +321,7 @@ public sealed partial class AssetLoader
         string hash;
         try
         {
-            hash = ComputeSha256Hex(ReadImportSettingsBytesLocked(record.relativePath, importer));
+            hash = GetImportSettingsHash(importer, ReadMetadata(path));
         }
         catch (Exception exception) when (
             exception is IOException or ArgumentException or InvalidOperationException or FormatException

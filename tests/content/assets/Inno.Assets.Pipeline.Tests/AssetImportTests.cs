@@ -23,6 +23,116 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetImportTests : AssetLoaderFixture
 {
     [Fact]
+    public void DuplicateChildIdentityRejectsImportAndRetainsLastGoodPrimary()
+    {
+        using var workspace = new TestWorkspace();
+        AssetPath path = AssetPath.Project("sample.childasset");
+        workspace.WriteText("sample.childasset", "one");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        Assert.Equal("one", primary.value);
+        AssetChildInfo original = Assert.Single(loader.GetChildren(primary.identity.persistentID));
+
+        workspace.WriteText("sample.childasset", "duplicate");
+
+        Assert.False(loader.Import(path));
+        Assert.Same(primary, loader.Load(path, typeof(MutableAsset)));
+        Assert.Equal("one", primary.value);
+        Assert.Equal(original, Assert.Single(loader.GetChildren(primary.identity.persistentID)));
+        Assert.True(loader.TryGetInfo(path, out AssetInfo? info));
+        Assert.Contains(info!.diagnostics, value => value.Contains("duplicate child identity", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Catalog.journal")]
+    [InlineData("Catalog.snapshot")]
+    public void CatalogWriteFailureDoesNotPublishCandidateChildren(string blockedFile)
+    {
+        using var workspace = new TestWorkspace();
+        AssetPath path = AssetPath.Project("sample.childasset");
+        workspace.WriteText("sample.childasset", "one");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        AssetChildInfo original = Assert.Single(loader.GetChildren(primary.identity.persistentID));
+        MutableAsset child = Assert.IsType<MutableAsset>(loader.Load(original.persistentID, typeof(MutableAsset)));
+        string catalogRoot = Path.Combine(workspace.libraryRoot, "AssetDatabase");
+        string blockedPath = Path.Combine(catalogRoot, blockedFile);
+        if (File.Exists(blockedPath))
+        {
+            File.Move(blockedPath, blockedPath + ".last-good");
+        }
+        Directory.CreateDirectory(blockedPath);
+        workspace.WriteText("sample.childasset", "two");
+
+        Assert.NotNull(Record.Exception(() => loader.Import(path)));
+        Assert.Equal(original, Assert.Single(loader.GetChildren(primary.identity.persistentID)));
+        Assert.Equal("one", primary.value);
+        Assert.Equal("child:one", child.value);
+        Assert.False(File.Exists(Path.Combine(catalogRoot, "Catalog.journal")));
+    }
+
+    [Fact]
+    public void ChildReloadFailureRetainsLastGoodGeneration()
+    {
+        using var workspace = new TestWorkspace();
+        AssetPath path = AssetPath.Project("sample.childasset");
+        workspace.WriteText("sample.childasset", "one");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        AssetChildInfo original = Assert.Single(loader.GetChildren(primary.identity.persistentID));
+        MutableAsset child = Assert.IsType<MutableAsset>(loader.Load(original.persistentID, typeof(MutableAsset)));
+        child.rejectPayloadChanges = true;
+        workspace.WriteText("sample.childasset", "two");
+
+        Assert.False(loader.Import(path));
+        Assert.Equal(original, Assert.Single(loader.GetChildren(primary.identity.persistentID)));
+        Assert.Equal("one", primary.value);
+        Assert.Equal("child:one", child.value);
+    }
+
+    [Fact]
+    public void ChildrenKeepIdentityAcrossReimportAndRestartAndAreNotFiles()
+    {
+        using var workspace = new TestWorkspace();
+        AssetPath path = AssetPath.Project("sample.childasset");
+        workspace.WriteText("sample.childasset", "one");
+        Guid primaryID;
+        Guid childID;
+        using (AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
+        {
+            MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+            primaryID = primary.identity.persistentID;
+            AssetChildInfo child = Assert.Single(loader.GetChildren(primaryID));
+            childID = child.persistentID;
+            Assert.NotEqual(primaryID, childID);
+            Assert.Equal(path, child.sourcePath);
+            MutableAsset canonical = Assert.IsType<MutableAsset>(loader.Load(childID, typeof(MutableAsset)));
+            Assert.Equal("child:one", canonical.value);
+            Assert.Same(primary, loader.Load(path, typeof(MutableAsset)));
+            Assert.False(loader.Save(canonical));
+
+            workspace.WriteText("sample.childasset", "renamed");
+            Assert.True(loader.Import(path));
+            AssetChildInfo renamed = Assert.Single(loader.GetChildren(primaryID));
+            Assert.Equal(childID, renamed.persistentID);
+            Assert.Equal("renamed", renamed.presentation.displayName);
+            Assert.Same(canonical, loader.Load(childID, typeof(MutableAsset)));
+            Assert.Equal("child:renamed", canonical.value);
+        }
+        using AssetLoader reopened = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        AssetChildInfo restored = Assert.Single(reopened.GetChildren(primaryID));
+        Assert.Equal(childID, restored.persistentID);
+        MutableAsset loaded = Assert.IsType<MutableAsset>(reopened.Load(childID, typeof(MutableAsset)));
+        Assert.Equal("child:renamed", loaded.value);
+
+        workspace.WriteText("sample.childasset", "removed");
+        Assert.True(reopened.Import(path));
+        Assert.Empty(reopened.GetChildren(primaryID));
+        Assert.True(loaded.isMissing);
+        Assert.NotSame(loaded, reopened.Load(path, typeof(MutableAsset)));
+    }
+
+    [Fact]
     public void ReadOnlyImportFailureDoesNotRewriteMetadataOrThrowAgainWhileRecordingFailure()
     {
         using var workspace = new TestWorkspace();

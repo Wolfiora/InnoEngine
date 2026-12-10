@@ -138,7 +138,14 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             if (!m_updating && m_assetDragPress is null && ReferenceEquals(args.Source, m_entries))
             {
-                QueueEntrySelection(args.AddedItems.OfType<EntryRow>().LastOrDefault());
+                if (args.AddedItems.OfType<EntryRow>().LastOrDefault() is { child: not null } child)
+                {
+                    SelectChild(child);
+                }
+                else
+                {
+                    QueueEntrySelection(args.AddedItems.OfType<EntryRow>().LastOrDefault());
+                }
             }
         };
         AddBrowserPanes();
@@ -220,10 +227,19 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         EditorSelectionSnapshot selection = m_interactions.GetSelection();
         m_selectionVersion = selection.version;
         HashSet<EditorObjectReference> references = selection.references.ToHashSet();
-        EntryRow[] selected = entries.Where(entry => references.Contains(entry.reference)).ToArray();
+        HashSet<Guid> selectedIDs = selection.references.Select(static reference => reference.persistentID).ToHashSet();
+        EntryRow[] selected = entries.Where(entry => (
+            entry.child is { } child
+            ? selectedIDs.Contains(child.persistentID)
+            : references.Contains(entry.reference)
+        )).ToArray();
         if (m_entries.Selection.Count != selected.Length || selected.Any(entry => !m_entries.SelectedItems!.Contains(entry)))
         {
-            EntryRow? anchor = Array.Find(selected, entry => entry.reference.runtimeIdentity == selection.anchor);
+            EntryRow? anchor = Array.Find(selected, entry => (
+                entry.child is { } child
+                ? child.persistentID == selection.primaryReference?.persistentID
+                : entry.reference.runtimeIdentity == selection.anchor
+            ));
             m_entries.SelectedItem = anchor;
             foreach (EntryRow entry in selected)
             {
@@ -233,20 +249,27 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                 }
             }
         }
-        if (Array.Find(selected, entry => entry.reference == selection.primaryReference) is EntryRow { isDirectory: false } asset
+        if (Array.Find(
+            selected,
+            entry => entry.child is null && entry.reference == selection.primaryReference
+        ) is EntryRow { isDirectory: false } asset
             && asset.parent == m_directory && m_assetItems.TryGetValue(asset.path, out TreeViewItem? item)
         ) {
             m_folders.SelectedItem = item;
         }
-        else if (m_folders.SelectedItem is TreeViewItem { Tag: EntryRow })
-        {
+        else if (m_folders.SelectedItem is TreeViewItem { Tag: EntryRow row }
+                 && row.child?.persistentID != selection.primaryReference?.persistentID
+        ) {
             SyncFolder();
         }
     }
 
     private void QueueEntrySelection(EntryRow? endpoint)
     {
-        List<EditorObjectReference> selected = m_entries.SelectedItems!.OfType<EntryRow>().Select(entry => entry.reference).ToList();
+        List<EditorObjectReference> selected = m_entries.SelectedItems!.OfType<EntryRow>()
+            .Where(static entry => entry.child is null)
+            .Select(static entry => entry.reference)
+            .ToList();
         if (endpoint is not null && selected.Remove(endpoint.reference))
         {
             selected.Add(endpoint.reference);
@@ -287,6 +310,11 @@ internal sealed partial class AvaloniaFileBrowser : Grid
 
     private void OpenEntry(EntryRow entry)
     {
+        if (entry.child is not null)
+        {
+            SelectChild(entry);
+            return;
+        }
         if (entry.isDirectory)
         {
             Navigate(entry.path);
@@ -339,7 +367,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             var open = new MenuItem
             {
                 Header = "Open",
-                IsEnabled = entry.isDirectory || m_interactions.Query(openRequest).canExecute
+                IsEnabled = entry.child is not null || entry.isDirectory || m_interactions.Query(openRequest).canExecute
             };
             open.Click += (
                 _,
@@ -454,9 +482,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         IEnumerable<AssetFileEntry> entries;
         if (search.Length != 0)
         {
-            entries = pipeline.GetFileSystemEntries().Where(
-                entry => entry.assetPath.localPath.Length > 0 && entry.name.Contains(search, StringComparison.OrdinalIgnoreCase)
-            );
+            entries = pipeline.GetFileSystemEntries().Where(entry => entry.assetPath.localPath.Length > 0);
             entries = directory is { } current
                       ? entries.Where(entry => entry.source == current.source)
                       : entries.Where(entry => entry.source != AssetSourceID.project && m_fileMounts.ContainsKey(entry.source));
@@ -469,9 +495,63 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         }
 
         return OrderEntries(entries)
-            .Select(entry => CreateEntry(icons, entry, search.Length == 0 ? null : DisplaySearchFolder(entry.parentAssetPath)))
+            .SelectMany(entry =>
+            {
+                EntryRow primary = CreateEntry(icons, entry, search.Length == 0 ? null : DisplaySearchFolder(entry.parentAssetPath));
+                if (search.Length == 0)
+                {
+                    return [primary];
+                }
+                IEnumerable<EntryRow> children = entry.isDirectory || !pipeline.TryGetPersistentID(entry.assetPath, out Guid parentID)
+                    ? []
+                    : pipeline.GetChildren(parentID)
+                        .Where(child => child.presentation.displayName.Contains(search, StringComparison.OrdinalIgnoreCase))
+                        .Select(child => CreateChildEntry(icons, primary, child, primary.path.ToString()));
+                return entry.name.Contains(search, StringComparison.OrdinalIgnoreCase) ? children.Prepend(primary) : children;
+            })
             .ToArray();
     }
+
+    private void SelectChild(EntryRow entry)
+        => m_enqueue(() =>
+        {
+            if (entry.child is { } child && TryGetChildPipeline(out AssetPipeline pipeline))
+            {
+                IAssetLookup lookup = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
+                if (lookup.TryLoad<AssetObject>(child.persistentID, out AssetObject? target) && target is { isMissing: false })
+                {
+                    m_interactions.SetSelection([target], target);
+                }
+            }
+        });
+
+    private bool TryGetChildPipeline(out AssetPipeline pipeline)
+    {
+        if (m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null)
+        {
+            pipeline = assets.pipeline;
+            return true;
+        }
+        pipeline = null!;
+        return false;
+    }
+
+    private static EntryRow CreateChildEntry(
+        EditorTypeIcons icons,
+        EntryRow primary,
+        AssetChildInfo child,
+        string? location = null
+    ) => new(
+        primary.path,
+        primary.parent,
+        primary.reference,
+        child.presentation.displayName,
+        false,
+        false,
+        child.presentation.iconID is { } iconID ? icons.Resolve(iconID) : icons.GetTypeIcon(child.stableTypeID),
+        location,
+        child
+    );
 
     private static IOrderedEnumerable<AssetFileEntry> OrderEntries(IEnumerable<AssetFileEntry> entries)
         => entries.Where(static entry => entry.identity.runtimeIdentity.HasValue)
@@ -510,6 +590,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         bool isDirectory,
         bool isSample,
         EditorIcon icon,
-        string? searchFolder
+        string? searchFolder,
+        AssetChildInfo? child = null
     );
 }

@@ -15,7 +15,7 @@ internal static class AvaloniaContentControls
     internal static StackPanel Create(
         EditorPanelContent content,
         IEditorInteractionHost interactions,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope = AssetDeploymentScope.AuthoringOnly,
         Action<Action>? dispatch = null,
         Func<string, Control?>? createPropertyRow = null

@@ -45,8 +45,10 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     private readonly Dictionary<Guid, Task<AssetObject?>> m_inFlightIDLoads = [];
     private readonly AssetImporterRegistry m_importers;
     private readonly AssetBuildProcessorRegistry m_buildProcessors;
+    private readonly AssetChildContributorRegistry m_childContributors;
     private readonly Dictionary<string, AssetRecord> m_recordsByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, AssetRecord> m_recordsByID = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> m_childrenByParent = [];
     private readonly Dictionary<Guid, WeakReference<AssetObject>> m_missingAssets = [];
     private readonly Dictionary<Guid, SerializedMissingState> m_preservedMissingStates = [];
     private readonly DependencyGraph<Guid> m_runtimeGraph = new();
@@ -242,6 +244,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         m_log = logs.CreateLogger<AssetLoader>();
         m_importers = new AssetImporterRegistry(types);
         m_buildProcessors = new AssetBuildProcessorRegistry(types);
+        m_childContributors = new AssetChildContributorRegistry(types);
         m_mounts = byID;
         m_runtimeArtifactsOnly = runtimeArtifactsOnly;
         this.assetRoot = project.rootPath;

@@ -88,7 +88,7 @@ public sealed partial class AssetLoader
         {
             throw new IOException("Runtime asset content destination must be empty.");
         }
-        AssetRecord[] imported = m_recordsByPath.Values
+        AssetRecord[] imported = m_recordsByID.Values
             .Where(static record => (
                 !record.meta.isDirectory
                 && !record.meta.isTombstone
@@ -99,6 +99,7 @@ public sealed partial class AssetLoader
                         && record.meta.importStatus is (int)AssetImportStatus.Pending or (int)AssetImportStatus.Failed))
             ))
             .OrderBy(static record => record.relativePath, StringComparer.Ordinal)
+            .ThenBy(static record => record.persistentID)
             .ToArray();
         AssetRecord? invalidScope = imported.FirstOrDefault(static record =>
             !Enum.IsDefined((AssetDeploymentScope)record.meta.deploymentScope));
@@ -215,6 +216,15 @@ public sealed partial class AssetLoader
                 + string.Join(" | ", record.meta.diagnostics)
             );
         }
+        if (record.meta.parentPersistentId != Guid.Empty)
+        {
+            if (!m_recordsByID.TryGetValue(record.meta.parentPersistentId, out AssetRecord? parent))
+            {
+                throw new InvalidOperationException($"Runtime export has a missing source: {dependencyChain}.");
+            }
+            ValidateExportInputsLocked(parent, dependencyChain, validated, cancellationToken);
+            return;
+        }
 
         // Validate authoring inputs as well as deployed references. Editor last-good artifacts
         // remain available, but must never certify a build of failed or stale source content.
@@ -245,7 +255,7 @@ public sealed partial class AssetLoader
 
     private void ValidateRuntimeArtifactsLocked()
     {
-        foreach (AssetRecord record in m_recordsByPath.Values)
+        foreach (AssetRecord record in m_recordsByID.Values)
         {
             if (!IsMounted(record.relativePath))
             {

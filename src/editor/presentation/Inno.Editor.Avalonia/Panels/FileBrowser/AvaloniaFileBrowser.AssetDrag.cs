@@ -15,16 +15,30 @@ internal sealed partial class AvaloniaFileBrowser
 {
     private static readonly DataFormat<string> ASSET_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-asset-reference");
     private (PointerPressedEventArgs args, Point origin, EntryRow entry)? m_assetDragPress;
-    private EditorObjectReference? m_draggedAsset;
+    private EntryRow? m_draggedAsset;
 
     internal event Action<bool>? assetDragChanged;
 
-    internal AssetPath? ResolveDraggedAsset(DragEventArgs args)
-        => m_draggedAsset is { } reference && args.DataTransfer.TryGetValue(ASSET_DRAG_FORMAT) == reference.runtimeIdentity.ToString()
-           && m_interactions.TryResolveIdentity(reference.runtimeIdentity, out var target)
-           && target is AssetFileEntry { isDirectory: false } file && file.identity.persistentID == reference.persistentID
-           ? file.assetPath
-           : null;
+    internal Guid? ResolveDraggedAsset(DragEventArgs args)
+    {
+        if (m_draggedAsset is not { } entry || args.DataTransfer.TryGetValue(ASSET_DRAG_FORMAT) != DragIdentity(entry)
+            || !m_interactions.TryResolveIdentity(entry.reference.runtimeIdentity, out var target)
+            || target is not AssetFileEntry { isDirectory: false } file || file.identity.persistentID != entry.reference.persistentID
+            || !TryGetChildPipeline(out AssetPipeline pipeline)
+            || !pipeline.TryGetPersistentID(file.assetPath, out Guid parentID)
+        ) {
+            return null;
+        }
+        if (entry.child is not { } child)
+        {
+            return parentID;
+        }
+        if (child.parentID == parentID && pipeline.TryGetAssetType(child.persistentID, out _)
+        ) {
+            return child.persistentID;
+        }
+        return null;
+    }
 
     private void BindAssetDrag()
     {
@@ -71,10 +85,9 @@ internal sealed partial class AvaloniaFileBrowser
             return;
         }
         m_assetDragPress = null;
-        EditorObjectReference reference = press.entry.reference;
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(ASSET_DRAG_FORMAT, reference.runtimeIdentity.ToString()));
-        m_draggedAsset = reference;
+        data.Add(DataTransferItem.Create(ASSET_DRAG_FORMAT, DragIdentity(press.entry)));
+        m_draggedAsset = press.entry;
         args.Handled = true;
         try
         {
@@ -102,6 +115,16 @@ internal sealed partial class AvaloniaFileBrowser
             return;
         }
         m_assetDragPress = null;
-        Enqueue(new EditorActionRequest("editor/select", [press.entry.reference]));
+        if (press.entry.child is not null)
+        {
+            SelectChild(press.entry);
+        }
+        else
+        {
+            Enqueue(new EditorActionRequest("editor/select", [press.entry.reference]));
+        }
     }
+
+    private static string DragIdentity(EntryRow entry)
+        => entry.child is { } child ? child.persistentID.ToString("D") : entry.reference.runtimeIdentity.ToString();
 }

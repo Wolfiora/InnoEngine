@@ -82,11 +82,37 @@ public sealed partial class AssetLoader
         string recordPath = record.relativePath;
         m_recordsByPath.Remove(recordPath);
         m_importGraph.RemoveNode(recordPath);
+        RetireChildrenLocked(record.persistentID, diagnostic);
         if (record.persistentID == Guid.Empty)
         {
             return;
         }
 
+        MarkRecordMissingLocked(record, diagnostic);
+        if (record.asset is not null)
+        {
+            PublishReloaded(record.asset);
+        }
+    }
+
+    private void RetireChildrenLocked(
+        Guid parentID,
+        string diagnostic
+    ) {
+        foreach (AssetRecord child in GetChildRecordsLocked(parentID).Where(static child => !child.meta.isTombstone))
+        {
+            MarkRecordMissingLocked(child, diagnostic);
+            if (child.asset is not null)
+            {
+                PublishReloaded(child.asset);
+            }
+        }
+    }
+
+    private void MarkRecordMissingLocked(
+        AssetRecord record,
+        string diagnostic
+    ) {
         record.meta.isTombstone = true;
         record.meta.importStatus = (int)AssetImportStatus.Missing;
         record.meta.diagnostics = [diagnostic];
@@ -102,19 +128,18 @@ public sealed partial class AssetLoader
         m_dependencyRetention.Remove(record.asset);
         m_runtimeOwner.Initialize(
             record.asset,
-            AssetPath.Parse(recordPath),
+            AssetPath.Parse(record.relativePath),
             record.meta.sourceHash,
             ReadOnlyMemory<byte>.Empty,
             true,
             record.asset.contentVersion + 1
         );
-        PublishReloaded(record.asset);
     }
 
     private bool ReleaseRetiredCanonicalAssetsLocked()
     {
         bool releasedAny = false;
-        foreach (AssetRecord record in m_recordsByPath.Values.ToArray())
+        foreach (AssetRecord record in m_recordsByID.Values.ToArray())
         {
             AssetObject? asset = record.asset;
             if (asset is null)
@@ -165,6 +190,7 @@ public sealed partial class AssetLoader
         {
             m_retirement = new LifetimeScope();
             m_retirement.Own(m_buildProcessors);
+            m_retirement.Own(m_childContributors);
             m_retirement.Own(m_importers);
             m_retirement.Own(m_diagnostics);
             foreach (AssetRecord record in m_recordsByID.Values)
@@ -197,6 +223,7 @@ public sealed partial class AssetLoader
         m_sourceMetadataStage = null;
         m_recordsByPath.Clear();
         m_recordsByID.Clear();
+        m_childrenByParent.Clear();
         m_runtimeGraph.Clear();
         m_importGraph.Clear();
         m_missingAssets.Clear();
