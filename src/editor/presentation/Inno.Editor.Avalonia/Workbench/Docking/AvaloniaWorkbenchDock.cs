@@ -129,7 +129,7 @@ internal sealed class AvaloniaWorkbenchDock
                 _
             ) =>
             {
-                var overlay = new OverlayHost { Child = zoom.Wrap(new DockControl { Layout = layout }) };
+                var overlay = new OverlayHost { Content = zoom.Wrap(new DockControl { Layout = layout }) };
                 VisualTreeLifecycleBehavior.SetIsEnabled(overlay, true);
                 return overlay;
             });
