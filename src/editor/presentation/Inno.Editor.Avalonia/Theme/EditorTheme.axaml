@@ -44,6 +44,7 @@
           <SolidColorBrush x:Key="EditorDockSplitterBrush">#35373C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#565A64</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
+          <SolidColorBrush x:Key="EditorDocumentTabIndicatorBrush">#3574F0</SolidColorBrush>
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#A45B74</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#D1D3D9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#9FA2A8</SolidColorBrush>
@@ -209,6 +210,7 @@
           <SolidColorBrush x:Key="EditorDockSplitterBrush">#D2D5DC</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#AEB2BE</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
+          <SolidColorBrush x:Key="EditorDocumentTabIndicatorBrush">#366ACF</SolidColorBrush>
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#CB7698</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#5F6269</SolidColorBrush>
@@ -993,12 +995,13 @@
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem">
-    <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Margin" Value="6,6,0,6" />
-    <Setter Property="Padding" Value="10,1" />
-    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="12,0,8,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem:pointerover:not(:selected), DocumentTabStripItem:dragging:not(:selected)">
@@ -1006,8 +1009,8 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem:selected">
-    <Setter Property="Background" Value="{DynamicResource EditorTabSelectionBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorMutedTextBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
   </Style>
 </Styles>

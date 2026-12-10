@@ -36,9 +36,39 @@
   <Style Selector="dock|DocumentControl /template/ ContentControl#PART_EmptyContentHost">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="dock|DocumentTabStripItem /template/ ContentPresenter#PART_ClosePresenter Button">
+  <Style Selector="dock|DockControl#ViewportDock dock|DocumentTabStripItem:selected[IsActive=True]">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorDocumentTabIndicatorBrush}" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem /template/ ContentPresenter#PART_ClosePresenter Button,
+                   dock|DocumentTabStripItem /template/ ContentPresenter#PART_CompactClosePresenter Button">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="AutomationProperties.Name" Value="Close tab" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Ellipse x:Name="CloseHoverBackground" IsHitTestVisible="False" />
+          <Path Data="M0.5,0.5 L7.5,7.5 M7.5,0.5 L0.5,7.5"
+                Stroke="{DynamicResource EditorSecondaryTextBrush}"
+                StrokeThickness="1"
+                StrokeLineCap="Round"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Ellipse#CloseHoverBackground">
+      <Setter Property="Fill" Value="{DynamicResource EditorHoverBrush}" />
+    </Style>
+    <Style Selector="^:pressed /template/ Ellipse#CloseHoverBackground">
+      <Setter Property="Fill" Value="{DynamicResource EditorPressedBrush}" />
+    </Style>
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem:not(:selected):not(:pointerover):not(:focus-within) /template/ ContentPresenter#PART_ClosePresenter">
+    <Setter Property="Opacity" Value="0" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem">
     <Setter Property="DocumentContextMenu">
