@@ -505,6 +505,51 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ShutdownReleasesScriptHistoryHandlersWhileHistoryIsStillReferenced()
+    {
+        const string HISTORY_KIND = "tests/shutdown-history";
+        m_fixture.Write("Editor/ShutdownHistoryHandler.editor.cs", $$"""
+            using InnoEditor.Interactions;
+
+            [EditorHistoryHandler("{{HISTORY_KIND}}")]
+            public sealed class ShutdownHistoryHandler : EditorHistoryHandler
+            {
+                protected override void Validate(EditorHistoryChange change) {}
+
+                protected override EditorHistoryAvailability Query(
+                    EditorHistoryContext context,
+                    EditorHistoryChange change,
+                    EditorHistoryDirection direction
+                ) => EditorHistoryAvailability.Available();
+
+                protected override EditorHistoryResult Apply(
+                    EditorHistoryContext context,
+                    EditorHistoryChange change,
+                    EditorHistoryDirection direction
+                ) => EditorHistoryResult.Success();
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.Start();
+        ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+        Assert.True(compilation.success, FormatDiagnostics(compilation));
+        Assert.True(reload.ApplyPendingReload());
+
+        IEditorHistory history = runtime.context.history;
+        var change = new EditorHistoryChange(HISTORY_KIND, EditorHistoryPayload.FromBytes([1]));
+        history.RecordApplied("Test history entry", change);
+        Assert.True(history.Undo().succeeded);
+
+        runtime.Dispose();
+        reload.Dispose();
+        m_fixture.host.modules.generations.Wait();
+        GC.KeepAlive(history);
+    }
+
+    [Fact]
     public void ShutdownWaitsForPreviousRetirementBeforeUnloadingActiveScripts()
     {
         using var fixture = new ScriptingFixture(WriteUnavailableGenerationPlugin);
