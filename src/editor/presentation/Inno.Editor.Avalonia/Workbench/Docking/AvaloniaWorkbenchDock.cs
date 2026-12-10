@@ -7,7 +7,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -50,9 +53,14 @@ internal sealed class AvaloniaWorkbenchDock
     private readonly Dictionary<string, ContentControl> m_panelSlots = [];
     private readonly Dictionary<string, AvaloniaDockRegion> m_panelRegions = [];
     private readonly Region[] m_regions;
+    private readonly Action<string> m_closePanel;
+    private readonly Window m_mainWindow;
     private string m_saved = string.Empty;
     private long m_lastCapture;
     private bool m_retiring;
+    private Document? m_dragSource;
+    private Region? m_previewRail;
+    private Border? m_railMarker;
 
     static AvaloniaWorkbenchDock()
     {
@@ -78,8 +86,11 @@ internal sealed class AvaloniaWorkbenchDock
         DockControl center,
         DockControl left,
         DockControl right,
-        DockControl bottom
+        DockControl bottom,
+        Action<string> closePanel
     ) {
+        m_closePanel = closePanel;
+        m_mainWindow = window.window;
         m_regions =
         [
             CreateRegion(center, "Center"),
@@ -88,9 +99,30 @@ internal sealed class AvaloniaWorkbenchDock
             CreateRegion(bottom, "Bottom")
         ];
 
+        m_factory.DockableClosing += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Dockable is Document document)
+            {
+                args.Cancel = true;
+                m_closePanel(document.Id);
+            }
+        };
+        m_factory.DockableDocked += (
+            _,
+            _
+        ) => Dispatcher.UIThread.Post(NormalizeRegions);
+        AttachRailInput(m_mainWindow);
         m_factory.DefaultHostWindowLocator = () =>
         {
-            var host = new HostWindow { ShowInTaskbar = false, Focusable = true };
+            var host = new HostWindow
+            {
+                ShowInTaskbar = false,
+                Focusable = true,
+                WindowDecorations = WindowDecorations.BorderOnly
+            };
             host.Classes.Add("editor-workbench");
             host.ContentTemplate = new FuncDataTemplate<IRootDock>((
                 layout,
@@ -102,6 +134,7 @@ internal sealed class AvaloniaWorkbenchDock
                 return overlay;
             });
             zoom.Attach(host);
+            AttachRailInput(host);
             AddPanelStyles(host);
             host.Closing += OnFloatingWindowClosing;
             window.TrackFloatingWindow(host);
@@ -122,6 +155,33 @@ internal sealed class AvaloniaWorkbenchDock
 
     internal bool isDragging => m_factory.DockControls.OfType<DockControl>().Any(static control => control.IsDraggingDock);
 
+    internal void RegisterRail(
+        DockControl control,
+        AvaloniaDockRail rail
+    ) {
+        Region region = GetRegion(control);
+        region.rail = rail;
+        rail.DataContext = RegionPane(region);
+        DockProperties.SetIsDropArea(rail, true);
+        control.RegisterExternalDockSurface(rail);
+    }
+
+    internal void RestoreRailMarker(AvaloniaDockRail rail)
+    {
+        if (m_previewRail?.rail == rail && m_railMarker is { } marker && !rail.Children.Contains(marker))
+        {
+            rail.Children.Add(marker);
+        }
+    }
+
+    internal void RefreshRailPreview()
+    {
+        if (!isDragging)
+        {
+            ClearRailPreview();
+        }
+    }
+
     internal void Show(
         string id,
         string title,
@@ -135,8 +195,8 @@ internal sealed class AvaloniaWorkbenchDock
         if (document is null)
         {
             Region region = Home(id);
-            document = new Document { Id = id, Title = title, CanClose = false, CanPin = false, CanFloat = true };
-            IDock tabs = (IDock)region.root.DefaultDockable!;
+            document = new Document { Id = id, Title = title, CanClose = true, CanPin = false, CanFloat = true };
+            IDock tabs = RegionPane(region);
             m_factory.AddDockable(tabs, document);
             if (tabs.ActiveDockable is null)
             {
@@ -147,7 +207,7 @@ internal sealed class AvaloniaWorkbenchDock
         {
             if (document.OriginalOwner is not IDock previousDock || !ContainsDock(hiddenRegion.root, previousDock))
             {
-                document.OriginalOwner = hiddenRegion.root.DefaultDockable;
+                document.OriginalOwner = RegionPane(hiddenRegion);
             }
             m_factory.RestoreDockable(document);
         }
@@ -169,10 +229,11 @@ internal sealed class AvaloniaWorkbenchDock
         // Keep a dormant document in a main-window region when closing a floating panel.
         if (m_factory.FindRoot(document, static _ => true)?.Window is { } window)
         {
-            IDock target = (IDock)FindWindowRegion(window, id).root.DefaultDockable!;
+            IDock target = RegionPane(FindWindowRegion(window, id));
             m_factory.MoveDockable(owner, target, document, target.ActiveDockable);
         }
         m_factory.HideDockable(document);
+        NormalizeRegions();
     }
 
     internal IEnumerable<(string id, string title, bool active)> RailPanels(DockControl control)
@@ -225,9 +286,14 @@ internal sealed class AvaloniaWorkbenchDock
         {
             SetRoot(m_regions[index], roots[index]);
         }
+        NormalizeRegions();
     }
 
-    internal void RestoreCenter(string saved) => SetRoot(m_regions[0], DeserializeRoot(saved));
+    internal void RestoreCenter(string saved)
+    {
+        SetRoot(m_regions[0], DeserializeRoot(saved));
+        NormalizeRegions();
+    }
 
     internal string Capture(bool force)
     {
@@ -249,6 +315,10 @@ internal sealed class AvaloniaWorkbenchDock
     internal void CloseWindows()
     {
         m_retiring = true;
+        ClearRailPreview();
+        m_mainWindow.RemoveHandler(InputElement.PointerPressedEvent, OnRailPointerPressed);
+        m_mainWindow.RemoveHandler(InputElement.PointerMovedEvent, OnRailPointerMoved);
+        m_mainWindow.RemoveHandler(InputElement.PointerReleasedEvent, OnRailPointerReleased);
         foreach (HostWindow host in m_factory.HostWindows.OfType<HostWindow>().ToArray())
         {
             host.Close();
@@ -259,6 +329,10 @@ internal sealed class AvaloniaWorkbenchDock
         }
         foreach (Region region in m_regions)
         {
+            if (region.rail is { } rail)
+            {
+                region.control.UnregisterExternalDockSurface(rail);
+            }
             region.control.Layout = null;
         }
         m_panelSlots.Clear();
@@ -297,6 +371,141 @@ internal sealed class AvaloniaWorkbenchDock
             }
         };
         return region;
+    }
+
+    private void NormalizeRegions()
+    {
+        if (m_retiring)
+        {
+            return;
+        }
+        foreach (Region region in m_regions)
+        {
+            IDocumentDock[] panes = DocumentDocks(region.root).ToArray();
+            IDocumentDock? keep = panes.FirstOrDefault(static pane => pane.VisibleDockables is { Count: > 0 })
+                                  ?? panes.FirstOrDefault();
+            if (keep is null)
+            {
+                continue;
+            }
+            if (region.rail is { } rail)
+            {
+                rail.DataContext = keep;
+            }
+            foreach (IDocumentDock pane in panes)
+            {
+                pane.LayoutMode = DocumentLayoutMode.Tabbed;
+                pane.IsCollapsable = pane != keep;
+                if (pane != keep && pane.VisibleDockables is { Count: 0 })
+                {
+                    m_factory.CollapseDock(pane);
+                }
+            }
+            if (region.root.VisibleDockables?.Contains(region.root.DefaultDockable!) != true)
+            {
+                region.root.DefaultDockable = region.root.VisibleDockables?.FirstOrDefault();
+            }
+            IEnumerable<Document> floating = (region.root.Windows ?? [])
+                .OfType<IDockWindow>()
+                .Select(window => window.Layout)
+                .OfType<IRootDock>()
+                .SelectMany(Documents);
+            IEnumerable<Document> documents = Documents(region.root)
+                .Concat((region.root.HiddenDockables ?? []).OfType<Document>())
+                .Concat(floating);
+            foreach (Document document in documents)
+            {
+                document.CanClose = true;
+            }
+        }
+    }
+
+    private void AttachRailInput(Window window)
+    {
+        window.AddHandler(InputElement.PointerPressedEvent, OnRailPointerPressed, RoutingStrategies.Tunnel);
+        window.AddHandler(InputElement.PointerMovedEvent, OnRailPointerMoved, RoutingStrategies.Tunnel);
+        window.AddHandler(InputElement.PointerReleasedEvent, OnRailPointerReleased, RoutingStrategies.Tunnel);
+    }
+
+    private void OnRailPointerPressed(
+        object? sender,
+        PointerPressedEventArgs args
+    ) {
+        if (sender is Window window && args.GetCurrentPoint(window).Properties.IsLeftButtonPressed)
+        {
+            m_dragSource = args.Source is Visual visual
+                           ? (visual as DocumentTabStripItem ?? visual.FindAncestorOfType<DocumentTabStripItem>())?.DataContext as Document
+                           : null;
+        }
+    }
+
+    private Region? FindRail(PointerEventArgs args)
+    {
+        if (!isDragging || args.Source is not Visual source || !source.IsAttachedToVisualTree())
+        {
+            return null;
+        }
+        PixelPoint position = source.PointToScreen(args.GetPosition(source));
+        return m_regions.FirstOrDefault(region => (
+            region.rail is { IsEffectivelyVisible: true } rail
+            && rail.IsAttachedToVisualTree()
+            && new Rect(rail.Bounds.Size).Contains(rail.PointToClient(position))
+        ));
+    }
+
+    private void OnRailPointerMoved(
+        object? sender,
+        PointerEventArgs args
+    ) {
+        Region? region = m_dragSource is null ? null : FindRail(args);
+        if (region == m_previewRail)
+        {
+            return;
+        }
+        ClearRailPreview();
+        if (region?.rail is { } rail && m_dragSource is { } source)
+        {
+            var marker = new Border { Height = 28, Child = CreateIcon(source.Id), IsHitTestVisible = false };
+            marker[!Border.BackgroundProperty] = new DynamicResourceExtension("DockTargetIndicatorBrush");
+            rail.Children.Add(marker);
+            m_previewRail = region;
+            m_railMarker = marker;
+        }
+    }
+
+    private void OnRailPointerReleased(
+        object? sender,
+        PointerReleasedEventArgs args
+    ) {
+        if (args.InitialPressMouseButton == MouseButton.Left && m_dragSource is { } source && FindRail(args) is { } region)
+        {
+            // Give Dock the release first so it can unwind its pointer capture and projection.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (m_retiring || source.Owner is not IDock owner || owner is IRootDock)
+                {
+                    return;
+                }
+                if (!ContainsDock(region.root, owner))
+                {
+                    IDock target = RegionPane(region);
+                    m_factory.MoveDockable(owner, target, source, target.ActiveDockable);
+                }
+                m_closePanel(source.Id);
+            });
+        }
+        m_dragSource = null;
+        ClearRailPreview();
+    }
+
+    private void ClearRailPreview()
+    {
+        if (m_railMarker is { } marker)
+        {
+            m_previewRail?.rail?.Children.Remove(marker);
+        }
+        m_railMarker = null;
+        m_previewRail = null;
     }
 
     private void AddPanelStyles(StyledElement owner)
@@ -376,7 +585,7 @@ internal sealed class AvaloniaWorkbenchDock
             {
                 if (panel.Owner is IDock owner)
                 {
-                    IDock target = (IDock)FindWindowRegion(window, panel.Id).root.DefaultDockable!;
+                    IDock target = RegionPane(FindWindowRegion(window, panel.Id));
                     m_factory.MoveDockable(owner, target, panel, target.ActiveDockable);
                 }
             }
@@ -442,6 +651,17 @@ internal sealed class AvaloniaWorkbenchDock
         IDock target
     ) => root == target || (root.VisibleDockables ?? []).OfType<IDock>().Any(dock => ContainsDock(dock, target));
 
+    private static IEnumerable<IDocumentDock> DocumentDocks(IDock dock)
+        => dock is IDocumentDock documents
+           ? [documents]
+           : (dock.VisibleDockables ?? []).OfType<IDock>().SelectMany(DocumentDocks);
+
+    private static IDocumentDock RegionPane(Region region)
+    {
+        IDocumentDock[] panes = DocumentDocks(region.root).ToArray();
+        return panes.FirstOrDefault(static pane => pane.VisibleDockables is { Count: > 0 }) ?? panes.First();
+    }
+
     private static IEnumerable<Document> Documents(IDock dock)
         => (dock.VisibleDockables ?? []).SelectMany(static item => item switch
         {
@@ -480,5 +700,6 @@ internal sealed class AvaloniaWorkbenchDock
     ) {
         internal readonly DockControl control = control;
         internal IRootDock root = root;
+        internal AvaloniaDockRail? rail;
     }
 }

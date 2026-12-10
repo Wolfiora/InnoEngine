@@ -105,7 +105,18 @@ internal sealed partial class EditorWorkbench : UserControl
         m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
         this.gameView = game;
-        m_dock = new AvaloniaWorkbenchDock(window, presentation.zoom, ViewportDock, LeftDock, RightDock, BottomDock);
+        m_dock = new AvaloniaWorkbenchDock(
+            window,
+            presentation.zoom,
+            ViewportDock,
+            LeftDock,
+            RightDock,
+            BottomDock,
+            id => m_pending.Enqueue(() => _ = m_interactions.For("editor/global").Execute("editor/close-panel", id))
+        );
+        m_dock.RegisterRail(LeftDock, LeftRail);
+        m_dock.RegisterRail(RightDock, RightRail);
+        m_dock.RegisterRail(BottomDock, BottomRail);
     }
 
     internal AvaloniaConsole console => m_console;

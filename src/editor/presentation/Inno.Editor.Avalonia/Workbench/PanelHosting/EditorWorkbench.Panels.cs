@@ -115,7 +115,7 @@ internal sealed partial class EditorWorkbench
 
     private void UpdateRail(
         DockControl dock,
-        StackPanel rail
+        AvaloniaDockRail rail
     ) {
         (string id, string title, bool active)[] panels = m_dock.RailPanels(dock).ToArray();
         if (m_railPanels.TryGetValue(rail, out var previous) && previous.SequenceEqual(panels))
@@ -141,10 +141,12 @@ internal sealed partial class EditorWorkbench
             ));
             rail.Children.Add(button);
         }
+        m_dock.RestoreRailMarker(rail);
     }
 
     private void UpdateDockRegions()
     {
+        m_dock.RefreshRailPreview();
         UpdateRail(LeftDock, LeftRail);
         UpdateRail(RightDock, RightRail);
         UpdateRail(BottomDock, BottomRail);
