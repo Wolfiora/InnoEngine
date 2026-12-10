@@ -86,7 +86,12 @@ internal sealed partial class EditorWorkbench
                 {
                     if (view.content is { } content)
                     {
-                        PresentPanel(panel, content, () => CreatePanelContent(content, view.fillsPanel));
+                        PresentPanel(
+                            panel,
+                            content,
+                            () => CreatePanelContent(content, view.fillsPanel),
+                            view.opensInDocumentArea ? AvaloniaDockRegion.Center : AvaloniaDockRegion.Right
+                        );
                     }
                 });
             }
@@ -194,7 +199,7 @@ internal sealed partial class EditorWorkbench
         EditorPanelExtension panel,
         object content,
         Func<Control> createContent,
-        AvaloniaDockRegion home = AvaloniaDockRegion.Right
+        AvaloniaDockRegion home
     ) {
         if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
@@ -209,10 +214,10 @@ internal sealed partial class EditorWorkbench
         EditorPanelContent content,
         bool fillsPanel
     ) => fillsPanel
-        ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
-        : new ScrollViewer
-        {
-            Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
-            Padding = new Thickness(12)
-        };
+         ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
+         : new ScrollViewer
+         {
+             Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+             Padding = new Thickness(12)
+         };
 }

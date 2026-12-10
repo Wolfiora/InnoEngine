@@ -22,6 +22,12 @@ public abstract class EditorContentPanel : EditorPanel
     public virtual bool fillsPanel => false;
 
     /// <summary>
+    /// Gets whether a new panel tab belongs in the main document area.
+    /// Saved or user-selected placement takes precedence.
+    /// </summary>
+    public virtual bool opensInDocumentArea => false;
+
+    /// <summary>
     /// The current visible interval's content, or null when the panel is closed.
     /// </summary>
     [ScriptingApiIgnore]
