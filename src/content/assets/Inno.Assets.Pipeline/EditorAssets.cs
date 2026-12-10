@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Inno.Assets;
 using Inno.Core.Serialization;
 
@@ -89,6 +90,48 @@ public static class EditorAssets
     {
         ArgumentNullException.ThrowIfNull(bytes);
         return RequireAuthoringPipeline().CreateSourceStore().Decode<TAsset>(bytes);
+    }
+
+    /// <summary>
+    /// Reads native asset source bytes directly from the current authoring mount.
+    /// </summary>
+    /// <param name="path">
+    /// The mounted asset source path.
+    /// </param>
+    /// <returns>
+    /// Detached source bytes, the source fingerprint, and the mount's read-only state.
+    /// </returns>
+    public static AssetSourceSnapshot ReadNativeSource(AssetPath path)
+        => RequireAuthoringPipeline().CreateSourceStore().Read(path);
+
+    /// <summary>
+    /// Saves matching native asset source bytes and attempts to reimport the committed file.
+    /// </summary>
+    /// <param name="path">
+    /// The existing writable mounted source.
+    /// </param>
+    /// <param name="bytes">
+    /// The complete serialized native source.
+    /// </param>
+    /// <param name="expectedFingerprint">
+    /// The fingerprint of the last source snapshot or successful write.
+    /// </param>
+    /// <returns>
+    /// The committed source fingerprint and whether import succeeded. The source remains saved if import fails.
+    /// </returns>
+    /// <exception cref="IOException">
+    /// The source no longer matches the expected fingerprint or the source write failed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The destination is read-only or the caller does not own the current authoring pipeline.
+    /// </exception>
+    public static (string contentHash, bool imported) SaveNativeSource(
+        AssetPath path,
+        byte[] bytes,
+        string expectedFingerprint
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
+        return RequireAuthoringPipeline().SaveNativeSource(path, bytes, expectedFingerprint);
     }
 
     /// <summary>

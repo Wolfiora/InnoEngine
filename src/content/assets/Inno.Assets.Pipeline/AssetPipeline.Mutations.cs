@@ -33,15 +33,7 @@ public sealed partial class AssetPipeline
     {
         EnsureOwnerThread();
         using IDisposable operationScope = AcquireOperation();
-        AssetLoader loader = GetLoader();
-        bool imported = loader.Import(path);
-        if (imported)
-        {
-            GetFileSystem().Refresh();
-            _ = loader.TryGetPersistentID(path, out Guid persistentID);
-            PublishMutation(new AssetChange(AssetChangeKind.Modified, persistentID, path));
-        }
-        return imported;
+        return ImportSource(path);
     }
 
     /// <summary>
@@ -385,6 +377,30 @@ public sealed partial class AssetPipeline
         GetFileSystem().Refresh();
         _ = loader.TryGetPersistentID(path, out Guid persistentID);
         PublishMutation(new AssetChange(AssetChangeKind.Modified, persistentID, path));
+        return imported;
+    }
+
+    internal (string contentHash, bool imported) SaveNativeSource(
+        AssetPath path,
+        byte[] bytes,
+        string expectedFingerprint
+    ) {
+        EnsureOwnerThread();
+        using IDisposable operationScope = AcquireOperation();
+        string contentHash = CreateSourceStore().Save(path, bytes, expectedFingerprint);
+        return (contentHash, ImportSource(path));
+    }
+
+    private bool ImportSource(AssetPath path)
+    {
+        AssetLoader loader = GetLoader();
+        bool imported = loader.Import(path);
+        if (imported)
+        {
+            GetFileSystem().Refresh();
+            _ = loader.TryGetPersistentID(path, out Guid persistentID);
+            PublishMutation(new AssetChange(AssetChangeKind.Modified, persistentID, path));
+        }
         return imported;
     }
 

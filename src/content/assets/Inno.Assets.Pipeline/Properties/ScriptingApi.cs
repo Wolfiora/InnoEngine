@@ -21,6 +21,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AssetChildContributorAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetChildContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetImportSettingsSnapshot), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AssetSourceSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetArtifactWriter), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetBuildContext<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetBuildProcessor), ScriptingApiScope.Editor)]

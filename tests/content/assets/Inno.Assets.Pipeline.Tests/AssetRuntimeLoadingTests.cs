@@ -132,6 +132,56 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     }
 
     [Fact]
+    public void EditorNativeSourceSaveChecksDiskBeforeReimport()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("source.mutableasset", "saved");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        AssetPath path = AssetPath.Project("source.mutableasset");
+        MutableAsset asset = pipeline.Load<MutableAsset>(path);
+        Guid persistentID = asset.identity.persistentID;
+        using IDisposable scope = AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly));
+
+        AssetSourceSnapshot original = EditorAssets.ReadNativeSource(path);
+        Assert.Equal("saved", Encoding.UTF8.GetString(original.bytes));
+        Assert.False(original.isReadOnly);
+        workspace.WriteText("source.mutableasset", "external");
+        byte[] candidate = Encoding.UTF8.GetBytes("edited");
+        int importsBeforeSave = MutableAssetImporter.attempts;
+
+        Assert.Throws<IOException>(() => EditorAssets.SaveNativeSource(path, candidate, original.contentHash));
+        Assert.Equal(importsBeforeSave, MutableAssetImporter.attempts);
+        Assert.Equal("external", workspace.ReadText("source.mutableasset"));
+
+        AssetSourceSnapshot external = EditorAssets.ReadNativeSource(path);
+        (string contentHash, bool imported) = EditorAssets.SaveNativeSource(path, candidate, external.contentHash);
+        Assert.True(imported);
+        Assert.Equal(contentHash, EditorAssets.ReadNativeSource(path).contentHash);
+        Assert.Equal("edited", workspace.ReadText("source.mutableasset"));
+        MutableAsset reloaded = pipeline.Load<MutableAsset>(path);
+        Assert.Equal(persistentID, reloaded.identity.persistentID);
+        Assert.Equal("edited", reloaded.value);
+
+        (string invalidHash, bool importedInvalid) = EditorAssets.SaveNativeSource(path, "!invalid!"u8.ToArray(), contentHash);
+        Assert.False(importedInvalid);
+        Assert.Equal(invalidHash, EditorAssets.ReadNativeSource(path).contentHash);
+        Assert.Equal("!invalid!", workspace.ReadText("source.mutableasset"));
+    }
+
+    [Fact]
     public async Task FilenameScopesApplyToLookupsAndExportWithoutChangingImporters()
     {
         using var workspace = new TestWorkspace();
