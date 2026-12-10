@@ -108,10 +108,16 @@ public sealed class ArchitectureVerificationCommandTests
                     public abstract Microsoft.AspNetCore.Http.HttpContext context { get; }
                 }
                 """);
-            string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? Path.GetFullPath(Path.Combine(
-                RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
-                OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
-            ));
+            string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
+                          ?? Path.GetFullPath(
+                              Path.Combine(
+                                  RuntimeEnvironment.GetRuntimeDirectory(),
+                                  "..",
+                                  "..",
+                                  "..",
+                                  OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
+                              )
+                          );
             var start = new ProcessStartInfo(host) { WorkingDirectory = root, RedirectStandardOutput = true };
             start.ArgumentList.Add("build");
             start.ArgumentList.Add(project);

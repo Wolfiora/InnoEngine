@@ -274,8 +274,10 @@ public sealed class DotNetModuleSource : IModuleSource
 
         // A plugin can carry Editor assemblies alongside its Runtime entry assembly.
         // ValidateLoadedModule still enforces dependency scope for each individual assembly.
-        bool usesEditorScope = owned.Any(name =>
-            request.assemblyScopes.GetValueOrDefault(name, request.scope) == AssemblyScope.Editor
+        bool usesEditorScope = owned.Any(
+            name => (
+                request.assemblyScopes.GetValueOrDefault(name, request.scope) == AssemblyScope.Editor
+            )
         );
         foreach (ModuleCatalogContribution upstream in context.upstreamModules)
         {

@@ -189,11 +189,6 @@ public sealed partial class ShaderDocuments : EditorModule
 
     private SerializationContext context => AssetSerializationContext.Create(m_assets);
 
-    private static bool IsDirty(
-        ShaderDocument draft,
-        GraphDocumentController controller
-    ) => controller.isDirty || draft.hasSourceConflict;
-
     /// <summary>
     /// Borrows the existing graph owner for this active document; closed or retired handles fail.
     /// </summary>
@@ -240,8 +235,8 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             PreserveRecovery(draft, controller);
             draft.error = draft.hasSourceConflict
-                ? "Source changed externally · reload from disk or copy these edits to a project shader"
-                : string.Empty;
+                          ? "Source changed externally · reload from disk or copy these edits to a project shader"
+                          : string.Empty;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
                                         && RetirementPendingException.Find(failure) is null)
@@ -515,6 +510,11 @@ public sealed partial class ShaderDocuments : EditorModule
             }
         }
     }
+
+    private static bool IsDirty(
+        ShaderDocument draft,
+        GraphDocumentController controller
+    ) => controller.isDirty || draft.hasSourceConflict;
 
     private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 

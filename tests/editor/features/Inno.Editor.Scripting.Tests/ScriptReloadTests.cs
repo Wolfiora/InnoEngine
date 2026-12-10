@@ -217,10 +217,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         }
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AssertConsumerUsesSharedView(ScriptingFixture fixture)
-        => Assert.Equal(1, ReadVersion(fixture.ResolveActiveType("ConsumerView")));
-
     [Fact]
     public void SceneReloadParticipantSurvivesCollectionAndMigratesLiveScriptComponents()
     {
@@ -694,6 +690,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 => new EditorTextAnalysis([], [new EditorTextSymbol("{{symbol}}", string.Empty)], []);
         }
         """;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AssertConsumerUsesSharedView(ScriptingFixture fixture)
+        => Assert.Equal(1, ReadVersion(fixture.ResolveActiveType("ConsumerView")));
 
     private static void AssertRecoveredAvailability(AvailabilitySceneState state)
     {

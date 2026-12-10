@@ -8,6 +8,8 @@ using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
+using DockEdge = Avalonia.Controls.Dock;
+
 namespace Inno.Editor.Avalonia;
 
 internal static class AvaloniaContentControls
@@ -127,7 +129,7 @@ internal static class AvaloniaContentControls
         {
             if (items is DockPanel)
             {
-                DockPanel.SetDock(control, global::Avalonia.Controls.Dock.Top);
+                DockPanel.SetDock(control, DockEdge.Top);
             }
             items.Children.Add(control);
         }

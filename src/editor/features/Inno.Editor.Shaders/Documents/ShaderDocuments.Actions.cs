@@ -23,7 +23,11 @@ public sealed partial class ShaderDocuments
         GraphDocumentController controller = Controller(source);
         Guid token = Revision(source, controller);
         return new(
-            controller.document.Clone(), controller.revision, token, IsDirty(source, controller), controller.isAvailable
+            controller.document.Clone(),
+            controller.revision,
+            token,
+            IsDirty(source, controller),
+            controller.isAvailable
         );
     }
 
