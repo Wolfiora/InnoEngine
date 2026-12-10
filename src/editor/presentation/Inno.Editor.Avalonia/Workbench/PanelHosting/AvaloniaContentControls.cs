@@ -66,6 +66,39 @@ internal static class AvaloniaContentControls
                 Grid.SetColumn(picker, 1);
                 row.Children.Add(picker);
                 items.Children.Add(row);
+            },
+            (
+                type,
+                create,
+                queue
+            ) =>
+            {
+                if (!typeof(Control).IsAssignableFrom(type))
+                {
+                    return null;
+                }
+                AvaloniaEditorPanel.TrackRetirement(type.Assembly);
+                Control view = (Control)(create(action => Dispatch(() => queue(action)))
+                                         ?? throw new InvalidOperationException("An editor view factory returned null."));
+                if (view.Parent is not null || TopLevel.GetTopLevel(view) is not null)
+                {
+                    throw new InvalidOperationException("An editor view factory must return an unparented control.");
+                }
+                AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
+                var host = new Decorator { Child = view };
+                items.Children.Add(host);
+                return () =>
+                {
+                    try
+                    {
+                        host.Child = null;
+                        _ = items.Children.Remove(host);
+                    }
+                    finally
+                    {
+                        (view as IDisposable)?.Dispose();
+                    }
+                };
             }
         );
         return items;

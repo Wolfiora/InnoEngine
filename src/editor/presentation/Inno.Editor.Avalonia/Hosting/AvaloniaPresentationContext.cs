@@ -19,6 +19,7 @@ internal sealed class AvaloniaPresentationContext(
 {
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
     private readonly List<PresentationViewportInput> m_inputs = new(2);
+    private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
     private AvaloniaViewport? m_currentViewport;
     private ulong m_nextTexture;
     private string m_previousLayout = string.Empty;
@@ -85,6 +86,10 @@ internal sealed class AvaloniaPresentationContext(
         m_inputs.Clear();
         prepareFrame?.Invoke();
         drawFrame();
+        foreach (AvaloniaPreviewControl preview in m_previews)
+        {
+            preview.Advance();
+        }
     }
 
     /// <inheritdoc/>
@@ -100,7 +105,15 @@ internal sealed class AvaloniaPresentationContext(
     }
 
     /// <inheritdoc/>
-    public bool UnregisterTexture(PresentationTextureHandle texture) => m_textures.Remove(texture);
+    public bool UnregisterTexture(PresentationTextureHandle texture)
+    {
+        if (!m_textures.Remove(texture))
+        {
+            return false;
+        }
+        presenter.ClearDrawRequests(texture);
+        return true;
+    }
 
     /// <inheritdoc/>
     public void DrawImage(
@@ -111,7 +124,7 @@ internal sealed class AvaloniaPresentationContext(
         {
             throw new InvalidOperationException("A registered texture must be drawn within an active Avalonia viewport.");
         }
-        presenter.Draw(viewport, source);
+        presenter.Draw(viewport, texture, source);
     }
 
     /// <inheritdoc/>
@@ -208,4 +221,8 @@ internal sealed class AvaloniaPresentationContext(
     }
 
     internal void DetachViewport(AvaloniaViewport viewport) => presenter.Release(viewport);
+
+    internal void AttachPreview(AvaloniaPreviewControl preview) => m_previews.Add(preview);
+
+    internal void DetachPreview(AvaloniaPreviewControl preview) => m_previews.Remove(preview);
 }

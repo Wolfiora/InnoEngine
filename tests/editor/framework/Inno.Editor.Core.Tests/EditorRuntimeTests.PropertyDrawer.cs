@@ -34,6 +34,58 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
+    public void CustomInspectorViewQueuesEditsAndUnmountsWhenGenerationChanges()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        var target = new EditorInspectorTarget(moduleID: "test.inspector");
+        EditorPanelContent content = Assert.IsType<EditorPanelContent>(
+            interactions.OpenInspector(typeof(CustomViewInspectorTarget), target, () => true)
+        );
+        int edits = 0;
+        int unmounts = 0;
+        Action<Action>? submit = null;
+        content.Present(
+            _ => {},
+            (
+                _,
+                _
+            ) => {},
+            (
+                _,
+                _,
+                _,
+                _,
+                _
+            ) => {},
+            (
+                type,
+                create,
+                queue
+            ) =>
+            {
+                Assert.Equal(typeof(object), type);
+                Assert.NotNull(create(queue));
+                submit = queue;
+                return () => unmounts++;
+            }
+        );
+        Assert.NotNull(submit);
+        submit(() => edits++);
+        Assert.Equal(0, edits);
+        Assert.True(interactions.AdvancePropertyDrawer(content));
+        Assert.Equal(1, edits);
+
+        submit(() => edits++);
+        m_types.Rebuild();
+        Assert.Equal(1, unmounts);
+        submit(() => edits++);
+        Assert.False(interactions.AdvancePropertyDrawer(content));
+        Assert.Equal(1, edits);
+        interactions.ClosePropertyDrawer(content);
+        Assert.Equal(1, unmounts);
+    }
+
+    [Fact]
     public void PropertyDrawerUsesSharedHistoryAndRetiresOldControls()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
@@ -135,6 +187,18 @@ public sealed partial class EditorRuntimeTests
     private sealed class ExactInspectorTarget : InspectorTarget;
 
     private sealed class InheritedInspectorTarget : InspectorTarget;
+
+    private sealed class CustomViewInspectorTarget;
+
+    [EditorInspector(typeof(CustomViewInspectorTarget))]
+    private sealed class CustomViewInspector : EditorInspector
+    {
+        protected override void BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            EditorContext context
+        ) => content.AddView(static _ => new object());
+    }
 
     [EditorInspector(typeof(InspectorTarget), includeDerived: true)]
     private sealed class InheritedInspector : EditorInspector

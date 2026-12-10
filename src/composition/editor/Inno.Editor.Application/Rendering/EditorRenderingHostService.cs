@@ -41,7 +41,8 @@ public sealed class EditorRenderingHostService :
     private readonly IDisposable m_reloadRegistration;
     private readonly Dictionary<string, ViewportState> m_viewports = new(StringComparer.Ordinal);
     private readonly List<EditorViewportCapture> m_submittedCaptures = [];
-    private readonly Dictionary<RenderTextureArtifactReference, PreviewState> m_previews = [];
+    private readonly Dictionary<(Guid assetID, string slotID), PreviewState> m_previews = [];
+    private readonly Dictionary<(Guid assetID, string slotID), TexturePreviewRequest> m_previewRequests = [];
     private readonly Dictionary<ulong, PreviewState> m_previewsByID = [];
     private readonly Dictionary<string, PreviewState> m_renderedPreviews = new(StringComparer.Ordinal);
     private readonly object m_shaderValidationLock = new();
@@ -222,7 +223,7 @@ public sealed class EditorRenderingHostService :
     public bool Release(EditorPreviewHandle handle)
     {
         if (!handle.isValid || handle.deviceGeneration != deviceGeneration
-            || !m_previewsByID.Remove(handle.value, out PreviewState? preview)
+            || !m_previewsByID.TryGetValue(handle.value, out PreviewState? preview)
             || preview.handle != handle
         ) {
             return false;
@@ -233,7 +234,10 @@ public sealed class EditorRenderingHostService :
         }
         else
         {
-            m_previews.Remove(preview.reference);
+            m_previewsByID.Remove(handle.value);
+            (Guid, string) key = (preview.reference.assetID, preview.reference.slot.id);
+            m_previews.Remove(key);
+            m_previewRequests.Remove(key);
             _ = m_presentation?.UnregisterTexture(preview.presentationTexture);
         }
         return true;
@@ -284,6 +288,7 @@ public sealed class EditorRenderingHostService :
             return;
         }
         _ = frameIndex;
+        PrepareTexturePreviews();
         StartCaptureReadbacks();
         AcquireCaptureTextures();
         ShaderValidationState[] pending;
@@ -436,7 +441,7 @@ public sealed class EditorRenderingHostService :
     public void ReleaseRendered(string viewportID) => Release(viewportID);
 
     /// <summary>
-    /// Tries to resolve a standalone texture preview without blocking target compilation.
+    /// Requests preparation of a standalone texture preview and returns the last prepared handle, if available.
     /// </summary>
     /// <param name="texture">
     /// Persistent texture asset whose default artifact should be previewed.
@@ -456,7 +461,7 @@ public sealed class EditorRenderingHostService :
     }
 
     /// <summary>
-    /// Tries to resolve a named texture artifact preview without blocking target compilation.
+    /// Requests preparation of a named texture artifact preview and returns the last prepared handle, if available.
     /// </summary>
     /// <param name="texture">
     /// Stable named texture artifact reference to prewarm and resolve.
@@ -479,41 +484,35 @@ public sealed class EditorRenderingHostService :
         int pixelHeight,
         out EditorPreviewHandle handle
     ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_disposed || m_retiring, this);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
-        m_runtime.resources.PrewarmTextureArtifact(texture);
-        if (!m_runtime.resources.TryResolveTextureArtifact(texture, out PersistentTextureHandle resident))
+        if (texture.assetID == Guid.Empty || string.IsNullOrWhiteSpace(texture.slot.id))
         {
-            handle = default;
-            return false;
+            throw new ArgumentException("A valid texture artifact reference is required.", nameof(texture));
         }
-        if (m_previews.TryGetValue(texture, out PreviewState? existing))
-        {
-            if (existing.residentTexture == resident && existing.handle.deviceGeneration == deviceGeneration
-                && existing.handle.pixelWidth == pixelWidth && existing.handle.pixelHeight == pixelHeight
-            ) {
-                handle = existing.handle;
-                return true;
-            }
-            Release(existing.handle);
+        (Guid, string) key = (texture.assetID, texture.slot.id);
+        if ((!m_previewRequests.TryGetValue(key, out TexturePreviewRequest queued)
+             || queued.reference.contentRevision <= texture.contentRevision)
+            && (!m_previews.TryGetValue(key, out PreviewState? prepared) || prepared.reference.contentRevision <= texture.contentRevision)
+        ) {
+            m_previewRequests[key] = new TexturePreviewRequest(texture, pixelWidth, pixelHeight);
         }
-        ulong value = ++m_nextPreviewID;
-        if (value == 0)
-        {
-            value = ++m_nextPreviewID;
+        if (m_previews.TryGetValue(key, out PreviewState? existing) && existing.reference == texture
+            && existing.handle.deviceGeneration == deviceGeneration
+            && existing.handle.pixelWidth == pixelWidth && existing.handle.pixelHeight == pixelHeight
+        ) {
+            handle = existing.handle;
+            return true;
         }
-        var preview = new PreviewState(
-            texture,
-            new EditorPreviewHandle(value, deviceGeneration, pixelWidth, pixelHeight),
-            resident,
-            m_presentation?.RegisterTexture(resident) ?? default
-        );
-        m_previews.Add(texture, preview);
-        m_previewsByID.Add(value, preview);
-        handle = preview.handle;
-        return true;
+        handle = default;
+        return false;
     }
+
+    /// <inheritdoc/>
+    public bool IsReady(EditorPreviewHandle handle)
+        => handle.isValid && handle.deviceGeneration == deviceGeneration
+           && m_previewsByID.TryGetValue(handle.value, out PreviewState? preview) && preview.handle == handle;
 
     /// <summary>
     /// Draws one current-generation preview into the active presentation surface.
@@ -951,6 +950,57 @@ public sealed class EditorRenderingHostService :
         }
     }
 
+    private void PrepareTexturePreviews()
+    {
+        foreach (((Guid, string) key, PreviewState preview) in m_previews)
+        {
+            m_previewRequests.TryAdd(
+                key,
+                new TexturePreviewRequest(preview.reference, preview.handle.pixelWidth, preview.handle.pixelHeight)
+            );
+        }
+        foreach (((Guid, string) key, TexturePreviewRequest request) in m_previewRequests)
+        {
+            if (m_runtime.resources.TryResolveTextureArtifact(request.reference, out PersistentTextureHandle resident))
+            {
+                RegisterPreparedTexture(key, request, resident);
+            }
+        }
+        m_previewRequests.Clear();
+    }
+
+    private void RegisterPreparedTexture(
+        (Guid assetID, string slotID) key,
+        TexturePreviewRequest request,
+        PersistentTextureHandle resident
+    ) {
+        m_previews.TryGetValue(key, out PreviewState? existing);
+        if (existing is not null && existing.reference == request.reference && existing.residentTexture == resident
+            && existing.handle.deviceGeneration == deviceGeneration
+            && existing.handle.pixelWidth == request.width && existing.handle.pixelHeight == request.height
+        ) {
+            return;
+        }
+        ulong value = ++m_nextPreviewID;
+        if (value == 0)
+        {
+            value = ++m_nextPreviewID;
+        }
+        var preview = new PreviewState(
+            request.reference,
+            new EditorPreviewHandle(value, deviceGeneration, request.width, request.height),
+            resident,
+            m_presentation?.RegisterTexture(resident) ?? default
+        );
+        if (existing is not null)
+        {
+            m_previewsByID.Remove(existing.handle.value);
+            _ = m_presentation?.UnregisterTexture(existing.presentationTexture);
+        }
+        m_previews[key] = preview;
+        m_previewsByID.Add(value, preview);
+    }
+
     private void ReleaseAllPreviews()
     {
         foreach (string viewportID in new List<string>(m_renderedPreviews.Keys))
@@ -962,6 +1012,7 @@ public sealed class EditorRenderingHostService :
             _ = m_presentation?.UnregisterTexture(preview.presentationTexture);
         }
         m_previews.Clear();
+        m_previewRequests.Clear();
         m_previewsByID.Clear();
     }
 
@@ -1038,6 +1089,12 @@ public sealed class EditorRenderingHostService :
         /// </summary>
         public void RestorePreviousState() {}
     }
+
+    private readonly record struct TexturePreviewRequest(
+        RenderTextureArtifactReference reference,
+        int width,
+        int height
+    );
 
     private sealed record PreviewState(
         RenderTextureArtifactReference reference,

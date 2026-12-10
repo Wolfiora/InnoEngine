@@ -303,6 +303,8 @@ public abstract class ShaderEditorFixture : IDisposable
             Vector2 logicalSize
         ) => throw new InvalidOperationException("No texture was requested by this workflow.");
 
+        public bool IsReady(EditorPreviewHandle handle) => false;
+
         public bool Release(EditorPreviewHandle handle) => false;
 
         public void ReleaseAll() {}

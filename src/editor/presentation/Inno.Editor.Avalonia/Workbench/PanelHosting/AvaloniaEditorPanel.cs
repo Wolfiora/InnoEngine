@@ -80,7 +80,7 @@ public abstract class AvaloniaEditorPanel : EditorPanel
 
     internal virtual void DrawControl(Control view) {}
 
-    private static void TrackRetirement(Assembly assembly)
+    internal static void TrackRetirement(Assembly assembly)
     {
         if (AssemblyLoadContext.GetLoadContext(assembly) is not { IsCollectible: true } loadContext)
         {
