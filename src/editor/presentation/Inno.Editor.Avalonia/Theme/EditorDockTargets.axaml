@@ -38,10 +38,12 @@
   </Style>
   <Style Selector="dock|DocumentTabStripItem">
     <Setter Property="DocumentContextMenu">
-      <ContextMenu x:DataType="core:IDockable">
-        <MenuItem Header="Close" Command="{Binding Owner.Factory.CloseDockable}" CommandParameter="{Binding}" />
-        <MenuItem Header="Float" Command="{Binding Owner.Factory.FloatDockable}" CommandParameter="{Binding}" />
-      </ContextMenu>
+      <Template>
+        <ContextMenu x:DataType="core:IDockable">
+          <MenuItem Header="Close" Command="{Binding Owner.Factory.CloseDockable}" CommandParameter="{Binding}" />
+          <MenuItem Header="Float" Command="{Binding Owner.Factory.FloatDockable}" CommandParameter="{Binding}" />
+        </ContextMenu>
+      </Template>
     </Setter>
   </Style>
 </Styles>
