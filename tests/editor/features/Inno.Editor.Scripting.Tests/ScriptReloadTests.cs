@@ -34,6 +34,40 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptReloadTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void StartupStateSavePreservesPanelsThatLoadWithScripts()
+    {
+        const string PANEL_ID = "tests.restored-panel";
+        m_fixture.Write("Editor/RestoredPanel.editor.cs", $$"""
+            using InnoEditor.Interactions;
+
+            [EditorPanel("{{PANEL_ID}}", "Restored Panel", defaultOpen: false)]
+            public sealed class RestoredPanel : EditorPanel
+            {
+                protected override void OnDraw(EditorContext context) {}
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.context.SetLayoutSection("Panels", new Dictionary<string, string> { [PANEL_ID] = "true" });
+        runtime.Start();
+        runtime.Update(new EditorFrame());
+        Assert.DoesNotContain(runtime.interactions.GetPanels(), panel => panel.id == PANEL_ID);
+
+        ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+        Assert.True(compilation.success, FormatDiagnostics(compilation));
+        Assert.True(reload.ApplyPendingReload());
+        EditorPanelSnapshot restored = Assert.Single(runtime.interactions.GetPanels(), panel => panel.id == PANEL_ID);
+        Assert.True(restored.isOpen);
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/close-panel", PANEL_ID).succeeded);
+        runtime.Flush();
+        runtime.SaveState();
+        Assert.True(runtime.context.TryGetLayoutSection("Panels", out IReadOnlyDictionary<string, string> panels));
+        Assert.Equal("false", panels[PANEL_ID]);
+    }
+
+    [Fact]
     public void TextAnalysisCacheFollowsProviderReplacementAndRetirementAtTheSameRevision()
     {
         const string SOURCE = "Editor/TextProvider.editor.cs";
