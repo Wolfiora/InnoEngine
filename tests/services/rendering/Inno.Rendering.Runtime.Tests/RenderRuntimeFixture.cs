@@ -170,6 +170,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     {
         internal const string EXTENSION_ID = "tests.runtime.model.first";
         internal static bool enabled;
+        internal static bool requiresTextureTarget;
         internal static int buildCount;
 
         public bool CanRender(RenderOutputSession session) => enabled;
@@ -181,7 +182,7 @@ public abstract class RenderRuntimeFixture : IDisposable
                 "First Model",
                 new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID },
                 new RenderFrameData()
-            );
+            ) { requiresTextureTarget = requiresTextureTarget };
         }
 
         public void Dispose() {}
@@ -189,6 +190,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal static void Reset()
         {
             enabled = false;
+            requiresTextureTarget = false;
             buildCount = 0;
         }
     }

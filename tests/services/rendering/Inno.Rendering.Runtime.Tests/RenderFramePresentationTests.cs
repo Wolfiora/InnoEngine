@@ -399,14 +399,20 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SingleModelPresentationEncodesColorExactlyOnce(bool presentationEncodesSrgb)
-    {
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void SingleModelPresentationChoosesTheRequiredColorTarget(
+        bool presentationEncodesSrgb,
+        bool requiresTextureTarget,
+        bool expectsColorTexture
+    ) {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.primaryPresentationEncodesSrgb = presentationEncodesSrgb;
         proxy.presentationSize = new RenderPresentationSize(800, 600);
         FirstTestRenderModel.enabled = true;
+        FirstTestRenderModel.requiresTextureTarget = requiresTextureTarget;
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new RenderRuntime(
             m_types,
@@ -431,13 +437,16 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             proxy.lastGraph.textures,
             texture => texture.name.EndsWith("/Composition", StringComparison.Ordinal)
         );
+        Assert.Equal(
+            expectsColorTexture,
+            proxy.lastGraph.textures.Any(texture => (
+                texture.name.Contains("Model Layer 1", StringComparison.Ordinal)
+                && texture.descriptor.format == RenderTextureFormat.RGBA8Srgb
+            ))
+        );
         if (!presentationEncodesSrgb)
         {
             Assert.Contains("Output Transfer", proxy.lastGraph.passes[^1].name, StringComparison.Ordinal);
-            Assert.Contains(proxy.lastGraph.textures, texture => (
-                texture.name.Contains("Model Layer 1", StringComparison.Ordinal)
-                && texture.descriptor.format == RenderTextureFormat.RGBA8Srgb
-            ));
         }
         runtime.Detach();
     }

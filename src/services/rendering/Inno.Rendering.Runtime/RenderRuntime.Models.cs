@@ -123,6 +123,7 @@ public sealed partial class RenderRuntime
 
             List<RenderRequest> requests = m_scratch.modelRequests;
             RenderTextureFormat? format = null;
+            bool requiresTextureTarget = false;
             for (int index = 0; index < ordered.Count; index++)
             {
                 RenderExtensionRegistry.RenderModelEntry entry = ordered[index];
@@ -138,6 +139,7 @@ public sealed partial class RenderRuntime
                         return;
                     }
                     format ??= model.targetFormat;
+                    requiresTextureTarget |= model.requiresTextureTarget;
                     requests.Add(
                         new RenderRequest(
                             model.name,
@@ -162,7 +164,7 @@ public sealed partial class RenderRuntime
                     return;
                 }
             }
-            if (requests.Count == 1 && m_device.primaryPresentationEncodesSrgb)
+            if (requests.Count == 1 && m_device.primaryPresentationEncodesSrgb && !requiresTextureTarget)
             {
                 Submit(requests[0]);
             }
