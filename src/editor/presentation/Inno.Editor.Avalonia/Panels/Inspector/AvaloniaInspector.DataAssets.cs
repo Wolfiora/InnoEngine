@@ -282,6 +282,10 @@ internal sealed partial class AvaloniaInspector
                 picker.Classes.Add("inspector-input");
                 return picker;
             case EditorActionValueKind.Object when value is JsonObject fields:
+                if (schema.contract == COLOR_CONTRACT && TryReadInspectorColor(JsonSerializer.SerializeToElement(fields), out Color color))
+                {
+                    return CreateInspectorColor(label, color, false, commit);
+                }
                 var children = new StackPanel { Spacing = 3 };
                 foreach (EditorActionValueMember member in schema.members)
                 {

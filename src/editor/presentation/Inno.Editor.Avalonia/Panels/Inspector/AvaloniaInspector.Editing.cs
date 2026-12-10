@@ -17,6 +17,8 @@ using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
+using PickerColor = Avalonia.Media.Color;
+
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
@@ -93,6 +95,15 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference target = targets[0];
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
+        if (contract.contract == COLOR_CONTRACT && TryReadInspectorColor(value, out PickerColor color))
+        {
+            return CreateInspectorColor(
+                label,
+                color,
+                mixed,
+                canEdit ? next => ApplyPropertyEdit(null, targets, property, next.ToJsonString()) : null
+            );
+        }
         if (canEdit)
         {
             string name = property.inspection.name;

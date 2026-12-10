@@ -14,6 +14,7 @@
         <ColorPaletteResources x:Key="Light" Accent="#ED6EA0" RegionColor="#E9EAEE" />
       </FluentTheme.Palettes>
     </FluentTheme>
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
     <DockFluentTheme />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTheme.axaml" />
