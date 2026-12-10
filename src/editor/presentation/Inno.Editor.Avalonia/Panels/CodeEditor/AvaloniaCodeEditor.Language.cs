@@ -20,6 +20,7 @@ internal sealed partial class AvaloniaCodeEditor
     private string? m_languageName;
     private string m_languageStatus = string.Empty;
     private CompletionWindow? m_completion;
+    private bool m_semanticCompletionOpen;
     private bool m_completionQueued;
 
     private void InitializeLanguage()
@@ -222,7 +223,8 @@ internal sealed partial class AvaloniaCodeEditor
         int start,
         int end,
         string prefix,
-        System.Collections.Generic.IEnumerable<CodeCompletionItem> items
+        System.Collections.Generic.IEnumerable<CodeCompletionItem> items,
+        bool semantic = false
     ) {
         var window = new CompletionWindow(Code.TextArea) { StartOffset = start, EndOffset = end };
         window.CompletionList.Classes.Add("code-completion");
@@ -236,10 +238,15 @@ internal sealed partial class AvaloniaCodeEditor
         }
         m_completion?.Close();
         m_completion = window;
+        m_semanticCompletionOpen = semantic;
         window.Closed += (
             _,
             _
-        ) => m_completion = null;
+        ) =>
+        {
+            m_completion = null;
+            m_semanticCompletionOpen = false;
+        };
         window.Show();
         window.CompletionList.SelectItem(prefix);
         window.CompletionList.SelectedItem ??= window.CompletionList.CompletionData[0];

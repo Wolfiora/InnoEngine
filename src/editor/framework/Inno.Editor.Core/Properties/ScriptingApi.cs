@@ -22,3 +22,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorTextSymbol), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextDiagnostic), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextCompletion), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorTextEdit), ScriptingApiScope.Editor)]

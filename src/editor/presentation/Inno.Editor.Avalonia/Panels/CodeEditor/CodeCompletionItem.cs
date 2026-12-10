@@ -11,7 +11,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class CodeCompletionItem(
     EditorTextSymbol symbol,
     Func<string, Control?> createDocumentation,
-    string? replacement = null
+    Action<ISegment>? commit = null
 ) : ICompletionData
 {
     /// <inheritdoc/>
@@ -34,5 +34,14 @@ internal sealed class CodeCompletionItem(
         TextArea textArea,
         ISegment completionSegment,
         EventArgs insertionRequestEventArgs
-    ) => textArea.Document.Replace(completionSegment, replacement ?? Text);
+    ) {
+        if (commit is not null)
+        {
+            commit(completionSegment);
+        }
+        else
+        {
+            textArea.Document.Replace(completionSegment, Text);
+        }
+    }
 }

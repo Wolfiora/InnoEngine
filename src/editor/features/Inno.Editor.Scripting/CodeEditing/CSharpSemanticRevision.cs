@@ -92,12 +92,20 @@ internal sealed class CSharpSemanticRevision(
             CompletionDescription? description = await service.GetDescriptionAsync(document, item, cancellationToken)
                 .ConfigureAwait(false);
             ISymbol? symbol = symbols[item.FilterText].FirstOrDefault();
+            EditorTextEdit[] edits = (change.TextChanges.IsDefaultOrEmpty ? [change.TextChange] : change.TextChanges)
+                .Select(static edit => new EditorTextEdit(ToRange(edit.Span), edit.NewText ?? string.Empty))
+                .ToArray();
+            EditorTextRange range = ToRange(list.Span);
             var completion = new EditorTextCompletion(
                 item.DisplayText,
                 WithDocumentation(description?.Text ?? string.Empty, symbol, cancellationToken),
-                ToRange(change.TextChange.Span),
-                change.TextChange.NewText ?? string.Empty
-            );
+                range,
+                edits.FirstOrDefault(edit => edit.range == range).replacement ?? item.DisplayText
+            )
+            {
+                edits = edits,
+                selection = change.NewPosition is int position ? new EditorTextRange(position, 0) : null
+            };
             results.Add(completion);
         }
         return results;

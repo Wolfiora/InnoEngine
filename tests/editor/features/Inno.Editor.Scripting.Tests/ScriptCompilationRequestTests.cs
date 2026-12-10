@@ -133,6 +133,44 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void UnimportedTypeCompletionSuppliesOneReplacementAndAnImport()
+    {
+        m_fixture.Write("Draft.cs", "internal sealed class Draft {}");
+        m_fixture.Rescan();
+        m_fixture.compiler.GenerateProjectFiles();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        const string SOURCE = "internal sealed class Draft { private AnimationPlayb field; }";
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            AssetPath.Project("Draft.cs").ToString(),
+            SOURCE,
+            false,
+            true,
+            string.Empty
+        );
+        IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
+            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+        );
+        IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
+            CompleteOnOwner(language.OpenAsync(snapshot, default))
+        );
+        int start = SOURCE.IndexOf("AnimationPlayb", StringComparison.Ordinal);
+        IReadOnlyList<EditorTextCompletion> items = CompleteOnOwner(revision.CompleteAsync(start + "AnimationPlayb".Length, default));
+        EditorTextCompletion item = Assert.Single(items, static item => item.label == "AnimationPlaybackHandle");
+        Assert.Equal(new EditorTextRange(start, "AnimationPlayb".Length), item.range);
+        Assert.Contains(item.edits, static edit => edit.replacement.Contains("using InnoEngine.Animation;", StringComparison.Ordinal));
+        string completed = SOURCE;
+        foreach (EditorTextEdit edit in item.edits.OrderByDescending(static edit => edit.range.offset))
+        {
+            completed = completed.Remove(edit.range.offset, edit.range.length).Insert(edit.range.offset, edit.replacement);
+        }
+        Assert.Contains("private AnimationPlaybackHandle field;", completed);
+    }
+
+    [Fact]
     public void RuntimeScriptProjectionSupportsMessageOnlyLogging()
     {
         m_fixture.Write(

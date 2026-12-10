@@ -226,6 +226,10 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         EventArgs args
     ) {
         if (m_syncing || m_snapshot is not { isReadOnly: false } snapshot) return;
+        if (m_semanticCompletionOpen)
+        {
+            m_completion?.Close();
+        }
         if (m_editBase is { } pending && pending.documentID != snapshot.documentID)
         {
             FlushEdit();
@@ -298,6 +302,13 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         KeyEventArgs args
     ) {
         if (!handlesDocumentShortcuts) return;
+
+        if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.None && m_completion?.CompletionList.SelectedItem is not null)
+        {
+            m_completion.CompletionList.RequestInsertion(args);
+            args.Handled = true;
+            return;
+        }
 
         if (args.Key == Key.Space && args.KeyModifiers == KeyModifiers.Control)
         {

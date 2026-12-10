@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using AvaloniaEdit.Document;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -113,7 +114,7 @@ internal sealed partial class AvaloniaCodeEditor
                     }
                     else
                     {
-                        PresentSemanticCompletion(items, offset);
+                        PresentSemanticCompletion(request.snapshot, items, offset);
                     }
                 }
             });
@@ -123,6 +124,7 @@ internal sealed partial class AvaloniaCodeEditor
     }
 
     private void PresentSemanticCompletion(
+        EditorTextSnapshot snapshot,
         IReadOnlyList<EditorTextCompletion> items,
         int offset
     ) {
@@ -142,9 +144,55 @@ internal sealed partial class AvaloniaCodeEditor
             items.Where(item => item.range == range).Select(item => new CodeCompletionItem(
                 new EditorTextSymbol(item.label, item.description),
                 CreateCodeDocumentation,
-                item.replacement
-            ))
+                segment => CommitCompletion(snapshot, item, segment)
+            )),
+            semantic: true
         );
+    }
+
+    private void CommitCompletion(
+        EditorTextSnapshot snapshot,
+        EditorTextCompletion item,
+        ISegment segment
+    ) {
+        if (Code.IsReadOnly || m_document != snapshot.documentID || !string.Equals(m_buffer.Text, snapshot.text, StringComparison.Ordinal))
+        {
+            return;
+        }
+        EditorTextEdit[] edits = item.edits.Count == 0
+                                 ? [new EditorTextEdit(new EditorTextRange(segment.Offset, segment.Length), item.replacement)]
+                                 : item.edits.OrderByDescending(static edit => edit.range.offset).ToArray();
+        int bound = m_buffer.TextLength;
+        foreach (EditorTextEdit edit in edits)
+        {
+            if (edit.range.offset < 0 || edit.range.length < 0 || edit.range.offset > bound
+                || edit.range.length > bound - edit.range.offset
+            ) {
+                return;
+            }
+            bound = edit.range.offset;
+        }
+
+        TextAnchor caret = m_buffer.CreateAnchor(segment.EndOffset);
+        caret.MovementType = AnchorMovementType.AfterInsertion;
+        caret.SurviveDeletion = true;
+        using (m_buffer.RunUpdate())
+        {
+            foreach (EditorTextEdit edit in edits)
+            {
+                m_buffer.Replace(edit.range.offset, edit.range.length, edit.replacement);
+            }
+        }
+        if (item.selection is { offset: >= 0, length: >= 0 } selection && selection.offset <= m_buffer.TextLength
+            && selection.length <= m_buffer.TextLength - selection.offset
+        ) {
+            Code.CaretOffset = selection.offset + selection.length;
+            Code.Select(selection.offset, selection.length);
+        }
+        else
+        {
+            Code.CaretOffset = caret.Offset;
+        }
     }
 
     private void RequestSemanticHover(

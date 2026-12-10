@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Inno.Editor.Core;
 
 /// <summary>
@@ -10,14 +12,24 @@ namespace Inno.Editor.Core;
 /// The signature and documentation shown with the suggestion.
 /// </param>
 /// <param name="range">
-/// The range to replace in the requested revision.
+/// The range used for filtering and, for a single replacement, the range to replace.
 /// </param>
 /// <param name="replacement">
-/// The text inserted into the requested revision.
+/// The text inserted into the requested revision for a single replacement.
 /// </param>
 public sealed record EditorTextCompletion(
     string label,
     string description,
     EditorTextRange range,
     string replacement
-);
+) {
+    /// <summary>
+    /// Gets the optional replacements to apply together. Ranges refer to the original text revision and must not overlap.
+    /// </summary>
+    public IReadOnlyList<EditorTextEdit> edits { get; init; } = [];
+
+    /// <summary>
+    /// Gets the optional selection in the resulting text. A zero-length range positions only the caret.
+    /// </summary>
+    public EditorTextRange? selection { get; init; }
+}
