@@ -125,6 +125,21 @@ public sealed class AssetHistoryTests : IDisposable
     }
 
     [Fact]
+    public void FallbackInspectionKeepsCatalogRowsWhenSettingsAreUnreadable()
+    {
+        AssetPath path = AssetPath.Project("Readme.txt");
+        Assert.True(m_assets.Save(path, new TextAsset("Hello")));
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Readme.txt.imeta"), "invalid metadata");
+        Assert.Throws<InvalidDataException>(() => m_assets.GetImportSettings(path));
+        Assert.True(m_runtime.interactions.TryGetModule(out AssetFallbackInspection? inspection));
+
+        var (_, rows, _) = inspection!.Inspect(path, null);
+
+        Assert.Contains(("Importer", "inno.assets.text"), rows);
+        Assert.Contains(rows, static row => row.label == "Import settings");
+    }
+
+    [Fact]
     public void MultiSelectionDeleteUsesOneAtomicHistoryEntry()
     {
         m_assets.CreateDirectory(AssetPath.Project("First"));

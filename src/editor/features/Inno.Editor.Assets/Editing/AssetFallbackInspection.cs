@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Scripting.Api;
@@ -82,7 +83,10 @@ public sealed class AssetFallbackInspection : EditorModule
             {
                 AddProperties(m_pipeline.GetImportSettings(path).value, rows, "Import · ", path);
             }
-            catch (Exception error) when (DataAssetDocuments.Recoverable(error))
+            catch (Exception error) when (
+                DataAssetDocuments.Recoverable(error)
+                || (error is InvalidDataException or NotSupportedException && RetirementPendingException.Find(error) is null)
+            )
             {
                 rows.Add(("Import settings", error.Message));
             }
