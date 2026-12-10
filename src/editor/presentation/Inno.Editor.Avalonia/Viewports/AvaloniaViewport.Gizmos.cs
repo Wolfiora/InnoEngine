@@ -36,6 +36,7 @@ internal sealed partial class AvaloniaViewport
             return;
         }
         m_gizmos.Update(rendering.CollectGizmos(m_viewportID, width, height), space.projectionMatrix * space.viewMatrix, imageRegion);
+        m_gizmos.IsVisible = true;
     }
 
     private void ClearGizmos()

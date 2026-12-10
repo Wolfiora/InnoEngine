@@ -56,6 +56,59 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     object? focusedTarget { get; }
 
     /// <summary>
+    /// Gets the current generation's available Scene modes in toolbar order.
+    /// </summary>
+    /// <returns>
+    /// Metadata only; this does not lease extension instances.
+    /// </returns>
+    IReadOnlyList<EditorSceneModeAttribute> GetSceneModes();
+
+    /// <summary>
+    /// Gets the current generation's tools registered for a Scene mode.
+    /// </summary>
+    /// <param name="modeID">
+    /// The selected mode's stable registration ID.
+    /// </param>
+    /// <returns>
+    /// Compatible tool metadata in toolbar order.
+    /// </returns>
+    IReadOnlyList<EditorSceneToolAttribute> GetSceneTools(string modeID);
+
+    /// <summary>
+    /// Activates a registered Scene mode and leases its session to the viewport.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="modeID">
+    /// The selected mode's stable registration ID.
+    /// </param>
+    /// <returns>
+    /// True if the requested mode opened, or false if unavailable.
+    /// </returns>
+    bool OpenSceneMode(
+        EditorSceneViewportSession viewport,
+        string modeID
+    );
+
+    /// <summary>
+    /// Activates or deselects a registered tool compatible with the viewport's mode.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="toolID">
+    /// The tool's stable registration ID, or null to clear tool selection.
+    /// </param>
+    /// <returns>
+    /// True if the requested selection was applied.
+    /// </returns>
+    bool OpenSceneTool(
+        EditorSceneViewportSession viewport,
+        string? toolID
+    );
+
+    /// <summary>
     /// Resolves an active feature module for immediate use in the current Editor callback.
     /// </summary>
     /// <typeparam name="TModule">

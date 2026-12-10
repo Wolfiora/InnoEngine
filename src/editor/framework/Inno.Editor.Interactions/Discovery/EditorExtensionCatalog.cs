@@ -71,7 +71,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     {
         get
         {
-            Snapshot snapshot = current;
+            Snapshot snapshot = m_callbackGeneration ?? current;
             if (!ReferenceEquals(snapshot, m_active) && !ReferenceEquals(snapshot, m_staging))
             {
                 throw new InvalidOperationException("The extension registry returned an unpublished snapshot.");
@@ -205,6 +205,18 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             drawers,
             CreateInspectorRegistrations(types, activator),
             CreateTextLanguageRegistrations(types, activator),
+            CreateSceneRegistrations<EditorSceneModeAttribute, IEditorSceneMode>(
+                types,
+                activator,
+                static value => value.id,
+                static value => value.order
+            ),
+            CreateSceneRegistrations<EditorSceneToolAttribute, IEditorSceneTool>(
+                types,
+                activator,
+                static value => value.id,
+                static value => value.order
+            ),
             state,
             activator.instances.ToArray(),
             shortcutArguments
