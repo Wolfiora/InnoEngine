@@ -383,7 +383,7 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     );
 
     /// <summary>
-    /// Opens a registered Inspector for an editable asset owned by a current document provider.
+    /// Opens a registered Inspector for a native asset, without opening a draft for installed sources.
     /// </summary>
     /// <param name="targetType">
     /// The imported asset type used to resolve the Inspector registration.
@@ -398,7 +398,8 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// Whether the presentation still owns this selection interval.
     /// </param>
     /// <returns>
-    /// The host-owned content with its document identity, or null for the standard Inspector.
+    /// The host-owned content with its editable document identity, or an empty identity for
+    /// a read-only asset. Returns null when the standard Inspector should be used.
     /// </returns>
     (EditorPanelContent content, Guid documentID)? OpenDocumentInspector(
         Type targetType,

@@ -44,6 +44,45 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
+    public void InstalledNativeInspectorDisplaysReadOnlyContentWithoutOpeningOrReusingADraft()
+    {
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        AssetPath path = AssetPath.Parse("plugin.rendering2d::Assets/Example.ispriteatlas2d");
+        Guid assetID = Guid.NewGuid();
+        bool current = true;
+        var (content, documentID) = interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => current)!.Value;
+        Assert.Equal(Guid.Empty, documentID);
+        Assert.Empty(interactions.documents.documents);
+        Assert.Null(interactions.OpenDocumentInspector(typeof(string), path, assetID, () => true));
+        content.Present(text => Assert.Equal($"Read-only native layout: {path}", text), (
+            _,
+            _
+        ) => throw new InvalidOperationException());
+        Assert.True(interactions.AdvancePropertyDrawer(content));
+
+        var provider = new TestDocumentProvider();
+        using IDisposable lease = interactions.documents.RegisterProvider(provider);
+        EditorDocumentContext projectDraft = interactions.documents.Open(path.localPath, assetID);
+        interactions.documents.SetDirty(projectDraft.documentID);
+        var (secondContent, secondDocumentID) = interactions.OpenDocumentInspector(
+            typeof(ExactInspectorTarget),
+            path,
+            assetID,
+            () => current
+        )!.Value;
+        Assert.Equal(Guid.Empty, secondDocumentID);
+        Assert.Same(projectDraft, Assert.Single(interactions.documents.documents));
+        Assert.Equal(path.localPath, projectDraft.assetPath);
+        Assert.True(projectDraft.isDirty);
+        Assert.Equal(1, provider.openCount);
+        Assert.Equal(0, provider.saveCount);
+
+        current = false;
+        Assert.False(interactions.AdvancePropertyDrawer(content));
+        Assert.False(interactions.AdvancePropertyDrawer(secondContent));
+    }
+
+    [Fact]
     public void InspectorUsesExactThenInheritedRegistrationAndRetiresClosedTargets()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
@@ -297,7 +336,15 @@ public sealed partial class EditorRuntimeTests
             EditorPanelContent content,
             EditorInspectorTarget target,
             EditorContext context
-        ) => content.AddLabel(target.assetPath is { } path ? $"Native layout: {path} ({target.documentID})" : "Exact layout");
+        ) {
+            if (target.isReadOnly)
+            {
+                Assert.Equal(Guid.Empty, target.documentID);
+                content.AddLabel($"Read-only native layout: {target.assetPath}");
+                return;
+            }
+            content.AddLabel(target.assetPath is { } path ? $"Native layout: {path} ({target.documentID})" : "Exact layout");
+        }
     }
 
     [EditorPropertyDrawer(typeof(ExactInspectorTarget), "value")]

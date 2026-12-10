@@ -67,9 +67,9 @@ internal sealed partial class AvaloniaInspector
         object selected
     ) {
         if (
-            !path.isValid || path.source != AssetSourceID.project || !IsInspectorVisible()
+            !path.isValid || !IsInspectorVisible()
             || Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
-            || selected is AssetFileEntry { isReadOnly: true }
+            || (path.source == AssetSourceID.project && selected is AssetFileEntry { isReadOnly: true })
             || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
             || !assets.pipeline.TryGetInfo(path, out AssetInfo? info) || info is null || info.status == AssetImportStatus.Missing
             || !assets.pipeline.TryGetAssetType(path, out Type? assetType) || assetType is null
@@ -84,7 +84,10 @@ internal sealed partial class AvaloniaInspector
             }
             var target = new EditorInspectorTarget(assetPath: path, documentID: inspector.documentID, assetID: info.persistentID);
             m_inspectorProperties.Children.Add(CreateRegisteredControls(inspector.content, target)!);
-            m_inspectorProperties.Children.Add(CreateDataAssetActions(inspector.documentID, nativeDocument: true));
+            if (inspector.documentID != Guid.Empty)
+            {
+                m_inspectorProperties.Children.Add(CreateDataAssetActions(inspector.documentID, nativeDocument: true));
+            }
             return true;
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)

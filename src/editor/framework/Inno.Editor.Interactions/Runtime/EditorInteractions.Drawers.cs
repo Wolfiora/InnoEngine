@@ -67,10 +67,16 @@ internal sealed partial class EditorInteractions
     ) {
         using ActionInvocation invocation = EnterActionScope();
         if (
-            !path.isValid || path.source != AssetSourceID.project || string.IsNullOrWhiteSpace(path.localPath) || assetID == Guid.Empty
+            !path.isValid || string.IsNullOrWhiteSpace(path.localPath) || assetID == Guid.Empty
             || m_catalog is not { } catalog || !catalog.HasInspector(targetType) || !isCurrent()
         ) {
             return null;
+        }
+        if (path.source != AssetSourceID.project)
+        {
+            var readOnlyTarget = new EditorInspectorTarget(assetPath: path, assetID: assetID);
+            EditorPanelContent? readOnlyContent = catalog.OpenInspector(targetType, readOnlyTarget, isCurrent);
+            return readOnlyContent is null ? null : (readOnlyContent, Guid.Empty);
         }
         if (m_documents.OpenDocument(path.localPath, assetID, requireActiveProvider: true) is not { } document)
         {
