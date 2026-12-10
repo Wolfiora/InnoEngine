@@ -11,7 +11,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class InspectorColorPicker : StackPanel
 {
-    private const double WIDTH = 244;
+    private const double WIDTH = 258;
     private readonly ComboBox m_mode = new() { ItemsSource = new[] { "RGB", "HSB" }, SelectedIndex = 0 };
     private readonly TextBox[] m_channels = new TextBox[4];
     private readonly TextBlock[] m_labels = new TextBlock[4];
@@ -71,7 +71,7 @@ internal sealed class InspectorColorPicker : StackPanel
         Grid.SetColumn(sliders, 1);
         Children.Add(previews);
 
-        var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("62,*,*,*,*"), ColumnSpacing = 5 };
+        var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("76,*,*,*,*"), ColumnSpacing = 5 };
         m_mode.Classes.Add("inspector-color-input");
         m_mode.VerticalAlignment = VerticalAlignment.Bottom;
         AutomationProperties.SetName(m_mode, "Color model");
