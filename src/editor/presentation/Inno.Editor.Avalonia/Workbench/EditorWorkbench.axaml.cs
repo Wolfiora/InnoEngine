@@ -55,6 +55,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
+        EditorContext context,
         IEditorInteractionHost interactions,
         AvaloniaViewport scene,
         AvaloniaViewport game,
@@ -87,6 +88,7 @@ internal sealed partial class EditorWorkbench : UserControl
             message => Status.Text = message
         );
         m_inspector = new AvaloniaInspector(
+            context,
             interactions,
             presentation,
             m_pending.Enqueue,

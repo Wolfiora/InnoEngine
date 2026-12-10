@@ -101,7 +101,20 @@ internal sealed partial class AvaloniaInspector
                 label,
                 color,
                 mixed,
-                canEdit ? next => ApplyPropertyEdit(null, targets, property, next.ToJsonString()) : null
+                null,
+                canEdit
+                ? next =>
+                {
+                    ScenePropertyAssignment assignment = PropertyAssignment(property, next.ToJsonString());
+                    return targets.Length == 1
+                           ? m_interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, targets)
+                           : m_interactions.CreateRequest(
+                               SceneActionIDs.SET_PROPERTIES,
+                               new ScenePropertyAssignments { assignments = [assignment] },
+                               targets
+                           );
+                }
+                : null
             );
         }
         if (canEdit)

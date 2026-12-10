@@ -31,6 +31,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector : ScrollViewer
 {
     private readonly IEditorInteractionHost m_interactions;
+    private readonly EditorContext m_context;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest, string?> m_execute;
     private readonly Action m_requestRefresh;
@@ -48,6 +49,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private bool m_inspectorWasVisible;
 
     internal AvaloniaInspector(
+        EditorContext context,
         IEditorInteractionHost interactions,
         AvaloniaPresentationContext presentation,
         Action<Action> enqueue,
@@ -58,6 +60,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Func<DragEventArgs, Guid?> resolveAssetDrag,
         Action<EditorObjectReference> openSource
     ) {
+        m_context = context;
         m_interactions = interactions;
         m_shaderInspector = new AvaloniaShaderInspector(interactions, presentation, enqueue, openSource);
         m_enqueue = enqueue;
@@ -198,10 +201,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Guid generation = m_interactions.Describe(SceneActionIDs.SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
         (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
-        if (sameSelection && m_inspectorGeneration == generation && m_inspectorEditInput is not null)
+        if (sameSelection && m_inspectorGeneration == generation && (m_inspectorEditInput is not null || m_colorFlyout is not null))
         {
             return;
         }
+        m_colorFlyout?.Hide();
         FinishInspectorEdit();
         ClearPropertyDrawers();
 
@@ -524,6 +528,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
             m_requestRefresh();
         };
+        if (item.kind is SceneObjectKind.Component or SceneObjectKind.System)
+        {
+            section.Children.Add(new Border { Classes = { "inspector-component-band" } });
+            header.Classes.Add("inspector-component-band-content");
+        }
         section.Children.Add(header);
         section.Children.Add(rows);
         return section;

@@ -207,7 +207,7 @@ internal sealed partial class AvaloniaInspector
             m_requestRefresh();
         });
 
-    private static Control CreateDataField(
+    private Control CreateDataField(
         string label,
         JsonNode? value,
         EditorActionValueContract schema,
@@ -326,7 +326,7 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private static Control CreateDataMap(
+    private Control CreateDataMap(
         JsonNode? value,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
@@ -391,7 +391,7 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private static Control CreateDataSequence(
+    private Control CreateDataSequence(
         JsonArray values,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
