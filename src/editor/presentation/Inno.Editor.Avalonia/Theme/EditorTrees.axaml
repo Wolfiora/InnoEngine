@@ -59,6 +59,14 @@
     <Setter Property="IsVisible" Value="True" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
+  <Style Selector="TreeViewItem.asset-drop-into /template/ Border#PART_DropOutline">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="ListBoxItem.asset-drop-into, ListBox.asset-drop-into">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
   <Style Selector="TreeView.hierarchy TreeViewItem.drop-before /template/ Border#PART_DropOutline">
     <Setter Property="IsVisible" Value="True" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />

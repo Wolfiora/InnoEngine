@@ -51,6 +51,11 @@ internal sealed partial class AvaloniaFileBrowser
                 {
                     return;
                 }
+                if (entry.isDirectory)
+                {
+                    Navigate(entry.path);
+                    return;
+                }
                 Navigate(entry.parent);
                 if (entry.child is not null)
                 {
@@ -231,7 +236,9 @@ internal sealed partial class AvaloniaFileBrowser
         {
             if (child.isDirectory)
             {
-                item.Items.Add(CreateFolder(pipeline, icons, child.assetPath, child.name, previous, expanded));
+                TreeViewItem folder = CreateFolder(pipeline, icons, child.assetPath, child.name, previous, expanded);
+                folder.Tag = CreateEntry(icons, child);
+                item.Items.Add(folder);
             }
             else
             {

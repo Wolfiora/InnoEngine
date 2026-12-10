@@ -73,7 +73,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
             () => Execute(new EditorActionRequest(Inno.Editor.Diagnostics.EditorConsoleActionIDs.CLEAR))
         ));
-        m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request));
+        m_fileBrowser = new AvaloniaFileBrowser(interactions, m_pending.Enqueue, request => Execute(request), ShowItemDialog);
         if (presentation.raiseSettingsDuringAssetDrag)
         {
             m_fileBrowser.assetDragChanged += UpdateSettingsDragOrder;
@@ -85,7 +85,8 @@ internal sealed partial class EditorWorkbench : UserControl
                 request,
                 selectResult
             ) => Execute(request, selectResult: selectResult),
-            message => Status.Text = message
+            message => Status.Text = message,
+            ShowItemDialog
         );
         m_inspector = new AvaloniaInspector(
             context,

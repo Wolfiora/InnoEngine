@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
@@ -25,6 +26,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest> m_execute;
+    private readonly AvaloniaItemActions m_itemActions;
     private readonly ListBox m_entries = new() { SelectionMode = SelectionMode.Multiple };
     private readonly ComboBox m_source = new() { ItemsSource = new[] { "Assets", "Plugin" }, SelectedIndex = 0 };
     private readonly Button m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
@@ -48,11 +50,13 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     internal AvaloniaFileBrowser(
         IEditorInteractionHost interactions,
         Action<Action> enqueue,
-        Action<EditorActionRequest> execute
+        Action<EditorActionRequest> execute,
+        Action<Window, Window> showModal
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
         m_execute = execute;
+        m_itemActions = new AvaloniaItemActions(interactions, Enqueue, showModal);
         RowDefinitions = new RowDefinitions("Auto,*");
 
         var toolbar = new Grid
@@ -130,6 +134,11 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         );
         m_entries.ContextRequested += OnEntriesContextRequested;
         m_folders.ContextRequested += OnFoldersContextRequested;
+        m_itemActions.Bind(m_entries, () => EntryActions(m_entries.SelectedItem as EntryRow, includeSelection: true));
+        m_itemActions.Bind(
+            m_folders,
+            () => EntryActions((m_folders.SelectedItem as TreeViewItem)?.Tag as EntryRow, includeSelection: false)
+        );
         BindAssetDrag();
         m_entries.SelectionChanged += (
             _,
@@ -336,7 +345,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         bool pointer = args.TryGetPosition(m_entries, out _);
         EntryRow? entry = item?.DataContext as EntryRow ?? (pointer ? null : m_entries.SelectedItem as EntryRow);
         args.Handled = true;
-        OpenContextMenu(item is null ? m_entries : item, pointer, m_directory, entry);
+        OpenContextMenu(item is null ? m_entries : item, pointer, m_directory, entry, includeSelection: true);
     }
 
     private void OnFoldersContextRequested(
@@ -345,6 +354,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     ) {
         TreeViewItem? item = (args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(m_folders, out _);
+        item ??= pointer ? null : m_folders.SelectedItem as TreeViewItem;
         args.Handled = true;
         OpenContextMenu(
             item is null ? m_folders : item,
@@ -358,7 +368,8 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         Control anchor,
         bool pointer,
         AssetPath? directory,
-        EntryRow? entry = null
+        EntryRow? entry = null,
+        bool includeSelection = false
     ) {
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         if (entry is not null)
@@ -383,6 +394,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                 );
                 menu.Items.Add(CreateActionItem("Import Sample", importRequest));
             }
+            m_itemActions.AddMenu(menu, anchor, EntryActions(entry, includeSelection));
         }
         AssetPath? destination = entry is { isDirectory: true } ? entry.path : entry?.parent ?? directory;
         if (destination is { } writable && m_writableSources.Contains(writable.source))
@@ -399,6 +411,29 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             menu.Open(anchor);
         }
+    }
+
+    private AvaloniaItemActions.Selection EntryActions(
+        EntryRow? entry,
+        bool includeSelection
+    ) {
+        if (entry is not { child: null } || !m_writableSources.Contains(entry.path.source))
+        {
+            return default;
+        }
+        EntryRow[] selected = includeSelection && m_entries.SelectedItems?.Contains(entry) == true
+                              ? m_entries.SelectedItems.OfType<EntryRow>().ToArray()
+                              : [entry];
+        EditorObjectReference[] references = selected.Select(static row => row.reference).ToArray();
+        EditorActionRequest? delete = selected.All(static row => row.child is null)
+                                      ? new EditorActionRequest(AssetActionIDs.DELETE, references)
+                                      : null;
+        string name = entry.isDirectory ? entry.name : Path.GetFileNameWithoutExtension(entry.name);
+        return new AvaloniaItemActions.Selection(
+            name,
+            selected.Length == 1 ? value => m_interactions.CreateRequest(AssetActionIDs.RENAME, value, [entry.reference]) : null,
+            delete
+        );
     }
 
     private void AddShaderMenu(

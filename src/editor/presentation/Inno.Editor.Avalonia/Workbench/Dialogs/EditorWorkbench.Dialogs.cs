@@ -19,6 +19,16 @@ internal sealed partial class EditorWorkbench
     private Window? dialogOwner
         => m_activeDialog is null && TopLevel.GetTopLevel(this) is Window { IsVisible: true } owner ? owner : null;
 
+    private void ShowItemDialog(
+        Window dialog,
+        Window owner
+    ) {
+        if (m_activeDialog is null)
+        {
+            ShowWorkspaceWindow(dialog, owner, true, static () => {});
+        }
+    }
+
     private void ShowWorkspaceWindow(
         Window dialog,
         Window owner,
