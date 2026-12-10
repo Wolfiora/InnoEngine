@@ -176,6 +176,10 @@ public sealed partial class ShaderDocuments : EditorModule
             {
                 PreserveRecovery(draft, controller);
             }
+            else if (controller.revision != draft.observedRevision)
+            {
+                Observe(draft);
+            }
             ClearNodeDiagnostics(draft);
         }
         m_registration?.Dispose();

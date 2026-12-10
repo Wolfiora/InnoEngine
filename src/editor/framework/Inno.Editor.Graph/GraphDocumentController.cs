@@ -48,14 +48,19 @@ public sealed class GraphDocumentController
     public ulong revision => session.revision;
 
     /// <summary>
-    /// Gets whether content changed after its last explicit saved marker.
+    /// Gets a value indicating whether the graph differs from its saved content.
     /// </summary>
     public bool isDirty => session.isDirty;
 
     /// <summary>
-    /// Marks the current revision as saved without creating a data History entry.
+    /// Records the current graph as the saved content without creating a data History entry.
     /// </summary>
-    public void MarkSaved() => session.isDirty = false;
+    public void MarkSaved()
+    {
+        GraphDocumentSession current = session;
+        current.savedContent = GraphHistoryDocumentCodec.Encode(current.document, m_serialization);
+        current.isDirty = false;
+    }
 
     /// <summary>
     /// Replaces the complete neutral document as one atomic, undoable authoring operation.
@@ -419,8 +424,7 @@ public sealed class GraphDocumentController
                 throw;
             }
 
-            session.revision++;
-            session.isDirty = true;
+            session.Advance(after);
         }
         catch
         {

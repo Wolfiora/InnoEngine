@@ -72,7 +72,8 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             {
                 throw new InvalidOperationException("Graph document capacity has been reached; close unused documents explicitly.");
             }
-            session = new GraphDocumentSession(document);
+            byte[] baseline = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+            session = new GraphDocumentSession(document, baseline);
             m_identities.Register(session, documentID);
             m_documents.Add(documentID);
             m_ownedSessions.Add(session);
@@ -175,6 +176,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 
         if (!session.isDirty)
         {
+            session.savedContent = GraphHistoryDocumentCodec.Encode(document, m_serialization);
             session.document = document;
             session.revision++;
         }
@@ -250,6 +252,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
                     id,
                     new State(
                         GraphDocumentCodec.Encode(session.document, owner.m_serialization),
+                        session.savedContent,
                         session.revision,
                         session.isDirty,
                         session.available
@@ -318,6 +321,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
                 GraphDocumentSession session = owner.m_identities.Get<GraphDocumentSession>(id)
                     ?? throw new InvalidOperationException("A captured Graph identity disappeared during recovery.");
                 session.document = GraphDocumentCodec.Decode(state.bytes, owner.m_serialization);
+                session.savedContent = state.savedContent;
                 session.revision = state.revision;
                 session.isDirty = state.dirty;
                 session.available = state.available;
@@ -327,6 +331,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 
         private sealed record State(
             byte[] bytes,
+            ReadOnlyMemory<byte> savedContent,
             ulong revision,
             bool dirty,
             bool available

@@ -38,16 +38,11 @@ internal static class GraphHistoryTransition
             }
 
             GraphDocument original = session.document.Clone();
+            byte[] content = direction == EditorHistoryDirection.Undo ? data.before : data.after;
             try
             {
-                session.document.ReplaceContents(
-                    GraphHistoryDocumentCodec.Decode(
-                        direction == EditorHistoryDirection.Undo ? data.before : data.after,
-                        module.serialization
-                    )
-                );
-                session.revision++;
-                session.isDirty = true;
+                session.document.ReplaceContents(GraphHistoryDocumentCodec.Decode(content, module.serialization));
+                session.Advance(content);
                 return new GraphHistoryTransitionResult(EditorHistoryResult.Success(), false);
             }
             catch (Exception exception)

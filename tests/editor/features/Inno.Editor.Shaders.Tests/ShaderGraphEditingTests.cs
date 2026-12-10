@@ -33,6 +33,62 @@ namespace Inno.Editor.Shaders.Tests;
 public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 {
     [Fact]
+    public void ReturningToSavedGraphClearsDocumentDirtyStateAndRecovery()
+    {
+        AssetFileEntry entry = Create("SavedBaseline.ishader");
+        SelectAndOpen(entry);
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        Assert.True(interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument source = documents!.Open(entry);
+        var nodeID = new GraphNodeID("position");
+        var savedPosition = new GraphPosition(111f, 222f);
+        var editedPosition = new GraphPosition(333f, 444f);
+        string recoveryPath = Path.Combine(m_assets.libraryRoot, "Editor", "ShaderRecovery", $"{source.id:N}.inno");
+
+        Move(savedPosition);
+        Assert.True(interactions.documents.Save(source.documentID));
+        Tick();
+        Move(editedPosition);
+        AssertDraft(editedPosition, dirty: true);
+
+        Assert.True(interactions.history.Undo().succeeded);
+        Tick();
+        AssertDraft(savedPosition, dirty: false);
+        Assert.Equal(savedPosition, m_source.Read(entry.assetPath).document.FindNode(nodeID)!.position);
+
+        Assert.True(interactions.history.Redo().succeeded);
+        Tick();
+        AssertDraft(editedPosition, dirty: true);
+
+        Move(savedPosition);
+        AssertDraft(savedPosition, dirty: false);
+
+        void Move(GraphPosition position)
+        {
+            ShaderGraphSnapshot snapshot = documents.Read(source);
+            snapshot.document.FindNode(nodeID)!.position = position;
+            var edit = new ShaderGraphEdit
+            {
+                assignment = documents.CaptureAssignment(source, snapshot.document, snapshot.token),
+                name = "Move Shader Node"
+            };
+            Assert.True(interactions.Execute(interactions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit)).succeeded);
+        }
+
+        void AssertDraft(
+            GraphPosition position,
+            bool dirty
+        ) {
+            ShaderGraphSnapshot snapshot = documents.Read(source);
+            EditorDocumentContext document = Assert.Single(interactions.documents.documents, item => item.documentID == source.documentID);
+            Assert.Equal(position, snapshot.document.FindNode(nodeID)!.position);
+            Assert.Equal(dirty, snapshot.isDirty);
+            Assert.Equal(dirty, document.isDirty);
+            Assert.Equal(dirty, File.Exists(recoveryPath));
+        }
+    }
+
+    [Fact]
     public void ColorDefaultEditUsesDraftHistoryAndPersistsOnReopen()
     {
         AssetFileEntry entry = Create("ColorDefault.ishader");
