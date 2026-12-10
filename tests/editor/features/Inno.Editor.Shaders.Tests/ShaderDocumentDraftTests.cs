@@ -193,6 +193,45 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
     }
 
     [Fact]
+    public void UndoToPreviousBaselineKeepsExternalSourceConflict()
+    {
+        AssetFileEntry entry = Create("UndoConflict.ishader");
+        SelectAndOpen(entry);
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        Assert.True(interactions.TryGetModule(out ShaderDocuments? documents));
+        ShaderDocument draft = documents!.Open(entry);
+        EditorDocumentContext document = Assert.Single(interactions.documents.documents);
+        GraphNodeID pending = Controller(entry).AddNode("tests.unsaved", new GraphPosition(40, 50));
+        Tick();
+        GraphDocument external = m_source.Read(entry.assetPath).document;
+        var externalNode = new GraphNodeID("external");
+        external.AddNode(new GraphNodeRecord(externalNode, "tests.external"));
+        string sourcePath = Path.Combine(m_root, "Assets", entry.assetPath.localPath);
+        byte[] externalBytes = GraphDocumentCodec.Encode(external, m_serialization);
+        File.WriteAllBytes(sourcePath, externalBytes);
+        _ = m_assets.Import(entry.assetPath);
+        Tick();
+        Assert.Contains("Source changed externally", draft.error);
+
+        Assert.True(interactions.history.Undo().succeeded);
+        Tick();
+        ShaderGraphSnapshot snapshot = documents.Read(draft);
+        Assert.Null(snapshot.document.FindNode(pending));
+        Assert.Null(snapshot.document.FindNode(externalNode));
+        Assert.False(interactions.documents.Save(document.documentID));
+        Assert.True(snapshot.isDirty);
+        Assert.True(document.isDirty);
+        Assert.Equal(externalBytes, File.ReadAllBytes(sourcePath));
+        string recovery = Path.Combine(m_assets.libraryRoot, "Editor", "ShaderRecovery", $"{draft.id:N}.inno");
+        Assert.True(File.Exists(recovery));
+
+        Assert.True(interactions.documents.Revert(document.documentID));
+        Assert.NotNull(documents.Read(draft).document.FindNode(externalNode));
+        Assert.False(document.isDirty);
+        Assert.False(File.Exists(recovery));
+    }
+
+    [Fact]
     public void SavingAppliesTheGraphWithoutDependingOnFileWatcherAndUndoStaysDraftOnly()
     {
         AssetFileEntry entry = Create("Apply.ishader");

@@ -172,7 +172,7 @@ public sealed partial class ShaderDocuments : EditorModule
         foreach (ShaderDocument draft in m_drafts.Values)
         {
             GraphDocumentController controller = Controller(draft);
-            if (controller.isDirty)
+            if (IsDirty(draft, controller))
             {
                 PreserveRecovery(draft, controller);
             }
@@ -188,6 +188,11 @@ public sealed partial class ShaderDocuments : EditorModule
     }
 
     private SerializationContext context => AssetSerializationContext.Create(m_assets);
+
+    private static bool IsDirty(
+        ShaderDocument draft,
+        GraphDocumentController controller
+    ) => controller.isDirty || draft.hasSourceConflict;
 
     /// <summary>
     /// Borrows the existing graph owner for this active document; closed or retired handles fail.
@@ -219,8 +224,9 @@ public sealed partial class ShaderDocuments : EditorModule
     {
         GraphDocumentController controller = Controller(draft);
         draft.observedRevision = controller.revision;
-        m_interactions.documents.SetDirty(draft.documentID, controller.isDirty);
-        if (!controller.isDirty)
+        bool dirty = IsDirty(draft, controller);
+        m_interactions.documents.SetDirty(draft.documentID, dirty);
+        if (!dirty)
         {
             string recovery = RecoveryPath(draft.id);
             if (File.Exists(recovery))
@@ -233,7 +239,9 @@ public sealed partial class ShaderDocuments : EditorModule
         try
         {
             PreserveRecovery(draft, controller);
-            draft.error = string.Empty;
+            draft.error = draft.hasSourceConflict
+                ? "Source changed externally · reload from disk or copy these edits to a project shader"
+                : string.Empty;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
                                         && RetirementPendingException.Find(failure) is null)
@@ -245,7 +253,7 @@ public sealed partial class ShaderDocuments : EditorModule
     private bool Save(ShaderDocument draft)
     {
         GraphDocumentController controller = Controller(draft);
-        if (!controller.isDirty)
+        if (!IsDirty(draft, controller))
         {
             return true;
         }
@@ -257,6 +265,7 @@ public sealed partial class ShaderDocuments : EditorModule
                 throw new IOException("The shader source is unavailable. Recovery and history are retained until it returns.");
             }
             draft.hash = m_sources.Save(draft.path, CaptureSource(draft, controller.document), draft.hash);
+            draft.hasSourceConflict = false;
             controller.MarkSaved();
             draft.observedRevision = controller.revision;
             m_pendingImports.Add(draft.path);
@@ -288,6 +297,7 @@ public sealed partial class ShaderDocuments : EditorModule
             controller.ReplaceDocument(source.document, "Reload Shader From Disk");
             controller.MarkSaved();
             draft.hash = source.contentHash;
+            draft.hasSourceConflict = false;
             draft.readOnly = source.isReadOnly;
             draft.observedRevision = controller.revision;
             draft.error = string.Empty;
@@ -469,17 +479,23 @@ public sealed partial class ShaderDocuments : EditorModule
                 draft.readOnly = source.isReadOnly;
                 if (source.contentHash == draft.hash)
                 {
-                    if (wasMissing)
+                    if (draft.hasSourceConflict)
+                    {
+                        draft.hasSourceConflict = false;
+                        draft.error = string.Empty;
+                        Observe(draft);
+                    }
+                    else if (wasMissing)
                     {
                         draft.error = string.Empty;
                     }
                     continue;
                 }
 
-                if (controller.isDirty)
+                if (IsDirty(draft, controller))
                 {
-                    PreserveRecovery(draft, controller);
-                    draft.error = "Source changed externally · reload from disk or copy these edits to a project shader";
+                    draft.hasSourceConflict = true;
+                    Observe(draft);
                     continue;
                 }
 
