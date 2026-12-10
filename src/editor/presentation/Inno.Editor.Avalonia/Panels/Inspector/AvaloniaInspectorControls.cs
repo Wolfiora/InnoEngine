@@ -1,0 +1,265 @@
+using System;
+using System.Linq;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+
+namespace Inno.Editor.Avalonia;
+
+/// <summary>
+/// Creates shared presentation controls for Inspector and Settings content.
+/// </summary>
+public sealed class AvaloniaInspectorControls
+{
+    internal const string LABEL_SCOPE = "inspector-label-scope";
+    private const double DEFAULT_LABEL_FRACTION = 0.4;
+    private const double NARROW_WIDTH = 208;
+    private const double DIVIDER_WIDTH = 8;
+
+    private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
+        "LabelFraction",
+        typeof(PropertyRow),
+        DEFAULT_LABEL_FRACTION,
+        inherits: true
+    );
+
+    private AvaloniaInspectorControls() {}
+
+    /// <summary>
+    /// Places an existing field beside a shared Inspector label without changing its editing behavior.
+    /// </summary>
+    /// <typeparam name="TView">
+    /// The Avalonia view base type, normally Control.
+    /// </typeparam>
+    /// <param name="title">
+    /// The visible field label.
+    /// </param>
+    /// <param name="field">
+    /// The unparented field control.
+    /// </param>
+    /// <param name="tooltip">
+    /// Optional explanatory text.
+    /// </param>
+    /// <returns>
+    /// A responsive Inspector property row.
+    /// </returns>
+    public static TView CreateRow<TView>(
+        string title,
+        TView field,
+        string tooltip = ""
+    ) where TView : class => RequireView<TView>(CreateRow(title, RequireView<Control>(field), tooltip));
+
+    /// <summary>
+    /// Wraps content in a keyboard-accessible Inspector foldout.
+    /// </summary>
+    /// <typeparam name="TView">
+    /// The Avalonia view base type, normally Control.
+    /// </typeparam>
+    /// <param name="title">
+    /// The foldout title.
+    /// </param>
+    /// <param name="body">
+    /// The unparented foldout content.
+    /// </param>
+    /// <param name="tooltip">
+    /// Optional explanatory text.
+    /// </param>
+    /// <param name="expanded">
+    /// Whether the content starts expanded.
+    /// </param>
+    /// <param name="expansionChanged">
+    /// An optional callback for the owner to remember the expansion state.
+    /// </param>
+    /// <returns>
+    /// An Inspector foldout containing the supplied body.
+    /// </returns>
+    public static TView CreateSection<TView>(
+        string title,
+        TView body,
+        string tooltip = "",
+        bool expanded = true,
+        Action<bool>? expansionChanged = null
+    ) where TView : class
+        => RequireView<TView>(CreateSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged));
+
+    internal static Control CreateRow(
+        string title,
+        Control field,
+        string tooltip = ""
+    ) {
+        ArgumentNullException.ThrowIfNull(field);
+        if (field is TextBox or ComboBox or NumericUpDown or CheckBox)
+        {
+            field.Classes.Add("inspector-input");
+        }
+        var label = new TextBlock
+        {
+            Classes = { "inspector-property-label" },
+            Text = title,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        if (tooltip.Length != 0)
+        {
+            ToolTip.SetTip(label, tooltip);
+        }
+        return new PropertyRow(label, field);
+    }
+
+    internal static Control CreateSection(
+        string title,
+        Control body,
+        string tooltip = "",
+        bool expanded = true,
+        Action<bool>? expansionChanged = null
+    ) {
+        ArgumentNullException.ThrowIfNull(body);
+        var disclosure = new ToggleButton { Classes = { "editor-disclosure" }, IsChecked = expanded };
+        AutomationProperties.SetName(disclosure, title);
+        var label = new TextBlock
+        {
+            Classes = { "inspector-section-title" },
+            Text = title,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var header = new Grid
+        {
+            Classes = { "inspector-section", "inspector-group-header" },
+            ColumnDefinitions = new ColumnDefinitions("20,*"),
+            Children = { disclosure, label }
+        };
+        Grid.SetColumn(label, 1);
+        if (tooltip.Length != 0)
+        {
+            ToolTip.SetTip(header, tooltip);
+        }
+        header.PointerPressed += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Source is Visual source && (ReferenceEquals(source, disclosure) || disclosure.IsVisualAncestorOf(source)))
+            {
+                return;
+            }
+            if (args.GetCurrentPoint(header).Properties.IsLeftButtonPressed)
+            {
+                disclosure.IsChecked = disclosure.IsChecked != true;
+            }
+        };
+        var content = new Border { Classes = { "inspector-group-body" }, Child = body, IsVisible = expanded };
+        disclosure.IsCheckedChanged += (
+            _,
+            _
+        ) =>
+        {
+            content.IsVisible = disclosure.IsChecked == true;
+            expansionChanged?.Invoke(content.IsVisible);
+        };
+        return new StackPanel { Classes = { "inspector-group" }, Children = { header, content } };
+    }
+
+    private static TView RequireView<TView>(object? view)
+        where TView : class
+            => view as TView ?? throw new ArgumentException("The requested Inspector view type is not supported.");
+
+    private sealed class PropertyRow : Grid
+    {
+        private readonly TextBlock m_label;
+        private readonly Control m_field;
+
+        private readonly Border m_divider = new()
+        {
+            Classes = { "inspector-label-divider" },
+            Cursor = new Cursor(StandardCursorType.SizeWestEast)
+        };
+
+        internal PropertyRow(
+            TextBlock label,
+            Control field
+        ) {
+            m_label = label;
+            m_field = field;
+            Classes.Add("inspector-property-row");
+            ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
+            RowDefinitions = new RowDefinitions("Auto,Auto");
+            SetColumn(m_divider, 1);
+            SetColumn(field, 2);
+            Children.Add(label);
+            Children.Add(m_divider);
+            Children.Add(field);
+            SizeChanged += (
+                _,
+                args
+            ) => ArrangeColumns(args.NewSize.Width);
+            m_divider.PointerPressed += BeginResize;
+            m_divider.PointerMoved += Resize;
+            m_divider.PointerReleased += EndResize;
+        }
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == LABEL_FRACTION_PROPERTY)
+            {
+                ArrangeColumns(Bounds.Width);
+            }
+        }
+
+        private void ArrangeColumns(double width)
+        {
+            bool narrow = width > 0 && width < NARROW_WIDTH;
+            double fraction = GetValue(LABEL_FRACTION_PROPERTY);
+            ColumnDefinitions[0].Width = new GridLength(narrow ? 0 : fraction, GridUnitType.Star);
+            ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : DIVIDER_WIDTH);
+            ColumnDefinitions[2].Width = new GridLength(narrow ? 1 : 1 - fraction, GridUnitType.Star);
+            SetColumn(m_label, narrow ? 2 : 0);
+            SetRow(m_field, narrow ? 1 : 0);
+            m_divider.IsVisible = !narrow;
+        }
+
+        private void BeginResize(
+            object? sender,
+            PointerPressedEventArgs args
+        ) {
+            if (args.GetCurrentPoint(m_divider).Properties.IsLeftButtonPressed)
+            {
+                args.Pointer.Capture(m_divider);
+                args.Handled = true;
+            }
+        }
+
+        private void Resize(
+            object? sender,
+            PointerEventArgs args
+        ) {
+            if (args.Pointer.Captured != m_divider || Bounds.Width <= DIVIDER_WIDTH)
+            {
+                return;
+            }
+            Control scope = this.GetVisualAncestors()
+                .OfType<Control>()
+                .FirstOrDefault(static ancestor => ancestor.Classes.Contains(LABEL_SCOPE)) ?? this;
+            double fraction = Math.Clamp(args.GetPosition(this).X / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
+            scope.SetValue(LABEL_FRACTION_PROPERTY, fraction);
+            args.Handled = true;
+        }
+
+        private void EndResize(
+            object? sender,
+            PointerReleasedEventArgs args
+        ) {
+            if (args.Pointer.Captured == m_divider)
+            {
+                args.Pointer.Capture(null);
+                args.Handled = true;
+            }
+        }
+    }
+}

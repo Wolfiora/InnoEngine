@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -124,41 +123,15 @@ internal sealed partial class AvaloniaInspector
          }
          : property.inspection.label;
 
-    private static Grid CreateInspectorPropertyRow(
+    private static Control CreateInspectorPropertyRow(
         ScenePropertySnapshot property,
         string title,
         Control field
     ) => CreateInspectorPropertyRow(title, field, property.inspection.tooltip);
 
-    private static Grid CreateInspectorPropertyRow(
+    private static Control CreateInspectorPropertyRow(
         string title,
         Control field,
         string tooltip = ""
-    ) {
-        TextBlock label = InspectorLabel(title);
-        label.TextWrapping = TextWrapping.Wrap;
-        if (tooltip.Length != 0)
-        {
-            ToolTip.SetTip(label, tooltip);
-        }
-        var row = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
-            ColumnSpacing = 5,
-            RowDefinitions = new RowDefinitions("Auto,Auto")
-        };
-        AddInspectorCell(row, label, 0);
-        AddInspectorCell(row, field, 1);
-        row.SizeChanged += (
-            _,
-            args
-        ) =>
-        {
-            bool narrow = args.NewSize.Width < 208;
-            row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-            Grid.SetColumn(label, narrow ? 1 : 0);
-            Grid.SetRow(field, narrow ? 1 : 0);
-        };
-        return row;
-    }
+    ) => AvaloniaInspectorControls.CreateRow(title, field, tooltip);
 }

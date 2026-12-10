@@ -37,8 +37,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
     private readonly ContentControl m_inspectorHeader = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly StackPanel m_inspectorProperties = new();
+    private readonly StackPanel m_inspectorProperties = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE } };
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
+    private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
     private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
@@ -226,6 +227,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         else
         {
             m_collapsedInspectorSections.Clear();
+            m_collapsedPropertyGroups.Clear();
         }
 
         m_inspectorSelection = current;
@@ -454,6 +456,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.COMPONENT), 1);
 
         TextBlock label = InspectorLabel(title);
+        label.Classes.Add("inspector-section-title");
         label.FontWeight = FontWeight.SemiBold;
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTip.SetTip(label, item.typeName);
@@ -621,6 +624,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
         }
+        StackPanel group = rows;
         foreach (ScenePropertySnapshot property in properties)
         {
             string name = property.inspection.name;
@@ -634,20 +638,31 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             {
                 foreach (HeaderAttribute header in InspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
                 {
-                    var heading = new TextBlock
-                    {
-                        Text = header.title,
-                        FontWeight = FontWeight.SemiBold,
-                        Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 8, 0, 2)
-                    };
-                    if (header.description.Length != 0)
-                    {
-                        ToolTip.SetTip(heading, header.description);
-                    }
-                    rows.Children.Add(heading);
+                    var body = new StackPanel { Classes = { "inspector-group-fields" } };
+                    (EditorObjectReference, string, string) key = (target.reference, name, header.title);
+                    rows.Children.Add(
+                        AvaloniaInspectorControls.CreateSection(
+                            header.title,
+                            body,
+                            header.description,
+                            !m_collapsedPropertyGroups.Contains(key),
+                            expanded =>
+                            {
+                                if (expanded)
+                                {
+                                    _ = m_collapsedPropertyGroups.Remove(key);
+                                }
+                                else
+                                {
+                                    _ = m_collapsedPropertyGroups.Add(key);
+                                }
+                            }
+                        )
+                    );
+                    group = body;
                 }
             }
-            rows.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers));
+            group.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers));
         }
     }
 

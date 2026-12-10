@@ -24,7 +24,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
     private readonly TextBlock m_noResults = new() { Classes = { "secondary" }, Text = "No matching settings", Margin = new Thickness(8) };
-    private readonly StackPanel m_fields = new() { Spacing = 10 };
+    private readonly StackPanel m_fields = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE }, Spacing = 10 };
     private readonly TextBlock m_error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Button m_apply = new() { Classes = { "accent" }, Content = "Apply" };
     private readonly List<Button> m_resetButtons = [];

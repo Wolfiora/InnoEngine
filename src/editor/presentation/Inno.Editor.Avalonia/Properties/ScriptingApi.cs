@@ -6,3 +6,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AvaloniaViewPanel<>), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaPreviewControl), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaPreviewControls), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AvaloniaInspectorControls), ScriptingApiScope.Editor)]
