@@ -52,7 +52,7 @@ public sealed class AvaloniaInspectorControls
         string title,
         TView field,
         string tooltip = ""
-    ) where TView : class => RequireView<TView>(CreateRow(title, RequireView<Control>(field), tooltip));
+    ) where TView : class => RequireView<TView>(CreatePropertyRow(title, RequireView<Control>(field), tooltip));
 
     /// <summary>
     /// Wraps content in a keyboard-accessible Inspector foldout.
@@ -87,10 +87,11 @@ public sealed class AvaloniaInspectorControls
     ) where TView : class
         => RequireView<TView>(CreateSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged));
 
-    internal static Control CreateRow(
+    internal static Control CreatePropertyRow(
         string title,
         Control field,
-        string tooltip = ""
+        string tooltip = "",
+        Action<TextBlock>? configureLabel = null
     ) {
         ArgumentNullException.ThrowIfNull(field);
         if (field is TextBox or ComboBox or NumericUpDown or CheckBox)
@@ -108,6 +109,7 @@ public sealed class AvaloniaInspectorControls
         {
             ToolTip.SetTip(label, tooltip);
         }
+        configureLabel?.Invoke(label);
         return new PropertyRow(label, field);
     }
 
@@ -203,6 +205,7 @@ public sealed class AvaloniaInspectorControls
             m_divider.PointerReleased += EndResize;
         }
 
+        /// <inheritdoc/>
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);

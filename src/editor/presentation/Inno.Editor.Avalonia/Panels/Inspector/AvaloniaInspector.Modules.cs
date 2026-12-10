@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Inno.Assets;
 using Inno.Editor.Assets;
+using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
@@ -56,6 +57,7 @@ internal sealed partial class AvaloniaInspector
         }
         foreach ((DataAssetProperty field, string? revision) in fields)
         {
+            string title = GetDeclaredInspectorTitle(moduleType, field.name) ?? EditorDisplayNames.Nicify(field.name);
             Control control;
             if (field.json is not { } json || field.contracts.Count == 0)
             {
@@ -68,16 +70,20 @@ internal sealed partial class AvaloniaInspector
             }
             else
             {
-                control = CreateRegisteredField(moduleType, target, field.name, json, Submit)
-                          ?? CreateDataField(
-                              field.name,
-                              JsonNode.Parse(json),
-                              field.contracts[0],
-                              field.contracts.ToDictionary(item => item.contract),
-                              contract => ReadModuleReferenceChoices(contract),
-                              m_resolveAssetDrag,
-                              value => Submit(value?.ToJsonString() ?? "null")
-                          );
+                if (CreateRegisteredField(moduleType, target, field.name, json, Submit, title) is { } drawer)
+                {
+                    content.Children.Add(drawer);
+                    continue;
+                }
+                control = CreateDataField(
+                    title,
+                    JsonNode.Parse(json),
+                    field.contracts[0],
+                    field.contracts.ToDictionary(item => item.contract),
+                    contract => ReadModuleReferenceChoices(contract),
+                    m_resolveAssetDrag,
+                    value => Submit(value?.ToJsonString() ?? "null")
+                );
 
                 void Submit(string value)
                     => ExecuteDataAssetRequest(
@@ -93,7 +99,7 @@ internal sealed partial class AvaloniaInspector
                         )
                     );
             }
-            content.Children.Add(CreateInspectorPropertyRow(field.name, control));
+            content.Children.Add(CreateInspectorPropertyRow(title, control));
         }
         return true;
     }

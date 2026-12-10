@@ -21,8 +21,9 @@ internal sealed partial class AvaloniaInspector
         }
 
         ScenePropertySnapshot[]? properties = null;
+        Type? ownerType = ResolveSceneInspectorType(target.reference);
         return CreateRegisteredInspector(
-            ResolveSceneInspectorType(target.reference),
+            ownerType,
             new EditorInspectorTarget(reference: target.reference),
             name =>
             {
@@ -33,7 +34,7 @@ internal sealed partial class AvaloniaInspector
                 {
                     if (property.inspection.name == name)
                     {
-                        string title = InspectorPropertyTitle(property, isTransform);
+                        string title = InspectorPropertyTitle(property, ownerType, isTransform);
                         return CreateScenePropertyRow(target, property, title, isTransform, allowDrawers: true);
                     }
                 }
@@ -61,7 +62,9 @@ internal sealed partial class AvaloniaInspector
         EditorInspectorTarget target,
         string property,
         string valueJson,
-        Action<string> submit
+        Action<string> submit,
+        string title,
+        string tooltip = ""
     ) {
         if (targetType is null || !IsInspectorVisible())
         {
@@ -76,7 +79,13 @@ internal sealed partial class AvaloniaInspector
             submit,
             TrackInspectorTarget(target)
         );
-        return CreateRegisteredControls(content, target);
+        if (content is null || CreateRegisteredControls(content, target) is not { } controls)
+        {
+            return null;
+        }
+        return content.isPropertySection
+               ? AvaloniaInspectorControls.CreateSection(title, controls, tooltip)
+               : CreateInspectorPropertyRow(title, controls, tooltip);
     }
 
     private Control? CreateRegisteredControls(

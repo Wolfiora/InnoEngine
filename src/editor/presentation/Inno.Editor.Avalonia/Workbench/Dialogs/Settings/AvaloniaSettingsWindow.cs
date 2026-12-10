@@ -179,6 +179,27 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private void AddField(SettingsField field)
     {
+        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field);
+        if (editor is null && CreateExtensionField(field) is { } extension)
+        {
+            var header = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnSpacing = 8
+            };
+            var title = new TextBlock
+            {
+                Classes = { "inspector-section-title" },
+                Text = field.label,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ToolTip.SetTip(title, field.description);
+            Add(header, title, row: 0, column: 0);
+            Add(header, CreateResetButton(field, () => m_session.Reset(field)), row: 0, column: 1);
+            m_fields.Children.Add(new StackPanel { Spacing = 4, Children = { header, extension } });
+            return;
+        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"), ColumnSpacing = 8 };
         var label = new TextBlock
         {
@@ -188,7 +209,6 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         };
         ToolTip.SetTip(label, field.description);
         Add(row, label, row: 0, column: 0);
-        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field) ?? CreateExtensionField(field);
         if (editor is not null)
         {
             Add(row, editor, row: 0, column: 1);

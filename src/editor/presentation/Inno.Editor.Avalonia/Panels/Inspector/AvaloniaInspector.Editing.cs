@@ -138,7 +138,8 @@ internal sealed partial class AvaloniaInspector
                     return textInput;
                 case EditorActionValueKind.Integer:
                 case EditorActionValueKind.Number:
-                    TextBox numberInput = CreateInspectorInput(target, name, string.Empty, label, value.GetRawText());
+                    var numberInput = new ScrubbableNumberInput(contract.kind, property.inspection, m_enqueue, CompleteInspectorInput);
+                    CreateInspectorInput(target, name, string.Empty, label, value.GetRawText(), numberInput);
                     ShowMixedValue(numberInput, mixed);
                     ConnectInspectorInput(numberInput, $"Change {label}", text =>
                     {
@@ -370,9 +371,13 @@ internal sealed partial class AvaloniaInspector
         string property,
         string axis,
         string label,
-        string original
+        string original,
+        TextBox? input = null
     ) {
-        var input = new TextBox { Classes = { "inspector-input" }, Text = original, IsUndoEnabled = false };
+        input ??= new TextBox();
+        input.Classes.Add("inspector-input");
+        input.Text = original;
+        input.IsUndoEnabled = false;
         AutomationProperties.SetName(input, label);
         m_inspectorInputs.Add((target, property, axis), input);
         return input;

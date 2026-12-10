@@ -246,6 +246,8 @@ public sealed partial class EditorRuntimeTests
         EditorPanelContent content = Assert.IsType<EditorPanelContent>(
             interactions.OpenPropertyDrawer(typeof(ExactInspectorTarget), target, "value", "0", value => submitted = value, () => current)
         );
+        Assert.True(content.isPropertySection);
+        Assert.Throws<InvalidOperationException>(content.UsePropertySection);
 
         Action click = ObserveClick(content);
         click();
@@ -356,6 +358,7 @@ public sealed partial class EditorRuntimeTests
             string valueJson,
             Action<string> setValue
         ) {
+            content.UsePropertySection();
             content.AddButton("Click", () => setValue("1"));
             return true;
         }

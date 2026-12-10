@@ -633,7 +633,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 continue;
             }
 
-            string title = InspectorPropertyTitle(property, isTransform);
+            string title = InspectorPropertyTitle(property, ownerType, isTransform);
             if (ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member)
             {
                 foreach (HeaderAttribute header in InspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
@@ -673,14 +673,17 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         bool isTransform,
         bool allowDrawers
     ) {
-        Control field = CreateInspectorDrawer(target, property, allowDrawers)
-                        ?? CreatePropertyField(
-                            [target.reference],
-                            property,
-                            title,
-                            isTransform && property.inspection.name == "localRotation",
-                            target.isEditable
-                        );
+        if (CreateInspectorDrawer(target, property, title, allowDrawers) is { } drawer)
+        {
+            return drawer;
+        }
+        Control field = CreatePropertyField(
+            [target.reference],
+            property,
+            title,
+            isTransform && property.inspection.name == "localRotation",
+            target.isEditable
+        );
         return CreateInspectorPropertyRow(property, title, field);
     }
 
@@ -690,6 +693,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private Control? CreateInspectorDrawer(
         SceneObjectSnapshot target,
         ScenePropertySnapshot property,
+        string title,
         bool allowDrawers
     ) {
         if (!allowDrawers || !IsInspectorVisible() || !target.isEditable || property.inspection.isReadOnly
@@ -702,7 +706,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             new EditorInspectorTarget(reference: target.reference),
             property.inspection.name,
             json,
-            value => _ = ApplyPropertyEdit(null, [target.reference], property, value)
+            value => _ = ApplyPropertyEdit(null, [target.reference], property, value),
+            title,
+            property.inspection.tooltip
         );
     }
 

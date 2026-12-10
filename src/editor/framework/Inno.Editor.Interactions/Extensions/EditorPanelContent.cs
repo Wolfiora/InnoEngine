@@ -23,6 +23,21 @@ public sealed class EditorPanelContent
     public EditorPanelContent() {}
 
     /// <summary>
+    /// Gets whether a property drawer should be presented as a full-width section.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public bool isPropertySection { get; private set; }
+
+    /// <summary>
+    /// Presents this property drawer as a section titled by the host instead of an inline property row.
+    /// </summary>
+    public void UsePropertySection()
+    {
+        EnsureBuilding();
+        isPropertySection = true;
+    }
+
+    /// <summary>
     /// Adds a text label.
     /// </summary>
     /// <param name="text">
