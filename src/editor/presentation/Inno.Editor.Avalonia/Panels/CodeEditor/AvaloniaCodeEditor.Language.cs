@@ -17,6 +17,7 @@ internal sealed partial class AvaloniaCodeEditor
     private readonly DispatcherTimer m_completionIdle = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private CodeSyntaxColors m_colors = null!;
     private EditorTextAnalysisCache m_analysis = new();
+    private string? m_analysisText;
     private string? m_languageName;
     private string m_languageStatus = string.Empty;
     private CompletionWindow? m_completion;
@@ -114,25 +115,31 @@ internal sealed partial class AvaloniaCodeEditor
             CancelSemantic();
             if (!m_analysis.Update(m_interactions, snapshot) && m_colors.analysis == m_analysis.analysis) return;
 
-            PublishAnalysis(m_analysis.analysis);
+            PublishAnalysis(m_analysis.analysis, snapshot?.text);
         }
         catch (Exception exception) when (IsDocumentFailure(exception))
         {
             m_analysis = new EditorTextAnalysisCache();
             m_colors.analysis = null;
+            m_analysisText = null;
             m_languageStatus = exception.Message;
         }
     }
 
-    private void PublishAnalysis(EditorTextAnalysis? analysis)
-    {
-        PublishSemanticAnalysis(analysis);
+    private void PublishAnalysis(
+        EditorTextAnalysis? analysis,
+        string? text
+    ) {
+        PublishSemanticAnalysis(analysis, text);
         m_completion?.Close();
         ToolTip.SetTip(Code.TextArea.TextView, null);
     }
 
-    private void PublishSemanticAnalysis(EditorTextAnalysis? analysis)
-    {
+    private void PublishSemanticAnalysis(
+        EditorTextAnalysis? analysis,
+        string? text
+    ) {
+        m_analysisText = text;
         m_colors.analysis = analysis;
         m_languageStatus = analysis?.diagnostics.FirstOrDefault() is { } diagnostic
                            ? FormatDiagnostic(diagnostic)
@@ -154,7 +161,7 @@ internal sealed partial class AvaloniaCodeEditor
 
     private (int, int)? FindMatchingBraces()
     {
-        if (m_syncing || m_colors.analysis is not { } analysis || m_snapshot?.text != m_buffer.Text)
+        if (m_syncing || m_colors.analysis is not { } analysis || m_analysisText != m_buffer.Text)
         {
             return null;
         }
@@ -174,6 +181,8 @@ internal sealed partial class AvaloniaCodeEditor
         if (index < 0) return null;
 
         int offset = analysis.spans[index].range.offset;
+        if ((uint)offset >= (uint)m_buffer.TextLength) return null;
+
         char brace = m_buffer.GetCharAt(offset);
         int direction = "{([".Contains(brace) ? 1 : -1;
         char other = brace switch
@@ -190,7 +199,10 @@ internal sealed partial class AvaloniaCodeEditor
         for (int i = index + direction; i >= 0 && i < analysis.spans.Count; i += direction)
         {
             EditorTextSpan span = analysis.spans[i];
-            if (span.style.key != EditorTextStyle.DELIMITER.key) continue;
+            if (span.style.key != EditorTextStyle.DELIMITER.key || (uint)span.range.offset >= (uint)m_buffer.TextLength)
+            {
+                continue;
+            }
             char item = m_buffer.GetCharAt(span.range.offset);
             if (item == brace) depth++;
             if (item == other && --depth == 0) return (offset, span.range.offset);

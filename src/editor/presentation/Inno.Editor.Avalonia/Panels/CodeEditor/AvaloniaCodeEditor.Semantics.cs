@@ -37,7 +37,7 @@ internal sealed partial class AvaloniaCodeEditor
         CancelSemantic();
         if (changedSource)
         {
-            PublishAnalysis(null);
+            PublishAnalysis(null, null);
         }
         var request = new SemanticRequest(snapshot, provider, revision);
         m_semantic = request;
@@ -75,7 +75,7 @@ internal sealed partial class AvaloniaCodeEditor
             {
                 if (analysis is not null && IsCurrent(request))
                 {
-                    PublishSemanticAnalysis(analysis);
+                    PublishSemanticAnalysis(analysis, request.snapshot.text);
                 }
             });
         }
