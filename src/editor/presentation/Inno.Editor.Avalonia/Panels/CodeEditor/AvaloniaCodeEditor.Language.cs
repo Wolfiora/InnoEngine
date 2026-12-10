@@ -151,7 +151,7 @@ internal sealed partial class AvaloniaCodeEditor
         for (int i = 0; i < analysis.spans.Count; i++)
         {
             EditorTextSpan span = analysis.spans[i];
-            if (span.style != EditorTextStyle.Delimiter) continue;
+            if (span.style.key != EditorTextStyle.DELIMITER.key) continue;
             if (span.range.offset == caret - 1) index = i;
             if (span.range.offset == caret)
             {
@@ -178,7 +178,7 @@ internal sealed partial class AvaloniaCodeEditor
         for (int i = index + direction; i >= 0 && i < analysis.spans.Count; i += direction)
         {
             EditorTextSpan span = analysis.spans[i];
-            if (span.style != EditorTextStyle.Delimiter) continue;
+            if (span.style.key != EditorTextStyle.DELIMITER.key) continue;
             char item = m_buffer.GetCharAt(span.range.offset);
             if (item == brace) depth++;
             if (item == other && --depth == 0) return (offset, span.range.offset);

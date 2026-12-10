@@ -12,7 +12,8 @@ namespace Inno.Editor.Core;
 /// The revision checked before a replacement is accepted by its document owner.
 /// </param>
 /// <param name="languageID">
-/// The stable language service identifier, or an empty value for plain text.
+/// The stable identifier used to select the language provider, not its display name.
+/// An empty or unregistered identifier selects plain text.
 /// </param>
 /// <param name="assetPath">
 /// The authoritative mounted path of the source.

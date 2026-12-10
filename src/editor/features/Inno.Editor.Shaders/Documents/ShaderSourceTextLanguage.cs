@@ -38,22 +38,22 @@ internal sealed partial class ShaderSourceTextLanguage(
         foreach (Match match in SourceTokens().Matches(snapshot.text))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EditorTextStyle style = EditorTextStyle.String;
+            EditorTextStyle style = EditorTextStyle.STRING;
             if (match.Groups["comment"].Success)
             {
-                style = EditorTextStyle.Comment;
+                style = EditorTextStyle.COMMENT;
             }
             else if (match.Groups["number"].Success)
             {
-                style = EditorTextStyle.Number;
+                style = EditorTextStyle.NUMBER;
             }
             else if (match.Groups["delimiter"].Success)
             {
-                style = EditorTextStyle.Delimiter;
+                style = EditorTextStyle.DELIMITER;
             }
             if (match.Groups["keyword"].Success)
             {
-                style = EditorTextStyle.Keyword;
+                style = EditorTextStyle.KEYWORD;
                 symbols.TryAdd(match.Value, new EditorTextSymbol(match.Value, "Shader source keyword"));
             }
             spans.Add(new EditorTextSpan(new EditorTextRange(match.Index, match.Length), style));

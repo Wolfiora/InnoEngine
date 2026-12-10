@@ -52,13 +52,13 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(
             EditorTextLanguages.Analyze(runtime.interactions, snapshot)
         );
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Keyword && span.range.offset == 0);
-        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.Number && snapshot.text[span.range.offset] == '1');
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.String);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Documentation);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Field);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Method);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Delimiter);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.KEYWORD && span.range.offset == 0);
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.NUMBER && snapshot.text[span.range.offset] == '1');
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.STRING);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DOCUMENTATION);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DELIMITER);
         Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
     }
@@ -106,11 +106,11 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             CompleteOnOwner(language.OpenAsync(snapshot, default))
         );
         EditorTextAnalysis analysis = CompleteOnOwner(revision.AnalyzeAsync(default));
-        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.Type && span.range.offset == SOURCE.IndexOf("Companion"));
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Parameter);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Local);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Field);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Method);
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.TYPE && span.range.offset == SOURCE.IndexOf("Companion"));
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.PARAMETER);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.LOCAL);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.message.Contains("Undeclared", StringComparison.Ordinal));
         Assert.DoesNotContain(
             analysis.diagnostics,

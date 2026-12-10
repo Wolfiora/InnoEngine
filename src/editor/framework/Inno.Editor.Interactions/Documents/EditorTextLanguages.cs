@@ -11,6 +11,40 @@ namespace Inno.Editor.Interactions;
 public static class EditorTextLanguages
 {
     /// <summary>
+    /// Checks whether a completed language query still belongs to the current document and provider inputs.
+    /// </summary>
+    /// <param name="interactions">
+    /// The workspace that owns the active provider generation.
+    /// </param>
+    /// <param name="current">
+    /// The current document snapshot, or null when no document is active.
+    /// </param>
+    /// <param name="requested">
+    /// The source snapshot from which the query started.
+    /// </param>
+    /// <param name="provider">
+    /// The provider that started the query.
+    /// </param>
+    /// <param name="inputRevision">
+    /// The provider's external input revision when the query started.
+    /// </param>
+    /// <returns>
+    /// True only if the source revision and the registered provider inputs still match.
+    /// </returns>
+    public static bool IsCurrent(
+        IEditorInteractionHost interactions,
+        EditorTextSnapshot? current,
+        EditorTextSnapshot requested,
+        IEditorTextLanguage provider,
+        long inputRevision
+    ) => current is not null
+         && current.documentID == requested.documentID
+         && current.revision == requested.revision
+         && string.Equals(current.languageID, requested.languageID, StringComparison.Ordinal)
+         && ReferenceEquals(provider, Find(interactions, requested.languageID))
+         && provider.inputRevision == inputRevision;
+
+    /// <summary>
     /// Analyzes an open source revision synchronously on the workspace owner thread.
     /// </summary>
     /// <param name="interactions">

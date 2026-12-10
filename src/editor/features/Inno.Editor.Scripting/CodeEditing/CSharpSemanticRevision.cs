@@ -29,7 +29,8 @@ internal sealed class CSharpSemanticRevision(
             new TextSpan(0, snapshot.text.Length),
             cancellationToken
         ).ConfigureAwait(false);
-        List<EditorTextSpan> spans = syntax.spans.Where(static span => span.style is not (EditorTextStyle.Method or EditorTextStyle.Field))
+        List<EditorTextSpan> spans = syntax.spans
+            .Where(static span => span.style != EditorTextStyle.METHOD && span.style != EditorTextStyle.FIELD)
             .ToList();
         foreach (ClassifiedSpan span in classified)
         {
@@ -188,12 +189,12 @@ internal sealed class CSharpSemanticRevision(
     {
         ClassificationTypeNames.ClassName or ClassificationTypeNames.RecordClassName or ClassificationTypeNames.StructName
         or ClassificationTypeNames.RecordStructName or ClassificationTypeNames.EnumName or ClassificationTypeNames.InterfaceName
-        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => EditorTextStyle.Type,
-        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => EditorTextStyle.Method,
+        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => EditorTextStyle.TYPE,
+        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => EditorTextStyle.METHOD,
         ClassificationTypeNames.FieldName or ClassificationTypeNames.ConstantName or ClassificationTypeNames.PropertyName
-        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => EditorTextStyle.Field,
-        ClassificationTypeNames.ParameterName => EditorTextStyle.Parameter,
-        ClassificationTypeNames.LocalName => EditorTextStyle.Local,
+        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => EditorTextStyle.FIELD,
+        ClassificationTypeNames.ParameterName => EditorTextStyle.PARAMETER,
+        ClassificationTypeNames.LocalName => EditorTextStyle.LOCAL,
         _ => null
     };
 }

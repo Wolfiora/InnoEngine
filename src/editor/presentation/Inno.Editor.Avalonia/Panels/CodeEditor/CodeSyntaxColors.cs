@@ -18,26 +18,19 @@ internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentCo
 
         foreach (EditorTextSpan span in analysis.spans)
         {
-            string? key = span.style switch
+            IBrush? foreground = null;
+            string? key = span.style.ResolveKey(style =>
             {
-                EditorTextStyle.Keyword => "EditorCodeKeyword",
-                EditorTextStyle.Literal or EditorTextStyle.String => "EditorCodeString",
-                EditorTextStyle.Number => "EditorCodeNumber",
-                EditorTextStyle.Documentation => "EditorCodeDocumentation",
-                EditorTextStyle.Method => "EditorCodeMethod",
-                EditorTextStyle.Field => "EditorCodeField",
-                EditorTextStyle.Type => "EditorCodeType",
-                EditorTextStyle.Parameter => "EditorCodeParameter",
-                EditorTextStyle.Local => "EditorCodeLocal",
-                EditorTextStyle.Delimiter => null,
-                _ => "EditorCodeComment"
-            };
-            if (key is not null && brush(key) is { } foreground)
+                foreground = brush("CodeSyntax." + style);
+                return foreground is not null;
+            });
+            foreground ??= brush("EditorCodeForeground");
+            if (foreground is not null)
             {
                 ColorRange(line, span.range, element =>
                 {
                     element.TextRunProperties.SetForegroundBrush(foreground);
-                    if (span.style == EditorTextStyle.Documentation)
+                    if (key == EditorTextStyle.DOCUMENTATION.key)
                     {
                         Typeface typeface = element.TextRunProperties.Typeface;
                         element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily, FontStyle.Italic, typeface.Weight));

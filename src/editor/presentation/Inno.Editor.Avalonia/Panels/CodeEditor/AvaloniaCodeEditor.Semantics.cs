@@ -178,10 +178,9 @@ internal sealed partial class AvaloniaCodeEditor
 
     private bool IsCurrent(SemanticRequest request)
         => !m_disposed && !request.token.IsCancellationRequested && ReferenceEquals(m_semantic, request)
-           && m_editBase is null && m_document == request.snapshot.documentID && m_snapshot?.revision == request.snapshot.revision
+           && m_editBase is null && m_document == request.snapshot.documentID
            && request.provider.TryGetTarget(out IEditorTextSemanticLanguage? provider)
-           && ReferenceEquals(provider, EditorTextLanguages.Find(m_interactions, request.snapshot.languageID))
-           && provider.inputRevision == request.inputRevision;
+           && EditorTextLanguages.IsCurrent(m_interactions, m_snapshot, request.snapshot, provider, request.inputRevision);
 
     private void CancelSemantic()
     {

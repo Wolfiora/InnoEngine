@@ -25,7 +25,7 @@ internal static partial class CodeDocumentationCard
         foreach (Match token in SignatureTokens().Matches(signature))
         {
             AddRun(signature[position..token.Index]);
-            AddRun(token.Value, token.Groups["keyword"].Success ? "EditorCodeKeyword" : "EditorCodeMethod");
+            AddRun(token.Value, token.Groups["keyword"].Success ? "CodeSyntax.keyword" : "CodeSyntax.method");
             position = token.Index + token.Length;
         }
         AddRun(signature[position..]);

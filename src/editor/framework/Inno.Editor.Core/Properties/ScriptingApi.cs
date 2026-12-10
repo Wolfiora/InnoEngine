@@ -11,6 +11,8 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiExport(typeof(EditorDisplayNames), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorTextLanguage), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(IEditorTextSemanticLanguage), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(IEditorTextSemanticRevision), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextAnalysis), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextRange), ScriptingApiScope.Editor)]
@@ -18,3 +20,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorTextStyle), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextSymbol), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTextDiagnostic), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorTextCompletion), ScriptingApiScope.Editor)]

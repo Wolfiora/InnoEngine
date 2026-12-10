@@ -6,8 +6,9 @@ namespace Inno.Editor.Core;
 /// Provides detached language information for an Editor draft.
 /// </summary>
 /// <remarks>
-/// Implement on a registered Editor module. Analysis runs on the owner thread;
-/// results must not carry references to compiler or extension instances.
+/// Implement on a registered Editor module whose stable language identifier matches the document snapshot.
+/// Analysis runs on the owner thread; results must not carry references to compiler or extension instances.
+/// Use built-in or custom <see cref="EditorTextStyle"/> keys to classify source spans.
 /// </remarks>
 public interface IEditorTextLanguage
 {

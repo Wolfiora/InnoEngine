@@ -627,13 +627,13 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         EditorTextAnalysis valid = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, snapshot));
         Assert.Empty(valid.diagnostics);
         Assert.Contains(valid.symbols, static symbol => symbol.name == "Evaluate");
-        Assert.Contains(valid.spans, span => span.style == EditorTextStyle.Delimiter && snapshot.text[span.range.offset] == '{');
+        Assert.Contains(valid.spans, span => span.style == EditorTextStyle.DELIMITER && snapshot.text[span.range.offset] == '{');
 
         const string BROKEN = "float Evaluate(float !) { return 0.0; }";
         EditorTextSnapshot plain = snapshot with { text = BROKEN };
         EditorTextSnapshot preamble = snapshot with { text = "\uFEFF" + BROKEN };
         EditorTextAnalysis plainResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, plain));
-        Assert.Contains(plainResult.spans, static span => span.style == EditorTextStyle.Number && span.range.length == 3);
+        Assert.Contains(plainResult.spans, static span => span.style == EditorTextStyle.NUMBER && span.range.length == 3);
         EditorTextAnalysis preambleResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, preamble));
         EditorTextDiagnostic diagnostic = Assert.Single(plainResult.diagnostics);
         Assert.True(diagnostic.range.offset >= 0);
