@@ -24,7 +24,7 @@ public sealed class EditorSceneViewPlan
     public Vector2? contributorPick { get; init; }
 
     /// <summary>
-    /// Gets the mode's screen-space overlay lines for this frame.
+    /// Gets the screen-space overlay lines for this frame.
     /// </summary>
     public IReadOnlyList<EditorSceneOverlayLine> overlay { get; init; } = [];
 

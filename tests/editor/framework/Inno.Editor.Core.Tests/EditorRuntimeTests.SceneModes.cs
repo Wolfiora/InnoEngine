@@ -41,6 +41,49 @@ public sealed partial class EditorRuntimeTests
         Assert.False(history.canUndo);
     }
 
+    [Fact]
+    public void SceneOverlayDrawsActiveToolAfterTheModeInItsOwnViewport()
+    {
+        var sample = new EditorSceneViewSample(new Vector2(640f, 480f), 1280, 960, 0f);
+        var pick = new Vector2(12f, 16f);
+        var modeLine = new EditorSceneOverlayLine(Vector2.ZERO, new Vector2(20f, 0f), Color.WHITE);
+        var toolLine = new EditorSceneOverlayLine(Vector2.ZERO, new Vector2(0f, 20f), Color.WHITE);
+        var command = new EditorSceneCommand("Frame", new EditorActionRequest("tests/frame"));
+        var modePlan = new EditorSceneViewPlan
+        {
+            outputKind = "page",
+            overlay = [modeLine],
+            contributorPick = pick,
+            showContributorGizmos = true,
+            commands = [command]
+        };
+        var mode = new SceneModeProbe("page") { plan = modePlan };
+        using var viewport = new EditorSceneViewportSession("page", m_runtime.interactions);
+        using var other = new EditorSceneViewportSession("other", m_runtime.interactions);
+        viewport.SetMode(mode);
+        other.SetMode(new SceneModeProbe("other") { plan = modePlan });
+        viewport.SetTool(new SceneOverlayProbe(DrawToolOverlay));
+
+        EditorSceneViewPlan result = Assert.IsType<EditorSceneViewPlan>(viewport.DescribeView(sample));
+        Assert.Equal(new[] { modeLine, toolLine }, result.overlay);
+        Assert.Equal("page", result.outputKind);
+        Assert.Equal(pick, result.contributorPick);
+        Assert.True(result.showContributorGizmos);
+        Assert.Equal(command, Assert.Single(result.commands));
+        Assert.Same(modePlan, other.DescribeView(sample));
+        Assert.Equal(modeLine, Assert.Single(modePlan.overlay));
+
+        viewport.SetTool(null);
+        Assert.Same(modePlan, viewport.DescribeView(sample));
+
+        IReadOnlyList<EditorSceneOverlayLine> DrawToolOverlay(EditorSceneViewSample frame)
+        {
+            Assert.Equal(sample, frame);
+            Assert.Equal(sample, mode.lastSample);
+            return [toolLine];
+        }
+    }
+
     [Theory]
     [InlineData(EditorSceneCancelReason.Escape)]
     [InlineData(EditorSceneCancelReason.CaptureLost)]
@@ -191,7 +234,11 @@ public sealed partial class EditorRuntimeTests
     {
         public IEditorSceneModeSession Open(EditorSceneModeContext context) => this;
 
-        public EditorSceneViewPlan DescribeView(EditorSceneViewSample sample) => new() { outputKind = output };
+        public EditorSceneViewPlan DescribeView(EditorSceneViewSample sample)
+        {
+            lastSample = sample;
+            return plan ?? new EditorSceneViewPlan { outputKind = output };
+        }
 
         public EditorSceneInputResult HandleInput(EditorSceneInput input)
         {
@@ -205,6 +252,8 @@ public sealed partial class EditorRuntimeTests
 
         internal List<EditorSceneInputPhase> inputs { get; } = [];
         internal List<string> events { get; } = [];
+        internal EditorSceneViewPlan? plan { get; init; }
+        internal EditorSceneViewSample lastSample { get; private set; }
     }
 
     [EditorSceneTool("tests.scene.brush", "Brush", "tests.scene.page")]
@@ -231,5 +280,19 @@ public sealed partial class EditorRuntimeTests
 
             public void Dispose() {}
         }
+    }
+
+    private sealed class SceneOverlayProbe(Func<EditorSceneViewSample, IReadOnlyList<EditorSceneOverlayLine>> draw)
+        : IEditorSceneTool, IEditorSceneToolSession
+    {
+        public IEditorSceneToolSession Open(EditorSceneToolContext context) => this;
+
+        public IReadOnlyList<EditorSceneOverlayLine> DescribeOverlay(EditorSceneViewSample sample) => draw(sample);
+
+        public EditorSceneInputResult HandleInput(EditorSceneInput input) => default;
+
+        public void Cancel(EditorSceneCancelReason reason) {}
+
+        public void Dispose() {}
     }
 }

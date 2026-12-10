@@ -104,7 +104,7 @@ public sealed class EditorSceneViewportSession : IDisposable
     }
 
     /// <summary>
-    /// Gets the active mode's plan without consulting any fallback mode.
+    /// Gets the active mode's plan with the active tool's overlay, when present.
     /// </summary>
     /// <param name="sample">
     /// The current viewport frame.
@@ -115,7 +115,22 @@ public sealed class EditorSceneViewportSession : IDisposable
     public EditorSceneViewPlan? DescribeView(EditorSceneViewSample sample)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return m_mode?.DescribeView(sample);
+        if (m_mode?.DescribeView(sample) is not { } plan)
+        {
+            return null;
+        }
+        if (m_tool?.DescribeOverlay(sample) is not { Count: > 0 } toolOverlay)
+        {
+            return plan;
+        }
+        return new EditorSceneViewPlan
+        {
+            outputKind = plan.outputKind,
+            showContributorGizmos = plan.showContributorGizmos,
+            contributorPick = plan.contributorPick,
+            commands = plan.commands,
+            overlay = [..plan.overlay, ..toolOverlay]
+        };
     }
 
     /// <summary>
