@@ -36,6 +36,10 @@
   <Style Selector="dock|DocumentControl /template/ ContentControl#PART_EmptyContentHost">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <Style Selector="dock|DocumentTabStripItem /template/ ContentPresenter#PART_ClosePresenter Button">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
   <Style Selector="dock|DocumentTabStripItem">
     <Setter Property="DocumentContextMenu">
       <Template>
