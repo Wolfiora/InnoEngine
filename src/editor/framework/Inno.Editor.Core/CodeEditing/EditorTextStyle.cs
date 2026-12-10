@@ -40,5 +40,17 @@ public enum EditorTextStyle
     /// <summary>
     /// A brace, bracket, or parenthesis outside comments and literals.
     /// </summary>
-    Delimiter
+    Delimiter,
+    /// <summary>
+    /// A type name.
+    /// </summary>
+    Type,
+    /// <summary>
+    /// A parameter name.
+    /// </summary>
+    Parameter,
+    /// <summary>
+    /// A local variable name.
+    /// </summary>
+    Local
 }

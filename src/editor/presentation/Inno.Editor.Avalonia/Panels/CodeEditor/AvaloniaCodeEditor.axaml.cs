@@ -99,6 +99,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     public void Dispose()
     {
         m_disposed = true;
+        CancelSemantic();
         m_completion?.Close();
     }
 
@@ -193,6 +194,13 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         UndoCode.IsEnabled = snapshot is not null && m_interactions.history.canUndo;
         RedoCode.IsEnabled = snapshot is not null && m_interactions.history.canRedo;
         ExternalCode.IsEnabled = snapshot is not null;
+        RefreshLanguage(snapshot);
+        RefreshLanguageStatus();
+    }
+
+    private void RefreshLanguageStatus()
+    {
+        EditorTextSnapshot? snapshot = m_snapshot;
         string state = snapshot switch
         {
             null => "Open a source file from the asset browser.",
@@ -200,8 +208,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             { isDirty: true } => "Unsaved",
             _ => "Saved"
         };
-        RefreshLanguage(snapshot);
-        CompleteCode.IsEnabled = !Code.IsReadOnly && m_colors.analysis is { symbols.Count: > 0 };
+        CompleteCode.IsEnabled = !Code.IsReadOnly && (m_semantic is not null || m_colors.analysis is { symbols.Count: > 0 });
         CodeStatus.Text = string.Join(
             " · ",
             new[] { state, snapshot?.languageID, snapshot?.message, m_failure, m_languageStatus }
@@ -294,9 +301,11 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             return;
         }
 
-        if (args.Key == Key.Escape && m_completionQueued)
+        if (args.Key == Key.Escape)
         {
             m_completionQueued = false;
+            m_completionRequest++;
+            StopQuery(ref m_completionCancellation);
         }
         if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) return;
 

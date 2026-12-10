@@ -26,6 +26,9 @@ internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentCo
                 EditorTextStyle.Documentation => "EditorCodeDocumentation",
                 EditorTextStyle.Method => "EditorCodeMethod",
                 EditorTextStyle.Field => "EditorCodeField",
+                EditorTextStyle.Type => "EditorCodeType",
+                EditorTextStyle.Parameter => "EditorCodeParameter",
+                EditorTextStyle.Local => "EditorCodeLocal",
                 EditorTextStyle.Delimiter => null,
                 _ => "EditorCodeComment"
             };

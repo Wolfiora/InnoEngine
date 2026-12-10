@@ -7,7 +7,10 @@ using Inno.Editor.Core;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class CodeCompletionItem(EditorTextSymbol symbol) : ICompletionData
+internal sealed class CodeCompletionItem(
+    EditorTextSymbol symbol,
+    string? replacement = null
+) : ICompletionData
 {
     /// <inheritdoc/>
     public IImage? Image => null;
@@ -29,5 +32,5 @@ internal sealed class CodeCompletionItem(EditorTextSymbol symbol) : ICompletionD
         TextArea textArea,
         ISegment completionSegment,
         EventArgs insertionRequestEventArgs
-    ) => textArea.Document.Replace(completionSegment, Text);
+    ) => textArea.Document.Replace(completionSegment, replacement ?? Text);
 }

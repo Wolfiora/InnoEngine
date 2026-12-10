@@ -59,6 +59,7 @@ internal sealed partial class AvaloniaCodeEditor
     {
         if (m_completionQueued) return;
 
+        m_completionRequest++;
         m_completionQueued = true;
         Guid document = m_document;
         m_enqueue(() =>
@@ -70,7 +71,14 @@ internal sealed partial class AvaloniaCodeEditor
             {
                 FlushEdit();
                 RefreshLanguage(m_snapshot);
-                ShowCompletion();
+                if (m_semantic is { } semantic)
+                {
+                    _ = ShowSemanticCompletionAsync(semantic, Code.CaretOffset, m_completionRequest);
+                }
+                else
+                {
+                    ShowCompletion();
+                }
             }
         });
     }
@@ -79,12 +87,16 @@ internal sealed partial class AvaloniaCodeEditor
     {
         try
         {
-            if (!m_analysis.Update(m_interactions, snapshot)) return;
+            IEditorTextLanguage? provider = snapshot is null ? null : EditorTextLanguages.Find(m_interactions, snapshot.languageID);
+            if (snapshot is not null && provider is IEditorTextSemanticLanguage semantic)
+            {
+                RefreshSemantic(snapshot, semantic);
+                return;
+            }
+            CancelSemantic();
+            if (!m_analysis.Update(m_interactions, snapshot) && m_colors.analysis == m_analysis.analysis) return;
 
-            m_colors.analysis = m_analysis.analysis;
-            m_languageStatus = m_colors.analysis?.diagnostics.FirstOrDefault() is { } diagnostic
-                               ? FormatDiagnostic(diagnostic)
-                               : string.Empty;
+            PublishAnalysis(m_analysis.analysis);
         }
         catch (Exception exception) when (IsDocumentFailure(exception))
         {
@@ -92,10 +104,24 @@ internal sealed partial class AvaloniaCodeEditor
             m_colors.analysis = null;
             m_languageStatus = exception.Message;
         }
+    }
+
+    private void PublishAnalysis(EditorTextAnalysis? analysis)
+    {
+        PublishSemanticAnalysis(analysis);
         m_completion?.Close();
         ToolTip.SetTip(Code.TextArea.TextView, null);
+    }
+
+    private void PublishSemanticAnalysis(EditorTextAnalysis? analysis)
+    {
+        m_colors.analysis = analysis;
+        m_languageStatus = analysis?.diagnostics.FirstOrDefault() is { } diagnostic
+                           ? FormatDiagnostic(diagnostic)
+                           : string.Empty;
         RefreshBraces();
         Code.TextArea.TextView.Redraw();
+        RefreshLanguageStatus();
     }
 
     private void RefreshBraces()
@@ -172,17 +198,31 @@ internal sealed partial class AvaloniaCodeEditor
             .ToArray();
         if (matching.Length == 0) return;
 
-        var window = new CompletionWindow(Code.TextArea) { StartOffset = start, EndOffset = offset };
+        ShowCompletion(start, offset, prefix, matching.Select(static symbol => new CodeCompletionItem(symbol)));
+    }
+
+    private void ShowCompletion(
+        int start,
+        int end,
+        string prefix,
+        System.Collections.Generic.IEnumerable<CodeCompletionItem> items
+    ) {
+        var window = new CompletionWindow(Code.TextArea) { StartOffset = start, EndOffset = end };
         window.CompletionList.Classes.Add("code-completion");
+        foreach (CodeCompletionItem item in items)
+        {
+            window.CompletionList.CompletionData.Add(item);
+        }
+        if (window.CompletionList.CompletionData.Count == 0)
+        {
+            return;
+        }
+        m_completion?.Close();
         m_completion = window;
         window.Closed += (
             _,
             _
         ) => m_completion = null;
-        foreach (EditorTextSymbol symbol in matching)
-        {
-            window.CompletionList.CompletionData.Add(new CodeCompletionItem(symbol));
-        }
         window.Show();
         window.CompletionList.SelectItem(prefix);
         window.CompletionList.SelectedItem ??= window.CompletionList.CompletionData[0];
@@ -201,8 +241,19 @@ internal sealed partial class AvaloniaCodeEditor
                 item.range.offset >= 0 && offset >= item.range.offset
                 && offset - item.range.offset < Math.Max(1, item.range.length)
             ));
+            if (diagnostic is null && m_semantic is { } semantic)
+            {
+                RequestSemanticHover(semantic, offset);
+                return;
+            }
             text = diagnostic is not null ? FormatDiagnostic(diagnostic) : FindSymbol(analysis, offset);
         }
+        m_hoverOffset = -1;
+        SetCodeHover(text);
+    }
+
+    private void SetCodeHover(string? text)
+    {
         Control view = Code.TextArea.TextView;
         if (!Equals((ToolTip.GetTip(view) as ToolTip)?.Tag, text))
         {

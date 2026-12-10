@@ -25,6 +25,9 @@
           <SolidColorBrush x:Key="EditorCodeDocumentation">#629755</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeMethod">#FFC66D</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeField">#9876AA</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeType">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeParameter">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLocal">#A9B7C6</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeError">#BC3F3C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeWarning">#BE9117</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeBrace">#3B514D</SolidColorBrush>
@@ -191,6 +194,9 @@
           <SolidColorBrush x:Key="EditorCodeDocumentation">#3F7F5F</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeMethod">#7A3E00</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeField">#660E7A</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeType">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeParameter">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLocal">#202124</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeError">#C7222B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeWarning">#8F6400</SolidColorBrush>
           <SolidColorBrush x:Key="EditorCodeBrace">#D9EBE1</SolidColorBrush>

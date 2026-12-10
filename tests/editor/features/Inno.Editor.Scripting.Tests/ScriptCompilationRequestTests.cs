@@ -64,6 +64,75 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void CodeEditorUsesGeneratedReferencesAndDocumentationForTheUnsavedDraft()
+    {
+        m_fixture.Write("Companion.cs", "internal sealed class Companion { public int Value => 1; }");
+        m_fixture.Write("Draft.cs", "internal sealed class Draft {}");
+        m_fixture.Rescan();
+        m_fixture.compiler.GenerateProjectFiles();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        const string SOURCE = """
+            using InnoEngine.Animation;
+            internal sealed class Draft
+            {
+                private Companion field = new();
+                /// <summary>Counts the item.</summary>
+                /// <param name="item">The supplied item.</param>
+                /// <returns>The current count.</returns>
+                private int Count(int item) => item;
+                public int Run(AnimationPlaybackHandle handle)
+                {
+                    int local = field.Value;
+                    Animation.Pause(handle);
+                    return Count(local) + Undeclared;
+                }
+            }
+            """;
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            AssetPath.Project("Draft.cs").ToString(),
+            SOURCE,
+            false,
+            true,
+            string.Empty
+        );
+        IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
+            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+        );
+        IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
+            CompleteOnOwner(language.OpenAsync(snapshot, default))
+        );
+        EditorTextAnalysis analysis = CompleteOnOwner(revision.AnalyzeAsync(default));
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.Type && span.range.offset == SOURCE.IndexOf("Companion"));
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Parameter);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Local);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Field);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.Method);
+        Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.message.Contains("Undeclared", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            analysis.diagnostics,
+            static diagnostic => diagnostic.message.Contains("Companion", StringComparison.Ordinal)
+        );
+        int member = SOURCE.IndexOf("Pause(handle)", StringComparison.Ordinal);
+        string? hover = CompleteOnOwner(revision.HoverAsync(member, default));
+        Assert.Contains("Pauses one live playback.", hover);
+        Assert.Contains("Playback handle to pause.", hover);
+        Assert.Contains("true when the state changed.", hover);
+        string? localHover = CompleteOnOwner(revision.HoverAsync(SOURCE.IndexOf("Count(local)", StringComparison.Ordinal), default));
+        Assert.Contains("Counts the item.", localHover);
+        Assert.Contains("The supplied item.", localHover);
+        Assert.Contains("The current count.", localHover);
+        IReadOnlyList<EditorTextCompletion> items = CompleteOnOwner(revision.CompleteAsync(member + 2, default));
+        EditorTextCompletion pause = Assert.Single(items, static item => item.label == "Pause");
+        Assert.Contains("Pauses one live playback.", pause.description);
+        Assert.Contains("Playback handle to pause.", pause.description);
+        Assert.Contains("true when the state changed.", pause.description);
+    }
+
+    [Fact]
     public void AutomaticPublicationDoesNotQueueItselfButExternalMountChangesStillDo()
     {
         m_fixture.WriteVersionedBehavior(1);
@@ -470,6 +539,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     // Reload and fixture retirement must remain on their creating owner thread.
     private static ScriptCompilationResult CompleteCompilationOnOwner(Task<ScriptCompilationResult> compilation)
         => compilation.GetAwaiter().GetResult();
+
+    private static T CompleteOnOwner<T>(Task<T> work) => work.GetAwaiter().GetResult();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (SerializationSnapshot, WeakReference) CaptureScriptSnapshot(ScriptingFixture fixture)

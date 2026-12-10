@@ -38,7 +38,19 @@ public static class EditorTextLanguages
         return Find(interactions, snapshot.languageID)?.Analyze(snapshot, cancellationToken);
     }
 
-    internal static IEditorTextLanguage? Find(
+    /// <summary>
+    /// Finds the provider registered in the active Editor generation.
+    /// </summary>
+    /// <param name="interactions">
+    /// The workspace owning the generation.
+    /// </param>
+    /// <param name="languageID">
+    /// The stable language identifier.
+    /// </param>
+    /// <returns>
+    /// The active provider, or null if none is registered.
+    /// </returns>
+    public static IEditorTextLanguage? Find(
         IEditorInteractionHost interactions,
         string languageID
     ) {
