@@ -3,7 +3,7 @@ using System;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Declares the language supplied by an Editor module.
+/// Registers an Editor text language provider in the active extension generation.
 /// </summary>
 /// <param name="languageID">
 /// The explicit identifier in text document snapshots.
@@ -11,6 +11,11 @@ namespace Inno.Editor.Interactions;
 /// <param name="displayName">
 /// The human-readable language name used in Editor presentation.
 /// </param>
+/// <remarks>
+/// The attributed class implements <see cref="Inno.Editor.Core.IEditorTextLanguage"/>.
+/// Derive from <see cref="EditorModule"/> and also declare <see cref="EditorModuleAttribute"/>
+/// only when the provider needs the Editor module lifecycle.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EditorTextLanguageAttribute(
     string languageID,

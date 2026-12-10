@@ -15,12 +15,11 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;
 
-[EditorModule("rendering.shader-source-text-language")]
 [EditorTextLanguage(ShaderFunctionDocuments.LANGUAGE_ID, "ShaderSource")]
 internal sealed partial class ShaderSourceTextLanguage(
     AssetPipeline assets,
     IEditorInteractionHost interactions
-) : EditorModule, IEditorTextLanguage
+) : IEditorTextLanguage
 {
     private static readonly UTF8Encoding UTF8 = new(false, true);
 

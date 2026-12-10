@@ -21,9 +21,8 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         using InnoEditor.Core;
         using InnoEditor.Interactions;
 
-        [EditorModule("example.commands-language")]
         [EditorTextLanguage("example.commands", "Command Text")]
-        public sealed class CommandTextLanguage : EditorModule, IEditorTextSemanticLanguage
+        public sealed class CommandTextLanguage : IEditorTextSemanticLanguage
         {
             private const string COMMAND = "print";
             private const string DOCUMENTATION = "print\nWrites the remaining text to the output.";
@@ -141,6 +140,27 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         ExerciseLanguage(runtime.interactions);
     }
 
+    [Fact]
+    public void DuplicateLanguageIdentifiersPreventGenerationActivation()
+    {
+        m_fixture.Write("Editor/CommandTextLanguage.editor.cs", EXAMPLE);
+        m_fixture.Write(
+            "Editor/OtherCommandTextLanguage.editor.cs",
+            EXAMPLE.Replace("CommandTextLanguage", "OtherCommandTextLanguage", StringComparison.Ordinal)
+        );
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+        Assert.True(compilation.success, FormatDiagnostics(compilation));
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(runtime.Start);
+        Assert.Contains("Multiple Editor extensions declared language 'example.commands'.", failure.Message);
+        Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
+    }
+
     private static void ExerciseLanguage(IEditorInteractionHost interactions)
     {
         var requested = new EditorTextSnapshot(
@@ -156,6 +176,7 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         IEditorTextSemanticLanguage provider = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
             EditorTextLanguages.Find(interactions, requested.languageID, out string? displayName)
         );
+        Assert.False(provider is EditorModule);
         Assert.Equal("Command Text", displayName);
         Assert.Null(EditorTextLanguages.Find(interactions, "unknown.language"));
 

@@ -1,12 +1,11 @@
 using System;
-using System.Reflection;
 using System.Threading;
 using Inno.Editor.Core;
 
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Dispatches detached source analysis to a module in the current Editor generation.
+/// Dispatches detached source analysis to a provider in the current Editor generation.
 /// </summary>
 public static class EditorTextLanguages
 {
@@ -59,9 +58,6 @@ public static class EditorTextLanguages
     /// <returns>
     /// The detached analysis, or null when no provider is available.
     /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// More than one active module declared the language.
-    /// </exception>
     public static EditorTextAnalysis? Analyze(
         IEditorInteractionHost interactions,
         EditorTextSnapshot snapshot,
@@ -108,29 +104,5 @@ public static class EditorTextLanguages
         IEditorInteractionHost interactions,
         string languageID,
         out string? displayName
-    ) {
-        displayName = null;
-        if (string.IsNullOrEmpty(languageID))
-        {
-            return null;
-        }
-
-        IEditorTextLanguage? selected = null;
-        foreach ((string id, _, _, _) in interactions.GetModuleDeclarations())
-        {
-            if (interactions.FindModule(id) is not IEditorTextLanguage language
-                || language.GetType().GetCustomAttribute<EditorTextLanguageAttribute>() is not { } declaration
-                || !string.Equals(declaration.languageID, languageID, StringComparison.Ordinal)
-            ) {
-                continue;
-            }
-            if (selected is not null)
-            {
-                throw new InvalidOperationException($"Multiple Editor modules declared language '{languageID}'.");
-            }
-            selected = language;
-            displayName = declaration.displayName;
-        }
-        return selected;
-    }
+    ) => interactions.FindTextLanguage(languageID, out displayName);
 }

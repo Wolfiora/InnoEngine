@@ -93,6 +93,23 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     EditorModule? FindModule(string id);
 
     /// <summary>
+    /// Finds a language provider available in the active extension generation.
+    /// </summary>
+    /// <param name="languageID">
+    /// The stable language identifier declared by the provider.
+    /// </param>
+    /// <param name="displayName">
+    /// The provider's presentation name, or null when unavailable.
+    /// </param>
+    /// <returns>
+    /// The active provider, or null when unavailable.
+    /// </returns>
+    IEditorTextLanguage? FindTextLanguage(
+        string languageID,
+        out string? displayName
+    );
+
+    /// <summary>
     /// Notifies the borrowed module after applying its configuration.
     /// </summary>
     /// <param name="module">

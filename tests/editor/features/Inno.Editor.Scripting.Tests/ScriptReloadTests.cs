@@ -554,9 +554,8 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         using InnoEditor.Core;
         using InnoEditor.Interactions;
 
-        [EditorModule("tests.cache-provider")]
         [EditorTextLanguage("tests.cache", "{{symbol}}")]
-        public sealed class TextProvider : EditorModule, IEditorTextLanguage
+        public sealed class TextProvider : IEditorTextLanguage
         {
             public EditorTextAnalysis Analyze(EditorTextSnapshot snapshot, CancellationToken cancellationToken)
                 => new EditorTextAnalysis([], [new EditorTextSymbol("{{symbol}}", string.Empty)], []);

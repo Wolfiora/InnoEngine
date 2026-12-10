@@ -20,6 +20,7 @@ internal sealed partial class EditorExtensionCatalog
         QueryRegistration[] queries,
         Dictionary<(Type target, string property), DrawerRegistration> drawers,
         Dictionary<Type, InspectorRegistration> inspectors,
+        IReadOnlyDictionary<string, TextLanguageRegistration> textLanguages,
         StateRegistration[] state,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
@@ -45,6 +46,11 @@ internal sealed partial class EditorExtensionCatalog
         EditorModule module,
         bool isBuiltIn,
         string? pluginID
+    );
+
+    internal sealed record TextLanguageRegistration(
+        EditorTextLanguageAttribute declaration,
+        IEditorTextLanguage provider
     );
 
     internal sealed record ActionRegistration(

@@ -204,6 +204,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             queries,
             drawers,
             CreateInspectorRegistrations(types, activator),
+            CreateTextLanguageRegistrations(types, activator),
             state,
             activator.instances.ToArray(),
             shortcutArguments
@@ -233,6 +234,22 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                && IsModuleAvailable(snapshot, registration.module)
            ))?.module
            : null;
+
+    internal IEditorTextLanguage? FindTextLanguage(
+        string languageID,
+        out string? displayName
+    ) {
+        displayName = null;
+        if (m_active is not { } snapshot
+            || !snapshot.textLanguages.TryGetValue(languageID, out TextLanguageRegistration? registration)
+            || registration.provider is EditorModule module && !IsModuleAvailable(snapshot, module)
+        ) {
+            return null;
+        }
+
+        displayName = registration.declaration.displayName;
+        return registration.provider;
+    }
 
     internal void UpdatePanelVisibility()
     {
@@ -430,6 +447,33 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             classified && domain == AssemblyDomain.InnoInternal,
             pluginID
         );
+    }
+
+    private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
+        TypeCacheSnapshot types,
+        EditorExtensionActivator activator
+    ) {
+        var registrations = new Dictionary<string, TextLanguageRegistration>(StringComparer.Ordinal);
+        foreach (Type type in types.GetTypesWithAttribute<EditorTextLanguageAttribute>()
+            .Select(typeRef => typeRef.Resolve(types))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .Where(activator.CanCreate)
+        ) {
+            EditorTextLanguageAttribute declaration = type.GetCustomAttribute<EditorTextLanguageAttribute>(false)!;
+            if (typeof(EditorModule).IsAssignableFrom(type) && !type.IsDefined(typeof(EditorModuleAttribute), false))
+            {
+                throw new InvalidOperationException($"Editor language module '{type.FullName}' must declare an Editor module identifier.");
+            }
+            if (registrations.ContainsKey(declaration.languageID))
+            {
+                throw new InvalidOperationException($"Multiple Editor extensions declared language '{declaration.languageID}'.");
+            }
+            registrations.Add(
+                declaration.languageID,
+                new TextLanguageRegistration(declaration, activator.CreateExtension<IEditorTextLanguage>(type))
+            );
+        }
+        return registrations;
     }
 
     private static bool IsModuleAvailable(
