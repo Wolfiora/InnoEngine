@@ -34,11 +34,12 @@ public static class EditorTextLanguages
         IEditorInteractionHost interactions,
         EditorTextSnapshot? current,
         EditorTextSnapshot requested,
-        IEditorTextLanguage provider,
+        IEditorTextLanguageProvider provider,
         long inputRevision
     ) => current is not null
          && current.documentID == requested.documentID
          && current.revision == requested.revision
+         && string.Equals(current.assetPath, requested.assetPath, StringComparison.Ordinal)
          && string.Equals(current.languageID, requested.languageID, StringComparison.Ordinal)
          && ReferenceEquals(provider, Find(interactions, requested.languageID))
          && provider.inputRevision == inputRevision;
@@ -56,7 +57,7 @@ public static class EditorTextLanguages
     /// A token that cancels analysis.
     /// </param>
     /// <returns>
-    /// The detached analysis, or null when no provider is available.
+    /// The detached analysis, or null when the active provider does not supply synchronous analysis.
     /// </returns>
     public static EditorTextAnalysis? Analyze(
         IEditorInteractionHost interactions,
@@ -65,7 +66,7 @@ public static class EditorTextLanguages
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(snapshot);
-        return Find(interactions, snapshot.languageID)?.Analyze(snapshot, cancellationToken);
+        return (Find(interactions, snapshot.languageID) as IEditorTextLanguage)?.Analyze(snapshot, cancellationToken);
     }
 
     /// <summary>
@@ -80,7 +81,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// The active provider, or null if none is registered.
     /// </returns>
-    public static IEditorTextLanguage? Find(
+    public static IEditorTextLanguageProvider? Find(
         IEditorInteractionHost interactions,
         string languageID
     ) => Find(interactions, languageID, out _);
@@ -100,7 +101,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// The active provider, or null if none is registered.
     /// </returns>
-    public static IEditorTextLanguage? Find(
+    public static IEditorTextLanguageProvider? Find(
         IEditorInteractionHost interactions,
         string languageID,
         out string? displayName

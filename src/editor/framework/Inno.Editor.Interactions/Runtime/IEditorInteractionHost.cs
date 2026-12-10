@@ -104,7 +104,7 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// <returns>
     /// The active provider, or null when unavailable.
     /// </returns>
-    IEditorTextLanguage? FindTextLanguage(
+    IEditorTextLanguageProvider? FindTextLanguage(
         string languageID,
         out string? displayName
     );

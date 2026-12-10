@@ -22,7 +22,7 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         using InnoEditor.Interactions;
 
         [EditorTextLanguage("example.commands", "Command Text")]
-        public sealed class CommandTextLanguage : IEditorTextSemanticLanguage
+        public sealed class CommandTextLanguage : IEditorTextLanguage, IEditorTextSemanticLanguage
         {
             private const string COMMAND = "print";
             private const string DOCUMENTATION = "print\nWrites the remaining text to the output.";
@@ -124,10 +124,26 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         }
         """;
 
-    [Fact]
-    public void ScriptLanguageSuppliesCustomStylesAndRejectsResultsFromAnOldDraft()
-    {
-        m_fixture.Write("Editor/CommandTextLanguage.editor.cs", EXAMPLE);
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void ScriptLanguageRegistersIndependentCapabilities(
+        bool synchronous,
+        bool semantic
+    ) {
+        string example = EXAMPLE;
+        if (!synchronous)
+        {
+            example = example.Replace(" : IEditorTextLanguage,", " :", StringComparison.Ordinal);
+        }
+        if (!semantic)
+        {
+            example = example.Replace(", IEditorTextSemanticLanguage", string.Empty, StringComparison.Ordinal);
+            example = example.Replace(" : IEditorTextSemanticLanguage", " : IEditorTextLanguageProvider", StringComparison.Ordinal);
+        }
+        m_fixture.Write("Editor/CommandTextLanguage.editor.cs", example);
         var reloads = new EditorReloadCoordinator();
         using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
         reload.Start();
@@ -135,9 +151,16 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         Assert.True(compilation.success, FormatDiagnostics(compilation));
         Assert.True(reload.ApplyPendingReload());
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        if (!synchronous && !semantic)
+        {
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(runtime.Start);
+            Assert.Contains("must implement IEditorTextLanguage or IEditorTextSemanticLanguage", failure.Message);
+            Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
+            return;
+        }
         runtime.Start();
 
-        ExerciseLanguage(runtime.interactions);
+        ExerciseLanguage(runtime.interactions, synchronous, semantic);
     }
 
     [Fact]
@@ -161,8 +184,11 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
     }
 
-    private static void ExerciseLanguage(IEditorInteractionHost interactions)
-    {
+    private static void ExerciseLanguage(
+        IEditorInteractionHost interactions,
+        bool synchronous,
+        bool semantic
+    ) {
         var requested = new EditorTextSnapshot(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -173,15 +199,33 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
             true,
             string.Empty
         );
-        IEditorTextSemanticLanguage provider = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
+        IEditorTextLanguageProvider provider = Assert.IsAssignableFrom<IEditorTextLanguageProvider>(
             EditorTextLanguages.Find(interactions, requested.languageID, out string? displayName)
         );
         Assert.False(provider is EditorModule);
         Assert.Equal("Command Text", displayName);
         Assert.Null(EditorTextLanguages.Find(interactions, "unknown.language"));
+        Assert.Equal(synchronous, provider is IEditorTextLanguage);
+        Assert.Equal(semantic, provider is IEditorTextSemanticLanguage);
+        var immediate = new EditorTextAnalysisCache();
+        Assert.True(immediate.Update(interactions, requested));
+        Assert.False(immediate.Update(interactions, requested));
+        if (synchronous)
+        {
+            Assert.NotNull(immediate.analysis);
+            Assert.Single(immediate.analysis.spans);
+        }
+        else
+        {
+            Assert.Null(immediate.analysis);
+        }
+        if (provider is not IEditorTextSemanticLanguage semanticProvider)
+        {
+            return;
+        }
 
         long inputRevision = provider.inputRevision;
-        Task<IEditorTextSemanticRevision?> pending = provider.OpenAsync(requested, CancellationToken.None);
+        Task<IEditorTextSemanticRevision?> pending = semanticProvider.OpenAsync(requested, CancellationToken.None);
         EditorTextSnapshot current = requested with { revision = Guid.NewGuid(), text = "print hello\nprint" };
         IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(pending.GetAwaiter().GetResult());
         EditorTextAnalysis result = revision.AnalyzeAsync(CancellationToken.None).GetAwaiter().GetResult();

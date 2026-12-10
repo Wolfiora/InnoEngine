@@ -24,12 +24,15 @@ internal sealed partial class AvaloniaCodeEditor
         long revision = provider.inputRevision;
         if (m_semantic is { } current && current.snapshot.revision == snapshot.revision
             && current.snapshot.documentID == snapshot.documentID && current.inputRevision == revision
+            && string.Equals(current.snapshot.assetPath, snapshot.assetPath, StringComparison.Ordinal)
+            && string.Equals(current.snapshot.languageID, snapshot.languageID, StringComparison.Ordinal)
             && current.provider.TryGetTarget(out IEditorTextSemanticLanguage? previous) && ReferenceEquals(previous, provider)
         ) {
             return;
         }
         CancelSemantic();
-        PublishAnalysis(null);
+        _ = m_analysis.Update(m_interactions, snapshot);
+        PublishAnalysis(m_analysis.analysis);
         var request = new SemanticRequest(snapshot, provider, revision);
         m_semantic = request;
         request.work = provider.OpenAsync(snapshot, request.token);
@@ -48,13 +51,9 @@ internal sealed partial class AvaloniaCodeEditor
             ).ConfigureAwait(false);
             Dispatcher.UIThread.Post(() =>
             {
-                if (IsCurrent(request))
+                if (analysis is not null && IsCurrent(request))
                 {
-                    if (analysis is null)
-                    {
-                        _ = m_analysis.Update(m_interactions, request.snapshot);
-                    }
-                    PublishSemanticAnalysis(analysis ?? m_analysis.analysis);
+                    PublishSemanticAnalysis(analysis);
                 }
             });
         }

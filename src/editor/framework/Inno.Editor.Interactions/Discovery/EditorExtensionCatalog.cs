@@ -235,7 +235,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
            ))?.module
            : null;
 
-    internal IEditorTextLanguage? FindTextLanguage(
+    internal IEditorTextLanguageProvider? FindTextLanguage(
         string languageID,
         out string? displayName
     ) {
@@ -460,6 +460,13 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .Where(activator.CanCreate)
         ) {
             EditorTextLanguageAttribute declaration = type.GetCustomAttribute<EditorTextLanguageAttribute>(false)!;
+            if (!typeof(IEditorTextLanguage).IsAssignableFrom(type)
+                && !typeof(IEditorTextSemanticLanguage).IsAssignableFrom(type)
+            ) {
+                throw new InvalidOperationException(
+                    $"Editor language '{declaration.languageID}' on '{type.FullName}' must implement IEditorTextLanguage or IEditorTextSemanticLanguage."
+                );
+            }
             if (typeof(EditorModule).IsAssignableFrom(type) && !type.IsDefined(typeof(EditorModuleAttribute), false))
             {
                 throw new InvalidOperationException($"Editor language module '{type.FullName}' must declare an Editor module identifier.");
@@ -470,7 +477,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             }
             registrations.Add(
                 declaration.languageID,
-                new TextLanguageRegistration(declaration, activator.CreateExtension<IEditorTextLanguage>(type))
+                new TextLanguageRegistration(declaration, activator.CreateExtension<IEditorTextLanguageProvider>(type))
             );
         }
         return registrations;

@@ -12,7 +12,8 @@ namespace Inno.Editor.Interactions;
 /// The human-readable language name used in Editor presentation.
 /// </param>
 /// <remarks>
-/// The attributed class implements <see cref="Inno.Editor.Core.IEditorTextLanguage"/>.
+/// The attributed class implements <see cref="Inno.Editor.Core.IEditorTextLanguage"/>,
+/// <see cref="Inno.Editor.Core.IEditorTextSemanticLanguage"/>, or both.
 /// Derive from <see cref="EditorModule"/> and also declare <see cref="EditorModuleAttribute"/>
 /// only when the provider needs the Editor module lifecycle.
 /// </remarks>

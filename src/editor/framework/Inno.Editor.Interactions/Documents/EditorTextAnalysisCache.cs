@@ -35,7 +35,9 @@ public sealed class EditorTextAnalysisCache
         EditorTextSnapshot? snapshot
     ) {
         ArgumentNullException.ThrowIfNull(interactions);
-        IEditorTextLanguage? provider = snapshot is null ? null : EditorTextLanguages.Find(interactions, snapshot.languageID);
+        IEditorTextLanguage? provider = snapshot is null
+                                        ? null
+                                        : EditorTextLanguages.Find(interactions, snapshot.languageID) as IEditorTextLanguage;
         long inputRevision = provider?.inputRevision ?? 0;
         bool sameProvider = provider is null && m_provider is null;
         if (m_provider?.TryGetTarget(out IEditorTextLanguage? previous) == true)

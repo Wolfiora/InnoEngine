@@ -50,7 +50,7 @@ internal sealed partial class EditorExtensionCatalog
 
     internal sealed record TextLanguageRegistration(
         EditorTextLanguageAttribute declaration,
-        IEditorTextLanguage provider
+        IEditorTextLanguageProvider provider
     );
 
     internal sealed record ActionRegistration(

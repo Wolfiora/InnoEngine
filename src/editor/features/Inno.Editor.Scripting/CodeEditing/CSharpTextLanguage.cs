@@ -17,7 +17,7 @@ namespace Inno.Editor.Scripting;
 
 [EditorModule("scripting.csharp-text-language")]
 [EditorTextLanguage("inno.csharp", "C#")]
-internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, IEditorTextSemanticLanguage
+internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, IEditorTextLanguage, IEditorTextSemanticLanguage
 {
     private readonly object m_gate = new();
     private AdhocWorkspace? m_workspace;

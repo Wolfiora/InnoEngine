@@ -89,7 +89,7 @@ internal sealed partial class AvaloniaCodeEditor
         m_languageName = null;
         try
         {
-            IEditorTextLanguage? provider = null;
+            IEditorTextLanguageProvider? provider = null;
             if (snapshot is not null)
             {
                 provider = EditorTextLanguages.Find(m_interactions, snapshot.languageID, out m_languageName);
