@@ -7,3 +7,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AvaloniaPreviewControl), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaPreviewControls), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaInspectorControls), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AvaloniaStateGraph), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AvaloniaStateGraphNode), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AvaloniaStateGraphEdge), ScriptingApiScope.Editor)]

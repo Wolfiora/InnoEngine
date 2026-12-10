@@ -207,6 +207,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             ports = node.ports.OrderBy(static port => port.direction == GraphPortDirection.Input).ToArray()
         }).ToArray();
         m_edges = edges;
+        if (directedEdges)
+        {
+            PresentDirectedEdges();
+        }
         m_groups = groups;
         m_hiddenNodes = hiddenNodes;
         PresentFields(previousNodes);
@@ -324,7 +328,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
 
     private void BeginConnection(Port port)
     {
-        if (port.direction == GraphPortDirection.Input)
+        if (!directedEdges && port.direction == GraphPortDirection.Input)
         {
             m_reconnecting = m_edges.FirstOrDefault(edge => edge.input == port.endpoint);
         }
@@ -371,6 +375,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         {
             if (edge.id == m_reconnecting?.id)
             {
+                continue;
+            }
+            if (directedEdges)
+            {
+                DrawDirectedEdge(context, edge);
                 continue;
             }
             bool hasOutput = m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output);
@@ -509,6 +518,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private Rect NodeBounds(Node node)
     {
         GraphPosition point = m_preview.GetValueOrDefault(node.record.id, node.record.position);
+        if (directedEdges)
+        {
+            return new Rect(point.x, point.y, NODE_WIDTH, HEADER_HEIGHT);
+        }
         double body = m_collapsedNodes.Contains(node.record.id)
                       ? Math.Max(
                           node.ports.Count(static port => port.direction == GraphPortDirection.Input),
@@ -532,6 +545,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
                 Port port = node.ports[index];
                 bool input = port.direction == GraphPortDirection.Input;
                 double x = input ? box.Left : box.Right;
+                if (directedEdges)
+                {
+                    positions[(port.endpoint, port.direction)] = new Point(x, box.Center.Y);
+                    continue;
+                }
                 double offset = collapsed
                                 ? ((input ? inputs++ : outputs++) + 0.5) * SOCKET_HEIGHT
                                 : (index + 0.5) * PORT_HEIGHT + (input ? FieldHeight(node) : 0);
@@ -624,6 +642,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
 
     private GraphEdgeID? HitEdge(Point point)
     {
+        if (directedEdges)
+        {
+            return HitDirectedEdge(point);
+        }
         foreach (GraphEdgeRecord edge in m_edges)
         {
             if (m_ports.TryGetValue((edge.output, GraphPortDirection.Output), out Point output)
@@ -665,6 +687,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         double titleInset = DISCLOSURE_SIZE + 8;
         bool selected = selectedNodes.Contains(node.record.id);
         IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
+        if (directedEdges)
+        {
+            DrawStateNode(context, node, box, selected, stroke);
+            return;
+        }
         context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
         using (context.PushClip(new Rect(box.Left + 1, box.Top + 1, box.Width - 2, HEADER_HEIGHT - 1)))
         {
@@ -779,7 +806,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         string title,
         Port[] ports,
         Control? fields,
-        IBrush? headerAccent = null
+        IBrush? headerAccent = null,
+        bool isDefaultState = false
     );
 
     internal sealed record Group(

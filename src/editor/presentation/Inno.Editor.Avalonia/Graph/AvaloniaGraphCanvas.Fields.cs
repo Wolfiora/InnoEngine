@@ -122,6 +122,10 @@ internal sealed partial class AvaloniaGraphCanvas
             PlaceNodeLayer(layer, NodeBounds(node));
         }
         m_ports = PortPositions();
+        if (directedEdges)
+        {
+            LayoutDirectedEdges();
+        }
         InvalidateCanvas();
     }
 
@@ -207,6 +211,7 @@ internal sealed partial class AvaloniaGraphCanvas
             Canvas.SetLeft(drawing, -SOCKET_INSET);
             Canvas.SetTop(drawing, -1);
             this.disclosure = owner.CreateDisclosure(node.record.id);
+            disclosure.IsVisible = !owner.directedEdges;
             Canvas.SetLeft(disclosure, 4);
             Canvas.SetTop(disclosure, (HEADER_HEIGHT - DISCLOSURE_SIZE) / 2);
             Children.Add(drawing);
