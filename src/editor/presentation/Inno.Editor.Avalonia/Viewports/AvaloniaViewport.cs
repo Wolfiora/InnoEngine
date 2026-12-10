@@ -80,12 +80,14 @@ internal sealed partial class AvaloniaViewport : Border
         if (
             !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not Window { IsVisible: true } topLevel
             || Bounds.Width < 1 || Bounds.Height < 1
+            || this.TranslatePoint(default, topLevel) is not Point origin
+            || this.TranslatePoint(new Point(1, 0), topLevel) is not Point unit
             || !m_interactions.TryGetModule(out EditorRenderingModule? rendering) || rendering is null
             || !m_interactions.TryGetModule(out IEditorGameScenePresentation? scenes) || scenes is null
         ) {
             return;
         }
-        double scale = topLevel.RenderScaling;
+        double scale = topLevel.RenderScaling * (unit.X - origin.X);
         int width = checked((int)Math.Ceiling(Bounds.Width * scale));
         int height = checked((int)Math.Ceiling(Bounds.Height * scale));
         _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);

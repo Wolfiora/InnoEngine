@@ -15,7 +15,8 @@ internal readonly record struct AvaloniaWorkbenchLayout(
     double bottomFraction,
     bool lightTheme = false,
     string? dockLayout = null,
-    WindowState windowState = WindowState.Normal
+    WindowState windowState = WindowState.Normal,
+    int zoomPercent = AvaloniaEditorZoom.DEFAULT_PERCENT
 ) {
     private const string HEADER = "[AvaloniaWorkbench]";
     private const string SINGLE_DOCK_HEADER = "[Avalonia]";
@@ -36,6 +37,7 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         LightTheme={lightTheme}
         DockLayout={dockLayout}
         WindowState={windowState}
+        ZoomPercent={zoomPercent}
         """);
 
     internal static AvaloniaWorkbenchLayout? Read(string? document)
@@ -73,7 +75,10 @@ internal readonly record struct AvaloniaWorkbenchLayout(
                 nameof(WindowState.Maximized) => WindowState.Maximized,
                 nameof(WindowState.FullScreen) => WindowState.FullScreen,
                 _ => WindowState.Normal
-            }
+            },
+            int.TryParse(values.GetValueOrDefault("ZoomPercent"), NumberStyles.None, CultureInfo.InvariantCulture, out int zoom)
+            ? zoom
+            : AvaloniaEditorZoom.DEFAULT_PERCENT
         )
         {
             previousCenterLayout = values.GetValueOrDefault("ViewportDockLayout"),

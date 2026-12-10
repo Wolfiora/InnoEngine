@@ -12,7 +12,9 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Dock.Avalonia.Behaviors;
 using Dock.Avalonia.Controls;
+using Dock.Avalonia.Controls.Overlays;
 using Dock.Controls.DeferredContentControl;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -72,6 +74,7 @@ internal sealed class AvaloniaWorkbenchDock
 
     internal AvaloniaWorkbenchDock(
         AvaloniaPlatformWindow window,
+        AvaloniaEditorZoom zoom,
         DockControl center,
         DockControl left,
         DockControl right,
@@ -89,6 +92,16 @@ internal sealed class AvaloniaWorkbenchDock
         {
             var host = new HostWindow { ShowInTaskbar = false, Focusable = true };
             host.Classes.Add("editor-workbench");
+            host.ContentTemplate = new FuncDataTemplate<IRootDock>((
+                layout,
+                _
+            ) =>
+            {
+                var overlay = new OverlayHost { Child = zoom.Wrap(new DockControl { Layout = layout }) };
+                VisualTreeLifecycleBehavior.SetIsEnabled(overlay, true);
+                return overlay;
+            });
+            zoom.Attach(host);
             AddPanelStyles(host);
             host.Closing += OnFloatingWindowClosing;
             window.TrackFloatingWindow(host);

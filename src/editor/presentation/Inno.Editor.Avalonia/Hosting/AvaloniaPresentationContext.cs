@@ -141,13 +141,14 @@ internal sealed class AvaloniaPresentationContext(
         if (TopLevel.GetTopLevel(viewport) is Window host
             && window.TryGetWindowID(host, out uint windowID)
             && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
+            && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
         ) {
             m_inputs.Add(
                 new PresentationViewportInput(
                     id,
                     windowID,
                     new Vector2((float)origin.X, (float)origin.Y),
-                    size,
+                    new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
                     host.IsActive && viewport.IsFocused,
                     host.IsActive && viewport.isImageHovered
                 )
@@ -193,6 +194,8 @@ internal sealed class AvaloniaPresentationContext(
 
     internal AvaloniaPlatformWindow window { get; } = window;
 
+    internal AvaloniaEditorZoom zoom { get; } = new();
+
     internal bool raiseSettingsDuringAssetDrag { get; } = raiseSettingsDuringAssetDrag;
 
     internal void Mount(EditorWorkbench workbench)
@@ -201,7 +204,7 @@ internal sealed class AvaloniaPresentationContext(
         {
             workbench.RestoreLayout(layout);
         }
-        window.window.Content = workbench;
+        window.window.Content = zoom.Wrap(workbench);
         m_workbench = workbench;
     }
 

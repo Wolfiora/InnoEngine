@@ -105,7 +105,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
         this.gameView = game;
-        m_dock = new AvaloniaWorkbenchDock(window, ViewportDock, LeftDock, RightDock, BottomDock);
+        m_dock = new AvaloniaWorkbenchDock(window, presentation.zoom, ViewportDock, LeftDock, RightDock, BottomDock);
     }
 
     internal AvaloniaConsole console => m_console;
@@ -145,12 +145,14 @@ internal sealed partial class EditorWorkbench : UserControl
             m_bottomFraction,
             Application.Current!.RequestedThemeVariant == ThemeVariant.Light,
             m_dock.Capture(force),
-            windowState
+            windowState,
+            m_presentation.zoom.percent
         );
     }
 
     internal void RestoreLayout(AvaloniaWorkbenchLayout layout)
     {
+        m_presentation.zoom.SetPercent(layout.zoomPercent);
         Application.Current!.RequestedThemeVariant = layout.lightTheme ? ThemeVariant.Light : ThemeVariant.Dark;
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
@@ -183,6 +185,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         Window window = m_presentation.window.window;
         NativeMenu.SetMenu(window, m_nativeMenu);
+        m_presentation.zoom.Attach(window);
         window.PropertyChanged += OnWindowPropertyChanged;
         m_interactions.events.dispatched += OnEditorEvent;
     }
@@ -196,6 +199,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_inspector.ResetSelectionLock();
         m_inspector.DisposeShaderInspector();
         m_interactions.events.dispatched -= OnEditorEvent;
+        m_presentation.zoom.Detach(m_presentation.window.window);
         m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
         CloseWorkspaceWindows();
         m_progressWindow?.Close();

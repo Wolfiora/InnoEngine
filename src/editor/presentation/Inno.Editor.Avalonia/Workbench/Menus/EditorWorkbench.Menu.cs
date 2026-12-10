@@ -151,6 +151,24 @@ internal sealed partial class EditorWorkbench
         };
         menu.Items.Insert(0, zoom);
         menu.Items.Insert(0, minimize);
+        menu.Items.Insert(2, new NativeMenuItemSeparator());
+        int nextIndex = 3;
+        AddZoomCommand("Zoom In", Key.OemPlus, m_presentation.zoom.ZoomIn);
+        AddZoomCommand("Zoom Out", Key.OemMinus, m_presentation.zoom.ZoomOut);
+        AddZoomCommand("Reset Zoom", Key.D0, m_presentation.zoom.Reset);
+
+        void AddZoomCommand(
+            string title,
+            Key key,
+            Action execute
+        ) {
+            var command = new NativeMenuItem(title) { Gesture = new KeyGesture(key, KeyModifiers.Meta) };
+            command.Click += (
+                _,
+                _
+            ) => execute();
+            menu.Items.Insert(nextIndex++, command);
+        }
     }
 
     private List<Control> CreateMenuItems(

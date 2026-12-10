@@ -26,6 +26,7 @@ internal sealed partial class EditorWorkbench
         dialog.Closed += OnClosed;
         try
         {
+            PrepareWorkspaceWindow(dialog);
             dialog.Show(owner);
         }
         catch (InvalidOperationException exception)
@@ -56,6 +57,7 @@ internal sealed partial class EditorWorkbench
         {
             // Keep the owner window's remembered focus outside collectible views while a dialog is active.
             MoveFocusOutsidePluginPanel();
+            PrepareWorkspaceWindow(dialog);
             await dialog.ShowDialog(owner);
         }
         catch (InvalidOperationException exception)
@@ -68,5 +70,15 @@ internal sealed partial class EditorWorkbench
             m_activeDialog = null;
             complete();
         }
+    }
+
+    private void PrepareWorkspaceWindow(Window dialog)
+    {
+        if (dialog.Content is Control content)
+        {
+            dialog.Content = null;
+            dialog.Content = m_presentation.zoom.Wrap(content);
+        }
+        m_presentation.zoom.Attach(dialog);
     }
 }
