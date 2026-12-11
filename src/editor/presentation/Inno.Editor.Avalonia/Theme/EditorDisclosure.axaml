@@ -62,7 +62,8 @@
         <Border Background="Transparent" TemplatedControl.IsTemplateFocusTarget="True">
           <Grid ColumnDefinitions="10,*">
             <Path Classes="editor-chevron" Stroke="{DynamicResource EditorSecondaryTextBrush}" />
-            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}" />
+            <!-- Keep the field label out of the Fluent toggle button's checked background style. -->
+            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" />
           </Grid>
         </Border>
       </ControlTemplate>
