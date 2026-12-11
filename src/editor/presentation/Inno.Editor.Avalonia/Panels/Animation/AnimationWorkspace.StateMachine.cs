@@ -86,8 +86,8 @@ internal sealed partial class AnimationWorkspace
         RefreshStateInspector();
         StackPanel lower = Column(
             m_stateInspector,
-            AvaloniaInspectorControls.CreateSection("Parameters", Parameters(asset, canEdit)),
-            AvaloniaInspectorControls.CreateSection("Preview", StatePreview(asset))
+            new AnimationFoldout("Parameters", Parameters(asset, canEdit)),
+            new AnimationFoldout("Preview", StatePreview(asset))
         );
         return Split(new DockPanel { Children = { tools, m_graphHost } }, lower);
     }
@@ -112,7 +112,7 @@ internal sealed partial class AnimationWorkspace
                 fields = TransitionFields(asset, transition);
             }
         }
-        m_stateInspector.Content = fields is null ? null : AvaloniaInspectorControls.CreateSection("Properties", fields);
+        m_stateInspector.Content = fields is null ? null : new AnimationFoldout("Properties", fields);
         m_stateInspector.IsEnabled = graph.canEdit;
     }
 

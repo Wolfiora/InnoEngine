@@ -46,9 +46,9 @@ internal sealed partial class AnimationWorkspace
         StackPanel properties = Column();
         if (tree is not null)
         {
-            properties.Children.Add(AvaloniaInspectorControls.CreateSection("Blend Tree", BlendTreeFields(asset, tree, canEdit)));
+            properties.Children.Add(new AnimationFoldout("Blend Tree", BlendTreeFields(asset, tree, canEdit)));
         }
-        properties.Children.Add(AvaloniaInspectorControls.CreateSection("Parameters", Parameters(asset, canEdit)));
+        properties.Children.Add(new AnimationFoldout("Parameters", Parameters(asset, canEdit)));
         var scroll = new ScrollViewer
         {
             Content = properties,

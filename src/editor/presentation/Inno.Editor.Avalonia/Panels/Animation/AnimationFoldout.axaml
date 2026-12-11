@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Inno.Editor.Avalonia.AnimationFoldout">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <!-- Godot 4.5.1 editor FoldableContainer title and panel colors. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AnimationFoldoutHeaderBrush">#21252D</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutHoverBrush">#2C323D</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutBodyBrush">#252B34</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutTitleBrush">#CDD0D2</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutCollapsedTitleBrush">#70BAFA</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutHoverTitleBrush">#E6E7E8</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutArrowBrush">#66FFFFFF</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AnimationFoldoutHeaderBrush">#D5D5D5</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutHoverBrush">#EEEEEE</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutBodyBrush">#F3F3F3</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutTitleBrush">#393939</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutCollapsedTitleBrush">#2E75FF</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutHoverTitleBrush">#1D1D1D</SolidColorBrush>
+          <SolidColorBrush x:Key="AnimationFoldoutArrowBrush">#66000000</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.animation-foldout-header">
+      <Setter Property="Background" Value="{DynamicResource AnimationFoldoutHeaderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AnimationFoldoutCollapsedTitleBrush}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="4"
+                  TemplatedControl.IsTemplateFocusTarget="True">
+            <Grid ColumnDefinitions="12,*" ColumnSpacing="4">
+              <Path Name="PART_Arrow" Data="M 0,0 L 3,3 L 0,6" Stretch="None" IsHitTestVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Stroke="{DynamicResource AnimationFoldoutArrowBrush}" StrokeThickness="2"
+                    StrokeLineCap="Round" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14" FontWeight="SemiBold"
+                         Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:checked">
+      <Setter Property="CornerRadius" Value="3,3,0,0" />
+      <Setter Property="Foreground" Value="{DynamicResource AnimationFoldoutTitleBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:checked /template/ Path#PART_Arrow">
+      <Setter Property="Data" Value="M 0,0 L 3,3 L 6,0" />
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:pointerover">
+      <Setter Property="Background" Value="{DynamicResource AnimationFoldoutHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AnimationFoldoutHoverTitleBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel>
+    <ToggleButton x:Name="HeaderButton" Classes="animation-foldout-header" IsChecked="True"
+                  HorizontalAlignment="Stretch" Padding="0" BorderThickness="0" />
+    <Border x:Name="BodyHost" Background="{DynamicResource AnimationFoldoutBodyBrush}"
+            CornerRadius="0,0,3,3" Padding="4" IsVisible="{Binding #HeaderButton.IsChecked}" />
+  </StackPanel>
+</UserControl>
