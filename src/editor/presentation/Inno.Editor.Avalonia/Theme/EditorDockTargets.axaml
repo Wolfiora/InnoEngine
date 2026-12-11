@@ -2,6 +2,33 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls"
         xmlns:core="using:Dock.Model.Core">
+  <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ TextBlock#PART_Title">
+    <Setter Property="Margin" Value="8,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="UseLayoutRounding" Value="False" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton,
+                   dock|ToolChromeControl /template/ Button#PART_PinButton,
+                   dock|ToolChromeControl /template/ Button#PART_MaximizeRestoreButton,
+                   dock|ToolChromeControl /template/ Button#PART_CloseButton">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton > Viewbox,
+                   dock|ToolChromeControl /template/ Button#PART_PinButton > Viewbox,
+                   dock|ToolChromeControl /template/ Button#PART_MaximizeRestoreButton > Viewbox,
+                   dock|ToolChromeControl /template/ Button#PART_CloseButton > Viewbox">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
   <Style Selector="dock|DragPreviewControl /template/ StackPanel > StackPanel">
     <Setter Property="IsVisible" Value="False" />
   </Style>
