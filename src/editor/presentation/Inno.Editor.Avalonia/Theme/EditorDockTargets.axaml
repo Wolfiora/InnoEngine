@@ -2,6 +2,35 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls"
         xmlns:core="using:Dock.Model.Core">
+  <Styles.Resources>
+    <ControlTheme x:Key="EditorDockIconButtonTheme" TargetType="Button">
+      <Setter Property="Margin" Value="{DynamicResource DockChromeButtonMargin}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorToolbarIconBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            Background="Transparent"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center" />
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover, ^:focus-visible">
+        <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Foreground" Value="{DynamicResource EditorFocusBrush}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Foreground" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+  <Style Selector="dock|ToolChromeControl">
+    <Setter Property="PinButtonTheme" Value="{StaticResource EditorDockIconButtonTheme}" />
+    <Setter Property="CloseButtonTheme" Value="{StaticResource EditorDockIconButtonTheme}" />
+  </Style>
   <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border">
     <Setter Property="BorderThickness" Value="0" />
   </Style>
@@ -23,9 +52,7 @@
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
-                   dock|ToolChromeControl /template/ Button#PART_PinButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
-                   dock|ToolChromeControl /template/ Button#PART_MaximizeRestoreButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
-                   dock|ToolChromeControl /template/ Button#PART_CloseButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+                   dock|ToolChromeControl /template/ Button#PART_MaximizeRestoreButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
@@ -37,14 +64,14 @@
     <Setter Property="Height" Value="12" />
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_PinPath,
-                   dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_MaximizeRestorePath,
-                   dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_ClosePath">
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_PinButton Path#PART_PinPath,
+                   dock|ToolChromeControl /template/ Button#PART_CloseButton Path#PART_ClosePath">
+    <Setter Property="Fill" Value="{CompiledBinding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_MaximizeRestorePath">
     <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
   </Style>
-  <Style Selector="dock|ToolChromeControl /template/ Button:disabled Path#PART_PinPath,
-                   dock|ToolChromeControl /template/ Button:disabled Path#PART_MaximizeRestorePath,
-                   dock|ToolChromeControl /template/ Button:disabled Path#PART_ClosePath">
+  <Style Selector="dock|ToolChromeControl /template/ Button:disabled Path#PART_MaximizeRestorePath">
     <Setter Property="Fill" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="dock|DragPreviewControl /template/ StackPanel > StackPanel">
