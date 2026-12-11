@@ -38,6 +38,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
     private readonly ContentControl m_inspectorHeader = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+
+    private readonly ContentControl m_inspectorHeaderActions = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Right,
+        VerticalContentAlignment = VerticalAlignment.Center,
+        IsVisible = false
+    };
+
     private readonly StackPanel m_inspectorProperties = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE, "inspector-body" } };
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
@@ -172,6 +180,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             m_shaderInspector.Reset();
             m_shaderHeaderTitle = null;
+        }
+        if (TryRefreshAnimation(selected))
+        {
+            return;
         }
         if (TryRefreshModule(selected) || TryRefreshAssetChild(selected, count)
             || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count)
@@ -755,6 +767,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         var row = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "32,Auto,*,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4
         };
         icon.Classes.Add("object-icon");
@@ -767,23 +780,44 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         int titleColumn = row.ColumnDefinitions.Count - 2;
         Grid.SetColumn(title, titleColumn);
         row.Children.Add(title);
-        if (details is not null)
-        {
-            row.RowDefinitions = new RowDefinitions("Auto,Auto");
-            Grid.SetRowSpan(icon, 2);
-            var subtitle = new TextBlock { Classes = { "secondary" }, Text = details, TextTrimming = TextTrimming.CharacterEllipsis };
-            Grid.SetRow(subtitle, 1);
-            Grid.SetColumn(subtitle, titleColumn);
-            row.Children.Add(subtitle);
-        }
         if (m_lockButton.Parent is Grid previous)
         {
             previous.Children.Remove(m_lockButton);
         }
         Grid.SetColumn(m_lockButton, row.ColumnDefinitions.Count - 1);
         row.Children.Add(m_lockButton);
+        if (m_inspectorHeaderActions.Parent is Grid previousActions)
+        {
+            previousActions.Children.Remove(m_inspectorHeaderActions);
+        }
+        SetInspectorHeaderActions(null);
+        var detailsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        if (details is not null)
+        {
+            Grid.SetRowSpan(icon, 2);
+            detailsRow.Children.Add(new TextBlock
+            {
+                Classes = { "secondary" },
+                Text = details,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            });
+        }
+        Grid.SetColumn(m_inspectorHeaderActions, 1);
+        detailsRow.Children.Add(m_inspectorHeaderActions);
+        Grid.SetRow(detailsRow, 1);
+        Grid.SetColumn(detailsRow, titleColumn);
+        Grid.SetColumnSpan(detailsRow, 2);
+        row.Children.Add(detailsRow);
         header.Children.Add(row);
         return header;
+    }
+
+    private void SetInspectorHeaderActions(Control? actions)
+    {
+        m_inspectorHeaderActions.Content = actions;
+        m_inspectorHeaderActions.IsVisible = actions is not null;
     }
 
     private Control CreateInspectorTitleHeader(

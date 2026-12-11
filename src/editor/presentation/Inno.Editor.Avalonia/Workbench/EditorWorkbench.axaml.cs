@@ -209,6 +209,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
         m_inspector.ResetSelectionLock();
+        m_inspector.DisposeAnimationInspector();
         m_inspector.DisposeShaderInspector();
         m_interactions.events.dispatched -= OnEditorEvent;
         m_presentation.zoom.Detach(m_presentation.window.window);

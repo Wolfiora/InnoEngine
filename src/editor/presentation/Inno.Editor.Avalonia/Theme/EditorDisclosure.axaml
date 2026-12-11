@@ -4,11 +4,13 @@
   <Styles.Resources>
     <StreamGeometry x:Key="EditorDisclosureCollapsedGeometry">M 4.5,3 L 7.5,6 L 4.5,9</StreamGeometry>
     <StreamGeometry x:Key="EditorDisclosureExpandedGeometry">M 3,4.5 L 6,7.5 L 9,4.5</StreamGeometry>
-    <ControlTemplate x:Key="EditorDisclosurePathIconTemplate" TargetType="PathIcon">
-      <Path Classes="editor-chevron" Data="{TemplateBinding Data}" Stroke="{TemplateBinding Foreground}" />
+    <StreamGeometry x:Key="EditorDropdownGeometry">M 2.5,3 L 9.5,3 M 2.5,6 L 9.5,6 M 2.5,9 L 9.5,9</StreamGeometry>
+    <ControlTemplate x:Key="EditorDropdownPathIconTemplate" TargetType="PathIcon">
+      <Path Classes="editor-dropdown-glyph" Data="{StaticResource EditorDropdownGeometry}" Stroke="{TemplateBinding Foreground}" />
     </ControlTemplate>
   </Styles.Resources>
   <Style Selector="Path.editor-chevron,
+                   Path.editor-dropdown-glyph,
                    MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton:not(:flyout-open) Path#PART_MenuPath,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath,
@@ -59,15 +61,11 @@
   </Style>
   <Style Selector="ToggleButton.editor-section-disclosure /template/ Path.editor-chevron,
                    MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
-                   dock|ToolChromeControl /template/ Button#PART_MenuButton:not(:flyout-open) Path#PART_MenuPath,
-                   dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:not(:flyout-open) Path#PART_ToolMenuPath,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="Data" Value="{DynamicResource EditorDisclosureCollapsedGeometry}" />
   </Style>
   <Style Selector="ToggleButton.editor-section-disclosure:checked /template/ Path.editor-chevron,
                    MenuItem:not(:empty):open /template/ Path#PART_ChevronPath,
-                   dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath,
-                   dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:flyout-open Path#PART_ToolMenuPath,
                    Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
   </Style>
@@ -103,16 +101,12 @@
   <Style Selector="ComboBox /template/ PathIcon#DropDownGlyph,
                    DropDownButton /template/ PathIcon#DropDownGlyph,
                    SplitButton /template/ Button#PART_SecondaryButton > PathIcon">
-    <Setter Property="Template" Value="{StaticResource EditorDisclosurePathIconTemplate}" />
+    <Setter Property="Template" Value="{StaticResource EditorDropdownPathIconTemplate}" />
   </Style>
-  <Style Selector="ComboBox:not(:dropdownopen) /template/ PathIcon#DropDownGlyph,
-                   DropDownButton:not(:flyout-open) /template/ PathIcon#DropDownGlyph,
-                   SplitButton:not(:flyout-open) /template/ Button#PART_SecondaryButton > PathIcon">
-    <Setter Property="Data" Value="{DynamicResource EditorDisclosureCollapsedGeometry}" />
-  </Style>
-  <Style Selector="ComboBox:dropdownopen /template/ PathIcon#DropDownGlyph,
-                   DropDownButton:flyout-open /template/ PathIcon#DropDownGlyph,
-                   SplitButton:flyout-open /template/ Button#PART_SecondaryButton > PathIcon">
-    <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
+  <Style Selector="Path.editor-dropdown-glyph,
+                   dock|ToolChromeControl /template/ Button#PART_MenuButton Path#PART_MenuPath,
+                   dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton Path#PART_ToolMenuPath">
+    <Setter Property="Data" Value="{StaticResource EditorDropdownGeometry}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
   </Style>
 </Styles>

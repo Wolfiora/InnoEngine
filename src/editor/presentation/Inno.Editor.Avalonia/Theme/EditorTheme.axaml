@@ -637,6 +637,14 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="Padding" Value="8,0" />
   </Style>
+  <Style Selector=".inspector-header StackPanel.inspector-asset-actions">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector=".inspector-header Button.inspector-asset-action">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Padding" Value="5,0" />
+  </Style>
   <Style Selector="TextBox.inspector-input, ComboBox.inspector-input, NumericUpDown.inspector-input">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="25" />

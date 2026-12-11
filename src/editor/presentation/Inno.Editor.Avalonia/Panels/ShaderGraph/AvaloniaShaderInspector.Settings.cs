@@ -315,11 +315,13 @@ internal sealed partial class AvaloniaShaderInspector
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 4 };
+        var row = new AvaloniaInspectorControls.FieldRow(label, input)
+        {
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
+            ColumnSpacing = 4
+        };
         AutomationProperties.SetName(input, name);
         Grid.SetColumn(input, 1);
-        row.Children.Add(label);
-        row.Children.Add(input);
         GraphInspector.Children.Add(row);
     }
 
@@ -350,5 +352,5 @@ internal sealed partial class AvaloniaShaderInspector
     private static void AddSectionTitle(
         StackPanel content,
         string title
-    ) => content.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+    ) => content.Children.Add(new TextBlock { Text = title, Classes = { "document-inspector-heading" } });
 }

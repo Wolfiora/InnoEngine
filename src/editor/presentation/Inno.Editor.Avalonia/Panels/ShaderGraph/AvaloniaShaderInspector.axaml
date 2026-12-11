@@ -1,15 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderInspector">
-  <StackPanel Margin="12,8,12,16" Spacing="8">
-    <StackPanel x:Name="DraftPreview" Spacing="8">
+  <StackPanel Classes="document-inspector">
+    <StackPanel x:Name="DraftPreview" Classes="document-inspector-section">
       <WrapPanel ItemSpacing="8" LineSpacing="4">
-        <TextBlock Text="Preview" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Text="Preview" Classes="document-inspector-heading" />
         <Button x:Name="CheckGraph" Content="Check Draft" VerticalAlignment="Center" />
       </WrapPanel>
-      <Border Background="{DynamicResource EditorInlineBrush}"
-              BorderBrush="{DynamicResource EditorControlBorderBrush}" BorderThickness="1"
-              CornerRadius="6" ClipToBounds="True">
+      <Border Classes="document-inspector-preview">
         <Grid MinHeight="136">
           <TextBlock x:Name="PreviewPlaceholder" Classes="secondary" Text="Check the draft to render a preview"
                      HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
@@ -23,8 +21,8 @@
         <StackPanel x:Name="CheckDiagnostics" Spacing="4" />
       </StackPanel>
     </StackPanel>
-    <Border x:Name="PreviewDivider" Height="1" Background="{DynamicResource EditorDividerBrush}" />
-    <StackPanel x:Name="GraphInspector" Spacing="8" />
+    <Border x:Name="PreviewDivider" Classes="document-inspector-divider" />
+    <StackPanel x:Name="GraphInspector" Classes="document-inspector-section" />
     <TextBlock x:Name="EditError" Classes="inspector-validation" TextWrapping="Wrap" IsVisible="False" />
   </StackPanel>
 </UserControl>

@@ -104,6 +104,7 @@ internal sealed partial class AvaloniaGraphCanvas
                 continue;
             }
             string label = collapsed ? $"Expand {node.title}" : $"Collapse {node.title}";
+            layer.disclosure.IsVisible = !directedEdges && !node.compact;
             AutomationProperties.SetName(layer.disclosure, label);
             ToolTip.SetTip(layer.disclosure, label);
             if (node.fields is not { } fields)
@@ -118,7 +119,7 @@ internal sealed partial class AvaloniaGraphCanvas
             }
             int outputs = node.ports.Count(static port => port.direction == GraphPortDirection.Output);
             Canvas.SetLeft(fields, SOCKET_INSET);
-            Canvas.SetTop(fields, HEADER_HEIGHT + outputs * PORT_HEIGHT + FIELD_PADDING / 2);
+            Canvas.SetTop(fields, NodeHeaderHeight(node) + outputs * NodePortHeight(node) + FIELD_PADDING / 2);
             PlaceNodeLayer(layer, NodeBounds(node));
         }
         m_ports = PortPositions();
@@ -211,7 +212,6 @@ internal sealed partial class AvaloniaGraphCanvas
             Canvas.SetLeft(drawing, -SOCKET_INSET);
             Canvas.SetTop(drawing, -1);
             this.disclosure = owner.CreateDisclosure(node.record.id);
-            disclosure.IsVisible = !owner.directedEdges;
             Canvas.SetLeft(disclosure, 4);
             Canvas.SetTop(disclosure, (HEADER_HEIGHT - DISCLOSURE_SIZE) / 2);
             Children.Add(drawing);

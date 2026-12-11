@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Avalonia;
@@ -20,12 +21,12 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AnimationWorkspace
 {
     private const string NUMERIC_PREFIX = "numeric/";
-    private EditorPanelContent? m_trackControls;
-    private ContentControl? m_trackHost;
+    private readonly List<TrackInspectorContent> m_trackContent = [];
     private AvaloniaTimeline? m_timeline;
     private ScrollViewer? m_trackScroll;
     private TextBlock? m_frameLabel;
     private Button? m_clipPlayButton;
+    private Action? m_refreshClipValues;
     private AnimationExtensionValue? m_newKey;
     private AnimationMotion? m_playbackMotion;
     private Guid m_clipID;
@@ -56,6 +57,7 @@ internal sealed partial class AnimationWorkspace
                 m_selectedKey = Guid.Empty;
                 m_playing = false;
                 m_refresh = true;
+                m_inspectOnRefresh = true;
             }
         };
         Button newClip = Button("New Clip", () =>
@@ -71,6 +73,13 @@ internal sealed partial class AnimationWorkspace
         if (motion is null)
         {
             ResetClipView();
+            PresentInspection(
+                new AnimationInspectionTarget(m_document!.documentID, mode, Guid.Empty),
+                null,
+                null,
+                null,
+                InspectorSection("Clip", new TextBlock { Text = "Create a clip to edit its settings.", Classes = { "secondary" } })
+            );
             return new Border { Padding = INSET, Child = Row(clips, newClip) };
         }
 
@@ -103,12 +112,20 @@ internal sealed partial class AnimationWorkspace
         Vector offset = m_playbackMotion?.id == motion.id ? m_trackScroll?.Offset ?? default : default;
         m_playbackMotion = motion;
         m_frameLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        Button play = Button(m_playing ? "Pause" : "Play", () =>
-        {
-            m_playing = !m_playing;
-            m_playTimestamp = Stopwatch.GetTimestamp();
-            m_playTime = (double)m_playhead / motion.sampleRate;
-        });
+        Button play = PlaybackToggle(
+            () => m_playing,
+            () =>
+            {
+                m_playing = true;
+                m_playTimestamp = Stopwatch.GetTimestamp();
+                if (!motion.loop && m_playhead == motion.frameCount - 1)
+                {
+                    m_playhead = 0;
+                }
+                m_playTime = (double)m_playhead / motion.sampleRate;
+            },
+            () => m_playing = false
+        );
         Button remove = Button("Delete Clip", () =>
         {
             AnimationState[] states = asset.states.ToArray();
@@ -134,24 +151,19 @@ internal sealed partial class AnimationWorkspace
             });
         });
         remove.IsEnabled = canEdit;
-        var settings = new Button
+        WrapPanel tools = Row(clips, newClip, play, m_frameLabel);
+        if (asset.FindBlendTree(m_clipParentTree) is { } parent)
         {
-            Content = "Clip Settings",
-            Flyout = new Flyout
-            {
-                Content = new ScrollViewer
+            tools.Children.Insert(
+                0,
+                Button($"‹ {parent.name}", () =>
                 {
-                    MinWidth = 240,
-                    MaxHeight = 360,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    Content = Column(ClipProperties(asset, motion, canEdit), Row(newClip, remove))
-                }
-            }
-        };
-        WrapPanel tools = Row(clips, play, m_frameLabel);
-        play.Classes.Add("toolbar");
+                    m_treeID = parent.id;
+                    m_views.SelectedIndex = (int)AnimationEditorMode.BlendTree;
+                })
+            );
+        }
         play.MinWidth = 50;
-        settings.Classes.Add("toolbar");
         tools.Margin = INSET;
         SetDock(tools, DockEdge.Top);
 
@@ -167,12 +179,14 @@ internal sealed partial class AnimationWorkspace
         {
             m_playing = false;
             m_playhead = frame;
+            InspectCurrentView();
         };
         timeline.selected += key =>
         {
             m_playing = false;
             m_selectedKey = key;
             m_playhead = active!.keys.First(item => item.id == key).frame;
+            InspectCurrentView();
         };
         timeline.rowSelected += SelectLane;
         timeline.rowMoveRequested += (
@@ -187,18 +201,28 @@ internal sealed partial class AnimationWorkspace
             }
         };
 
+        m_refreshClipValues = null;
         Control? details = null;
+        Control? preview = null;
+        var edits = new InspectionEdits();
         if (active is { numeric: { } numberTrack })
         {
-            details = NumericProperties(asset, motion, numberTrack, timeline, active.keys, tools, canEdit);
+            details = NumericProperties(asset, motion, numberTrack, timeline, active.keys, tools, canEdit, edits);
         }
         else if (active is not null)
         {
             AnimationTrackEditor? editor = editors.FirstOrDefault(item => item.bindingID == active.binding.id);
-            details = ExtensionProperties(asset, motion, active, editor, timeline, tools, canEdit);
+            (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, canEdit);
         }
-        tools.Children.Add(settings);
-        play.SetValue(AutomationProperties.NameProperty, "Play or pause preview");
+        Control settings = InspectorSection("Clip Settings", Column(ClipProperties(asset, motion, canEdit, edits), remove));
+        PresentInspection(
+            new AnimationInspectionTarget(m_document!.documentID, mode, motion.id, m_selectedKey, active?.binding.id, m_playhead),
+            canEdit ? edits : null,
+            null,
+            preview ?? PreviewMessage("No visual track selected"),
+            null,
+            details is null ? [settings] : [InspectorSection(active!.binding.label, details), settings]
+        );
         m_clipPlayButton = play;
         UpdateClipCursor();
 
@@ -275,8 +299,7 @@ internal sealed partial class AnimationWorkspace
                 _ = canvas.Focus();
             }
         };
-        var upper = new DockPanel { Children = { tools, scroll } };
-        return details is null ? upper : Split(upper, details);
+        return new DockPanel { Children = { tools, scroll } };
 
         void SelectLane(
             int row,
@@ -284,6 +307,7 @@ internal sealed partial class AnimationWorkspace
         ) {
             if (row == activeRow)
             {
+                InspectCurrentView();
                 return;
             }
             m_binding = lanes[row].binding.id;
@@ -295,13 +319,15 @@ internal sealed partial class AnimationWorkspace
                 m_playhead = selected.frame;
             }
             m_refresh = true;
+            m_inspectOnRefresh = true;
         }
     }
 
     private Control ClipProperties(
         AnimationAsset asset,
         AnimationMotion motion,
-        bool canEdit
+        bool canEdit,
+        InspectionEdits edits
     ) {
         var name = new TextBox { Text = motion.name };
         var frames = new NumericUpDown
@@ -315,22 +341,27 @@ internal sealed partial class AnimationWorkspace
         var rate = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Increment = 1, FormatString = "0", Value = motion.sampleRate };
         var loop = new CheckBox { IsChecked = motion.loop };
         var binding = new TextBox { PlaceholderText = "Binding ID" };
+        edits.fields.Add(edit =>
+        {
+            string clipName = NameOr(name, motion.name);
+            int frameCount = (int)(frames.Value ?? motion.frameCount);
+            int sampleRate = (int)(rate.Value ?? motion.sampleRate);
+            bool loops = loop.IsChecked == true;
+            if (clipName != motion.name || frameCount != motion.frameCount || sampleRate != motion.sampleRate || loops != motion.loop)
+            {
+                AnimationMotion changed = Copy((edit.motions ?? asset.motions).First(item => item.id == motion.id));
+                changed.name = clipName;
+                changed.frameCount = frameCount;
+                changed.sampleRate = sampleRate;
+                changed.loop = loops;
+                SetEditedMotion(edit, asset, changed);
+            }
+        });
         Control controls = Column(
             Field("Name", name),
             Field("Frames", frames),
             Field("Frames per second", rate),
             Field("Loop", loop),
-            Row(
-                Button("Apply Clip Settings", () =>
-                {
-                    AnimationMotion changed = Copy(motion);
-                    changed.name = name.Text?.Trim() is { Length: > 0 } entered ? entered : motion.name;
-                    changed.frameCount = (int)(frames.Value ?? motion.frameCount);
-                    changed.sampleRate = (int)(rate.Value ?? motion.sampleRate);
-                    changed.loop = loop.IsChecked == true;
-                    ReplaceMotion(asset, changed);
-                })
-            ),
             Row(
                 binding,
                 Button("Add Scalar Track", () =>
@@ -355,7 +386,7 @@ internal sealed partial class AnimationWorkspace
         return controls;
     }
 
-    private Control ExtensionProperties(
+    private (Control? details, Control? preview) ExtensionProperties(
         AnimationAsset asset,
         AnimationMotion motion,
         ClipLane lane,
@@ -377,18 +408,13 @@ internal sealed partial class AnimationWorkspace
 
         timeline.addRequested += AddKey;
         timeline.deleteRequested += DeleteKey;
-        if (editor is not null && m_document is { } document)
+        if (editor is not null)
         {
-            var content = new EditorPanelContent();
-            if (canEdit)
-            {
-                editor.BuildKeyPicker(content, value => m_newKey = value);
-            }
-            _ = Inno.Assets.Assets.TryLoad(document.assetID, out AnimationAsset? canonical);
-            editor.BuildPreview(content, canonical, () => track?.Sample(m_playhead));
-            return HostTrackContent(content);
+            Control? picker = canEdit ? HostTrackContent(content => editor.BuildKeyPicker(content, value => m_newKey = value)) : null;
+            Control preview = ClipTrackPreview(editor, () => track?.Sample(m_playhead));
+            return (picker, preview);
         }
-        return new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap };
+        return (new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap }, null);
 
         void AddKey()
         {
@@ -413,6 +439,19 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
+    private Control ClipTrackPreview(
+        AnimationTrackEditor editor,
+        Func<AnimationExtensionKey?> sample,
+        bool pinned = false
+    ) {
+        Guid assetID = m_document!.assetID;
+        return HostTrackContent(content =>
+        {
+            _ = Inno.Assets.Assets.TryLoad(assetID, out AnimationAsset? canonical);
+            editor.BuildPreview(content, canonical, sample);
+        }, pinned);
+    }
+
     private Control NumericProperties(
         AnimationAsset asset,
         AnimationMotion motion,
@@ -420,47 +459,26 @@ internal sealed partial class AnimationWorkspace
         AvaloniaTimeline timeline,
         EditorTimelineKey[] keys,
         WrapPanel tools,
-        bool canEdit
+        bool canEdit,
+        InspectionEdits edits
     ) {
-        AnimationValue sample = track.keyframes[0].value;
-        NumericUpDown[] fields = Enumerable.Range(
-            0,
-            sample.kind switch
-            {
-                AnimationValueKind.Scalar => 1,
-                AnimationValueKind.Vector2 => 2,
-                AnimationValueKind.Vector3 => 3,
-                _ => 4
-            }
-        ).Select(index => new NumericUpDown
-        {
-            Value = (decimal)(index switch { 0 => sample.x, 1 => sample.y, 2 => sample.z, _ => sample.w }),
-            Increment = 0.1m
-        }).ToArray();
-        AddKeyTools(tools, AddKey, DeleteKey, canEdit, canEdit);
-        ComboBox interpolation = Picker(
-            Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation>(item, item.ToString())),
-            track.interpolation
+        StackPanel result = NumericTrackFields(
+            asset,
+            motion,
+            track,
+            keys,
+            () => m_selectedKey,
+            () => m_playhead,
+            canEdit,
+            edits,
+            out Action refresh,
+            out Func<AnimationValue> readValue
         );
-        interpolation.SelectionChanged += (
-            _,
-            _
-        ) =>
-        {
-            if (interpolation.SelectedItem is Choice<AnimationInterpolation> choice && choice.id != track.interpolation)
-            {
-                Publish(track.keyframes, choice.id);
-            }
-        };
+        AddKeyTools(tools, AddKey, DeleteKey, canEdit, canEdit);
+        m_refreshClipValues = refresh;
         timeline.addRequested += AddKey;
         timeline.deleteRequested += DeleteKey;
-        StackPanel controls = Column(
-            Field("Interpolation", interpolation),
-            Field("Value", Row(fields)),
-            Row(Button("Delete Track", () => Publish([], track.interpolation)))
-        );
-        controls.IsEnabled = canEdit;
-        return controls;
+        return result;
 
         void AddKey()
         {
@@ -469,12 +487,9 @@ internal sealed partial class AnimationWorkspace
                 return;
             }
             float time = (float)m_playhead / motion.sampleRate;
-            var value = new AnimationValue(sample.kind, Number(0), Number(1), Number(2), Number(3));
             m_selectedKey = NumericKeyID(time, 0);
-            Publish([..track.keyframes.Where(key => key.time != time), new AnimationKeyframe(time, value)], track.interpolation);
+            Publish([..track.keyframes.Where(key => key.time != time), new AnimationKeyframe(time, readValue())], track.interpolation);
         }
-
-        float Number(int index) => index < fields.Length ? (float)(fields[index].Value ?? 0m) : 0f;
 
         void DeleteKey()
         {
@@ -495,6 +510,132 @@ internal sealed partial class AnimationWorkspace
             AnimationKeyframe[] replacement,
             AnimationInterpolation rule
         ) => ReplaceNumericTrack(asset, motion, track.bindingId, rule, replacement);
+    }
+
+    private Control PinnedNumericProperties(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        AnimationTrack track,
+        Guid key,
+        int frame,
+        bool canEdit,
+        InspectionEdits edits
+    ) => NumericTrackFields(
+        asset,
+        motion,
+        track,
+        BuildTimelineKeys(motion, null, track),
+        () => key,
+        () => frame,
+        canEdit,
+        edits,
+        out _,
+        out _
+    );
+
+    private StackPanel NumericTrackFields(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        AnimationTrack track,
+        EditorTimelineKey[] keys,
+        Func<Guid> selectedKey,
+        Func<int> playhead,
+        bool canEdit,
+        InspectionEdits edits,
+        out Action refresh,
+        out Func<AnimationValue> readValue
+    ) {
+        AnimationValueKind kind = track.keyframes[0].value.kind;
+        NumericUpDown[] fields = Enumerable.Range(
+            0,
+            kind switch
+            {
+                AnimationValueKind.Scalar => 1,
+                AnimationValueKind.Vector2 => 2,
+                AnimationValueKind.Vector3 => 3,
+                _ => 4
+            }
+        ).Select(_ => new NumericUpDown { Increment = 0.1m }).ToArray();
+        var keyLabel = new TextBlock { Classes = { "secondary" } };
+        Guid previousKey = Guid.Empty;
+        int previousFrame = -1;
+        ComboBox interpolation = Picker(
+            Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation>(item, item.ToString())),
+            track.interpolation
+        );
+        edits.fields.Add(edit =>
+        {
+            AnimationInterpolation rule = (interpolation.SelectedItem as Choice<AnimationInterpolation>)?.id ?? track.interpolation;
+            int index = Array.FindIndex(keys, key => key.id == selectedKey());
+            AnimationKeyframe[] updated = track.keyframes;
+            if (index >= 0)
+            {
+                AnimationValue previous = updated[index].value;
+                var replacement = new AnimationValue(
+                    kind,
+                    ReadComponent(0, previous.x),
+                    ReadComponent(1, previous.y),
+                    ReadComponent(2, previous.z),
+                    ReadComponent(3, previous.w)
+                );
+                if (!replacement.Equals(previous))
+                {
+                    updated = updated.ToArray();
+                    updated[index] = new AnimationKeyframe(updated[index].time, replacement);
+                }
+            }
+            if (!ReferenceEquals(updated, track.keyframes) || rule != track.interpolation)
+            {
+                AnimationMotion current = (edit.motions ?? asset.motions).First(item => item.id == motion.id);
+                SetEditedMotion(edit, asset, WithNumericTrack(current, track.bindingId, rule, updated));
+            }
+        });
+        StackPanel controls = Column(
+            keyLabel,
+            Field("Interpolation", interpolation),
+            Field("Value", Row(fields)),
+            Button("Delete Track", () => ReplaceNumericTrack(asset, motion, track.bindingId, track.interpolation, []))
+        );
+        controls.IsEnabled = canEdit;
+        Refresh();
+        refresh = Refresh;
+        readValue = Read;
+        return controls;
+
+        void Refresh()
+        {
+            Guid selection = selectedKey();
+            int frame = playhead();
+            if (selection == previousKey && frame == previousFrame)
+            {
+                return;
+            }
+            previousKey = selection;
+            previousFrame = frame;
+            int index = Array.FindIndex(keys, key => key.id == selection);
+            AnimationValue value;
+            if (index >= 0)
+            {
+                value = track.keyframes[index].value;
+            }
+            else
+            {
+                _ = motion.TrySampleValue(track.bindingId, (double)frame / motion.sampleRate, out value);
+            }
+            for (int i = 0; i < fields.Length; i++)
+            {
+                float component = i switch { 0 => value.x, 1 => value.y, 2 => value.z, _ => value.w };
+                fields[i].Value = FieldValue(component);
+            }
+            keyLabel.Text = index >= 0 ? $"Key at frame {keys[index].frame}" : $"Frame {frame}";
+        }
+
+        AnimationValue Read() => new(kind, Number(0), Number(1), Number(2), Number(3));
+        float Number(int index) => index < fields.Length ? (float)(fields[index].Value ?? 0m) : 0f;
+        float ReadComponent(
+            int index,
+            float current
+        ) => index < fields.Length ? NumberOr(fields[index], current) : current;
     }
 
     private void MoveClipKey(
@@ -556,51 +697,43 @@ internal sealed partial class AnimationWorkspace
         string binding,
         AnimationInterpolation rule,
         AnimationKeyframe[] keys
-    ) {
-        AnimationMotion changed = Copy(motion);
-        if (keys.Length == 0)
-        {
-            changed.tracks = motion.tracks.Where(item => item.bindingId != binding).ToArray();
-        }
-        else
-        {
-            var replacement = new AnimationTrack(binding, rule, keys.OrderBy(static key => key.time));
-            changed.tracks = motion.tracks.Select(track => track.bindingId == binding ? replacement : track).ToArray();
-        }
-        ReplaceMotion(asset, changed);
-    }
+    ) => ReplaceMotion(asset, WithNumericTrack(motion, binding, rule, keys));
 
     private void ReplaceMotion(
         AnimationAsset asset,
         AnimationMotion changed
     ) => QueueEdit(new AnimationEdit { motions = asset.motions.Select(item => item.id == changed.id ? changed : item).ToArray() });
 
-    private void TrackEditorsChanged()
+    private void TrackEditorsChanged() => ReleaseDraftPresentation();
+
+    private void AdvanceTrackContent()
     {
-        RetireTrackContent();
-        m_newKey = null;
-        m_refresh = true;
+        foreach (TrackInspectorContent content in m_trackContent)
+        {
+            content.Advance();
+        }
+        foreach (TrackInspectorContent content in m_pinnedTrackContent)
+        {
+            content.Advance();
+        }
     }
 
-    private void AdvanceTrackContent() => m_trackControls?.Advance();
-
-    private Control HostTrackContent(EditorPanelContent content)
-    {
-        content.Complete();
-        m_trackControls = content;
-        m_trackHost = new ContentControl { Content = AvaloniaContentControls.Create(content, m_interactions, m_resolveDrag) };
-        return m_trackHost;
+    private Control HostTrackContent(
+        Action<EditorPanelContent> build,
+        bool pinned = false
+    ) {
+        var content = new TrackInspectorContent(m_interactions, m_resolveDrag, build);
+        (pinned ? m_pinnedTrackContent : m_trackContent).Add(content);
+        return content;
     }
 
     private void RetireTrackContent()
     {
-        m_trackControls?.Retire();
-        m_trackControls = null;
-        if (m_trackHost is not null)
+        foreach (TrackInspectorContent content in m_trackContent)
         {
-            m_trackHost.Content = null;
-            m_trackHost = null;
+            content.Dispose();
         }
+        m_trackContent.Clear();
     }
 
     private void AdvanceClip()
@@ -627,6 +760,7 @@ internal sealed partial class AnimationWorkspace
         m_trackScroll = null;
         m_frameLabel = null;
         m_clipPlayButton = null;
+        m_refreshClipValues = null;
         m_playbackMotion = null;
         m_playing = false;
     }
@@ -634,14 +768,44 @@ internal sealed partial class AnimationWorkspace
     private void UpdateClipCursor()
     {
         m_timeline?.SetCursor(m_playhead, m_selectedKey);
+        m_refreshClipValues?.Invoke();
         if (m_frameLabel is not null)
         {
             m_frameLabel.Text = $"Frame {m_playhead}";
         }
         if (m_clipPlayButton is not null)
         {
-            m_clipPlayButton.Content = m_playing ? "Pause" : "Play";
+            UpdatePlaybackToggle(m_clipPlayButton, m_playing);
         }
+    }
+
+    private static AnimationMotion WithNumericTrack(
+        AnimationMotion motion,
+        string binding,
+        AnimationInterpolation rule,
+        AnimationKeyframe[] keys
+    ) {
+        AnimationMotion changed = Copy(motion);
+        if (keys.Length == 0)
+        {
+            changed.tracks = motion.tracks.Where(item => item.bindingId != binding).ToArray();
+        }
+        else
+        {
+            var replacement = new AnimationTrack(binding, rule, keys.OrderBy(static key => key.time));
+            changed.tracks = motion.tracks.Select(track => track.bindingId == binding ? replacement : track).ToArray();
+        }
+        return changed;
+    }
+
+    private static void SetEditedMotion(
+        AnimationEdit edit,
+        AnimationAsset asset,
+        AnimationMotion changed
+    ) {
+        edit.motions ??= asset.motions.ToArray();
+        int index = Array.FindIndex(edit.motions, item => item.id == changed.id);
+        edit.motions[index] = changed;
     }
 
     private static void AddKeyTools(

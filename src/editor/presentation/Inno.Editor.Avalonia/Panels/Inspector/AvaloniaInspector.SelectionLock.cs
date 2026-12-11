@@ -64,6 +64,7 @@ internal sealed partial class AvaloniaInspector
             m_pinnableSelection = selected switch
             {
                 ShaderGraphInspectionTarget shader => new InspectionSelection([], false, shader: shader),
+                AnimationInspectionTarget animation => new InspectionSelection([], false, animation: animation),
                 string module when module.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
                     => new InspectionSelection([], false, module: module),
                 AssetObject or AssetFileEntry => new InspectionSelection(m_interactions.GetSelection().references, false),
@@ -90,6 +91,10 @@ internal sealed partial class AvaloniaInspector
         if (selection.shader is { } shader)
         {
             return (shader, 1, []);
+        }
+        if (selection.animation is { } animation)
+        {
+            return (animation, 1, []);
         }
         if (selection.module is { } module)
         {
@@ -123,6 +128,7 @@ internal sealed partial class AvaloniaInspector
         IReadOnlyList<EditorObjectReference> references,
         bool isScene,
         ShaderGraphInspectionTarget? shader = null,
-        string? module = null
+        string? module = null,
+        AnimationInspectionTarget? animation = null
     );
 }

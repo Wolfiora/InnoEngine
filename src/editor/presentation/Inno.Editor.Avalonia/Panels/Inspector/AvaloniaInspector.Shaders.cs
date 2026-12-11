@@ -72,6 +72,7 @@ internal sealed partial class AvaloniaInspector
             return false;
         }
 
+        ClearAnimationInspector();
         m_shaderInspector.Show(target);
         if (!m_inspectorProperties.Children.Contains(m_shaderInspector))
         {

@@ -14,6 +14,14 @@ namespace Inno.Editor.PlayMode;
     "Enter Play Mode",
     activeIcon: EditorToolbarIcon.Stop
 )]
+[EditorToolbarItem(
+    PlayModeInteractionIDs.TOGGLE_PLAY_MODE,
+    PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
+    EditorToolbarIcon.Play,
+    "Play",
+    order: -90,
+    activeIcon: EditorToolbarIcon.Stop
+)]
 [EditorShortcut(PlayModeInteractionIDs.TOGGLE_PLAY_MODE, KeyCode.P, primary: true)]
 internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
@@ -31,6 +39,8 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
     {
         EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Playing or EditorPlayModeState.Failed
             => EditorActionAvailability.available,
+        EditorPlayModeState.Preparing when context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA
+            => EditorActionAvailability.available,
         EditorPlayModeState.Preparing => EditorActionAvailability.Unavailable("Play Mode is still preparing."),
         EditorPlayModeState.Stopping => EditorActionAvailability.Unavailable("Edit Mode is still being restored."),
         _ => EditorActionAvailability.Unavailable("Play Mode is unavailable in this Editor session.")
@@ -38,16 +48,25 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
-        => playMode.state switch
     {
-        EditorPlayModeState.Editing => new EditorActionPresentation(displayName: "Enter Play Mode"),
-        EditorPlayModeState.Compiling => new EditorActionPresentation(isChecked: true, displayName: "Cancel Script Compilation Wait"),
-        EditorPlayModeState.Preparing => new EditorActionPresentation(isChecked: true, displayName: "Preparing Play Mode"),
-        EditorPlayModeState.Playing => new EditorActionPresentation(isChecked: true, displayName: "Return to Edit Mode"),
-        EditorPlayModeState.Stopping => new EditorActionPresentation(isChecked: true, displayName: "Restoring Edit Mode"),
-        EditorPlayModeState.Failed => new EditorActionPresentation(displayName: "Retry Play Mode"),
-        _ => EditorActionPresentation.hidden
-    };
+        bool workspace = context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA;
+        return playMode.state switch
+        {
+            EditorPlayModeState.Editing => new EditorActionPresentation(displayName: workspace ? "Play" : "Enter Play Mode"),
+            EditorPlayModeState.Compiling => new EditorActionPresentation(isChecked: true, displayName: "Cancel Script Compilation Wait"),
+            EditorPlayModeState.Preparing => new EditorActionPresentation(
+                isChecked: true,
+                displayName: workspace ? "Stop" : "Preparing Play Mode"
+            ),
+            EditorPlayModeState.Playing => new EditorActionPresentation(
+                isChecked: true,
+                displayName: workspace ? "Stop" : "Return to Edit Mode"
+            ),
+            EditorPlayModeState.Stopping => new EditorActionPresentation(isChecked: true, displayName: "Restoring Edit Mode"),
+            EditorPlayModeState.Failed => new EditorActionPresentation(displayName: "Retry Play Mode"),
+            _ => EditorActionPresentation.hidden
+        };
+    }
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.

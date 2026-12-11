@@ -476,7 +476,6 @@ internal sealed class AvaloniaShaderNodeFields(
         string label,
         Control field
     ) {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 6 };
         var caption = new TextBlock
         {
             Classes = { "secondary" },
@@ -484,9 +483,12 @@ internal sealed class AvaloniaShaderNodeFields(
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
+        var row = new AvaloniaInspectorControls.FieldRow(caption, field)
+        {
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
+            ColumnSpacing = 6
+        };
         Grid.SetColumn(field, 1);
-        row.Children.Add(caption);
-        row.Children.Add(field);
         content.Children.Add(row);
     }
 }

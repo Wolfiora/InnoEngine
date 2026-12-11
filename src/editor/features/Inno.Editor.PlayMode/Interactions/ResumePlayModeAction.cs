@@ -8,7 +8,7 @@ namespace Inno.Editor.PlayMode;
     PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
     EditorToolbarIcon.Play,
     "Resume",
-    order: -90
+    order: -80
 )]
 internal sealed class ResumePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -23,6 +22,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly EditorContext m_context;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
+    private readonly Action<AnimationWorkspace, AnimationInspectionTarget?, bool> m_updateInspection;
     private readonly Queue<Action> m_commands = new();
     private readonly ComboBox m_sources = new() { MinWidth = 120, MaxWidth = 235 };
     private readonly ComboBox m_views = new() { ItemsSource = VIEWS, SelectedIndex = 0 };
@@ -36,15 +36,18 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private Guid m_revision;
     private bool m_refresh = true;
     private bool m_syncingSources;
+    private bool m_inspectOnRefresh;
 
     internal AnimationWorkspace(
         EditorContext context,
         IEditorInteractionHost interactions,
-        Func<DragEventArgs, Guid?> resolveDrag
+        Func<DragEventArgs, Guid?> resolveDrag,
+        Action<AnimationWorkspace, AnimationInspectionTarget?, bool> updateInspection
     ) {
         m_context = context;
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
+        m_updateInspection = updateInspection;
         var tools = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
@@ -65,23 +68,35 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         {
             if (!m_syncingSources && m_sources.SelectedItem is Choice<Guid> selected)
             {
-                m_commands.Enqueue(() => SelectDocument(selected.id));
+                m_commands.Enqueue(() =>
+                {
+                    SelectDocument(selected.id);
+                    m_inspectOnRefresh = true;
+                });
             }
         };
         m_views.SelectionChanged += (
             _,
             _
-        ) => m_refresh = true;
+        ) =>
+        {
+            m_refresh = true;
+            m_inspectOnRefresh = true;
+        };
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
         SetDocuments(null);
-        RetireTrackContent();
-        ResetClipView();
-        m_commands.Clear();
+        ReleaseDraftPresentation();
+        SetInspection(null, null, false);
+        m_document = null;
     }
+
+    internal AnimationInspectionTarget? inspectionTarget { get; private set; }
+    internal AnimationInspection? inspectionContent { get; private set; }
+    internal string inspectionTitle => m_document?.title ?? "Animation";
 
     internal void Advance()
     {
@@ -99,7 +114,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             {
                 command();
             }
-            AdvanceTrackContent();
             if (m_document is not { } document)
             {
                 Reset("Open or create an Animation from the File Browser.");
@@ -118,19 +132,26 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             m_status.IsVisible = true;
             if (m_refresh || m_revision != draft.revision)
             {
+                AnimationAsset? previous = m_asset;
                 m_asset = documents.Read(document.assetID);
+                RebindPinnedBlendChild(previous, m_asset);
                 m_revision = draft.revision;
                 m_refresh = false;
-                Present(m_asset, !draft.readOnly);
+                Present(m_asset, previous, !draft.readOnly);
             }
             AdvanceClip();
-            AdvanceStatePreview();
+            m_advanceStatePreview?.Invoke();
+            m_advancePinnedPreview?.Invoke();
+            m_blendPreview?.Advance();
+            AdvanceTrackContent();
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)
         {
             ShowDiagnostic(error.Message);
         }
     }
+
+    private AnimationEditorMode mode => (AnimationEditorMode)m_views.SelectedIndex;
 
     private void SetDocuments(AnimationDocuments? documents)
     {
@@ -162,6 +183,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             Guid id = m_context.documents.documents.FirstOrDefault(document => document.assetID == requested)?.documentID
                       ?? Guid.Empty;
             SelectDocument(id);
+            m_inspectOnRefresh |= id != Guid.Empty;
         }
         if (m_document is null || !choices.Any(choice => choice.id == m_document.documentID))
         {
@@ -185,21 +207,20 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             return;
         }
         m_document = m_context.documents.documents.FirstOrDefault(document => document.documentID == documentID);
-        m_commands.Clear();
-        m_asset = null;
-        m_revision = Guid.Empty;
-        m_graph = null;
+        ReleaseDraftPresentation();
         m_clipID = Guid.Empty;
+        m_clipParentTree = Guid.Empty;
         m_treeID = Guid.Empty;
+        m_treeState = Guid.Empty;
         m_playhead = 0;
         m_selectedKey = Guid.Empty;
-        ResetClipView();
         m_refresh = true;
         ShowDiagnostic(string.Empty);
     }
 
     private void Present(
         AnimationAsset asset,
+        AnimationAsset? previous,
         bool canEdit
     ) {
         RetireTrackContent();
@@ -207,17 +228,31 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         {
             ResetClipView();
         }
-        m_diagnostic.IsVisible = !string.IsNullOrEmpty(m_diagnostic.Text);
-        m_body.Content = m_views.SelectedIndex switch
+        if (mode != AnimationEditorMode.StateMachine)
         {
-            1 => StateMachine(asset, canEdit),
-            2 => BlendTrees(asset, canEdit),
+            m_stateInspector = null;
+            m_stateEdits = null;
+            m_advanceStatePreview = null;
+        }
+        if (mode != AnimationEditorMode.BlendTree)
+        {
+            ResetBlendView();
+        }
+        m_diagnostic.IsVisible = !string.IsNullOrEmpty(m_diagnostic.Text);
+        m_body.Content = mode switch
+        {
+            AnimationEditorMode.StateMachine => StateMachine(asset, canEdit),
+            AnimationEditorMode.BlendTree => BlendTrees(asset, previous, canEdit),
             _ => Clips(asset, canEdit)
         };
+        m_inspectOnRefresh = false;
     }
 
-    private void QueueEdit(AnimationEdit edit)
-    {
+    private void QueueEdit(
+        AnimationEdit edit,
+        Action? onSuccess = null,
+        bool keepFieldsOnFailure = false
+    ) {
         if (m_document is not { } document)
         {
             return;
@@ -226,43 +261,66 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         edit.revision = m_revision;
         m_commands.Enqueue(() =>
         {
+            if (m_document?.assetID != edit.assetID)
+            {
+                return;
+            }
             EditorActionResult result = m_context.actions.Execute(m_context.actions.CreateRequest("animation/edit", edit));
-            if (!result.succeeded)
+            if (result.succeeded)
+            {
+                onSuccess?.Invoke();
+            }
+            else
             {
                 m_graph?.RejectMove();
             }
             ShowDiagnostic(result.succeeded ? string.Empty : result.message);
-            m_refresh = true;
+            m_refresh |= result.succeeded || !keepFieldsOnFailure;
         });
     }
 
     private void Reset(string message)
     {
-        RetireTrackContent();
-        ResetClipView();
+        ReleaseDraftPresentation();
+        if (inspectionTarget is not null)
+        {
+            SetInspection(null, null, false);
+        }
         m_status.IsVisible = false;
         m_body.Content = new TextBlock { Text = message, Margin = INSET, TextWrapping = TextWrapping.Wrap };
+    }
+
+    private void ReleaseDraftPresentation()
+    {
+        RetireTrackContent();
+        ClearPinnedInspection();
+        m_commands.Clear();
+        m_body.Content = null;
+        m_asset = null;
+        m_newKey = null;
+        m_revision = Guid.Empty;
+        m_advanceStatePreview = null;
+        m_stateInspector = null;
+        m_stateEdits = null;
+        if (m_graphHost is { } host)
+        {
+            host.Child = null;
+        }
+        m_graphHost = null;
+        m_graph = null;
+        ResetBlendView();
+        ResetClipView();
+        if (inspectionContent is not null)
+        {
+            SetInspection(inspectionTarget, null, false);
+        }
+        m_refresh = true;
     }
 
     private void ShowDiagnostic(string message)
     {
         m_diagnostic.Text = message;
         m_diagnostic.IsVisible = !string.IsNullOrWhiteSpace(message);
-    }
-
-    private static Control Split(
-        Control upper,
-        Control lower
-    ) {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("3*,5,2*") };
-        var splitter = new GridSplitter { HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows };
-        Grid.SetRow(splitter, 1);
-        var scroll = new ScrollViewer { Content = lower, Padding = INSET, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 2);
-        grid.Children.Add(upper);
-        grid.Children.Add(splitter);
-        grid.Children.Add(scroll);
-        return grid;
     }
 
     private static WrapPanel Row(params Control[] controls)
@@ -297,10 +355,41 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return button;
     }
 
-    private static Button Menu(
-        string title,
-        params Control[] items
-    ) => new() { Content = title, Flyout = new Flyout { Content = Column(items) } };
+    private static Button PlaybackToggle(
+        Func<bool> isPlaying,
+        Action play,
+        Action stop
+    ) {
+        var button = new Button { MinWidth = 52 };
+        button.Click += (
+            _,
+            _
+        ) =>
+        {
+            if (isPlaying())
+            {
+                stop();
+            }
+            else
+            {
+                play();
+            }
+            UpdatePlaybackToggle(button, isPlaying());
+        };
+        UpdatePlaybackToggle(button, isPlaying());
+        return button;
+    }
+
+    private static void UpdatePlaybackToggle(
+        Button button,
+        bool isPlaying
+    ) {
+        string text = isPlaying ? "Stop" : "Play";
+        if (!Equals(button.Content, text))
+        {
+            button.Content = text;
+        }
+    }
 
     private static ComboBox Picker<T>(
         IEnumerable<Choice<T>> values,

@@ -16,6 +16,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private const double NODE_WIDTH = 204;
     private const double HEADER_HEIGHT = 30;
     private const double PORT_HEIGHT = 23;
+    internal const double COMPACT_PORT_HEIGHT = 14;
     private const double NODE_GAP = 24;
     private const double SOCKET_INSET = 12;
     private const int GRID_SPACING = 24;
@@ -24,6 +25,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     private Node[] m_nodes = [];
     private Group[] m_groups = [];
     private IReadOnlyList<GraphEdgeRecord> m_edges = [];
+    private IReadOnlyDictionary<GraphEdgeID, float>? m_edgeWeights;
     private IReadOnlySet<GraphNodeID>? m_hiddenNodes;
     private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> m_ports = [];
     private Point m_press;
@@ -233,6 +235,12 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         UpdateLayoutAndDrawing();
     }
 
+    internal void SetEdgeWeights(IReadOnlyDictionary<GraphEdgeID, float>? weights)
+    {
+        m_edgeWeights = weights;
+        InvalidateCanvas();
+    }
+
     internal void SelectNodes(IEnumerable<GraphNodeID> nodes)
     {
         selectedEdge = null;
@@ -386,7 +394,15 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             bool hasInput = m_ports.TryGetValue((edge.input, GraphPortDirection.Input), out Point input);
             if (hasOutput && hasInput)
             {
-                DrawEdge(context, output, input, Brush(edge.id == selectedEdge ? "EditorFocusBrush" : "EditorSecondaryTextBrush"));
+                float weight = m_edgeWeights?.GetValueOrDefault(edge.id) ?? 0f;
+                bool highlight = weight > 0 || edge.id == selectedEdge;
+                DrawEdge(
+                    context,
+                    output,
+                    input,
+                    Brush(highlight ? "EditorFocusBrush" : "EditorSecondaryTextBrush"),
+                    2 + 2 * weight
+                );
             }
             else if (hasOutput && m_hiddenNodes?.Contains(edge.input.nodeID) == true)
             {
@@ -527,8 +543,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
                           node.ports.Count(static port => port.direction == GraphPortDirection.Input),
                           node.ports.Count(static port => port.direction == GraphPortDirection.Output)
                       ) * SOCKET_HEIGHT
-                      : node.ports.Length * PORT_HEIGHT + FieldHeight(node);
-        return new Rect(point.x, point.y, NODE_WIDTH, HEADER_HEIGHT + Math.Max(PORT_HEIGHT, body));
+                      : node.ports.Length * NodePortHeight(node) + FieldHeight(node);
+        return new Rect(point.x, point.y, NODE_WIDTH, NodeHeaderHeight(node) + Math.Max(NodePortHeight(node), body));
     }
 
     private Dictionary<(GraphEndpoint endpoint, GraphPortDirection direction), Point> PortPositions()
@@ -552,8 +568,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
                 }
                 double offset = collapsed
                                 ? ((input ? inputs++ : outputs++) + 0.5) * SOCKET_HEIGHT
-                                : (index + 0.5) * PORT_HEIGHT + (input ? FieldHeight(node) : 0);
-                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + HEADER_HEIGHT + offset);
+                                : (index + 0.5) * NodePortHeight(node) + (input ? FieldHeight(node) : 0);
+                positions[(port.endpoint, port.direction)] = new Point(x, box.Top + NodeHeaderHeight(node) + offset);
             }
         }
         return positions;
@@ -684,7 +700,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Node node
     ) {
         Rect box = NodeBounds(node);
-        double titleInset = DISCLOSURE_SIZE + 8;
+        double titleInset = node.compact ? SOCKET_INSET : DISCLOSURE_SIZE + 8;
         bool selected = selectedNodes.Contains(node.record.id);
         IBrush stroke = Brush(selected ? "EditorFocusBrush" : "EditorControlBorderBrush");
         if (directedEdges)
@@ -692,20 +708,24 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
             DrawStateNode(context, node, box, selected, stroke);
             return;
         }
+        double headerHeight = NodeHeaderHeight(node);
         context.DrawRectangle(Brush("EditorRaisedBrush"), new Pen(stroke, selected ? 2 : 1), box, 6, 6);
-        using (context.PushClip(new Rect(box.Left + 1, box.Top + 1, box.Width - 2, HEADER_HEIGHT - 1)))
+        if (!node.compact)
         {
-            context.FillRectangle(Brush(selected ? "EditorTabSelectionBrush" : "EditorInspectorSectionBrush"), box.Deflate(1), 5);
-            if (node.headerAccent is { } accent)
+            using (context.PushClip(new Rect(box.Left + 1, box.Top + 1, box.Width - 2, headerHeight - 1)))
             {
-                context.FillRectangle(accent, box.Deflate(1), 5);
+                context.FillRectangle(Brush(selected ? "EditorTabSelectionBrush" : "EditorInspectorSectionBrush"), box.Deflate(1), 5);
+                if (node.headerAccent is { } accent)
+                {
+                    context.FillRectangle(accent, box.Deflate(1), 5);
+                }
             }
+            context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + headerHeight), new Point(box.Right, box.Top + headerHeight));
         }
-        context.DrawLine(new Pen(stroke), new Point(box.Left, box.Top + HEADER_HEIGHT), new Point(box.Right, box.Top + HEADER_HEIGHT));
         DrawLabel(
             context,
             node.title,
-            new Point(box.Left + titleInset, box.Top + HEADER_HEIGHT / 2),
+            new Point(box.Left + titleInset, box.Top + headerHeight / 2),
             "EditorTextBrush",
             box.Width - 2 * titleInset,
             TextAlignment.Center,
@@ -722,16 +742,25 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
                 DrawLabel(
                     context,
                     port.label,
-                    new Point(box.Left + SOCKET_INSET, center.Y - 8),
-                    "EditorTextBrush",
+                    new Point(box.Left + SOCKET_INSET, center.Y),
+                    node.compact ? "EditorSecondaryTextBrush" : "EditorTextBrush",
                     width,
-                    input ? TextAlignment.Left : TextAlignment.Right
+                    input ? TextAlignment.Left : TextAlignment.Right,
+                    centerVertically: true,
+                    fontSize: node.compact ? 11 : 13
                 );
             }
             IBrush socket = Brush(port.brushResource);
             bool connected = input ? m_edges.Any(edge => edge.input == port.endpoint) : m_edges.Any(edge => edge.output == port.endpoint);
             bool highlighted = m_hoveredPort == port || TryGetConnection(port, out _, out _);
-            context.DrawEllipse(connected ? socket : Brush("EditorPanelBrush"), new Pen(socket, highlighted ? 2.5 : 1.5), center, 4.5, 4.5);
+            double radius = node.compact ? 2.5 : 4.5;
+            context.DrawEllipse(
+                connected ? socket : Brush("EditorPanelBrush"),
+                new Pen(socket, highlighted ? 2.5 : 1.5),
+                center,
+                radius,
+                radius
+            );
         }
     }
 
@@ -761,9 +790,10 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         string color,
         double width,
         TextAlignment alignment = TextAlignment.Left,
-        bool centerVertically = false
+        bool centerVertically = false,
+        double fontSize = 13
     ) {
-        var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 13, Brush(color))
+        var text = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, fontSize, Brush(color))
         {
             MaxTextWidth = width,
             MaxLineCount = 1,
@@ -773,12 +803,17 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         context.DrawText(text, centerVertically ? new Point(position.X, position.Y - text.Height / 2) : position);
     }
 
+    private static double NodeHeaderHeight(Node node) => node.compact ? 26 : HEADER_HEIGHT;
+
+    private static double NodePortHeight(Node node) => node.compact ? COMPACT_PORT_HEIGHT : PORT_HEIGHT;
+
     private static void DrawEdge(
         DrawingContext context,
         Point output,
         Point input,
-        IBrush stroke
-    ) => context.DrawGeometry(null, new Pen(stroke, 2), EdgeGeometry(output, input));
+        IBrush stroke,
+        double thickness = 2
+    ) => context.DrawGeometry(null, new Pen(stroke, thickness), EdgeGeometry(output, input));
 
     private static StreamGeometry EdgeGeometry(
         Point output,
@@ -807,7 +842,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         Port[] ports,
         Control? fields,
         IBrush? headerAccent = null,
-        bool isDefaultState = false
+        bool isDefaultState = false,
+        bool compact = false
     );
 
     internal sealed record Group(

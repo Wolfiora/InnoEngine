@@ -297,11 +297,66 @@ public sealed class AvaloniaInspectorControls
         where TView : class
             => view as TView ?? throw new ArgumentException("The requested Inspector view type is not supported.");
 
-    private sealed class PropertyRow : Grid
+    /// <summary>
+    /// Lays out a caption beside a field and aligns it with the field's first row.
+    /// Derived grids may move the caption and field into separate rows for narrow layouts.
+    /// </summary>
+    internal class FieldRow : Grid
     {
-        private readonly TextBlock m_label;
-        private readonly Control m_field;
+        internal FieldRow(
+            TextBlock label,
+            Control field
+        ) {
+            this.label = label;
+            this.field = field;
+            Children.Add(label);
+            Children.Add(field);
+        }
 
+        /// <summary>
+        /// Gets the caption arranged beside the field.
+        /// </summary>
+        protected TextBlock label { get; }
+
+        /// <summary>
+        /// Gets the control that determines the caption's first-row alignment.
+        /// </summary>
+        protected Control field { get; }
+
+        /// <inheritdoc/>
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            Size arranged = base.ArrangeOverride(finalSize);
+            if (GetRow(field) == GetRow(label) && FirstFieldRowHeight(field) is double height
+                && LayoutInformation.GetPreviousArrangeBounds(label) is { } slot
+            ) {
+                label.Arrange(new Rect(slot.X, field.Bounds.Y, slot.Width, Math.Max(height, label.DesiredSize.Height)));
+            }
+            return arranged;
+        }
+
+        private static double? FirstFieldRowHeight(Control field)
+        {
+            // These containers expose the first row through their direct layout slots.
+            Panel? rows = field switch
+            {
+                StackPanel { Orientation: Orientation.Vertical } stack => stack,
+                WrapPanel { Orientation: Orientation.Horizontal } wrap => wrap,
+                _ => null
+            };
+            if (rows?.Children.FirstOrDefault(static child => child.IsVisible) is { } first)
+            {
+                return LayoutInformation.GetPreviousArrangeBounds(first)?.Height;
+            }
+            return field is TextBlock { TextWrapping: not TextWrapping.NoWrap } text
+                   && text.TextLayout.TextLines.FirstOrDefault() is { } firstLine
+                   ? text.Padding.Top + firstLine.Height
+                   : null;
+        }
+    }
+
+    private sealed class PropertyRow : FieldRow
+    {
         private readonly Border m_divider = new()
         {
             Classes = { "inspector-label-divider" },
@@ -311,17 +366,14 @@ public sealed class AvaloniaInspectorControls
         internal PropertyRow(
             TextBlock label,
             Control field
-        ) {
-            m_label = label;
-            m_field = field;
+        ) : base(label, field)
+        {
             Classes.Add("inspector-property-row");
             ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
             RowDefinitions = new RowDefinitions("Auto,Auto");
             SetColumn(m_divider, 1);
             SetColumn(field, 2);
-            Children.Add(label);
-            Children.Add(m_divider);
-            Children.Add(field);
+            Children.Insert(1, m_divider);
             SizeChanged += (
                 _,
                 args
@@ -349,8 +401,8 @@ public sealed class AvaloniaInspectorControls
             ColumnDefinitions[0].Width = new GridLength(narrow ? 0 : fraction, GridUnitType.Star);
             ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : DIVIDER_WIDTH);
             ColumnDefinitions[2].Width = new GridLength(narrow ? 1 : 1 - fraction, GridUnitType.Star);
-            SetColumn(m_label, narrow ? 2 : 0);
-            SetRow(m_field, narrow ? 1 : 0);
+            SetColumn(label, narrow ? 2 : 0);
+            SetRow(field, narrow ? 1 : 0);
             m_divider.IsVisible = !narrow;
         }
 

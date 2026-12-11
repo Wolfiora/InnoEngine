@@ -90,7 +90,7 @@ internal sealed partial class AvaloniaInspector
         }
         if (!data.readOnly)
         {
-            content.Children.Add(CreateDataAssetActions(data.documentID));
+            SetInspectorHeaderActions(CreateDataAssetActions(data.documentID));
         }
     }
 
