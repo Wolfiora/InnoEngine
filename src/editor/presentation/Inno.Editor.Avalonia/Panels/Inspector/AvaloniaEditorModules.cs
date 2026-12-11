@@ -15,7 +15,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AvaloniaEditorModules : TreeView
 {
     private readonly IEditorInteractionHost m_interactions;
-    private readonly TreeViewItem m_builtIn = CreateFolder("Built-in");
+    private readonly TreeViewItem m_builtIn = CreateFolder("Built-in", expanded: false);
     private readonly TreeViewItem m_project = CreateFolder("Project");
     private readonly TreeViewItem m_plugins = CreateFolder("Plugins");
     private readonly Dictionary<string, TreeViewItem> m_pluginFolders = new(StringComparer.Ordinal);
@@ -163,8 +163,10 @@ internal sealed class AvaloniaEditorModules : TreeView
         }
     }
 
-    private static TreeViewItem CreateFolder(string label)
-        => new()
+    private static TreeViewItem CreateFolder(
+        string label,
+        bool expanded = true
+    ) => new()
     {
         Header = new TextBlock
         {
@@ -172,7 +174,7 @@ internal sealed class AvaloniaEditorModules : TreeView
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         },
-        IsExpanded = true
+        IsExpanded = expanded
     };
 
     private static IEnumerable<TreeViewItem> VisibleModuleRows(IEnumerable<TreeViewItem> nodes)
