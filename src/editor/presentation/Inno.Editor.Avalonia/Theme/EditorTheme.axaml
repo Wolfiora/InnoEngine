@@ -552,7 +552,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
     <Setter Property="BorderThickness" Value="0,1" />
   </Style>
-  <Style Selector="Grid.inspector-component-header.inspector-component-band-content">
+  <Style Selector="Grid.inspector-component-header.inspector-component-band-content,
+                   Grid.inspector-section.inspector-property-header">
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Border.inspector-section-body">

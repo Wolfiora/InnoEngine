@@ -37,7 +37,8 @@ internal sealed class InspectorListEditor<T> : ContentControl
         Action<IReadOnlyList<T>> change,
         bool canEdit = true,
         bool canReorder = true,
-        Predicate<T>? canAdd = null
+        Predicate<T>? canAdd = null,
+        bool propertyHeader = false
     ) {
         m_items = new List<T>(items);
         m_draw = draw;
@@ -69,7 +70,13 @@ internal sealed class InspectorListEditor<T> : ContentControl
             Children = { m_add, m_remove }
         };
         var body = new StackPanel { Classes = { "inspector-list" }, Spacing = 4, Children = { m_rows, tools } };
-        Content = AvaloniaInspectorControls.CreateInspectorSection(title, body, fullWidth: false, headerAction: m_size);
+        Content = AvaloniaInspectorControls.CreateInspectorSection(
+            title,
+            body,
+            fullWidth: false,
+            headerAction: m_size,
+            propertyHeader: propertyHeader
+        );
         Rebuild();
     }
 

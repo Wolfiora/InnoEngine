@@ -106,39 +106,8 @@ public sealed class AvaloniaInspectorControls
         Action<bool>? expansionChanged = null
     ) where TView : class
         => RequireView<TView>(
-            CreatePropertyFoldout(title, RequireView<Control>(body), tooltip, expanded, expansionChanged)
+            CreateInspectorSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged, fullWidth: false)
         );
-
-    internal static Grid CreatePropertyFoldout(
-        string title,
-        Control body,
-        string tooltip = "",
-        bool expanded = true,
-        Action<bool>? expansionChanged = null
-    ) {
-        ArgumentNullException.ThrowIfNull(body);
-        var disclosure = new ToggleButton
-        {
-            Classes = { "editor-section-disclosure", "inspector-property-foldout" },
-            Content = CreatePropertyLabel(title, tooltip),
-            IsChecked = expanded
-        };
-        AutomationProperties.SetName(disclosure, title);
-        body.IsVisible = expanded;
-        disclosure.IsCheckedChanged += (
-            _,
-            _
-        ) =>
-        {
-            body.IsVisible = disclosure.IsChecked == true;
-            expansionChanged?.Invoke(body.IsVisible);
-        };
-        return new Grid
-        {
-            RowDefinitions = new RowDefinitions("Auto,Auto"),
-            Children = { disclosure, CreateSectionBody(body) }
-        };
-    }
 
     internal static Control CreatePropertyRow(
         string title,
@@ -186,7 +155,8 @@ public sealed class AvaloniaInspectorControls
         Control? headerAction = null,
         Control? icon = null,
         Control? enabledToggle = null,
-        bool fullWidth = true
+        bool fullWidth = true,
+        bool propertyHeader = false
     ) {
         ArgumentNullException.ThrowIfNull(body);
         var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
@@ -196,24 +166,6 @@ public sealed class AvaloniaInspectorControls
         };
         var disclosure = new ToggleButton { Classes = { "editor-section-disclosure" }, IsChecked = expanded };
         AutomationProperties.SetName(disclosure, title);
-        var label = new TextBlock
-        {
-            Classes = { "inspector-section-title" },
-            Text = title,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        ToolTip.SetTip(label, tooltip.Length == 0 ? title : tooltip);
-        label.PointerPressed += (
-            _,
-            args
-        ) =>
-        {
-            if (args.GetCurrentPoint(label).Properties.IsLeftButtonPressed)
-            {
-                disclosure.IsChecked = disclosure.IsChecked != true;
-            }
-        };
         var collapse = new MenuItem { Header = expanded ? "Collapse" : "Expand" };
         collapse.Click += (
             _,
@@ -233,14 +185,45 @@ public sealed class AvaloniaInspectorControls
         };
         AutomationProperties.SetName(more, $"{title} menu");
 
-        AddCell(disclosure, new GridLength(18));
-        AddCell(icon, GridLength.Auto);
-        AddCell(enabledToggle, GridLength.Auto);
-        AddCell(label, GridLength.Star);
+        if (propertyHeader)
+        {
+            header.Classes.Add("inspector-property-header");
+            disclosure.Classes.Add("inspector-property-foldout");
+            disclosure.Content = CreatePropertyLabel(title, tooltip);
+            AddCell(disclosure, GridLength.Star);
+        }
+        else
+        {
+            var label = new TextBlock
+            {
+                Classes = { "inspector-section-title" },
+                Text = title,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ToolTip.SetTip(label, tooltip.Length == 0 ? title : tooltip);
+            label.PointerPressed += (
+                _,
+                args
+            ) =>
+            {
+                if (args.GetCurrentPoint(label).Properties.IsLeftButtonPressed)
+                {
+                    disclosure.IsChecked = disclosure.IsChecked != true;
+                }
+            };
+            AddCell(disclosure, new GridLength(18));
+            AddCell(icon, GridLength.Auto);
+            AddCell(enabledToggle, GridLength.Auto);
+            AddCell(label, GridLength.Star);
+        }
         headerAction?.Classes.Add("inspector-section-action");
         AddCell(headerAction, GridLength.Auto);
         AddCell(more, GridLength.Auto);
         body.IsVisible = expanded;
+        var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
+        sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
+        Grid.SetRow(sectionBody, 1);
         disclosure.IsCheckedChanged += (
             _,
             _
@@ -256,7 +239,7 @@ public sealed class AvaloniaInspectorControls
             header.Classes.Add("inspector-component-band-content");
         }
         section.Children.Add(header);
-        section.Children.Add(CreateSectionBody(body));
+        section.Children.Add(sectionBody);
         return section;
 
         void AddCell(
@@ -388,14 +371,6 @@ public sealed class AvaloniaInspectorControls
             ToolTip.SetTip(label, tooltip);
         }
         return label;
-    }
-
-    private static Border CreateSectionBody(Control body)
-    {
-        var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
-        sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
-        Grid.SetRow(sectionBody, 1);
-        return sectionBody;
     }
 
     private static void BindSpinnerlessNumber(
