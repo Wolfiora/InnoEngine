@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Describes node presentation and resolves ports without entering graph persistence.

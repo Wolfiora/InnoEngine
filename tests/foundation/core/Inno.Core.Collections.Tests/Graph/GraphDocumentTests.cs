@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Xunit;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
-namespace Inno.Core.Graphs.Tests;
+namespace Inno.Core.Collections.Tests;
 
 public sealed class GraphDocumentTests
 {

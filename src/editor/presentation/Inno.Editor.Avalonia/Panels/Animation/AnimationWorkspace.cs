@@ -433,6 +433,11 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         Control editor
     ) => AvaloniaInspectorControls.CreatePropertyRow(label, editor);
 
+    private static Control ReadOnlyField(
+        string label,
+        string value
+    ) => Field(label, AvaloniaInspectorControls.CreatePropertyLabel(value, value));
+
     private sealed record Choice<T>(
         T id,
         string label

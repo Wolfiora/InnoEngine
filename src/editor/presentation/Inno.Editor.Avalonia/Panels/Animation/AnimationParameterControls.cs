@@ -11,7 +11,7 @@ namespace Inno.Editor.Avalonia;
 internal static class AnimationParameterControls
 {
     internal static Control CreatePreview(
-        IReadOnlyList<AnimationParameter> parameters,
+        IReadOnlyCollection<AnimationParameter> parameters,
         Action<AnimationParameter> change
     ) {
         var rows = new StackPanel { Spacing = 4 };
@@ -32,28 +32,19 @@ internal static class AnimationParameterControls
         };
     }
 
-    internal static (Control content, Func<AnimationParameter[]> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
-        AnimationParameter[] parameters,
+    internal static (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
+        IReadOnlySet<AnimationParameter> parameters,
         bool canEdit,
         Func<string, InspectorCollectionOrder> order,
         Action<AnimationParameter>? changeLive = null
     ) {
-        var staged = new Dictionary<Guid, AnimationParameter>[2];
+        var staged = new IReadOnlyList<AnimationParameter>[2];
         var updates = new Dictionary<Guid, Action<IAnimationPlaybackParameters?>>();
-        var maps = new StackPanel { Classes = { "inspector-fields" }, Children = { CreateMap(false), CreateMap(true) } };
+        var maps = new StackPanel { Spacing = 4, Children = { CreateMap(false), CreateMap(true) } };
         Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", maps);
         return (section, Read, Update);
 
-        AnimationParameter[] Read()
-        {
-            Dictionary<Guid, AnimationParameter> entries = staged.SelectMany(map => map.Values).ToDictionary(item => item.id);
-            return parameters.Select(item => item.id)
-                .Concat(entries.Keys)
-                .Distinct()
-                .Where(entries.ContainsKey)
-                .Select(id => entries[id])
-                .ToArray();
-        }
+        HashSet<AnimationParameter> Read() => staged.SelectMany(static group => group).ToHashSet();
 
         void Update(IAnimationPlaybackParameters? player)
         {
@@ -68,7 +59,7 @@ internal static class AnimationParameterControls
             string title = isFloat ? "Float" : "Bool";
             int kind = isFloat ? 1 : 0;
             AnimationParameter[] original = parameters.Where(parameter => parameter.isFloat == isFloat).ToArray();
-            staged[kind] = original.ToDictionary(parameter => parameter.id);
+            staged[kind] = original;
             var map = new InspectorListEditor<AnimationParameter>(
                 title,
                 original,
@@ -89,7 +80,7 @@ internal static class AnimationParameterControls
                 },
                 values =>
                 {
-                    HashSet<string> used = values.Select(item => item.name).ToHashSet(StringComparer.Ordinal);
+                    HashSet<string> used = values.Concat(staged[1 - kind]).Select(item => item.name).ToHashSet(StringComparer.Ordinal);
                     int suffix = 1;
                     string key = title;
                     while (used.Contains(key))
@@ -98,9 +89,13 @@ internal static class AnimationParameterControls
                     }
                     return new AnimationParameter { name = key, isFloat = isFloat };
                 },
-                values => staged[kind] = values.ToDictionary(parameter => parameter.id),
+                values => staged[kind] = values,
                 canEdit: canEdit || changeLive is not null,
-                validate: ValidateName,
+                validate: (
+                    _,
+                    _,
+                    candidate
+                ) => ValidateName(staged.SelectMany(static group => group), candidate),
                 getName: parameter => parameter.name,
                 rename: changeLive is null && canEdit
                         ? (
@@ -110,7 +105,6 @@ internal static class AnimationParameterControls
                         : null,
                 displayOrder: order(title),
                 identity: parameter => parameter.id.ToString("N"),
-                useEmptyName: true,
                 canChangeCount: changeLive is null
             );
             AutomationProperties.SetName(map, $"{title} parameters");
@@ -119,18 +113,16 @@ internal static class AnimationParameterControls
     }
 
     private static string? ValidateName(
-        IReadOnlyList<AnimationParameter> parameters,
-        int index,
+        IEnumerable<AnimationParameter> parameters,
         AnimationParameter candidate
     ) {
-        for (int other = 0; other < parameters.Count; other++)
+        if (string.IsNullOrWhiteSpace(candidate.name))
         {
-            if (other != index && parameters[other].name == candidate.name)
-            {
-                return "Dictionary keys must be unique.";
-            }
+            return "Enter a parameter name.";
         }
-        return null;
+        return parameters.Any(parameter => parameter.id != candidate.id && parameter.name == candidate.name)
+               ? "Animation parameter names must be unique."
+               : null;
     }
 
     private static decimal DisplayNumber(float value) => (decimal)Math.Clamp((double)value, -1e27, 1e27);

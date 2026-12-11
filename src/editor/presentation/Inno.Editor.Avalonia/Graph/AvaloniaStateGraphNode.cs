@@ -1,5 +1,5 @@
 using System;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Editor.Avalonia;
 
@@ -18,9 +18,13 @@ namespace Inno.Editor.Avalonia;
 /// <param name="isDefault">
 /// Whether to mark the node as the entry state.
 /// </param>
+/// <param name="color">
+/// Custom graph accent as packed ARGB, or null for an automatic color.
+/// </param>
 public sealed record AvaloniaStateGraphNode(
     Guid id,
     string title,
     GraphPosition position,
-    bool isDefault = false
+    bool isDefault = false,
+    uint? color = null
 );

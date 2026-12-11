@@ -6,12 +6,11 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Collections;
 using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Core.Graphs;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
@@ -383,7 +382,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                 labels.titles.GetValueOrDefault(node.id) ?? NodeTitle(node.definitionID),
                 ports.Select(port => CreatePort(node.id, port, labels)).ToArray(),
                 fields.Children.Count == 0 ? null : fields,
-                NodeAccent(node.definitionID)
+                AvaloniaGraphCanvas.NodeAccent(node.definitionID)
             );
         }
     }
@@ -746,18 +745,6 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         return scoped?.value
                ?? graph.nodes.FirstOrDefault(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)?.id.value
                ?? string.Empty;
-    }
-
-    private static IBrush NodeAccent(string definitionID)
-    {
-        // This hue must stay stable when the workspace or process is reopened.
-        uint hash = 2_166_136_261;
-        foreach (char character in definitionID)
-        {
-            hash = unchecked((hash ^ character) * 16_777_619);
-        }
-        Color accent = new HslColor(1, hash % 360, 0.64, 0.50).ToRgb();
-        return new ImmutableSolidColorBrush(accent, 0.31);
     }
 
     private static AvaloniaGraphCanvas.Port CreatePort(

@@ -233,8 +233,8 @@ internal sealed partial class AvaloniaInspector
                     _
                 ) =>
                 {
-                    AnimationParameter[] values = read();
-                    if (values.SequenceEqual(asset.parameters))
+                    HashSet<AnimationParameter> values = read();
+                    if (values.SetEquals(asset.parameters))
                     {
                         return;
                     }

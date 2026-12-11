@@ -9,7 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Editor.Avalonia;
 

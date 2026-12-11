@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Diagnostics;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Contains deterministic graph validation diagnostics.

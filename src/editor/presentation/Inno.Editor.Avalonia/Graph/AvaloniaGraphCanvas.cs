@@ -6,7 +6,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using Inno.Core.Graphs;
+using Avalonia.Media.Immutable;
+using Inno.Core.Collections;
 using Inno.Editor.Graph;
 
 namespace Inno.Editor.Avalonia;
@@ -323,6 +324,30 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
 
     internal GraphNodeID? FindNode(GraphPosition position) => HitNode(position)?.record.id;
+
+    internal GraphEdgeID? FindEdge(GraphPosition position) => HitEdge(new Point(position.x, position.y));
+
+    internal static IBrush NodeAccent(
+        string key,
+        uint? color = null
+    ) => new ImmutableSolidColorBrush(NodeColor(key, color), 0.31);
+
+    internal static Color NodeColor(
+        string key,
+        uint? color
+    ) {
+        if (color is { } packed)
+        {
+            return Color.FromUInt32(packed);
+        }
+        // The default hue stays stable when the workspace or process is reopened.
+        uint hash = 2_166_136_261;
+        foreach (char character in key)
+        {
+            hash = unchecked((hash ^ character) * 16_777_619);
+        }
+        return new HslColor(1, hash % 360, 0.64, 0.50).ToRgb();
+    }
 
     private void DrawCanvas(DrawingContext context)
     {

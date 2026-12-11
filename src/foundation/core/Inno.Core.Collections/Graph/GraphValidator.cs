@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Validates neutral graph topology against generation-scoped node definitions.

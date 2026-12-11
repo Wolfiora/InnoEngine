@@ -4,9 +4,9 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
-using Inno.Core.Graphs;
 using Inno.Core.Serialization;
 using Inno.Rendering.Assets;
 

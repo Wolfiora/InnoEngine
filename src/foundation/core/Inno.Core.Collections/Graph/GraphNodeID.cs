@@ -1,6 +1,6 @@
 using System;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Identifies a node within one graph document using a stable serialized value.

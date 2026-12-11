@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Rendering;

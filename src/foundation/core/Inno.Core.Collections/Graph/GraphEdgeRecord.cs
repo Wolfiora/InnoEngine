@@ -1,4 +1,4 @@
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Stores one typed connection between two graph endpoints.

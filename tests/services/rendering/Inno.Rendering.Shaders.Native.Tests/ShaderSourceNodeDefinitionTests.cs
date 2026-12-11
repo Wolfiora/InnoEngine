@@ -1,6 +1,6 @@
 using System.Linq;
 using Xunit;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Rendering.Shaders.Native.Tests;
 

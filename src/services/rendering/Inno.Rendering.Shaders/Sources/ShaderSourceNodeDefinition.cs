@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Rendering.Shaders;
 

@@ -6,8 +6,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Core.Collections;
 using Inno.Core.Execution;
-using Inno.Core.Graphs;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 

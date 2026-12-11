@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Inno.Animation;
 using Inno.Editor.Animation;
@@ -129,9 +127,6 @@ internal sealed partial class AnimationWorkspace
         AnimationTrackEditor? editor = target.track is { } binding ? FindTrackEditor(binding) : null;
         AnimationExtensionTrack? extension = active?.extension;
         AnimationTrack? numeric = active?.numeric;
-        Control? preview = editor is null
-                           ? null
-                           : ClipTrackPreview(editor, () => extension?.SampleSegment(frame) ?? default, pinned: true);
         Control? fields = null;
         var edits = new InspectionEdits();
         if (numeric is not null)
@@ -161,12 +156,13 @@ internal sealed partial class AnimationWorkspace
             }
             fields = details;
         }
-        Control tracks = ClipTrackTable(lanes, active, fields, TrackCommands(asset, motion, numeric, extension, canEdit), null);
         Control settings = AvaloniaInspectorControls.CreateInspectorSection(
             "Clip Settings",
-            ClipProperties(asset, motion, canEdit, edits, tracks)
+            ClipProperties(asset, motion, canEdit, edits)
         );
-        return CreateInspection(canEdit ? edits : null, null, preview, null, settings);
+        Control[] sections = active is null ? [settings] : [settings, ClipTrackSection(asset, motion, active, fields, canEdit)];
+        Control preview = ClipPreview(motion, () => (double)frame / motion.sampleRate, pinned: true);
+        return CreateInspection(canEdit ? edits : null, null, preview, null, sections);
     }
 
     private void SetInspection(
@@ -201,10 +197,12 @@ internal sealed partial class AnimationWorkspace
         if (previewTools is not null || preview is not null)
         {
             var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
-            if (preview is not null)
+            previewSection.Children.Add(new Border
             {
-                previewSection.Children.Add(new Border { Classes = { "document-inspector-preview" }, Child = preview });
-            }
+                Classes = { "document-inspector-preview" },
+                MinHeight = 136,
+                Child = preview ?? PreviewMessage("No visual tracks to preview")
+            });
             if (previewOptions is not null)
             {
                 previewSection.Children.Add(previewOptions);
@@ -247,112 +245,52 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
-    private static Control ClipTrackTable(
-        ClipLane[] lanes,
-        ClipLane? active,
+    private Control ClipTrackSection(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        ClipLane active,
         Control? details,
-        MenuFlyout? menu,
-        Action<int>? select
+        bool canEdit
+    ) => AvaloniaInspectorControls.CreateInspectorSection(
+        "Track",
+        details is null
+        ? Column(ReadOnlyField("Binding", active.binding.label))
+        : Column(ReadOnlyField("Binding", active.binding.label), details),
+        menu: TrackCommands(asset, motion, active.numeric, active.extension, canEdit)
+    );
+
+    private Control ClipPreview(
+        AnimationMotion motion,
+        Func<double> time,
+        bool pinned = false
+    ) => TrackPreview(
+        [motion],
+        binding => motion.TrySampleExtensionSegment(binding, time(), out AnimationExtensionSegment segment) ? segment : default,
+        pinned
+    );
+
+    private Control TrackPreview(
+        IEnumerable<AnimationMotion> motions,
+        Func<string, AnimationExtensionSegment> sample,
+        bool pinned
     ) {
-        var table = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
-        int row = 0;
-        table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        AddCell(TrackCell("Tracks", heading: true), 0);
-        AddCell(TrackCell("Keys", heading: true), 1);
-        for (int index = 0; index < lanes.Length; index++)
+        HashSet<string> bindings = motions.SelectMany(static motion => motion.extensionTracks)
+            .Select(static track => track.bindingId)
+            .ToHashSet(StringComparer.Ordinal);
+        var surface = new StackPanel { Spacing = 8 };
+        if (m_document is not null && m_documents is { } documents)
         {
-            ClipLane lane = lanes[index];
-            row++;
-            table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            bool isActive = lane == active;
-            var band = new Border { BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false };
-            band.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("EditorDividerBrush"));
-            if (isActive)
+            foreach (AnimationTrackEditor editor in documents.trackEditors.Where(editor => bindings.Contains(editor.bindingID)))
             {
-                band.Bind(Border.BackgroundProperty, new DynamicResourceExtension("EditorSceneRowBrush"));
-            }
-            Grid.SetColumnSpan(band, 3);
-            AddCell(band, 0);
-
-            string path = lane.binding.label;
-            TextBlock label = TrackCell(path);
-            if (select is null)
-            {
-                ToolTip.SetTip(label, path);
-                AddCell(label, 0);
-            }
-            else
-            {
-                int laneIndex = index;
-                Button choice = Button(path, () => select(laneIndex));
-                choice.Classes.Add("toolbar");
-                choice.Content = label;
-                choice.HorizontalAlignment = HorizontalAlignment.Stretch;
-                choice.HorizontalContentAlignment = HorizontalAlignment.Left;
-                choice.Padding = new Thickness(0);
-                ToolTip.SetTip(choice, path);
-                AutomationProperties.SetName(choice, path);
-                AddCell(choice, 0);
-            }
-            AddCell(TrackCell(lane.keys.Length.ToString()), 1);
-            if (isActive && menu is not null)
-            {
-                var more = new Button
-                {
-                    Classes = { "inspector-more" },
-                    Content = EditorIcons.Create(EditorIcons.MORE),
-                    Flyout = menu
-                };
-                AutomationProperties.SetName(more, $"{path} menu");
-                AddCell(more, 2);
-            }
-            if (isActive && details is not null)
-            {
-                row++;
-                table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-                Grid.SetColumnSpan(details, 3);
-                AddCell(details, 0);
+                surface.Children.Add(ClipTrackPreview(editor, () => sample(editor.bindingID), pinned));
             }
         }
-        if (lanes.Length == 0)
-        {
-            row++;
-            table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            TextBlock empty = TrackCell("No tracks", heading: true);
-            Grid.SetColumnSpan(empty, 3);
-            AddCell(empty, 0);
-        }
-        return table;
-
-        void AddCell(
-            Control control,
-            int column
-        ) {
-            Grid.SetRow(control, row);
-            Grid.SetColumn(control, column);
-            table.Children.Add(control);
-        }
-
-        static TextBlock TrackCell(
-            string text,
-            bool heading = false
-        ) {
-            var label = new TextBlock
-            {
-                Text = text,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4)
-            };
-            label.Classes.Set("secondary", heading);
-            return label;
-        }
+        return surface.Children.Count > 0 ? surface : PreviewMessage("No visual tracks to preview");
     }
 
     private static Control PreviewMessage(string text)
         => new Border
     {
-        MinHeight = 136,
         Padding = new Thickness(12),
         Child = new TextBlock
         {

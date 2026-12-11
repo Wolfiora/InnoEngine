@@ -38,7 +38,7 @@
     <ProjectReference Include="../../../../backends/Bgfx/build/Inno.Build.Toolchains.Bgfx.Tools/Inno.Build.Toolchains.Bgfx.Tools.csproj" />
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering.Shaders/Inno.Rendering.Shaders.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Graphs/Inno.Core.Graphs.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Collections/Inno.Core.Collections.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Rendering;
 
 namespace Inno.Editor.Shaders;

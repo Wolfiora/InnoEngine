@@ -1,8 +1,7 @@
-using Inno.Core.Diagnostics;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Scripting.Api;
 
-[assembly: ScriptingApiNamespace("InnoEngine.Graphs", "Inno.Core.Graphs", ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiNamespace("InnoEngine.Graphs", "Inno.Core.Collections", ScriptingApiScope.Runtime)]
 
 [assembly: ScriptingApiExport(typeof(GraphNodeID), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GraphEdgeID), ScriptingApiScope.Runtime)]

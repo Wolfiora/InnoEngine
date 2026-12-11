@@ -31,10 +31,10 @@ public sealed class AnimationAsset : AssetObject
     public AnimationMotion[] motions { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the parameters used by transitions and blend trees.
+    /// Gets or sets the unordered set of uniquely named parameters used by transitions and blend trees.
     /// </summary>
     [SerializableProperty]
-    public AnimationParameter[] parameters { get; set; } = [];
+    public HashSet<AnimationParameter> parameters { get; set; } = [];
 
     /// <summary>
     /// Gets or sets the authored states and their graph positions.
@@ -154,9 +154,14 @@ public sealed class AnimationAsset : AssetObject
         {
             motion.Validate();
         }
-        var parameterKinds = new Dictionary<Guid, bool>(parameters.Length);
+        var parameterKinds = new Dictionary<Guid, bool>(parameters.Count);
+        var parameterNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (AnimationParameter parameter in parameters)
         {
+            if (string.IsNullOrWhiteSpace(parameter.name) || !parameterNames.Add(parameter.name))
+            {
+                throw new InvalidOperationException("Animation parameter names must be nonempty and unique.");
+            }
             if (!float.IsFinite(parameter.defaultFloat))
             {
                 throw new InvalidOperationException("Animation parameter values must be finite.");
@@ -182,7 +187,7 @@ public sealed class AnimationAsset : AssetObject
     }
 
     private static HashSet<Guid> CollectIDs<T>(
-        T[]? items,
+        IEnumerable<T>? items,
         Func<T, Guid> getID
     ) {
         var ids = new HashSet<Guid>();

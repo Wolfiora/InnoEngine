@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;

@@ -1,6 +1,6 @@
 using System;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Describes one dynamically or statically resolved node port.

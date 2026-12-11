@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BenchmarkDotNet.Attributes;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
 

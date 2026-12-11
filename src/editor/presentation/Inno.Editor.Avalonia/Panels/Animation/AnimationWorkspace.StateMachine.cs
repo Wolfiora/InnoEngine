@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Animation;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Animation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -48,7 +50,8 @@ internal sealed partial class AnimationWorkspace
                     state.id,
                     state.name,
                     new GraphPosition(state.x, state.y),
-                    state.id == asset.defaultState
+                    state.id == asset.defaultState,
+                    state.color
                 ))
             ],
             asset.transitions
@@ -64,7 +67,11 @@ internal sealed partial class AnimationWorkspace
             ) => graph.FrameAll();
         }
 
-        m_stateInspector = new ContentControl();
+        m_stateInspector = new ContentControl
+        {
+            Classes = { "document-inspector-host" },
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
         m_stateEdits = new InspectionEdits();
         RefreshStateInspector(publish: false);
         var (transport, preview, status, parameters, advance) = StatePreview(asset, graph);
@@ -94,6 +101,16 @@ internal sealed partial class AnimationWorkspace
         Guid stateID = pointer
                        ? Guid.TryParse(canvas.FindNode(position)?.value, out Guid hit) ? hit : Guid.Empty
                        : graph.selectedNodes.FirstOrDefault();
+        Guid transitionID = graph.selectedEdge;
+        if (pointer && (stateID != Guid.Empty || !Guid.TryParse(canvas.FindEdge(position)?.value, out transitionID)))
+        {
+            transitionID = Guid.Empty;
+        }
+        if (transitionID != Guid.Empty)
+        {
+            menu.Items.Add(AnimationMenuItem("Delete Transition", DeleteTransition, graph.canEdit));
+            menu.Items.Add(new Separator());
+        }
         if (asset.TryGetState(stateID, out _))
         {
             menu.Items.Add(AnimationMenuItem("Set Default", SetDefault, graph.canEdit && stateID != asset.defaultState));
@@ -116,6 +133,14 @@ internal sealed partial class AnimationWorkspace
         menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
         args.Handled = true;
         menu.Open(canvas);
+
+        void DeleteTransition()
+        {
+            if (ReferenceEquals(m_asset, asset) && mode == AnimationEditorMode.StateMachine && graph.canEdit)
+            {
+                QueueEdit(new AnimationEdit { transitions = asset.transitions.Where(item => item.id != transitionID).ToArray() });
+            }
+        }
 
         void SetDefault()
         {
@@ -208,7 +233,7 @@ internal sealed partial class AnimationWorkspace
         AnimationTransition transition = asset.transitions.FirstOrDefault(edge => edge.id == target.edge);
         return transition.id == Guid.Empty
                ? null
-               : AvaloniaInspectorControls.CreateInspectorSection("Properties", TransitionFields(asset, transition, edits));
+               : TransitionProperties(asset, transition, edits);
     }
 
     private Control StateProperties(
@@ -227,14 +252,48 @@ internal sealed partial class AnimationWorkspace
         );
         int appliedMotion = motion.SelectedIndex;
         decimal? appliedSpeed = speed.Value;
+        uint? stagedColor = state.color;
+        var swatch = new InspectorColorSurface(InspectorColorSurfaceKind.Preview) { Width = 17, Height = 15 };
+        var colorLabel = new TextBlock();
+        var flyout = new Flyout { FlyoutPresenterClasses = { "inspector-color-popup" } };
+        var colorButton = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = Row(swatch, colorLabel),
+            Flyout = flyout
+        };
+        AutomationProperties.SetName(colorButton, "State Color");
+        RefreshColor();
+        flyout.Opening += (
+            _,
+            _
+        ) =>
+        {
+            flyout.Content = new InspectorColorPicker(AvaloniaGraphCanvas.NodeColor(state.id.ToString(), stagedColor), [], color =>
+            {
+                stagedColor = color.ToUInt32();
+                RefreshColor();
+            });
+        };
+        flyout.Closed += (
+            _,
+            _
+        ) => flyout.Content = null;
+        colorButton.DetachedFromVisualTree += (
+            _,
+            _
+        ) => flyout.Hide();
         edits.fields.Add(edit =>
         {
             AnimationState changed = state;
             changed.name = NameOr(name, state.name);
             changed.motionID = (motion.SelectedItem as Choice<Guid>)?.id ?? Guid.Empty;
             changed.speed = NumberOr(speed, state.speed);
-            if (changed.name != state.name || changed.motionID != state.motionID || changed.speed != state.speed)
-            {
+            changed.color = stagedColor;
+            if (changed.name != state.name || changed.motionID != state.motionID || changed.speed != state.speed
+                || changed.color != state.color
+            ) {
                 edit.states = asset.states.Select(item => item.id == changed.id ? changed : item).ToArray();
             }
         });
@@ -243,16 +302,30 @@ internal sealed partial class AnimationWorkspace
             name.Text = state.name;
             motion.SelectedIndex = appliedMotion;
             speed.Value = appliedSpeed;
+            stagedColor = state.color;
+            RefreshColor();
         });
         ToolTip.SetTip(reset, "Restore the last applied State properties.");
+        MenuItem automatic = AvaloniaInspectorControls.CreateSectionCommand("Use Automatic Color", () =>
+        {
+            stagedColor = null;
+            RefreshColor();
+        });
         return AvaloniaInspectorControls.CreateInspectorSection(
             "Properties",
-            Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed)),
-            menu: new MenuFlyout { Items = { reset } }
+            Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed), Field("Color", colorButton)),
+            menu: new MenuFlyout { Items = { reset, automatic } }
         );
+
+        void RefreshColor()
+        {
+            Color color = AvaloniaGraphCanvas.NodeColor(state.id.ToString(), stagedColor);
+            swatch.SetColor(color.ToHsv());
+            colorLabel.Text = stagedColor is null ? "Auto" : InspectorColorPicker.Hex(color);
+        }
     }
 
-    private Control TransitionFields(
+    private Control TransitionProperties(
         AnimationAsset asset,
         AnimationTransition transition,
         InspectionEdits edits
@@ -277,6 +350,7 @@ internal sealed partial class AnimationWorkspace
         }
         string from = asset.TryGetState(transition.from, out AnimationState source) ? source.name : "Any State";
         string to = asset.TryGetState(transition.to, out AnimationState target) ? target.name : string.Empty;
+        int[] appliedConditions = choices.Select(static choice => choice.control.SelectedIndex).ToArray();
         edits.fields.Add(edit =>
         {
             AnimationTransition changed = transition;
@@ -296,17 +370,26 @@ internal sealed partial class AnimationWorkspace
                 edit.transitions = asset.transitions.Select(item => item.id == changed.id ? changed : item).ToArray();
             }
         });
-        return Column(
-            new TextBlock { Text = $"{from} → {to}" },
-            Field("Has Exit Time", useExitTime),
-            Field("Normalized Exit Time", exitTime),
-            Field("Duration (seconds)", duration),
-            conditions,
-            Row(
-                Button("Delete Transition", () => QueueEdit(
-                    new AnimationEdit { transitions = asset.transitions.Where(item => item.id != transition.id).ToArray() }
-                ))
-            )
+        MenuItem reset = AvaloniaInspectorControls.CreateSectionCommand("Reset", () =>
+        {
+            useExitTime.IsChecked = transition.hasExitTime;
+            exitTime.Value = FieldValue(transition.exitTime);
+            duration.Value = FieldValue(transition.durationSeconds);
+            for (int index = 0; index < choices.Count; index++)
+            {
+                choices[index].control.SelectedIndex = appliedConditions[index];
+            }
+        });
+        return AvaloniaInspectorControls.CreateInspectorSection(
+            "Properties",
+            Column(
+                ReadOnlyField("Transition Name", $"{from} -> {to}"),
+                Field("Has Exit Time", useExitTime),
+                Field("Normalized Exit Time", exitTime),
+                Field("Duration (seconds)", duration),
+                conditions
+            ),
+            menu: new MenuFlyout { Items = { reset } }
         );
     }
 
@@ -348,22 +431,7 @@ internal sealed partial class AnimationWorkspace
             };
         }
         var status = new TextBlock { IsVisible = false, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap };
-        Control preview = PreviewMessage("No visual tracks to preview");
-        if (m_document is { } document && m_documents is { } documents
-        ) {
-            AnimationTrackEditor[] editors = documents.trackEditors.Where(editor => asset.motions.Any(
-                motion => motion.extensionTracks.Any(track => track.bindingId == editor.bindingID)
-            )).ToArray();
-            if (editors.Length > 0)
-            {
-                var surface = new StackPanel { Spacing = 8 };
-                foreach (AnimationTrackEditor editor in editors)
-                {
-                    surface.Children.Add(ClipTrackPreview(editor, () => Sample(editor.bindingID), pinned));
-                }
-                preview = surface;
-            }
-        }
+        Control preview = TrackPreview(asset.motions, Sample, pinned);
         return (transport, preview, status, parameters, Advance);
 
         AnimationExtensionSegment Sample(string binding)
@@ -490,6 +558,7 @@ internal sealed partial class AnimationWorkspace
         m_clipParentTree = parentTree;
         m_clipID = motion;
         m_playhead = 0;
+        m_binding = string.Empty;
         m_selectedKey = Guid.Empty;
         m_playing = false;
         m_views.SelectedIndex = (int)AnimationEditorMode.Timeline;

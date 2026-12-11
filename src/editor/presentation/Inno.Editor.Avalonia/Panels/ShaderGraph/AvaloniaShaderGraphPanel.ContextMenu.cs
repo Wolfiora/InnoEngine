@@ -4,7 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Inno.Assets.Pipeline;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Interactions;
 using Inno.Editor.Shaders;
 using Inno.Rendering;

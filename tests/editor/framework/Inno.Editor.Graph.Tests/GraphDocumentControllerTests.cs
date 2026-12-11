@@ -6,7 +6,7 @@ using System.Text;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;

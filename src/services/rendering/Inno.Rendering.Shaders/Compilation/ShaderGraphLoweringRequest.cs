@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
-using Inno.Core.Graphs;
 
 namespace Inno.Rendering.Shaders;
 

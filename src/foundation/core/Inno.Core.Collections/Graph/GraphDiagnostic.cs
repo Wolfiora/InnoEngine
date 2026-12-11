@@ -1,7 +1,7 @@
 using System;
 using Inno.Core.Diagnostics;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Reports one graph validation problem using stable document identifiers.

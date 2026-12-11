@@ -14,7 +14,7 @@
     <ProjectReference Include="../../../../src/editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../../../src/editor/contracts/Inno.Editor.Annotations/Inno.Editor.Annotations.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
-    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Graphs/Inno.Core.Graphs.csproj" />
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Collections/Inno.Core.Collections.csproj" />
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" />

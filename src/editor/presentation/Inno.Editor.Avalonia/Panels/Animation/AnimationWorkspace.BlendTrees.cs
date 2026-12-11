@@ -10,7 +10,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Animation;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Animation;
 
 namespace Inno.Editor.Avalonia;
@@ -327,25 +327,8 @@ internal sealed partial class AnimationWorkspace
         BlendTreePreview preview,
         bool pinned = false
     ) {
-        if (m_document is not { } document || m_documents is not { } documents)
-        {
-            return PreviewMessage("No visual tracks to preview");
-        }
         HashSet<Guid> clips = tree.children.Select(static child => child.motionID).ToHashSet();
-        HashSet<string> bindings = asset.motions.Where(motion => clips.Contains(motion.id))
-            .SelectMany(static motion => motion.extensionTracks.Select(static track => track.bindingId))
-            .ToHashSet();
-        AnimationTrackEditor[] editors = documents.trackEditors.Where(editor => bindings.Contains(editor.bindingID)).ToArray();
-        if (editors.Length == 0)
-        {
-            return PreviewMessage("No visual tracks to preview");
-        }
-        var surface = new StackPanel { Spacing = 8 };
-        foreach (AnimationTrackEditor editor in editors)
-        {
-            surface.Children.Add(ClipTrackPreview(editor, () => preview.Sample(editor.bindingID), pinned));
-        }
-        return surface;
+        return TrackPreview(asset.motions.Where(motion => clips.Contains(motion.id)), preview.Sample, pinned);
     }
 
     private static void PresentBlendGraph(

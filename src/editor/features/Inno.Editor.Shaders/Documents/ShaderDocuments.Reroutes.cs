@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets.Pipeline;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Interactions;
 using Inno.Rendering.Shaders;
 

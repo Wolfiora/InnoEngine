@@ -169,6 +169,28 @@ public sealed class AnimationSegmentTests
         Assert.Equal(extension.outgoingCurve, decodedExtension.outgoingCurve);
     }
 
+    [Fact]
+    public void ControllerPropertiesRoundTripAsAuthored()
+    {
+        using var modules = new ModuleHost(new ModuleHostOptions
+        {
+            catalogSource = new DotNetAssemblyCatalogSource(typeof(AnimationAsset).Assembly)
+        });
+        using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
+        using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
+        var state = new AnimationState { color = 0xFFEE_7788 };
+        var parameter = new AnimationParameter { name = "Speed", isFloat = true, defaultFloat = 0.5f };
+        var controller = new AnimationAsset { defaultState = state.id, states = [state], parameters = [parameter] };
+        var restored = new AnimationAsset();
+
+        byte[] data = serialization.CapturePropertiesData(controller);
+        serialization.RestorePropertiesData(restored, data);
+
+        restored.Validate();
+        Assert.Equal(state.color, Assert.Single(restored.states).color);
+        Assert.True(restored.parameters.SetEquals(controller.parameters));
+    }
+
     private static AnimationValue Scalar(float value) => new(AnimationValueKind.Scalar, value);
 
     private sealed class Crossfade : IAnimationExtensionTransition

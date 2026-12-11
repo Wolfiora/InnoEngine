@@ -3,7 +3,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Editor.Avalonia;
 

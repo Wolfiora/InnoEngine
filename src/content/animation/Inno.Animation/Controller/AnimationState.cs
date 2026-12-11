@@ -48,4 +48,10 @@ public struct AnimationState
     /// </summary>
     [SerializableProperty]
     public float speed { get; set; } = 1f;
+
+    /// <summary>
+    /// Gets or sets the custom graph accent as packed ARGB, or null for the editor's automatic color.
+    /// </summary>
+    [SerializableProperty]
+    public uint? color { get; set; }
 }

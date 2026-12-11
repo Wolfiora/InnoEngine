@@ -1,4 +1,4 @@
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Declares how many edges may connect to a graph port.

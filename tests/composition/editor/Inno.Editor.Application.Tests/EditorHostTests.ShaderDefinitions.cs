@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Xunit;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Application;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;

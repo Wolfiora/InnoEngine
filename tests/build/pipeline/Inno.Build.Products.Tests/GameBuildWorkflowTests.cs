@@ -570,7 +570,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     [Fact]
     public async Task PluginBuildIncludesOnlyDeclaredPortableManagedLibraries()
     {
-        string librarySource = Path.Combine(AppContext.BaseDirectory, "Inno.Core.Graphs.dll");
+        string librarySource = Path.Combine(AppContext.BaseDirectory, "Inno.Core.Collections.dll");
         string libraryPath = Path.Combine(m_projectRoot, "Assets", Path.GetFileName(librarySource));
         File.Copy(librarySource, libraryPath);
         var request = new PluginBuildRequest

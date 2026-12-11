@@ -1,4 +1,4 @@
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Stores a graph-space position independently from any editor UI framework.

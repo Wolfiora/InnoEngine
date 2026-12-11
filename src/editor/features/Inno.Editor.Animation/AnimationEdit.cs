@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Inno.Animation;
 using Inno.Core.Serialization;
 
@@ -50,7 +51,7 @@ public sealed class AnimationEdit : ISerializable
     /// Gets or sets the replacement parameters, or null to keep the current value.
     /// </summary>
     [SerializableProperty]
-    public AnimationParameter[]? parameters { get; set; }
+    public HashSet<AnimationParameter>? parameters { get; set; }
 
     /// <summary>
     /// Gets or sets the replacement blend trees, or null to keep the current value.

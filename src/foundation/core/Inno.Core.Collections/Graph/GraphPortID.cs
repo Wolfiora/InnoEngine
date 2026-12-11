@@ -1,6 +1,6 @@
 using System;
 
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Identifies a port within its owning node definition.

@@ -1,4 +1,4 @@
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Resolves generation-scoped node definitions by stable identifier.

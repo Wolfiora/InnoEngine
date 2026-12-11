@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using Xunit;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Rendering.Assets;
 

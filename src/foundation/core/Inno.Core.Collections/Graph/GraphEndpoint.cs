@@ -1,4 +1,4 @@
-namespace Inno.Core.Graphs;
+namespace Inno.Core.Collections;
 
 /// <summary>
 /// Identifies one endpoint of a graph edge.

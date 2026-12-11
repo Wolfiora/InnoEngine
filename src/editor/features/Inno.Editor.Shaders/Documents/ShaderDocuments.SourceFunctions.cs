@@ -1,8 +1,8 @@
 using System;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Collections;
 using Inno.Core.Execution;
-using Inno.Core.Graphs;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Shaders;

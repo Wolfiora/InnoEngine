@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Editor.Avalonia;
 
@@ -153,6 +153,10 @@ internal sealed partial class AvaloniaGraphCanvas
             6,
             6
         );
+        if (node.headerAccent is { } accent)
+        {
+            context.FillRectangle(accent, box.Deflate(1), 5);
+        }
         if (node.isDefaultState)
         {
             context.FillRectangle(Brush("EditorConsoleWarningBrush"), new Rect(box.Left + 5, box.Top + 5, 3, box.Height - 10), 1.5f);

@@ -156,7 +156,7 @@ internal sealed partial class AnimationWorkspace
                 _,
                 _
             ) => m_curve.IsVisible = transition is not null;
-            Children.Add(Field("To Next Key", m_picker));
+            Children.Add(Field("Transition", m_picker));
             Children.Add(m_curve);
         }
 

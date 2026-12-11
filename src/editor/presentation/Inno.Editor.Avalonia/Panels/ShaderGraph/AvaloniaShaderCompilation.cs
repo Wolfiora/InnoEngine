@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;

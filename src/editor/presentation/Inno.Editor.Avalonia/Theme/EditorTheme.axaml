@@ -44,7 +44,6 @@
           <SolidColorBrush x:Key="EditorDockSplitterBrush">#35373C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#565A64</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
-          <SolidColorBrush x:Key="EditorDocumentTabIndicatorBrush">#3574F0</SolidColorBrush>
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#A45B74</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#D1D3D9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#9FA2A8</SolidColorBrush>
@@ -213,7 +212,6 @@
           <SolidColorBrush x:Key="EditorDockSplitterBrush">#D2D5DC</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#AEB2BE</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
-          <SolidColorBrush x:Key="EditorDocumentTabIndicatorBrush">#366ACF</SolidColorBrush>
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#CB7698</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSecondaryTextBrush">#5F6269</SolidColorBrush>

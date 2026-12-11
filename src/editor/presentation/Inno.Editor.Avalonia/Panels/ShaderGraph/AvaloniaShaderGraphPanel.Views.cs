@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
 

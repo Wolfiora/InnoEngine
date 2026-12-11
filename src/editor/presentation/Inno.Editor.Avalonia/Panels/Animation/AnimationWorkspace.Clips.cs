@@ -52,6 +52,7 @@ internal sealed partial class AnimationWorkspace
             {
                 m_clipID = choice.id;
                 m_playhead = 0;
+                m_binding = string.Empty;
                 m_selectedKey = Guid.Empty;
                 m_playing = false;
                 m_refresh = true;
@@ -95,8 +96,7 @@ internal sealed partial class AnimationWorkspace
         int activeRow = Array.FindIndex(lanes, lane => lane.binding.id == m_binding);
         if (activeRow < 0)
         {
-            activeRow = lanes.Length > 0 ? 0 : -1;
-            m_binding = activeRow < 0 ? string.Empty : lanes[activeRow].binding.id;
+            m_binding = string.Empty;
             m_newKey = null;
         }
         ClipLane? active = activeRow < 0 ? null : lanes[activeRow];
@@ -196,7 +196,6 @@ internal sealed partial class AnimationWorkspace
 
         m_refreshClipValues = null;
         Control? details = null;
-        Control? preview = null;
         var edits = new InspectionEdits();
         if (active is { numeric: { } numberTrack })
         {
@@ -205,27 +204,21 @@ internal sealed partial class AnimationWorkspace
         else if (active is not null)
         {
             AnimationTrackEditor? editor = FindTrackEditor(active.binding.id);
-            (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit, edits);
+            details = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit, edits);
         }
-        Control tracks = ClipTrackTable(
-            lanes,
-            active,
-            details,
-            TrackCommands(asset, motion, active?.numeric, active?.extension, canEdit),
-            row => SelectLane(row, null)
-        );
         Control settings = AvaloniaInspectorControls.CreateInspectorSection(
             "Clip Settings",
-            ClipProperties(asset, motion, canEdit, edits, tracks),
+            ClipProperties(asset, motion, canEdit, edits),
             menu: canEdit ? new MenuFlyout { Items = { remove } } : null
         );
+        Control[] sections = active is null ? [settings] : [settings, ClipTrackSection(asset, motion, active, details, canEdit)];
         PresentInspection(
             new AnimationInspectionTarget(m_document!.documentID, mode, motion.id, m_selectedKey, active?.binding.id, m_playhead),
             canEdit ? edits : null,
             null,
-            preview,
+            ClipPreview(motion, () => m_playing ? m_playTime : (double)m_playhead / motion.sampleRate),
             null,
-            settings
+            sections
         );
         m_clipPlayButton = play;
         UpdateClipCursor();
@@ -351,8 +344,7 @@ internal sealed partial class AnimationWorkspace
         AnimationAsset asset,
         AnimationMotion motion,
         bool canEdit,
-        InspectionEdits edits,
-        Control tracks
+        InspectionEdits edits
     ) {
         var name = new TextBox { Text = motion.name };
         var frames = new NumericUpDown
@@ -388,7 +380,7 @@ internal sealed partial class AnimationWorkspace
             Field("Loop", loop)
         );
         controls.IsEnabled = canEdit;
-        return Column(controls, tracks);
+        return controls;
     }
 
     private void AddScalarTrack(
@@ -472,7 +464,7 @@ internal sealed partial class AnimationWorkspace
         SelectAddedTrack(asset, changed, NUMERIC_PREFIX + binding);
     }
 
-    private (Control? details, Control? preview) ExtensionProperties(
+    private Control ExtensionProperties(
         AnimationAsset asset,
         AnimationMotion motion,
         ClipLane lane,
@@ -521,21 +513,9 @@ internal sealed partial class AnimationWorkspace
                                  ? SelectedExtensionKeyFields(asset, motion, track.bindingId, editor, selected, canEdit, segmentEdits)
                                  : canEdit ? ExtensionKeyPicker(editor, m_newKey, value => m_newKey = value) : null;
             };
-            Control preview = ClipTrackPreview(editor, () =>
-            {
-                if (track is null)
-                {
-                    return default;
-                }
-                if (m_playing && motion.TrySampleExtensionSegment(lane.binding.id, m_playTime, out AnimationExtensionSegment segment))
-                {
-                    return segment;
-                }
-                return track.SampleSegment(m_playhead);
-            });
-            return (Column(picker, segment), preview);
+            return Column(picker, segment);
         }
-        return (new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap }, null);
+        return new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap };
 
         void AddKey()
         {
@@ -728,7 +708,7 @@ internal sealed partial class AnimationWorkspace
                 SetEditedMotion(edit, asset, WithNumericTrack(current, track.bindingId, updated));
             }
         });
-        StackPanel controls = Column(keyLabel, segment, Field("Value", Row(fields)));
+        StackPanel controls = Column(keyLabel, Field("Value", Row(fields)), segment);
         controls.IsEnabled = canEdit;
         Refresh();
         refresh = Refresh;

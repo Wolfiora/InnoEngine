@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -23,12 +24,41 @@ internal sealed class AnimationCurveEditor : Control
         var end = new Point(area.Right, area.Y);
         Point first = PlotPoint(curve.x1, curve.y1);
         Point second = PlotPoint(curve.x2, curve.y2);
-        IBrush background = Brush("EditorCanvasBrush", Brushes.Black);
+        IBrush background = Brush("EditorCanvasBrush", Brushes.Gray);
         IBrush foreground = Brush("EditorTextBrush", Brushes.White);
-        IBrush accent = Brush("EditorFocusBrush", Brushes.DodgerBlue);
+        IBrush accent = Brush("EditorFocusBrush", Brushes.IndianRed);
+        var grid = new Pen(Brush("EditorDividerBrush", Brushes.DarkGray));
+        IBrush axisLabel = Brush("EditorSecondaryTextBrush", Brushes.Gray);
+        var axes = new Pen(axisLabel);
         var guides = new Pen(foreground, 1, DashStyle.Dash);
         context.FillRectangle(background, new Rect(Bounds.Size));
-        context.DrawLine(guides, start, end);
+        for (int line = 1; line <= 4; line++)
+        {
+            double x = area.Left + area.Width * line / 4;
+            double y = area.Bottom - area.Height * line / 4;
+            context.DrawLine(grid, new Point(x, area.Top), new Point(x, area.Bottom));
+            context.DrawLine(grid, new Point(area.Left, y), new Point(area.Right, y));
+        }
+        context.DrawLine(axes, start, area.TopLeft);
+        context.DrawLine(axes, start, area.BottomRight);
+        for (int tick = 0; tick <= 2; tick++)
+        {
+            double fraction = tick / 2d;
+            double x = area.Left + area.Width * fraction;
+            double y = area.Bottom - area.Height * fraction;
+            var label = new FormattedText(
+                fraction.ToString("0.#", CultureInfo.CurrentCulture),
+                CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight,
+                Typeface.Default,
+                10,
+                axisLabel
+            );
+            context.DrawLine(axes, new Point(x, area.Bottom), new Point(x, area.Bottom + 3));
+            context.DrawLine(axes, new Point(area.Left - 3, y), new Point(area.Left, y));
+            context.DrawText(label, new Point(x - label.Width / 2, area.Bottom + 3));
+            context.DrawText(label, new Point(area.Left - label.Width - 5, y - label.Height / 2));
+        }
         context.DrawLine(guides, start, first);
         context.DrawLine(guides, end, second);
         var geometry = new StreamGeometry();
@@ -113,7 +143,7 @@ internal sealed class AnimationCurveEditor : Control
     }
 
     private Rect Plot
-        => new(PADDING, PADDING, Math.Max(1d, Bounds.Width - 2d * PADDING), Math.Max(1d, Bounds.Height - 2d * PADDING));
+        => new(28, PADDING, Math.Max(1d, Bounds.Width - 28 - PADDING), Math.Max(1d, Bounds.Height - PADDING - 20));
 
     private Point PlotPoint(
         float x,
@@ -126,5 +156,5 @@ internal sealed class AnimationCurveEditor : Control
     private IBrush Brush(
         string key,
         IBrush fallback
-    ) => this.TryFindResource(key, out object? value) && value is IBrush brush ? brush : fallback;
+    ) => this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush ? brush : fallback;
 }

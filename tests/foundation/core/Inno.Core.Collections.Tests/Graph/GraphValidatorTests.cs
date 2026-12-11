@@ -4,12 +4,12 @@ using System.IO;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
-namespace Inno.Core.Graphs.Tests;
+namespace Inno.Core.Collections.Tests;
 
 public sealed class GraphValidatorTests : IDisposable
 {
@@ -141,8 +141,8 @@ public sealed class GraphValidatorTests : IDisposable
         string outputType
     ) {
         var node = new GraphNodeRecord(new GraphNodeID(id), $"node.{id}");
-        node.SetValue("inputType", GraphSerializedValue.From(inputType, m_serialization));
-        node.SetValue("outputType", GraphSerializedValue.From(outputType, m_serialization));
+        node.SetValue("inputType", GraphDocumentCodec.EncodeValue(inputType, m_serialization));
+        node.SetValue("outputType", GraphDocumentCodec.EncodeValue(outputType, m_serialization));
         return node;
     }
 
@@ -181,10 +181,10 @@ public sealed class GraphValidatorTests : IDisposable
         public override IReadOnlyList<GraphPortDefinition> GetPorts(GraphNodeRecord node)
         {
             string inputType = node.TryGetValue("inputType", out GraphSerializedValue? input)
-                               ? input!.Deserialize<string>(serialization)!
+                               ? GraphDocumentCodec.DecodeValue<string>(input!, serialization)
                                : "float";
             string outputType = node.TryGetValue("outputType", out GraphSerializedValue? output)
-                                ? output!.Deserialize<string>(serialization)!
+                                ? GraphDocumentCodec.DecodeValue<string>(output!, serialization)
                                 : "float";
 
             return

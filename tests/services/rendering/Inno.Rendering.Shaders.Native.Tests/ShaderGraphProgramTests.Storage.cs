@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Build.Toolchains.Bgfx.Tools;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Rendering.Assets;

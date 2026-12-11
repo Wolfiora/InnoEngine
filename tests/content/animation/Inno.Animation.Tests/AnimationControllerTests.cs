@@ -124,6 +124,17 @@ public sealed class AnimationControllerTests
     }
 
     [Fact]
+    public void ParameterNamesAreUniqueAcrossKinds()
+    {
+        var asset = new AnimationAsset
+        {
+            parameters = [new AnimationParameter { name = "Speed" }, new AnimationParameter { name = "Speed", isFloat = true }]
+        };
+
+        Assert.Throws<InvalidOperationException>(asset.Validate);
+    }
+
+    [Fact]
     public void ParameterValuesBelongToOnePlaybackInstance()
     {
         var flag = new AnimationParameter { name = "Running" };

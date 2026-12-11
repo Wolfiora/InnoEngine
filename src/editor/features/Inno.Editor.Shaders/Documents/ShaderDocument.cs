@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Assets;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 
 namespace Inno.Editor.Avalonia;
 
@@ -143,6 +143,7 @@ public sealed class AvaloniaStateGraph
                     )
                 ],
                 null,
+                headerAccent: AvaloniaGraphCanvas.NodeAccent(id.value, node.color),
                 isDefaultState: node.isDefault
             );
         }).ToArray();

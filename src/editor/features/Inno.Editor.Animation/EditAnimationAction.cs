@@ -40,13 +40,8 @@ internal sealed class EditAnimationAction(AnimationDocuments documents) : Editor
 
     private static void UpdateParameters(
         AnimationAsset candidate,
-        AnimationParameter[] parameters
+        HashSet<AnimationParameter> parameters
     ) {
-        var keys = new HashSet<(bool isFloat, string name)>();
-        if (parameters.Any(parameter => string.IsNullOrWhiteSpace(parameter.name) || !keys.Add((parameter.isFloat, parameter.name))))
-        {
-            throw new InvalidOperationException("Animation parameter keys must be nonempty and unique in each parameter type.");
-        }
         HashSet<Guid> remaining = parameters.Select(static parameter => parameter.id).ToHashSet();
         HashSet<Guid> removed = candidate.parameters
             .Select(static parameter => parameter.id)

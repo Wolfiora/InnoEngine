@@ -118,7 +118,7 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="dock|DockControl#ViewportDock dock|DocumentTabStripItem:selected[IsActive=True]">
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorDocumentTabIndicatorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem /template/ ContentPresenter#PART_ClosePresenter Button,
                    dock|DocumentTabStripItem /template/ ContentPresenter#PART_CompactClosePresenter Button">

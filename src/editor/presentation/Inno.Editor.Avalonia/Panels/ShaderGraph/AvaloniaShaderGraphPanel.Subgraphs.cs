@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Inno.Core.Collections;
 using Inno.Core.Execution;
-using Inno.Core.Graphs;
 using Inno.Editor.Shaders;
 using Inno.Rendering.Shaders;
 

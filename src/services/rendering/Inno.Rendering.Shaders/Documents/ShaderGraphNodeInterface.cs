@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 
 namespace Inno.Rendering.Shaders;

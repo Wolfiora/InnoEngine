@@ -1,5 +1,5 @@
 using System;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Graph;
