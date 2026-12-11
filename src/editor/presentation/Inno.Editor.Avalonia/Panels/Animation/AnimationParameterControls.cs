@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Inno.Animation;
 
 namespace Inno.Editor.Avalonia;
@@ -43,8 +44,8 @@ internal static class AnimationParameterControls
         Control CreateList(bool isFloat)
         {
             string title = isFloat ? "Float" : "Bool";
-            return new InspectorListEditor<AnimationParameter>(
-                title,
+            var list = new InspectorListEditor<AnimationParameter>(
+                "Items",
                 parameters.Where(parameter => parameter.isFloat == isFloat),
                 DrawParameter,
                 _ => new AnimationParameter { name = title, isFloat = isFloat },
@@ -69,6 +70,12 @@ internal static class AnimationParameterControls
                     staged.AddRange(values.Skip(next));
                 },
                 canEdit
+            );
+            AutomationProperties.SetName(list, $"{title} items");
+            return AvaloniaInspectorControls.CreatePropertyRow(
+                title,
+                list,
+                configureLabel: label => label.VerticalAlignment = VerticalAlignment.Top
             );
         }
     }

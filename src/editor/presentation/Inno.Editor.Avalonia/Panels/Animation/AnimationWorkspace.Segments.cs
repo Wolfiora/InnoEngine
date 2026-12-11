@@ -43,6 +43,48 @@ internal sealed partial class AnimationWorkspace
         return Field("Value", input);
     }
 
+    private Control SelectedExtensionKeyFields(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        string binding,
+        AnimationTrackEditor editor,
+        AnimationExtensionKey selected,
+        bool canEdit,
+        InspectionEdits edits,
+        bool pinned = false
+    ) {
+        AnimationExtensionValue? staged = selected.value;
+        Control picker = ExtensionKeyPicker(editor, staged, value => staged = value, pinned);
+        picker.IsEnabled = canEdit;
+        if (canEdit)
+        {
+            edits.fields.Add(edit =>
+            {
+                if (ReferenceEquals(staged, selected.value))
+                {
+                    return;
+                }
+                AnimationMotion changed = Copy((edit.motions ?? asset.motions).First(item => item.id == motion.id));
+                int index = Array.FindIndex(changed.extensionTracks, track => track.bindingId == binding);
+                AnimationExtensionTrack track = changed.extensionTracks[index];
+                AnimationExtensionKey[] keys = track.keys.Select(key => (
+                    key.id != selected.id ? key : new AnimationExtensionKey
+                    {
+                        id = key.id,
+                        frame = key.frame,
+                        value = staged,
+                        outgoingTransitionID = key.outgoingTransitionID,
+                        outgoingCurve = key.outgoingCurve
+                    }
+                )).ToArray();
+                changed.extensionTracks = changed.extensionTracks.ToArray();
+                changed.extensionTracks[index] = new AnimationExtensionTrack { bindingId = track.bindingId, keys = keys };
+                SetEditedMotion(edit, asset, changed);
+            });
+        }
+        return picker;
+    }
+
     private static Control? ExtensionSegmentFields(
         AnimationAsset asset,
         AnimationMotion motion,
@@ -52,7 +94,7 @@ internal sealed partial class AnimationWorkspace
         bool canEdit,
         InspectionEdits edits
     ) {
-        if (track is null || editor.transitionModes.Count == 0)
+        if (track is null)
         {
             return null;
         }
@@ -62,10 +104,15 @@ internal sealed partial class AnimationWorkspace
             return null;
         }
         AnimationExtensionKey key = track.keys[index];
-        var segment = new AnimationSegmentEditor(editor.transitionModes.Select(mode => new Choice<string?>(mode.Key, mode.Value)))
+        IReadOnlyDictionary<string, string> modes = editor.transitionModes;
+        var segment = new AnimationSegmentEditor(modes.Select(mode => new Choice<string?>(mode.Key, mode.Value)))
         {
-            IsEnabled = canEdit
+            IsEnabled = canEdit && modes.Count > 0
         };
+        if (modes.Count == 0)
+        {
+            return segment;
+        }
         segment.Load(key.outgoingTransitionID, key.outgoingCurve);
         edits.fields.Add(edit =>
         {
@@ -74,12 +121,14 @@ internal sealed partial class AnimationWorkspace
                 return;
             }
             AnimationMotion changed = Copy((edit.motions ?? asset.motions).First(item => item.id == motion.id));
-            AnimationExtensionKey[] keys = track.keys.ToArray();
+            int trackIndex = Array.FindIndex(changed.extensionTracks, item => item.bindingId == track.bindingId);
+            AnimationExtensionKey[] keys = changed.extensionTracks[trackIndex].keys.ToArray();
+            AnimationExtensionKey updated = keys[index];
             keys[index] = new AnimationExtensionKey
             {
-                id = key.id,
-                frame = key.frame,
-                value = key.value,
+                id = updated.id,
+                frame = updated.frame,
+                value = updated.value,
                 outgoingTransitionID = segment.transition,
                 outgoingCurve = segment.curve
             };

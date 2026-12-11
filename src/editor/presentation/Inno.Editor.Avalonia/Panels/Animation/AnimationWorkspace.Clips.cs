@@ -172,6 +172,11 @@ internal sealed partial class AnimationWorkspace
         {
             m_playing = false;
             m_playhead = frame;
+            if (active is { numeric: null })
+            {
+                m_selectedKey = Guid.Empty;
+                UpdateClipCursor();
+            }
             InspectCurrentView();
         };
         timeline.selected += key =>
@@ -179,6 +184,7 @@ internal sealed partial class AnimationWorkspace
             m_playing = false;
             m_selectedKey = key;
             m_playhead = active!.keys.First(item => item.id == key).frame;
+            UpdateClipCursor();
             InspectCurrentView();
         };
         timeline.rowSelected += SelectLane;
@@ -484,8 +490,29 @@ internal sealed partial class AnimationWorkspace
         timeline.deleteRequested += DeleteKey;
         if (editor is not null)
         {
-            Control? picker = canEdit ? ExtensionKeyPicker(editor, m_newKey, value => m_newKey = value) : null;
-            Control? segment = ExtensionSegmentFields(asset, motion, track, editor, m_selectedKey, canEdit, edits);
+            var picker = new ContentControl();
+            var segment = new ContentControl();
+            Guid? inspectedKey = null;
+            var segmentEdits = new InspectionEdits();
+            edits.selection = segmentEdits;
+            m_refreshClipValues = () =>
+            {
+                if (inspectedKey == m_selectedKey)
+                {
+                    return;
+                }
+                inspectedKey = m_selectedKey;
+                segmentEdits.fields.Clear();
+                if (picker.Content is TrackInspectorContent previous)
+                {
+                    _ = m_trackContent.Remove(previous);
+                    previous.Dispose();
+                }
+                segment.Content = ExtensionSegmentFields(asset, motion, track, editor, m_selectedKey, canEdit, segmentEdits);
+                picker.Content = track?.keys.FirstOrDefault(key => key.id == m_selectedKey) is { } selected
+                                 ? SelectedExtensionKeyFields(asset, motion, track.bindingId, editor, selected, canEdit, segmentEdits)
+                                 : canEdit ? ExtensionKeyPicker(editor, m_newKey, value => m_newKey = value) : null;
+            };
             Control preview = ClipTrackPreview(editor, () =>
             {
                 if (track is null)
@@ -498,7 +525,7 @@ internal sealed partial class AnimationWorkspace
                 }
                 return track.SampleSegment(m_playhead);
             });
-            return (picker is not null && segment is not null ? Column(picker, segment) : picker ?? segment, preview);
+            return (Column(picker, segment), preview);
         }
         return (new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap }, null);
 

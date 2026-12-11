@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -65,6 +66,24 @@ public static class InspectionMetadata
     }
 
     /// <summary>
+    /// Reads the declared display label without evaluating instance conditions.
+    /// </summary>
+    /// <param name="ownerType">
+    /// The current-generation type being inspected.
+    /// </param>
+    /// <param name="memberName">
+    /// The exact declared member name.
+    /// </param>
+    /// <returns>
+    /// The declared label, or null when the member has no explicit label.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static string? GetLabel(
+        Type ownerType,
+        string memberName
+    ) => Resolve(ownerType, memberName) is { } member ? GetLabel(member) : null;
+
+    /// <summary>
     /// Reads the standard visibility, editability and value constraints of an authoring member.
     /// </summary>
     /// <param name="owner">
@@ -90,7 +109,7 @@ public static class InspectionMetadata
         ArgumentNullException.ThrowIfNull(owner);
         MemberInfo member = Resolve(owner.GetType(), memberName)
                             ?? throw new InvalidOperationException($"Inspection member '{memberName}' does not exist.");
-        string label = memberName;
+        string label = GetLabel(member) ?? memberName;
         string tooltip = string.Empty;
         bool visible = true;
         double? minimum = null;
@@ -100,6 +119,9 @@ public static class InspectionMetadata
         {
             switch (attribute)
             {
+                case BrowsableAttribute { Browsable: false }:
+                    visible = false;
+                    break;
                 case InspectorReadOnlyAttribute:
                     readOnly = true;
                     break;
@@ -110,9 +132,6 @@ public static class InspectionMetadata
                 case HideIfAttribute condition:
                     conditionMembers.Add(condition.memberName);
                     visible &= !MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
-                    break;
-                case InspectorNameAttribute name:
-                    label = name.name;
                     break;
                 case TooltipAttribute help:
                     tooltip = help.text;
@@ -192,6 +211,13 @@ public static class InspectionMetadata
                 => property.GetValue(owner),
             _ => throw new InvalidOperationException($"Inspection condition member '{memberName}' is not readable.")
         };
+    }
+
+    private static string? GetLabel(MemberInfo member)
+    {
+        IReadOnlyList<Attribute> attributes = GetAttributes(member);
+        return attributes.OfType<InspectorNameAttribute>().LastOrDefault()?.name
+               ?? attributes.OfType<DisplayNameAttribute>().LastOrDefault()?.DisplayName;
     }
 
     private static Attribute[] BuildAttributes(MemberInfo member)

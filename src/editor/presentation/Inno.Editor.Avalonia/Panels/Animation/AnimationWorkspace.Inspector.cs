@@ -145,37 +145,22 @@ internal sealed partial class AnimationWorkspace
             {
                 details.Children.Add(segment);
             }
-            if (canEdit && extension?.keys.Any(key => key.id == target.edge) == true)
+            if (extension?.keys.FirstOrDefault(key => key.id == target.edge) is { } selected)
             {
-                AnimationExtensionKey selected = extension.keys.Single(key => key.id == target.edge);
-                AnimationExtensionValue? staged = selected.value;
-                details.Children.Insert(0, ExtensionKeyPicker(editor, staged, value => staged = value, pinned: true));
-                edits.fields.Add(edit =>
-                {
-                    if (ReferenceEquals(staged, selected.value))
-                    {
-                        return;
-                    }
-                    AnimationMotion changed = Copy((edit.motions ?? asset.motions).First(item => item.id == motion.id));
-                    int index = Array.FindIndex(changed.extensionTracks, track => track.bindingId == editor.bindingID);
-                    AnimationExtensionTrack track = changed.extensionTracks[index];
-                    AnimationExtensionKey[] keys = track.keys.Select(key => (
-                        key.id != selected.id ? key : new AnimationExtensionKey
-                        {
-                            id = key.id,
-                            frame = key.frame,
-                            value = staged,
-                            outgoingTransitionID = key.outgoingTransitionID,
-                            outgoingCurve = key.outgoingCurve
-                        }
-                    )).ToArray();
-                    changed.extensionTracks = changed.extensionTracks.ToArray();
-                    changed.extensionTracks[index] = new AnimationExtensionTrack { bindingId = track.bindingId, keys = keys };
-                    SetEditedMotion(edit, asset, changed);
-                });
+                Control picker = SelectedExtensionKeyFields(
+                    asset,
+                    motion,
+                    extension.bindingId,
+                    editor,
+                    selected,
+                    canEdit,
+                    edits,
+                    pinned: true
+                );
+                details.Children.Insert(0, picker);
             }
             fields = AvaloniaInspectorControls.CreateInspectorSection(
-                editor.label,
+                TrackPath(editor),
                 details,
                 menu: TrackCommands(asset, motion, null, extension, canEdit)
             );

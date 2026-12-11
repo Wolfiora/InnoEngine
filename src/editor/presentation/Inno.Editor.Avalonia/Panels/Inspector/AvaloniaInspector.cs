@@ -828,14 +828,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private static bool IsInspectorPropertyVisible(
         SceneObjectSnapshot target,
         ScenePropertySnapshot property
-    ) {
-        string name = property.inspection.name;
-        return property.inspection.isVisible
-               && !(target.kind is SceneObjectKind.Scene or SceneObjectKind.Object
-                    && name.Equals("name", StringComparison.OrdinalIgnoreCase))
-               && !(target.isEnabled is not null && name is "activeSelf" or "enabled")
-               && !(target.kind == SceneObjectKind.Object && name is "tag" or "layer");
-    }
+    ) => SceneQueries.IsInspectorPropertyRowVisible(target.kind, target.isEnabled is not null, property.inspection);
 
     private static string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
 

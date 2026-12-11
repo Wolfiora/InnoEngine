@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Animation;
 using Inno.Core.Serialization;
+using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
@@ -26,12 +28,15 @@ public sealed partial class AnimationDocuments
     [ScriptingApiIgnore]
     public IEnumerable<AnimationTrackEditor> GetSelectedPropertyTracks(EditorContext context)
     {
-        if (GetSelectedObject(context) is not { } owner)
-        {
+        if (GetSelectedObject(context) is not { } owner
+            || !context.modules.TryGet(out IEditorSceneWorkspace? workspace)
+            || !workspace.CanEdit(owner.scene)
+        ) {
             yield break;
         }
-        foreach (Type type in owner.GetComponents().Select(component => component.GetType()).Distinct())
+        foreach (GameComponent component in owner.GetComponents().DistinctBy(component => component.GetType()))
         {
+            Type type = component.GetType();
             if (!m_types.TryGetTypeRef(type, out TypeRef reference))
             {
                 continue;
@@ -42,9 +47,15 @@ public sealed partial class AnimationDocuments
                 {
                     continue;
                 }
+                InspectionPropertyState inspection = InspectionMetadata.Describe(component, member.name);
+                if (inspection.isReadOnly
+                    || !SceneQueries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, component is GameBehavior, inspection)
+                ) {
+                    continue;
+                }
                 var binding = new AnimationPropertyBinding(reference.stableID, member.name);
                 yield return new PropertyTrackEditor(this, context, binding, type, member, null);
-                foreach ((string key, AnimationPropertyChannel channel) in AnimationPropertyBinding.GetChannels(m_types, member.type))
+                foreach ((string key, AnimationPropertyChannel channel) in AnimationPropertyBinding.GetChannels(m_types, type, member))
                 {
                     yield return new PropertyTrackEditor(this, context, binding with { channel = key }, type, member, channel);
                 }
@@ -114,6 +125,19 @@ public sealed partial class AnimationDocuments
         return owner is not null && workspace.scenes.Contains(owner.scene) ? owner : null;
     }
 
+    private static string GetTypePath(Type type)
+        => type.DeclaringType is { } declaring ? $"{GetTypePath(declaring)}/{type.Name}" : type.Name;
+
+    private static string GetTrackLabel(
+        Type componentType,
+        string memberName,
+        AnimationPropertyChannel? channel
+    ) {
+        string label = InspectionMetadata.GetLabel(componentType, memberName) ?? EditorDisplayNames.Nicify(memberName);
+        string path = $"{GetTypePath(componentType)}/{label}";
+        return channel is null ? path : $"{path}/{channel.label}";
+    }
+
     private sealed class PropertyTrackEditor(
         AnimationDocuments documents,
         EditorContext context,
@@ -127,13 +151,7 @@ public sealed partial class AnimationDocuments
         public override string bindingID => binding.id;
 
         /// <inheritdoc/>
-        public override string label => string.Join(" / ", menuPath.Skip(1));
-
-        /// <inheritdoc/>
-        public override IReadOnlyList<string> menuPath
-            => channel is null
-               ? ["Serialized Properties", componentType.Name, member.name]
-               : ["Serialized Properties", componentType.Name, member.name, channel.label];
+        public override string label { get; } = GetTrackLabel(componentType, member.name, channel);
 
         /// <inheritdoc/>
         public override IReadOnlyList<string> conflictingBindings
@@ -197,11 +215,7 @@ public sealed partial class AnimationDocuments
             => GetSelectedObject(context)?.GetComponents()
                 .FirstOrDefault(component => component.GetType() == componentType);
 
-        private object? ReadTargetValue(GameComponent target)
-        {
-            object? value = member.GetValue(target);
-            return channel is null ? value : channel.read(value);
-        }
+        private object? ReadTargetValue(GameComponent target) => channel is null ? member.GetValue(target) : channel.read(target, member);
 
         private AnimationExtensionValue Capture(object? value)
             => binding.Capture(documents.m_serialization, documents.m_assets, valueType, value);

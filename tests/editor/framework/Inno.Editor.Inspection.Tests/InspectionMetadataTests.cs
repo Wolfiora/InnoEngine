@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using Xunit;
 using Inno.Editor.Annotations;
@@ -16,6 +17,7 @@ public sealed class InspectionMetadataTests
         InspectionPropertyState before = InspectionMetadata.Describe(owner, nameof(InspectedValue.amount));
         Assert.False(before.isVisible);
         Assert.Equal("Amount", before.label);
+        Assert.Equal(before.label, InspectionMetadata.GetLabel(typeof(InspectedValue), nameof(InspectedValue.amount)));
         Assert.Equal("Allowed amount.", before.tooltip);
         Assert.Equal(2, before.minimum);
         Assert.Equal(8, before.maximum);
@@ -23,6 +25,7 @@ public sealed class InspectionMetadataTests
         InspectionPropertyState after = InspectionMetadata.Describe(owner, nameof(InspectedValue.amount));
         Assert.True(after.isVisible);
         Assert.False(before.isVisible);
+        Assert.Equal("Runtime Value", InspectionMetadata.GetLabel(typeof(InspectedValue), nameof(InspectedValue.runtimeValue)));
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetName().Name),
             name => name is not null && name.Contains("Avalonia", StringComparison.Ordinal)
@@ -36,6 +39,13 @@ public sealed class InspectionMetadataTests
         Assert.True(InspectionMetadata.Describe(owner, nameof(InspectedValue.locked)).isReadOnly);
         Assert.True(InspectionMetadata.Describe(owner, nameof(InspectedValue.amount), readOnly: true).isReadOnly);
         Assert.False(InspectionMetadata.Describe(owner, nameof(InspectedValue.amount)).isReadOnly);
+    }
+
+    [Fact]
+    public void NonBrowsableMemberStaysHiddenWhenItsShowConditionMatches()
+    {
+        var owner = new InspectedValue { enabled = true };
+        Assert.False(InspectionMetadata.Describe(owner, nameof(InspectedValue.runtimeValue)).isVisible);
     }
 
     [Fact]
@@ -59,6 +69,7 @@ public sealed class InspectionMetadataTests
         public bool enabled { get; set; }
 
         [ShowIf(nameof(enabled))]
+        [DisplayName("Display Name")]
         [InspectorName("Amount")]
         [Tooltip("Allowed amount.")]
         [InspectionRange(2, 8)]
@@ -66,5 +77,10 @@ public sealed class InspectionMetadataTests
 
         [InspectorReadOnly]
         public int locked { get; set; }
+
+        [Browsable(false)]
+        [DisplayName("Runtime Value")]
+        [ShowIf(nameof(enabled))]
+        public int runtimeValue { get; set; }
     }
 }

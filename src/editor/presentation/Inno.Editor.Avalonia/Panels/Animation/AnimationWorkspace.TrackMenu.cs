@@ -49,22 +49,15 @@ internal sealed partial class AnimationWorkspace
             {
                 continue;
             }
-            IReadOnlyList<string> path = editor.menuPath;
-            string category = path.Count > 1 ? string.Join(" / ", path.Take(path.Count - 1)) : string.Empty;
             choices.Add(
-                new TrackChoice(
-                    path.Count == 0 ? editor.label : path[^1],
-                    category,
-                    editor.bindingID,
-                    () => AddRegisteredTrack(asset, motion, editor)
-                )
+                new TrackChoice(TrackPath(editor), editor.bindingID, () => AddRegisteredTrack(asset, motion, editor))
             );
         }
         choices.Sort(static (
             left,
             right
-        ) => StringComparer.CurrentCultureIgnoreCase.Compare(left.category, right.category));
-        choices.Add(new TrackChoice("Scalar…", "Custom binding", string.Empty, () => AddScalarTrack(asset, motion)));
+        ) => StringComparer.OrdinalIgnoreCase.Compare(left.path, right.path));
+        choices.Add(new TrackChoice("Custom binding/Scalar…", string.Empty, () => AddScalarTrack(asset, motion)));
         return choices;
     }
 
@@ -148,7 +141,13 @@ internal sealed partial class AnimationWorkspace
 
     private AnimationTrackEditor? FindTrackEditor(string binding) => m_documents?.FindTrackEditor(m_context, binding);
 
-    private string TrackLabel(string binding) => FindTrackEditor(binding)?.label ?? binding;
+    private string TrackLabel(string binding) => FindTrackEditor(binding) is { } editor ? TrackPath(editor) : binding;
+
+    private static string TrackPath(AnimationTrackEditor editor)
+    {
+        IReadOnlyList<string> path = editor.menuPath;
+        return path.Count > 0 ? string.Join("/", path) : editor.label;
+    }
 
     private static void ShowTrackPicker(
         Control anchor,
@@ -197,7 +196,7 @@ internal sealed partial class AnimationWorkspace
         void Filter()
         {
             string[] terms = (search.Text ?? string.Empty).Split(
-                ' ',
+                [' ', '/'],
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
             );
             TrackChoice[] matches = choices
@@ -242,24 +241,16 @@ internal sealed partial class AnimationWorkspace
 
     private static Control TrackChoiceView(TrackChoice? choice)
     {
-        var name = new TextBlock { Text = choice?.label, TextTrimming = TextTrimming.CharacterEllipsis };
-        var category = new TextBlock
-        {
-            Text = choice?.category,
-            Classes = { "secondary" },
-            FontSize = 11,
-            IsVisible = !string.IsNullOrEmpty(choice?.category),
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        return new StackPanel { Spacing = 1, Children = { name, category } };
+        var label = new TextBlock { Text = choice?.path, TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTip.SetTip(label, choice?.path);
+        return label;
     }
 
     private sealed record TrackChoice(
-        string label,
-        string category,
+        string path,
         string binding,
         Action execute
     ) {
-        internal string searchText { get; } = $"{category} {label} {binding}";
+        internal string searchText { get; } = $"{path} {binding}";
     }
 }

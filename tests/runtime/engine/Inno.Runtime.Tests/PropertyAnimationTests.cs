@@ -19,7 +19,15 @@ public sealed class PropertyAnimationTests
     {
         using EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
-                new DotNetAssemblyCatalogSource(typeof(PropertyAnimationTests).Assembly),
+                new StaticAssemblyCatalogSource(
+                    [
+                        typeof(PropertyAnimationTests).Assembly,
+                        typeof(PropertyAnimator).Assembly,
+                        typeof(Transform).Assembly,
+                        typeof(AnimationMotion).Assembly
+                    ],
+                    []
+                ),
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             )
@@ -32,7 +40,7 @@ public sealed class PropertyAnimationTests
         });
         Guid transformID = host.types.GetTypeRef(typeof(Transform)).stableID;
         var position = new AnimationPropertyBinding(transformID, nameof(Transform.localPosition), "x");
-        var rotation = new AnimationPropertyBinding(transformID, nameof(Transform.localEulerAnglesXYZDegrees), "y");
+        var rotation = new AnimationPropertyBinding(transformID, nameof(Transform.localRotation), "y");
         var scale = new AnimationPropertyBinding(transformID, nameof(Transform.localScale));
         Guid testTypeID = host.types.GetTypeRef(typeof(AnimatedSettings)).stableID;
         var flag = new AnimationPropertyBinding(testTypeID, nameof(AnimatedSettings.flag));
@@ -40,6 +48,8 @@ public sealed class PropertyAnimationTests
         string transition = Assert.Single(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(float))).Key;
         string customTransition = Assert.Single(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(int))).Key;
         Assert.Empty(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(bool)));
+        var internalEuler = new AnimationPropertyBinding(transformID, nameof(Transform.localEulerAnglesXYZDegrees));
+        Assert.Null(internalEuler.Resolve(host.types, host.serialization));
 
         var motion = new AnimationMotion
         {

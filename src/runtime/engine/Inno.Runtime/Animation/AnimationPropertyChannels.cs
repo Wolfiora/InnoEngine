@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Serialization;
 
 namespace Inno.Runtime;
 
@@ -15,9 +16,21 @@ public abstract class AnimationPropertyChannels
     public abstract Type valueType { get; }
 
     /// <summary>
-    /// Gets stable channel names and their accessors.
+    /// Gets stable channel names and accessors for a declared property.
     /// </summary>
-    public abstract IReadOnlyDictionary<string, AnimationPropertyChannel> channels { get; }
+    /// <param name="componentType">
+    /// The concrete component type exposing the property.
+    /// </param>
+    /// <param name="property">
+    /// The eligible serialized property.
+    /// </param>
+    /// <returns>
+    /// The supported channels, or an empty dictionary.
+    /// </returns>
+    public abstract IReadOnlyDictionary<string, AnimationPropertyChannel> GetChannels(
+        Type componentType,
+        SerializationMemberMetadata property
+    );
 }
 
 /// <summary>
@@ -30,14 +43,14 @@ public abstract class AnimationPropertyChannels
 /// The name shown in the editor.
 /// </param>
 /// <param name="read">
-/// Reads the channel from the owning property value.
+/// Reads the channel from the component and property.
 /// </param>
-/// <param name="replace">
-/// Returns the property value with only this channel replaced.
+/// <param name="write">
+/// Updates the owning property while preserving the other channels.
 /// </param>
 public sealed record AnimationPropertyChannel(
     Type valueType,
     string label,
-    Func<object?, object?> read,
-    Func<object?, object?, object?> replace
+    Func<object, SerializationMemberMetadata, object?> read,
+    Action<object, SerializationMemberMetadata, object?> write
 );

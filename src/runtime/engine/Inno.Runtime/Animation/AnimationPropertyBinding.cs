@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Inno.Animation;
@@ -32,8 +33,7 @@ public readonly record struct AnimationPropertyBinding(
     private static readonly ConditionalWeakTable<TypeCacheSnapshot, Dictionary<Type, Dictionary<string, AnimationPropertyTransition>>>
         TRANSITIONS = new();
 
-    private static readonly ConditionalWeakTable<TypeCacheSnapshot, Dictionary<Type, IReadOnlyDictionary<string, AnimationPropertyChannel>>>
-        CHANNELS = new();
+    private static readonly ConditionalWeakTable<TypeCacheSnapshot, Dictionary<Type, List<AnimationPropertyChannels>>> CHANNELS = new();
 
     /// <summary>
     /// Gets the stable identifier stored in an extension track.
@@ -72,7 +72,7 @@ public readonly record struct AnimationPropertyBinding(
             return null;
         }
         AnimationPropertyChannel? accessor = null;
-        if (channel != null && !GetChannels(types, property.type).TryGetValue(channel, out accessor))
+        if (channel != null && !GetChannels(types, component!, property).TryGetValue(channel, out accessor))
         {
             return null;
         }
@@ -161,10 +161,10 @@ public readonly record struct AnimationPropertyBinding(
     /// The member's generated serialization metadata.
     /// </param>
     /// <returns>
-    /// Whether the member supports readable and writable runtime access.
+    /// Whether the member supports persistence and readable and writable runtime access.
     /// </returns>
     public static bool IsEligible(SerializationMemberMetadata metadata)
-        => (metadata.visibility & PropertyVisibility.Transient) == PropertyVisibility.Transient;
+        => (metadata.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
 
     /// <summary>
     /// Lists animatable channels supplied by the current generation for a property declaration.
@@ -172,17 +172,45 @@ public readonly record struct AnimationPropertyBinding(
     /// <param name="types">
     /// The type catalog used for provider discovery.
     /// </param>
-    /// <param name="valueType">
-    /// The declared property type.
+    /// <param name="componentType">
+    /// The concrete component type exposing the property.
+    /// </param>
+    /// <param name="property">
+    /// The eligible serialized property.
     /// </param>
     /// <returns>
     /// The channels supplied by providers for the declared type.
     /// </returns>
     public static IReadOnlyDictionary<string, AnimationPropertyChannel> GetChannels(
         TypeCatalog types,
-        Type valueType
-    ) => CHANNELS.GetValue(types.current, DiscoverChannels).GetValueOrDefault(valueType)
-         ?? System.Collections.ObjectModel.ReadOnlyDictionary<string, AnimationPropertyChannel>.Empty;
+        Type componentType,
+        SerializationMemberMetadata property
+    ) {
+        List<AnimationPropertyChannels>? providers = CHANNELS.GetValue(types.current, DiscoverChannels).GetValueOrDefault(property.type);
+        if (providers is null)
+        {
+            return ReadOnlyDictionary<string, AnimationPropertyChannel>.Empty;
+        }
+        if (providers.Count == 1)
+        {
+            return providers[0].GetChannels(componentType, property);
+        }
+
+        var channels = new Dictionary<string, AnimationPropertyChannel>(StringComparer.Ordinal);
+        foreach (AnimationPropertyChannels provider in providers)
+        {
+            foreach ((string key, AnimationPropertyChannel channel) in provider.GetChannels(componentType, property))
+            {
+                if (!channels.TryAdd(key, channel))
+                {
+                    throw new InvalidOperationException(
+                        $"Multiple channel providers supply '{key}' for {componentType.Name}.{property.name}."
+                    );
+                }
+            }
+        }
+        return channels;
+    }
 
     /// <summary>
     /// Lists the curve transitions supplied by the current generation for a property declaration.
@@ -255,9 +283,12 @@ public readonly record struct AnimationPropertyBinding(
         }
         if (property.channel is { } channel)
         {
-            value = channel.replace(property.member.GetValue(target), value);
+            channel.write(target, property.member, value);
         }
-        property.member.SetValue(target, value);
+        else
+        {
+            property.member.SetValue(target, value);
+        }
     }
 
     private static Dictionary<string, AnimationPropertyTransition>? FindTransitions(
@@ -285,16 +316,21 @@ public readonly record struct AnimationPropertyBinding(
         return transitions;
     }
 
-    private static Dictionary<Type, IReadOnlyDictionary<string, AnimationPropertyChannel>> DiscoverChannels(TypeCacheSnapshot types)
+    private static Dictionary<Type, List<AnimationPropertyChannels>> DiscoverChannels(TypeCacheSnapshot types)
     {
-        var channels = new Dictionary<Type, IReadOnlyDictionary<string, AnimationPropertyChannel>>();
+        var channels = new Dictionary<Type, List<AnimationPropertyChannels>>();
         foreach (TypeRef reference in types.GetSubTypesOf<AnimationPropertyChannels>())
         {
             Type type = reference.Resolve(types);
             if (!type.IsAbstract && types.CanCreateInstance(reference)
                 && types.CreateInstance(type) is AnimationPropertyChannels provider
             ) {
-                channels.Add(provider.valueType, provider.channels);
+                if (!channels.TryGetValue(provider.valueType, out List<AnimationPropertyChannels>? providers))
+                {
+                    providers = [];
+                    channels.Add(provider.valueType, providers);
+                }
+                providers.Add(provider);
             }
         }
         return channels;
