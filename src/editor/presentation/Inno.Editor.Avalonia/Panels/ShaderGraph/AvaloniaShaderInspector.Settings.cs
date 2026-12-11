@@ -165,31 +165,32 @@ internal sealed partial class AvaloniaShaderInspector
         var content = new StackPanel { Classes = { "inspector-fields" } };
         string title = nodeGraph ? "Reusable Shader Node" : "Graph Settings";
         GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection(title, content));
-        AddInspectorText(content, $"{graph.nodes.Count} nodes · {graph.edges.Count} connections", secondary: true);
+        string statistics = $"{graph.nodes.Count} nodes · {graph.edges.Count} connections";
         if (nodeGraph)
         {
+            AddInspectorText(content, statistics, secondary: true);
             AddInspectorText(content, "Select a node to inspect its ports.", secondary: true);
             return;
         }
-        if (!m_interactions.TryGetModule(out ShaderDocuments? documents) || documents is null)
-        {
-            return;
-        }
 
-        try
+        if (m_interactions.TryGetModule(out ShaderDocuments? documents) && documents is not null)
         {
-            (string name, string targetID) = documents.ReadGraphSettings(graph);
-            AddGraphName(content, snapshot, name);
-            if (m_interactions.TryGetModule(out ShaderGraphDefinitions? definitions) && definitions is not null)
+            try
             {
-                AddGraphTarget(content, targetID, definitions.targets.ids);
+                (string name, string targetID) = documents.ReadGraphSettings(graph);
+                AddGraphName(content, snapshot, name);
+                if (m_interactions.TryGetModule(out ShaderGraphDefinitions? definitions) && definitions is not null)
+                {
+                    AddGraphTarget(content, targetID, definitions.targets.ids);
+                }
+            }
+            catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
+                                            && RetirementPendingException.Find(failure) is null)
+            {
+                AddInspectorText(content, failure.Message, secondary: true);
             }
         }
-        catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
-        {
-            AddInspectorText(content, failure.Message, secondary: true);
-        }
+        AddInspectorText(content, statistics, secondary: true);
     }
 
     private void AddGraphName(
