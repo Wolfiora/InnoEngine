@@ -18,7 +18,6 @@ public sealed class AvaloniaInspectorControls
 {
     internal const string LABEL_SCOPE = "inspector-label-scope";
     private const double DEFAULT_LABEL_FRACTION = 0.4;
-    private const double NARROW_WIDTH = 208;
     private const double DIVIDER_WIDTH = 8;
     private const double MINIMUM_LABEL_WIDTH = 72;
 
@@ -117,13 +116,11 @@ public sealed class AvaloniaInspectorControls
         {
             Classes = { "inspector-property-label" },
             Text = title,
-            TextWrapping = TextWrapping.Wrap,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
-        if (tooltip.Length != 0)
-        {
-            ToolTip.SetTip(label, tooltip);
-        }
+        ToolTip.SetTip(label, tooltip.Length == 0 ? title : tooltip);
         return label;
     }
 
@@ -132,14 +129,25 @@ public sealed class AvaloniaInspectorControls
         Control caption,
         Control field
     ) {
-        label.TextWrapping = TextWrapping.NoWrap;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        ArgumentNullException.ThrowIfNull(field);
         if (field is IInspectorPropertyHeader property)
         {
             property.propertySection.SetCaption(label, caption);
             return field;
         }
-        return CreatePropertyRow(label, caption, field, stackWhenNarrow: false);
+        if (field is TextBox or ComboBox or NumericUpDown or CheckBox)
+        {
+            field.Classes.Add("inspector-input");
+        }
+        if (field is NumericUpDown number)
+        {
+            number.ShowButtonSpinner = false;
+            if (!number.IsReadOnly)
+            {
+                BindSpinnerlessNumber(label, number);
+            }
+        }
+        return new PropertyRow(caption, field);
     }
 
     internal static Control CreatePropertyRow(
@@ -149,7 +157,7 @@ public sealed class AvaloniaInspectorControls
         Action<TextBlock>? configureLabel = null
     ) {
         TextBlock label = CreatePropertyLabel(title, tooltip);
-        Control row = CreatePropertyRow(label, label, field, stackWhenNarrow: true);
+        Control row = CreatePropertyRow(label, label, field);
         configureLabel?.Invoke(label);
         return row;
     }
@@ -210,9 +218,7 @@ public sealed class AvaloniaInspectorControls
         {
             header.Classes.Add("inspector-property-header");
             disclosure.Classes.Add("inspector-property-foldout");
-            label = CreatePropertyLabel(title, tooltip.Length == 0 ? title : tooltip);
-            label.TextWrapping = TextWrapping.NoWrap;
-            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            label = CreatePropertyLabel(title, tooltip);
             disclosure.Content = label;
             AddCell(disclosure, GridLength.Star);
         }
@@ -396,28 +402,6 @@ public sealed class AvaloniaInspectorControls
         }
     }
 
-    private static Control CreatePropertyRow(
-        TextBlock label,
-        Control caption,
-        Control field,
-        bool stackWhenNarrow
-    ) {
-        ArgumentNullException.ThrowIfNull(field);
-        if (field is TextBox or ComboBox or NumericUpDown or CheckBox)
-        {
-            field.Classes.Add("inspector-input");
-        }
-        if (field is NumericUpDown number)
-        {
-            number.ShowButtonSpinner = false;
-            if (!number.IsReadOnly)
-            {
-                BindSpinnerlessNumber(label, number);
-            }
-        }
-        return new PropertyRow(caption, field, stackWhenNarrow);
-    }
-
     private static void BindSpinnerlessNumber(
         TextBlock label,
         NumericUpDown number
@@ -455,7 +439,7 @@ public sealed class AvaloniaInspectorControls
 
     /// <summary>
     /// Lays out a caption beside a field and aligns it with the field's first row.
-    /// Derived grids may move the caption and field into separate rows for narrow layouts.
+    /// Derived grids assign the caption and field to their columns before layout.
     /// </summary>
     internal class FieldRow : Grid
     {
@@ -590,8 +574,6 @@ public sealed class AvaloniaInspectorControls
 
     private sealed class PropertyRow : FieldRow
     {
-        private readonly bool m_stackWhenNarrow;
-
         private readonly Border m_divider = new()
         {
             Classes = { "inspector-label-divider" },
@@ -600,14 +582,11 @@ public sealed class AvaloniaInspectorControls
 
         internal PropertyRow(
             Control label,
-            Control field,
-            bool stackWhenNarrow
+            Control field
         ) : base(label, field)
         {
-            m_stackWhenNarrow = stackWhenNarrow;
             Classes.Add("inspector-property-row");
             ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
-            RowDefinitions = new RowDefinitions("Auto,Auto");
             SetColumn(m_divider, 1);
             SetColumn(field, 2);
             Children.Insert(1, m_divider);
@@ -632,17 +611,10 @@ public sealed class AvaloniaInspectorControls
 
         private void ArrangeColumns(double width)
         {
-            bool narrow = width > 0 && width < NARROW_WIDTH;
-            bool stack = narrow && m_stackWhenNarrow;
             double fraction = GetValue(LABEL_FRACTION_PROPERTY);
-            double labelMinWidth = narrow ? Math.Min(MINIMUM_LABEL_WIDTH, Math.Max(0, (width - DIVIDER_WIDTH) / 2)) : MINIMUM_LABEL_WIDTH;
-            ColumnDefinitions[0].MinWidth = stack ? 0 : labelMinWidth;
-            ColumnDefinitions[0].Width = new GridLength(stack ? 0 : fraction, GridUnitType.Star);
-            ColumnDefinitions[1].Width = new GridLength(stack ? 0 : DIVIDER_WIDTH);
-            ColumnDefinitions[2].Width = new GridLength(stack ? 1 : 1 - fraction, GridUnitType.Star);
-            SetColumn(label, stack ? 2 : 0);
-            SetRow(field, stack ? 1 : 0);
-            m_divider.IsVisible = !stack;
+            ColumnDefinitions[0].MinWidth = Math.Clamp((width - DIVIDER_WIDTH) / 2, 0, MINIMUM_LABEL_WIDTH);
+            ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
+            ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
         }
 
         private void BeginResize(
