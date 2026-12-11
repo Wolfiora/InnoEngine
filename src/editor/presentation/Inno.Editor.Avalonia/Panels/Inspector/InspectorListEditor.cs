@@ -70,6 +70,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
             Children = { m_add, m_remove }
         };
         var body = new StackPanel { Classes = { "inspector-list" }, Spacing = 4, Children = { m_rows, tools } };
+        Classes.Set("inspector-property-list", propertyHeader);
         Content = AvaloniaInspectorControls.CreateInspectorSection(
             title,
             body,

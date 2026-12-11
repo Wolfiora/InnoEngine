@@ -685,6 +685,13 @@
   <Style Selector="StackPanel.inspector-list">
     <Setter Property="Margin" Value="1,0,1,3" />
   </Style>
+  <Style Selector=":is(ContentControl).inspector-property-list">
+    <!-- Include the 10-DIP chevron gutter in the list's bounds. -->
+    <Setter Property="Margin" Value="-10,0,0,0" />
+  </Style>
+  <Style Selector=".inspector-property-list > Grid > Border.inspector-section-body > StackPanel.inspector-list">
+    <Setter Property="Margin" Value="11,0,1,3" />
+  </Style>
   <Style Selector="Border.inspector-list-row">
     <Setter Property="Padding" Value="4" />
     <Setter Property="CornerRadius" Value="3" />
