@@ -100,7 +100,12 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             IsVisible = canEdit && canChangeCount,
             Children = { m_add, m_remove }
         };
-        var body = new StackPanel { Spacing = 2, Children = { m_rows, tools } };
+        var body = new StackPanel
+        {
+            Classes = { "inspector-list-body" },
+            Spacing = 2,
+            Children = { m_rows, tools }
+        };
         m_section = AvaloniaInspectorControls.CreateInspectorSection(
             title,
             body,
@@ -265,12 +270,20 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 2
         };
-        if (handle is not null)
-        {
-            content.Children.Add(handle);
-        }
         Control property = AvaloniaInspectorControls.CreatePropertyRow(caption, captionHost, field);
-        Grid.SetColumn(property, 1);
+        if (handle is not null && property is AvaloniaInspectorControls.IInspectorPropertyHeader header)
+        {
+            header.propertySection.SetHeaderPrefix(handle);
+            Grid.SetColumnSpan(property, 2);
+        }
+        else
+        {
+            Grid.SetColumn(property, 1);
+            if (handle is not null)
+            {
+                content.Children.Add(handle);
+            }
+        }
         Grid.SetColumn(validation, 1);
         Grid.SetRow(validation, 1);
         content.Children.Add(property);
@@ -385,6 +398,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.SizeAll),
             Focusable = true,
+            Width = 12,
             Height = 24,
             VerticalAlignment = VerticalAlignment.Top,
             Padding = new Thickness(2, 0)

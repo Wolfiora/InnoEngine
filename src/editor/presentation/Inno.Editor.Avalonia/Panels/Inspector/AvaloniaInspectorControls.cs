@@ -275,13 +275,12 @@ public sealed class AvaloniaInspectorControls
             collapse.Header = body.IsVisible ? "Collapse" : "Expand";
             expansionChanged?.Invoke(body.IsVisible);
         };
-        var section = new InspectorSection(header, disclosure, propertyActions);
+        var section = new InspectorSection(header, disclosure, propertyActions, sectionBody);
         if (fullWidth)
         {
             section.Children.Insert(0, new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
             header.Classes.Add("inspector-component-band-content");
         }
-        section.Children.Add(sectionBody);
         return section;
 
         void AddCell(
@@ -525,17 +524,21 @@ public sealed class AvaloniaInspectorControls
         private readonly Grid m_header;
         private readonly ToggleButton m_disclosure;
         private readonly StackPanel? m_propertyActions;
+        private readonly Border m_body;
 
         internal InspectorSection(
             Grid header,
             ToggleButton disclosure,
-            StackPanel? propertyActions
+            StackPanel? propertyActions,
+            Border body
         ) {
             m_header = header;
             m_disclosure = disclosure;
             m_propertyActions = propertyActions;
+            m_body = body;
             RowDefinitions = new RowDefinitions("Auto,Auto");
             Children.Add(header);
+            Children.Add(body);
         }
 
         InspectorSection IInspectorPropertyHeader.propertySection => this;
@@ -544,6 +547,16 @@ public sealed class AvaloniaInspectorControls
         protected override Type StyleKeyOverride => typeof(Grid);
 
         internal void AddHeaderAction(Control action) => m_propertyActions?.Children.Insert(0, action);
+
+        internal void SetHeaderPrefix(Control prefix)
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*");
+            ColumnSpacing = 2;
+            SetColumn(m_header, 1);
+            SetColumn(m_body, 1);
+            prefix.VerticalAlignment = VerticalAlignment.Center;
+            Children.Insert(0, prefix);
+        }
 
         internal void SetCaption(
             TextBlock label,

@@ -54,6 +54,7 @@
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#33363E</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#222427</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#2A2D32</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionBodyBorderBrush">#383B42</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#4C4F56</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#C3C5CB</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#5F6269</SolidColorBrush>
@@ -222,6 +223,7 @@
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#E9EBF1</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#F4F5F7</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#EBEDF1</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionBodyBorderBrush">#D9DDE5</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#9FA2A8</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#73767C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#C3C5CB</SolidColorBrush>
@@ -693,6 +695,17 @@
   </Style>
   <Style Selector="Border.inspector-section-body.inspector-property-body">
     <Setter Property="Padding" Value="0,2,0,2" />
+  </Style>
+  <Style Selector="Border.inspector-list-row Grid.inspector-property-header">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.inspector-list-row Border.inspector-property-body">
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorInspectorCollectionBodyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
+  </Style>
+  <Style Selector="StackPanel.inspector-list-body">
+    <Setter Property="Margin" Value="2,0" />
   </Style>
   <Style Selector="StackPanel.inspector-property-children">
     <Setter Property="Margin" Value="15,0,0,0" />
