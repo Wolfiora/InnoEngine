@@ -75,7 +75,7 @@ internal sealed partial class AnimationWorkspace
             transport,
             preview,
             status,
-            InspectorSection("Parameters", parameters),
+            parameters,
             m_stateInspector
         );
         return m_graphHost;
@@ -92,6 +92,15 @@ internal sealed partial class AnimationWorkspace
         bool pointer = args.TryGetPosition(canvas, out Point point);
         GraphPosition position = pointer ? canvas.ToGraph(point) : canvas.FindInsertionPosition();
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
+        Guid stateID = pointer
+                       ? Guid.TryParse(canvas.FindNode(position)?.value, out Guid hit) ? hit : Guid.Empty
+                       : graph.selectedNodes.FirstOrDefault();
+        if (asset.TryGetState(stateID, out _))
+        {
+            menu.Items.Add(AnimationMenuItem("Set Default", SetDefault, graph.canEdit && stateID != asset.defaultState));
+            menu.Items.Add(AnimationMenuItem("Delete State", DeleteState, graph.canEdit));
+            menu.Items.Add(new Separator());
+        }
         menu.Items.Add(AnimationMenuItem("New State", () => AddState(blend: false), graph.canEdit));
         menu.Items.Add(AnimationMenuItem("New Blend Tree State", () => AddState(blend: true), graph.canEdit));
         menu.Items.Add(AnimationMenuItem("New Blend Tree", AddTree, graph.canEdit));
@@ -109,6 +118,29 @@ internal sealed partial class AnimationWorkspace
         menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
         args.Handled = true;
         menu.Open(canvas);
+
+        void SetDefault()
+        {
+            if (ReferenceEquals(m_asset, asset) && mode == AnimationEditorMode.StateMachine && graph.canEdit)
+            {
+                QueueEdit(new AnimationEdit { defaultState = stateID });
+            }
+        }
+
+        void DeleteState()
+        {
+            if (!ReferenceEquals(m_asset, asset) || mode != AnimationEditorMode.StateMachine || !graph.canEdit)
+            {
+                return;
+            }
+            AnimationState[] remaining = asset.states.Where(item => item.id != stateID).ToArray();
+            QueueEdit(new AnimationEdit
+            {
+                states = remaining,
+                defaultState = stateID == asset.defaultState ? remaining.FirstOrDefault().id : asset.defaultState,
+                transitions = asset.transitions.Where(edge => edge.from != stateID && edge.to != stateID).ToArray()
+            });
+        }
 
         void AddState(bool blend)
         {
@@ -173,13 +205,13 @@ internal sealed partial class AnimationWorkspace
     ) {
         if (asset.TryGetState(target.item, out AnimationState state))
         {
-            return InspectorSection("Properties", StateFields(asset, state, edits));
+            return StateProperties(asset, state, edits);
         }
         AnimationTransition transition = asset.transitions.FirstOrDefault(edge => edge.id == target.edge);
         return transition.id == Guid.Empty ? null : InspectorSection("Properties", TransitionFields(asset, transition, edits));
     }
 
-    private Control StateFields(
+    private Control StateProperties(
         AnimationAsset asset,
         AnimationState state,
         InspectionEdits edits
@@ -193,6 +225,8 @@ internal sealed partial class AnimationWorkspace
                 .Concat(asset.blendTrees.Select(item => new Choice<Guid>(item.id, item.name))),
             state.motionID
         );
+        int appliedMotion = motion.SelectedIndex;
+        decimal? appliedSpeed = speed.Value;
         edits.fields.Add(edit =>
         {
             AnimationState changed = state;
@@ -204,24 +238,14 @@ internal sealed partial class AnimationWorkspace
                 edit.states = asset.states.Select(item => item.id == changed.id ? changed : item).ToArray();
             }
         });
-        return Column(
-            Field("Name", name),
-            Field("Motion", motion),
-            Field("Speed", speed),
-            Row(
-                Button("Set Default", () => QueueEdit(new AnimationEdit { defaultState = state.id })),
-                Button("Delete State", () =>
-                {
-                    AnimationState[] remaining = asset.states.Where(item => item.id != state.id).ToArray();
-                    QueueEdit(new AnimationEdit
-                    {
-                        states = remaining,
-                        defaultState = state.id == asset.defaultState ? remaining.FirstOrDefault().id : asset.defaultState,
-                        transitions = asset.transitions.Where(edge => edge.from != state.id && edge.to != state.id).ToArray()
-                    });
-                })
-            )
-        );
+        Button reset = Button("Reset", () =>
+        {
+            name.Text = state.name;
+            motion.SelectedIndex = appliedMotion;
+            speed.Value = appliedSpeed;
+        });
+        ToolTip.SetTip(reset, "Restore the last applied State properties.");
+        return InspectorSection("Properties", Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed)), reset);
     }
 
     private Control TransitionFields(
@@ -307,7 +331,7 @@ internal sealed partial class AnimationWorkspace
                 timestamp = 0;
             }
         );
-        Control parameters = Parameters(asset, canEdit, edits, parameter =>
+        Control parameters = ParameterSection(asset, canEdit, edits, parameter =>
         {
             previewValues[parameter.id] = parameter;
             SetPreviewParameter(parameter);

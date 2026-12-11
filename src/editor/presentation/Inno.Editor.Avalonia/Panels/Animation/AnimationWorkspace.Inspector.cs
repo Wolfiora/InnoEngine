@@ -84,8 +84,13 @@ internal sealed partial class AnimationWorkspace
         }
         var (transport, preview, status, parameters, advance) = StatePreview(asset, null, canEdit, edits, pinned: true);
         m_advancePinnedPreview = advance;
-        Control section = InspectorSection("Parameters", parameters);
-        return CreateInspection(canEdit ? edits : null, transport, preview, status, fields is null ? [section] : [section, fields]);
+        return CreateInspection(
+            canEdit ? edits : null,
+            transport,
+            preview,
+            status,
+            fields is null ? [parameters] : [parameters, fields]
+        );
     }
 
     private AnimationInspection? PinnedBlendInspection(
@@ -107,10 +112,7 @@ internal sealed partial class AnimationWorkspace
             PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
             BlendPreviewSurface(asset, tree, preview, pinned: true),
             null,
-            InspectorSection(
-                "Parameters",
-                Parameters(asset, canEdit, edits, parameter => preview.SetValue(parameter.defaultFloat), tree.parameterID)
-            ),
+            ParameterSection(asset, canEdit, edits, parameter => preview.SetValue(parameter.defaultFloat), tree.parameterID),
             index >= 0
             ? InspectorSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
             : InspectorSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
@@ -170,7 +172,7 @@ internal sealed partial class AnimationWorkspace
         return CreateInspection(canEdit ? edits : null, null, preview, null, fields is null ? [settings] : [fields, settings]);
     }
 
-    private Control Parameters(
+    private Control ParameterSection(
         AnimationAsset asset,
         bool canEdit,
         InspectionEdits edits,
@@ -238,6 +240,7 @@ internal sealed partial class AnimationWorkspace
                 }
             }
         }
+        Button? add = null;
         if (canEdit)
         {
             var menu = new MenuFlyout();
@@ -250,15 +253,9 @@ internal sealed partial class AnimationWorkspace
                 ) => AddParameter(asset, kind);
                 menu.Items.Add(item);
             }
-            list.Children.Add(new Button
-            {
-                Classes = { "inspector-add" },
-                Content = "Add Parameter",
-                Flyout = menu,
-                HorizontalAlignment = HorizontalAlignment.Center
-            });
+            add = new Button { Content = "Add Parameter", Flyout = menu };
         }
-        return list;
+        return InspectorSection("Parameters", list, add);
     }
 
     private void ConfigureParameterMenu(
@@ -363,13 +360,7 @@ internal sealed partial class AnimationWorkspace
         if (previewTools is not null || preview is not null)
         {
             var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
-            var heading = new WrapPanel { ItemSpacing = 8, LineSpacing = 4 };
-            heading.Children.Add(InspectorHeading("Preview"));
-            if (previewTools is not null)
-            {
-                heading.Children.Add(previewTools);
-            }
-            previewSection.Children.Add(heading);
+            previewSection.Children.Add(InspectorHeading("Preview", previewTools));
             if (preview is not null)
             {
                 previewSection.Children.Add(new Border { Classes = { "document-inspector-preview" }, Child = preview });
@@ -419,15 +410,26 @@ internal sealed partial class AnimationWorkspace
 
     private static Control InspectorSection(
         string title,
-        Control content
+        Control content,
+        Control? action = null
     ) => new StackPanel
     {
         Classes = { "document-inspector-section" },
-        Children = { InspectorHeading(title), content }
+        Children = { InspectorHeading(title, action), content }
     };
 
-    private static TextBlock InspectorHeading(string title)
-        => new() { Text = title, Classes = { "document-inspector-heading" } };
+    private static Control InspectorHeading(
+        string title,
+        Control? action
+    ) {
+        var heading = new TextBlock { Text = title, Classes = { "document-inspector-heading" } };
+        return action is null ? heading : new WrapPanel
+        {
+            ItemSpacing = 8,
+            LineSpacing = 4,
+            Children = { heading, action }
+        };
+    }
 
     private static Control PreviewMessage(string text)
         => new Border

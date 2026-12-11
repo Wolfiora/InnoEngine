@@ -322,6 +322,8 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
     internal GraphPosition ToGraph(Point point)
         => new((float)((point.X - m_state.pan.x) / m_state.zoom), (float)((point.Y - m_state.pan.y) / m_state.zoom));
 
+    internal GraphNodeID? FindNode(GraphPosition position) => HitNode(position)?.record.id;
+
     private void DrawCanvas(DrawingContext context)
     {
         context.FillRectangle(Brush("EditorCanvasBrush"), new Rect(Bounds.Size));

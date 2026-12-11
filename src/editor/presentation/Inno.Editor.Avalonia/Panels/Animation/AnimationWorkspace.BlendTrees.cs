@@ -208,10 +208,7 @@ internal sealed partial class AnimationWorkspace
             transport,
             BlendPreviewSurface(asset, tree, preview),
             null,
-            InspectorSection(
-                "Parameters",
-                Parameters(asset, canEdit, edits, value => setPreviewValue?.Invoke(value.defaultFloat), tree.parameterID)
-            ),
+            ParameterSection(asset, canEdit, edits, value => setPreviewValue?.Invoke(value.defaultFloat), tree.parameterID),
             fields
         );
         return new Grid { Children = { m_blendGraphHost, toolbar } };
