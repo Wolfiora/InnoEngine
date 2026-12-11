@@ -4,7 +4,7 @@
   <UserControl.Styles>
     <Style Selector="ToggleButton.animation-foldout-header">
       <Setter Property="Background" Value="{DynamicResource EditorDividerBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource EditorAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorFocusBrush}" />
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Template">
         <ControlTemplate>
