@@ -4,9 +4,13 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
 
 namespace Inno.Editor.Avalonia;
 
@@ -153,15 +157,28 @@ internal sealed class InspectorListEditor<T> : ContentControl
             Changed();
         });
         field.IsEnabled = m_canEdit;
-        var caption = new TextBlock { Text = label, Classes = { "secondary" } };
-        var details = new StackPanel { Spacing = 3, Children = { caption, field } };
-        var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 4 };
+        var caption = new TextBlock
+        {
+            Text = label,
+            Classes = { "secondary" },
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var content = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
+            ColumnSpacing = 4,
+            RowSpacing = 3
+        };
         if (m_canReorder)
         {
             content.Children.Add(CreateHandle(index, label));
         }
-        Grid.SetColumn(details, 1);
-        content.Children.Add(details);
+        Grid.SetColumn(caption, 1);
+        Grid.SetColumn(field, 1);
+        Grid.SetRow(field, 1);
+        content.Children.Add(caption);
+        content.Children.Add(field);
         var row = new Border { Classes = { "inspector-list-row" }, Child = content };
         row.AddHandler(InputElement.PointerPressedEvent, (
             _,
@@ -178,13 +195,27 @@ internal sealed class InspectorListEditor<T> : ContentControl
         int index,
         string label
     ) {
+        var grip = new UniformGrid
+        {
+            Columns = 2,
+            Rows = 3,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        for (int dotIndex = 0; dotIndex < 6; dotIndex++)
+        {
+            var dot = new Ellipse { Width = 2, Height = 2, Margin = new Thickness(1) };
+            dot.Bind(Shape.FillProperty, new DynamicResourceExtension("EditorSecondaryTextBrush"));
+            grip.Children.Add(dot);
+        }
         var handle = new Border
         {
-            Child = new TextBlock { Text = "⠿", Classes = { "secondary" } },
+            Child = grip,
+            Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.SizeAll),
-            VerticalAlignment = VerticalAlignment.Top,
             Focusable = true,
-            Padding = new Thickness(3)
+            MinHeight = 16,
+            Padding = new Thickness(3, 0)
         };
         AutomationProperties.SetName(handle, $"Reorder {label}");
         ToolTip.SetTip(handle, "Drag to reorder or use Alt + ↑ / ↓");

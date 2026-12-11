@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Animation;
 using Inno.Editor.Interactions;
 
@@ -22,10 +23,12 @@ public abstract class AnimationTrackEditor
     public abstract string label { get; }
 
     /// <summary>
-    /// Gets the grouped menu path used to add this track. Slash-delimited labels supply the default path.
+    /// Gets the case-sensitive identifier path used to add this track. The default splits the label
+    /// on slashes and removes whitespace from the segments.
     /// </summary>
     public virtual IReadOnlyList<string> menuPath
-        => label.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        => string.Concat(label.Where(static character => !char.IsWhiteSpace(character)))
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>
     /// Gets the first key value for a numeric track. Null selects an empty extension track with a payload picker.

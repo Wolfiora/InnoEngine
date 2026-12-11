@@ -782,7 +782,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string? details = null
     ) => CreateInspectorTitleHeader(icon, InspectorLabel(name), details);
 
-    private Control CreateInspectorTitleHeader(
+    private StackPanel CreateInspectorTitleHeader(
         TextBlock icon,
         TextBlock title,
         string? details = null

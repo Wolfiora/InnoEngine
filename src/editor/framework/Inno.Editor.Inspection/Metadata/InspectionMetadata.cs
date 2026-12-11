@@ -66,24 +66,6 @@ public static class InspectionMetadata
     }
 
     /// <summary>
-    /// Reads the declared display label without evaluating instance conditions.
-    /// </summary>
-    /// <param name="ownerType">
-    /// The current-generation type being inspected.
-    /// </param>
-    /// <param name="memberName">
-    /// The exact declared member name.
-    /// </param>
-    /// <returns>
-    /// The declared label, or null when the member has no explicit label.
-    /// </returns>
-    [ScriptingApiIgnore]
-    public static string? GetLabel(
-        Type ownerType,
-        string memberName
-    ) => Resolve(ownerType, memberName) is { } member ? GetLabel(member) : null;
-
-    /// <summary>
     /// Reads the standard visibility, editability and value constraints of an authoring member.
     /// </summary>
     /// <param name="owner">

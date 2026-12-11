@@ -408,7 +408,15 @@ public sealed class AvaloniaInspectorControls
         /// </summary>
         protected Control field { get; }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Arranges the field and aligns its caption with the first field row where possible.
+        /// </summary>
+        /// <param name="finalSize">
+        /// The layout slot assigned to this grid.
+        /// </param>
+        /// <returns>
+        /// The size arranged by the grid.
+        /// </returns>
         protected override Size ArrangeOverride(Size finalSize)
         {
             Size arranged = base.ArrangeOverride(finalSize);

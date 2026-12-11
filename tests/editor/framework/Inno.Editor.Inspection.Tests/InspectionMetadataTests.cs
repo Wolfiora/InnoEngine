@@ -17,7 +17,6 @@ public sealed class InspectionMetadataTests
         InspectionPropertyState before = InspectionMetadata.Describe(owner, nameof(InspectedValue.amount));
         Assert.False(before.isVisible);
         Assert.Equal("Amount", before.label);
-        Assert.Equal(before.label, InspectionMetadata.GetLabel(typeof(InspectedValue), nameof(InspectedValue.amount)));
         Assert.Equal("Allowed amount.", before.tooltip);
         Assert.Equal(2, before.minimum);
         Assert.Equal(8, before.maximum);
@@ -25,7 +24,6 @@ public sealed class InspectionMetadataTests
         InspectionPropertyState after = InspectionMetadata.Describe(owner, nameof(InspectedValue.amount));
         Assert.True(after.isVisible);
         Assert.False(before.isVisible);
-        Assert.Equal("Runtime Value", InspectionMetadata.GetLabel(typeof(InspectedValue), nameof(InspectedValue.runtimeValue)));
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetName().Name),
             name => name is not null && name.Contains("Avalonia", StringComparison.Ordinal)
@@ -45,7 +43,9 @@ public sealed class InspectionMetadataTests
     public void NonBrowsableMemberStaysHiddenWhenItsShowConditionMatches()
     {
         var owner = new InspectedValue { enabled = true };
-        Assert.False(InspectionMetadata.Describe(owner, nameof(InspectedValue.runtimeValue)).isVisible);
+        InspectionPropertyState state = InspectionMetadata.Describe(owner, nameof(InspectedValue.runtimeValue));
+        Assert.False(state.isVisible);
+        Assert.Equal("Runtime Value", state.label);
     }
 
     [Fact]

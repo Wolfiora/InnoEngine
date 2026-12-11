@@ -130,12 +130,10 @@ public sealed partial class AnimationDocuments
 
     private static string GetTrackLabel(
         Type componentType,
-        string memberName,
-        AnimationPropertyChannel? channel
+        AnimationPropertyBinding binding
     ) {
-        string label = InspectionMetadata.GetLabel(componentType, memberName) ?? EditorDisplayNames.Nicify(memberName);
-        string path = $"{GetTypePath(componentType)}/{label}";
-        return channel is null ? path : $"{path}/{channel.label}";
+        string path = $"{GetTypePath(componentType)}/{binding.member}";
+        return binding.channel is { } channel ? $"{path}/{channel}" : path;
     }
 
     private sealed class PropertyTrackEditor(
@@ -151,7 +149,7 @@ public sealed partial class AnimationDocuments
         public override string bindingID => binding.id;
 
         /// <inheritdoc/>
-        public override string label { get; } = GetTrackLabel(componentType, member.name, channel);
+        public override string label { get; } = GetTrackLabel(componentType, binding);
 
         /// <inheritdoc/>
         public override IReadOnlyList<string> conflictingBindings

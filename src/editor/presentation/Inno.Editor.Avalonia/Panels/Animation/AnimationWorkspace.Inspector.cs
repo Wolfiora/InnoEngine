@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Inno.Animation;
 using Inno.Editor.Animation;
@@ -122,21 +124,19 @@ internal sealed partial class AnimationWorkspace
             return null;
         }
         int frame = Math.Clamp(target.frame, 0, motion.frameCount - 1);
+        ClipLane[] lanes = ClipLanes(motion);
+        ClipLane? active = Array.Find(lanes, lane => lane.binding.id == target.track);
         AnimationTrackEditor? editor = target.track is { } binding ? FindTrackEditor(binding) : null;
-        AnimationExtensionTrack? extension = motion.extensionTracks.FirstOrDefault(track => track.bindingId == target.track);
-        AnimationTrack? numeric = motion.tracks.FirstOrDefault(track => NUMERIC_PREFIX + track.bindingId == target.track);
-        Control preview = editor is null
-                          ? PreviewMessage("No visual track selected")
-                          : ClipTrackPreview(editor, () => extension?.SampleSegment(frame) ?? default, pinned: true);
+        AnimationExtensionTrack? extension = active?.extension;
+        AnimationTrack? numeric = active?.numeric;
+        Control? preview = editor is null
+                           ? null
+                           : ClipTrackPreview(editor, () => extension?.SampleSegment(frame) ?? default, pinned: true);
         Control? fields = null;
         var edits = new InspectionEdits();
         if (numeric is not null)
         {
-            fields = AvaloniaInspectorControls.CreateInspectorSection(
-                TrackLabel(numeric.bindingId),
-                PinnedNumericProperties(asset, motion, numeric, target.edge, frame, canEdit, edits),
-                menu: TrackCommands(asset, motion, numeric, null, canEdit)
-            );
+            fields = PinnedNumericProperties(asset, motion, numeric, target.edge, frame, canEdit, edits);
         }
         else if (editor is not null)
         {
@@ -159,14 +159,14 @@ internal sealed partial class AnimationWorkspace
                 );
                 details.Children.Insert(0, picker);
             }
-            fields = AvaloniaInspectorControls.CreateInspectorSection(
-                TrackPath(editor),
-                details,
-                menu: TrackCommands(asset, motion, null, extension, canEdit)
-            );
+            fields = details;
         }
-        Control settings = AvaloniaInspectorControls.CreateInspectorSection("Clip Settings", ClipProperties(asset, motion, canEdit, edits));
-        return CreateInspection(canEdit ? edits : null, null, preview, null, fields is null ? [settings] : [fields, settings]);
+        Control tracks = ClipTrackTable(lanes, active, fields, TrackCommands(asset, motion, numeric, extension, canEdit), null);
+        Control settings = AvaloniaInspectorControls.CreateInspectorSection(
+            "Clip Settings",
+            ClipProperties(asset, motion, canEdit, edits, tracks)
+        );
+        return CreateInspection(canEdit ? edits : null, null, null, null, settings) with { headerPreview = preview };
     }
 
     private void SetInspection(
@@ -247,6 +247,108 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
+    private static Control ClipTrackTable(
+        ClipLane[] lanes,
+        ClipLane? active,
+        Control? details,
+        MenuFlyout? menu,
+        Action<int>? select
+    ) {
+        var table = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+        int row = 0;
+        table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        AddCell(TrackCell("Tracks", heading: true), 0);
+        AddCell(TrackCell("Keys", heading: true), 1);
+        for (int index = 0; index < lanes.Length; index++)
+        {
+            ClipLane lane = lanes[index];
+            row++;
+            table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            bool isActive = lane == active;
+            var band = new Border { BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false };
+            band.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("EditorDividerBrush"));
+            if (isActive)
+            {
+                band.Bind(Border.BackgroundProperty, new DynamicResourceExtension("EditorSceneRowBrush"));
+            }
+            Grid.SetColumnSpan(band, 3);
+            AddCell(band, 0);
+
+            string path = lane.binding.label;
+            TextBlock label = TrackCell(path);
+            if (select is null)
+            {
+                ToolTip.SetTip(label, path);
+                AddCell(label, 0);
+            }
+            else
+            {
+                int laneIndex = index;
+                Button choice = Button(path, () => select(laneIndex));
+                choice.Classes.Add("toolbar");
+                choice.Content = label;
+                choice.HorizontalAlignment = HorizontalAlignment.Stretch;
+                choice.HorizontalContentAlignment = HorizontalAlignment.Left;
+                choice.Padding = new Thickness(0);
+                ToolTip.SetTip(choice, path);
+                AutomationProperties.SetName(choice, path);
+                AddCell(choice, 0);
+            }
+            AddCell(TrackCell(lane.keys.Length.ToString()), 1);
+            if (isActive && menu is not null)
+            {
+                var more = new Button
+                {
+                    Classes = { "inspector-more" },
+                    Content = EditorIcons.Create(EditorIcons.MORE),
+                    Flyout = menu
+                };
+                AutomationProperties.SetName(more, $"{path} menu");
+                AddCell(more, 2);
+            }
+            if (isActive && details is not null)
+            {
+                row++;
+                table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetColumnSpan(details, 3);
+                AddCell(details, 0);
+            }
+        }
+        if (lanes.Length == 0)
+        {
+            row++;
+            table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            TextBlock empty = TrackCell("No tracks", heading: true);
+            Grid.SetColumnSpan(empty, 3);
+            AddCell(empty, 0);
+        }
+        return table;
+
+        void AddCell(
+            Control control,
+            int column
+        ) {
+            Grid.SetRow(control, row);
+            Grid.SetColumn(control, column);
+            table.Children.Add(control);
+        }
+
+        static TextBlock TrackCell(
+            string text,
+            bool heading = false
+        ) {
+            var label = new TextBlock
+            {
+                Text = text,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4)
+            };
+            label.Classes.Set("secondary", heading);
+            return label;
+        }
+    }
+
     private static Control PreviewMessage(string text)
         => new Border
     {
@@ -265,7 +367,8 @@ internal sealed partial class AnimationWorkspace
 
     internal sealed record AnimationInspection(
         Control content,
-        Action? apply
+        Action? apply,
+        Control? headerPreview = null
     );
 
     private sealed class InspectionEdits

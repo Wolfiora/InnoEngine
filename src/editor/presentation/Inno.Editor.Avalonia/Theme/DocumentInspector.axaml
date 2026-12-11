@@ -9,6 +9,9 @@
     <!-- The Inspector viewport clips the full-width section bands. -->
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
+  <Style Selector="Border.inspector-header-preview">
+    <Setter Property="Margin" Value="8,0,8,4" />
+  </Style>
   <Style Selector=".document-inspector Border.inspector-component-band">
     <Setter Property="Margin" Value="-12,1,-12,0" />
   </Style>
