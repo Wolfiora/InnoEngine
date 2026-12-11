@@ -1,10 +1,10 @@
 using System;
+using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
-using Xunit;
 
 namespace Inno.Animation.Tests;
 
@@ -102,12 +102,12 @@ public sealed class AnimationSegmentTests
     [Fact]
     public void LegacyBinaryKeysInheritDefaultsAndExplicitOverridesRoundTrip()
     {
-        using ModuleHost modules = new(new ModuleHostOptions
+        using var modules = new ModuleHost(new ModuleHostOptions
         {
             catalogSource = new DotNetAssemblyCatalogSource(typeof(AnimationAsset).Assembly)
         });
-        using TypeCatalog types = new(modules, new ReflectionTypeCatalogSource());
-        using SerializationRegistry serialization = new(types, new ReflectionSerializationMetadataSource());
+        using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
+        using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         Guid id = Guid.NewGuid();
         byte[] legacy = serialization.Encode(writer =>
         {
