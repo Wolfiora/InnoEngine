@@ -219,7 +219,7 @@ internal sealed partial class AnimationWorkspace
                                  AvaloniaInspectorControls.CreateInspectorSection(
                                      active.binding.label,
                                      details,
-                                     menu: TrackCommands(asset, motion, active, canEdit)
+                                     menu: TrackCommands(asset, motion, active.numeric, active.extension, canEdit)
                                  ),
                                  settings
                              ];

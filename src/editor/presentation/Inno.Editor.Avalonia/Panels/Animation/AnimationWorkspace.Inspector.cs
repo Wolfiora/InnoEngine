@@ -134,7 +134,8 @@ internal sealed partial class AnimationWorkspace
         {
             fields = AvaloniaInspectorControls.CreateInspectorSection(
                 TrackLabel(numeric.bindingId),
-                PinnedNumericProperties(asset, motion, numeric, target.edge, frame, canEdit, edits)
+                PinnedNumericProperties(asset, motion, numeric, target.edge, frame, canEdit, edits),
+                menu: TrackCommands(asset, motion, numeric, null, canEdit)
             );
         }
         else if (editor is not null && canEdit)
@@ -164,7 +165,8 @@ internal sealed partial class AnimationWorkspace
                             )).ToArray()
                         );
                     }
-                }), pinned: true)
+                }), pinned: true),
+                menu: TrackCommands(asset, motion, null, extension, canEdit)
             );
         }
         Control settings = AvaloniaInspectorControls.CreateInspectorSection("Clip Settings", ClipProperties(asset, motion, canEdit, edits));

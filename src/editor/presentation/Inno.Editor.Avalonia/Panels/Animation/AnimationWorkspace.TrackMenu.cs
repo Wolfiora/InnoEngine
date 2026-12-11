@@ -70,10 +70,11 @@ internal sealed partial class AnimationWorkspace
     private MenuFlyout? TrackCommands(
         AnimationAsset asset,
         AnimationMotion motion,
-        ClipLane lane,
+        AnimationTrack? numeric,
+        AnimationExtensionTrack? extension,
         bool canEdit
     ) {
-        if (!canEdit)
+        if (!canEdit || numeric is null && extension is null)
         {
             return null;
         }
@@ -84,11 +85,11 @@ internal sealed partial class AnimationWorkspace
 
         void Delete()
         {
-            if (lane.numeric is { } numeric)
+            if (numeric is not null)
             {
                 ReplaceNumericTrack(asset, motion, numeric.bindingId, numeric.interpolation, []);
             }
-            else if (lane.extension is { } extension)
+            else if (extension is not null)
             {
                 AnimationMotion changed = Copy(motion);
                 changed.extensionTracks = motion.extensionTracks.Where(track => track.bindingId != extension.bindingId).ToArray();
