@@ -95,6 +95,7 @@ internal sealed partial class AvaloniaFileBrowser
             {
                 if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None
                     && m_folders.SelectedItem is TreeViewItem { Tag: EntryRow entry }
+                    && !InlineEditableCaption.IsEditingSource(args.Source)
                 ) {
                     OpenEntry(entry);
                     args.Handled = true;
