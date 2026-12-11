@@ -201,7 +201,7 @@ internal sealed partial class AnimationWorkspace
             return true;
         };
         UpdateSelection(publish: false);
-        Control transport = PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
+        Control transport = AnimationPreviewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
         PresentInspection(
             Target(SelectedChild()),
             canEdit ? edits : null,

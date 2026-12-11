@@ -113,7 +113,7 @@ internal sealed partial class AnimationWorkspace
         var toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { tools, m_frameLabel } };
         Grid.SetColumn(m_frameLabel, 1);
         view.Children.Add(toolbar);
-        Button play = PlaybackToggle(
+        Button play = AnimationPreviewControls.PlaybackToggle(
             () => m_playing,
             () =>
             {
@@ -900,7 +900,7 @@ internal sealed partial class AnimationWorkspace
         }
         if (m_clipPlayButton is not null)
         {
-            UpdatePlaybackToggle(m_clipPlayButton, m_playing);
+            AnimationPreviewControls.UpdatePlaybackToggle(m_clipPlayButton, m_playing);
         }
     }
 

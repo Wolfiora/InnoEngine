@@ -36,12 +36,14 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
-  <Style Selector="Border.document-inspector-preview">
+  <Style Selector="Border.document-inspector-frame, Border.document-inspector-preview">
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="0,0,0,4" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.document-inspector-preview">
+    <Setter Property="Padding" Value="0,0,0,4" />
   </Style>
 </Styles>

@@ -30,6 +30,7 @@ internal sealed class AnimationCurveEditor : Control
         var grid = new Pen(Brush("EditorDividerBrush", Brushes.DarkGray));
         IBrush axisLabel = Brush("EditorSecondaryTextBrush", Brushes.Gray);
         var axes = new Pen(axisLabel);
+        var diagonal = new Pen(axisLabel, 1, DashStyle.Dash);
         var guides = new Pen(foreground, 1, DashStyle.Dash);
         context.FillRectangle(background, new Rect(Bounds.Size));
         for (int line = 1; line <= 4; line++)
@@ -41,6 +42,7 @@ internal sealed class AnimationCurveEditor : Control
         }
         context.DrawLine(axes, start, area.TopLeft);
         context.DrawLine(axes, start, area.BottomRight);
+        context.DrawLine(diagonal, start, end);
         for (int tick = 0; tick <= 2; tick++)
         {
             double fraction = tick / 2d;

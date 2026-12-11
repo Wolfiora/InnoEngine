@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
@@ -398,18 +397,20 @@ internal sealed partial class AnimationWorkspace
         AvaloniaStateGraph? graph,
         bool pinned = false
     ) {
-        var playback = new AnimationControllerPlayback(asset);
+        var playback = new AnimationPreviewPlayback(asset);
         var previewValues = new Dictionary<Guid, AnimationParameter>();
         Button? parameters = null;
-        long timestamp = 0;
         IAnimationControllerPlayer? player = null;
         bool simulating = false;
-        Button transport = PlaybackToggle(
-            () => timestamp != 0,
+        Button transport = AnimationPreviewControls.PlaybackToggle(
+            () => playback.isPlaying,
             () =>
             {
-                RestartPreview();
-                timestamp = Stopwatch.GetTimestamp();
+                playback.Play();
+                foreach (AnimationParameter parameter in previewValues.Values)
+                {
+                    playback.SetParameter(parameter);
+                }
             },
             () =>
             {
@@ -418,8 +419,7 @@ internal sealed partial class AnimationWorkspace
                 {
                     ((Flyout)parameters.Flyout!).Content = CreateParameterPreview();
                 }
-                RestartPreview();
-                timestamp = 0;
+                playback.Stop();
             }
         );
         if (graph is not null)
@@ -440,36 +440,15 @@ internal sealed partial class AnimationWorkspace
             {
                 return player?.TrySampleExtensionSegment(binding, out AnimationExtensionSegment live) == true ? live : default;
             }
-            return playback.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) ? segment : default;
+            return playback.Sample(binding);
         }
 
         Control CreateParameterPreview()
             => AnimationParameterControls.CreatePreview(asset.parameters, parameter =>
             {
                 previewValues[parameter.id] = parameter;
-                SetPreviewParameter(parameter);
+                playback.SetParameter(parameter);
             });
-
-        void RestartPreview()
-        {
-            playback = new AnimationControllerPlayback(asset);
-            foreach (AnimationParameter parameter in previewValues.Values)
-            {
-                SetPreviewParameter(parameter);
-            }
-        }
-
-        void SetPreviewParameter(AnimationParameter parameter)
-        {
-            if (parameter.isFloat)
-            {
-                _ = playback.SetFloat(parameter.id, parameter.defaultFloat);
-            }
-            else
-            {
-                _ = playback.SetBool(parameter.id, parameter.defaultBool);
-            }
-        }
 
         void Advance()
         {
@@ -482,20 +461,21 @@ internal sealed partial class AnimationWorkspace
             AnimationControllerStatus current = default;
             if (simulating)
             {
-                timestamp = 0;
+                if (playback.isPlaying)
+                {
+                    playback.Stop();
+                }
                 player = m_document is { } document ? AnimationDocuments.FindSelectedPlayer(m_context, document.assetID) : null;
                 current = player?.playbackStatus ?? default;
             }
-            else if (timestamp != 0)
+            else if (playback.isPlaying)
             {
-                long now = Stopwatch.GetTimestamp();
-                playback.Advance(Stopwatch.GetElapsedTime(timestamp, now).TotalSeconds);
-                timestamp = now;
+                playback.Advance();
                 current = playback.status;
             }
             status.IsVisible = simulating;
             status.Text = player is null ? "Select an Animator using this asset" : "Tracking selected Animator";
-            UpdatePlaybackToggle(transport, timestamp != 0);
+            AnimationPreviewControls.UpdatePlaybackToggle(transport, playback.isPlaying);
             graph?.SetPlayback(current.state, current.destinationState, current.transition, current.transitionProgress);
         }
     }

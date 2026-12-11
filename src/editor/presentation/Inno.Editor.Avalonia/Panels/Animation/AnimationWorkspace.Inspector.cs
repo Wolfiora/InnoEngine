@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Inno.Animation;
 using Inno.Editor.Animation;
 
@@ -103,7 +100,7 @@ internal sealed partial class AnimationWorkspace
         var edits = new InspectionEdits();
         return CreateInspection(
             canEdit ? edits : null,
-            PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
+            AnimationPreviewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
             BlendPreviewSurface(asset, tree, preview, pinned: true),
             null,
             index >= 0
@@ -196,18 +193,7 @@ internal sealed partial class AnimationWorkspace
         var body = new StackPanel { Classes = { "document-inspector" } };
         if (previewTools is not null || preview is not null)
         {
-            var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
-            previewSection.Children.Add(new Border
-            {
-                Classes = { "document-inspector-preview" },
-                MinHeight = 136,
-                Child = preview ?? PreviewMessage("No visual tracks to preview")
-            });
-            if (previewOptions is not null)
-            {
-                previewSection.Children.Add(previewOptions);
-            }
-            body.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Preview", previewSection, headerAction: previewTools));
+            body.Children.Add(AnimationPreviewControls.CreateSection(previewTools, preview, previewOptions));
         }
         foreach (Control section in sections)
         {
@@ -273,35 +259,11 @@ internal sealed partial class AnimationWorkspace
         IEnumerable<AnimationMotion> motions,
         Func<string, AnimationExtensionSegment> sample,
         bool pinned
-    ) {
-        HashSet<string> bindings = motions.SelectMany(static motion => motion.extensionTracks)
-            .Select(static track => track.bindingId)
-            .ToHashSet(StringComparer.Ordinal);
-        var surface = new StackPanel { Spacing = 8 };
-        if (m_document is not null && m_documents is { } documents)
-        {
-            foreach (AnimationTrackEditor editor in documents.trackEditors.Where(editor => bindings.Contains(editor.bindingID)))
-            {
-                surface.Children.Add(ClipTrackPreview(editor, () => sample(editor.bindingID), pinned));
-            }
-        }
-        return surface.Children.Count > 0 ? surface : PreviewMessage("No visual tracks to preview");
-    }
-
-    private static Control PreviewMessage(string text)
-        => new Border
-    {
-        Padding = new Thickness(12),
-        Child = new TextBlock
-        {
-            Text = text,
-            Classes = { "secondary" },
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
-        }
-    };
+    ) => AnimationPreviewControls.CreateTracks(
+        motions,
+        m_document is null ? [] : m_documents?.trackEditors ?? [],
+        editor => ClipTrackPreview(editor, () => sample(editor.bindingID), pinned)
+    );
 
     internal sealed record AnimationInspection(
         Control content,

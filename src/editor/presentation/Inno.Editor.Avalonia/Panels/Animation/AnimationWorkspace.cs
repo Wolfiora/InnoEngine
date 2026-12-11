@@ -379,42 +379,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return button;
     }
 
-    private static Button PlaybackToggle(
-        Func<bool> isPlaying,
-        Action play,
-        Action stop
-    ) {
-        var button = new Button { MinWidth = 52 };
-        button.Click += (
-            _,
-            _
-        ) =>
-        {
-            if (isPlaying())
-            {
-                stop();
-            }
-            else
-            {
-                play();
-            }
-            UpdatePlaybackToggle(button, isPlaying());
-        };
-        UpdatePlaybackToggle(button, isPlaying());
-        return button;
-    }
-
-    private static void UpdatePlaybackToggle(
-        Button button,
-        bool isPlaying
-    ) {
-        string text = isPlaying ? "Stop" : "Play";
-        if (!Equals(button.Content, text))
-        {
-            button.Content = text;
-        }
-    }
-
     private static ComboBox Picker<T>(
         IEnumerable<Choice<T>> values,
         T active

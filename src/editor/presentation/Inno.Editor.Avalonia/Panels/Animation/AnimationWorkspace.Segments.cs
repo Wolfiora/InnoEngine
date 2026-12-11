@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Inno.Animation;
@@ -144,20 +145,27 @@ internal sealed partial class AnimationWorkspace
     private sealed class AnimationSegmentEditor : StackPanel
     {
         private readonly ComboBox m_picker;
-        private readonly AnimationCurveEditor m_curve = new() { Height = 140, IsVisible = false };
+        private readonly AnimationCurveEditor m_curve = new() { Height = 140 };
 
         internal AnimationSegmentEditor(IEnumerable<Choice<string?>> supported)
         {
             Classes.Add("inspector-fields");
             m_picker = Picker([new Choice<string?>(null, "Step"), ..supported], (string?)null);
+            var frame = new Border
+            {
+                Classes = { "document-inspector-frame" },
+                Child = m_curve,
+                Margin = new Thickness(0, 4, 0, 0),
+                IsVisible = false
+            };
             AutomationProperties.SetName(m_curve, "Transition curve");
             ToolTip.SetTip(m_curve, "Horizontal is segment time. Vertical is transition progress.");
             m_picker.SelectionChanged += (
                 _,
                 _
-            ) => m_curve.IsVisible = transition is not null;
+            ) => frame.IsVisible = transition is not null;
             Children.Add(Field("Transition", m_picker));
-            Children.Add(m_curve);
+            Children.Add(frame);
         }
 
         internal string? transition => (m_picker.SelectedItem as Choice<string?>)?.id;

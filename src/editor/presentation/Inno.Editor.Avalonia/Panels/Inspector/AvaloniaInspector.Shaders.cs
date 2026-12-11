@@ -73,6 +73,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         ClearAnimationInspector();
+        ClearAnimationAssetInspector();
         m_shaderInspector.Show(target);
         if (!m_inspectorProperties.Children.Contains(m_shaderInspector))
         {

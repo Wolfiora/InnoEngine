@@ -35,8 +35,9 @@ internal sealed partial class AvaloniaInspector
     private TextBlock? m_animationHeaderTitle;
     private Button? m_animationApply;
     private Action? m_advanceAnimationAsset;
+    private AnimationAssetPreview? m_animationAssetPreview;
     private AnimationWorkspace.AnimationInspection? m_animationPresentation;
-    private (Guid assetID, Guid revision, AssetPath path)? m_animationAssetSnapshot;
+    private (Guid assetID, Guid revision, AssetPath path, AssetArtifactKey artifact)? m_animationAssetSnapshot;
 
     internal void AdvanceAnimationAssetInspector()
     {
@@ -48,9 +49,8 @@ internal sealed partial class AvaloniaInspector
 
     internal void DisposeAnimationInspector()
     {
-        m_advanceAnimationAsset = null;
+        ClearAnimationAssetInspector();
         m_animationInspector.Content = null;
-        m_animationAssetInspector.Content = null;
         m_animationPresentation = null;
         m_animationWorkspace?.Dispose();
     }
@@ -107,8 +107,7 @@ internal sealed partial class AvaloniaInspector
             ClearAnimationInspector();
             return false;
         }
-        m_animationAssetInspector.Content = null;
-        m_animationAssetSnapshot = null;
+        ClearAnimationAssetInspector();
         AnimationWorkspace? workspace = m_animationWorkspace;
         bool current = workspace?.inspectionTarget == target;
         string title = current ? workspace!.inspectionTitle : m_animationHeaderTitle?.Text ?? "Animation";
@@ -186,8 +185,7 @@ internal sealed partial class AvaloniaInspector
             || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
             || !assets.pipeline.TryGetInfo(path, out AssetInfo? info) || info is null || info.status == AssetImportStatus.Missing
         ) {
-            m_animationAssetInspector.Content = null;
-            m_animationAssetSnapshot = null;
+            ClearAnimationAssetInspector();
             return false;
         }
 
@@ -196,8 +194,14 @@ internal sealed partial class AvaloniaInspector
             bool editable = path.source == AssetSourceID.project && selected is not AssetFileEntry { isReadOnly: true };
             EditorDocumentContext? document = editable ? m_interactions.documents.Open(path.localPath, info.persistentID) : null;
             Guid revision = document is null ? Guid.Empty : documents.GetRevision(info.persistentID);
-            (Guid assetID, Guid revision, AssetPath path) snapshot = (info.persistentID, revision, path);
-            if (document is not null && m_animationAssetSnapshot == snapshot
+            AssetArtifactKey artifact = document is null ? info.lastSuccessfulArtifactKey : default;
+            (Guid assetID, Guid revision, AssetPath path, AssetArtifactKey artifact) snapshot = (
+                info.persistentID,
+                revision,
+                path,
+                artifact
+            );
+            if (m_animationAssetSnapshot == snapshot
                 && m_inspectorProperties.Children.Contains(m_animationAssetInspector)
             ) {
                 return true;
@@ -207,13 +211,14 @@ internal sealed partial class AvaloniaInspector
                                     : Inno.Assets.Assets.TryLoad(info.persistentID, out AnimationAsset? canonical) ? canonical : null;
             if (asset is null)
             {
-                m_animationAssetInspector.Content = null;
-                m_animationAssetSnapshot = null;
+                ClearAnimationAssetInspector();
                 return false;
             }
 
             PrepareAnimationAssetInspector(path, editable ? "Animation" : "Animation (Read-only)");
             m_animationAssetSnapshot = snapshot;
+            var preview = new AnimationAssetPreview(documents, asset, info.persistentID, m_interactions, m_resolveAssetDrag);
+            m_animationAssetPreview = preview;
             var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
             var runtime = new ContentControl
             {
@@ -221,7 +226,7 @@ internal sealed partial class AvaloniaInspector
                 IsVisible = false,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            var body = new StackPanel { Classes = { "document-inspector" }, Children = { parameters, runtime } };
+            var body = new StackPanel { Spacing = 8, Children = { preview, parameters, runtime } };
             m_animationAssetInspector.Content = body;
             m_inspectorProperties.Children.Add(m_animationAssetInspector);
             Button? apply = null;
@@ -268,6 +273,8 @@ internal sealed partial class AvaloniaInspector
                 {
                     apply.IsVisible = !play;
                 }
+                IAnimationControllerPlayer? player = play ? AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) : null;
+                preview.Advance(play, player);
                 if (!play)
                 {
                     runtime.Content = null;
@@ -275,7 +282,6 @@ internal sealed partial class AvaloniaInspector
                     update = null;
                     return;
                 }
-                IAnimationControllerPlayer? player = AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID);
                 EditorObjectReference? reference = player is GameComponent component ? EditorObjectReference.Capture(component) : null;
                 if (runtime.Content is null || shownPlayer != reference)
                 {
@@ -336,10 +342,17 @@ internal sealed partial class AvaloniaInspector
         m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
+        ClearAnimationAssetInspector();
+        m_inspectorHeader.Content = CreateInspectorAssetHeader(path, kind);
+    }
+
+    private void ClearAnimationAssetInspector()
+    {
+        m_animationAssetPreview?.Dispose();
+        m_animationAssetPreview = null;
         m_animationAssetInspector.Content = null;
         m_animationAssetSnapshot = null;
         m_advanceAnimationAsset = null;
-        m_inspectorHeader.Content = CreateInspectorAssetHeader(path, kind);
     }
 
     private void ClearAnimationInspector()
