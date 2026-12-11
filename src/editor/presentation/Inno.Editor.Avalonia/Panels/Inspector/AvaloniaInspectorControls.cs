@@ -136,7 +136,7 @@ public sealed class AvaloniaInspectorControls
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         if (field is IInspectorPropertyHeader property)
         {
-            property.propertySection.ComposeHeader(label, caption);
+            property.propertySection.SetCaption(label, caption);
             return field;
         }
         return CreatePropertyRow(label, caption, field, stackWhenNarrow: false);
@@ -545,29 +545,25 @@ public sealed class AvaloniaInspectorControls
 
         internal void AddHeaderAction(Control action) => m_propertyActions?.Children.Insert(0, action);
 
-        internal void ComposeHeader(
+        internal void SetCaption(
             TextBlock label,
             Control caption
         ) {
             m_disclosure.Bind(AutomationProperties.NameProperty, label.GetObservable(TextBlock.TextProperty));
-            m_header.Children.Remove(m_disclosure);
-            Control prefix = m_disclosure;
-            if (caption.Focusable)
-            {
-                m_disclosure.Content = null;
-                prefix = new Grid
-                {
-                    ColumnDefinitions = new ColumnDefinitions("16,*"),
-                    Children = { m_disclosure, caption }
-                };
-                SetColumn(caption, 1);
-            }
-            else
+            if (!caption.Focusable)
             {
                 m_disclosure.Content = caption;
+                return;
             }
-            Children.Remove(m_header);
-            Children.Insert(0, CreatePropertyRow(label, prefix, m_header, stackWhenNarrow: false));
+            m_disclosure.Content = null;
+            m_header.Children.Remove(m_disclosure);
+            var prefix = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("16,*"),
+                Children = { m_disclosure, caption }
+            };
+            SetColumn(caption, 1);
+            m_header.Children.Insert(0, prefix);
         }
     }
 
