@@ -640,7 +640,7 @@
   <Style Selector=".inspector-header StackPanel.inspector-asset-actions">
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector=".inspector-header Button.inspector-asset-action">
+  <Style Selector=".inspector-header Button.inspector-asset-action, .document-inspector-heading-row > Button">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="20" />
     <Setter Property="Padding" Value="5,0" />

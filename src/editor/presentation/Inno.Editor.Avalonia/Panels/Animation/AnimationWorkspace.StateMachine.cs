@@ -208,7 +208,9 @@ internal sealed partial class AnimationWorkspace
             return StateProperties(asset, state, edits);
         }
         AnimationTransition transition = asset.transitions.FirstOrDefault(edge => edge.id == target.edge);
-        return transition.id == Guid.Empty ? null : InspectorSection("Properties", TransitionFields(asset, transition, edits));
+        return transition.id == Guid.Empty
+               ? null
+               : AvaloniaInspectorControls.CreateDocumentSection("Properties", TransitionFields(asset, transition, edits));
     }
 
     private Control StateProperties(
@@ -245,7 +247,11 @@ internal sealed partial class AnimationWorkspace
             speed.Value = appliedSpeed;
         });
         ToolTip.SetTip(reset, "Restore the last applied State properties.");
-        return InspectorSection("Properties", Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed)), reset);
+        return AvaloniaInspectorControls.CreateDocumentSection(
+            "Properties",
+            Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed)),
+            reset
+        );
     }
 
     private Control TransitionFields(

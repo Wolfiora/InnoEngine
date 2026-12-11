@@ -141,6 +141,28 @@ public sealed class AvaloniaInspectorControls
         return new PropertyRow(label, field);
     }
 
+    internal static Control CreateDocumentSection(
+        string title,
+        Control content,
+        Control? action = null
+    ) => new StackPanel
+    {
+        Classes = { "document-inspector-section" },
+        Children = { CreateDocumentHeading(title, action), content }
+    };
+
+    internal static Control CreateDocumentHeading(
+        string title,
+        Control? action = null
+    ) {
+        var heading = new TextBlock { Text = title, Classes = { "document-inspector-heading" } };
+        return action is null ? heading : new WrapPanel
+        {
+            Classes = { "document-inspector-heading-row" },
+            Children = { heading, action }
+        };
+    }
+
     internal static Control CreateSection(
         string title,
         Control body,

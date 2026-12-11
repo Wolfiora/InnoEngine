@@ -81,7 +81,7 @@ internal sealed partial class AnimationWorkspace
                 null,
                 null,
                 null,
-                InspectorSection(
+                AvaloniaInspectorControls.CreateDocumentSection(
                     "Clip",
                     new TextBlock { Text = "Create a clip from the Timeline context menu.", Classes = { "secondary" } }
                 )
@@ -208,14 +208,17 @@ internal sealed partial class AnimationWorkspace
             AnimationTrackEditor? editor = editors.FirstOrDefault(item => item.bindingID == active.binding.id);
             (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit);
         }
-        Control settings = InspectorSection("Clip Settings", Column(ClipProperties(asset, motion, canEdit, edits), remove));
+        Control settings = AvaloniaInspectorControls.CreateDocumentSection(
+            "Clip Settings",
+            Column(ClipProperties(asset, motion, canEdit, edits), remove)
+        );
         PresentInspection(
             new AnimationInspectionTarget(m_document!.documentID, mode, motion.id, m_selectedKey, active?.binding.id, m_playhead),
             canEdit ? edits : null,
             null,
             preview ?? PreviewMessage("No visual track selected"),
             null,
-            details is null ? [settings] : [InspectorSection(active!.binding.label, details), settings]
+            details is null ? [settings] : [AvaloniaInspectorControls.CreateDocumentSection(active!.binding.label, details), settings]
         );
         m_clipPlayButton = play;
         UpdateClipCursor();

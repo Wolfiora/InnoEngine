@@ -3,7 +3,7 @@
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderInspector">
   <StackPanel Classes="document-inspector">
     <StackPanel x:Name="DraftPreview" Classes="document-inspector-section">
-      <WrapPanel ItemSpacing="8" LineSpacing="4">
+      <WrapPanel Classes="document-inspector-heading-row">
         <TextBlock Text="Preview" Classes="document-inspector-heading" />
         <Button x:Name="CheckGraph" Content="Check Draft" VerticalAlignment="Center" />
       </WrapPanel>

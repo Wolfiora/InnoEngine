@@ -164,9 +164,10 @@ internal sealed partial class AnimationWorkspace
             int selected = SelectedChild();
             var selection = new InspectionEdits();
             edits.selection = selection;
-            fields.Content = selected >= 0
-                             ? InspectorSection("Motion", BlendChildFields(asset, tree, selected, canEdit, selection))
-                             : InspectorSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, selection));
+            Control content = selected >= 0
+                              ? BlendChildFields(asset, tree, selected, canEdit, selection)
+                              : BlendTreeFields(asset, tree, canEdit, selection);
+            fields.Content = AvaloniaInspectorControls.CreateDocumentSection(selected >= 0 ? "Motion" : "Blend Tree", content);
             if (publish)
             {
                 SetInspection(Target(selected), inspectionContent, true);
