@@ -50,7 +50,6 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         bool canEdit = true,
         bool canReorder = true,
         Predicate<T>? canAdd = null,
-        bool propertyHeader = true,
         Func<IReadOnlyList<T>, int, T, string?>? validate = null,
         Func<T, string?>? getName = null,
         Func<T, string, T>? rename = null,
@@ -101,21 +100,19 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             IsVisible = canEdit && canChangeCount,
             Children = { m_add, m_remove }
         };
-        var body = new StackPanel { Classes = { "inspector-list" }, Spacing = 4, Children = { m_rows, tools } };
-        Classes.Set("inspector-property-list", propertyHeader);
+        var body = new StackPanel { Spacing = 2, Children = { m_rows, tools } };
         m_section = AvaloniaInspectorControls.CreateInspectorSection(
             title,
             body,
             fullWidth: false,
             headerAction: m_size,
-            propertyHeader: propertyHeader
+            propertyHeader: true
         );
         Content = m_section;
         Rebuild();
     }
 
-    void AvaloniaInspectorControls.IInspectorPropertyHeader.ComposeHeader(Func<Control, Control> compose)
-        => m_section.ComposeHeader(compose);
+    AvaloniaInspectorControls.InspectorSection AvaloniaInspectorControls.IInspectorPropertyHeader.propertySection => m_section;
 
     private void Add()
     {
@@ -257,13 +254,16 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
                 });
             }
         });
-        field.IsEnabled = m_canEdit;
+        if (!m_canEdit && field is not AvaloniaInspectorControls.IInspectorPropertyHeader)
+        {
+            field.IsEnabled = false;
+        }
         Control? handle = m_canReorder ? CreateHandle(index, caption.Text!) : null;
         var content = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions("12,*"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
-            ColumnSpacing = 4
+            ColumnSpacing = 2
         };
         if (handle is not null)
         {
@@ -385,8 +385,9 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.SizeAll),
             Focusable = true,
-            MinHeight = 16,
-            Padding = new Thickness(3, 0)
+            Height = 24,
+            VerticalAlignment = VerticalAlignment.Top,
+            Padding = new Thickness(2, 0)
         };
         AutomationProperties.SetName(handle, $"Reorder {label}");
         ToolTip.SetTip(handle, "Drag to reorder or use Alt + ↑ / ↓");

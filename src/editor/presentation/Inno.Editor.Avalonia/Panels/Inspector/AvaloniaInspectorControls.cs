@@ -136,7 +136,7 @@ public sealed class AvaloniaInspectorControls
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         if (field is IInspectorPropertyHeader property)
         {
-            property.ComposeHeader(header => CreatePropertyRow(label, caption, header, stackWhenNarrow: false));
+            property.propertySection.ComposeHeader(label, caption);
             return field;
         }
         return CreatePropertyRow(label, caption, field, stackWhenNarrow: false);
@@ -210,7 +210,9 @@ public sealed class AvaloniaInspectorControls
         {
             header.Classes.Add("inspector-property-header");
             disclosure.Classes.Add("inspector-property-foldout");
-            label = CreatePropertyLabel(title, tooltip);
+            label = CreatePropertyLabel(title, tooltip.Length == 0 ? title : tooltip);
+            label.TextWrapping = TextWrapping.NoWrap;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
             disclosure.Content = label;
             AddCell(disclosure, GridLength.Star);
         }
@@ -240,12 +242,27 @@ public sealed class AvaloniaInspectorControls
             AddCell(label, GridLength.Star);
         }
         headerAction?.Classes.Add("inspector-section-action");
-        AddCell(headerAction, GridLength.Auto);
-        AddCell(more, GridLength.Auto);
+        StackPanel? propertyActions = null;
+        if (propertyHeader)
+        {
+            propertyActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
+            if (headerAction is not null)
+            {
+                propertyActions.Children.Add(headerAction);
+                propertyActions.Children.Add(more);
+            }
+            AddCell(propertyActions, GridLength.Auto);
+        }
+        else
+        {
+            AddCell(headerAction, GridLength.Auto);
+            AddCell(more, GridLength.Auto);
+        }
         body.IsVisible = expanded;
         label.Classes.Add("inspector-foldout-title");
         label.Classes.Set("expanded", expanded);
         var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
+        sectionBody.Classes.Set("inspector-property-body", propertyHeader);
         sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
         Grid.SetRow(sectionBody, 1);
         disclosure.IsCheckedChanged += (
@@ -258,7 +275,7 @@ public sealed class AvaloniaInspectorControls
             collapse.Header = body.IsVisible ? "Collapse" : "Expand";
             expansionChanged?.Invoke(body.IsVisible);
         };
-        var section = new InspectorSection(header, label);
+        var section = new InspectorSection(header, disclosure, propertyActions);
         if (fullWidth)
         {
             section.Children.Insert(0, new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
@@ -503,42 +520,63 @@ public sealed class AvaloniaInspectorControls
         }
     }
 
-    internal sealed class InspectorSection : Grid
+    internal sealed class InspectorSection : Grid, IInspectorPropertyHeader
     {
         private readonly Grid m_header;
-        private readonly TextBlock m_title;
+        private readonly ToggleButton m_disclosure;
+        private readonly StackPanel? m_propertyActions;
 
         internal InspectorSection(
             Grid header,
-            TextBlock title
+            ToggleButton disclosure,
+            StackPanel? propertyActions
         ) {
             m_header = header;
-            m_title = title;
+            m_disclosure = disclosure;
+            m_propertyActions = propertyActions;
             RowDefinitions = new RowDefinitions("Auto,Auto");
             Children.Add(header);
         }
 
+        InspectorSection IInspectorPropertyHeader.propertySection => this;
+
         /// <inheritdoc/>
         protected override Type StyleKeyOverride => typeof(Grid);
 
-        internal void ComposeHeader(Func<Control, Control> compose)
-        {
-            m_title.IsVisible = false;
-            int index = Children.IndexOf(m_header);
-            Children.RemoveAt(index);
-            Children.Insert(index, compose(m_header));
+        internal void AddHeaderAction(Control action) => m_propertyActions?.Children.Insert(0, action);
+
+        internal void ComposeHeader(
+            TextBlock label,
+            Control caption
+        ) {
+            m_disclosure.Bind(AutomationProperties.NameProperty, label.GetObservable(TextBlock.TextProperty));
+            m_header.Children.Remove(m_disclosure);
+            Control prefix = m_disclosure;
+            if (caption.Focusable)
+            {
+                m_disclosure.Content = null;
+                prefix = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("16,*"),
+                    Children = { m_disclosure, caption }
+                };
+                SetColumn(caption, 1);
+            }
+            else
+            {
+                m_disclosure.Content = caption;
+            }
+            Children.Remove(m_header);
+            Children.Insert(0, CreatePropertyRow(label, prefix, m_header, stackWhenNarrow: false));
         }
     }
 
     internal interface IInspectorPropertyHeader
     {
         /// <summary>
-        /// Places the field header in a property row while the field owns the layout below it.
+        /// Gets the section that owns the field's foldout and child layout.
         /// </summary>
-        /// <param name="compose">
-        /// Builds the row around the existing header.
-        /// </param>
-        void ComposeHeader(Func<Control, Control> compose);
+        InspectorSection propertySection { get; }
     }
 
     private sealed class PropertyRow : FieldRow

@@ -143,7 +143,7 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot property,
         string title,
         Control field
-    ) => field.Classes.Contains("inspector-property-list") ? field : AvaloniaInspectorControls.CreatePropertyRow(
+    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
         title,
         field,
         property.inspection.tooltip,
@@ -154,7 +154,7 @@ internal sealed partial class AvaloniaInspector
         string title,
         Control field,
         string tooltip = ""
-    ) => field is AvaloniaInspectorControls.FieldRow || field.Classes.Contains("inspector-property-list")
+    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
          ? field
          : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
 }

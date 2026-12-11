@@ -351,7 +351,7 @@ internal sealed partial class AvaloniaInspector
             EditorActionValueContract underlying = contracts[schema.elementContract];
             if (value is null && underlying.kind == EditorActionValueKind.Object)
             {
-                var initialize = new Button { Content = "Set Value" };
+                var initialize = new Button { Content = "Set Value", IsEnabled = canEdit };
                 AutomationProperties.SetName(initialize, $"Set {label}");
                 initialize.Click += (
                     _,
@@ -377,12 +377,17 @@ internal sealed partial class AvaloniaInspector
             {
                 return field;
             }
-            var clear = new Button { Content = "Clear" };
+            var clear = new Button { Content = "Clear", IsEnabled = canEdit };
             AutomationProperties.SetName(clear, $"Clear {label}");
             clear.Click += (
                 _,
                 _
             ) => commit(null);
+            if (field is AvaloniaInspectorControls.IInspectorPropertyHeader property)
+            {
+                property.propertySection.AddHeaderAction(clear);
+                return field;
+            }
             var nullableField = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
             nullableField.Children.Add(field);
             Grid.SetColumn(clear, 1);
@@ -428,7 +433,7 @@ internal sealed partial class AvaloniaInspector
                 {
                     return CreateInspectorColor(label, color, false, commit);
                 }
-                var children = new StackPanel { Classes = { "inspector-fields" } };
+                var children = new StackPanel { Classes = { "inspector-fields", "inspector-property-children" } };
                 foreach (EditorActionValueMember member in schema.members)
                 {
                     if (member.name == captionMember || !fields.TryGetPropertyValue(member.name, out JsonNode? node))
@@ -461,14 +466,14 @@ internal sealed partial class AvaloniaInspector
                             canEdit: canEdit,
                             view: view.Child(member.name)
                         );
-                        if (!canEdit && !IsCollection(memberSchema.kind) && memberSchema.kind != EditorActionValueKind.Object)
+                        if (!canEdit && child is not AvaloniaInspectorControls.IInspectorPropertyHeader)
                         {
                             child.IsEnabled = false;
                         }
                     }
                     children.Children.Add(CreateInspectorPropertyRow(memberTitle, child));
                 }
-                return children;
+                return AvaloniaInspectorControls.CreateInspectorSection(label, children, fullWidth: false, propertyHeader: true);
             case EditorActionValueKind.Sequence:
             case EditorActionValueKind.Set:
                 return CreateDataSequence(
@@ -661,6 +666,7 @@ internal sealed partial class AvaloniaInspector
         EditorActionValueMember? nameMember = item.kind == EditorActionValueKind.Object
                                               ? FindNameMember("name") ?? FindNameMember("property")
                                               : null;
+        bool canEditItems = canEdit && values.All(node => CanDraw(schema, node, contracts));
         return new InspectorListEditor<JsonNode?>(
             title,
             values,
@@ -680,7 +686,7 @@ internal sealed partial class AvaloniaInspector
                      resolveDrag,
                      submit,
                      nameMember?.name,
-                     canEdit,
+                     canEditItems,
                      view.Child(index.ToString(CultureInfo.InvariantCulture), set ? Identity(node) : null),
                      valueLabel: label
                  )
@@ -688,7 +694,7 @@ internal sealed partial class AvaloniaInspector
             ),
             CreateItem,
             items => commit(new JsonArray(items.Select(node => node?.DeepClone()).ToArray())),
-            canEdit: canEdit && values.All(node => CanDraw(schema, node, contracts)),
+            canEdit: canEditItems,
             canAdd: node => (!set || node is not null) && CanDraw(schema, node, contracts),
             validate: set ? Validate : null,
             getName: nameMember is null ? null : GetName,
