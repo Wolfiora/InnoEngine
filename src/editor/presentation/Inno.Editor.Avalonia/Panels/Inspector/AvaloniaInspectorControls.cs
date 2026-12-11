@@ -132,6 +132,8 @@ public sealed class AvaloniaInspectorControls
         Control caption,
         Control field
     ) {
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
         if (field is IInspectorPropertyHeader property)
         {
             property.ComposeHeader(header => CreatePropertyRow(label, caption, header, stackWhenNarrow: false));
@@ -586,7 +588,8 @@ public sealed class AvaloniaInspectorControls
             bool narrow = width > 0 && width < NARROW_WIDTH;
             bool stack = narrow && m_stackWhenNarrow;
             double fraction = GetValue(LABEL_FRACTION_PROPERTY);
-            ColumnDefinitions[0].MinWidth = narrow ? 0 : MINIMUM_LABEL_WIDTH;
+            double labelMinWidth = narrow ? Math.Min(MINIMUM_LABEL_WIDTH, Math.Max(0, (width - DIVIDER_WIDTH) / 2)) : MINIMUM_LABEL_WIDTH;
+            ColumnDefinitions[0].MinWidth = stack ? 0 : labelMinWidth;
             ColumnDefinitions[0].Width = new GridLength(stack ? 0 : fraction, GridUnitType.Star);
             ColumnDefinitions[1].Width = new GridLength(stack ? 0 : DIVIDER_WIDTH);
             ColumnDefinitions[2].Width = new GridLength(stack ? 1 : 1 - fraction, GridUnitType.Star);
