@@ -52,6 +52,8 @@
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#42454D</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSceneRowBrush">#3B3E46</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#33363E</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#222427</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#2A2D32</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#4C4F56</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#C3C5CB</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#5F6269</SolidColorBrush>
@@ -218,6 +220,8 @@
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#C9CCD3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSceneRowBrush">#DFE2E9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#E9EBF1</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#F4F5F7</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#EBEDF1</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#9FA2A8</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#73767C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#C3C5CB</SolidColorBrush>
@@ -694,19 +698,19 @@
     <Setter Property="Margin" Value="15,0,0,0" />
   </Style>
   <Style Selector="Border.inspector-list-row">
-    <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorCollectionRowBrush}" />
     <Setter Property="BorderThickness" Value="1,0,0,0" />
   </Style>
   <Style Selector="Border.inspector-list-row.selected">
-    <Setter Property="Background" Value="{DynamicResource EditorHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorCollectionSelectedRowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
   </Style>
   <Style Selector="Button.inspector-list-button">
     <Setter Property="MinWidth" Value="27" />
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="Padding" Value="5,0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
+    <Setter Property="Background" Value="{DynamicResource EditorRaisedBrush}" />
   </Style>
   <Style Selector="CheckBox, RadioButton">
     <Setter Property="MinHeight" Value="24" />
