@@ -463,6 +463,9 @@
   <Style Selector="TextBox[AcceptsReturn=False]">
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <Style Selector="ComboBox[IsEditable=False]">
+    <Setter Property="Padding" Value="12,2,0,2" />
+  </Style>
   <Style Selector="ComboBox:focus-visible:not(:error) /template/ Border#HighlightBackground">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />

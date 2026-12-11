@@ -15,7 +15,7 @@
                     Stroke="{DynamicResource EditorMutedTextBrush}" />
               <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14" FontWeight="SemiBold"
                          Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis"
-                         VerticalAlignment="Center" />
+                         VerticalAlignment="Center" UseLayoutRounding="False" />
             </Grid>
           </Border>
         </ControlTemplate>
