@@ -1,4 +1,5 @@
 using System;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -14,6 +15,8 @@ namespace Inno.Editor.Avalonia;
 
 internal static class AvaloniaContentControls
 {
+    internal static readonly Thickness PANEL_CONTENT_INSET = new(12);
+
     internal static StackPanel Create(
         EditorPanelContent content,
         IEditorInteractionHost interactions,
@@ -102,7 +105,7 @@ internal static class AvaloniaContentControls
                 }
                 AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
                 var host = new Decorator { Child = view };
-                Add(host);
+                Add(host, hostedView: true);
                 return () =>
                 {
                     try
@@ -125,11 +128,17 @@ internal static class AvaloniaContentControls
             }
         );
 
-        void Add(Control control)
-        {
+        void Add(
+            Control control,
+            bool hostedView = false
+        ) {
             if (items is DockPanel)
             {
                 DockPanel.SetDock(control, DockEdge.Top);
+                if (!hostedView)
+                {
+                    control.Margin = PANEL_CONTENT_INSET;
+                }
             }
             items.Children.Add(control);
         }

@@ -218,6 +218,6 @@ internal sealed partial class EditorWorkbench
          : new ScrollViewer
          {
              Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
-             Padding = new Thickness(12)
+             Padding = AvaloniaContentControls.PANEL_CONTENT_INSET
          };
 }
