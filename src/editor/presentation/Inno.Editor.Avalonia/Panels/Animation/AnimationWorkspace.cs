@@ -18,11 +18,12 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
 {
     private static readonly Thickness INSET = AvaloniaContentControls.PANEL_CONTENT_INSET;
-    private static readonly string[] VIEWS = ["Clip Timeline", "State Machine", "Blend Trees"];
+    private static readonly string[] VIEWS = ["Clip Timeline", "State Machine"];
     private readonly EditorContext m_context;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
     private readonly Action<AnimationWorkspace, AnimationInspectionTarget?, bool> m_updateInspection;
+    private readonly Action<Window, Window> m_showModal;
     private readonly Queue<Action> m_commands = new();
     private readonly ComboBox m_sources = new() { MinWidth = 120, MaxWidth = 235 };
     private readonly ComboBox m_views = new() { ItemsSource = VIEWS, SelectedIndex = 0 };
@@ -42,12 +43,14 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         EditorContext context,
         IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
-        Action<AnimationWorkspace, AnimationInspectionTarget?, bool> updateInspection
+        Action<AnimationWorkspace, AnimationInspectionTarget?, bool> updateInspection,
+        Action<Window, Window> showModal
     ) {
         m_context = context;
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
         m_updateInspection = updateInspection;
+        m_showModal = showModal;
         var tools = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
@@ -78,11 +81,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_views.SelectionChanged += (
             _,
             _
-        ) =>
-        {
-            m_refresh = true;
-            m_inspectOnRefresh = true;
-        };
+        ) => InspectViewOnRefresh();
     }
 
     /// <inheritdoc/>
@@ -151,7 +150,16 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         }
     }
 
-    private AnimationEditorMode mode => (AnimationEditorMode)m_views.SelectedIndex;
+    private AnimationEditorMode mode
+        => m_views.SelectedIndex == (int)AnimationEditorMode.Timeline
+           ? AnimationEditorMode.Timeline
+           : m_treeID == Guid.Empty ? AnimationEditorMode.StateMachine : AnimationEditorMode.BlendTree;
+
+    private void InspectViewOnRefresh()
+    {
+        m_refresh = true;
+        m_inspectOnRefresh = true;
+    }
 
     private void SetDocuments(AnimationDocuments? documents)
     {
@@ -224,7 +232,13 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         bool canEdit
     ) {
         RetireTrackContent();
-        if (m_views.SelectedIndex != 0)
+        AnimationBlendTree? tree = asset.FindBlendTree(m_treeID);
+        if (tree is null)
+        {
+            m_treeID = Guid.Empty;
+            m_treeState = Guid.Empty;
+        }
+        if (mode != AnimationEditorMode.Timeline)
         {
             ResetClipView();
         }
@@ -242,7 +256,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_body.Content = mode switch
         {
             AnimationEditorMode.StateMachine => StateMachine(asset, canEdit),
-            AnimationEditorMode.BlendTree => BlendTrees(asset, previous, canEdit),
+            AnimationEditorMode.BlendTree => BlendTree(asset, tree!, previous, canEdit),
             _ => Clips(asset, canEdit)
         };
         m_inspectOnRefresh = false;
@@ -341,6 +355,16 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             column.Children.Add(control);
         }
         return column;
+    }
+
+    private static WrapPanel CanvasToolbar(params Control[] controls)
+    {
+        WrapPanel tools = Row(controls);
+        tools.HorizontalAlignment = HorizontalAlignment.Left;
+        tools.VerticalAlignment = VerticalAlignment.Top;
+        tools.Margin = new Thickness(6);
+        tools.ItemSpacing = 4;
+        return tools;
     }
 
     private static Button Button(

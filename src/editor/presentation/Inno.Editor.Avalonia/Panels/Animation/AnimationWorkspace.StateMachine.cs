@@ -92,10 +92,21 @@ internal sealed partial class AnimationWorkspace
         bool pointer = args.TryGetPosition(canvas, out Point point);
         GraphPosition position = pointer ? canvas.ToGraph(point) : canvas.FindInsertionPosition();
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
-        menu.Items.Add(StateGraphItem("New State", () => AddState(blend: false), graph.canEdit));
-        menu.Items.Add(StateGraphItem("New Blend Tree State", () => AddState(blend: true), graph.canEdit));
+        menu.Items.Add(AnimationMenuItem("New State", () => AddState(blend: false), graph.canEdit));
+        menu.Items.Add(AnimationMenuItem("New Blend Tree State", () => AddState(blend: true), graph.canEdit));
+        menu.Items.Add(AnimationMenuItem("New Blend Tree", AddTree, graph.canEdit));
+        if (asset.blendTrees.Length > 0)
+        {
+            var openTree = new MenuItem { Header = "Open Blend Tree" };
+            foreach (AnimationBlendTree tree in asset.blendTrees)
+            {
+                openTree.Items.Add(AnimationMenuItem(tree.name, () => OpenBlendTree(tree.id)));
+            }
+            menu.Items.Add(openTree);
+        }
+        menu.Items.Add(ParameterMenu(asset, graph.canEdit));
         menu.Items.Add(new Separator());
-        menu.Items.Add(StateGraphItem("Frame All", graph.FrameAll, enabled: true));
+        menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
         args.Handled = true;
         menu.Open(canvas);
 
@@ -119,6 +130,12 @@ internal sealed partial class AnimationWorkspace
                 defaultState = asset.defaultState == Guid.Empty ? state.id : asset.defaultState,
                 blendTrees = tree is null ? null : [..asset.blendTrees, tree]
             });
+        }
+
+        void AddTree()
+        {
+            var tree = new AnimationBlendTree();
+            QueueEdit(new AnimationEdit { blendTrees = [..asset.blendTrees, tree] }, () => OpenBlendTree(tree.id));
         }
     }
 
@@ -317,22 +334,23 @@ internal sealed partial class AnimationWorkspace
                 )
             );
         }
-        list.Children.Add(
-            Row(
-                Button(
-                    "Add Bool",
-                    () => QueueEdit(new AnimationEdit { parameters = [..asset.parameters, new AnimationParameter { name = "Bool" }] })
-                ),
-                Button(
-                    "Add Float",
-                    () => QueueEdit(
-                        new AnimationEdit { parameters = [..asset.parameters, new AnimationParameter { name = "Float", isFloat = true }] }
-                    )
-                )
-            )
-        );
         list.IsEnabled = canEdit;
         return list;
+    }
+
+    private MenuItem ParameterMenu(
+        AnimationAsset asset,
+        bool canEdit
+    ) {
+        var menu = new MenuItem { Header = "Add Parameter", IsEnabled = canEdit };
+        menu.Items.Add(AnimationMenuItem("Bool", () => AddParameter("Bool", false)));
+        menu.Items.Add(AnimationMenuItem("Float", () => AddParameter("Float", true)));
+        return menu;
+
+        void AddParameter(
+            string name,
+            bool isFloat
+        ) => QueueEdit(new AnimationEdit { parameters = [..asset.parameters, new AnimationParameter { name = name, isFloat = isFloat }] });
     }
 
     private (Control transport, Control preview, Control options, Action advance) StatePreview(
@@ -485,9 +503,7 @@ internal sealed partial class AnimationWorkspace
         }
         if (m_asset.FindBlendTree(state.motionID) is not null)
         {
-            m_treeID = state.motionID;
-            m_treeState = stateID;
-            m_views.SelectedIndex = (int)AnimationEditorMode.BlendTree;
+            OpenBlendTree(state.motionID, stateID);
         }
         else
         {
@@ -505,12 +521,13 @@ internal sealed partial class AnimationWorkspace
         m_selectedKey = Guid.Empty;
         m_playing = false;
         m_views.SelectedIndex = (int)AnimationEditorMode.Timeline;
+        InspectViewOnRefresh();
     }
 
-    private static MenuItem StateGraphItem(
+    private static MenuItem AnimationMenuItem(
         string title,
         Action invoke,
-        bool enabled
+        bool enabled = true
     ) {
         var item = new MenuItem { Header = title, IsEnabled = enabled };
         item.Click += (

@@ -14,8 +14,6 @@ using Inno.Editor.Animation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
-using DockEdge = Avalonia.Controls.Dock;
-
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace
@@ -60,16 +58,21 @@ internal sealed partial class AnimationWorkspace
                 m_inspectOnRefresh = true;
             }
         };
-        Button newClip = Button("New Clip", () =>
+        var menu = new ContextMenu();
+        menu.Items.Add(
+            AnimationMenuItem("New Clip", () =>
+            {
+                var added = new AnimationMotion();
+                QueueEdit(new AnimationEdit { motions = [..asset.motions, added] }, () => OpenClip(added.id, m_clipParentTree));
+            }, canEdit)
+        );
+        WrapPanel tools = CanvasToolbar(clips);
+        if (asset.FindBlendTree(m_clipParentTree) is { } parent)
         {
-            var added = new AnimationMotion();
-            m_clipID = added.id;
-            m_playhead = 0;
-            m_selectedKey = Guid.Empty;
-            m_playing = false;
-            QueueEdit(new AnimationEdit { motions = [..asset.motions, added] });
-        });
-        newClip.IsEnabled = canEdit;
+            tools.Children.Insert(0, Button($"‹ {parent.name}", () => OpenBlendTree(parent.id, m_treeState)));
+        }
+        var view = new Grid { ContextMenu = menu, Children = { tools } };
+        view.Bind(Panel.BackgroundProperty, new DynamicResourceExtension("EditorCanvasBrush"));
         if (motion is null)
         {
             ResetClipView();
@@ -78,9 +81,12 @@ internal sealed partial class AnimationWorkspace
                 null,
                 null,
                 null,
-                InspectorSection("Clip", new TextBlock { Text = "Create a clip to edit its settings.", Classes = { "secondary" } })
+                InspectorSection(
+                    "Clip",
+                    new TextBlock { Text = "Create a clip from the Timeline context menu.", Classes = { "secondary" } }
+                )
             );
-            return new Border { Padding = INSET, Child = Row(clips, newClip) };
+            return view;
         }
 
         AnimationTrackEditor[] editors = m_documents?.trackEditors.ToArray() ?? [];
@@ -151,21 +157,9 @@ internal sealed partial class AnimationWorkspace
             });
         });
         remove.IsEnabled = canEdit;
-        WrapPanel tools = Row(clips, newClip, play, m_frameLabel);
-        if (asset.FindBlendTree(m_clipParentTree) is { } parent)
-        {
-            tools.Children.Insert(
-                0,
-                Button($"‹ {parent.name}", () =>
-                {
-                    m_treeID = parent.id;
-                    m_views.SelectedIndex = (int)AnimationEditorMode.BlendTree;
-                })
-            );
-        }
-        play.MinWidth = 50;
-        tools.Margin = INSET;
-        SetDock(tools, DockEdge.Top);
+        tools.Children.Add(play);
+        tools.Children.Add(m_frameLabel);
+        menu.Items.Add(AnimationMenuItem("Add Scalar Track…", () => AddScalarTrack(asset, motion), canEdit));
 
         bool refocusTimeline = m_timeline?.GetView<Control>().IsFocused == true;
         var timeline = new AvaloniaTimeline(motion.frameCount, lanes.Select(static lane => lane.keys).ToArray(), activeRow);
@@ -207,12 +201,12 @@ internal sealed partial class AnimationWorkspace
         var edits = new InspectionEdits();
         if (active is { numeric: { } numberTrack })
         {
-            details = NumericProperties(asset, motion, numberTrack, timeline, active.keys, tools, canEdit, edits);
+            details = NumericProperties(asset, motion, numberTrack, timeline, active.keys, menu, canEdit, edits);
         }
         else if (active is not null)
         {
             AnimationTrackEditor? editor = editors.FirstOrDefault(item => item.bindingID == active.binding.id);
-            (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, canEdit);
+            (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit);
         }
         Control settings = InspectorSection("Clip Settings", Column(ClipProperties(asset, motion, canEdit, edits), remove));
         PresentInspection(
@@ -299,7 +293,10 @@ internal sealed partial class AnimationWorkspace
                 _ = canvas.Focus();
             }
         };
-        return new DockPanel { Children = { tools, scroll } };
+        Grid.SetRow(scroll, 1);
+        view.RowDefinitions = new RowDefinitions("Auto,*");
+        view.Children.Add(scroll);
+        return view;
 
         void SelectLane(
             int row,
@@ -340,7 +337,6 @@ internal sealed partial class AnimationWorkspace
         };
         var rate = new NumericUpDown { Minimum = 1, Maximum = int.MaxValue, Increment = 1, FormatString = "0", Value = motion.sampleRate };
         var loop = new CheckBox { IsChecked = motion.loop };
-        var binding = new TextBox { PlaceholderText = "Binding ID" };
         edits.fields.Add(edit =>
         {
             string clipName = NameOr(name, motion.name);
@@ -361,29 +357,72 @@ internal sealed partial class AnimationWorkspace
             Field("Name", name),
             Field("Frames", frames),
             Field("Frames per second", rate),
-            Field("Loop", loop),
-            Row(
-                binding,
-                Button("Add Scalar Track", () =>
-                {
-                    if (binding.Text?.Trim() is not { Length: > 0 } id)
-                    {
-                        ShowDiagnostic("Enter a binding ID.");
-                        return;
-                    }
-                    AnimationMotion changed = Copy(motion);
-                    changed.tracks =
-                    [
-                        ..motion.tracks,
-                        new AnimationTrack(id, AnimationInterpolation.Linear, [new AnimationKeyframe(0f, default)])
-                    ];
-                    m_binding = NUMERIC_PREFIX + id;
-                    ReplaceMotion(asset, changed);
-                })
-            )
+            Field("Loop", loop)
         );
         controls.IsEnabled = canEdit;
         return controls;
+    }
+
+    private void AddScalarTrack(
+        AnimationAsset asset,
+        AnimationMotion motion
+    ) {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+        var binding = new TextBox { PlaceholderText = "Binding ID" };
+        AutomationProperties.SetName(binding, "Binding ID");
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var accept = new Button { Content = "Add", IsDefault = true, IsEnabled = false };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Children = { cancel, accept }
+        };
+        var dialog = new Window
+        {
+            Title = "Add Scalar Track",
+            Width = 360,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = { binding, buttons } }
+        };
+        dialog.Opened += (
+            _,
+            _
+        ) => binding.Focus();
+        binding.TextChanged += (
+            _,
+            _
+        ) => accept.IsEnabled = !string.IsNullOrWhiteSpace(binding.Text);
+        cancel.Click += (
+            _,
+            _
+        ) => dialog.Close();
+        accept.Click += (
+            _,
+            _
+        ) =>
+        {
+            if (binding.Text?.Trim() is not { Length: > 0 } id)
+            {
+                return;
+            }
+            dialog.Close();
+            if (!ReferenceEquals(m_asset, asset) || mode != AnimationEditorMode.Timeline || m_clipID != motion.id)
+            {
+                return;
+            }
+            AnimationMotion changed = Copy(motion);
+            changed.tracks = [..motion.tracks, new AnimationTrack(id, AnimationInterpolation.Linear, [new AnimationKeyframe(0f, default)])];
+            m_binding = NUMERIC_PREFIX + id;
+            ReplaceMotion(asset, changed);
+        };
+        m_showModal(dialog, owner);
     }
 
     private (Control? details, Control? preview) ExtensionProperties(
@@ -393,6 +432,7 @@ internal sealed partial class AnimationWorkspace
         AnimationTrackEditor? editor,
         AvaloniaTimeline timeline,
         WrapPanel tools,
+        ContextMenu menu,
         bool canEdit
     ) {
         AnimationExtensionTrack? track = lane.extension;
@@ -403,7 +443,7 @@ internal sealed partial class AnimationWorkspace
             _,
             _
         ) => timeline.showSpans = m_showExposure = span.IsChecked == true;
-        AddKeyTools(tools, AddKey, DeleteKey, canAdd, canEdit);
+        AddKeyCommands(menu, AddKey, DeleteKey, canAdd, canEdit);
         tools.Children.Add(span);
 
         timeline.addRequested += AddKey;
@@ -458,7 +498,7 @@ internal sealed partial class AnimationWorkspace
         AnimationTrack track,
         AvaloniaTimeline timeline,
         EditorTimelineKey[] keys,
-        WrapPanel tools,
+        ContextMenu menu,
         bool canEdit,
         InspectionEdits edits
     ) {
@@ -474,7 +514,7 @@ internal sealed partial class AnimationWorkspace
             out Action refresh,
             out Func<AnimationValue> readValue
         );
-        AddKeyTools(tools, AddKey, DeleteKey, canEdit, canEdit);
+        AddKeyCommands(menu, AddKey, DeleteKey, canEdit, canEdit);
         m_refreshClipValues = refresh;
         timeline.addRequested += AddKey;
         timeline.deleteRequested += DeleteKey;
@@ -738,7 +778,7 @@ internal sealed partial class AnimationWorkspace
 
     private void AdvanceClip()
     {
-        if (m_views.SelectedIndex != 0 || m_playbackMotion is not { } motion)
+        if (mode != AnimationEditorMode.Timeline || m_playbackMotion is not { } motion)
         {
             m_playing = false;
             return;
@@ -808,21 +848,16 @@ internal sealed partial class AnimationWorkspace
         edit.motions[index] = changed;
     }
 
-    private static void AddKeyTools(
-        WrapPanel tools,
+    private static void AddKeyCommands(
+        ContextMenu menu,
         Action add,
         Action delete,
         bool canAdd,
         bool canDelete
     ) {
-        Button addKey = Button("Add Key", add);
-        Button deleteKey = Button("Delete Key", delete);
-        addKey.IsEnabled = canAdd;
-        deleteKey.IsEnabled = canDelete;
-        addKey.Classes.Add("toolbar");
-        deleteKey.Classes.Add("toolbar");
-        tools.Children.Add(addKey);
-        tools.Children.Add(deleteKey);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(AnimationMenuItem("Add Key", add, canAdd));
+        menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
     }
 
     private static EditorTimelineKey[] BuildTimelineKeys(

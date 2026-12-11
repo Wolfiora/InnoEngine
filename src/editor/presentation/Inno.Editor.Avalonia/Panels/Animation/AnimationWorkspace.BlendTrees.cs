@@ -13,8 +13,6 @@ using Inno.Animation;
 using Inno.Core.Graphs;
 using Inno.Editor.Animation;
 
-using DockEdge = Avalonia.Controls.Dock;
-
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace
@@ -29,69 +27,35 @@ internal sealed partial class AnimationWorkspace
     private Guid m_framedTree;
     private Action? m_blendSelection;
 
-    private Control BlendTrees(
+    private void OpenBlendTree(
+        Guid tree,
+        Guid state = default
+    ) {
+        m_treeID = tree;
+        m_treeState = state;
+        m_views.SelectedIndex = (int)AnimationEditorMode.StateMachine;
+        InspectViewOnRefresh();
+    }
+
+    private void ReturnToStateMachine()
+    {
+        m_treeID = Guid.Empty;
+        m_treeState = Guid.Empty;
+        InspectViewOnRefresh();
+    }
+
+    private Control BlendTree(
         AnimationAsset asset,
+        AnimationBlendTree tree,
         AnimationAsset? previous,
         bool canEdit
     ) {
-        AnimationBlendTree? tree = asset.FindBlendTree(m_treeID) ?? asset.blendTrees.FirstOrDefault();
-        m_treeID = tree?.id ?? Guid.Empty;
-        ComboBox trees = Picker(asset.blendTrees.Select(item => new Choice<Guid>(item.id, item.name)), m_treeID);
-        AutomationProperties.SetName(trees, "Blend Tree");
-        trees.SelectionChanged += (
-            _,
-            _
-        ) =>
-        {
-            if (trees.SelectedItem is Choice<Guid> selected)
-            {
-                m_treeID = selected.id;
-                m_treeState = Guid.Empty;
-                m_inspectOnRefresh = true;
-                m_refresh = true;
-            }
-        };
-        Button add = Button("New Blend Tree", () =>
-        {
-            var added = new AnimationBlendTree();
-            m_treeID = added.id;
-            m_treeState = Guid.Empty;
-            m_inspectOnRefresh = true;
-            QueueEdit(new AnimationEdit { blendTrees = [..asset.blendTrees, added] });
-        });
-        add.IsEnabled = canEdit;
-        WrapPanel toolbar = Row(Button("‹ State Machine", () => m_views.SelectedIndex = (int)AnimationEditorMode.StateMachine));
-        if (asset.TryGetState(m_treeState, out AnimationState state) && state.motionID == m_treeID)
-        {
-            toolbar.Children.Add(
-                new TextBlock { Text = state.name, Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center }
-            );
-        }
-        toolbar.Children.Add(trees);
-        toolbar.Children.Add(add);
-        toolbar.Margin = INSET;
-        SetDock(toolbar, DockEdge.Top);
+        WrapPanel toolbar = CanvasToolbar(
+            Button("‹ State Machine", ReturnToStateMachine),
+            new TextBlock { Text = tree.name, Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center }
+        );
         var edits = new InspectionEdits();
         Control parameters = InspectorSection("Parameters", Parameters(asset, canEdit, edits));
-        if (tree is null)
-        {
-            ResetBlendView();
-            PresentInspection(
-                new AnimationInspectionTarget(m_document!.documentID, mode, Guid.Empty),
-                canEdit ? edits : null,
-                null,
-                null,
-                null,
-                parameters
-            );
-            var empty = new TextBlock
-            {
-                Text = "Create a Blend Tree or open one from a state.",
-                Classes = { "secondary" },
-                Margin = INSET
-            };
-            return new DockPanel { Children = { toolbar, empty } };
-        }
 
         m_blendGraphHost?.Child = null;
         bool frame = m_blendGraph is null || m_framedTree != tree.id;
@@ -102,7 +66,8 @@ internal sealed partial class AnimationWorkspace
             m_framedTree = tree.id;
         }
         AvaloniaGraphCanvas graph = m_blendGraph!;
-        var preview = new BlendTreePreview(asset, tree, state.motionID == tree.id ? state.speed : 1f);
+        bool fromState = asset.TryGetState(m_treeState, out AnimationState state) && state.motionID == tree.id;
+        var preview = new BlendTreePreview(asset, tree, fromState ? state.speed : 1f);
         m_blendPreview = preview;
         AnimationBlendChild[] children = tree.children;
         GraphNodeID[] leaves = children.Select(child => BlendLeaf(child.threshold)).ToArray();
@@ -158,7 +123,8 @@ internal sealed partial class AnimationWorkspace
         PresentBlendGraph(graph, nodes, edges, frame, previous?.FindBlendTree(tree.id), tree);
         m_blendGraphHost = new Decorator { Child = graph };
 
-        Button addMotion = Button("Add Motion", () =>
+        bool canAddMotion = canEdit && parameter.id != Guid.Empty && asset.motions.Length > 0;
+        MenuItem addMotion = AnimationMenuItem("Add Motion", () =>
         {
             float last = children.Length == 0 ? -1f : children[^1].threshold;
             float threshold = Math.Max(last + 1, MathF.BitIncrement(last));
@@ -174,15 +140,16 @@ internal sealed partial class AnimationWorkspace
                 tree.parameterID,
                 [..children, new AnimationBlendChild { motionID = asset.motions[0].id, threshold = threshold }]
             );
-        });
-        addMotion.IsEnabled = canEdit && parameter.id != Guid.Empty && asset.motions.Length > 0;
-        if (!addMotion.IsEnabled && canEdit)
+        }, canAddMotion);
+        if (!canAddMotion && canEdit)
         {
             ToolTip.SetTip(addMotion, "Choose a Float parameter in Inspector and add at least one Clip.");
             ToolTip.SetShowOnDisabled(addMotion, true);
         }
-        toolbar.Children.Add(addMotion);
-        toolbar.Children.Add(Button("Frame All", graph.FrameAll));
+        graph.ContextMenu = new ContextMenu
+        {
+            Items = { addMotion, ParameterMenu(asset, canEdit), new Separator(), AnimationMenuItem("Frame All", graph.FrameAll) }
+        };
 
         var fields = new ContentControl();
         int SelectedChild()
@@ -242,7 +209,7 @@ internal sealed partial class AnimationWorkspace
             fields,
             parameters
         );
-        return new DockPanel { Children = { toolbar, m_blendGraphHost } };
+        return new Grid { Children = { m_blendGraphHost, toolbar } };
     }
 
     private void ResetBlendView()
@@ -251,6 +218,7 @@ internal sealed partial class AnimationWorkspace
         {
             graph.selectionChanged -= m_blendSelection;
             graph.openNode = null;
+            graph.ContextMenu = null;
         }
         if (m_blendGraphHost is { } host)
         {
