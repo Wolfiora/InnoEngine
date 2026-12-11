@@ -572,8 +572,18 @@ public sealed class AvaloniaInspectorControls
         InspectorSection propertySection { get; }
     }
 
+    internal sealed class MultiField : Grid
+    {
+        private const double MINIMUM_MEMBER_WIDTH = 46;
+
+        internal double minimumInlineWidth
+            => ColumnDefinitions.Count * MINIMUM_MEMBER_WIDTH + Math.Max(0, ColumnDefinitions.Count - 1) * ColumnSpacing;
+    }
+
     private sealed class PropertyRow : FieldRow
     {
+        private const double CHILD_INDENT = 15;
+
         private readonly Border m_divider = new()
         {
             Classes = { "inspector-label-divider" },
@@ -587,6 +597,10 @@ public sealed class AvaloniaInspectorControls
         {
             Classes.Add("inspector-property-row");
             ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
+            if (field is MultiField)
+            {
+                RowDefinitions = new RowDefinitions("Auto,Auto");
+            }
             SetColumn(m_divider, 1);
             SetColumn(field, 2);
             Children.Insert(1, m_divider);
@@ -612,9 +626,23 @@ public sealed class AvaloniaInspectorControls
         private void ArrangeColumns(double width)
         {
             double fraction = GetValue(LABEL_FRACTION_PROPERTY);
-            ColumnDefinitions[0].MinWidth = Math.Clamp((width - DIVIDER_WIDTH) / 2, 0, MINIMUM_LABEL_WIDTH);
+            double contentWidth = Math.Max(0, width - DIVIDER_WIDTH);
+            double minimumLabelWidth = Math.Min(contentWidth / 2, MINIMUM_LABEL_WIDTH);
+            ColumnDefinitions[0].MinWidth = minimumLabelWidth;
             ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
             ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
+            if (field is MultiField multiField)
+            {
+                double inlineWidth = contentWidth - Math.Max(contentWidth * fraction, minimumLabelWidth);
+                bool compact = width > 0 && inlineWidth < multiField.minimumInlineWidth;
+                SetRow(field, compact ? 1 : 0);
+                SetColumn(field, compact ? 0 : 2);
+                SetColumnSpan(field, compact ? 3 : 1);
+                SetColumnSpan(label, compact ? 3 : 1);
+                multiField.Margin = compact ? new Thickness(CHILD_INDENT, 0, 0, 0) : default;
+                m_divider.IsVisible = !compact;
+                RowSpacing = compact ? 2 : 0;
+            }
         }
 
         private void BeginResize(

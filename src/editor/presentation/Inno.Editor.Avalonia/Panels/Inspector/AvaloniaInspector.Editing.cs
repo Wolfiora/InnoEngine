@@ -321,19 +321,9 @@ internal sealed partial class AvaloniaInspector
                 right
             ) => Array.IndexOf(axes, left.name).CompareTo(Array.IndexOf(axes, right.name)));
         }
-        var fields = new Grid { ColumnSpacing = inline ? 3 : 5 };
-        if (inline)
-        {
-            fields.SizeChanged += (
-                _,
-                args
-            ) => LayoutInspectorAxes(fields, args.NewSize.Width >= 46 * editable.Count);
-        }
-        else
-        {
-            fields.ColumnDefinitions = new ColumnDefinitions("2*,3*");
-            fields.RowSpacing = 2;
-        }
+        Grid fields = inline
+                      ? new AvaloniaInspectorControls.MultiField { ColumnSpacing = 3 }
+                      : new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5, RowSpacing = 2 };
         Dictionary<string, string> current = editable.ToDictionary(member => member.name, member => member.value, StringComparer.Ordinal);
         var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
         foreach (ScenePropertySnapshot peer in peers ?? [])
@@ -686,32 +676,6 @@ internal sealed partial class AvaloniaInspector
             }
         }
         return true;
-    }
-
-    private static void LayoutInspectorAxes(
-        Grid fields,
-        bool horizontal
-    ) {
-        if (horizontal == (fields.RowDefinitions.Count == 0))
-        {
-            return;
-        }
-        fields.RowDefinitions.Clear();
-        fields.ColumnDefinitions.Clear();
-        fields.RowSpacing = horizontal ? 0 : 2;
-        for (int i = 0; i < fields.Children.Count; i++)
-        {
-            if (horizontal)
-            {
-                fields.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            }
-            else
-            {
-                fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            }
-            Grid.SetColumn(fields.Children[i], horizontal ? i : 0);
-            Grid.SetRow(fields.Children[i], horizontal ? 0 : i);
-        }
     }
 
     private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
