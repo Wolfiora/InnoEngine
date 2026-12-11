@@ -26,7 +26,8 @@ internal sealed partial class AvaloniaInspector
         JsonNode? value,
         bool text,
         Action<JsonNode?> commit,
-        EditorActionValueKind? numberKind = null
+        EditorActionValueKind? numberKind = null,
+        TextBlock? valueLabel = null
     ) {
         string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
         Action? finishScrub = null;
@@ -120,7 +121,16 @@ internal sealed partial class AvaloniaInspector
             }
         };
         var field = new StackPanel { Spacing = 2, Children = { input, validation } };
-        return numeric is null ? field : AvaloniaInspectorControls.CreatePropertyRow(label, field, configureLabel: numeric.ConfigureLabel);
+        if (numeric is null)
+        {
+            return field;
+        }
+        if (valueLabel is not null)
+        {
+            numeric.ConfigureLabel(valueLabel);
+            return field;
+        }
+        return AvaloniaInspectorControls.CreatePropertyRow(label, field, configureLabel: numeric.ConfigureLabel);
     }
 
     private bool TryRefreshDataAsset(
@@ -333,7 +343,8 @@ internal sealed partial class AvaloniaInspector
         Action<JsonNode?> commit,
         string? captionMember = null,
         bool canEdit = true,
-        CollectionFieldView view = default
+        CollectionFieldView view = default,
+        TextBlock? valueLabel = null
     ) {
         if (schema.kind == EditorActionValueKind.Nullable)
         {
@@ -359,7 +370,8 @@ internal sealed partial class AvaloniaInspector
                 commit,
                 captionMember,
                 canEdit,
-                view
+                view,
+                valueLabel
             );
             if (value is null)
             {
@@ -479,7 +491,7 @@ internal sealed partial class AvaloniaInspector
                 return unavailable;
             case EditorActionValueKind.Integer:
             case EditorActionValueKind.Number:
-                return CreateDataText(label, value, false, commit, schema.kind);
+                return CreateDataText(label, value, false, commit, schema.kind, valueLabel);
             default:
                 return CreateDataText(label, value, schema.kind is EditorActionValueKind.Text or EditorActionValueKind.Guid, commit);
         }
@@ -530,7 +542,8 @@ internal sealed partial class AvaloniaInspector
             rename: named ? Rename : null,
             displayOrder: view.path is { } path ? new InspectorCollectionOrder(collectionOrders, path) : null,
             identity: Identity,
-            useEmptyName: true
+            useEmptyName: true,
+            inlineValues: true
         );
 
         bool CanShow(JsonNode? node)
@@ -563,26 +576,21 @@ internal sealed partial class AvaloniaInspector
         }
 
         Control DrawValue(
-            string label,
+            TextBlock label,
             JsonNode node,
             Action<JsonNode?> submit
-        ) {
-            Control field = CreateDataField(
-                "Value",
-                node["value"],
-                item,
-                contracts,
-                references,
-                resolveDrag,
-                next => submit(new JsonObject { ["key"] = node["key"]?.DeepClone(), ["value"] = next }),
-                canEdit: canEdit,
-                view: view.Child(named ? node["key"]!.GetValue<string>() : node["key"]!.ToJsonString())
-            );
-            AutomationProperties.SetHelpText(field, label);
-            return item.kind is EditorActionValueKind.Integer or EditorActionValueKind.Number
-                   ? CreateInspectorPropertyRow("Value", field)
-                   : field;
-        }
+        ) => CreateDataField(
+            label.Text!,
+            node["value"],
+            item,
+            contracts,
+            references,
+            resolveDrag,
+            next => submit(new JsonObject { ["key"] = node["key"]?.DeepClone(), ["value"] = next }),
+            canEdit: canEdit,
+            view: view.Child(named ? node["key"]!.GetValue<string>() : node["key"]!.ToJsonString()),
+            valueLabel: label
+        );
 
         JsonNode? Rename(
             JsonNode? node,
@@ -665,7 +673,7 @@ internal sealed partial class AvaloniaInspector
             ) => (
                  CanDraw(schema, node, contracts)
                  ? CreateDataField(
-                     item.kind is EditorActionValueKind.Integer or EditorActionValueKind.Number ? "Value" : label,
+                     item.kind is EditorActionValueKind.Integer or EditorActionValueKind.Number ? "Value" : label.Text!,
                      node,
                      schema,
                      contracts,

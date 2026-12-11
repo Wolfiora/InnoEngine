@@ -84,8 +84,8 @@ internal static class AnimationParameterControls
                         changeLive ?? change,
                         changeLive is null ? null : observe => updates[parameter.id] = observe
                     );
-                    AutomationProperties.SetName(field, label);
-                    return AvaloniaInspectorControls.CreatePropertyRow("Value", field);
+                    AutomationProperties.SetName(field, label.Text);
+                    return field;
                 },
                 values =>
                 {
@@ -111,7 +111,8 @@ internal static class AnimationParameterControls
                 displayOrder: order(title),
                 identity: parameter => parameter.id.ToString("N"),
                 useEmptyName: true,
-                canChangeCount: changeLive is null
+                canChangeCount: changeLive is null,
+                inlineValues: true
             );
             AutomationProperties.SetName(map, $"{title} parameters");
             return map;

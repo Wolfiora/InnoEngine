@@ -22,7 +22,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
     private readonly List<int> m_valueOrder;
     private readonly InspectorCollectionOrder? m_displayOrder;
     private readonly Func<T, string>? m_identity;
-    private readonly Func<int, string, T, Action<T>, Control> m_draw;
+    private readonly Func<int, TextBlock, T, Action<T>, Control> m_draw;
     private readonly Func<IReadOnlyList<T>, T> m_create;
     private readonly Action<IReadOnlyList<T>> m_change;
     private readonly Predicate<T>? m_canAdd;
@@ -33,6 +33,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
     private readonly bool m_canReorder;
     private readonly bool m_canChangeCount;
     private readonly bool m_useEmptyName;
+    private readonly bool m_inlineValues;
     private readonly StackPanel m_rows = new() { Spacing = 1 };
     private readonly TextBlock m_size = new() { Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button m_add = new() { Content = "+", Classes = { "inspector-list-button" } };
@@ -43,7 +44,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
     internal InspectorListEditor(
         string title,
         IEnumerable<T> items,
-        Func<int, string, T, Action<T>, Control> draw,
+        Func<int, TextBlock, T, Action<T>, Control> draw,
         Func<IReadOnlyList<T>, T> create,
         Action<IReadOnlyList<T>> change,
         bool canEdit = true,
@@ -56,7 +57,8 @@ internal sealed class InspectorListEditor<T> : ContentControl
         InspectorCollectionOrder? displayOrder = null,
         Func<T, string>? identity = null,
         bool useEmptyName = false,
-        bool canChangeCount = true
+        bool canChangeCount = true,
+        bool inlineValues = false
     ) {
         T[] original = items.ToArray();
         m_displayOrder = displayOrder;
@@ -68,6 +70,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
         m_items = m_valueOrder.Select(index => original[index]).ToList();
         m_nextValueOrder = original.Length;
         m_useEmptyName = useEmptyName;
+        m_inlineValues = inlineValues;
         m_draw = draw;
         m_create = create;
         m_change = change;
@@ -219,10 +222,14 @@ internal sealed class InspectorListEditor<T> : ContentControl
         var caption = new TextBlock
         {
             Text = Caption(),
-            Classes = { "secondary" },
+            Classes = { m_inlineValues ? "inspector-property-label" : "secondary" },
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
+        if (m_inlineValues)
+        {
+            ToolTip.SetTip(caption, caption.Text);
+        }
         bool canRename = m_rename is not null && m_getName?.Invoke(m_items[index]) is not null;
         var captionHost = new InlineEditableCaption(caption) { Focusable = canRename };
         var validation = new TextBlock
@@ -232,10 +239,9 @@ internal sealed class InspectorListEditor<T> : ContentControl
             IsVisible = error is not null,
             TextWrapping = TextWrapping.Wrap
         };
-        var header = new StackPanel { Children = { captionHost, validation } };
         var row = new Border { Classes = { "inspector-list-row" } };
         int valueIndex = m_displayOrder is null ? index : m_valueOrder[index];
-        Control field = m_draw(valueIndex, caption.Text!, m_items[index], value =>
+        Control field = m_draw(valueIndex, caption, m_items[index], value =>
         {
             if (!IsCurrent())
             {
@@ -265,17 +271,21 @@ internal sealed class InspectorListEditor<T> : ContentControl
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4,
-            RowSpacing = 3
+            RowSpacing = m_inlineValues ? 0 : 3
         };
         if (handle is not null)
         {
             content.Children.Add(handle);
         }
-        Grid.SetColumn(header, 1);
-        Grid.SetColumn(field, 1);
-        Grid.SetRow(field, 1);
-        content.Children.Add(header);
-        content.Children.Add(field);
+        Control primary = m_inlineValues
+                          ? AvaloniaInspectorControls.CreateKeyValueRow(caption, captionHost, field)
+                          : new StackPanel { Children = { captionHost, validation } };
+        Control detail = m_inlineValues ? validation : field;
+        Grid.SetColumn(primary, 1);
+        Grid.SetColumn(detail, 1);
+        Grid.SetRow(detail, 1);
+        content.Children.Add(primary);
+        content.Children.Add(detail);
         row.Child = content;
         row.AddHandler(InputElement.PointerPressedEvent, (
             _,
@@ -294,7 +304,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
             ) => BeginRename();
             captionHost.ContextMenu = new ContextMenu { Items = { rename } };
             captionHost.BindRename(BeginRename);
-            caption.PointerPressed += (
+            caption.AddHandler(InputElement.PointerPressedEvent, (
                 _,
                 args
             ) =>
@@ -303,7 +313,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
                 {
                     captionHost.Focus();
                 }
-            };
+            }, handledEventsToo: true);
             row.KeyDown += (
                 _,
                 args
@@ -352,6 +362,10 @@ internal sealed class InspectorListEditor<T> : ContentControl
                 {
                     captionHost.text = Caption();
                     validation.IsVisible = false;
+                    if (m_inlineValues)
+                    {
+                        ToolTip.SetTip(caption, captionHost.text);
+                    }
                     if (handle is not null)
                     {
                         AutomationProperties.SetName(handle, $"Reorder {captionHost.text}");
