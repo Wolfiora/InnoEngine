@@ -8,6 +8,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Stores one ordered value track targeting a stable binding.
 /// </summary>
+[GenerateSerializationConverter]
 public sealed class AnimationTrack : ISerializable
 {
     /// <summary>

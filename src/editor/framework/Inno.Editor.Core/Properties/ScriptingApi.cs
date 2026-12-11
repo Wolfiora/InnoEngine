@@ -10,6 +10,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorStatistic), ScriptingApiScope.Editor)]
 
 [assembly: ScriptingApiExport(typeof(EditorDisplayNames), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorTimelineKey), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorTextLanguage), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorTextLanguageProvider), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorTextSemanticLanguage), ScriptingApiScope.Editor)]

@@ -10,3 +10,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AvaloniaStateGraph), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaStateGraphNode), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AvaloniaStateGraphEdge), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AvaloniaTimeline), ScriptingApiScope.Editor)]

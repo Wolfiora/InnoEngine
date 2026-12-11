@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+
+namespace Inno.Animation;
+
+/// <summary>
+/// Holds one controller instance's transient state and evaluates one ordered transition per step.
+/// </summary>
+public sealed class AnimationControllerPlayback
+{
+    private readonly AnimationAsset m_controller;
+    private readonly Dictionary<Guid, bool> m_parameters = new();
+    private readonly Dictionary<Guid, float> m_floats = new();
+    private AnimationTransition m_transition;
+    private double m_transitionElapsed;
+    private double m_destinationElapsed;
+    private double m_elapsed;
+
+    /// <summary>
+    /// Starts playback from the authored default state and parameter values.
+    /// </summary>
+    /// <param name="controller">
+    /// The validated animation document for this playback instance.
+    /// </param>
+    public AnimationControllerPlayback(AnimationAsset controller)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        m_controller = controller;
+        foreach (AnimationParameter parameter in controller.parameters)
+        {
+            if (parameter.id == Guid.Empty)
+            {
+                continue;
+            }
+            if (parameter.isFloat)
+            {
+                m_floats.TryAdd(parameter.id, float.IsFinite(parameter.defaultFloat) ? parameter.defaultFloat : 0f);
+            }
+            else
+            {
+                m_parameters.TryAdd(parameter.id, parameter.defaultBool);
+            }
+        }
+        this.state = controller.TryGetState(controller.defaultState, out _) ? controller.defaultState : Guid.Empty;
+    }
+
+    /// <summary>
+    /// Gets the active source state.
+    /// </summary>
+    public Guid state { get; private set; }
+
+    /// <summary>
+    /// Gets the current state and transition progress.
+    /// </summary>
+    public AnimationControllerStatus status
+        => new(
+            state,
+            m_elapsed,
+            m_transition.to,
+            m_transition.id,
+            m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
+        );
+
+    /// <summary>
+    /// Updates a Boolean playback parameter.
+    /// </summary>
+    /// <param name="parameter">
+    /// The parameter identity in the document.
+    /// </param>
+    /// <param name="value">
+    /// The new parameter value.
+    /// </param>
+    /// <returns>
+    /// Whether a matching parameter accepted the value.
+    /// </returns>
+    public bool SetBool(
+        Guid parameter,
+        bool value
+    ) {
+        if (!m_parameters.ContainsKey(parameter))
+        {
+            return false;
+        }
+        m_parameters[parameter] = value;
+        return true;
+    }
+
+    /// <summary>
+    /// Updates a floating-point playback parameter.
+    /// </summary>
+    /// <param name="parameter">
+    /// The parameter identity in the document.
+    /// </param>
+    /// <param name="value">
+    /// The new parameter value.
+    /// </param>
+    /// <returns>
+    /// Whether a matching parameter accepted the value.
+    /// </returns>
+    public bool SetFloat(
+        Guid parameter,
+        float value
+    ) {
+        if (!float.IsFinite(value) || !m_floats.ContainsKey(parameter))
+        {
+            return false;
+        }
+        m_floats[parameter] = value;
+        return true;
+    }
+
+    /// <summary>
+    /// Samples the held extension key from the dominant motion for the requested binding.
+    /// </summary>
+    /// <param name="bindingID">
+    /// The stable binding ID of the extension track.
+    /// </param>
+    /// <param name="key">
+    /// Receives the authored key or null when playback precedes its first key.
+    /// </param>
+    /// <returns>
+    /// Whether the dominant motion has the requested binding.
+    /// </returns>
+    /// <remarks>
+    /// At equal weights the destination wins during a transition, and the lower child wins in a blend tree.
+    /// </remarks>
+    public bool TrySampleExtension(
+        string bindingID,
+        out AnimationExtensionKey? key
+    ) {
+        bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
+        if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
+        {
+            Motion blend = ResolveMotion(current);
+            AnimationMotion? motion = blend.weight > 0.5f ? blend.upper : blend.lower;
+            if (motion is not null)
+            {
+                double elapsed = destination ? m_destinationElapsed : m_elapsed;
+                return motion.TrySampleExtension(bindingID, TimeAtPhase(motion, elapsed, blend.duration), out key);
+            }
+        }
+        key = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Samples and blends a numeric binding across the active states and blend trees.
+    /// </summary>
+    /// <param name="bindingID">
+    /// The stable binding ID of a numeric track.
+    /// </param>
+    /// <param name="value">
+    /// Receives the blended value when at least one motion provides the binding.
+    /// </param>
+    /// <returns>
+    /// Whether the active motions provided a compatible track value.
+    /// </returns>
+    public bool TrySampleValue(
+        string bindingID,
+        out AnimationValue value
+    ) {
+        value = default;
+        float total = 0f;
+        float progress = status.transitionProgress;
+        if (!AccumulateState(state, m_elapsed, 1f - progress, bindingID, ref value, ref total)
+            || !AccumulateState(m_transition.to, m_destinationElapsed, progress, bindingID, ref value, ref total)
+            || total <= 0f
+        ) {
+            value = default;
+            return false;
+        }
+        value = AnimationSampling.CompleteWeighted(value, 1f / total);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances the state machine and evaluates at most one ordered transition.
+    /// </summary>
+    /// <param name="seconds">
+    /// The finite, nonnegative elapsed time since the last update.
+    /// </param>
+    public void Advance(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+        }
+        if (!m_controller.TryGetState(state, out AnimationState current))
+        {
+            return;
+        }
+
+        m_elapsed = AdvanceMotion(m_elapsed, seconds, current.speed);
+        if (m_transition.to != Guid.Empty && m_controller.TryGetState(m_transition.to, out AnimationState destination))
+        {
+            m_transitionElapsed += seconds;
+            m_destinationElapsed = AdvanceMotion(m_destinationElapsed, seconds, destination.speed);
+            if (m_transitionElapsed >= m_transition.durationSeconds)
+            {
+                state = destination.id;
+                m_elapsed = m_destinationElapsed;
+                m_transition = default;
+            }
+            return;
+        }
+        m_transition = default;
+        foreach (AnimationTransition transition in m_controller.transitions)
+        {
+            if ((transition.from != Guid.Empty && transition.from != state)
+                || transition.to == state
+                || !m_controller.TryGetState(transition.to, out _)
+                || !ExitReached(transition, current)
+                || !ConditionsMet(transition.conditions)
+            ) {
+                continue;
+            }
+            if (float.IsFinite(transition.durationSeconds) && transition.durationSeconds > 0)
+            {
+                m_transition = transition;
+                m_transitionElapsed = 0d;
+                m_destinationElapsed = 0d;
+            }
+            else
+            {
+                state = transition.to;
+                m_elapsed = 0d;
+            }
+            return;
+        }
+    }
+
+    private bool ExitReached(
+        AnimationTransition transition,
+        AnimationState current
+    ) {
+        if (!transition.hasExitTime)
+        {
+            return true;
+        }
+        double duration = ResolveMotion(current).duration;
+        return duration > 0d && float.IsFinite(transition.exitTime)
+               && m_elapsed >= duration * Math.Max(0f, transition.exitTime);
+    }
+
+    private Motion ResolveMotion(AnimationState current)
+    {
+        if (m_controller.TryGetMotion(current.motionID, out AnimationMotion? clip) && clip is not null)
+        {
+            return new Motion(clip, null, 0f, clip.duration);
+        }
+        AnimationBlendTree? tree = m_controller.FindBlendTree(current.motionID);
+        if (tree is null || !m_floats.TryGetValue(tree.parameterID, out float value))
+        {
+            return default;
+        }
+
+        AnimationMotion? lower = null;
+        AnimationMotion? upper = null;
+        float low = float.NegativeInfinity;
+        float high = float.PositiveInfinity;
+        foreach (AnimationBlendChild child in tree.children)
+        {
+            if (!float.IsFinite(child.threshold) || !m_controller.TryGetMotion(child.motionID, out clip) || clip is null)
+            {
+                continue;
+            }
+            if (child.threshold <= value && child.threshold > low)
+            {
+                lower = clip;
+                low = child.threshold;
+            }
+            if (child.threshold >= value && child.threshold < high)
+            {
+                upper = clip;
+                high = child.threshold;
+            }
+        }
+        if (lower is null || upper is null || low == high)
+        {
+            clip = lower ?? upper;
+            return new Motion(clip, null, 0f, clip?.duration ?? 0d);
+        }
+
+        double weight = ((double)value - low) / ((double)high - low);
+        double duration = lower.duration + (upper.duration - lower.duration) * weight;
+        return new Motion(lower, upper, (float)weight, duration);
+    }
+
+    private bool AccumulateState(
+        Guid stateID,
+        double elapsed,
+        float weight,
+        string bindingID,
+        ref AnimationValue value,
+        ref float total
+    ) {
+        if (weight <= 0f || !m_controller.TryGetState(stateID, out AnimationState current))
+        {
+            return true;
+        }
+        Motion blend = ResolveMotion(current);
+        return AccumulateTrack(blend.lower, elapsed, blend.duration, weight * (1f - blend.weight), bindingID, ref value, ref total)
+               && AccumulateTrack(blend.upper, elapsed, blend.duration, weight * blend.weight, bindingID, ref value, ref total);
+    }
+
+    private bool ConditionsMet(AnimationCondition[]? conditions)
+    {
+        if (conditions is not null)
+        {
+            foreach (AnimationCondition condition in conditions)
+            {
+                if (!m_parameters.TryGetValue(condition.parameterID, out bool value) || value != condition.value)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool AccumulateTrack(
+        AnimationMotion? motion,
+        double elapsed,
+        double duration,
+        float weight,
+        string bindingID,
+        ref AnimationValue value,
+        ref float total
+    ) {
+        if (motion is null || weight <= 0f
+            || !motion.TrySampleValue(bindingID, TimeAtPhase(motion, elapsed, duration), out AnimationValue sample)
+        ) {
+            return true;
+        }
+        if (total > 0f && value.kind != sample.kind)
+        {
+            return false;
+        }
+        value = total > 0f
+                ? AnimationSampling.AddWeighted(value, sample, weight)
+                : new AnimationValue(sample.kind, sample.x * weight, sample.y * weight, sample.z * weight, sample.w * weight);
+        total += weight;
+        return true;
+    }
+
+    private static double TimeAtPhase(
+        AnimationMotion motion,
+        double elapsed,
+        double duration
+    ) => Math.Min(double.MaxValue, elapsed * (motion.duration / duration));
+
+    private static double AdvanceMotion(
+        double elapsed,
+        double seconds,
+        float speed
+    ) {
+        double rate = float.IsFinite(speed) ? Math.Max(0f, speed) : 0f;
+        return Math.Min(double.MaxValue, elapsed + seconds * rate);
+    }
+
+    private readonly record struct Motion(
+        AnimationMotion? lower,
+        AnimationMotion? upper,
+        float weight,
+        double duration
+    );
+}

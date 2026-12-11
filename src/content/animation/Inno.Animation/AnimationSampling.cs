@@ -6,6 +6,48 @@ namespace Inno.Animation;
 public static class AnimationSampling
 {
     /// <summary>
+    /// Samples a validated numeric track at a clip-local time.
+    /// </summary>
+    /// <param name="track">
+    /// The track of ordered keyframes.
+    /// </param>
+    /// <param name="time">
+    /// The sample time in seconds.
+    /// </param>
+    /// <returns>
+    /// The keyframe value or interpolated value.
+    /// </returns>
+    public static AnimationValue SampleTrack(
+        AnimationTrack track,
+        float time
+    ) {
+        AnimationKeyframe[] keys = track.keyframes;
+        if (time <= keys[0].time)
+        {
+            return keys[0].value;
+        }
+        for (int index = 1; index < keys.Length; index++)
+        {
+            if (time > keys[index].time)
+            {
+                continue;
+            }
+            AnimationKeyframe left = keys[index - 1];
+            AnimationKeyframe right = keys[index];
+            if (track.interpolation == AnimationInterpolation.Step || right.time <= left.time)
+            {
+                return left.value;
+            }
+            return AnimationSampling.Interpolate(
+                left.value,
+                right.value,
+                (time - left.time) / (right.time - left.time)
+            );
+        }
+        return keys[^1].value;
+    }
+
+    /// <summary>
     /// Interpolates compatible values, normalizing quaternion output.
     /// </summary>
     /// <param name="left">

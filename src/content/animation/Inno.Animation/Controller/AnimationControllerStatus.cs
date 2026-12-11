@@ -1,0 +1,29 @@
+using System;
+
+namespace Inno.Animation;
+
+/// <summary>
+/// Reports the current state, playback time, and active transition for previews and diagnostics.
+/// </summary>
+/// <param name="state">
+/// The active source state.
+/// </param>
+/// <param name="stateSeconds">
+/// Playback time in the source state after its speed is applied.
+/// </param>
+/// <param name="destinationState">
+/// The destination of the active transition, or an empty ID between transitions.
+/// </param>
+/// <param name="transition">
+/// The active transition ID, or an empty ID between transitions.
+/// </param>
+/// <param name="transitionProgress">
+/// Normalized elapsed time of the current transition.
+/// </param>
+public readonly record struct AnimationControllerStatus(
+    Guid state,
+    double stateSeconds,
+    Guid destinationState,
+    Guid transition,
+    float transitionProgress
+);

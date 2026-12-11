@@ -208,6 +208,7 @@ public sealed class EditorTypeIconCatalog : EditorModule
         AddBuiltIn<TextureAsset>(IconIDs.TEXTURE);
         AddBuiltIn<MaterialAsset>(IconIDs.MATERIAL);
         AddBuiltIn<AnimationClipAsset>(IconIDs.ANIMATION_CLIP);
+        AddBuiltIn<AnimationAsset>(IconIDs.ANIMATION);
         AddBuiltIn<AudioClipAsset>(IconIDs.AUDIO);
         AddBuiltIn<AudioMixerAsset>(IconIDs.AUDIO_MIXER);
         AddBuiltIn<UIDocumentAsset>(IconIDs.UI_DOCUMENT);
