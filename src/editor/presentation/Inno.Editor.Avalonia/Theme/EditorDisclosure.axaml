@@ -54,6 +54,23 @@
                    Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
   </Style>
+  <Style Selector="ToggleButton.editor-section-disclosure.inspector-property-foldout">
+    <Setter Property="Margin" Value="-10,0,0,0" />
+    <Setter Property="Transitions" Value="{x:Null}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent" TemplatedControl.IsTemplateFocusTarget="True">
+          <Grid ColumnDefinitions="10,*">
+            <Path Classes="editor-chevron" Stroke="{DynamicResource EditorSecondaryTextBrush}" />
+            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.editor-section-disclosure.inspector-property-foldout:pressed">
+    <Setter Property="RenderTransform" Value="none" />
+  </Style>
   <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
     <!-- Center the 12-DIP geometry in the existing submenu column. -->
     <Setter Property="Width" Value="16" />

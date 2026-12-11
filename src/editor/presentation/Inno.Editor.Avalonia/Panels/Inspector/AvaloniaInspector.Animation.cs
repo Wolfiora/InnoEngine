@@ -208,7 +208,6 @@ internal sealed partial class AvaloniaInspector
             m_inspectorProperties.Children.Add(m_animationAssetInspector);
             if (document is not null)
             {
-                body.Children.Add(CreateDataAssetActions(document.documentID, nativeDocument: true));
                 var apply = new Button { Content = "Apply", Classes = { "inspector-asset-action" } };
                 apply.Click += (
                     _,

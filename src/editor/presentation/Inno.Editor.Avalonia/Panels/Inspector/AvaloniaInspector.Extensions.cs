@@ -84,7 +84,7 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
         return content.isPropertySection
-               ? AvaloniaInspectorControls.CreateInspectorSection(title, controls, tooltip)
+               ? AvaloniaInspectorControls.CreatePropertyFoldout(title, controls, tooltip)
                : CreateInspectorPropertyRow(title, controls, tooltip);
     }
 

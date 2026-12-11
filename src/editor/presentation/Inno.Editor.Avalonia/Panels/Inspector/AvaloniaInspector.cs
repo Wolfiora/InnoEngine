@@ -622,7 +622,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     var body = new StackPanel { Classes = { "inspector-group-fields" } };
                     (EditorObjectReference, string, string) key = (target.reference, name, header.title);
                     rows.Children.Add(
-                        AvaloniaInspectorControls.CreateInspectorSection(
+                        AvaloniaInspectorControls.CreatePropertyFoldout(
                             header.title,
                             body,
                             header.description,
@@ -637,8 +637,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                                 {
                                     _ = m_collapsedPropertyGroups.Add(key);
                                 }
-                            },
-                            fullWidth: false
+                            }
                         )
                     );
                     group = body;

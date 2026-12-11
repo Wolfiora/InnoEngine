@@ -37,7 +37,7 @@ internal static class AnimationParameterControls
     ) {
         var staged = new List<AnimationParameter>(parameters);
         var lists = new StackPanel { Classes = { "inspector-fields" }, Children = { CreateList(false), CreateList(true) } };
-        Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", lists);
+        Control section = AvaloniaInspectorControls.CreatePropertyFoldout("Parameters", lists);
         return (section, () => staged.ToArray());
 
         Control CreateList(bool isFloat)
