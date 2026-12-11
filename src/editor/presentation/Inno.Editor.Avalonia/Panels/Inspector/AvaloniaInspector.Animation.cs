@@ -17,8 +17,18 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private readonly ContentControl m_animationInspector = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly ContentControl m_animationAssetInspector = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ContentControl m_animationInspector = new()
+    {
+        Classes = { "document-inspector-host" },
+        HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+
+    private readonly ContentControl m_animationAssetInspector = new()
+    {
+        Classes = { "document-inspector-host" },
+        HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+
     private AnimationWorkspace? m_animationWorkspace;
     private TextBlock? m_animationHeaderTitle;
     private Button? m_animationApply;

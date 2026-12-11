@@ -5,6 +5,10 @@
   <Style Selector="StackPanel.document-inspector, StackPanel.document-inspector-section">
     <Setter Property="Spacing" Value="8" />
   </Style>
+  <Style Selector=".inspector-body :is(ContentControl).document-inspector-host">
+    <!-- The Inspector viewport clips the full-width section bands. -->
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
   <Style Selector=".document-inspector Border.inspector-component-band">
     <Setter Property="Margin" Value="-12,1,-12,0" />
   </Style>
