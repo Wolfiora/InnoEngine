@@ -54,7 +54,7 @@ internal sealed class EditorTreeGuide : Control
             {
                 double end = row.ItemCount == 0
                              ? (row.Level + 1) * unit - 2
-                             : disclosureCenter.X - DISCLOSURE_OFFSET - (row.IsExpanded ? 0 : DISCLOSURE_CLEARANCE);
+                             : disclosureCenter.X - DISCLOSURE_OFFSET;
                 context.DrawLine(pen, new Point(x, center), new Point(end, center));
             }
             child = parent;

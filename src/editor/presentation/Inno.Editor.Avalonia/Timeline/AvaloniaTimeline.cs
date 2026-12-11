@@ -30,7 +30,15 @@ public sealed class AvaloniaTimeline
     ) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameCount);
         ArgumentNullException.ThrowIfNull(keys);
-        m_canvas = new AvaloniaTimelineCanvas(frameCount, keys);
+        m_canvas = new AvaloniaTimelineCanvas(frameCount, [keys], 0, compact: false) { Focusable = true };
+    }
+
+    internal AvaloniaTimeline(
+        int frameCount,
+        IReadOnlyList<IReadOnlyList<EditorTimelineKey>> rows,
+        int activeRow
+    ) {
+        m_canvas = new AvaloniaTimelineCanvas(frameCount, rows, activeRow, compact: true) { Focusable = true };
     }
 
     /// <summary>
@@ -116,4 +124,16 @@ public sealed class AvaloniaTimeline
         int frame,
         Guid key
     ) => m_canvas.SetCursor(frame, key);
+
+    internal event Action<int, EditorTimelineKey?>? rowSelected
+    {
+        add => m_canvas.rowSelected += value;
+        remove => m_canvas.rowSelected -= value;
+    }
+
+    internal event Action<int, Guid, int>? rowMoveRequested
+    {
+        add => m_canvas.rowMoveRequested += value;
+        remove => m_canvas.rowMoveRequested -= value;
+    }
 }

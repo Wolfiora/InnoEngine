@@ -13,16 +13,20 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaTimelineCanvas(
     int frameCount,
-    IReadOnlyList<EditorTimelineKey> keys
+    IReadOnlyList<IReadOnlyList<EditorTimelineKey>> rows,
+    int activeRow,
+    bool compact
 ) : Control
 {
     private const double INSET = 16;
-    private const double RULER_HEIGHT = 25;
+    internal const double RULER_HEIGHT = 25;
+    internal const double ROW_HEIGHT = 26;
     private const double KEY_DRAG_THRESHOLD = 4;
 
-    private readonly EditorTimelineKey[] m_keys = keys
-        .Where(key => key.frame >= 0 && key.frame < frameCount)
-        .OrderBy(static key => key.frame)
+    private readonly EditorTimelineKey[][] m_rows = rows
+        .Select(keys => keys.Where(key => key.frame >= 0 && key.frame < frameCount)
+            .OrderBy(static key => key.frame)
+            .ToArray())
         .ToArray();
 
     private readonly int m_lastFrame = frameCount - 1;
@@ -31,6 +35,7 @@ internal sealed class AvaloniaTimelineCanvas(
     private int m_frame;
     private Guid m_selectedKey;
     private EditorTimelineKey? m_dragKey;
+    private int m_pressedRow = -1;
     private double m_pressX;
     private int m_dragFrame;
     private bool m_dragging;
@@ -50,14 +55,31 @@ internal sealed class AvaloniaTimelineCanvas(
         IBrush accent = Brush("EditorFocusBrush", Brushes.CornflowerBlue);
         context.FillRectangle(surface, new Rect(Bounds.Size));
         using IDisposable clipping = context.PushClip(new Rect(Bounds.Size));
-        DrawRuler(context, new Pen(grid), text);
-        if (m_showSpans)
+        var gridPen = new Pen(grid);
+        if (compact)
         {
-            DrawSpans(context, keyBrush);
+            IBrush selectedRow = Brush("EditorSceneRowBrush", surface);
+            for (int row = 0; row < m_rows.Length; row++)
+            {
+                double y = RULER_HEIGHT + row * ROW_HEIGHT;
+                if (row == activeRow)
+                {
+                    context.FillRectangle(selectedRow, new Rect(0, y, Bounds.Width, ROW_HEIGHT));
+                }
+                context.DrawLine(gridPen, new Point(0, y + ROW_HEIGHT), new Point(Bounds.Width, y + ROW_HEIGHT));
+            }
         }
-        else
+        DrawRuler(context, gridPen, text);
+        for (int row = 0; row < m_rows.Length; row++)
         {
-            DrawKeys(context, keyBrush, accent);
+            if (ShowSpans(row))
+            {
+                DrawSpans(context, keyBrush, row);
+            }
+            else
+            {
+                DrawKeys(context, keyBrush, accent, row);
+            }
         }
 
         double playhead = Position(m_dragging ? m_dragFrame : m_frame);
@@ -79,6 +101,8 @@ internal sealed class AvaloniaTimelineCanvas(
     internal event Action<int>? scrubbed;
     internal event Action<Guid>? selected;
     internal event Action<Guid, int>? moveRequested;
+    internal event Action<int, EditorTimelineKey?>? rowSelected;
+    internal event Action<int, Guid, int>? rowMoveRequested;
     internal event Action? deleteRequested;
     internal event Action? addRequested;
 
@@ -97,15 +121,20 @@ internal sealed class AvaloniaTimelineCanvas(
         m_pressX = point.X;
         m_pointer = args.Pointer;
         m_pointer.Capture(this);
-        if (!m_showSpans && point.Y >= RULER_HEIGHT && Math.Abs(point.Y - KeyCenterY()) <= 10)
-        {
-            m_dragKey = PickKey(point.X);
+        m_pressedRow = point.Y < RULER_HEIGHT ? -1 : compact ? (int)((point.Y - RULER_HEIGHT) / ROW_HEIGHT) : 0;
+        if (m_pressedRow >= 0 && m_pressedRow < m_rows.Length && !ShowSpans(m_pressedRow)
+            && Math.Abs(point.Y - KeyCenterY(m_pressedRow)) <= 10
+        ) {
+            m_dragKey = PickKey(m_pressedRow, point.X);
         }
 
         if (m_dragKey is { } chosen)
         {
             m_dragFrame = chosen.frame;
-            selected?.Invoke(chosen.id);
+            if (m_pressedRow == activeRow)
+            {
+                selected?.Invoke(chosen.id);
+            }
         }
         else
         {
@@ -135,10 +164,16 @@ internal sealed class AvaloniaTimelineCanvas(
             EditorTimelineKey? key = m_dragKey;
             bool commit = m_dragging;
             int destination = m_dragFrame;
+            int row = m_pressedRow;
             CancelGesture();
+            if (row >= 0 && row < m_rows.Length && row != activeRow)
+            {
+                rowSelected?.Invoke(row, key);
+            }
             if (commit && key is { } dragged && destination != dragged.frame)
             {
                 moveRequested?.Invoke(dragged.id, destination);
+                rowMoveRequested?.Invoke(row, dragged.id, destination);
             }
             args.Handled = true;
         }
@@ -225,27 +260,30 @@ internal sealed class AvaloniaTimelineCanvas(
     private void DrawKeys(
         DrawingContext context,
         IBrush keyBrush,
-        IBrush accent
+        IBrush accent,
+        int row
     ) {
-        double centerY = KeyCenterY();
-        foreach (EditorTimelineKey key in m_keys)
+        double centerY = KeyCenterY(row);
+        foreach (EditorTimelineKey key in m_rows[row])
         {
-            bool dragging = m_dragging && key.id == m_dragKey?.id;
+            bool dragging = m_dragging && row == m_pressedRow && key.id == m_dragKey?.id;
             double x = Position(dragging ? m_dragFrame : key.frame);
             using IDisposable rotation = context.PushTransform(
                 Matrix.CreateTranslation(-x, -centerY)
                 * Matrix.CreateRotation(Math.PI / 4d)
                 * Matrix.CreateTranslation(x, centerY)
             );
-            context.FillRectangle(key.id == m_selectedKey ? accent : keyBrush, new Rect(x - 4, centerY - 4, 8, 8));
+            IBrush fill = dragging || (row == activeRow && key.id == m_selectedKey) ? accent : keyBrush;
+            context.FillRectangle(fill, new Rect(x - 3.5, centerY - 3.5, 7, 7));
         }
     }
 
     private void DrawSpans(
         DrawingContext context,
-        IBrush keyBrush
+        IBrush keyBrush,
+        int row
     ) {
-        foreach (EditorTimelineKey key in m_keys)
+        foreach (EditorTimelineKey key in m_rows[row])
         {
             if (key.spanEndFrameExclusive is not int endFrame || endFrame <= key.frame)
             {
@@ -253,15 +291,17 @@ internal sealed class AvaloniaTimelineCanvas(
             }
             double start = Position(key.frame);
             double end = endFrame > m_lastFrame ? Bounds.Width - INSET + 5 : Position(endFrame);
-            context.FillRectangle(keyBrush, new Rect(start, RULER_HEIGHT + 10, Math.Max(0, end - start - 1), 9));
+            context.FillRectangle(keyBrush, new Rect(start, KeyCenterY(row) - 4.5, Math.Max(0, end - start - 1), 9));
         }
     }
 
-    private EditorTimelineKey? PickKey(double x)
-    {
+    private EditorTimelineKey? PickKey(
+        int row,
+        double x
+    ) {
         double distance = 7d;
         EditorTimelineKey? closest = null;
-        foreach (EditorTimelineKey key in m_keys)
+        foreach (EditorTimelineKey key in m_rows[row])
         {
             double gap = Math.Abs(Position(key.frame) - x);
             if (gap < distance)
@@ -297,6 +337,7 @@ internal sealed class AvaloniaTimelineCanvas(
         IPointer? pointer = m_pointer;
         m_pointer = null;
         m_dragKey = null;
+        m_pressedRow = -1;
         bool dragging = m_dragging;
         m_dragging = false;
         if (pointer?.Captured == this)
@@ -316,7 +357,12 @@ internal sealed class AvaloniaTimelineCanvas(
         return (int)Math.Round(fraction * m_lastFrame, MidpointRounding.AwayFromZero);
     }
 
-    private double KeyCenterY() => (Bounds.Height + RULER_HEIGHT) * 0.5;
+    private double KeyCenterY(int row)
+        => compact
+           ? RULER_HEIGHT + (row + 0.5) * ROW_HEIGHT
+           : (Bounds.Height + RULER_HEIGHT) * 0.5;
+
+    private bool ShowSpans(int row) => m_showSpans && row == activeRow;
 
     private double Position(int frame) => INSET + (Bounds.Width - 2 * INSET) * frame / Math.Max(1, m_lastFrame);
 

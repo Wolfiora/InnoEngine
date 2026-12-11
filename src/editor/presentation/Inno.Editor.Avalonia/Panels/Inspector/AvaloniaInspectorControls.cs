@@ -149,8 +149,6 @@ public sealed class AvaloniaInspectorControls
         Action<bool>? expansionChanged = null
     ) {
         ArgumentNullException.ThrowIfNull(body);
-        var disclosure = new ToggleButton { Classes = { "editor-disclosure" }, IsChecked = expanded };
-        AutomationProperties.SetName(disclosure, title);
         var label = new TextBlock
         {
             Classes = { "inspector-section-title" },
@@ -158,38 +156,24 @@ public sealed class AvaloniaInspectorControls
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var header = new Grid
+        var header = new ToggleButton
         {
-            Classes = { "inspector-section", "inspector-group-header" },
-            ColumnDefinitions = new ColumnDefinitions("20,*"),
-            Children = { disclosure, label }
+            Classes = { "editor-disclosure", "inspector-group-header" },
+            IsChecked = expanded,
+            Content = label
         };
-        Grid.SetColumn(label, 1);
+        AutomationProperties.SetName(header, title);
         if (tooltip.Length != 0)
         {
             ToolTip.SetTip(header, tooltip);
         }
-        header.PointerPressed += (
-            _,
-            args
-        ) =>
-        {
-            if (args.Source is Visual source && (ReferenceEquals(source, disclosure) || disclosure.IsVisualAncestorOf(source)))
-            {
-                return;
-            }
-            if (args.GetCurrentPoint(header).Properties.IsLeftButtonPressed)
-            {
-                disclosure.IsChecked = disclosure.IsChecked != true;
-            }
-        };
         var content = new Border { Classes = { "inspector-group-body" }, Child = body, IsVisible = expanded };
-        disclosure.IsCheckedChanged += (
+        header.IsCheckedChanged += (
             _,
             _
         ) =>
         {
-            content.IsVisible = disclosure.IsChecked == true;
+            content.IsVisible = header.IsChecked == true;
             expansionChanged?.Invoke(content.IsVisible);
         };
         return new StackPanel { Classes = { "inspector-group" }, Children = { header, content } };

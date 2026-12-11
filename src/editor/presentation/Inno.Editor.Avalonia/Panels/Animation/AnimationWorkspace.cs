@@ -26,7 +26,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly Queue<Action> m_commands = new();
     private readonly ComboBox m_sources = new() { MinWidth = 120, MaxWidth = 235 };
     private readonly ComboBox m_views = new() { ItemsSource = VIEWS, SelectedIndex = 0 };
-    private readonly Button m_save = new() { Content = "Save", IsEnabled = false };
+    private readonly EditorDocumentStatus m_status = new() { IsVisible = false, MaxWidth = 160 };
     private readonly TextBlock m_diagnostic = new() { IsVisible = false, Margin = INSET, TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl m_body = new();
     private EditorDocumentContext? m_document;
@@ -45,8 +45,13 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_context = context;
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
-        WrapPanel header = Row(m_sources, m_views, m_save);
-        header.Margin = INSET;
+        var tools = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Children = { Row(m_sources, m_views), m_status }
+        };
+        Grid.SetColumn(m_status, 1);
+        var header = new Border { Classes = { "editor-panel" }, Padding = new Thickness(INSET.Left, 4), Child = tools };
         SetDock(header, DockEdge.Top);
         SetDock(m_diagnostic, DockEdge.Bottom);
         Children.Add(header);
@@ -67,10 +72,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             _,
             _
         ) => m_refresh = true;
-        m_save.Click += (
-            _,
-            _
-        ) => m_commands.Enqueue(Save);
     }
 
     /// <inheritdoc/>
@@ -78,6 +79,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     {
         SetDocuments(null);
         RetireTrackContent();
+        ResetClipView();
         m_commands.Clear();
     }
 
@@ -105,7 +107,15 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             }
 
             AssetDraftDocuments<AnimationAsset>.Draft draft = documents.drafts.GetDraft(document.assetID);
-            m_save.IsEnabled = !draft.readOnly && draft.isDirty;
+            string status = draft switch
+            {
+                _ when !string.IsNullOrEmpty(draft.error) => draft.error,
+                { isDirty: true } => "Unsaved changes",
+                { readOnly: true } => "Read-only",
+                _ => "Saved"
+            };
+            m_status.Present(status, draft.isDirty);
+            m_status.IsVisible = true;
             if (m_refresh || m_revision != draft.revision)
             {
                 m_asset = documents.Read(document.assetID);
@@ -183,7 +193,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_treeID = Guid.Empty;
         m_playhead = 0;
         m_selectedKey = Guid.Empty;
-        m_playing = false;
+        ResetClipView();
         m_refresh = true;
         ShowDiagnostic(string.Empty);
     }
@@ -193,6 +203,10 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         bool canEdit
     ) {
         RetireTrackContent();
+        if (m_views.SelectedIndex != 0)
+        {
+            ResetClipView();
+        }
         m_diagnostic.IsVisible = !string.IsNullOrEmpty(m_diagnostic.Text);
         m_body.Content = m_views.SelectedIndex switch
         {
@@ -222,19 +236,11 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         });
     }
 
-    private void Save()
-    {
-        if (m_document is { } document)
-        {
-            bool saved = m_context.documents.Save(document.documentID);
-            ShowDiagnostic(saved ? string.Empty : m_documents?.drafts.GetDraft(document.assetID).error ?? "Animation save failed.");
-        }
-    }
-
     private void Reset(string message)
     {
         RetireTrackContent();
-        m_save.IsEnabled = false;
+        ResetClipView();
+        m_status.IsVisible = false;
         m_body.Content = new TextBlock { Text = message, Margin = INSET, TextWrapping = TextWrapping.Wrap };
     }
 

@@ -142,12 +142,11 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             Canvas.canEdit = false;
             GraphViewPicker.IsVisible = false;
             FormatButton.IsEnabled = false;
-            UnsavedIndicator.IsVisible = false;
             m_refresh = true;
             string emptyStatus = m_document == Guid.Empty && restoreAssetID == Guid.Empty
                                  ? "Open a Shader asset from File."
                                  : "Shader source is unavailable.";
-            GraphStatus.Text = m_restoreError ?? emptyStatus;
+            GraphStatus.Present(m_restoreError ?? emptyStatus);
             return;
         }
         if (m_refresh || m_assetRevision != assetRevision || m_typeVersion != definitions.typeVersion)
@@ -304,8 +303,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             Canvas.FrameAll();
         }
         RefreshNodeTypes(definitions.nodes.definitionIDs);
-        UnsavedIndicator.IsVisible = snapshot.isDirty;
-        GraphStatus.Text = snapshot switch
+        string status = snapshot switch
         {
             _ when !string.IsNullOrEmpty(source.error) => source.error,
             { isAvailable: false } => "Shader source is unavailable.",
@@ -314,6 +312,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             _ when source.readOnly => "Read-only",
             _ => "Saved"
         };
+        GraphStatus.Present(status, snapshot.isDirty);
     }
 
     private void RefreshCanvas(
@@ -640,7 +639,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         if (!result.succeeded)
         {
             m_refresh = false;
-            GraphStatus.Text = result.message;
+            GraphStatus.status = result.message;
             return false;
         }
         if (result.values.TryGetValue("clipboard", out string? copied)

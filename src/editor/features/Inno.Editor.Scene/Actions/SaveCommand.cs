@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Interactions;
@@ -7,11 +8,12 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorAction(SceneActionIDs.SAVE, description = "Saves the modified scenes and prefabs in the Editor workspace.")]
+[EditorAction(SceneActionIDs.SAVE, description = "Saves open scenes and unsaved Editor documents.")]
 [EditorMenu(SceneActionIDs.SAVE, "editor/main-menu", "File/Save", order: 100)]
 [EditorShortcut(SceneActionIDs.SAVE, KeyCode.S, primary: true)]
 internal sealed class SaveCommand(
     IEditorSceneWorkspace workspace,
+    IEditorDocumentService documents,
     LogRouter logs
 ) : EditorAction
 {
@@ -28,9 +30,9 @@ internal sealed class SaveCommand(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => workspace.canPersist
-           && workspace.activeScene is not null
+           && (workspace.activeScene is not null || documents.documents.Any(static document => document.isDirty))
            ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("No active scene can be saved in this Editor session.");
+           : EditorActionAvailability.Unavailable("No open scene or unsaved document can be saved in this Editor session.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -43,6 +45,7 @@ internal sealed class SaveCommand(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
     {
+        bool savedDocuments = documents.SaveAll();
         try
         {
             IReadOnlyList<GameScene> scenes = workspace.scenes;
@@ -56,6 +59,8 @@ internal sealed class SaveCommand(
             m_log.Write(LogLevel.Error, "Failed to save open scenes: {0}", [exception]);
             return EditorActionResult.Failure(EditorActionStatus.Failed, "Saving open scenes failed: " + exception.Message);
         }
-        return EditorActionResult.Success();
+        return savedDocuments
+               ? EditorActionResult.Success()
+               : EditorActionResult.Failure(EditorActionStatus.Failed, "One or more Editor documents could not be saved.");
     }
 }

@@ -96,16 +96,31 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
     <Setter Property="Width" Value="6" />
     <Setter Property="Height" Value="7" />
-    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="Margin" Value="0,4,0,0" />
     <Setter Property="Data" Value="M 0,0 L 6,3.5 L 0,7 Z" />
   </Style>
   <Style Selector="ToggleButton.editor-disclosure:checked /template/ PathIcon#PART_DisclosureGlyph">
     <Setter Property="Width" Value="7" />
     <Setter Property="Height" Value="6" />
-    <Setter Property="Margin" Value="0,4,0,0" />
     <Setter Property="Data" Value="M 0,0 L 7,0 L 3.5,6 Z" />
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure.graph-disclosure /template/ PathIcon#PART_DisclosureGlyph">
+  <Style Selector="ToggleButton.editor-disclosure.inspector-group-header">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="0,2,4,2" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <Grid ColumnDefinitions="16,*" Margin="{TemplateBinding Padding}">
+            <PathIcon Name="PART_DisclosureGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" VerticalAlignment="Center"
+                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.editor-disclosure.graph-disclosure /template/ PathIcon#PART_DisclosureGlyph,
+                   ToggleButton.editor-disclosure.inspector-group-header /template/ PathIcon#PART_DisclosureGlyph">
     <Setter Property="Margin" Value="0" />
   </Style>
 </Styles>

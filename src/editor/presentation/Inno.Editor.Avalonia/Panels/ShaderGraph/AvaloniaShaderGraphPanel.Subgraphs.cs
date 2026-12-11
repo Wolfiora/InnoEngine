@@ -40,12 +40,12 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             if (!documents.TryOpenSubgraph(node, out ShaderDocument child))
             {
-                GraphStatus.Text = "The subgraph asset is unavailable.";
+                GraphStatus.status = "The subgraph asset is unavailable.";
                 return;
             }
             if (child.documentID == document || m_graphTrail.Any(parent => parent.document == child.documentID))
             {
-                GraphStatus.Text = "The subgraph is already in this navigation path.";
+                GraphStatus.status = "The subgraph is already in this navigation path.";
                 return;
             }
             m_graphTrail.Push(new ParentGraph(document, id, Canvas.viewport));
@@ -56,7 +56,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
                                            or InvalidOperationException or ArgumentException or FormatException)
                                           && RetirementPendingException.Find(exception) is null)
         {
-            GraphStatus.Text = "Could not open subgraph: " + exception.Message;
+            GraphStatus.status = "Could not open subgraph: " + exception.Message;
         }
     }
 

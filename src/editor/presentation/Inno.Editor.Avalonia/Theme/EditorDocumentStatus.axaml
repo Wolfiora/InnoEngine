@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Inno.Editor.Avalonia.EditorDocumentStatus"
+             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"
+             ToolTip.Tip="{Binding #StatusText.Text}">
+  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+    <Ellipse x:Name="UnsavedIndicator" Width="6" Height="6" VerticalAlignment="Center"
+             Fill="{DynamicResource EditorConsoleWarningBrush}" IsVisible="False" />
+    <TextBlock Grid.Column="1" x:Name="StatusText" Classes="secondary" FontSize="12"
+               TextTrimming="CharacterEllipsis" />
+  </Grid>
+</UserControl>
