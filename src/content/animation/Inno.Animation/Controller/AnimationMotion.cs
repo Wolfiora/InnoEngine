@@ -126,15 +126,40 @@ public sealed class AnimationMotion : ISerializable
         double seconds,
         out AnimationExtensionKey? key
     ) {
+        bool found = TrySampleExtensionSegment(bindingID, seconds, out AnimationExtensionSegment segment);
+        key = segment.left;
+        return found;
+    }
+
+    /// <summary>
+    /// Samples an extension interval using this motion's fractional clip clock.
+    /// </summary>
+    /// <param name="bindingID">
+    /// The stable binding identity to sample.
+    /// </param>
+    /// <param name="seconds">
+    /// Elapsed time since the motion started.
+    /// </param>
+    /// <param name="segment">
+    /// Receives the consecutive keys and the progress between them.
+    /// </param>
+    /// <returns>
+    /// Whether the motion has the requested extension binding.
+    /// </returns>
+    public bool TrySampleExtensionSegment(
+        string bindingID,
+        double seconds,
+        out AnimationExtensionSegment segment
+    ) {
         foreach (AnimationExtensionTrack track in extensionTracks)
         {
             if (string.Equals(track.bindingId, bindingID, StringComparison.Ordinal))
             {
-                key = track.Sample(FrameAt(seconds));
+                segment = track.SampleSegment(LocalTime(seconds) * sampleRate);
                 return true;
             }
         }
-        key = null;
+        segment = default;
         return false;
     }
 

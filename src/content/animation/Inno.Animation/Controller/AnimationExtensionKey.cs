@@ -26,4 +26,10 @@ public sealed class AnimationExtensionKey : ISerializable
     /// </summary>
     [SerializableProperty]
     public AnimationExtensionValue? value { get; set; }
+
+    /// <summary>
+    /// Gets or sets the provider-defined transition to the following key. Null holds this key.
+    /// </summary>
+    [SerializableProperty]
+    public string? outgoingTransitionID { get; set; }
 }

@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/animation/Inno.Animation/Inno.Animation.csproj" />
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" />
     <ProjectReference Include="../../../content/deployment/Inno.Content/Inno.Content.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Collections/Inno.Core.Collections.csproj" />

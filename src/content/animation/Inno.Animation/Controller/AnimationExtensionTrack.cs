@@ -31,7 +31,18 @@ public sealed class AnimationExtensionTrack : ISerializable
     /// <returns>
     /// The held key, including an explicit clear key, or null before the first key.
     /// </returns>
-    public AnimationExtensionKey? Sample(int frame)
+    public AnimationExtensionKey? Sample(int frame) => SampleSegment(frame).left;
+
+    /// <summary>
+    /// Looks up a key interval at a fractional clip-local frame.
+    /// </summary>
+    /// <param name="frame">
+    /// The clip-local frame, including its fractional part.
+    /// </param>
+    /// <returns>
+    /// The active key, following key and normalized progress for the provider to interpret.
+    /// </returns>
+    public AnimationExtensionSegment SampleSegment(double frame)
     {
         int first = 0;
         int last = keys.Length - 1;
@@ -47,7 +58,12 @@ public sealed class AnimationExtensionTrack : ISerializable
                 last = index - 1;
             }
         }
-        return last >= 0 ? keys[last] : null;
+        AnimationExtensionKey? left = last >= 0 ? keys[last] : null;
+        AnimationExtensionKey? right = first < keys.Length ? keys[first] : null;
+        float progress = left is not null && right is not null
+                         ? (float)((frame - left.frame) / (right.frame - left.frame))
+                         : 0f;
+        return new AnimationExtensionSegment(left, right, progress);
     }
 
     internal void Validate(int frameCount)
@@ -57,6 +73,7 @@ public sealed class AnimationExtensionTrack : ISerializable
         foreach (AnimationExtensionKey key in keys ?? throw new InvalidOperationException("Animation keys cannot be null."))
         {
             if (key is null || key.frame <= previous || key.frame >= frameCount || key.id == Guid.Empty || !ids.Add(key.id)
+                || key.outgoingTransitionID is { } id && string.IsNullOrWhiteSpace(id)
                 || key.value is { } value
                    && (value.stableTypeID == Guid.Empty || value.data is not { Length: > 0 } || value.dependencies is null)
             ) {

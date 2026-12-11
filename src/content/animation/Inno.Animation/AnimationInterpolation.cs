@@ -12,5 +12,17 @@ public enum AnimationInterpolation
     /// <summary>
     /// Blends linearly between adjacent keyframes.
     /// </summary>
-    Linear
+    Linear,
+    /// <summary>
+    /// Starts slowly and accelerates through the interval.
+    /// </summary>
+    EaseIn,
+    /// <summary>
+    /// Starts quickly and decelerates through the interval.
+    /// </summary>
+    EaseOut,
+    /// <summary>
+    /// Smoothly accelerates and decelerates, with zero slope at both endpoints.
+    /// </summary>
+    SmoothStep
 }

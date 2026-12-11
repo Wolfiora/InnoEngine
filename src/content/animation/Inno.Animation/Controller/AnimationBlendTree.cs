@@ -42,8 +42,7 @@ public sealed class AnimationBlendTree : ISerializable
         {
             throw new InvalidOperationException("Blend tree children cannot be null.");
         }
-        bool isConfigured = parameterID != Guid.Empty || children.Length > 0;
-        if (isConfigured && (!parameterKinds.TryGetValue(parameterID, out bool isFloat) || !isFloat))
+        if (parameterID != Guid.Empty && (!parameterKinds.TryGetValue(parameterID, out bool isFloat) || !isFloat))
         {
             throw new InvalidOperationException("A configured blend tree requires a floating-point parameter.");
         }

@@ -40,4 +40,10 @@ public struct AnimationKeyframe
     /// </summary>
     [SerializableProperty]
     public AnimationValue value { get; set; }
+
+    /// <summary>
+    /// Gets or sets the sampling rule from this keyframe to the next. Null inherits the track rule.
+    /// </summary>
+    [SerializableProperty]
+    public AnimationInterpolation? outgoingInterpolation { get; set; }
 }

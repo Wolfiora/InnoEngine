@@ -31,4 +31,25 @@ public interface IAnimationControllerPlayer
         string bindingID,
         out AnimationExtensionKey? key
     );
+
+    /// <summary>
+    /// Reads the current extension segment. Players with discrete sampling expose only the held key.
+    /// </summary>
+    /// <param name="bindingID">
+    /// The stable binding to sample.
+    /// </param>
+    /// <param name="segment">
+    /// Receives the current extension interval or held key.
+    /// </param>
+    /// <returns>
+    /// Whether the active motion supplies the binding.
+    /// </returns>
+    bool TrySampleExtensionSegment(
+        string bindingID,
+        out AnimationExtensionSegment segment
+    ) {
+        bool found = TrySampleExtension(bindingID, out AnimationExtensionKey? key);
+        segment = new AnimationExtensionSegment(key, null, 0f);
+        return found;
+    }
 }

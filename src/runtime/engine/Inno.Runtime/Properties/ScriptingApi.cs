@@ -7,3 +7,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(Random), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(SessionCoroutines), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(SessionSnapshots), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(TransformAnimationBindings), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(TransformAnimator), ScriptingApiScope.Runtime)]

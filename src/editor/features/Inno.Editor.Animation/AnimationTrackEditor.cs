@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using Inno.Animation;
 using Inno.Editor.Interactions;
 
@@ -18,6 +20,12 @@ public abstract class AnimationTrackEditor
     /// Gets the track name displayed in the clip editor.
     /// </summary>
     public abstract string label { get; }
+
+    /// <summary>
+    /// Gets the stable IDs and display names of segment transitions implemented by this binding.
+    /// The host always provides Hold for extension tracks.
+    /// </summary>
+    public virtual IReadOnlyDictionary<string, string> transitionModes => FrozenDictionary<string, string>.Empty;
 
     /// <summary>
     /// Builds the controls used to choose the value for a new key.
@@ -50,4 +58,22 @@ public abstract class AnimationTrackEditor
         AnimationAsset? owner,
         Func<AnimationExtensionKey?> readKey
     ) {}
+
+    /// <summary>
+    /// Builds a clip preview that can render a provider-defined transition across adjacent keys.
+    /// </summary>
+    /// <param name="content">
+    /// The lower preview region owned by the editor.
+    /// </param>
+    /// <param name="owner">
+    /// The canonical asset used for extension reference resolution, when imported.
+    /// </param>
+    /// <param name="readSegment">
+    /// Reads the segment at the current playhead.
+    /// </param>
+    public virtual void BuildSegmentPreview(
+        EditorPanelContent content,
+        AnimationAsset? owner,
+        Func<AnimationExtensionSegment> readSegment
+    ) => BuildPreview(content, owner, () => readSegment().left);
 }

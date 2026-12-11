@@ -82,15 +82,9 @@ internal sealed partial class AnimationWorkspace
         {
             fields.IsEnabled = canEdit;
         }
-        var (transport, preview, status, parameters, advance) = StatePreview(asset, null, canEdit, edits, pinned: true);
+        var (transport, preview, status, _, advance) = StatePreview(asset, null, pinned: true);
         m_advancePinnedPreview = advance;
-        return CreateInspection(
-            canEdit ? edits : null,
-            transport,
-            preview,
-            status,
-            fields is null ? [parameters] : [parameters, fields]
-        );
+        return CreateInspection(canEdit ? edits : null, transport, preview, status, fields is null ? [] : [fields]);
     }
 
     private AnimationInspection? PinnedBlendInspection(
@@ -112,7 +106,6 @@ internal sealed partial class AnimationWorkspace
             PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
             BlendPreviewSurface(asset, tree, preview, pinned: true),
             null,
-            ParameterSection(asset, canEdit, edits, parameter => preview.SetValue(parameter.defaultFloat), tree.parameterID),
             index >= 0
             ? AvaloniaInspectorControls.CreateDocumentSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
             : AvaloniaInspectorControls.CreateDocumentSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
@@ -134,7 +127,7 @@ internal sealed partial class AnimationWorkspace
         AnimationTrack? numeric = motion.tracks.FirstOrDefault(track => NUMERIC_PREFIX + track.bindingId == target.track);
         Control preview = editor is null
                           ? PreviewMessage("No visual track selected")
-                          : ClipTrackPreview(editor, () => extension?.Sample(frame), pinned: true);
+                          : ClipTrackPreview(editor, () => extension?.SampleSegment(frame) ?? default, pinned: true);
         Control? fields = null;
         var edits = new InspectionEdits();
         if (numeric is not null)
@@ -160,7 +153,13 @@ internal sealed partial class AnimationWorkspace
                             editor.bindingID,
                             keys.Select(item => (
                                 item.id == key.id
-                                ? new AnimationExtensionKey { id = key.id, frame = key.frame, value = value }
+                                ? new AnimationExtensionKey
+                                {
+                                    id = key.id,
+                                    frame = key.frame,
+                                    value = value,
+                                    outgoingTransitionID = key.outgoingTransitionID
+                                }
                                 : item
                             )).ToArray()
                         );
@@ -171,162 +170,6 @@ internal sealed partial class AnimationWorkspace
         Control settings = AvaloniaInspectorControls.CreateDocumentSection("Clip Settings", ClipProperties(asset, motion, canEdit, edits));
         return CreateInspection(canEdit ? edits : null, null, preview, null, fields is null ? [settings] : [fields, settings]);
     }
-
-    private Control ParameterSection(
-        AnimationAsset asset,
-        bool canEdit,
-        InspectionEdits edits,
-        Action<AnimationParameter> updatePreview,
-        Guid? previewParameter = null
-    ) {
-        StackPanel list = Column();
-        for (int index = 0; index < asset.parameters.Length; index++)
-        {
-            int row = index;
-            AnimationParameter parameter = asset.parameters[row];
-            bool previews = previewParameter is null || previewParameter == parameter.id;
-            Control value;
-            Func<AnimationParameter> read;
-            if (parameter.isFloat)
-            {
-                NumericUpDown number = NumberField(parameter.defaultFloat);
-                value = number;
-                read = () => parameter with { defaultFloat = NumberOr(number, parameter.defaultFloat) };
-                number.ValueChanged += (
-                    _,
-                    _
-                ) => UpdatePreview();
-            }
-            else
-            {
-                var toggle = new CheckBox { IsChecked = parameter.defaultBool };
-                value = toggle;
-                read = () => parameter with { defaultBool = toggle.IsChecked == true };
-                toggle.IsCheckedChanged += (
-                    _,
-                    _
-                ) => UpdatePreview();
-            }
-
-            value.IsEnabled = canEdit || previews;
-            string name = parameter.name;
-            Control field = AvaloniaInspectorControls.CreatePropertyRow(
-                name,
-                value,
-                configureLabel: label =>
-                {
-                    if (canEdit)
-                    {
-                        ConfigureParameterMenu(label, asset, parameter, changed => name = changed);
-                    }
-                }
-            );
-            list.Children.Add(field);
-            edits.fields.Add(edit =>
-            {
-                AnimationParameter changed = read() with { name = name };
-                if (!changed.Equals(parameter))
-                {
-                    edit.parameters ??= asset.parameters.ToArray();
-                    edit.parameters[row] = changed;
-                }
-            });
-
-            void UpdatePreview()
-            {
-                if (previews)
-                {
-                    updatePreview(read());
-                }
-            }
-        }
-        Button? add = null;
-        if (canEdit)
-        {
-            var menu = new MenuFlyout();
-            foreach (string kind in new[] { "Bool", "Float" })
-            {
-                var item = new MenuItem { Header = kind };
-                item.Click += (
-                    _,
-                    _
-                ) => AddParameter(asset, kind);
-                menu.Items.Add(item);
-            }
-            add = new Button { Content = "Add Parameter", Flyout = menu };
-        }
-        return AvaloniaInspectorControls.CreateDocumentSection("Parameters", list, add);
-    }
-
-    private void ConfigureParameterMenu(
-        TextBlock label,
-        AnimationAsset asset,
-        AnimationParameter parameter,
-        Action<string> rename
-    ) {
-        var name = new TextBox { MinWidth = 180, PlaceholderText = "Name" };
-        var editor = new Flyout { Content = name };
-        editor.Opened += (
-            _,
-            _
-        ) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
-        name.TextChanged += (
-            _,
-            _
-        ) =>
-        {
-            string changed = NameOr(name, parameter.name);
-            label.Text = changed;
-            rename(changed);
-        };
-        MenuItem renameItem = AnimationMenuItem("Rename…", () =>
-        {
-            name.Text = label.Text;
-            editor.ShowAt(label);
-        });
-        MenuItem deleteItem = AnimationMenuItem("Delete Parameter", () => DeleteParameter(asset, parameter.id));
-        label.ContextMenu = new ContextMenu { Items = { renameItem, deleteItem } };
-    }
-
-    private MenuItem ParameterMenu(
-        AnimationAsset asset,
-        bool canEdit
-    ) {
-        var menu = new MenuItem { Header = "Add Parameter", IsEnabled = canEdit };
-        menu.Items.Add(AnimationMenuItem("Bool", () => AddParameter(asset, "Bool")));
-        menu.Items.Add(AnimationMenuItem("Float", () => AddParameter(asset, "Float")));
-        return menu;
-    }
-
-    private void AddParameter(
-        AnimationAsset asset,
-        string kind
-    ) => QueueEdit(new AnimationEdit
-    {
-        parameters = [..asset.parameters, new AnimationParameter { name = kind, isFloat = kind == "Float" }]
-    });
-
-    private void DeleteParameter(
-        AnimationAsset asset,
-        Guid parameter
-    ) => QueueEdit(new AnimationEdit
-    {
-        parameters = asset.parameters.Where(item => item.id != parameter).ToArray(),
-        blendTrees = asset.blendTrees.Select(tree => (
-            tree.parameterID == parameter
-            ? new AnimationBlendTree { id = tree.id, name = tree.name }
-            : tree
-        )).ToArray(),
-        transitions = asset.transitions.Select(transition =>
-        {
-            transition.conditions = transition.conditions.Where(condition => condition.parameterID != parameter).ToArray();
-            return transition;
-        }).ToArray()
-    });
 
     private void SetInspection(
         AnimationInspectionTarget? target,

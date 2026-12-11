@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -57,19 +59,54 @@ internal sealed class TrackInspectorContent : ContentControl, IDisposable
                 Content = AvaloniaContentControls.Create(content, m_interactions, m_resolveDrag);
                 m_panelContent = content;
             }
-            catch
+            catch (Exception error)
             {
-                content.Retire();
-                throw;
+                m_panelContent = content;
+                ShowFailure(error);
             }
         }
-        m_panelContent?.Advance();
+        try
+        {
+            m_panelContent?.Advance();
+        }
+        catch (Exception error)
+        {
+            ShowFailure(error);
+        }
+    }
+
+    private void ShowFailure(Exception error)
+    {
+        Trace.TraceError("Animation track content failed: {0}", error);
+        m_build = null;
+        Retire();
+        Content = new TextBlock
+        {
+            Text = "This animation track view could not be displayed.",
+            Classes = { "secondary" },
+            TextWrapping = TextWrapping.Wrap
+        };
     }
 
     private void Retire()
     {
-        Content = null;
-        m_panelContent?.Retire();
+        EditorPanelContent? content = m_panelContent;
         m_panelContent = null;
+        try
+        {
+            Content = null;
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("Animation track content could not be detached: {0}", error);
+        }
+        try
+        {
+            content?.Retire();
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("Animation track content could not be retired: {0}", error);
+        }
     }
 }

@@ -95,7 +95,9 @@ internal sealed partial class AnimationWorkspace
             ..editors.Select(static editor => new Choice<string>(editor.bindingID, editor.label)),
             ..motion.extensionTracks.Where(track => !editors.Any(editor => editor.bindingID == track.bindingId))
                 .Select(static track => new Choice<string>(track.bindingId, track.bindingId)),
-            ..motion.tracks.Select(static track => new Choice<string>(NUMERIC_PREFIX + track.bindingId, track.bindingId))
+            ..motion.tracks.Select(static track => (
+                new Choice<string>(NUMERIC_PREFIX + track.bindingId, NumericBindingLabel(track.bindingId))
+            ))
         ];
         var lanes = new ClipLane[bindings.Length];
         for (int i = 0; i < lanes.Length; i++)
@@ -160,6 +162,7 @@ internal sealed partial class AnimationWorkspace
         tools.Children.Add(play);
         tools.Children.Add(m_frameLabel);
         menu.Items.Add(AnimationMenuItem("Add Scalar Track…", () => AddScalarTrack(asset, motion), canEdit));
+        menu.Items.Add(TransformTrackMenu(asset, motion, canEdit));
 
         bool refocusTimeline = m_timeline?.GetView<Control>().IsFocused == true;
         var timeline = new AvaloniaTimeline(motion.frameCount, lanes.Select(static lane => lane.keys).ToArray(), activeRow);
@@ -420,12 +423,29 @@ internal sealed partial class AnimationWorkspace
             {
                 return;
             }
-            AnimationMotion changed = Copy(motion);
-            changed.tracks = [..motion.tracks, new AnimationTrack(id, AnimationInterpolation.Linear, [new AnimationKeyframe(0f, default)])];
-            m_binding = NUMERIC_PREFIX + id;
-            ReplaceMotion(asset, changed);
+            AddNumericTrack(asset, motion, id, default);
         };
         m_showModal(dialog, owner);
+    }
+
+    private void AddNumericTrack(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        string binding,
+        AnimationValue initialValue
+    ) {
+        if (motion.tracks.Any(track => track.bindingId == binding) || motion.extensionTracks.Any(track => track.bindingId == binding))
+        {
+            return;
+        }
+        AnimationMotion changed = Copy(motion);
+        changed.tracks =
+        [
+            ..motion.tracks,
+            new AnimationTrack(binding, AnimationInterpolation.Linear, [new AnimationKeyframe(0f, initialValue)])
+        ];
+        m_binding = NUMERIC_PREFIX + binding;
+        ReplaceMotion(asset, changed);
     }
 
     private (Control? details, Control? preview) ExtensionProperties(
@@ -453,8 +473,34 @@ internal sealed partial class AnimationWorkspace
         timeline.deleteRequested += DeleteKey;
         if (editor is not null)
         {
+            if (canEdit && track is not null && editor.transitionModes.Count > 0)
+            {
+                var transitions = new MenuItem { Header = "Transition to Next Key" };
+                transitions.Items.Add(AnimationMenuItem("Hold", () => SetTransition(null)));
+                foreach ((string id, string label) in editor.transitionModes)
+                {
+                    transitions.Items.Add(AnimationMenuItem(label, () => SetTransition(id)));
+                }
+                menu.Opened += (
+                    _,
+                    _
+                ) => transitions.IsEnabled = Array.FindIndex(track.keys, key => key.id == m_selectedKey) is var index
+                                             && index >= 0 && index + 1 < track.keys.Length;
+                menu.Items.Add(transitions);
+            }
             Control? picker = canEdit ? HostTrackContent(content => editor.BuildKeyPicker(content, value => m_newKey = value)) : null;
-            Control preview = ClipTrackPreview(editor, () => track?.Sample(m_playhead));
+            Control preview = ClipTrackPreview(editor, () =>
+            {
+                if (track is null)
+                {
+                    return default;
+                }
+                if (m_playing && motion.TrySampleExtensionSegment(lane.binding.id, m_playTime, out AnimationExtensionSegment segment))
+                {
+                    return segment;
+                }
+                return track.SampleSegment(m_playhead);
+            });
             return (picker, preview);
         }
         return (new TextBlock { Text = "This track’s editor is unavailable.", TextWrapping = TextWrapping.Wrap }, null);
@@ -467,7 +513,13 @@ internal sealed partial class AnimationWorkspace
             }
             AnimationExtensionKey[] current = track?.keys ?? [];
             AnimationExtensionKey? existing = current.FirstOrDefault(key => key.frame == m_playhead);
-            var key = new AnimationExtensionKey { id = existing?.id ?? Guid.NewGuid(), frame = m_playhead, value = m_newKey };
+            var key = new AnimationExtensionKey
+            {
+                id = existing?.id ?? Guid.NewGuid(),
+                frame = m_playhead,
+                value = m_newKey,
+                outgoingTransitionID = existing?.outgoingTransitionID
+            };
             m_selectedKey = key.id;
             ReplaceExtensionTrack(asset, motion, lane.binding.id, [..current.Where(item => item.frame != m_playhead), key]);
         }
@@ -480,18 +532,41 @@ internal sealed partial class AnimationWorkspace
                 m_selectedKey = Guid.Empty;
             }
         }
+
+        void SetTransition(string? transition)
+        {
+            if (track is null)
+            {
+                return;
+            }
+            int index = Array.FindIndex(track.keys, key => key.id == m_selectedKey);
+            if (index < 0 || index + 1 >= track.keys.Length || track.keys[index].outgoingTransitionID == transition)
+            {
+                return;
+            }
+            AnimationExtensionKey[] keys = track.keys.ToArray();
+            AnimationExtensionKey selected = keys[index];
+            keys[index] = new AnimationExtensionKey
+            {
+                id = selected.id,
+                frame = selected.frame,
+                value = selected.value,
+                outgoingTransitionID = transition
+            };
+            ReplaceExtensionTrack(asset, motion, lane.binding.id, keys);
+        }
     }
 
     private Control ClipTrackPreview(
         AnimationTrackEditor editor,
-        Func<AnimationExtensionKey?> sample,
+        Func<AnimationExtensionSegment> sample,
         bool pinned = false
     ) {
         Guid assetID = m_document!.assetID;
         return HostTrackContent(content =>
         {
             _ = Inno.Assets.Assets.TryLoad(assetID, out AnimationAsset? canonical);
-            editor.BuildPreview(content, canonical, sample);
+            editor.BuildSegmentPreview(content, canonical, sample);
         }, pinned);
     }
 
@@ -531,7 +606,11 @@ internal sealed partial class AnimationWorkspace
             }
             float time = (float)m_playhead / motion.sampleRate;
             m_selectedKey = NumericKeyID(time, 0);
-            Publish([..track.keyframes.Where(key => key.time != time), new AnimationKeyframe(time, readValue())], track.interpolation);
+            var key = new AnimationKeyframe(time, readValue())
+            {
+                outgoingInterpolation = track.keyframes.FirstOrDefault(item => item.time == time).outgoingInterpolation
+            };
+            Publish([..track.keyframes.Where(item => item.time != time), key], track.interpolation);
         }
 
         void DeleteKey()
@@ -603,9 +682,16 @@ internal sealed partial class AnimationWorkspace
         Guid previousKey = Guid.Empty;
         int previousFrame = -1;
         ComboBox interpolation = Picker(
-            Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation>(item, item.ToString())),
+            Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation>(item, InterpolationLabel(item))),
             track.interpolation
         );
+        Choice<AnimationInterpolation?>[] segmentRules =
+        [
+            new Choice<AnimationInterpolation?>(null, "Track Default"),
+            ..Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation?>(item, InterpolationLabel(item)))
+        ];
+        ComboBox outgoing = Picker(segmentRules, (AnimationInterpolation?)null);
+        Control segment = Field("To Next Key", outgoing);
         edits.fields.Add(edit =>
         {
             AnimationInterpolation rule = (interpolation.SelectedItem as Choice<AnimationInterpolation>)?.id ?? track.interpolation;
@@ -621,10 +707,14 @@ internal sealed partial class AnimationWorkspace
                     ReadComponent(2, previous.z),
                     ReadComponent(3, previous.w)
                 );
-                if (!replacement.Equals(previous))
+                AnimationInterpolation? outgoingRule = index + 1 < updated.Length
+                                                       ? (outgoing.SelectedItem as Choice<AnimationInterpolation?>)?.id
+                                                       : updated[index].outgoingInterpolation;
+                if (!replacement.Equals(previous) || outgoingRule != updated[index].outgoingInterpolation)
                 {
                     updated = updated.ToArray();
-                    updated[index] = new AnimationKeyframe(updated[index].time, replacement);
+                    updated[index].value = replacement;
+                    updated[index].outgoingInterpolation = outgoingRule;
                 }
             }
             if (!ReferenceEquals(updated, track.keyframes) || rule != track.interpolation)
@@ -635,7 +725,8 @@ internal sealed partial class AnimationWorkspace
         });
         StackPanel controls = Column(
             keyLabel,
-            Field("Interpolation", interpolation),
+            Field("Track Default", interpolation),
+            segment,
             Field("Value", Row(fields)),
             Button("Delete Track", () => ReplaceNumericTrack(asset, motion, track.bindingId, track.interpolation, []))
         );
@@ -656,6 +747,10 @@ internal sealed partial class AnimationWorkspace
             previousKey = selection;
             previousFrame = frame;
             int index = Array.FindIndex(keys, key => key.id == selection);
+            segment.IsVisible = index >= 0 && index + 1 < keys.Length && track.keyframes[index].time < track.keyframes[index + 1].time;
+            outgoing.SelectedItem = segment.IsVisible
+                                    ? segmentRules.FirstOrDefault(item => item.id == track.keyframes[index].outgoingInterpolation)
+                                    : segmentRules[0];
             AnimationValue value;
             if (index >= 0)
             {
@@ -709,7 +804,13 @@ internal sealed partial class AnimationWorkspace
             {
                 return;
             }
-            moved[index] = new AnimationExtensionKey { id = id, frame = frame, value = moved[index].value };
+            moved[index] = new AnimationExtensionKey
+            {
+                id = id,
+                frame = frame,
+                value = moved[index].value,
+                outgoingTransitionID = moved[index].outgoingTransitionID
+            };
             m_playhead = frame;
             ReplaceExtensionTrack(asset, motion, lane.binding.id, moved);
         }
@@ -821,6 +922,15 @@ internal sealed partial class AnimationWorkspace
             UpdatePlaybackToggle(m_clipPlayButton, m_playing);
         }
     }
+
+    private static string InterpolationLabel(AnimationInterpolation rule)
+        => rule switch
+    {
+        AnimationInterpolation.EaseIn => "Ease In",
+        AnimationInterpolation.EaseOut => "Ease Out",
+        AnimationInterpolation.SmoothStep => "Ease In and Out",
+        _ => rule.ToString()
+    };
 
     private static AnimationMotion WithNumericTrack(
         AnimationMotion motion,

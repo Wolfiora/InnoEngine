@@ -67,7 +67,7 @@ internal sealed partial class AnimationWorkspace
         m_stateInspector = new ContentControl();
         m_stateEdits = new InspectionEdits();
         RefreshStateInspector(publish: false);
-        var (transport, preview, status, parameters, advance) = StatePreview(asset, graph, canEdit, m_stateEdits);
+        var (transport, preview, status, parameters, advance) = StatePreview(asset, graph);
         m_advanceStatePreview = advance;
         PresentInspection(
             StateInspectionTarget(graph),
@@ -75,10 +75,9 @@ internal sealed partial class AnimationWorkspace
             transport,
             preview,
             status,
-            parameters,
             m_stateInspector
         );
-        return m_graphHost;
+        return new Grid { Children = { m_graphHost, CanvasToolbar(parameters!) } };
     }
 
     private void OnStateGraphContextRequested(
@@ -113,7 +112,6 @@ internal sealed partial class AnimationWorkspace
             }
             menu.Items.Add(openTree);
         }
-        menu.Items.Add(ParameterMenu(asset, graph.canEdit));
         menu.Items.Add(new Separator());
         menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
         args.Handled = true;
@@ -312,15 +310,14 @@ internal sealed partial class AnimationWorkspace
         );
     }
 
-    private (Control transport, Control preview, Control status, Control parameters, Action advance) StatePreview(
+    private (Control transport, Control preview, Control status, Control? parameters, Action advance) StatePreview(
         AnimationAsset asset,
         AvaloniaStateGraph? graph,
-        bool canEdit,
-        InspectionEdits edits,
         bool pinned = false
     ) {
         var playback = new AnimationControllerPlayback(asset);
         var previewValues = new Dictionary<Guid, AnimationParameter>();
+        Button? parameters = null;
         long timestamp = 0;
         IAnimationControllerPlayer? player = null;
         bool simulating = false;
@@ -333,15 +330,23 @@ internal sealed partial class AnimationWorkspace
             },
             () =>
             {
+                previewValues.Clear();
+                if (parameters is not null)
+                {
+                    ((Flyout)parameters.Flyout!).Content = CreateParameterPreview();
+                }
                 RestartPreview();
                 timestamp = 0;
             }
         );
-        Control parameters = ParameterSection(asset, canEdit, edits, parameter =>
+        if (graph is not null)
         {
-            previewValues[parameter.id] = parameter;
-            SetPreviewParameter(parameter);
-        });
+            parameters = new Button
+            {
+                Content = "Parameters",
+                Flyout = new Flyout { Content = CreateParameterPreview(), Placement = PlacementMode.BottomEdgeAlignedLeft }
+            };
+        }
         var status = new TextBlock { IsVisible = false, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap };
         Control preview = PreviewMessage("No visual tracks to preview");
         if (m_document is { } document && m_documents is { } documents
@@ -351,32 +356,31 @@ internal sealed partial class AnimationWorkspace
             )).ToArray();
             if (editors.Length > 0)
             {
-                preview = HostTrackContent(content =>
+                var surface = new StackPanel { Spacing = 8 };
+                foreach (AnimationTrackEditor editor in editors)
                 {
-                    _ = Inno.Assets.Assets.TryLoad(document.assetID, out AnimationAsset? canonical);
-                    foreach (AnimationTrackEditor editor in editors)
-                    {
-                        editor.BuildPreview(
-                            content,
-                            canonical,
-                            () =>
-                            {
-                                if (simulating)
-                                {
-                                    return player?.TrySampleExtension(editor.bindingID, out AnimationExtensionKey? liveKey) == true
-                                           ? liveKey
-                                           : null;
-                                }
-                                return playback.TrySampleExtension(editor.bindingID, out AnimationExtensionKey? key)
-                                       ? key
-                                       : null;
-                            }
-                        );
-                    }
-                }, pinned);
+                    surface.Children.Add(ClipTrackPreview(editor, () => Sample(editor.bindingID), pinned));
+                }
+                preview = surface;
             }
         }
         return (transport, preview, status, parameters, Advance);
+
+        AnimationExtensionSegment Sample(string binding)
+        {
+            if (simulating)
+            {
+                return player?.TrySampleExtensionSegment(binding, out AnimationExtensionSegment live) == true ? live : default;
+            }
+            return playback.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) ? segment : default;
+        }
+
+        Control CreateParameterPreview()
+            => AnimationParameterControls.CreatePreview(asset.parameters, parameter =>
+            {
+                previewValues[parameter.id] = parameter;
+                SetPreviewParameter(parameter);
+            });
 
         void RestartPreview()
         {
@@ -402,7 +406,11 @@ internal sealed partial class AnimationWorkspace
         void Advance()
         {
             simulating = IsSimulating();
-            transport.IsEnabled = parameters.IsEnabled = !simulating;
+            transport.IsEnabled = !simulating;
+            if (parameters is not null)
+            {
+                parameters.IsEnabled = !simulating;
+            }
             AnimationControllerStatus current = default;
             if (simulating)
             {

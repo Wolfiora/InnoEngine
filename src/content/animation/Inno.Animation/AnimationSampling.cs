@@ -34,15 +34,24 @@ public static class AnimationSampling
             }
             AnimationKeyframe left = keys[index - 1];
             AnimationKeyframe right = keys[index];
-            if (track.interpolation == AnimationInterpolation.Step || right.time <= left.time)
+            if (time == right.time)
+            {
+                return right.value;
+            }
+            AnimationInterpolation rule = left.outgoingInterpolation ?? track.interpolation;
+            if (rule == AnimationInterpolation.Step || right.time <= left.time)
             {
                 return left.value;
             }
-            return AnimationSampling.Interpolate(
-                left.value,
-                right.value,
-                (time - left.time) / (right.time - left.time)
-            );
+            float t = (time - left.time) / (right.time - left.time);
+            float amount = rule switch
+            {
+                AnimationInterpolation.EaseIn => t * t,
+                AnimationInterpolation.EaseOut => t * (2f - t),
+                AnimationInterpolation.SmoothStep => t * t * (3f - 2f * t),
+                _ => t
+            };
+            return Interpolate(left.value, right.value, amount);
         }
         return keys[^1].value;
     }

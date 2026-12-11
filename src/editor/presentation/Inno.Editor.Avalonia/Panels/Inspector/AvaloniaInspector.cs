@@ -181,7 +181,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             m_shaderInspector.Reset();
             m_shaderHeaderTitle = null;
         }
-        if (TryRefreshAnimation(selected))
+        if (TryRefreshAnimation(selected) || TryRefreshAnimationAsset(selected, count))
         {
             return;
         }

@@ -48,7 +48,7 @@ public sealed class AnimationTrack : ISerializable
     public string bindingId { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the sampling rule between adjacent keyframes.
+    /// Gets or sets the default sampling rule between adjacent keyframes.
     /// </summary>
     [SerializableProperty]
     public AnimationInterpolation interpolation { get; set; }

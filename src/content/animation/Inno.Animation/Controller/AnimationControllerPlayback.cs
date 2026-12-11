@@ -128,6 +128,27 @@ public sealed class AnimationControllerPlayback
         string bindingID,
         out AnimationExtensionKey? key
     ) {
+        bool found = TrySampleExtensionSegment(bindingID, out AnimationExtensionSegment segment);
+        key = segment.left;
+        return found;
+    }
+
+    /// <summary>
+    /// Samples an extension interval inside the motion chosen by the controller's discrete motion policy.
+    /// </summary>
+    /// <param name="bindingID">
+    /// The stable binding identity to sample.
+    /// </param>
+    /// <param name="segment">
+    /// Receives the current motion's consecutive keys and progress.
+    /// </param>
+    /// <returns>
+    /// Whether the selected motion has the requested extension binding.
+    /// </returns>
+    public bool TrySampleExtensionSegment(
+        string bindingID,
+        out AnimationExtensionSegment segment
+    ) {
         bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
         if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
         {
@@ -136,10 +157,10 @@ public sealed class AnimationControllerPlayback
             if (motion is not null)
             {
                 double elapsed = destination ? m_destinationElapsed : m_elapsed;
-                return motion.TrySampleExtension(bindingID, TimeAtPhase(motion, elapsed, blend.duration), out key);
+                return motion.TrySampleExtensionSegment(bindingID, TimeAtPhase(motion, elapsed, blend.duration), out segment);
             }
         }
-        key = null;
+        segment = default;
         return false;
     }
 

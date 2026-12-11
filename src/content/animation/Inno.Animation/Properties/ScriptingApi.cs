@@ -32,6 +32,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AnimationBlendChild), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationExtensionTrack), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationExtensionKey), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(AnimationExtensionSegment), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IAnimationExtensionTransition), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationExtensionValue), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationControllerPlayback), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationControllerStatus), ScriptingApiScope.Runtime)]

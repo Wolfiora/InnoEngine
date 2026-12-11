@@ -95,7 +95,7 @@ internal sealed partial class AnimationWorkspace
             edges[i] = new GraphEdgeRecord(branches[i], output, input);
         }
         AnimationParameter parameter = asset.parameters.FirstOrDefault(item => item.id == tree.parameterID && item.isFloat);
-        var (parameterControl, setPreviewValue) = BlendParameterControl(
+        var (parameterControl, _) = BlendParameterControl(
             parameter,
             children,
             preview,
@@ -147,7 +147,6 @@ internal sealed partial class AnimationWorkspace
         }
         var menu = new ContextMenu();
         menu.Items.Add(addMotion);
-        menu.Items.Add(ParameterMenu(asset, canEdit));
         menu.Items.Add(AnimationMenuItem("Delete Blend Tree", () => DeleteBlendTree(asset, tree), canEdit));
         menu.Items.Add(new Separator());
         menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
@@ -209,7 +208,6 @@ internal sealed partial class AnimationWorkspace
             transport,
             BlendPreviewSurface(asset, tree, preview),
             null,
-            ParameterSection(asset, canEdit, edits, value => setPreviewValue?.Invoke(value.defaultFloat), tree.parameterID),
             fields
         );
         return new Grid { Children = { m_blendGraphHost, toolbar } };
@@ -342,14 +340,12 @@ internal sealed partial class AnimationWorkspace
         {
             return PreviewMessage("No visual tracks to preview");
         }
-        return HostTrackContent(content =>
+        var surface = new StackPanel { Spacing = 8 };
+        foreach (AnimationTrackEditor editor in editors)
         {
-            _ = Inno.Assets.Assets.TryLoad(document.assetID, out AnimationAsset? canonical);
-            foreach (AnimationTrackEditor editor in editors)
-            {
-                editor.BuildPreview(content, canonical, () => preview.Sample(editor.bindingID));
-            }
-        }, pinned);
+            surface.Children.Add(ClipTrackPreview(editor, () => preview.Sample(editor.bindingID), pinned));
+        }
+        return surface;
     }
 
     private static void PresentBlendGraph(
@@ -498,8 +494,8 @@ internal sealed partial class AnimationWorkspace
 
         internal bool isPlaying => m_timestamp != 0;
 
-        internal AnimationExtensionKey? Sample(string binding)
-            => m_playback.TrySampleExtension(binding, out AnimationExtensionKey? key) ? key : null;
+        internal AnimationExtensionSegment Sample(string binding)
+            => m_playback.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) ? segment : default;
 
         internal void Play() => m_timestamp = Stopwatch.GetTimestamp();
 
