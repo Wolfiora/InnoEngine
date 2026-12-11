@@ -699,18 +699,15 @@
   <Style Selector="Border.inspector-list-row Grid.inspector-property-header">
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="StackPanel.inspector-list-body">
-    <Setter Property="Margin" Value="2,0,2,3" />
+  <Style Selector="Grid.inspector-collection-section > Border.inspector-property-body,
+                   Border.inspector-list-row Border.inspector-property-body">
+    <Setter Property="Padding" Value="4,3" />
   </Style>
   <Style Selector="Border.inspector-list-row Border.inspector-property-body">
     <Setter Property="Margin" Value="0,0,3,3" />
-    <Setter Property="Padding" Value="4,3" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorInspectorCollectionBodyBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
-  </Style>
-  <Style Selector="Border.inspector-list-row Border.inspector-property-body > StackPanel.inspector-list-body">
-    <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="StackPanel.inspector-property-children">
     <Setter Property="Margin" Value="15,0,0,0" />
@@ -724,6 +721,9 @@
   <Style Selector="Border.inspector-list-row.selected">
     <Setter Property="Background" Value="{DynamicResource EditorInspectorCollectionSelectedRowBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
+  </Style>
+  <Style Selector="Border.inspector-list-inline-row">
+    <Setter Property="Padding" Value="3,2" />
   </Style>
   <Style Selector="Button.inspector-list-button">
     <Setter Property="MinWidth" Value="27" />

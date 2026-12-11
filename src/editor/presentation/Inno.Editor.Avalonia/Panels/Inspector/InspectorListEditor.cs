@@ -102,7 +102,6 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         };
         var body = new StackPanel
         {
-            Classes = { "inspector-list-body" },
             Spacing = 2,
             Children = { m_rows, tools }
         };
@@ -113,6 +112,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             headerAction: m_size,
             propertyHeader: true
         );
+        m_section.Classes.Add("inspector-collection-section");
         Content = m_section;
         Rebuild();
     }
@@ -271,7 +271,9 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             ColumnSpacing = 2
         };
         Control property = AvaloniaInspectorControls.CreatePropertyRow(caption, captionHost, field);
-        if (handle is not null && property is AvaloniaInspectorControls.IInspectorPropertyHeader header)
+        AvaloniaInspectorControls.IInspectorPropertyHeader? header = property as AvaloniaInspectorControls.IInspectorPropertyHeader;
+        row.Classes.Set("inspector-list-inline-row", header is null);
+        if (handle is not null && header is not null)
         {
             header.propertySection.SetHeaderPrefix(handle);
             Grid.SetColumnSpan(property, 2);
