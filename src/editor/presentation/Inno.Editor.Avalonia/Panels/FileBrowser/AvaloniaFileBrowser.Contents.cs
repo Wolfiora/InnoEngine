@@ -99,12 +99,17 @@ internal sealed partial class AvaloniaFileBrowser
             Converter = new FuncValueConverter<double, double>(static width => Math.Round(width / 3))
         });
         tile.Children.Add(icon);
-        tile.Children.Add(new TextBlock
+        var caption = new TextBlock
         {
             Text = entry.name,
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        };
+        tile.Children.Add(caption);
+        m_itemActions.BindRename(
+            caption,
+            () => ReferenceEquals(m_entries.SelectedItem, entry) ? EntryActions(entry, includeSelection: true) : default
+        );
         if (entry.searchFolder is { } folder)
         {
             tile.Children.Add(new TextBlock

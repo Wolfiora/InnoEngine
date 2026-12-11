@@ -11,6 +11,8 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Inno.Editor.Avalonia;
 
@@ -21,6 +23,9 @@ internal sealed class InspectorListEditor<T> : ContentControl
     private readonly Func<IReadOnlyList<T>, T> m_create;
     private readonly Action<IReadOnlyList<T>> m_change;
     private readonly Predicate<T>? m_canAdd;
+    private readonly Func<IReadOnlyList<T>, int, T, string?>? m_validate;
+    private readonly Func<T, string?>? m_getName;
+    private readonly Func<T, string, T>? m_rename;
     private readonly bool m_canEdit;
     private readonly bool m_canReorder;
     private readonly StackPanel m_rows = new() { Spacing = 1 };
@@ -38,13 +43,19 @@ internal sealed class InspectorListEditor<T> : ContentControl
         bool canEdit = true,
         bool canReorder = true,
         Predicate<T>? canAdd = null,
-        bool propertyHeader = false
+        bool propertyHeader = true,
+        Func<IReadOnlyList<T>, int, T, string?>? validate = null,
+        Func<T, string?>? getName = null,
+        Func<T, string, T>? rename = null
     ) {
         m_items = new List<T>(items);
         m_draw = draw;
         m_create = create;
         m_change = change;
         m_canAdd = canAdd;
+        m_validate = validate;
+        m_getName = getName;
+        m_rename = canEdit ? rename : null;
         m_canEdit = canEdit;
         m_canReorder = canReorder && canEdit;
 
@@ -156,21 +167,53 @@ internal sealed class InspectorListEditor<T> : ContentControl
         m_add.IsEnabled = m_canEdit && (m_canAdd is null || m_canAdd(m_create(m_items)));
     }
 
-    private Control CreateRow(int index)
-    {
-        string label = $"Element {index}";
-        Control field = m_draw(label, m_items[index], value =>
-        {
-            m_items[index] = value;
-            Changed();
-        });
-        field.IsEnabled = m_canEdit;
+    private Control CreateRow(
+        int index,
+        string? error = null
+    ) {
         var caption = new TextBlock
         {
-            Text = label,
+            Text = Caption(),
             Classes = { "secondary" },
+            TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
+        bool canRename = m_rename is not null && m_getName?.Invoke(m_items[index]) is not null;
+        var captionHost = new Border { Child = caption, Focusable = canRename };
+        var validation = new TextBlock
+        {
+            Classes = { "inspector-validation" },
+            Text = error,
+            IsVisible = error is not null,
+            TextWrapping = TextWrapping.Wrap
+        };
+        var header = new StackPanel { Children = { captionHost, validation } };
+        var row = new Border { Classes = { "inspector-list-row" } };
+        Control field = m_draw(caption.Text!, m_items[index], value =>
+        {
+            if (!IsCurrent())
+            {
+                return;
+            }
+            // Field editors keep their own input state. Carry forward the name edited in the caption.
+            if (m_rename is not null && m_getName?.Invoke(m_items[index]) is { } name)
+            {
+                value = m_rename(value, name);
+            }
+            if (Replace(value) is { } invalid)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (IsCurrent())
+                    {
+                        m_rows.Children[index] = CreateRow(index, invalid);
+                        Select(m_selected);
+                    }
+                });
+            }
+        });
+        field.IsEnabled = m_canEdit;
+        Control? handle = m_canReorder ? CreateHandle(index, caption.Text!) : null;
         var content = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
@@ -178,16 +221,16 @@ internal sealed class InspectorListEditor<T> : ContentControl
             ColumnSpacing = 4,
             RowSpacing = 3
         };
-        if (m_canReorder)
+        if (handle is not null)
         {
-            content.Children.Add(CreateHandle(index, label));
+            content.Children.Add(handle);
         }
-        Grid.SetColumn(caption, 1);
+        Grid.SetColumn(header, 1);
         Grid.SetColumn(field, 1);
         Grid.SetRow(field, 1);
-        content.Children.Add(caption);
+        content.Children.Add(header);
         content.Children.Add(field);
-        var row = new Border { Classes = { "inspector-list-row" }, Child = content };
+        row.Child = content;
         row.AddHandler(InputElement.PointerPressedEvent, (
             _,
             _
@@ -196,7 +239,129 @@ internal sealed class InspectorListEditor<T> : ContentControl
             _,
             _
         ) => Select(index);
+        if (canRename)
+        {
+            var rename = new MenuItem { Header = "Rename", InputGesture = new KeyGesture(AvaloniaRenameGesture.KEY) };
+            rename.Click += (
+                _,
+                _
+            ) => BeginRename();
+            captionHost.ContextMenu = new ContextMenu { Items = { rename } };
+            AvaloniaRenameGesture.Bind(caption, BeginRename);
+            caption.PointerPressed += (
+                _,
+                args
+            ) =>
+            {
+                if (args.GetCurrentPoint(caption).Properties.IsLeftButtonPressed)
+                {
+                    captionHost.Focus();
+                }
+            };
+            row.KeyDown += (
+                _,
+                args
+            ) =>
+            {
+                if (AvaloniaRenameGesture.Matches(args)
+                    && (args.Source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is null
+                ) {
+                    BeginRename();
+                    args.Handled = true;
+                }
+            };
+        }
         return row;
+
+        string Caption() => m_getName?.Invoke(m_items[index]) is { Length: > 0 } name ? name : $"Element {index}";
+
+        bool IsCurrent() => index < m_rows.Children.Count && ReferenceEquals(m_rows.Children[index], row);
+
+        string? Replace(T value)
+        {
+            if (m_validate?.Invoke(m_items, index, value) is { } invalid)
+            {
+                return invalid;
+            }
+            m_items[index] = value;
+            Changed();
+            return null;
+        }
+
+        void BeginRename()
+        {
+            if (!IsCurrent() || !ReferenceEquals(captionHost.Child, caption) || m_rename is not { } rename)
+            {
+                return;
+            }
+            string name = m_getName?.Invoke(m_items[index]) ?? string.Empty;
+            var input = new TextBox { Classes = { "inspector-input" }, Text = name, MinWidth = 0 };
+            bool editing = true;
+            AutomationProperties.SetName(input, "Item name");
+            validation.IsVisible = false;
+            captionHost.Child = input;
+            input.Focus();
+            input.SelectAll();
+            input.KeyDown += (
+                _,
+                args
+            ) =>
+            {
+                if (args.Key == Key.Enter)
+                {
+                    _ = Submit();
+                    args.Handled = true;
+                }
+                else if (args.Key == Key.Escape)
+                {
+                    Finish();
+                    args.Handled = true;
+                }
+            };
+            input.LostFocus += (
+                _,
+                _
+            ) =>
+            {
+                if (editing && (!IsCurrent() || !Submit()))
+                {
+                    Finish();
+                }
+            };
+
+            bool Submit()
+            {
+                string entered = input.Text?.Trim() ?? string.Empty;
+                string? invalid = entered.Length == 0
+                                  ? "Enter a name."
+                                  : entered != name ? Replace(rename(m_items[index], entered)) : null;
+                if (invalid is not null)
+                {
+                    validation.Text = invalid;
+                    validation.IsVisible = true;
+                    return false;
+                }
+                Finish();
+                return true;
+            }
+
+            void Finish()
+            {
+                editing = false;
+                bool restoreFocus = input.IsFocused;
+                caption.Text = IsCurrent() ? Caption() : caption.Text;
+                if (handle is not null)
+                {
+                    AutomationProperties.SetName(handle, $"Reorder {caption.Text}");
+                }
+                captionHost.Child = caption;
+                validation.IsVisible = false;
+                if (restoreFocus)
+                {
+                    captionHost.Focus();
+                }
+            }
+        }
     }
 
     private Control CreateHandle(

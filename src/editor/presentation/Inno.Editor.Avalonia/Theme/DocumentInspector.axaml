@@ -23,6 +23,10 @@
     <!-- Align document header controls with scene component headers across the document inset. -->
     <Setter Property="Margin" Value="-12,1,-12,0" />
   </Style>
+  <Style Selector=".inspector-body .document-inspector :is(ContentControl).inspector-property-list">
+    <!-- Use the document inset for the foldout hit area and keep the caption and rows aligned. -->
+    <Setter Property="Margin" Value="-16,0,0,0" />
+  </Style>
   <Style Selector="WrapPanel.document-inspector-heading-row">
     <Setter Property="ItemSpacing" Value="8" />
     <Setter Property="LineSpacing" Value="4" />

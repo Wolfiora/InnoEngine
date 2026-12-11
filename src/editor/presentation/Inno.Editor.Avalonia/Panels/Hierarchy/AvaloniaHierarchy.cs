@@ -202,9 +202,10 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     ) {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
         EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcons.Resolve(IconIDs.OBJECT);
-        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph);
+        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
+        m_itemActions.BindRename(caption, () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default);
         if (isScene)
         {
             item.Classes.Add("scene-row");

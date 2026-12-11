@@ -60,5 +60,9 @@ public enum EditorActionValueKind
     /// <summary>
     /// An identity reference represented and resolved by the value's explicit domain owner.
     /// </summary>
-    Reference
+    Reference,
+    /// <summary>
+    /// An unordered collection of unique values whose element contract is explicit.
+    /// </summary>
+    Set
 }

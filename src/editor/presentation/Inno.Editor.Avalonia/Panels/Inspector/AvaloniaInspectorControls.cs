@@ -185,16 +185,18 @@ public sealed class AvaloniaInspectorControls
         };
         AutomationProperties.SetName(more, $"{title} menu");
 
+        TextBlock label;
         if (propertyHeader)
         {
             header.Classes.Add("inspector-property-header");
             disclosure.Classes.Add("inspector-property-foldout");
-            disclosure.Content = CreatePropertyLabel(title, tooltip);
+            label = CreatePropertyLabel(title, tooltip);
+            disclosure.Content = label;
             AddCell(disclosure, GridLength.Star);
         }
         else
         {
-            var label = new TextBlock
+            label = new TextBlock
             {
                 Classes = { "inspector-section-title" },
                 Text = title,
@@ -221,6 +223,8 @@ public sealed class AvaloniaInspectorControls
         AddCell(headerAction, GridLength.Auto);
         AddCell(more, GridLength.Auto);
         body.IsVisible = expanded;
+        label.Classes.Add("inspector-foldout-title");
+        label.Classes.Set("expanded", expanded);
         var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
         sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
         Grid.SetRow(sectionBody, 1);
@@ -230,6 +234,7 @@ public sealed class AvaloniaInspectorControls
         ) =>
         {
             body.IsVisible = disclosure.IsChecked == true;
+            label.Classes.Set("expanded", body.IsVisible);
             collapse.Header = body.IsVisible ? "Collapse" : "Expand";
             expansionChanged?.Invoke(body.IsVisible);
         };

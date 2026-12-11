@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
@@ -23,10 +25,28 @@ internal sealed partial class AvaloniaInspector
         string label,
         JsonNode? value,
         bool text,
-        Action<JsonNode?> commit
+        Action<JsonNode?> commit,
+        EditorActionValueKind? numberKind = null
     ) {
         string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
-        var input = new TextBox { Classes = { "inspector-input" }, Text = original };
+        Action? finishScrub = null;
+        ScrubbableNumberInput? numeric = null;
+        if (numberKind is { } kind)
+        {
+            numeric = new ScrubbableNumberInput(
+                kind,
+                null,
+                null,
+                action => Dispatcher.UIThread.Post(action),
+                (
+                    _,
+                    _
+                ) => finishScrub?.Invoke()
+            );
+        }
+        TextBox input = numeric ?? new TextBox();
+        input.Classes.Add("inspector-input");
+        input.Text = original;
         var validation = new TextBlock
         {
             Classes = { "inspector-validation" },
@@ -51,6 +71,15 @@ internal sealed partial class AvaloniaInspector
             try
             {
                 JsonNode? parsed = text ? JsonValue.Create(candidate) : JsonNode.Parse(candidate);
+                if (numberKind is not null && (parsed?.GetValueKind() != JsonValueKind.Number
+                    || !double.TryParse(parsed.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    || !double.IsFinite(number)
+                    || numberKind == EditorActionValueKind.Integer
+                       && !System.Numerics.BigInteger.TryParse(candidate, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                ) {
+                    SetValidation(numberKind == EditorActionValueKind.Integer ? "Enter a whole number." : "Enter a finite number.");
+                    return;
+                }
                 commit(parsed);
                 original = candidate;
                 SetValidation(null);
@@ -64,6 +93,7 @@ internal sealed partial class AvaloniaInspector
                 SetValidation(invalid.Message);
             }
         }
+        finishScrub = Submit;
         input.TextChanged += (
             _,
             _
@@ -89,7 +119,8 @@ internal sealed partial class AvaloniaInspector
                 args.Handled = true;
             }
         };
-        return new StackPanel { Spacing = 2, Children = { input, validation } };
+        var field = new StackPanel { Spacing = 2, Children = { input, validation } };
+        return numeric is null ? field : AvaloniaInspectorControls.CreatePropertyRow(label, field, configureLabel: numeric.ConfigureLabel);
     }
 
     private bool TryRefreshDataAsset(
@@ -182,14 +213,16 @@ internal sealed partial class AvaloniaInspector
                 field = InspectorLabel("Unavailable");
                 ToolTip.SetTip(field, property.error);
             }
-            else if (data.readOnly || !property.canWrite)
-            {
+            else if ((data.readOnly || !property.canWrite)
+                     && property.contracts[0].kind is not (EditorActionValueKind.Sequence or EditorActionValueKind.Set)
+            ) {
                 field = new TextBlock { Text = json, TextWrapping = TextWrapping.Wrap };
             }
             else
             {
                 Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);
-                if (CreateRegisteredField(data.assetType, target, property.name, json, Submit, title) is { } drawer)
+                bool canEdit = !data.readOnly && property.canWrite;
+                if (canEdit && CreateRegisteredField(data.assetType, target, property.name, json, Submit, title) is { } drawer)
                 {
                     content.Children.Add(drawer);
                     continue;
@@ -201,7 +234,8 @@ internal sealed partial class AvaloniaInspector
                     contracts,
                     contract => documents.GetReferenceChoices(data.path, contract),
                     m_resolveAssetDrag,
-                    value => Submit(value?.ToJsonString() ?? "null")
+                    value => Submit(value?.ToJsonString() ?? "null"),
+                    canEdit: canEdit
                 );
 
                 void Submit(string value)
@@ -287,7 +321,9 @@ internal sealed partial class AvaloniaInspector
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
         Func<string, IReadOnlyList<AssetReferenceChoice>> references,
         Func<DragEventArgs, Guid?> resolveDrag,
-        Action<JsonNode?> commit
+        Action<JsonNode?> commit,
+        string? captionMember = null,
+        bool canEdit = true
     ) {
         if (schema.kind == EditorActionValueKind.Nullable)
         {
@@ -303,7 +339,7 @@ internal sealed partial class AvaloniaInspector
                 return initialize;
             }
 
-            Control field = CreateDataField(label, value, underlying, contracts, references, resolveDrag, commit);
+            Control field = CreateDataField(label, value, underlying, contracts, references, resolveDrag, commit, captionMember);
             if (value is null)
             {
                 return field;
@@ -359,41 +395,58 @@ internal sealed partial class AvaloniaInspector
                 {
                     return CreateInspectorColor(label, color, false, commit);
                 }
-                var children = new StackPanel { Spacing = 3 };
+                var children = new StackPanel { Classes = { "inspector-fields" } };
                 foreach (EditorActionValueMember member in schema.members)
                 {
-                    if (!fields.TryGetPropertyValue(member.name, out JsonNode? node))
+                    if (member.name == captionMember || !fields.TryGetPropertyValue(member.name, out JsonNode? node))
                     {
                         continue;
                     }
-                    children.Children.Add(InspectorLabel(member.name));
-                    children.Children.Add(
-                        member.canDecode && member.canEncode
-                        ? CreateDataField(member.name, node, contracts[member.contract], contracts, references, resolveDrag, next =>
-                        {
-                            JsonObject replacement = (JsonObject)fields.DeepClone();
-                            foreach (EditorActionValueMember readOnly in schema.members.Where(item => !item.canDecode))
+                    string memberTitle = EditorDisplayNames.Nicify(member.name);
+                    Control child = InspectorLabel(node?.ToJsonString() ?? "null");
+                    if (member.canDecode && member.canEncode)
+                    {
+                        child = CreateDataField(
+                            memberTitle,
+                            node,
+                            contracts[member.contract],
+                            contracts,
+                            references,
+                            resolveDrag,
+                            next =>
                             {
-                                replacement.Remove(readOnly.name);
+                                JsonObject replacement = (JsonObject)fields.DeepClone();
+                                foreach (EditorActionValueMember readOnly in schema.members.Where(item => !item.canDecode))
+                                {
+                                    replacement.Remove(readOnly.name);
+                                }
+                                replacement[member.name] = next;
+                                commit(replacement);
+                                fields = replacement;
                             }
-                            replacement[member.name] = next;
-                            commit(replacement);
-                        })
-                        : InspectorLabel(node?.ToJsonString() ?? "null")
-                    );
+                        );
+                    }
+                    children.Children.Add(CreateInspectorPropertyRow(memberTitle, child));
                 }
                 return children;
             case EditorActionValueKind.Sequence:
+            case EditorActionValueKind.Set:
                 return CreateDataSequence(
+                    label,
                     value as JsonArray ?? [],
                     contracts[schema.elementContract],
                     contracts,
                     references,
                     resolveDrag,
-                    commit
+                    commit,
+                    set: schema.kind == EditorActionValueKind.Set,
+                    canEdit: canEdit
                 );
             case EditorActionValueKind.Map:
                 return CreateDataMap(value, schema, contracts, references, resolveDrag, commit);
+            case EditorActionValueKind.Integer:
+            case EditorActionValueKind.Number:
+                return CreateDataText(label, value, false, commit, schema.kind);
             default:
                 return CreateDataText(label, value, schema.kind is EditorActionValueKind.Text or EditorActionValueKind.Guid, commit);
         }
@@ -465,23 +518,124 @@ internal sealed partial class AvaloniaInspector
     }
 
     private Control CreateDataSequence(
+        string title,
         JsonArray values,
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
         Func<string, IReadOnlyList<AssetReferenceChoice>> references,
         Func<DragEventArgs, Guid?> resolveDrag,
-        Action<JsonNode?> commit
-    ) => CreateDataRows(
-        "Items",
-        values,
-        (
-            label,
-            node,
-            submit
-        ) => CreateDataField(label, node, schema, contracts, references, resolveDrag, submit),
-        _ => CreateDefault(schema, contracts),
-        commit
-    );
+        Action<JsonNode?> commit,
+        bool set,
+        bool canEdit = true
+    ) {
+        EditorActionValueContract item = schema.kind == EditorActionValueKind.Nullable ? contracts[schema.elementContract] : schema;
+        EditorActionValueMember? nameMember = item.kind == EditorActionValueKind.Object
+                                              ? FindNameMember("name") ?? FindNameMember("property")
+                                              : null;
+        return new InspectorListEditor<JsonNode?>(
+            title,
+            values,
+            (
+                label,
+                node,
+                submit
+            ) => CreateDataField(
+                item.kind is EditorActionValueKind.Integer or EditorActionValueKind.Number ? "Value" : label,
+                node,
+                schema,
+                contracts,
+                references,
+                resolveDrag,
+                submit,
+                nameMember?.name
+            ),
+            CreateItem,
+            items => commit(new JsonArray(items.Select(node => node?.DeepClone()).ToArray())),
+            canEdit: canEdit,
+            canReorder: !set,
+            canAdd: set ? node => node is not null : null,
+            validate: set ? Validate : null,
+            getName: nameMember is null ? null : GetName,
+            rename: nameMember is { canDecode: true } ? Rename : null
+        );
+
+        EditorActionValueMember? FindNameMember(string key)
+            => item.members.FirstOrDefault(
+                member => (
+                    member.canEncode && string.Equals(member.name, key, StringComparison.OrdinalIgnoreCase)
+                    && member.contract.EndsWith("/System.String", StringComparison.Ordinal)
+                )
+            );
+
+        string? GetName(JsonNode? node)
+            => nameMember is not null && node is JsonObject record
+               ? record[nameMember.name] is JsonValue name && name.TryGetValue(out string? text) ? text ?? string.Empty : string.Empty
+               : null;
+
+        JsonNode? Rename(
+            JsonNode? node,
+            string name
+        ) {
+            JsonObject replacement = (JsonObject)(node?.DeepClone() ?? CreateDefault(item, contracts)!);
+            foreach (EditorActionValueMember member in item.members.Where(member => !member.canDecode))
+            {
+                replacement.Remove(member.name);
+            }
+            replacement[nameMember!.name] = name;
+            return replacement;
+        }
+
+        string? Validate(
+            IReadOnlyList<JsonNode?> current,
+            int index,
+            JsonNode? candidate
+        ) {
+            string? name = GetName(candidate);
+            for (int other = 0; other < current.Count; other++)
+            {
+                if (other == index)
+                {
+                    continue;
+                }
+                if (JsonNode.DeepEquals(current[other], candidate) || !string.IsNullOrWhiteSpace(name) && GetName(current[other]) == name)
+                {
+                    return "Set items must have unique names and values.";
+                }
+            }
+            return null;
+        }
+
+        JsonNode? CreateItem(IReadOnlyList<JsonNode?> current)
+        {
+            if (!set)
+            {
+                return CreateDefault(schema, contracts);
+            }
+            JsonNode? value = CreateDefault(item, contracts);
+            if (Validate(current, current.Count, value) is null && value is not null)
+            {
+                return value;
+            }
+            for (int index = 0; index <= current.Count; index++)
+            {
+                JsonNode? candidate = item.kind switch
+                {
+                    EditorActionValueKind.Object when nameMember is { canDecode: true } => Rename(value, $"Item {index + 1}"),
+                    EditorActionValueKind.Text when item.contract.EndsWith("/System.String", StringComparison.Ordinal)
+                        => JsonValue.Create($"Item {index + 1}"),
+                    EditorActionValueKind.Integer or EditorActionValueKind.Number => JsonValue.Create(index + 1),
+                    EditorActionValueKind.Boolean when index == 0 => JsonValue.Create(true),
+                    EditorActionValueKind.Enum when index < item.names.Count => JsonValue.Create(item.names[index]),
+                    _ => null
+                };
+                if (candidate is null || Validate(current, current.Count, candidate) is null)
+                {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+    }
 
     private static Control CreateDataRows(
         string title,
@@ -498,7 +652,8 @@ internal sealed partial class AvaloniaInspector
         create,
         items => commit(new JsonArray(items.Select(item => item?.DeepClone()).ToArray())),
         canReorder: canReorder,
-        canAdd: allowNull ? null : item => item is not null
+        canAdd: allowNull ? null : item => item is not null,
+        propertyHeader: false
     );
 
     private static JsonNode? CreateDefault(
@@ -516,7 +671,7 @@ internal sealed partial class AvaloniaInspector
             schema.members.Where(member => member.canDecode && member.canEncode)
                 .Select(member => KeyValuePair.Create(member.name, CreateDefault(contracts[member.contract], contracts, depth + 1)))
         ),
-        EditorActionValueKind.Sequence or EditorActionValueKind.Map => new JsonArray(),
+        EditorActionValueKind.Sequence or EditorActionValueKind.Set or EditorActionValueKind.Map => new JsonArray(),
         _ => null
     };
 }

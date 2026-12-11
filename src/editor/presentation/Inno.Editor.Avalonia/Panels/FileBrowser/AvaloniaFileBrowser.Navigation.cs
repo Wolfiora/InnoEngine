@@ -228,7 +228,12 @@ internal sealed partial class AvaloniaFileBrowser
     ) {
         TreeViewItem item = CreateFolderItem(
             label,
-            expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path))
+            expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path)),
+            out TextBlock caption
+        );
+        m_itemActions.BindRename(
+            caption,
+            () => ReferenceEquals(m_folders.SelectedItem, item) ? EntryActions(item.Tag as EntryRow, includeSelection: false) : default
         );
         item.Tag = path;
         m_folderItems.Add(path, item);
@@ -243,7 +248,12 @@ internal sealed partial class AvaloniaFileBrowser
             else
             {
                 EntryRow entry = CreateEntry(icons, child);
-                var asset = new TreeViewItem { Tag = entry, Header = EditorIcons.Label(entry.icon, entry.name) };
+                Grid header = EditorIcons.Label(entry.icon, entry.name, out _, out TextBlock assetCaption);
+                var asset = new TreeViewItem { Tag = entry, Header = header };
+                m_itemActions.BindRename(
+                    assetCaption,
+                    () => ReferenceEquals(m_folders.SelectedItem, asset) ? EntryActions(entry, includeSelection: false) : default
+                );
                 if (pipeline.TryGetPersistentID(entry.path, out Guid parentID))
                 {
                     foreach (AssetChildInfo descriptor in pipeline.GetChildren(parentID))
@@ -300,8 +310,14 @@ internal sealed partial class AvaloniaFileBrowser
     private static TreeViewItem CreateFolderItem(
         string label,
         bool isExpanded
+    ) => CreateFolderItem(label, isExpanded, out _);
+
+    private static TreeViewItem CreateFolderItem(
+        string label,
+        bool isExpanded,
+        out TextBlock caption
     ) {
-        Grid header = EditorIcons.Label(EditorIcons.Resolve(IconIDs.FOLDER), label, out TextBlock glyph);
+        Grid header = EditorIcons.Label(EditorIcons.Resolve(IconIDs.FOLDER), label, out TextBlock glyph, out caption);
         var item = new TreeViewItem { Header = header, IsExpanded = isExpanded };
         AutomationProperties.SetName(item, label);
         item.PropertyChanged += (

@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using Avalonia.Controls;
-using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
@@ -10,7 +9,8 @@ internal sealed partial class AvaloniaInspector
 {
     private sealed class ScrubbableNumberInput(
         EditorActionValueKind kind,
-        InspectionPropertyState property,
+        double? lowerBound,
+        double? upperBound,
         Action<Action> enqueue,
         Action<TextBox, bool> complete
     ) : TextBox
@@ -22,10 +22,10 @@ internal sealed partial class AvaloniaInspector
         {
             string? initialText = null;
             bool integer = kind == EditorActionValueKind.Integer;
-            decimal minimum = property.minimum is double lower && lower > (double)decimal.MinValue
+            decimal minimum = lowerBound is double lower && lower > (double)decimal.MinValue
                               ? (decimal)lower
                               : decimal.MinValue;
-            decimal maximum = property.maximum is double upper && upper < (double)decimal.MaxValue
+            decimal maximum = upperBound is double upper && upper < (double)decimal.MaxValue
                               ? (decimal)upper
                               : decimal.MaxValue;
             AvaloniaInspectorControls.BindNumericLabel(

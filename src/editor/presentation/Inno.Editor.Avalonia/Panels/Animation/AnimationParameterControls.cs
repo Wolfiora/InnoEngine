@@ -69,7 +69,11 @@ internal static class AnimationParameterControls
                     staged.AddRange(values.Skip(next));
                 },
                 canEdit,
-                propertyHeader: true
+                getName: parameter => parameter.name ?? string.Empty,
+                rename: (
+                    parameter,
+                    name
+                ) => parameter with { name = name }
             );
             AutomationProperties.SetName(list, $"{title} items");
             return list;
@@ -81,33 +85,9 @@ internal static class AnimationParameterControls
         AnimationParameter parameter,
         Action<AnimationParameter> change
     ) {
-        AnimationParameter current = parameter;
-        var name = new TextBox { Text = current.name, MinWidth = 0, Classes = { "inspector-input" } };
-        AutomationProperties.SetName(name, $"{label} name");
-        name.TextChanged += (
-            _,
-            _
-        ) =>
-        {
-            string text = name.Text?.Trim() is { Length: > 0 } entered ? entered : parameter.name;
-            current = current with { name = text };
-            change(current);
-        };
-        Control value = ValueField(parameter, changed =>
-        {
-            current = changed with { name = current.name };
-            change(current);
-        });
-        return new StackPanel
-        {
-            Classes = { "inspector-fields" },
-            Children = { Field("Name", name), Field("Default", value) }
-        };
-
-        static Control Field(
-            string title,
-            Control input
-        ) => AvaloniaInspectorControls.CreatePropertyRow(title, input);
+        Control value = ValueField(parameter, change);
+        AutomationProperties.SetName(value, $"{label} default");
+        return AvaloniaInspectorControls.CreatePropertyRow("Default", value);
     }
 
     private static Control ValueField(

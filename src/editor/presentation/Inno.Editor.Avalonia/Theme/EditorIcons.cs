@@ -242,9 +242,16 @@ internal static class EditorIcons
         EditorIcon icon,
         string label,
         out TextBlock glyph
+    ) => Label(icon, label, out glyph, out _);
+
+    internal static Grid Label(
+        EditorIcon icon,
+        string label,
+        out TextBlock glyph,
+        out TextBlock text
     ) {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Classes = { "editor-icon-label" } };
-        var text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
+        text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(text, 1);
         glyph = Create(icon);
         row.Children.Add(glyph);

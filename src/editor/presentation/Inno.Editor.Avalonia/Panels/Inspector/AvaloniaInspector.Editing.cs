@@ -95,6 +95,21 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference target = targets[0];
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
+        if (!mixed && contract.kind is (EditorActionValueKind.Sequence or EditorActionValueKind.Set))
+        {
+            Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);
+            return CreateDataSequence(
+                label,
+                JsonNode.Parse(json) as JsonArray ?? [],
+                contracts[contract.elementContract],
+                contracts,
+                GetCollectionReferenceChoices,
+                m_resolveAssetDrag,
+                next => ApplyPropertyEdit(null, targets, property, next?.ToJsonString() ?? "null"),
+                set: contract.kind == EditorActionValueKind.Set,
+                canEdit: canEdit
+            );
+        }
         if (contract.contract == COLOR_CONTRACT && TryReadInspectorColor(value, out PickerColor color))
         {
             return CreateInspectorColor(
@@ -162,7 +177,13 @@ internal sealed partial class AvaloniaInspector
                     return textInput;
                 case EditorActionValueKind.Integer:
                 case EditorActionValueKind.Number:
-                    var numberInput = new ScrubbableNumberInput(contract.kind, property.inspection, m_enqueue, CompleteInspectorInput);
+                    var numberInput = new ScrubbableNumberInput(
+                        contract.kind,
+                        property.inspection.minimum,
+                        property.inspection.maximum,
+                        m_enqueue,
+                        CompleteInspectorInput
+                    );
                     CreateInspectorInput(target, name, string.Empty, label, value.GetRawText(), numberInput);
                     ShowMixedValue(numberInput, mixed);
                     ConnectInspectorInput(numberInput, $"Change {label}", text =>
@@ -195,6 +216,11 @@ internal sealed partial class AvaloniaInspector
             TextWrapping = TextWrapping.Wrap
         };
     }
+
+    private IReadOnlyList<AssetReferenceChoice> GetCollectionReferenceChoices(string contract)
+        => m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+           ? assets.GetReferenceChoices(contract, AssetDeploymentScope.Runtime)
+           : [];
 
     private ComboBox? CreateSceneAssetField(
         EditorObjectReference target,
@@ -329,7 +355,13 @@ internal sealed partial class AvaloniaInspector
             string memberLabel = inline ? name.ToUpperInvariant() : name;
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
-            var input = new ScrubbableNumberInput(kind, property.inspection, m_enqueue, CompleteInspectorInput);
+            var input = new ScrubbableNumberInput(
+                kind,
+                property.inspection.minimum,
+                property.inspection.maximum,
+                m_enqueue,
+                CompleteInspectorInput
+            );
             CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original, input);
             input.ConfigureLabel(axis);
             ShowMixedValue(input, mixedAxes.Contains(name));

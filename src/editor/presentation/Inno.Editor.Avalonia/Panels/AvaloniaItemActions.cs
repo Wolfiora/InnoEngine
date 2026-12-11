@@ -30,7 +30,7 @@ internal sealed class AvaloniaItemActions(
             {
                 return;
             }
-            if (args.Key == Key.F2 && args.KeyModifiers == KeyModifiers.None)
+            if (AvaloniaRenameGesture.Matches(args))
             {
                 args.Handled = Rename(target, selected());
             }
@@ -43,6 +43,11 @@ internal sealed class AvaloniaItemActions(
         RoutingStrategies.Tunnel
     );
 
+    internal void BindRename(
+        TextBlock caption,
+        Func<Selection> selected
+    ) => AvaloniaRenameGesture.Bind(caption, () => Rename(caption, selected()));
+
     internal void AddMenu(
         ContextMenu menu,
         Control target,
@@ -54,7 +59,7 @@ internal sealed class AvaloniaItemActions(
             {
                 Header = "Rename",
                 IsEnabled = interactions.Query(rename(selection.name)).canExecute,
-                InputGesture = new KeyGesture(Key.F2)
+                InputGesture = new KeyGesture(AvaloniaRenameGesture.KEY)
             };
             entry.Click += (
                 _,

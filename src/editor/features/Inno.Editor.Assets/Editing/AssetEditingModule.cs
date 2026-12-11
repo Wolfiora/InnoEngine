@@ -92,6 +92,24 @@ public sealed partial class AssetEditingModule : EditorModule
             .ToArray();
 
     /// <summary>
+    /// Lists references for a neutral asset declaration captured by an Editor value contract.
+    /// </summary>
+    /// <param name="contract">
+    /// The exact reference contract from the property snapshot.
+    /// </param>
+    /// <param name="scope">
+    /// The maximum visibility scope of the field.
+    /// </param>
+    /// <returns>
+    /// Mounted paths and persistent asset reference tokens.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
+        string contract,
+        AssetDeploymentScope scope
+    ) => AssetReferenceChoices.Read(m_pipeline, scope, type => DataAssetDocuments.MatchesType(type, contract));
+
+    /// <summary>
     /// Lists selectable references for a declared asset type in the supplied deployment scope.
     /// </summary>
     /// <param name="assetType">

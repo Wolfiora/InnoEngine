@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
@@ -88,7 +89,9 @@ public static partial class EditorValueCodec
                 }
                 return new EditorActionValueContract(
                     contract,
-                    collection.keyType is null ? EditorActionValueKind.Sequence : EditorActionValueKind.Map,
+                    collection.keyType is not null
+                    ? EditorActionValueKind.Map
+                    : IsSet(type) ? EditorActionValueKind.Set : EditorActionValueKind.Sequence,
                     ContractName(collection.elementType),
                     ContractName(collection.keyType)
                 );
@@ -115,6 +118,18 @@ public static partial class EditorValueCodec
         {
             return new EditorActionValueContract(contract, EditorActionValueKind.Opaque, reason: exception.Message);
         }
+    }
+
+    private static bool IsSet(Type type) => type.GetInterfaces().Prepend(type).Any(IsSetInterface);
+
+    private static bool IsSetInterface(Type type)
+    {
+        if (!type.IsGenericType)
+        {
+            return false;
+        }
+        Type definition = type.GetGenericTypeDefinition();
+        return definition == typeof(ISet<>) || definition == typeof(IReadOnlySet<>) || definition == typeof(IImmutableSet<>);
     }
 
     private static EditorActionValueKind ParameterKind(Type type)
