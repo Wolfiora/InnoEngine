@@ -16,7 +16,8 @@
             <Panel Name="PART_RowContent">
               <editor:EditorTreeGuide IsHitTestVisible="False" guideBrush="{DynamicResource EditorTreeGuideBrush}"
                                       indent="{DynamicResource TreeViewItemIndent}" />
-              <Grid Name="PART_Header" ColumnDefinitions="Auto,*">
+              <!-- Keep the disclosure column on the guide's unrounded indent axis. -->
+              <Grid Name="PART_Header" ColumnDefinitions="Auto,*" UseLayoutRounding="False">
                 <Grid.Margin>
                   <MultiBinding Converter="{x:Static converters:TreeViewItemIndentConverter.Instance}">
                     <Binding Path="Level" RelativeSource="{RelativeSource TemplatedParent}" />
@@ -27,7 +28,7 @@
                   <ToggleButton Name="PART_ExpandCollapseChevron" Classes="editor-disclosure" Focusable="False"
                                 IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
                 </Panel>
-                <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Focusable="False"
+                <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Focusable="False" UseLayoutRounding="True"
                                   Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                                   HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
                                   VerticalAlignment="{TemplateBinding VerticalAlignment}" Margin="{TemplateBinding Padding}" />
@@ -87,21 +88,20 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border Background="Transparent">
-          <PathIcon Name="PART_DisclosureGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <Path Name="PART_DisclosureGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Stretch="None" UseLayoutRounding="False" IsHitTestVisible="False" />
         </Border>
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure /template/ PathIcon#PART_DisclosureGlyph">
-    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
-    <Setter Property="Width" Value="6" />
-    <Setter Property="Height" Value="7" />
+  <Style Selector="ToggleButton.editor-disclosure /template/ Path#PART_DisclosureGlyph">
+    <Setter Property="Fill" Value="{DynamicResource EditorSecondaryTextBrush}" />
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
     <Setter Property="Margin" Value="0,4,0,0" />
-    <Setter Property="Data" Value="M 0,0 L 6,3.5 L 0,7 Z" />
+    <Setter Property="Data" Value="M 1,0.5 L 7,4 L 1,7.5 Z" />
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure:checked /template/ PathIcon#PART_DisclosureGlyph">
-    <Setter Property="Width" Value="7" />
-    <Setter Property="Height" Value="6" />
-    <Setter Property="Data" Value="M 0,0 L 7,0 L 3.5,6 Z" />
+  <Style Selector="ToggleButton.editor-disclosure:checked /template/ Path#PART_DisclosureGlyph">
+    <Setter Property="Data" Value="M 0.5,1 L 7.5,1 L 4,7 Z" />
   </Style>
 </Styles>
