@@ -215,7 +215,12 @@ internal sealed partial class AvaloniaInspector
             PrepareAnimationAssetInspector(path, editable ? "Animation" : "Animation (Read-only)");
             m_animationAssetSnapshot = snapshot;
             var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
-            var runtime = new ContentControl { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var runtime = new ContentControl
+            {
+                Classes = { "document-inspector-host" },
+                IsVisible = false,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
             var body = new StackPanel { Classes = { "document-inspector" }, Children = { parameters, runtime } };
             m_animationAssetInspector.Content = body;
             m_inspectorProperties.Children.Add(m_animationAssetInspector);
