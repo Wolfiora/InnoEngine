@@ -1,3 +1,9 @@
+using System;
+using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
+using Inno.Core.Serialization;
+using Inno.Extensibility.Modules;
+using Inno.Extensibility.Types;
 using Xunit;
 
 namespace Inno.Animation.Tests;
@@ -91,6 +97,55 @@ public sealed class AnimationSegmentTests
         Assert.Null(segment.transitionID);
         Assert.True(playback.TrySampleExtension("custom", out AnimationExtensionKey? held));
         Assert.Same(clear, held);
+    }
+
+    [Fact]
+    public void LegacyBinaryKeysInheritDefaultsAndExplicitOverridesRoundTrip()
+    {
+        using ModuleHost modules = new(new ModuleHostOptions
+        {
+            catalogSource = new DotNetAssemblyCatalogSource(typeof(AnimationAsset).Assembly)
+        });
+        using TypeCatalog types = new(modules, new ReflectionTypeCatalogSource());
+        using SerializationRegistry serialization = new(types, new ReflectionSerializationMetadataSource());
+        Guid id = Guid.NewGuid();
+        byte[] legacy = serialization.Encode(writer =>
+        {
+            writer.WriteObject("numeric", key =>
+            {
+                key.Write("time", 0.5f);
+                key.Write("value", Scalar(3f));
+            });
+            writer.WriteObject("extension", key =>
+            {
+                key.Write("id", id);
+                key.Write("frame", 2);
+                key.Write<AnimationExtensionValue?>("value", null);
+            });
+        });
+        (AnimationKeyframe numeric, AnimationExtensionKey extension) = serialization.Decode(
+            legacy,
+            reader => (reader.Read<AnimationKeyframe>("numeric"), reader.Read<AnimationExtensionKey>("extension"))
+        );
+        Assert.Equal(0.5f, numeric.time);
+        Assert.Equal(Scalar(3f), numeric.value);
+        Assert.Null(numeric.outgoingInterpolation);
+        Assert.Equal(id, extension.id);
+        Assert.Equal(2, extension.frame);
+        Assert.Null(extension.value);
+        Assert.Null(extension.outgoingTransitionID);
+
+        numeric.outgoingInterpolation = AnimationInterpolation.EaseOut;
+        extension.outgoingTransitionID = "test.crossfade";
+        byte[] updated = serialization.Encode(writer =>
+        {
+            writer.Write("numeric", numeric);
+            writer.Write("extension", extension);
+        });
+        AnimationKeyframe updatedNumeric = serialization.Decode(updated, reader => reader.Read<AnimationKeyframe>("numeric"));
+        AnimationExtensionKey updatedExtension = serialization.Decode(updated, reader => reader.Read<AnimationExtensionKey>("extension"));
+        Assert.Equal(AnimationInterpolation.EaseOut, updatedNumeric.outgoingInterpolation);
+        Assert.Equal("test.crossfade", updatedExtension.outgoingTransitionID);
     }
 
     private static AnimationValue Scalar(float value) => new(AnimationValueKind.Scalar, value);
