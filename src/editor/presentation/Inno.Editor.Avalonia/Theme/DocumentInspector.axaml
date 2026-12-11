@@ -32,6 +32,7 @@
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="0,0,0,4" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>

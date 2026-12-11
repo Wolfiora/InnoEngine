@@ -203,12 +203,7 @@ internal sealed partial class AnimationWorkspace
             var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
             if (preview is not null)
             {
-                previewSection.Children.Add(new Border
-                {
-                    Classes = { "document-inspector-preview" },
-                    Padding = new Thickness(0, 0, 0, 4),
-                    Child = preview
-                });
+                previewSection.Children.Add(new Border { Classes = { "document-inspector-preview" }, Child = preview });
             }
             if (previewOptions is not null)
             {

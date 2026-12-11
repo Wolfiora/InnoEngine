@@ -555,6 +555,9 @@
   <Style Selector="Grid.inspector-component-header.inspector-component-band-content">
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <Style Selector="Border.inspector-section-body">
+    <Setter Property="Padding" Value="0,4,0,0" />
+  </Style>
   <Style Selector="FlyoutPresenter.inspector-color-popup">
     <Setter Property="Background" Value="#2B2D30" />
     <Setter Property="BorderBrush" Value="#4E5157" />
@@ -600,6 +603,9 @@
   <Style Selector="StackPanel.inspector-fields">
     <Setter Property="Margin" Value="0,3,0,4" />
     <Setter Property="Spacing" Value="3" />
+  </Style>
+  <Style Selector="Border.inspector-section-body > StackPanel.inspector-fields">
+    <Setter Property="Margin" Value="0,0,0,4" />
   </Style>
   <Style Selector="Border.inspector-help-box">
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
@@ -676,7 +682,7 @@
     <Setter Property="MinHeight" Value="24" />
   </Style>
   <Style Selector="StackPanel.inspector-list">
-    <Setter Property="Margin" Value="1,2,1,3" />
+    <Setter Property="Margin" Value="1,0,1,3" />
   </Style>
   <Style Selector="Border.inspector-list-row">
     <Setter Property="Padding" Value="4" />

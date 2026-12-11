@@ -221,7 +221,9 @@ public sealed class AvaloniaInspectorControls
         AddCell(headerAction, 4);
         AddCell(more, 5);
         body.IsVisible = expanded;
-        Grid.SetRow(body, 1);
+        var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
+        sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
+        Grid.SetRow(sectionBody, 1);
         disclosure.IsCheckedChanged += (
             _,
             _
@@ -237,7 +239,7 @@ public sealed class AvaloniaInspectorControls
             header.Classes.Add("inspector-component-band-content");
         }
         section.Children.Add(header);
-        section.Children.Add(body);
+        section.Children.Add(sectionBody);
         return section;
 
         void AddCell(
