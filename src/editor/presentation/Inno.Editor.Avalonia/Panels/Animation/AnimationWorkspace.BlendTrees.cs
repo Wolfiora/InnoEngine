@@ -55,7 +55,6 @@ internal sealed partial class AnimationWorkspace
             new TextBlock { Text = tree.name, Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center }
         );
         var edits = new InspectionEdits();
-        Control parameters = InspectorSection("Parameters", Parameters(asset, canEdit, edits));
 
         m_blendGraphHost?.Child = null;
         bool frame = m_blendGraph is null || m_framedTree != tree.id;
@@ -96,7 +95,7 @@ internal sealed partial class AnimationWorkspace
             edges[i] = new GraphEdgeRecord(branches[i], output, input);
         }
         AnimationParameter parameter = asset.parameters.FirstOrDefault(item => item.id == tree.parameterID && item.isFloat);
-        Control? parameterControl = BlendParameterControl(
+        var (parameterControl, setPreviewValue) = BlendParameterControl(
             parameter,
             children,
             preview,
@@ -146,10 +145,13 @@ internal sealed partial class AnimationWorkspace
             ToolTip.SetTip(addMotion, "Choose a Float parameter in Inspector and add at least one Clip.");
             ToolTip.SetShowOnDisabled(addMotion, true);
         }
-        graph.ContextMenu = new ContextMenu
-        {
-            Items = { addMotion, ParameterMenu(asset, canEdit), new Separator(), AnimationMenuItem("Frame All", graph.FrameAll) }
-        };
+        var menu = new ContextMenu();
+        menu.Items.Add(addMotion);
+        menu.Items.Add(ParameterMenu(asset, canEdit));
+        menu.Items.Add(AnimationMenuItem("Delete Blend Tree", () => DeleteBlendTree(asset, tree), canEdit));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(AnimationMenuItem("Frame All", graph.FrameAll));
+        graph.ContextMenu = menu;
 
         var fields = new ContentControl();
         int SelectedChild()
@@ -206,8 +208,11 @@ internal sealed partial class AnimationWorkspace
             transport,
             BlendPreviewSurface(asset, tree, preview),
             null,
-            fields,
-            parameters
+            InspectorSection(
+                "Parameters",
+                Parameters(asset, canEdit, edits, value => setPreviewValue?.Invoke(value.defaultFloat), tree.parameterID)
+            ),
+            fields
         );
         return new Grid { Children = { m_blendGraphHost, toolbar } };
     }
@@ -251,11 +256,7 @@ internal sealed partial class AnimationWorkspace
                 edit.blendTrees = WithBlendTree(asset, tree, treeName, parameterID, tree.children);
             }
         });
-        StackPanel fields = Column(
-            Field("Name", name),
-            Field("Float Parameter", parameter),
-            Button("Delete Blend Tree", () => DeleteBlendTree(asset, tree))
-        );
+        StackPanel fields = Column(Field("Name", name), Field("Float Parameter", parameter));
         fields.IsEnabled = canEdit;
         return fields;
     }
@@ -399,7 +400,7 @@ internal sealed partial class AnimationWorkspace
 
     private static GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
 
-    private static Control? BlendParameterControl(
+    private static (Control? control, Action<float>? setValue) BlendParameterControl(
         AnimationParameter parameter,
         AnimationBlendChild[] children,
         BlendTreePreview preview,
@@ -407,7 +408,7 @@ internal sealed partial class AnimationWorkspace
     ) {
         if (parameter.id == Guid.Empty || children.Length == 0)
         {
-            return null;
+            return (null, null);
         }
         double minimum = children[0].threshold;
         double maximum = children[^1].threshold;
@@ -451,7 +452,7 @@ internal sealed partial class AnimationWorkspace
         row.Children.Add(label);
         row.Children.Add(slider);
         row.Children.Add(value);
-        return row;
+        return (row, value => slider.Value = value);
     }
 
     private static AnimationBlendTree[] WithBlendTree(

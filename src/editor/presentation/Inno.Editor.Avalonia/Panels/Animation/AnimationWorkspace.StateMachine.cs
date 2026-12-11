@@ -67,16 +67,16 @@ internal sealed partial class AnimationWorkspace
         m_stateInspector = new ContentControl();
         m_stateEdits = new InspectionEdits();
         RefreshStateInspector(publish: false);
-        (Control transport, Control preview, Control options, Action advance) = StatePreview(asset, graph);
+        var (transport, preview, status, parameters, advance) = StatePreview(asset, graph, canEdit, m_stateEdits);
         m_advanceStatePreview = advance;
         PresentInspection(
             StateInspectionTarget(graph),
             canEdit ? m_stateEdits : null,
             transport,
             preview,
-            options,
-            m_stateInspector,
-            InspectorSection("Parameters", Parameters(asset, canEdit, m_stateEdits))
+            status,
+            InspectorSection("Parameters", parameters),
+            m_stateInspector
         );
         return m_graphHost;
     }
@@ -282,84 +282,15 @@ internal sealed partial class AnimationWorkspace
         );
     }
 
-    private Control Parameters(
-        AnimationAsset asset,
-        bool canEdit,
-        InspectionEdits edits
-    ) {
-        StackPanel list = Column();
-        for (int index = 0; index < asset.parameters.Length; index++)
-        {
-            int row = index;
-            AnimationParameter parameter = asset.parameters[row];
-            var name = new TextBox { Text = parameter.name, MinWidth = 110 };
-            NumericUpDown number = NumberField(parameter.defaultFloat);
-            var toggle = new CheckBox { IsChecked = parameter.defaultBool };
-            edits.fields.Add(edit =>
-            {
-                AnimationParameter changed = parameter;
-                changed.name = NameOr(name, parameter.name);
-                changed.defaultBool = toggle.IsChecked == true;
-                changed.defaultFloat = NumberOr(number, parameter.defaultFloat);
-                if (changed.name != parameter.name || changed.defaultBool != parameter.defaultBool
-                    || changed.defaultFloat != parameter.defaultFloat
-                ) {
-                    edit.parameters ??= asset.parameters.ToArray();
-                    edit.parameters[row] = changed;
-                }
-            });
-            list.Children.Add(
-                Field(
-                    parameter.isFloat ? "Float" : "Bool",
-                    Row(
-                        name,
-                        parameter.isFloat ? number : toggle,
-                        Button("Delete", () => QueueEdit(new AnimationEdit
-                        {
-                            parameters = asset.parameters.Where(item => item.id != parameter.id).ToArray(),
-                            blendTrees = asset.blendTrees.Select(tree => (
-                                tree.parameterID == parameter.id
-                                ? new AnimationBlendTree { id = tree.id, name = tree.name }
-                                : tree
-                            )).ToArray(),
-                            transitions = asset.transitions.Select(transition =>
-                            {
-                                transition.conditions = transition.conditions
-                                    .Where(condition => condition.parameterID != parameter.id)
-                                    .ToArray();
-                                return transition;
-                            }).ToArray()
-                        }))
-                    )
-                )
-            );
-        }
-        list.IsEnabled = canEdit;
-        return list;
-    }
-
-    private MenuItem ParameterMenu(
-        AnimationAsset asset,
-        bool canEdit
-    ) {
-        var menu = new MenuItem { Header = "Add Parameter", IsEnabled = canEdit };
-        menu.Items.Add(AnimationMenuItem("Bool", () => AddParameter("Bool", false)));
-        menu.Items.Add(AnimationMenuItem("Float", () => AddParameter("Float", true)));
-        return menu;
-
-        void AddParameter(
-            string name,
-            bool isFloat
-        ) => QueueEdit(new AnimationEdit { parameters = [..asset.parameters, new AnimationParameter { name = name, isFloat = isFloat }] });
-    }
-
-    private (Control transport, Control preview, Control options, Action advance) StatePreview(
+    private (Control transport, Control preview, Control status, Control parameters, Action advance) StatePreview(
         AnimationAsset asset,
         AvaloniaStateGraph? graph,
+        bool canEdit,
+        InspectionEdits edits,
         bool pinned = false
     ) {
-        var initial = new AnimationControllerPlayback(asset);
-        AnimationControllerPlayback playback = initial;
+        var playback = new AnimationControllerPlayback(asset);
+        var previewValues = new Dictionary<Guid, AnimationParameter>();
         long timestamp = 0;
         IAnimationControllerPlayer? player = null;
         bool simulating = false;
@@ -367,39 +298,21 @@ internal sealed partial class AnimationWorkspace
             () => timestamp != 0,
             () =>
             {
-                playback = new AnimationControllerPlayback(asset);
+                RestartPreview();
                 timestamp = Stopwatch.GetTimestamp();
             },
             () =>
             {
-                playback = new AnimationControllerPlayback(asset);
+                RestartPreview();
                 timestamp = 0;
             }
         );
-        StackPanel controls = Column();
-        foreach (AnimationParameter parameter in asset.parameters)
+        Control parameters = Parameters(asset, canEdit, edits, parameter =>
         {
-            if (parameter.isFloat)
-            {
-                NumericUpDown value = NumberField(parameter.defaultFloat);
-                value.ValueChanged += (
-                    _,
-                    _
-                ) => playback.SetFloat(parameter.id, (float)(value.Value ?? 0m));
-                controls.Children.Add(Field(parameter.name, value));
-            }
-            else
-            {
-                var value = new CheckBox { IsChecked = parameter.defaultBool };
-                value.IsCheckedChanged += (
-                    _,
-                    _
-                ) => playback.SetBool(parameter.id, value.IsChecked == true);
-                controls.Children.Add(Field(parameter.name, value));
-            }
-        }
+            previewValues[parameter.id] = parameter;
+            SetPreviewParameter(parameter);
+        });
         var status = new TextBlock { IsVisible = false, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap };
-        controls.Children.Add(status);
         Control preview = PreviewMessage("No visual tracks to preview");
         if (m_document is { } document && m_documents is { } documents
         ) {
@@ -433,12 +346,33 @@ internal sealed partial class AnimationWorkspace
                 }, pinned);
             }
         }
-        return (transport, preview, controls, Advance);
+        return (transport, preview, status, parameters, Advance);
+
+        void RestartPreview()
+        {
+            playback = new AnimationControllerPlayback(asset);
+            foreach (AnimationParameter parameter in previewValues.Values)
+            {
+                SetPreviewParameter(parameter);
+            }
+        }
+
+        void SetPreviewParameter(AnimationParameter parameter)
+        {
+            if (parameter.isFloat)
+            {
+                _ = playback.SetFloat(parameter.id, parameter.defaultFloat);
+            }
+            else
+            {
+                _ = playback.SetBool(parameter.id, parameter.defaultBool);
+            }
+        }
 
         void Advance()
         {
             simulating = IsSimulating();
-            transport.IsEnabled = controls.IsEnabled = !simulating;
+            transport.IsEnabled = parameters.IsEnabled = !simulating;
             AnimationControllerStatus current = default;
             if (simulating)
             {
