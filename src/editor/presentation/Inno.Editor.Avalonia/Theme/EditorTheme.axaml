@@ -694,10 +694,11 @@
     <Setter Property="Margin" Value="15,0,0,0" />
   </Style>
   <Style Selector="Border.inspector-list-row">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
     <Setter Property="BorderThickness" Value="1,0,0,0" />
   </Style>
   <Style Selector="Border.inspector-list-row.selected">
+    <Setter Property="Background" Value="{DynamicResource EditorHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorAccentBrush}" />
   </Style>
   <Style Selector="Button.inspector-list-button">
