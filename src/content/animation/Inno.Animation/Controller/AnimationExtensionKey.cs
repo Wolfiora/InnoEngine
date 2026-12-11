@@ -6,7 +6,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Identifies a held extension value for an authored frame.
 /// </summary>
-[RequiresSerializationConverter]
+[GenerateSerializationConverter]
 public sealed class AnimationExtensionKey : ISerializable
 {
     /// <summary>
