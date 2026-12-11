@@ -83,14 +83,14 @@
     <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:not(:flyout-open) Path#PART_MenuPath,
-                   dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath,
-                   dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:not(:flyout-open) Path#PART_ToolMenuPath,
+                   dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath">
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
+  </Style>
+  <Style Selector="dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:not(:flyout-open) Path#PART_ToolMenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:flyout-open Path#PART_ToolMenuPath">
     <Setter Property="Fill" Value="Transparent" />
     <Setter Property="Stroke" Value="{DynamicResource DockChromeButtonForegroundBrush}" />
-  </Style>
-  <Style Selector="dock|ToolChromeControl:active /template/ Button#PART_MenuButton Path#PART_MenuPath">
-    <Setter Property="Stroke" Value="{DynamicResource DockTabActiveForegroundBrush}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:disabled Path#PART_MenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:disabled Path#PART_ToolMenuPath">

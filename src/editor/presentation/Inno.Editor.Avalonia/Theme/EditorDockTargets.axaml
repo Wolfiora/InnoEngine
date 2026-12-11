@@ -20,6 +20,14 @@
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                   dock|ToolChromeControl /template/ Button#PART_PinButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                   dock|ToolChromeControl /template/ Button#PART_MaximizeRestoreButton:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                   dock|ToolChromeControl /template/ Button#PART_CloseButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton > Viewbox,
                    dock|ToolChromeControl /template/ Button#PART_PinButton > Viewbox,
@@ -28,6 +36,16 @@
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
     <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_PinPath,
+                   dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_MaximizeRestorePath,
+                   dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_ClosePath">
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button:disabled Path#PART_PinPath,
+                   dock|ToolChromeControl /template/ Button:disabled Path#PART_MaximizeRestorePath,
+                   dock|ToolChromeControl /template/ Button:disabled Path#PART_ClosePath">
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="dock|DragPreviewControl /template/ StackPanel > StackPanel">
     <Setter Property="IsVisible" Value="False" />
