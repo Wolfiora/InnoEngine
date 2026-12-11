@@ -70,6 +70,7 @@ public sealed class Transform : GameComponent
     /// Gets or sets local XYZ Euler angles in degrees. Euler assignments preserve complete turns
     /// until rotation is assigned through a quaternion or world-space setter.
     /// </summary>
+    [SerializableProperty(PropertyVisibility.Transient)]
     public Vector3 localEulerAnglesXYZDegrees
     {
         get => m_localEulerAngles ?? m_localRotation.ToEulerAnglesXYZDegrees();

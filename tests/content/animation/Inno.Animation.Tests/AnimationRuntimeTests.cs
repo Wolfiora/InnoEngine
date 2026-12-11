@@ -151,9 +151,11 @@ public sealed class AnimationRuntimeTests
         [
             new AnimationTrack(
                 "visual.opacity",
-                AnimationInterpolation.Linear,
                 [
-                    new AnimationKeyframe(0f, new AnimationValue(AnimationValueKind.Scalar, 0f)),
+                    new AnimationKeyframe(
+                        0f,
+                        new AnimationValue(AnimationValueKind.Scalar, 0f)
+                    ) { outgoingCurve = AnimationBezierCurve.linear },
                     new AnimationKeyframe(1f, new AnimationValue(AnimationValueKind.Scalar, 1f))
                 ]
             )
@@ -177,7 +179,6 @@ public sealed class AnimationRuntimeTests
         [
             new AnimationTrack(
                 "visual.opacity",
-                AnimationInterpolation.Step,
                 [new AnimationKeyframe(0f, new AnimationValue(AnimationValueKind.Scalar, value))]
             )
         ]

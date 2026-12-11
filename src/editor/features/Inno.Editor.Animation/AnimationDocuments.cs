@@ -11,6 +11,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
+using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scripting.Api;
 
@@ -20,7 +21,7 @@ namespace Inno.Editor.Animation;
 /// Owns editable animation drafts in the workspace's document and history services.
 /// </summary>
 [EditorModule("animation.documents", order: 170)]
-public sealed class AnimationDocuments : EditorModule
+public sealed partial class AnimationDocuments : EditorModule
 {
     /// <summary>
     /// Gets the provider identity used by open animation documents.
@@ -36,13 +37,20 @@ public sealed class AnimationDocuments : EditorModule
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
     private readonly IEditorDocumentService m_documents;
+    private readonly AssetPipeline m_assets;
+    private readonly SerializationRegistry m_serialization;
+    private readonly TypeCatalog m_types;
 
     internal AnimationDocuments(
         AssetPipeline assets,
         SerializationRegistry serialization,
+        TypeCatalog types,
         IEditorInteractionHost interactions
     ) {
         m_documents = interactions.documents;
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
         AssetSourceStore sources = assets.CreateSourceStore();
         this.drafts = new(
             assets,

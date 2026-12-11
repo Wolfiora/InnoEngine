@@ -122,7 +122,7 @@ internal sealed partial class AnimationWorkspace
             return null;
         }
         int frame = Math.Clamp(target.frame, 0, motion.frameCount - 1);
-        AnimationTrackEditor? editor = m_documents?.trackEditors.FirstOrDefault(item => item.bindingID == target.track);
+        AnimationTrackEditor? editor = target.track is { } binding ? FindTrackEditor(binding) : null;
         AnimationExtensionTrack? extension = motion.extensionTracks.FirstOrDefault(track => track.bindingId == target.track);
         AnimationTrack? numeric = motion.tracks.FirstOrDefault(track => NUMERIC_PREFIX + track.bindingId == target.track);
         Control preview = editor is null
@@ -138,34 +138,45 @@ internal sealed partial class AnimationWorkspace
                 menu: TrackCommands(asset, motion, numeric, null, canEdit)
             );
         }
-        else if (editor is not null && canEdit)
+        else if (editor is not null)
         {
+            var details = new StackPanel { Classes = { "inspector-fields" } };
+            if (ExtensionSegmentFields(asset, motion, extension, editor, target.edge, canEdit, edits) is { } segment)
+            {
+                details.Children.Add(segment);
+            }
+            if (canEdit && extension?.keys.Any(key => key.id == target.edge) == true)
+            {
+                AnimationExtensionKey selected = extension.keys.Single(key => key.id == target.edge);
+                AnimationExtensionValue? staged = selected.value;
+                details.Children.Insert(0, ExtensionKeyPicker(editor, staged, value => staged = value, pinned: true));
+                edits.fields.Add(edit =>
+                {
+                    if (ReferenceEquals(staged, selected.value))
+                    {
+                        return;
+                    }
+                    AnimationMotion changed = Copy((edit.motions ?? asset.motions).First(item => item.id == motion.id));
+                    int index = Array.FindIndex(changed.extensionTracks, track => track.bindingId == editor.bindingID);
+                    AnimationExtensionTrack track = changed.extensionTracks[index];
+                    AnimationExtensionKey[] keys = track.keys.Select(key => (
+                        key.id != selected.id ? key : new AnimationExtensionKey
+                        {
+                            id = key.id,
+                            frame = key.frame,
+                            value = staged,
+                            outgoingTransitionID = key.outgoingTransitionID,
+                            outgoingCurve = key.outgoingCurve
+                        }
+                    )).ToArray();
+                    changed.extensionTracks = changed.extensionTracks.ToArray();
+                    changed.extensionTracks[index] = new AnimationExtensionTrack { bindingId = track.bindingId, keys = keys };
+                    SetEditedMotion(edit, asset, changed);
+                });
+            }
             fields = AvaloniaInspectorControls.CreateInspectorSection(
                 editor.label,
-                HostTrackContent(content => editor.BuildKeyPicker(content, value =>
-                {
-                    AnimationExtensionKey[] keys = extension?.keys ?? [];
-                    AnimationExtensionKey? key = keys.FirstOrDefault(item => item.id == target.edge);
-                    if (key is not null)
-                    {
-                        ReplaceExtensionTrack(
-                            asset,
-                            motion,
-                            editor.bindingID,
-                            keys.Select(item => (
-                                item.id == key.id
-                                ? new AnimationExtensionKey
-                                {
-                                    id = key.id,
-                                    frame = key.frame,
-                                    value = value,
-                                    outgoingTransitionID = key.outgoingTransitionID
-                                }
-                                : item
-                            )).ToArray()
-                        );
-                    }
-                }), pinned: true),
+                details,
                 menu: TrackCommands(asset, motion, null, extension, canEdit)
             );
         }

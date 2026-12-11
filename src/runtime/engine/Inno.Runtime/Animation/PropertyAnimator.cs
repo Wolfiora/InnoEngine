@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Inno.Animation;
+using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -7,13 +10,15 @@ using Inno.Scene;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Plays an animation controller's local Transform bindings on the owning object.
+/// Plays an animation controller's serialized property tracks on the owning object.
 /// </summary>
 [StableTypeID("a63fea47-1abc-43c7-89a9-76ab8872adbc")]
-public sealed class TransformAnimator : GameBehavior, IAnimationControllerPlayer
+public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer
 {
+    private readonly HashSet<string> m_reportedProperties = new(StringComparer.Ordinal);
     private AnimationControllerPlayback? m_playback;
     private AnimationAsset? m_controller;
+    private (string id, AnimationPropertyBinding binding)[] m_properties = [];
 
     /// <summary>
     /// Gets or assigns the controller, resetting playback to the default state.
@@ -28,6 +33,8 @@ public sealed class TransformAnimator : GameBehavior, IAnimationControllerPlayer
             {
                 m_controller = value;
                 m_playback = null;
+                m_properties = [];
+                m_reportedProperties.Clear();
             }
         }
     }
@@ -92,19 +99,57 @@ public sealed class TransformAnimator : GameBehavior, IAnimationControllerPlayer
     {
         if (GetPlayback() is { } playback)
         {
+            RuntimeSession session = RuntimeSession.current;
             playback.Advance(Time.deltaTime);
-            TransformAnimationBindings.Apply(gameObject.transform, playback);
+            foreach ((string id, AnimationPropertyBinding binding) in m_properties)
+            {
+                if (playback.TrySampleExtensionSegment(id, out AnimationExtensionSegment segment))
+                {
+                    try
+                    {
+                        session.ApplyAnimationProperty(gameObject, binding, segment);
+                        m_reportedProperties.Remove(id);
+                    }
+                    catch (Exception error) when (RetirementPendingException.Find(error) is null)
+                    {
+                        if (m_reportedProperties.Add(id))
+                        {
+                            session.ReportAnimationPropertyFailure(id, error);
+                        }
+                    }
+                }
+            }
         }
     }
 
     /// <inheritdoc/>
     protected override void Reset()
     {
-        m_controller = null;
-        m_playback = null;
+        controller = null;
         base.Reset();
     }
 
     private AnimationControllerPlayback? GetPlayback()
-        => m_controller is { isMissing: false } asset ? m_playback ??= new AnimationControllerPlayback(asset) : null;
+    {
+        if (m_controller is not { isMissing: false } asset)
+        {
+            return null;
+        }
+        if (m_playback is null)
+        {
+            m_playback = new AnimationControllerPlayback(asset);
+            List<(string, AnimationPropertyBinding)> bindings = [];
+            foreach (string id in asset.motions.SelectMany(motion => motion.extensionTracks)
+                .Select(track => track.bindingId)
+                .Distinct(StringComparer.Ordinal)
+            ) {
+                if (AnimationPropertyBinding.TryParse(id, out AnimationPropertyBinding binding))
+                {
+                    bindings.Add((id, binding));
+                }
+            }
+            m_properties = bindings.ToArray();
+        }
+        return m_playback;
+    }
 }

@@ -38,21 +38,12 @@ public static class AnimationSampling
             {
                 return right.value;
             }
-            AnimationInterpolation rule = left.outgoingInterpolation ?? track.interpolation;
-            if (rule == AnimationInterpolation.Step || right.time <= left.time)
+            if (left.outgoingCurve is not { } curve)
             {
                 return left.value;
             }
             float t = (time - left.time) / (right.time - left.time);
-            float amount = rule switch
-            {
-                AnimationInterpolation.EaseIn => t * t,
-                AnimationInterpolation.EaseOut => t * (2f - t),
-                AnimationInterpolation.SmoothStep => t * t * (3f - 2f * t),
-                AnimationInterpolation.CubicBezier => left.outgoingCurve!.Value.Evaluate(t),
-                _ => t
-            };
-            return Interpolate(left.value, right.value, amount);
+            return Interpolate(left.value, right.value, curve.Evaluate(t));
         }
         return keys[^1].value;
     }

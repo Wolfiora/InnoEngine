@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Inno.Animation;
@@ -42,90 +43,68 @@ internal static class AnimationParameterControls
         Control CreateList(bool isFloat)
         {
             string title = isFloat ? "Float" : "Bool";
-            var rows = new StackPanel { Classes = { "inspector-fields" } };
-            var empty = new TextBlock { Text = "No parameters", Classes = { "secondary" } };
-            rows.Children.Add(empty);
-            foreach (AnimationParameter parameter in parameters)
-            {
-                if (parameter.isFloat == isFloat)
+            return new InspectorListEditor<AnimationParameter>(
+                title,
+                parameters.Where(parameter => parameter.isFloat == isFloat),
+                DrawParameter,
+                _ => new AnimationParameter { name = title, isFloat = isFloat },
+                values =>
                 {
-                    AddRow(rows, empty, parameter);
-                }
-            }
-            var add = new Button { Content = "Add", IsVisible = canEdit };
-            AutomationProperties.SetName(add, $"Add {title} parameter");
-            add.Click += (
-                _,
-                _
-            ) =>
-            {
-                var parameter = new AnimationParameter { name = title, isFloat = isFloat };
-                staged.Add(parameter);
-                AddRow(rows, empty, parameter);
-            };
-            return AvaloniaInspectorControls.CreateInspectorSection(title, rows, headerAction: add, fullWidth: false);
+                    int next = 0;
+                    for (int index = 0; index < staged.Count; index++)
+                    {
+                        if (staged[index].isFloat != isFloat)
+                        {
+                            continue;
+                        }
+                        if (next < values.Count)
+                        {
+                            staged[index] = values[next++];
+                        }
+                        else
+                        {
+                            staged.RemoveAt(index--);
+                        }
+                    }
+                    staged.AddRange(values.Skip(next));
+                },
+                canEdit
+            );
         }
+    }
 
-        void AddRow(
-            StackPanel rows,
-            TextBlock empty,
-            AnimationParameter parameter
-        ) {
-            empty.IsVisible = false;
-            Control value = ValueField(parameter, changed =>
-            {
-                int index = staged.FindIndex(item => item.id == parameter.id);
-                if (index >= 0)
-                {
-                    staged[index] = changed with { name = staged[index].name };
-                }
-            });
-            if (!canEdit)
-            {
-                value.IsEnabled = false;
-                rows.Children.Add(AvaloniaInspectorControls.CreatePropertyRow(parameter.name, value));
-                return;
-            }
+    private static Control DrawParameter(
+        string label,
+        AnimationParameter parameter,
+        Action<AnimationParameter> change
+    ) {
+        AnimationParameter current = parameter;
+        var name = new TextBox { Text = current.name, MinWidth = 0, Classes = { "inspector-input" } };
+        AutomationProperties.SetName(name, $"{label} name");
+        name.TextChanged += (
+            _,
+            _
+        ) =>
+        {
+            string text = name.Text?.Trim() is { Length: > 0 } entered ? entered : parameter.name;
+            current = current with { name = text };
+            change(current);
+        };
+        Control value = ValueField(parameter, changed =>
+        {
+            current = changed with { name = current.name };
+            change(current);
+        });
+        return new StackPanel
+        {
+            Classes = { "inspector-fields" },
+            Children = { Field("Name", name), Field("Default", value) }
+        };
 
-            var name = new TextBox { Text = parameter.name, MinWidth = 0, Classes = { "inspector-input" } };
-            AutomationProperties.SetName(name, $"Name of {parameter.name}");
-            value.Classes.Add("inspector-input");
-            var row = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"),
-                ColumnSpacing = 6,
-                Children = { name, value }
-            };
-            Grid.SetColumn(value, 1);
-            MenuItem remove = AvaloniaInspectorControls.CreateSectionCommand("Delete Parameter", () =>
-            {
-                staged.RemoveAll(item => item.id == parameter.id);
-                rows.Children.Remove(row);
-                empty.IsVisible = rows.Children.Count == 1;
-            });
-            var more = new Button
-            {
-                Classes = { "inspector-more" },
-                Content = EditorIcons.Create(EditorIcons.MORE),
-                Flyout = new MenuFlyout { Items = { remove } }
-            };
-            AutomationProperties.SetName(more, $"{parameter.name} menu");
-            Grid.SetColumn(more, 2);
-            row.Children.Add(more);
-            name.TextChanged += (
-                _,
-                _
-            ) =>
-            {
-                int index = staged.FindIndex(item => item.id == parameter.id);
-                if (index >= 0)
-                {
-                    string text = name.Text?.Trim() is { Length: > 0 } entered ? entered : parameter.name;
-                    staged[index] = staged[index] with { name = text };
-                }
-            };
-            rows.Children.Add(row);
-        }
+        static Control Field(
+            string title,
+            Control input
+        ) => AvaloniaInspectorControls.CreatePropertyRow(title, input);
     }
 
     private static Control ValueField(

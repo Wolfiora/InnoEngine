@@ -35,7 +35,12 @@ public readonly struct AnimationExtensionSegment
     /// <summary>
     /// Gets the provider's outgoing transition ID for this segment, or null for hold.
     /// </summary>
-    public string? transitionID => right is null ? null : left?.outgoingTransitionID;
+    public string? transitionID => right is not null && left?.outgoingCurve is not null ? left.outgoingTransitionID : null;
+
+    /// <summary>
+    /// Gets the authored transition progress, or zero when the active key is held.
+    /// </summary>
+    public float transitionProgress => transitionID is not null ? left!.outgoingCurve!.Value.Evaluate(progress) : 0f;
 
     /// <summary>
     /// Applies a provider-defined transition when supported, falling back to the active key.

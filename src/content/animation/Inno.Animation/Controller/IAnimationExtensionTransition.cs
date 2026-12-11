@@ -12,7 +12,7 @@ public interface IAnimationExtensionTransition
     /// The target the provider resolves and updates.
     /// </param>
     /// <param name="segment">
-    /// The adjacent keys, provider-defined transition ID and normalized progress.
+    /// The adjacent keys, provider-defined transition ID and progress sampled from the authored curve.
     /// </param>
     /// <returns>
     /// True if the provider applied the transition. Return false without changing the target if the transition is unsupported.

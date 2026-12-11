@@ -39,9 +39,20 @@ public abstract class AnimationTrackEditor
 
     /// <summary>
     /// Gets the stable IDs and display names of segment transitions implemented by this binding.
-    /// The host always provides Hold for extension tracks.
+    /// The host always provides Step and supplies the curve for each declared transition.
     /// </summary>
     public virtual IReadOnlyDictionary<string, string> transitionModes => FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
+    /// Produces the detached payload when a key is recorded.
+    /// </summary>
+    /// <param name="staged">
+    /// The value from the track's picker, when present.
+    /// </param>
+    /// <returns>
+    /// The payload to store in the key, or null to clear the binding.
+    /// </returns>
+    public virtual AnimationExtensionValue? CreateExtensionKey(AnimationExtensionValue? staged) => staged;
 
     /// <summary>
     /// Builds the controls used to choose a new extension key value.

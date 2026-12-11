@@ -10,6 +10,11 @@ namespace Inno.Animation;
 public record struct AnimationBezierCurve
 {
     /// <summary>
+    /// Gets a straight transition where progress equals normalized time.
+    /// </summary>
+    public static AnimationBezierCurve linear => new() { x1 = 0.25f, y1 = 0.25f, x2 = 0.75f, y2 = 0.75f };
+
+    /// <summary>
     /// Gets or sets the normalized time of the first control point.
     /// </summary>
     [SerializableProperty]
@@ -44,7 +49,7 @@ public record struct AnimationBezierCurve
     /// </returns>
     public readonly float Evaluate(float time)
     {
-        if (time <= 0f || time >= 1f)
+        if (time <= 0f || time >= 1f || x1 == y1 && x2 == y2)
         {
             return Math.Clamp(time, 0f, 1f);
         }

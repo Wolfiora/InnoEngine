@@ -1,7 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using Inno.Animation;
 using Inno.Editor.Animation;
 
@@ -15,37 +23,49 @@ internal sealed partial class AnimationWorkspace
         IReadOnlyList<AnimationTrackEditor> editors,
         bool canEdit
     ) {
-        var menu = new MenuItem { Header = "Add Track", IsEnabled = canEdit };
-        var groups = new Dictionary<(MenuItem parent, string name), MenuItem>();
-        foreach (AnimationTrackEditor editor in editors)
+        return AnimationMenuItem("Add Track…", Open, canEdit);
+
+        void Open()
         {
-            IReadOnlyList<string> path = editor.menuPath;
-            MenuItem parent = menu;
-            for (int i = 0; i < path.Count - 1; i++)
+            if (m_timeline?.GetView<Control>() is { } anchor)
             {
-                string name = path[i];
-                if (!groups.TryGetValue((parent, name), out MenuItem? group))
-                {
-                    group = new MenuItem { Header = name };
-                    groups.Add((parent, name), group);
-                    parent.Items.Add(group);
-                }
-                parent = group;
+                IReadOnlyList<AnimationTrackEditor> available = m_documents is { } documents
+                                                                ? [.. editors, .. documents.GetSelectedPropertyTracks(m_context)]
+                                                                : editors;
+                ShowTrackPicker(anchor, TrackChoices(asset, motion, available));
             }
-            parent.Items.Add(
-                AnimationMenuItem(
+        }
+    }
+
+    private List<TrackChoice> TrackChoices(
+        AnimationAsset asset,
+        AnimationMotion motion,
+        IReadOnlyList<AnimationTrackEditor> editors
+    ) {
+        List<TrackChoice> choices = [];
+        foreach (AnimationTrackEditor editor in editors.DistinctBy(item => item.bindingID, StringComparer.Ordinal))
+        {
+            if (!CanAddTrack(motion, editor.bindingID))
+            {
+                continue;
+            }
+            IReadOnlyList<string> path = editor.menuPath;
+            string category = path.Count > 1 ? string.Join(" / ", path.Take(path.Count - 1)) : string.Empty;
+            choices.Add(
+                new TrackChoice(
                     path.Count == 0 ? editor.label : path[^1],
-                    () => AddRegisteredTrack(asset, motion, editor),
-                    CanAddTrack(motion, editor.bindingID)
+                    category,
+                    editor.bindingID,
+                    () => AddRegisteredTrack(asset, motion, editor)
                 )
             );
         }
-        if (menu.Items.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-        }
-        menu.Items.Add(AnimationMenuItem("Scalar…", () => AddScalarTrack(asset, motion)));
-        return menu;
+        choices.Sort(static (
+            left,
+            right
+        ) => StringComparer.CurrentCultureIgnoreCase.Compare(left.category, right.category));
+        choices.Add(new TrackChoice("Scalar…", "Custom binding", string.Empty, () => AddScalarTrack(asset, motion)));
+        return choices;
     }
 
     private void AddRegisteredTrack(
@@ -87,7 +107,7 @@ internal sealed partial class AnimationWorkspace
         {
             if (numeric is not null)
             {
-                ReplaceNumericTrack(asset, motion, numeric.bindingId, numeric.interpolation, []);
+                ReplaceNumericTrack(asset, motion, numeric.bindingId, []);
             }
             else if (extension is not null)
             {
@@ -126,8 +146,120 @@ internal sealed partial class AnimationWorkspace
         ));
     }
 
-    private AnimationTrackEditor? FindTrackEditor(string binding)
-        => m_documents?.trackEditors.FirstOrDefault(editor => editor.bindingID == binding);
+    private AnimationTrackEditor? FindTrackEditor(string binding) => m_documents?.FindTrackEditor(m_context, binding);
 
     private string TrackLabel(string binding) => FindTrackEditor(binding)?.label ?? binding;
+
+    private static void ShowTrackPicker(
+        Control anchor,
+        IReadOnlyList<TrackChoice> choices
+    ) {
+        var search = new TextBox { PlaceholderText = "Search tracks", Classes = { "inspector-input" } };
+        AutomationProperties.SetName(search, "Search tracks");
+        var results = new ListBox
+        {
+            MaxHeight = 320,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            ItemTemplate = new FuncDataTemplate<TrackChoice>(static (
+                choice,
+                _
+            ) => TrackChoiceView(choice))
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(results, ScrollBarVisibility.Disabled);
+        AutomationProperties.SetName(results, "Matching tracks");
+        var empty = new TextBlock { Text = "No matching tracks", Classes = { "secondary" }, Margin = new Thickness(8, 4) };
+        var content = new StackPanel { Width = 310, Spacing = 6, Children = { search, results, empty } };
+        var flyout = new Flyout { Placement = PlacementMode.Pointer, Content = content };
+        flyout.Opened += (
+            _,
+            _
+        ) => search.Focus();
+        search.TextChanged += (
+            _,
+            _
+        ) => Filter();
+        results.Tapped += (
+            _,
+            args
+        ) =>
+        {
+            ListBoxItem? row = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+            if (row?.DataContext is TrackChoice choice)
+            {
+                Choose(choice);
+            }
+        };
+        content.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        Filter();
+        flyout.ShowAt(anchor);
+
+        void Filter()
+        {
+            string[] terms = (search.Text ?? string.Empty).Split(
+                ' ',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            );
+            TrackChoice[] matches = choices
+                .Where(choice => terms.All(term => choice.searchText.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+            results.ItemsSource = matches;
+            results.SelectedIndex = matches.Length == 0 ? -1 : 0;
+            empty.IsVisible = matches.Length == 0;
+            results.IsVisible = !empty.IsVisible;
+        }
+
+        void Choose(TrackChoice choice)
+        {
+            flyout.Hide();
+            choice.execute();
+        }
+
+        void OnKeyDown(
+            object? sender,
+            KeyEventArgs args
+        ) {
+            switch (args.Key)
+            {
+                case Key.Escape:
+                    flyout.Hide();
+                    break;
+                case Key.Enter when results.SelectedItem is TrackChoice choice:
+                    Choose(choice);
+                    break;
+                case Key.Down when search.IsFocused && results.SelectedIndex >= 0:
+                    (results.ContainerFromIndex(results.SelectedIndex) ?? results).Focus(NavigationMethod.Directional);
+                    break;
+                case Key.Up when !search.IsFocused && results.SelectedIndex == 0:
+                    search.Focus();
+                    break;
+                default:
+                    return;
+            }
+            args.Handled = true;
+        }
+    }
+
+    private static Control TrackChoiceView(TrackChoice? choice)
+    {
+        var name = new TextBlock { Text = choice?.label, TextTrimming = TextTrimming.CharacterEllipsis };
+        var category = new TextBlock
+        {
+            Text = choice?.category,
+            Classes = { "secondary" },
+            FontSize = 11,
+            IsVisible = !string.IsNullOrEmpty(choice?.category),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        return new StackPanel { Spacing = 1, Children = { name, category } };
+    }
+
+    private sealed record TrackChoice(
+        string label,
+        string category,
+        string binding,
+        Action execute
+    ) {
+        internal string searchText { get; } = $"{category} {label} {binding}";
+    }
 }

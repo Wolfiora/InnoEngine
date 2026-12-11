@@ -10,7 +10,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AnimationBindingProviderAttribute), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationValueKind), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationValue), ScriptingApiScope.Runtime)]
-[assembly: ScriptingApiExport(typeof(AnimationInterpolation), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationBezierCurve), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationClock), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationPlaybackState), ScriptingApiScope.Runtime)]

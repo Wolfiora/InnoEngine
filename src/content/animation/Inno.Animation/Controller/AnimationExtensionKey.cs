@@ -32,4 +32,10 @@ public sealed class AnimationExtensionKey : ISerializable
     /// </summary>
     [SerializableProperty]
     public string? outgoingTransitionID { get; set; }
+
+    /// <summary>
+    /// Gets or sets the progression of the provider-defined transition. Null holds this key.
+    /// </summary>
+    [SerializableProperty]
+    public AnimationBezierCurve? outgoingCurve { get; set; }
 }

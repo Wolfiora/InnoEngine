@@ -11,20 +11,16 @@ namespace Inno.Animation.Tests;
 public sealed class AnimationSegmentTests
 {
     [Theory]
-    [InlineData(AnimationInterpolation.Step, 0f)]
-    [InlineData(AnimationInterpolation.Linear, 2.5f)]
-    [InlineData(AnimationInterpolation.EaseIn, 0.625f)]
-    [InlineData(AnimationInterpolation.EaseOut, 4.375f)]
-    [InlineData(AnimationInterpolation.SmoothStep, 1.5625f)]
-    public void KeyOverridesItsOutgoingSegmentOnly(
-        AnimationInterpolation interpolation,
+    [InlineData(false, 0f)]
+    [InlineData(true, 2.5f)]
+    public void KeysHoldByDefaultAndOnlyApplyTheirOwnCurve(
+        bool hasCurve,
         float expected
     ) {
         var track = new AnimationTrack(
             "scalar",
-            AnimationInterpolation.Linear,
             [
-                new AnimationKeyframe(0f, Scalar(0f)) { outgoingInterpolation = interpolation },
+                new AnimationKeyframe(0f, Scalar(0f)) { outgoingCurve = hasCurve ? AnimationBezierCurve.linear : null },
                 new AnimationKeyframe(1f, Scalar(10f)),
                 new AnimationKeyframe(2f, Scalar(20f))
             ]
@@ -33,10 +29,9 @@ public sealed class AnimationSegmentTests
         Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
         Assert.Equal(expected, AnimationSampling.SampleTrack(track, 0.25f).x);
         Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(12.5f, AnimationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
         Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
 
-        track.interpolation = AnimationInterpolation.Step;
         Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.99f).x);
         Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
     }
@@ -47,11 +42,9 @@ public sealed class AnimationSegmentTests
         var curve = new AnimationBezierCurve { x1 = 0f, y1 = 0f, x2 = 0f, y2 = 1f };
         var track = new AnimationTrack(
             "scalar",
-            AnimationInterpolation.Linear,
             [
                 new AnimationKeyframe(0f, Scalar(0f))
                 {
-                    outgoingInterpolation = AnimationInterpolation.CubicBezier,
                     outgoingCurve = curve
                 },
                 new AnimationKeyframe(1f, Scalar(10f)),
@@ -62,10 +55,10 @@ public sealed class AnimationSegmentTests
         Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
         Assert.Equal(5f, AnimationSampling.SampleTrack(track, 0.125f).x, 4);
         Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(12.5f, AnimationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
 
         track.keyframes[0].outgoingCurve = curve with { x1 = float.NaN };
-        Assert.Throws<InvalidOperationException>(() => new AnimationTrack("scalar", AnimationInterpolation.Linear, track.keyframes));
+        Assert.Throws<InvalidOperationException>(() => new AnimationTrack("scalar", track.keyframes));
     }
 
     [Fact]
@@ -83,7 +76,12 @@ public sealed class AnimationSegmentTests
     [Fact]
     public void ExtensionSamplingPreservesHeldKeysAndReportsFractionalSegmentProgress()
     {
-        var first = new AnimationExtensionKey { frame = 2, outgoingTransitionID = "test.crossfade" };
+        var first = new AnimationExtensionKey
+        {
+            frame = 2,
+            outgoingTransitionID = "test.crossfade",
+            outgoingCurve = new AnimationBezierCurve { x1 = 0f, y1 = 1f, x2 = 0f, y2 = 1f }
+        };
         var clear = new AnimationExtensionKey { frame = 4 };
         var track = new AnimationExtensionTrack { bindingId = "custom", keys = [first, clear] };
         var motion = new AnimationMotion { sampleRate = 10, frameCount = 10, extensionTracks = [track] };
@@ -100,6 +98,7 @@ public sealed class AnimationSegmentTests
         Assert.Same(first, segment.left);
         Assert.Same(clear, segment.right);
         Assert.Equal(0.25f, segment.progress);
+        Assert.InRange(segment.transitionProgress, 0.94f, 0.96f);
         AnimationExtensionKey? applied = null;
         bool Hold(
             AnimationTarget target,
@@ -127,11 +126,10 @@ public sealed class AnimationSegmentTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData(AnimationInterpolation.EaseOut, "test.crossfade")]
-    [InlineData(AnimationInterpolation.CubicBezier, null)]
+    [InlineData(false, null)]
+    [InlineData(true, "test.crossfade")]
     public void CurrentKeyframesRoundTrip(
-        AnimationInterpolation? interpolation,
+        bool hasCurve,
         string? transitionID
     ) {
         using var modules = new ModuleHost(new ModuleHostOptions
@@ -142,12 +140,16 @@ public sealed class AnimationSegmentTests
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         var numeric = new AnimationKeyframe(0.5f, Scalar(3f))
         {
-            outgoingInterpolation = interpolation,
-            outgoingCurve = interpolation == AnimationInterpolation.CubicBezier
+            outgoingCurve = hasCurve
                             ? new AnimationBezierCurve { x1 = 0.4f, y1 = 0f, x2 = 0.5f, y2 = 1f }
                             : null
         };
-        var extension = new AnimationExtensionKey { frame = 2, outgoingTransitionID = transitionID };
+        var extension = new AnimationExtensionKey
+        {
+            frame = 2,
+            outgoingTransitionID = transitionID,
+            outgoingCurve = transitionID is not null ? AnimationBezierCurve.linear : null
+        };
         byte[] data = serialization.Encode(writer =>
         {
             writer.Write("numeric", numeric);
@@ -159,12 +161,12 @@ public sealed class AnimationSegmentTests
         );
         Assert.Equal(numeric.time, decodedNumeric.time);
         Assert.Equal(numeric.value, decodedNumeric.value);
-        Assert.Equal(interpolation, decodedNumeric.outgoingInterpolation);
         Assert.Equal(numeric.outgoingCurve, decodedNumeric.outgoingCurve);
         Assert.Equal(extension.id, decodedExtension.id);
         Assert.Equal(extension.frame, decodedExtension.frame);
         Assert.Null(decodedExtension.value);
         Assert.Equal(transitionID, decodedExtension.outgoingTransitionID);
+        Assert.Equal(extension.outgoingCurve, decodedExtension.outgoingCurve);
     }
 
     private static AnimationValue Scalar(float value) => new(AnimationValueKind.Scalar, value);

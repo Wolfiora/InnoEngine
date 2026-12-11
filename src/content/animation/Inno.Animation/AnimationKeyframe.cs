@@ -42,13 +42,7 @@ public struct AnimationKeyframe
     public AnimationValue value { get; set; }
 
     /// <summary>
-    /// Gets or sets the sampling rule from this keyframe to the next. Null inherits the track rule.
-    /// </summary>
-    [SerializableProperty]
-    public AnimationInterpolation? outgoingInterpolation { get; set; }
-
-    /// <summary>
-    /// Gets or sets the curve used when the outgoing interpolation is cubic Bézier.
+    /// Gets or sets the curve from this keyframe to the next. Null holds the current value.
     /// </summary>
     [SerializableProperty]
     public AnimationBezierCurve? outgoingCurve { get; set; }

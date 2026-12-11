@@ -5,6 +5,9 @@
   <Style Selector="StackPanel.document-inspector, StackPanel.document-inspector-section">
     <Setter Property="Spacing" Value="8" />
   </Style>
+  <Style Selector=".document-inspector Border.inspector-component-band">
+    <Setter Property="Margin" Value="-12,1,-12,0" />
+  </Style>
   <Style Selector="WrapPanel.document-inspector-heading-row">
     <Setter Property="ItemSpacing" Value="8" />
     <Setter Property="LineSpacing" Value="4" />

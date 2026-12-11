@@ -9,7 +9,6 @@ internal sealed class AnimationClipSnapshot
         this.duration = clip.duration;
         this.tracks = clip.tracks.Select(static track => new AnimationTrack(
             track.bindingId,
-            track.interpolation,
             track.keyframes
         )).ToArray();
         this.events = clip.events.Select(static marker => new AnimationEventMarker

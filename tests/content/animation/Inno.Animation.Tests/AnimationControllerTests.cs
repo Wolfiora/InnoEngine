@@ -131,8 +131,8 @@ public sealed class AnimationControllerTests
     {
         sampleRate = 10,
         frameCount = 10,
-        tracks = [new AnimationTrack("opacity", AnimationInterpolation.Linear, [
-            new AnimationKeyframe(0f, new AnimationValue(AnimationValueKind.Scalar, first)),
+        tracks = [new AnimationTrack("opacity", [
+            new AnimationKeyframe(0f, new AnimationValue(AnimationValueKind.Scalar, first)) { outgoingCurve = AnimationBezierCurve.linear },
             new AnimationKeyframe(1f, new AnimationValue(AnimationValueKind.Scalar, last))
         ])],
         extensionTracks = [new AnimationExtensionTrack { bindingId = "sprite", keys = [key] }]

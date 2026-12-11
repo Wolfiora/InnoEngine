@@ -22,7 +22,10 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed partial class RuntimeSession : IDisposable
 {
+    private static readonly ExecutionSlot<RuntimeSession> CURRENT = new("runtime session");
+
     private readonly EngineHost m_host;
+    private readonly Logger m_animationPropertyLog;
     private readonly IdentityAllocator m_identities;
     private readonly CoroutineScheduler m_coroutines = new();
     private readonly SessionCoroutineRegistry m_coroutineGenerations;
@@ -45,6 +48,7 @@ public sealed partial class RuntimeSession : IDisposable
         RuntimeSessionOptions options
     ) {
         m_host = host;
+        m_animationPropertyLog = host.logs.CreateLogger<PropertyAnimator>();
         this.options = Validate(options);
         this.sessionID = LogSessionID.Create();
         m_random = new RuntimeRandom(
@@ -141,7 +145,7 @@ public sealed partial class RuntimeSession : IDisposable
     public IDisposable EnterExecutionScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        var scopes = new List<IDisposable>(8);
+        var scopes = new List<IDisposable>(10);
         try
         {
             scopes.Add(m_host.logs.EnterScope());
@@ -150,6 +154,7 @@ public sealed partial class RuntimeSession : IDisposable
             scopes.Add(scenes.EnterScope());
             scopes.Add(m_clock.EnterScope());
             scopes.Add(m_random.EnterScope());
+            scopes.Add(CURRENT.Enter(this, threadAffine: true));
             scopes.Add(SessionCoroutines.EnterScope(this));
             scopes.Add(SessionSnapshots.EnterScope(this));
             if (((IAssetLookup?)m_assets ?? options.assetLookup) is { } assets)
@@ -279,6 +284,8 @@ public sealed partial class RuntimeSession : IDisposable
             }
         }
     }
+
+    internal static RuntimeSession current => CURRENT.current;
 
     internal CoroutineHandle StartCoroutine(
         object owner,

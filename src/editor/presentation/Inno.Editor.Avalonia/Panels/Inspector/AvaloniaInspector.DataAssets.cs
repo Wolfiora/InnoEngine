@@ -19,6 +19,79 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
+    internal static Control CreateDataText(
+        string label,
+        JsonNode? value,
+        bool text,
+        Action<JsonNode?> commit
+    ) {
+        string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
+        var input = new TextBox { Classes = { "inspector-input" }, Text = original };
+        var validation = new TextBlock
+        {
+            Classes = { "inspector-validation" },
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap
+        };
+        AutomationProperties.SetName(input, label);
+        void SetValidation(string? error)
+        {
+            input.Classes.Set("invalid", error is not null);
+            validation.Text = error;
+            validation.IsVisible = error is not null;
+        }
+
+        void Submit()
+        {
+            string candidate = input.Text ?? string.Empty;
+            if (candidate == original)
+            {
+                return;
+            }
+            try
+            {
+                JsonNode? parsed = text ? JsonValue.Create(candidate) : JsonNode.Parse(candidate);
+                commit(parsed);
+                original = candidate;
+                SetValidation(null);
+            }
+            catch (JsonException)
+            {
+                SetValidation("Enter a valid value.");
+            }
+            catch (ArgumentException invalid)
+            {
+                SetValidation(invalid.Message);
+            }
+        }
+        input.TextChanged += (
+            _,
+            _
+        ) => SetValidation(null);
+        input.LostFocus += (
+            _,
+            _
+        ) => Submit();
+        input.KeyDown += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Key == Key.Enter)
+            {
+                Submit();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Escape && input.Text != original)
+            {
+                input.Text = original;
+                SetValidation(null);
+                args.Handled = true;
+            }
+        };
+        return new StackPanel { Spacing = 2, Children = { input, validation } };
+    }
+
     private bool TryRefreshDataAsset(
         object? selected,
         int count
@@ -346,7 +419,7 @@ internal sealed partial class AvaloniaInspector
             }
         }
         // The shared codec accepts key/value entries for every map, including string-keyed maps.
-        return CreateDataRows(entries, EditRow, CreateEntry, commit, allowNull: false);
+        return CreateDataRows("Entries", entries, EditRow, CreateEntry, commit, canReorder: false, allowNull: false);
 
         Control EditRow(
             string label,
@@ -365,7 +438,7 @@ internal sealed partial class AvaloniaInspector
             return row;
         }
 
-        JsonNode? CreateEntry()
+        JsonNode? CreateEntry(IReadOnlyList<JsonNode?> current)
         {
             JsonNode? candidate = CreateDefault(key, contracts);
             if (named || key.kind == EditorActionValueKind.Integer)
@@ -373,17 +446,17 @@ internal sealed partial class AvaloniaInspector
                 for (int index = 0; ; index++)
                 {
                     candidate = named ? JsonValue.Create($"Key {index + 1}") : JsonValue.Create(index);
-                    if (!entries.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
+                    if (!current.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
                     {
                         break;
                     }
                 }
             }
-            else if (key.kind == EditorActionValueKind.Boolean && entries.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
+            else if (key.kind == EditorActionValueKind.Boolean && current.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
             {
                 candidate = JsonValue.Create(true);
             }
-            if (entries.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
+            if (current.Any(entry => JsonNode.DeepEquals(entry!["key"], candidate)))
             {
                 return null;
             }
@@ -399,66 +472,34 @@ internal sealed partial class AvaloniaInspector
         Func<DragEventArgs, Guid?> resolveDrag,
         Action<JsonNode?> commit
     ) => CreateDataRows(
+        "Items",
         values,
         (
             label,
             node,
             submit
         ) => CreateDataField(label, node, schema, contracts, references, resolveDrag, submit),
-        () => CreateDefault(schema, contracts),
+        _ => CreateDefault(schema, contracts),
         commit
     );
 
     private static Control CreateDataRows(
+        string title,
         JsonArray values,
         Func<string, JsonNode?, Action<JsonNode?>, Control> draw,
-        Func<JsonNode?> create,
+        Func<IReadOnlyList<JsonNode?>, JsonNode?> create,
         Action<JsonNode?> commit,
+        bool canReorder = true,
         bool allowNull = true
-    ) {
-        var rows = new StackPanel { Spacing = 3 };
-        for (int index = 0; index < values.Count; index++)
-        {
-            int capturedIndex = index;
-            string label = $"Item {index + 1}";
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
-            row.Children.Add(
-                draw(label, values[index], value =>
-                {
-                    JsonArray replacement = (JsonArray)values.DeepClone();
-                    replacement[capturedIndex] = value;
-                    commit(replacement);
-                })
-            );
-            var remove = new Button { Content = "Remove" };
-            AutomationProperties.SetName(remove, $"Remove {label}");
-            Grid.SetColumn(remove, 1);
-            remove.Click += (
-                _,
-                _
-            ) =>
-            {
-                JsonArray replacement = (JsonArray)values.DeepClone();
-                replacement.RemoveAt(capturedIndex);
-                commit(replacement);
-            };
-            row.Children.Add(remove);
-            rows.Children.Add(row);
-        }
-        JsonNode? initial = create();
-        var add = new Button { Content = "Add Item", IsEnabled = allowNull || initial is not null };
-        add.Click += (
-            _,
-            _
-        ) =>
-        {
-            JsonArray replacement = (JsonArray)values.DeepClone();
-            replacement.Add(initial?.DeepClone());
-            commit(replacement);
-        };
-        rows.Children.Add(add);
-        return rows;
-    }
+    ) => new InspectorListEditor<JsonNode?>(
+        title,
+        values,
+        draw,
+        create,
+        items => commit(new JsonArray(items.Select(item => item?.DeepClone()).ToArray())),
+        canReorder: canReorder,
+        canAdd: allowNull ? null : item => item is not null
+    );
 
     private static JsonNode? CreateDefault(
         EditorActionValueContract schema,
@@ -478,73 +519,4 @@ internal sealed partial class AvaloniaInspector
         EditorActionValueKind.Sequence or EditorActionValueKind.Map => new JsonArray(),
         _ => null
     };
-
-    private static Control CreateDataText(
-        string label,
-        JsonNode? value,
-        bool text,
-        Action<JsonNode?> commit
-    ) {
-        string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
-        var input = new TextBox { Classes = { "inspector-input" }, Text = original };
-        var validation = new TextBlock
-        {
-            Classes = { "inspector-validation" },
-            IsVisible = false,
-            TextWrapping = TextWrapping.Wrap
-        };
-        AutomationProperties.SetName(input, label);
-        void SetValidation(string? error)
-        {
-            input.Classes.Set("invalid", error is not null);
-            validation.Text = error;
-            validation.IsVisible = error is not null;
-        }
-
-        void Submit()
-        {
-            string candidate = input.Text ?? string.Empty;
-            if (candidate == original)
-            {
-                return;
-            }
-            try
-            {
-                JsonNode? parsed = text ? JsonValue.Create(candidate) : JsonNode.Parse(candidate);
-                original = candidate;
-                SetValidation(null);
-                commit(parsed);
-            }
-            catch (JsonException)
-            {
-                SetValidation("Enter a valid value.");
-            }
-        }
-        input.TextChanged += (
-            _,
-            _
-        ) => SetValidation(null);
-        input.LostFocus += (
-            _,
-            _
-        ) => Submit();
-        input.KeyDown += (
-            _,
-            args
-        ) =>
-        {
-            if (args.Key == Key.Enter)
-            {
-                Submit();
-                args.Handled = true;
-            }
-            else if (args.Key == Key.Escape && input.Text != original)
-            {
-                input.Text = original;
-                SetValidation(null);
-                args.Handled = true;
-            }
-        };
-        return new StackPanel { Spacing = 2, Children = { input, validation } };
-    }
 }

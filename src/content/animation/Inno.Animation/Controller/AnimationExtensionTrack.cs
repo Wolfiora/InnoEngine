@@ -74,6 +74,8 @@ public sealed class AnimationExtensionTrack : ISerializable
         {
             if (key is null || key.frame <= previous || key.frame >= frameCount || key.id == Guid.Empty || !ids.Add(key.id)
                 || key.outgoingTransitionID is { } id && string.IsNullOrWhiteSpace(id)
+                || (key.outgoingTransitionID is null) != (key.outgoingCurve is null)
+                || key.outgoingCurve is { } curve && !curve.IsValid()
                 || key.value is { } value
                    && (value.stableTypeID == Guid.Empty || value.data is not { Length: > 0 } || value.dependencies is null)
             ) {
