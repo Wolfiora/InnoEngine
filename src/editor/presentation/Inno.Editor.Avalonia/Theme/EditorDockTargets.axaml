@@ -64,9 +64,18 @@
     <Setter Property="Height" Value="12" />
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="dock|ToolChromeControl /template/ Button#PART_PinButton Path#PART_PinPath,
-                   dock|ToolChromeControl /template/ Button#PART_CloseButton Path#PART_ClosePath">
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_PinButton Path#PART_PinPath">
     <Setter Property="Fill" Value="{CompiledBinding $parent[Button].Foreground}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_CloseButton Path#PART_ClosePath">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Data" Value="M 1.75,1.75 L 10.25,10.25 M 10.25,1.75 L 1.75,10.25" />
+    <Setter Property="Fill" Value="Transparent" />
+    <Setter Property="Stroke" Value="{CompiledBinding $parent[Button].Foreground}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_MaximizeRestorePath">
     <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
