@@ -46,4 +46,10 @@ public struct AnimationKeyframe
     /// </summary>
     [SerializableProperty]
     public AnimationInterpolation? outgoingInterpolation { get; set; }
+
+    /// <summary>
+    /// Gets or sets the curve used when the outgoing interpolation is cubic Bézier.
+    /// </summary>
+    [SerializableProperty]
+    public AnimationBezierCurve? outgoingCurve { get; set; }
 }

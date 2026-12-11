@@ -42,6 +42,33 @@ public sealed class AnimationSegmentTests
     }
 
     [Fact]
+    public void BezierUsesTimeHandlesAndOnlyChangesItsOutgoingSegment()
+    {
+        var curve = new AnimationBezierCurve { x1 = 0f, y1 = 0f, x2 = 0f, y2 = 1f };
+        var track = new AnimationTrack(
+            "scalar",
+            AnimationInterpolation.Linear,
+            [
+                new AnimationKeyframe(0f, Scalar(0f))
+                {
+                    outgoingInterpolation = AnimationInterpolation.CubicBezier,
+                    outgoingCurve = curve
+                },
+                new AnimationKeyframe(1f, Scalar(10f)),
+                new AnimationKeyframe(2f, Scalar(20f))
+            ]
+        );
+
+        Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
+        Assert.Equal(5f, AnimationSampling.SampleTrack(track, 0.125f).x, 4);
+        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
+        Assert.Equal(12.5f, AnimationSampling.SampleTrack(track, 1.25f).x);
+
+        track.keyframes[0].outgoingCurve = curve with { x1 = float.NaN };
+        Assert.Throws<InvalidOperationException>(() => new AnimationTrack("scalar", AnimationInterpolation.Linear, track.keyframes));
+    }
+
+    [Fact]
     public void QuaternionInterpolationAndWeightedBlendsKeepEquivalentRotations()
     {
         var left = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, 1f, 0f);
@@ -102,6 +129,7 @@ public sealed class AnimationSegmentTests
     [Theory]
     [InlineData(null, null)]
     [InlineData(AnimationInterpolation.EaseOut, "test.crossfade")]
+    [InlineData(AnimationInterpolation.CubicBezier, null)]
     public void CurrentKeyframesRoundTrip(
         AnimationInterpolation? interpolation,
         string? transitionID
@@ -112,7 +140,13 @@ public sealed class AnimationSegmentTests
         });
         using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
-        var numeric = new AnimationKeyframe(0.5f, Scalar(3f)) { outgoingInterpolation = interpolation };
+        var numeric = new AnimationKeyframe(0.5f, Scalar(3f))
+        {
+            outgoingInterpolation = interpolation,
+            outgoingCurve = interpolation == AnimationInterpolation.CubicBezier
+                            ? new AnimationBezierCurve { x1 = 0.4f, y1 = 0f, x2 = 0.5f, y2 = 1f }
+                            : null
+        };
         var extension = new AnimationExtensionKey { frame = 2, outgoingTransitionID = transitionID };
         byte[] data = serialization.Encode(writer =>
         {
@@ -126,6 +160,7 @@ public sealed class AnimationSegmentTests
         Assert.Equal(numeric.time, decodedNumeric.time);
         Assert.Equal(numeric.value, decodedNumeric.value);
         Assert.Equal(interpolation, decodedNumeric.outgoingInterpolation);
+        Assert.Equal(numeric.outgoingCurve, decodedNumeric.outgoingCurve);
         Assert.Equal(extension.id, decodedExtension.id);
         Assert.Equal(extension.frame, decodedExtension.frame);
         Assert.Null(decodedExtension.value);

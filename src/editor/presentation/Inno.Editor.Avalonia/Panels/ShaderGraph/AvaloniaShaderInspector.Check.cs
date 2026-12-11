@@ -40,10 +40,10 @@ internal sealed partial class AvaloniaShaderInspector
         ) {
             ClearCheck();
         }
-        CheckGraph.IsEnabled = snapshot?.isAvailable == true
-                               && !ShaderGraphNodes.IsNodeGraph(snapshot.document)
-                               && !m_checkPending
-                               && m_interactions.TryGetModule(out AvaloniaShaderCompilation? _);
+        m_checkGraph.IsEnabled = snapshot?.isAvailable == true
+                                 && !ShaderGraphNodes.IsNodeGraph(snapshot.document)
+                                 && !m_checkPending
+                                 && m_interactions.TryGetModule(out AvaloniaShaderCompilation? _);
         if (!m_checkPending || snapshot is null || m_checkedCompiler is not { } compiler)
         {
             return;

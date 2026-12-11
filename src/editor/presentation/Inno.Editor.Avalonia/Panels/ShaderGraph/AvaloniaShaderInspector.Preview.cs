@@ -24,7 +24,7 @@ internal sealed partial class AvaloniaShaderInspector
         RenderShaderArtifact artifact,
         Guid shaderID
     ) {
-        DraftPreview.IsVisible = true;
+        PreviewSection.IsVisible = true;
         try
         {
             if (!m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null

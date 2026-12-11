@@ -107,8 +107,8 @@ internal sealed partial class AnimationWorkspace
             BlendPreviewSurface(asset, tree, preview, pinned: true),
             null,
             index >= 0
-            ? AvaloniaInspectorControls.CreateDocumentSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
-            : AvaloniaInspectorControls.CreateDocumentSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
+            ? AvaloniaInspectorControls.CreateInspectorSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
+            : AvaloniaInspectorControls.CreateInspectorSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
         );
     }
 
@@ -132,14 +132,14 @@ internal sealed partial class AnimationWorkspace
         var edits = new InspectionEdits();
         if (numeric is not null)
         {
-            fields = AvaloniaInspectorControls.CreateDocumentSection(
-                numeric.bindingId,
+            fields = AvaloniaInspectorControls.CreateInspectorSection(
+                TrackLabel(numeric.bindingId),
                 PinnedNumericProperties(asset, motion, numeric, target.edge, frame, canEdit, edits)
             );
         }
         else if (editor is not null && canEdit)
         {
-            fields = AvaloniaInspectorControls.CreateDocumentSection(
+            fields = AvaloniaInspectorControls.CreateInspectorSection(
                 editor.label,
                 HostTrackContent(content => editor.BuildKeyPicker(content, value =>
                 {
@@ -167,7 +167,7 @@ internal sealed partial class AnimationWorkspace
                 }), pinned: true)
             );
         }
-        Control settings = AvaloniaInspectorControls.CreateDocumentSection("Clip Settings", ClipProperties(asset, motion, canEdit, edits));
+        Control settings = AvaloniaInspectorControls.CreateInspectorSection("Clip Settings", ClipProperties(asset, motion, canEdit, edits));
         return CreateInspection(canEdit ? edits : null, null, preview, null, fields is null ? [settings] : [fields, settings]);
     }
 
@@ -203,7 +203,6 @@ internal sealed partial class AnimationWorkspace
         if (previewTools is not null || preview is not null)
         {
             var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
-            previewSection.Children.Add(AvaloniaInspectorControls.CreateDocumentHeading("Preview", previewTools));
             if (preview is not null)
             {
                 previewSection.Children.Add(new Border { Classes = { "document-inspector-preview" }, Child = preview });
@@ -212,8 +211,7 @@ internal sealed partial class AnimationWorkspace
             {
                 previewSection.Children.Add(previewOptions);
             }
-            body.Children.Add(previewSection);
-            body.Children.Add(new Border { Classes = { "document-inspector-divider" } });
+            body.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Preview", previewSection, headerAction: previewTools));
         }
         foreach (Control section in sections)
         {

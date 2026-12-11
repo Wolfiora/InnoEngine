@@ -66,6 +66,10 @@ public sealed class AnimationTrack : ISerializable
         {
             throw new InvalidOperationException($"Animation track '{bindingId}' requires at least one keyframe.");
         }
+        if (!Enum.IsDefined(interpolation) || interpolation == AnimationInterpolation.CubicBezier)
+        {
+            throw new InvalidOperationException($"Animation track '{bindingId}' has an invalid default interpolation.");
+        }
         AnimationValueKind kind = keyframes[0].value.kind;
         float previous = -1f;
         for (int index = 0; index < keyframes.Length; index++)
@@ -78,6 +82,12 @@ public sealed class AnimationTrack : ISerializable
             if (keyframe.value.kind != kind)
             {
                 throw new InvalidOperationException($"Animation track '{bindingId}' mixes incompatible value kinds.");
+            }
+            if (keyframe.outgoingInterpolation == AnimationInterpolation.CubicBezier
+                ? keyframe.outgoingCurve is not { } curve || !curve.IsValid()
+                : keyframe.outgoingCurve.HasValue || keyframe.outgoingInterpolation is { } rule && !Enum.IsDefined(rule)
+            ) {
+                throw new InvalidOperationException($"Animation track '{bindingId}' has invalid outgoing interpolation.");
             }
             previous = keyframe.time;
         }

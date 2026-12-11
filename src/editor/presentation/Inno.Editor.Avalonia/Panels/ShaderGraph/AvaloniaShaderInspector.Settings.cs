@@ -4,7 +4,6 @@ using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
@@ -33,10 +32,11 @@ internal sealed partial class AvaloniaShaderInspector
         {
             if (graph.edges.FirstOrDefault(edge => edge.id == edgeID) is { } connection)
             {
-                AddSectionTitle(GraphInspector, "Connection");
+                var content = new StackPanel { Classes = { "inspector-fields" } };
                 ShaderGraphLabels? labels = documents?.ReadLabels(graph, inspection);
-                AddInspectorText(GraphInspector, "From · " + DescribeEndpoint(graph, connection.output, labels), secondary: true);
-                AddInspectorText(GraphInspector, "To · " + DescribeEndpoint(graph, connection.input, labels), secondary: true);
+                AddInspectorText(content, "From · " + DescribeEndpoint(graph, connection.output, labels), secondary: true);
+                AddInspectorText(content, "To · " + DescribeEndpoint(graph, connection.input, labels), secondary: true);
+                GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Connection", content));
             }
             else
             {
@@ -62,12 +62,11 @@ internal sealed partial class AvaloniaShaderInspector
                 continue;
             }
 
-            var content = new StackPanel { Spacing = 6 };
+            var content = new StackPanel { Classes = { "inspector-fields" } };
             string title = nodeLabels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID);
-            AddSectionTitle(content, title);
             if (nodes.Count == 1 && documents is not null && documents.TryGetSourceFunctionFile(node, out AssetFileEntry entry))
             {
-            AddSourceFunction(content, entry);
+                AddSourceFunction(content, entry);
             }
             if (inspection.nodeErrors.TryGetValue(node.id, out string? error))
             {
@@ -100,7 +99,7 @@ internal sealed partial class AvaloniaShaderInspector
                     }
                 }
             }
-            GraphInspector.Children.Add(content);
+            GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection(title, content));
         }
     }
 
@@ -163,11 +162,13 @@ internal sealed partial class AvaloniaShaderInspector
     {
         GraphDocument graph = snapshot.document;
         bool nodeGraph = ShaderGraphNodes.IsNodeGraph(graph);
-        AddSectionTitle(GraphInspector, nodeGraph ? "Reusable Shader Node" : "Graph Settings");
-        AddInspectorText(GraphInspector, $"{graph.nodes.Count} nodes · {graph.edges.Count} connections", secondary: true);
+        var content = new StackPanel { Classes = { "inspector-fields" } };
+        string title = nodeGraph ? "Reusable Shader Node" : "Graph Settings";
+        GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection(title, content));
+        AddInspectorText(content, $"{graph.nodes.Count} nodes · {graph.edges.Count} connections", secondary: true);
         if (nodeGraph)
         {
-            AddInspectorText(GraphInspector, "Select a node to inspect its ports.", secondary: true);
+            AddInspectorText(content, "Select a node to inspect its ports.", secondary: true);
             return;
         }
         if (!m_interactions.TryGetModule(out ShaderDocuments? documents) || documents is null)
@@ -178,20 +179,21 @@ internal sealed partial class AvaloniaShaderInspector
         try
         {
             (string name, string targetID) = documents.ReadGraphSettings(graph);
-            AddGraphName(snapshot, name);
+            AddGraphName(content, snapshot, name);
             if (m_interactions.TryGetModule(out ShaderGraphDefinitions? definitions) && definitions is not null)
             {
-                AddGraphTarget(targetID, definitions.targets.ids);
+                AddGraphTarget(content, targetID, definitions.targets.ids);
             }
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
                                         && RetirementPendingException.Find(failure) is null)
         {
-            AddInspectorText(GraphInspector, failure.Message, secondary: true);
+            AddInspectorText(content, failure.Message, secondary: true);
         }
     }
 
     private void AddGraphName(
+        StackPanel content,
         ShaderGraphSnapshot snapshot,
         string name
     ) {
@@ -239,8 +241,9 @@ internal sealed partial class AvaloniaShaderInspector
                 args.Handled = true;
             }
         };
-        AddGraphSetting("Name", input);
-        GraphInspector.Children.Add(error);
+        AutomationProperties.SetName(input, "Name");
+        content.Children.Add(AvaloniaInspectorControls.CreatePropertyRow("Name", input));
+        content.Children.Add(error);
 
         bool Commit()
         {
@@ -271,6 +274,7 @@ internal sealed partial class AvaloniaShaderInspector
     }
 
     private void AddGraphTarget(
+        StackPanel content,
         string current,
         IReadOnlyList<string> targetIDs
     ) {
@@ -301,28 +305,8 @@ internal sealed partial class AvaloniaShaderInspector
                 ) => documents.WriteGraphTarget(graph, selected));
             }
         };
-        AddGraphSetting("Target", choice);
-    }
-
-    private void AddGraphSetting(
-        string name,
-        Control input
-    ) {
-        var label = new TextBlock
-        {
-            Classes = { "secondary" },
-            Text = name,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        var row = new AvaloniaInspectorControls.FieldRow(label, input)
-        {
-            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
-            ColumnSpacing = 4
-        };
-        AutomationProperties.SetName(input, name);
-        Grid.SetColumn(input, 1);
-        GraphInspector.Children.Add(row);
+        AutomationProperties.SetName(choice, "Target");
+        content.Children.Add(AvaloniaInspectorControls.CreatePropertyRow("Target", choice));
     }
 
     private static string DescribeEndpoint(
@@ -348,9 +332,4 @@ internal sealed partial class AvaloniaShaderInspector
         }
         content.Children.Add(label);
     }
-
-    private static void AddSectionTitle(
-        StackPanel content,
-        string title
-    ) => content.Children.Add(new TextBlock { Text = title, Classes = { "document-inspector-heading" } });
 }

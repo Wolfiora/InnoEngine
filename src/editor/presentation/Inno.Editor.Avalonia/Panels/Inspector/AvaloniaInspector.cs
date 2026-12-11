@@ -460,47 +460,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         string title = ShortTypeName(item.name);
         bool isTransform = item.typeName == typeof(SceneTransform).FullName;
-        var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
-        var header = new Grid
-        {
-            Classes = { "inspector-section", "inspector-component-header" },
-            ColumnDefinitions = new ColumnDefinitions("18,Auto,*,Auto")
-        };
-        var disclosure = new ToggleButton
-        {
-            Classes = { "editor-section-disclosure" },
-            Tag = item.reference,
-            IsChecked = !m_collapsedInspectorSections.Contains(item.reference)
-        };
-        AutomationProperties.SetName(disclosure, title);
-        AddInspectorCell(header, disclosure, 0);
-        AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.COMPONENT), 1);
+        Control? enabledToggle = singleTarget && item.isEnabled is { } enabled
+                                 ? CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}")
+                                 : null;
 
-        TextBlock label = InspectorLabel(title);
-        label.Classes.Add("inspector-section-title");
-        label.FontWeight = FontWeight.SemiBold;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        ToolTip.SetTip(label, item.typeName);
-        var titleRow = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            ColumnSpacing = 4,
-            Margin = new Thickness(4, 0)
-        };
-        if (singleTarget && item.isEnabled is { } enabled)
-        {
-            titleRow.Children.Add(CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}"));
-        }
-        AddInspectorCell(titleRow, label, 1);
-        label.PointerPressed += (
-            _,
-            _
-        ) => disclosure.IsChecked = disclosure.IsChecked != true;
-        AddInspectorCell(header, titleRow, 2);
-
+        MenuFlyout? menu = null;
         if (singleTarget && item.kind == SceneObjectKind.Component && item.isEditable)
         {
-            var menu = new MenuFlyout();
+            menu = new MenuFlyout();
             if (!item.isMissing)
             {
                 menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.RESET_COMPONENT, item.reference));
@@ -513,41 +480,29 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 }
                 menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.REMOVE_COMPONENT, item.reference));
             }
-            var more = new Button
-            {
-                Classes = { "inspector-more" },
-                Content = EditorIcons.Create(EditorIcons.MORE),
-                Flyout = menu
-            };
-            AutomationProperties.SetName(more, $"{title} menu");
-            AddInspectorCell(header, more, 3);
         }
-        Grid.SetRow(rows, 1);
-        rows.IsVisible = disclosure.IsChecked == true;
-        disclosure.IsCheckedChanged += (
-            _,
-            _
-        ) =>
-        {
-            rows.IsVisible = disclosure.IsChecked == true;
-            if (rows.IsVisible)
+        return AvaloniaInspectorControls.CreateInspectorSection(
+            title,
+            rows,
+            item.typeName,
+            !m_collapsedInspectorSections.Contains(item.reference),
+            expanded =>
             {
-                m_collapsedInspectorSections.Remove(item.reference);
-            }
-            else
-            {
-                m_collapsedInspectorSections.Add(item.reference);
-            }
-            m_requestRefresh();
-        };
-        if (item.kind is SceneObjectKind.Component or SceneObjectKind.System)
-        {
-            section.Children.Add(new Border { Classes = { "inspector-component-band" } });
-            header.Classes.Add("inspector-component-band-content");
-        }
-        section.Children.Add(header);
-        section.Children.Add(rows);
-        return section;
+                if (expanded)
+                {
+                    _ = m_collapsedInspectorSections.Remove(item.reference);
+                }
+                else
+                {
+                    _ = m_collapsedInspectorSections.Add(item.reference);
+                }
+                m_requestRefresh();
+            },
+            menu,
+            icon: CreateTypeIcon(item.typeID, IconIDs.COMPONENT),
+            enabledToggle: enabledToggle,
+            fullWidth: item.kind is SceneObjectKind.Component or SceneObjectKind.System
+        );
     }
 
     private MenuItem CreateComponentMenuItem(
@@ -667,7 +622,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     var body = new StackPanel { Classes = { "inspector-group-fields" } };
                     (EditorObjectReference, string, string) key = (target.reference, name, header.title);
                     rows.Children.Add(
-                        AvaloniaInspectorControls.CreateSection(
+                        AvaloniaInspectorControls.CreateInspectorSection(
                             header.title,
                             body,
                             header.description,
@@ -682,7 +637,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                                 {
                                     _ = m_collapsedPropertyGroups.Add(key);
                                 }
-                            }
+                            },
+                            fullWidth: false
                         )
                     );
                     group = body;

@@ -44,21 +44,6 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="ToggleButton.editor-section-disclosure.inspector-group-header">
-    <Setter Property="MinHeight" Value="24" />
-    <Setter Property="Padding" Value="0,2,4,2" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Background="{TemplateBinding Background}">
-          <Grid ColumnDefinitions="16,*" Margin="{TemplateBinding Padding}">
-            <Path Classes="editor-chevron" Stroke="{DynamicResource EditorSecondaryTextBrush}" />
-            <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" VerticalAlignment="Center"
-                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
-          </Grid>
-        </Border>
-      </ControlTemplate>
-    </Setter>
-  </Style>
   <Style Selector="ToggleButton.editor-section-disclosure /template/ Path.editor-chevron,
                    MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">

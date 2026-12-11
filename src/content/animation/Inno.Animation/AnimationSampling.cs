@@ -49,6 +49,7 @@ public static class AnimationSampling
                 AnimationInterpolation.EaseIn => t * t,
                 AnimationInterpolation.EaseOut => t * (2f - t),
                 AnimationInterpolation.SmoothStep => t * t * (3f - 2f * t),
+                AnimationInterpolation.CubicBezier => left.outgoingCurve!.Value.Evaluate(t),
                 _ => t
             };
             return Interpolate(left.value, right.value, amount);

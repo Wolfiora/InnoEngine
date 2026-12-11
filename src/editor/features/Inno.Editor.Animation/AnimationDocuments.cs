@@ -81,10 +81,10 @@ public sealed class AnimationDocuments : EditorModule
     public event Action? trackEditorsChanged;
 
     /// <summary>
-    /// Registers authoring controls for an extension binding until the owning editor module stops.
+    /// Registers a track binding and its authoring controls until the owning editor module stops.
     /// </summary>
     /// <param name="editor">
-    /// The extension supplied by a running editor module.
+    /// The track editor supplied by a running editor module.
     /// </param>
     /// <returns>
     /// The registration lease, which the module disposes during shutdown.

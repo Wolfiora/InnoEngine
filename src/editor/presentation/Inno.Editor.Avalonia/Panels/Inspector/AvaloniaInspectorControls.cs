@@ -105,7 +105,9 @@ public sealed class AvaloniaInspectorControls
         bool expanded = true,
         Action<bool>? expansionChanged = null
     ) where TView : class
-        => RequireView<TView>(CreateSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged));
+        => RequireView<TView>(
+            CreateInspectorSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged, fullWidth: false)
+        );
 
     internal static Control CreatePropertyRow(
         string title,
@@ -141,16 +143,6 @@ public sealed class AvaloniaInspectorControls
         return new PropertyRow(label, field);
     }
 
-    internal static Control CreateDocumentSection(
-        string title,
-        Control content,
-        Control? action = null
-    ) => new StackPanel
-    {
-        Classes = { "document-inspector-section" },
-        Children = { CreateDocumentHeading(title, action), content }
-    };
-
     internal static Control CreateDocumentHeading(
         string title,
         Control? action = null
@@ -163,42 +155,113 @@ public sealed class AvaloniaInspectorControls
         };
     }
 
-    internal static Control CreateSection(
+    internal static Grid CreateInspectorSection(
         string title,
         Control body,
         string tooltip = "",
         bool expanded = true,
-        Action<bool>? expansionChanged = null
+        Action<bool>? expansionChanged = null,
+        MenuFlyout? menu = null,
+        Control? headerAction = null,
+        Control? icon = null,
+        Control? enabledToggle = null,
+        bool fullWidth = true
     ) {
         ArgumentNullException.ThrowIfNull(body);
+        var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
+        var header = new Grid
+        {
+            Classes = { "inspector-section", "inspector-component-header" },
+            ColumnDefinitions = new ColumnDefinitions("18,Auto,Auto,*,Auto,Auto")
+        };
+        var disclosure = new ToggleButton { Classes = { "editor-section-disclosure" }, IsChecked = expanded };
+        AutomationProperties.SetName(disclosure, title);
         var label = new TextBlock
         {
             Classes = { "inspector-section-title" },
             Text = title,
-            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var header = new ToggleButton
+        ToolTip.SetTip(label, tooltip.Length == 0 ? title : tooltip);
+        label.PointerPressed += (
+            _,
+            args
+        ) =>
         {
-            Classes = { "editor-section-disclosure", "inspector-group-header" },
-            IsChecked = expanded,
-            Content = label
+            if (args.GetCurrentPoint(label).Properties.IsLeftButtonPressed)
+            {
+                disclosure.IsChecked = disclosure.IsChecked != true;
+            }
         };
-        AutomationProperties.SetName(header, title);
-        if (tooltip.Length != 0)
+        var collapse = new MenuItem { Header = expanded ? "Collapse" : "Expand" };
+        collapse.Click += (
+            _,
+            _
+        ) => disclosure.IsChecked = disclosure.IsChecked != true;
+        menu ??= new MenuFlyout();
+        if (menu.Items.Count > 0)
         {
-            ToolTip.SetTip(header, tooltip);
+            menu.Items.Add(new Separator());
         }
-        var content = new Border { Classes = { "inspector-group-body" }, Child = body, IsVisible = expanded };
-        header.IsCheckedChanged += (
+        menu.Items.Add(collapse);
+        var more = new Button
+        {
+            Classes = { "inspector-more" },
+            Content = EditorIcons.Create(EditorIcons.MORE),
+            Flyout = menu
+        };
+        AutomationProperties.SetName(more, $"{title} menu");
+
+        AddCell(disclosure, 0);
+        AddCell(icon, 1);
+        AddCell(enabledToggle, 2);
+        AddCell(label, 3);
+        headerAction?.Classes.Add("inspector-section-action");
+        AddCell(headerAction, 4);
+        AddCell(more, 5);
+        body.IsVisible = expanded;
+        Grid.SetRow(body, 1);
+        disclosure.IsCheckedChanged += (
             _,
             _
         ) =>
         {
-            content.IsVisible = header.IsChecked == true;
-            expansionChanged?.Invoke(content.IsVisible);
+            body.IsVisible = disclosure.IsChecked == true;
+            collapse.Header = body.IsVisible ? "Collapse" : "Expand";
+            expansionChanged?.Invoke(body.IsVisible);
         };
-        return new StackPanel { Classes = { "inspector-group" }, Children = { header, content } };
+        if (fullWidth)
+        {
+            section.Children.Add(new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
+            header.Classes.Add("inspector-component-band-content");
+        }
+        section.Children.Add(header);
+        section.Children.Add(body);
+        return section;
+
+        void AddCell(
+            Control? control,
+            int column
+        ) {
+            if (control is not null)
+            {
+                Grid.SetColumn(control, column);
+                header.Children.Add(control);
+            }
+        }
+    }
+
+    internal static MenuItem CreateSectionCommand(
+        string title,
+        Action execute
+    ) {
+        var item = new MenuItem { Header = title };
+        item.Click += (
+            _,
+            _
+        ) => execute();
+        return item;
     }
 
     internal static void BindNumericLabel(

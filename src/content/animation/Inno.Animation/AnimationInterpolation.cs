@@ -24,5 +24,9 @@ public enum AnimationInterpolation
     /// <summary>
     /// Smoothly accelerates and decelerates, with zero slope at both endpoints.
     /// </summary>
-    SmoothStep
+    SmoothStep,
+    /// <summary>
+    /// Evaluates the outgoing keyframe's cubic Bézier curve.
+    /// </summary>
+    CubicBezier
 }

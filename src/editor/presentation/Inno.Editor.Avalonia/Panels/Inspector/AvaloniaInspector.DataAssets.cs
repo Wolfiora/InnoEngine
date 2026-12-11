@@ -64,7 +64,7 @@ internal sealed partial class AvaloniaInspector
     ) {
         m_inspectorHeader.Content = CreateInspectorAssetHeader(data.path, data.readOnly ? "Data Asset (Read-only)" : "Data Asset");
         var content = new StackPanel { Classes = { "inspector-fields" } };
-        m_inspectorProperties.Children.Add(content);
+        m_inspectorProperties.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Properties", content));
         if (data.error.Length > 0)
         {
             content.Children.Add(new TextBlock

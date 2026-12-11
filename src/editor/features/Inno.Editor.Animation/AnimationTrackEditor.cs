@@ -7,7 +7,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Animation;
 
 /// <summary>
-/// Supplies neutral editor content for a provider-owned extension track.
+/// Describes a runtime binding and supplies its optional editor content.
 /// </summary>
 public abstract class AnimationTrackEditor
 {
@@ -22,13 +22,29 @@ public abstract class AnimationTrackEditor
     public abstract string label { get; }
 
     /// <summary>
+    /// Gets the grouped menu path used to add this track. Slash-delimited labels supply the default path.
+    /// </summary>
+    public virtual IReadOnlyList<string> menuPath
+        => label.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>
+    /// Gets the first key value for a numeric track. Null selects an empty extension track with a payload picker.
+    /// </summary>
+    public virtual AnimationValue? numericInitialValue => null;
+
+    /// <summary>
+    /// Gets bindings that cannot coexist with this binding in the same motion.
+    /// </summary>
+    public virtual IReadOnlyList<string> conflictingBindings => [];
+
+    /// <summary>
     /// Gets the stable IDs and display names of segment transitions implemented by this binding.
     /// The host always provides Hold for extension tracks.
     /// </summary>
     public virtual IReadOnlyDictionary<string, string> transitionModes => FrozenDictionary<string, string>.Empty;
 
     /// <summary>
-    /// Builds the controls used to choose the value for a new key.
+    /// Builds the controls used to choose a new extension key value.
     /// </summary>
     /// <param name="content">
     /// Host-owned neutral controls.
@@ -36,10 +52,10 @@ public abstract class AnimationTrackEditor
     /// <param name="setValue">
     /// Records the chosen detached payload, or null for a clear key.
     /// </param>
-    public abstract void BuildKeyPicker(
+    public virtual void BuildKeyPicker(
         EditorPanelContent content,
         Action<AnimationExtensionValue?> setValue
-    );
+    ) {}
 
     /// <summary>
     /// Builds a preview for this binding in the current workspace.

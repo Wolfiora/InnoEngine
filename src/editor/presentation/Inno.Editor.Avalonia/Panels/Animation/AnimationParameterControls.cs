@@ -34,37 +34,44 @@ internal static class AnimationParameterControls
         AnimationParameter[] parameters,
         bool canEdit
     ) {
-        var rows = new StackPanel { Spacing = 4 };
         var staged = new List<AnimationParameter>(parameters);
-        foreach (AnimationParameter parameter in parameters)
-        {
-            AddRow(parameter);
-        }
-        Button? add = null;
-        if (canEdit)
-        {
-            var menu = new MenuFlyout();
-            foreach (string kind in new[] { "Bool", "Float" })
-            {
-                var item = new MenuItem { Header = kind };
-                item.Click += (
-                    _,
-                    _
-                ) =>
-                {
-                    var parameter = new AnimationParameter { name = kind, isFloat = kind == "Float" };
-                    staged.Add(parameter);
-                    AddRow(parameter);
-                };
-                menu.Items.Add(item);
-            }
-            add = new Button { Content = "Add Parameter", Flyout = menu };
-        }
-        Control section = AvaloniaInspectorControls.CreateDocumentSection("Parameters", rows, add);
+        var lists = new StackPanel { Classes = { "inspector-fields" }, Children = { CreateList(false), CreateList(true) } };
+        Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", lists);
         return (section, () => staged.ToArray());
 
-        void AddRow(AnimationParameter parameter)
+        Control CreateList(bool isFloat)
         {
+            string title = isFloat ? "Float" : "Bool";
+            var rows = new StackPanel { Classes = { "inspector-fields" } };
+            var empty = new TextBlock { Text = "No parameters", Classes = { "secondary" } };
+            rows.Children.Add(empty);
+            foreach (AnimationParameter parameter in parameters)
+            {
+                if (parameter.isFloat == isFloat)
+                {
+                    AddRow(rows, empty, parameter);
+                }
+            }
+            var add = new Button { Content = "Add", IsVisible = canEdit };
+            AutomationProperties.SetName(add, $"Add {title} parameter");
+            add.Click += (
+                _,
+                _
+            ) =>
+            {
+                var parameter = new AnimationParameter { name = title, isFloat = isFloat };
+                staged.Add(parameter);
+                AddRow(rows, empty, parameter);
+            };
+            return AvaloniaInspectorControls.CreateInspectorSection(title, rows, headerAction: add, fullWidth: false);
+        }
+
+        void AddRow(
+            StackPanel rows,
+            TextBlock empty,
+            AnimationParameter parameter
+        ) {
+            empty.IsVisible = false;
             Control value = ValueField(parameter, changed =>
             {
                 int index = staged.FindIndex(item => item.id == parameter.id);
@@ -85,21 +92,26 @@ internal static class AnimationParameterControls
             value.Classes.Add("inspector-input");
             var row = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("2*,3*"),
+                ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"),
                 ColumnSpacing = 6,
                 Children = { name, value }
             };
             Grid.SetColumn(value, 1);
-            var remove = new MenuItem { Header = "Delete Parameter" };
-            remove.Click += (
-                _,
-                _
-            ) =>
+            MenuItem remove = AvaloniaInspectorControls.CreateSectionCommand("Delete Parameter", () =>
             {
                 staged.RemoveAll(item => item.id == parameter.id);
                 rows.Children.Remove(row);
+                empty.IsVisible = rows.Children.Count == 1;
+            });
+            var more = new Button
+            {
+                Classes = { "inspector-more" },
+                Content = EditorIcons.Create(EditorIcons.MORE),
+                Flyout = new MenuFlyout { Items = { remove } }
             };
-            name.ContextMenu = new ContextMenu { Items = { remove } };
+            AutomationProperties.SetName(more, $"{parameter.name} menu");
+            Grid.SetColumn(more, 2);
+            row.Children.Add(more);
             name.TextChanged += (
                 _,
                 _
@@ -126,7 +138,8 @@ internal static class AnimationParameterControls
             {
                 Value = (decimal)Math.Clamp((double)parameter.defaultFloat, -1e27, 1e27),
                 Increment = 0.1m,
-                MinWidth = 80
+                MinWidth = 0,
+                ShowButtonSpinner = false
             };
             AutomationProperties.SetName(number, parameter.name);
             number.ValueChanged += (

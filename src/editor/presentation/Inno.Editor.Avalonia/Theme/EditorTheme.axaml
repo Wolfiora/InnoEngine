@@ -583,18 +583,6 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="StackPanel.inspector-group">
-    <Setter Property="Margin" Value="0,2" />
-  </Style>
-  <Style Selector="ToggleButton.inspector-group-header">
-    <Setter Property="Background" Value="Transparent" />
-  </Style>
-  <Style Selector="ToggleButton.inspector-group-header:pointerover, ToggleButton.inspector-group-header:focus-visible">
-    <Setter Property="Background" Value="{DynamicResource EditorSceneRowBrush}" />
-  </Style>
-  <Style Selector="Border.inspector-group-body">
-    <Setter Property="Padding" Value="16,0,0,2" />
-  </Style>
   <Style Selector="StackPanel.inspector-group-fields">
     <Setter Property="Spacing" Value="4" />
   </Style>
@@ -640,7 +628,7 @@
   <Style Selector=".inspector-header StackPanel.inspector-asset-actions">
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector=".inspector-header Button.inspector-asset-action, .document-inspector-heading-row > Button">
+  <Style Selector=".inspector-header Button.inspector-asset-action, Button.inspector-section-action">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="20" />
     <Setter Property="Padding" Value="5,0" />

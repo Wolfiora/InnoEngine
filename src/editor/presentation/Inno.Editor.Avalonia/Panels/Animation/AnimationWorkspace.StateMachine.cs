@@ -208,7 +208,7 @@ internal sealed partial class AnimationWorkspace
         AnimationTransition transition = asset.transitions.FirstOrDefault(edge => edge.id == target.edge);
         return transition.id == Guid.Empty
                ? null
-               : AvaloniaInspectorControls.CreateDocumentSection("Properties", TransitionFields(asset, transition, edits));
+               : AvaloniaInspectorControls.CreateInspectorSection("Properties", TransitionFields(asset, transition, edits));
     }
 
     private Control StateProperties(
@@ -238,17 +238,17 @@ internal sealed partial class AnimationWorkspace
                 edit.states = asset.states.Select(item => item.id == changed.id ? changed : item).ToArray();
             }
         });
-        Button reset = Button("Reset", () =>
+        MenuItem reset = AvaloniaInspectorControls.CreateSectionCommand("Reset", () =>
         {
             name.Text = state.name;
             motion.SelectedIndex = appliedMotion;
             speed.Value = appliedSpeed;
         });
         ToolTip.SetTip(reset, "Restore the last applied State properties.");
-        return AvaloniaInspectorControls.CreateDocumentSection(
+        return AvaloniaInspectorControls.CreateInspectorSection(
             "Properties",
             Column(Field("Name", name), Field("Motion", motion), Field("Speed", speed)),
-            reset
+            menu: new MenuFlyout { Items = { reset } }
         );
     }
 

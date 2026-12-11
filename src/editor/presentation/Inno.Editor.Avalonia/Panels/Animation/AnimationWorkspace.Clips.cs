@@ -81,7 +81,7 @@ internal sealed partial class AnimationWorkspace
                 null,
                 null,
                 null,
-                AvaloniaInspectorControls.CreateDocumentSection(
+                AvaloniaInspectorControls.CreateInspectorSection(
                     "Clip",
                     new TextBlock { Text = "Create a clip from the Timeline context menu.", Classes = { "secondary" } }
                 )
@@ -92,11 +92,9 @@ internal sealed partial class AnimationWorkspace
         AnimationTrackEditor[] editors = m_documents?.trackEditors.ToArray() ?? [];
         Choice<string>[] bindings =
         [
-            ..editors.Select(static editor => new Choice<string>(editor.bindingID, editor.label)),
-            ..motion.extensionTracks.Where(track => !editors.Any(editor => editor.bindingID == track.bindingId))
-                .Select(static track => new Choice<string>(track.bindingId, track.bindingId)),
-            ..motion.tracks.Select(static track => (
-                new Choice<string>(NUMERIC_PREFIX + track.bindingId, NumericBindingLabel(track.bindingId))
+            ..motion.extensionTracks.Select(track => new Choice<string>(track.bindingId, TrackLabel(track.bindingId))),
+            ..motion.tracks.Select(track => (
+                new Choice<string>(NUMERIC_PREFIX + track.bindingId, TrackLabel(track.bindingId))
             ))
         ];
         var lanes = new ClipLane[bindings.Length];
@@ -134,7 +132,7 @@ internal sealed partial class AnimationWorkspace
             },
             () => m_playing = false
         );
-        Button remove = Button("Delete Clip", () =>
+        MenuItem remove = AnimationMenuItem("Delete Clip", () =>
         {
             AnimationState[] states = asset.states.ToArray();
             for (int i = 0; i < states.Length; i++)
@@ -157,12 +155,10 @@ internal sealed partial class AnimationWorkspace
                 states = states,
                 blendTrees = trees
             });
-        });
-        remove.IsEnabled = canEdit;
+        }, canEdit);
         tools.Children.Add(play);
         tools.Children.Add(m_frameLabel);
-        menu.Items.Add(AnimationMenuItem("Add Scalar Track…", () => AddScalarTrack(asset, motion), canEdit));
-        menu.Items.Add(TransformTrackMenu(asset, motion, canEdit));
+        menu.Items.Add(TrackMenu(asset, motion, editors, canEdit));
 
         bool refocusTimeline = m_timeline?.GetView<Control>().IsFocused == true;
         var timeline = new AvaloniaTimeline(motion.frameCount, lanes.Select(static lane => lane.keys).ToArray(), activeRow);
@@ -211,17 +207,29 @@ internal sealed partial class AnimationWorkspace
             AnimationTrackEditor? editor = editors.FirstOrDefault(item => item.bindingID == active.binding.id);
             (details, preview) = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit);
         }
-        Control settings = AvaloniaInspectorControls.CreateDocumentSection(
+        Control settings = AvaloniaInspectorControls.CreateInspectorSection(
             "Clip Settings",
-            Column(ClipProperties(asset, motion, canEdit, edits), remove)
+            ClipProperties(asset, motion, canEdit, edits),
+            menu: canEdit ? new MenuFlyout { Items = { remove } } : null
         );
+        Control[] sections = active is null || details is null
+                             ? [settings]
+                             :
+                             [
+                                 AvaloniaInspectorControls.CreateInspectorSection(
+                                     active.binding.label,
+                                     details,
+                                     menu: TrackCommands(asset, motion, active, canEdit)
+                                 ),
+                                 settings
+                             ];
         PresentInspection(
             new AnimationInspectionTarget(m_document!.documentID, mode, motion.id, m_selectedKey, active?.binding.id, m_playhead),
             canEdit ? edits : null,
             null,
             preview ?? PreviewMessage("No visual track selected"),
             null,
-            details is null ? [settings] : [AvaloniaInspectorControls.CreateDocumentSection(active!.binding.label, details), settings]
+            sections
         );
         m_clipPlayButton = play;
         UpdateClipCursor();
@@ -423,7 +431,10 @@ internal sealed partial class AnimationWorkspace
             {
                 return;
             }
-            AddNumericTrack(asset, motion, id, default);
+            if (FindTrackEditor(id) is null)
+            {
+                AddNumericTrack(asset, motion, id, default);
+            }
         };
         m_showModal(dialog, owner);
     }
@@ -434,7 +445,7 @@ internal sealed partial class AnimationWorkspace
         string binding,
         AnimationValue initialValue
     ) {
-        if (motion.tracks.Any(track => track.bindingId == binding) || motion.extensionTracks.Any(track => track.bindingId == binding))
+        if (!CanAddTrack(motion, binding))
         {
             return;
         }
@@ -444,8 +455,7 @@ internal sealed partial class AnimationWorkspace
             ..motion.tracks,
             new AnimationTrack(binding, AnimationInterpolation.Linear, [new AnimationKeyframe(0f, initialValue)])
         ];
-        m_binding = NUMERIC_PREFIX + binding;
-        ReplaceMotion(asset, changed);
+        SelectAddedTrack(asset, changed, NUMERIC_PREFIX + binding);
     }
 
     private (Control? details, Control? preview) ExtensionProperties(
@@ -606,9 +616,11 @@ internal sealed partial class AnimationWorkspace
             }
             float time = (float)m_playhead / motion.sampleRate;
             m_selectedKey = NumericKeyID(time, 0);
+            AnimationKeyframe previous = track.keyframes.FirstOrDefault(item => item.time == time);
             var key = new AnimationKeyframe(time, readValue())
             {
-                outgoingInterpolation = track.keyframes.FirstOrDefault(item => item.time == time).outgoingInterpolation
+                outgoingInterpolation = previous.outgoingInterpolation,
+                outgoingCurve = previous.outgoingCurve
             };
             Publish([..track.keyframes.Where(item => item.time != time), key], track.interpolation);
         }
@@ -682,7 +694,9 @@ internal sealed partial class AnimationWorkspace
         Guid previousKey = Guid.Empty;
         int previousFrame = -1;
         ComboBox interpolation = Picker(
-            Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation>(item, InterpolationLabel(item))),
+            Enum.GetValues<AnimationInterpolation>()
+                .Where(item => item != AnimationInterpolation.CubicBezier)
+                .Select(item => new Choice<AnimationInterpolation>(item, InterpolationLabel(item))),
             track.interpolation
         );
         Choice<AnimationInterpolation?>[] segmentRules =
@@ -691,7 +705,14 @@ internal sealed partial class AnimationWorkspace
             ..Enum.GetValues<AnimationInterpolation>().Select(item => new Choice<AnimationInterpolation?>(item, InterpolationLabel(item)))
         ];
         ComboBox outgoing = Picker(segmentRules, (AnimationInterpolation?)null);
-        Control segment = Field("To Next Key", outgoing);
+        var curveEditor = new AnimationCurveEditor { Height = 124, IsVisible = false };
+        AutomationProperties.SetName(curveEditor, "Interpolation curve");
+        ToolTip.SetTip(curveEditor, "Drag the two handles. Horizontal is segment time. Vertical is interpolation progress.");
+        outgoing.SelectionChanged += (
+            _,
+            _
+        ) => curveEditor.IsVisible = (outgoing.SelectedItem as Choice<AnimationInterpolation?>)?.id == AnimationInterpolation.CubicBezier;
+        StackPanel segment = Column(Field("To Next Key", outgoing), curveEditor);
         edits.fields.Add(edit =>
         {
             AnimationInterpolation rule = (interpolation.SelectedItem as Choice<AnimationInterpolation>)?.id ?? track.interpolation;
@@ -707,14 +728,19 @@ internal sealed partial class AnimationWorkspace
                     ReadComponent(2, previous.z),
                     ReadComponent(3, previous.w)
                 );
-                AnimationInterpolation? outgoingRule = index + 1 < updated.Length
+                AnimationInterpolation? outgoingRule = segment.IsVisible
                                                        ? (outgoing.SelectedItem as Choice<AnimationInterpolation?>)?.id
                                                        : updated[index].outgoingInterpolation;
-                if (!replacement.Equals(previous) || outgoingRule != updated[index].outgoingInterpolation)
-                {
+                AnimationBezierCurve? outgoingCurve = segment.IsVisible
+                                                      ? outgoingRule == AnimationInterpolation.CubicBezier ? curveEditor.curve : null
+                                                      : updated[index].outgoingCurve;
+                if (!replacement.Equals(previous) || outgoingRule != updated[index].outgoingInterpolation
+                    || outgoingCurve != updated[index].outgoingCurve
+                ) {
                     updated = updated.ToArray();
                     updated[index].value = replacement;
                     updated[index].outgoingInterpolation = outgoingRule;
+                    updated[index].outgoingCurve = outgoingCurve;
                 }
             }
             if (!ReferenceEquals(updated, track.keyframes) || rule != track.interpolation)
@@ -727,8 +753,7 @@ internal sealed partial class AnimationWorkspace
             keyLabel,
             Field("Track Default", interpolation),
             segment,
-            Field("Value", Row(fields)),
-            Button("Delete Track", () => ReplaceNumericTrack(asset, motion, track.bindingId, track.interpolation, []))
+            Field("Value", Row(fields))
         );
         controls.IsEnabled = canEdit;
         Refresh();
@@ -751,6 +776,9 @@ internal sealed partial class AnimationWorkspace
             outgoing.SelectedItem = segment.IsVisible
                                     ? segmentRules.FirstOrDefault(item => item.id == track.keyframes[index].outgoingInterpolation)
                                     : segmentRules[0];
+            curveEditor.curve = segment.IsVisible && track.keyframes[index].outgoingCurve is { } curve
+                                ? curve
+                                : new AnimationBezierCurve { x1 = 0.25f, y1 = 0.25f, x2 = 0.75f, y2 = 0.75f };
             AnimationValue value;
             if (index >= 0)
             {
@@ -929,6 +957,7 @@ internal sealed partial class AnimationWorkspace
         AnimationInterpolation.EaseIn => "Ease In",
         AnimationInterpolation.EaseOut => "Ease Out",
         AnimationInterpolation.SmoothStep => "Ease In and Out",
+        AnimationInterpolation.CubicBezier => "Custom Curve",
         _ => rule.ToString()
     };
 

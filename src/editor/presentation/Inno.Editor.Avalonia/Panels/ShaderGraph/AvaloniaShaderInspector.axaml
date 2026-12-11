@@ -2,26 +2,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Inno.Editor.Avalonia.AvaloniaShaderInspector">
   <StackPanel Classes="document-inspector">
-    <StackPanel x:Name="DraftPreview" Classes="document-inspector-section">
-      <WrapPanel Classes="document-inspector-heading-row">
-        <TextBlock Text="Preview" Classes="document-inspector-heading" />
-        <Button x:Name="CheckGraph" Content="Check Draft" VerticalAlignment="Center" />
-      </WrapPanel>
-      <Border Classes="document-inspector-preview">
-        <Grid MinHeight="136">
-          <TextBlock x:Name="PreviewPlaceholder" Classes="secondary" Text="Check the draft to render a preview"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                     TextWrapping="Wrap" Margin="12" />
-          <ContentControl x:Name="PreviewSurface" HorizontalContentAlignment="Stretch" IsVisible="False" />
-        </Grid>
-      </Border>
-      <TextBlock x:Name="PreviewStatus" Classes="secondary" TextWrapping="Wrap" IsVisible="False" />
-      <StackPanel x:Name="CheckResult" Spacing="4" IsVisible="False">
-        <TextBlock x:Name="CheckStatus" Classes="secondary" TextWrapping="Wrap" />
-        <StackPanel x:Name="CheckDiagnostics" Spacing="4" />
+    <ContentControl x:Name="PreviewSection" HorizontalContentAlignment="Stretch">
+      <StackPanel x:Name="DraftPreview" Classes="document-inspector-section">
+        <Border Classes="document-inspector-preview">
+          <Grid MinHeight="136">
+            <TextBlock x:Name="PreviewPlaceholder" Classes="secondary" Text="Check the draft to render a preview"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                       TextWrapping="Wrap" Margin="12" />
+            <ContentControl x:Name="PreviewSurface" HorizontalContentAlignment="Stretch" IsVisible="False" />
+          </Grid>
+        </Border>
+        <TextBlock x:Name="PreviewStatus" Classes="secondary" TextWrapping="Wrap" IsVisible="False" />
+        <StackPanel x:Name="CheckResult" Spacing="4" IsVisible="False">
+          <TextBlock x:Name="CheckStatus" Classes="secondary" TextWrapping="Wrap" />
+          <StackPanel x:Name="CheckDiagnostics" Spacing="4" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
-    <Border x:Name="PreviewDivider" Classes="document-inspector-divider" />
+    </ContentControl>
     <StackPanel x:Name="GraphInspector" Classes="document-inspector-section" />
     <TextBlock x:Name="EditError" Classes="inspector-validation" TextWrapping="Wrap" IsVisible="False" />
   </StackPanel>

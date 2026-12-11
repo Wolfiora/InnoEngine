@@ -21,8 +21,4 @@
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.document-inspector-divider">
-    <Setter Property="Height" Value="1" />
-    <Setter Property="Background" Value="{DynamicResource EditorDividerBrush}" />
-  </Style>
 </Styles>
