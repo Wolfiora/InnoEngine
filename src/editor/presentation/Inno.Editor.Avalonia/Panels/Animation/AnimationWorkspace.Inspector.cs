@@ -166,7 +166,7 @@ internal sealed partial class AnimationWorkspace
             "Clip Settings",
             ClipProperties(asset, motion, canEdit, edits, tracks)
         );
-        return CreateInspection(canEdit ? edits : null, null, null, null, settings) with { headerPreview = preview };
+        return CreateInspection(canEdit ? edits : null, null, preview, null, settings);
     }
 
     private void SetInspection(
@@ -203,7 +203,12 @@ internal sealed partial class AnimationWorkspace
             var previewSection = new StackPanel { Classes = { "document-inspector-section" } };
             if (preview is not null)
             {
-                previewSection.Children.Add(new Border { Classes = { "document-inspector-preview" }, Child = preview });
+                previewSection.Children.Add(new Border
+                {
+                    Classes = { "document-inspector-preview" },
+                    Padding = new Thickness(0, 0, 0, 4),
+                    Child = preview
+                });
             }
             if (previewOptions is not null)
             {
@@ -367,8 +372,7 @@ internal sealed partial class AnimationWorkspace
 
     internal sealed record AnimationInspection(
         Control content,
-        Action? apply,
-        Control? headerPreview = null
+        Action? apply
     );
 
     private sealed class InspectionEdits

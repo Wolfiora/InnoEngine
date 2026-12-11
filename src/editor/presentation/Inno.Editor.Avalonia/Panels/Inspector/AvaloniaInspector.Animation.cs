@@ -31,7 +31,6 @@ internal sealed partial class AvaloniaInspector
 
     private AnimationWorkspace? m_animationWorkspace;
     private TextBlock? m_animationHeaderTitle;
-    private Border? m_animationHeaderPreview;
     private Button? m_animationApply;
     private AnimationWorkspace.AnimationInspection? m_animationPresentation;
     private (Guid assetID, Guid revision, AssetPath path)? m_animationAssetSnapshot;
@@ -40,7 +39,6 @@ internal sealed partial class AvaloniaInspector
     {
         m_animationInspector.Content = null;
         m_animationAssetInspector.Content = null;
-        SetAnimationHeaderPreview(null);
         m_animationPresentation = null;
         m_animationWorkspace?.Dispose();
     }
@@ -71,7 +69,6 @@ internal sealed partial class AvaloniaInspector
             {
                 m_animationInspector.Content = null;
                 m_animationPresentation = null;
-                SetAnimationHeaderPreview(null);
                 if (m_animationHeaderTitle is not null)
                 {
                     SetInspectorHeaderActions(null);
@@ -122,18 +119,11 @@ internal sealed partial class AvaloniaInspector
                 _,
                 _
             ) => m_animationPresentation?.apply?.Invoke();
-            StackPanel header = CreateInspectorTitleHeader(
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
                 EditorIcons.Create(EditorIcons.Resolve(IconIDs.ANIMATION)),
                 m_animationHeaderTitle,
                 "Animation"
             );
-            m_animationHeaderPreview = new Border
-            {
-                Classes = { "document-inspector-preview", "inspector-header-preview" },
-                IsVisible = false
-            };
-            header.Children.Add(m_animationHeaderPreview);
-            m_inspectorHeader.Content = header;
             m_inspectorProperties.Children.Add(m_animationInspector);
         }
         else if (m_animationHeaderTitle is { } heading)
@@ -151,7 +141,6 @@ internal sealed partial class AvaloniaInspector
             presentation = workspace?.ResolvePinnedInspection(target);
         }
         m_animationPresentation = presentation;
-        SetAnimationHeaderPreview(presentation?.headerPreview);
         SetInspectorHeaderActions(presentation?.apply is null ? null : m_animationApply);
         if (presentation is not null)
         {
@@ -167,15 +156,6 @@ internal sealed partial class AvaloniaInspector
             };
         }
         return true;
-    }
-
-    private void SetAnimationHeaderPreview(Control? preview)
-    {
-        if (m_animationHeaderPreview is { } host)
-        {
-            host.Child = preview;
-            host.IsVisible = preview is not null;
-        }
     }
 
     private bool TryRefreshAnimationAsset(
@@ -281,8 +261,6 @@ internal sealed partial class AvaloniaInspector
     private void ClearAnimationInspector()
     {
         m_animationInspector.Content = null;
-        SetAnimationHeaderPreview(null);
-        m_animationHeaderPreview = null;
         m_animationPresentation = null;
         m_animationApply = null;
         if (m_animationHeaderTitle is not null)

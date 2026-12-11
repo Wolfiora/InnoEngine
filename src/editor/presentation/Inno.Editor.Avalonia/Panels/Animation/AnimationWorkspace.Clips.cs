@@ -219,10 +219,13 @@ internal sealed partial class AnimationWorkspace
             ClipProperties(asset, motion, canEdit, edits, tracks),
             menu: canEdit ? new MenuFlyout { Items = { remove } } : null
         );
-        SetInspection(
+        PresentInspection(
             new AnimationInspectionTarget(m_document!.documentID, mode, motion.id, m_selectedKey, active?.binding.id, m_playhead),
-            CreateInspection(canEdit ? edits : null, null, null, null, settings) with { headerPreview = preview },
-            m_inspectOnRefresh
+            canEdit ? edits : null,
+            null,
+            preview,
+            null,
+            settings
         );
         m_clipPlayButton = play;
         UpdateClipCursor();
