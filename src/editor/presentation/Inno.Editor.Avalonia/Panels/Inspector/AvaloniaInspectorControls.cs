@@ -109,6 +109,37 @@ public sealed class AvaloniaInspectorControls
             CreateInspectorSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged, fullWidth: false)
         );
 
+    internal static TextBlock CreatePropertyLabel(
+        string title,
+        string tooltip
+    ) {
+        var label = new TextBlock
+        {
+            Classes = { "inspector-property-label" },
+            Text = title,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        if (tooltip.Length != 0)
+        {
+            ToolTip.SetTip(label, tooltip);
+        }
+        return label;
+    }
+
+    internal static Control CreatePropertyRow(
+        TextBlock label,
+        Control caption,
+        Control field
+    ) {
+        if (field is IInspectorPropertyHeader property)
+        {
+            property.ComposeHeader(header => CreatePropertyRow(label, caption, header, stackWhenNarrow: false));
+            return field;
+        }
+        return CreatePropertyRow(label, caption, field, stackWhenNarrow: false);
+    }
+
     internal static Control CreatePropertyRow(
         string title,
         Control field,
@@ -120,12 +151,6 @@ public sealed class AvaloniaInspectorControls
         configureLabel?.Invoke(label);
         return row;
     }
-
-    internal static Control CreateKeyValueRow(
-        TextBlock label,
-        Control caption,
-        Control field
-    ) => CreatePropertyRow(label, caption, field, stackWhenNarrow: false);
 
     internal static Control CreateDocumentHeading(
         string title,
@@ -139,7 +164,7 @@ public sealed class AvaloniaInspectorControls
         };
     }
 
-    internal static Grid CreateInspectorSection(
+    internal static InspectorSection CreateInspectorSection(
         string title,
         Control body,
         string tooltip = "",
@@ -153,7 +178,6 @@ public sealed class AvaloniaInspectorControls
         bool propertyHeader = false
     ) {
         ArgumentNullException.ThrowIfNull(body);
-        var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
         var header = new Grid
         {
             Classes = { "inspector-section", "inspector-component-header" }
@@ -232,12 +256,12 @@ public sealed class AvaloniaInspectorControls
             collapse.Header = body.IsVisible ? "Collapse" : "Expand";
             expansionChanged?.Invoke(body.IsVisible);
         };
+        var section = new InspectorSection(header, label);
         if (fullWidth)
         {
-            section.Children.Add(new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
+            section.Children.Insert(0, new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
             header.Classes.Add("inspector-component-band-content");
         }
-        section.Children.Add(header);
         section.Children.Add(sectionBody);
         return section;
 
@@ -376,24 +400,6 @@ public sealed class AvaloniaInspectorControls
         return new PropertyRow(caption, field, stackWhenNarrow);
     }
 
-    private static TextBlock CreatePropertyLabel(
-        string title,
-        string tooltip
-    ) {
-        var label = new TextBlock
-        {
-            Classes = { "inspector-property-label" },
-            Text = title,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        if (tooltip.Length != 0)
-        {
-            ToolTip.SetTip(label, tooltip);
-        }
-        return label;
-    }
-
     private static void BindSpinnerlessNumber(
         TextBlock label,
         NumericUpDown number
@@ -493,6 +499,44 @@ public sealed class AvaloniaInspectorControls
                    ? text.Padding.Top + firstLine.Height
                    : null;
         }
+    }
+
+    internal sealed class InspectorSection : Grid
+    {
+        private readonly Grid m_header;
+        private readonly TextBlock m_title;
+
+        internal InspectorSection(
+            Grid header,
+            TextBlock title
+        ) {
+            m_header = header;
+            m_title = title;
+            RowDefinitions = new RowDefinitions("Auto,Auto");
+            Children.Add(header);
+        }
+
+        /// <inheritdoc/>
+        protected override Type StyleKeyOverride => typeof(Grid);
+
+        internal void ComposeHeader(Func<Control, Control> compose)
+        {
+            m_title.IsVisible = false;
+            int index = Children.IndexOf(m_header);
+            Children.RemoveAt(index);
+            Children.Insert(index, compose(m_header));
+        }
+    }
+
+    internal interface IInspectorPropertyHeader
+    {
+        /// <summary>
+        /// Places the field header in a property row while the field owns the layout below it.
+        /// </summary>
+        /// <param name="compose">
+        /// Builds the row around the existing header.
+        /// </param>
+        void ComposeHeader(Func<Control, Control> compose);
     }
 
     private sealed class PropertyRow : FieldRow

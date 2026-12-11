@@ -542,8 +542,7 @@ internal sealed partial class AvaloniaInspector
             rename: named ? Rename : null,
             displayOrder: view.path is { } path ? new InspectorCollectionOrder(collectionOrders, path) : null,
             identity: Identity,
-            useEmptyName: true,
-            inlineValues: true
+            useEmptyName: true
         );
 
         bool CanShow(JsonNode? node)
@@ -673,7 +672,7 @@ internal sealed partial class AvaloniaInspector
             ) => (
                  CanDraw(schema, node, contracts)
                  ? CreateDataField(
-                     item.kind is EditorActionValueKind.Integer or EditorActionValueKind.Number ? "Value" : label.Text!,
+                     label.Text!,
                      node,
                      schema,
                      contracts,
@@ -682,7 +681,8 @@ internal sealed partial class AvaloniaInspector
                      submit,
                      nameMember?.name,
                      canEdit,
-                     view.Child(index.ToString(CultureInfo.InvariantCulture), set ? Identity(node) : null)
+                     view.Child(index.ToString(CultureInfo.InvariantCulture), set ? Identity(node) : null),
+                     valueLabel: label
                  )
                  : InspectorLabel("Unavailable")
             ),

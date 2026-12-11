@@ -16,7 +16,7 @@ using Avalonia.Threading;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class InspectorListEditor<T> : ContentControl
+internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspectorControls.IInspectorPropertyHeader
 {
     private readonly List<T> m_items;
     private readonly List<int> m_valueOrder;
@@ -33,7 +33,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
     private readonly bool m_canReorder;
     private readonly bool m_canChangeCount;
     private readonly bool m_useEmptyName;
-    private readonly bool m_inlineValues;
+    private readonly AvaloniaInspectorControls.InspectorSection m_section;
     private readonly StackPanel m_rows = new() { Spacing = 1 };
     private readonly TextBlock m_size = new() { Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button m_add = new() { Content = "+", Classes = { "inspector-list-button" } };
@@ -57,8 +57,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
         InspectorCollectionOrder? displayOrder = null,
         Func<T, string>? identity = null,
         bool useEmptyName = false,
-        bool canChangeCount = true,
-        bool inlineValues = false
+        bool canChangeCount = true
     ) {
         T[] original = items.ToArray();
         m_displayOrder = displayOrder;
@@ -70,7 +69,6 @@ internal sealed class InspectorListEditor<T> : ContentControl
         m_items = m_valueOrder.Select(index => original[index]).ToList();
         m_nextValueOrder = original.Length;
         m_useEmptyName = useEmptyName;
-        m_inlineValues = inlineValues;
         m_draw = draw;
         m_create = create;
         m_change = change;
@@ -105,15 +103,19 @@ internal sealed class InspectorListEditor<T> : ContentControl
         };
         var body = new StackPanel { Classes = { "inspector-list" }, Spacing = 4, Children = { m_rows, tools } };
         Classes.Set("inspector-property-list", propertyHeader);
-        Content = AvaloniaInspectorControls.CreateInspectorSection(
+        m_section = AvaloniaInspectorControls.CreateInspectorSection(
             title,
             body,
             fullWidth: false,
             headerAction: m_size,
             propertyHeader: propertyHeader
         );
+        Content = m_section;
         Rebuild();
     }
+
+    void AvaloniaInspectorControls.IInspectorPropertyHeader.ComposeHeader(Func<Control, Control> compose)
+        => m_section.ComposeHeader(compose);
 
     private void Add()
     {
@@ -219,17 +221,8 @@ internal sealed class InspectorListEditor<T> : ContentControl
         int index,
         string? error = null
     ) {
-        var caption = new TextBlock
-        {
-            Text = Caption(),
-            Classes = { m_inlineValues ? "inspector-property-label" : "secondary" },
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        if (m_inlineValues)
-        {
-            ToolTip.SetTip(caption, caption.Text);
-        }
+        string title = Caption();
+        TextBlock caption = AvaloniaInspectorControls.CreatePropertyLabel(title, title);
         bool canRename = m_rename is not null && m_getName?.Invoke(m_items[index]) is not null;
         var captionHost = new InlineEditableCaption(caption) { Focusable = canRename };
         var validation = new TextBlock
@@ -270,22 +263,18 @@ internal sealed class InspectorListEditor<T> : ContentControl
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
-            ColumnSpacing = 4,
-            RowSpacing = m_inlineValues ? 0 : 3
+            ColumnSpacing = 4
         };
         if (handle is not null)
         {
             content.Children.Add(handle);
         }
-        Control primary = m_inlineValues
-                          ? AvaloniaInspectorControls.CreateKeyValueRow(caption, captionHost, field)
-                          : new StackPanel { Children = { captionHost, validation } };
-        Control detail = m_inlineValues ? validation : field;
-        Grid.SetColumn(primary, 1);
-        Grid.SetColumn(detail, 1);
-        Grid.SetRow(detail, 1);
-        content.Children.Add(primary);
-        content.Children.Add(detail);
+        Control property = AvaloniaInspectorControls.CreatePropertyRow(caption, captionHost, field);
+        Grid.SetColumn(property, 1);
+        Grid.SetColumn(validation, 1);
+        Grid.SetRow(validation, 1);
+        content.Children.Add(property);
+        content.Children.Add(validation);
         row.Child = content;
         row.AddHandler(InputElement.PointerPressedEvent, (
             _,
@@ -362,10 +351,7 @@ internal sealed class InspectorListEditor<T> : ContentControl
                 {
                     captionHost.text = Caption();
                     validation.IsVisible = false;
-                    if (m_inlineValues)
-                    {
-                        ToolTip.SetTip(caption, captionHost.text);
-                    }
+                    ToolTip.SetTip(caption, captionHost.text);
                     if (handle is not null)
                     {
                         AutomationProperties.SetName(handle, $"Reorder {captionHost.text}");

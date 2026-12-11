@@ -111,8 +111,7 @@ internal static class AnimationParameterControls
                 displayOrder: order(title),
                 identity: parameter => parameter.id.ToString("N"),
                 useEmptyName: true,
-                canChangeCount: changeLive is null,
-                inlineValues: true
+                canChangeCount: changeLive is null
             );
             AutomationProperties.SetName(map, $"{title} parameters");
             return map;
