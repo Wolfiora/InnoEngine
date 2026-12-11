@@ -10,6 +10,8 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
+using Inno.Scene;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Animation;
@@ -118,6 +120,45 @@ public sealed class AnimationDocuments : EditorModule
     /// The revision consumed by the next editor action.
     /// </returns>
     public Guid GetRevision(Guid assetID) => drafts.GetDraft(assetID).revision;
+
+    /// <summary>
+    /// Resolves a selected controller playing the open animation in the current simulation.
+    /// </summary>
+    /// <param name="context">
+    /// The editor workspace supplying the active scenes and selection.
+    /// </param>
+    /// <param name="assetID">
+    /// The persistent identity of the open animation.
+    /// </param>
+    /// <returns>
+    /// The live controller only for the duration of the current editor update, or null if none is selected.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static IAnimationControllerPlayer? FindSelectedPlayer(
+        EditorContext context,
+        Guid assetID
+    ) {
+        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist)
+        {
+            return null;
+        }
+
+        List<object> targets = [];
+        context.queries.GetSelection().CopyTargets(context, targets);
+        object? selected = targets.LastOrDefault();
+        if (selected is GameComponent { isDestroyed: false } component
+            && selected is IAnimationControllerPlayer player && UsesAsset(player)
+            && workspace.scenes.Contains(component.gameObject.scene)
+        ) {
+            return player;
+        }
+        return selected is GameObject { isDestroyed: false } owner && workspace.scenes.Contains(owner.scene)
+               ? owner.GetComponents().OfType<IAnimationControllerPlayer>().FirstOrDefault(UsesAsset)
+               : null;
+
+        bool UsesAsset(IAnimationControllerPlayer candidate)
+            => candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
+    }
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => drafts.Start();

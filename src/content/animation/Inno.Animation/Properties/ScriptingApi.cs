@@ -35,3 +35,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AnimationExtensionValue), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationControllerPlayback), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AnimationControllerStatus), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IAnimationControllerPlayer), ScriptingApiScope.Runtime)]

@@ -7,6 +7,7 @@ using Inno.Animation;
 using Inno.Core.Graphs;
 using Inno.Editor.Animation;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 
 using DockEdge = Avalonia.Controls.Dock;
 
@@ -19,6 +20,8 @@ internal sealed partial class AnimationWorkspace
     private Decorator? m_graphHost;
     private ContentControl? m_stateInspector;
     private AnimationControllerPlayback? m_statePreview;
+    private StackPanel? m_statePreviewControls;
+    private TextBlock? m_statePlaybackLabel;
     private long m_statePreviewTimestamp;
 
     private Control StateMachine(
@@ -279,7 +282,7 @@ internal sealed partial class AnimationWorkspace
 
     private Control StatePreview(AnimationAsset asset)
     {
-        StackPanel preview = Column(
+        StackPanel controls = Column(
             Row(
                 Button("Play", () =>
                 {
@@ -293,6 +296,7 @@ internal sealed partial class AnimationWorkspace
                 })
             )
         );
+        m_statePreviewControls = controls;
         foreach (AnimationParameter parameter in asset.parameters)
         {
             if (parameter.isFloat)
@@ -302,7 +306,7 @@ internal sealed partial class AnimationWorkspace
                     _,
                     _
                 ) => m_statePreview?.SetFloat(parameter.id, (float)(value.Value ?? 0m));
-                preview.Children.Add(Field(parameter.name, value));
+                controls.Children.Add(Field(parameter.name, value));
             }
             else
             {
@@ -311,9 +315,12 @@ internal sealed partial class AnimationWorkspace
                     _,
                     _
                 ) => m_statePreview?.SetBool(parameter.id, value.IsChecked == true);
-                preview.Children.Add(Field(parameter.name, value));
+                controls.Children.Add(Field(parameter.name, value));
             }
         }
+        var status = new TextBlock { IsVisible = false };
+        m_statePlaybackLabel = status;
+        StackPanel preview = Column(controls, status);
         if (m_document is { } document && m_documents is { } documents
             && Inno.Assets.Assets.TryLoad(document.assetID, out AnimationAsset? canonical)
         ) {
@@ -326,9 +333,19 @@ internal sealed partial class AnimationWorkspace
                     editor.BuildPreview(
                         content,
                         canonical,
-                        () => (
-                            (m_statePreview ?? initial).TrySampleExtension(editor.bindingID, out AnimationExtensionKey? key) ? key : null
-                        )
+                        () =>
+                        {
+                            if (IsSimulating())
+                            {
+                                IAnimationControllerPlayer? player = AnimationDocuments.FindSelectedPlayer(m_context, document.assetID);
+                                return player?.TrySampleExtension(editor.bindingID, out AnimationExtensionKey? liveKey) == true
+                                       ? liveKey
+                                       : null;
+                            }
+                            return (m_statePreview ?? initial).TrySampleExtension(editor.bindingID, out AnimationExtensionKey? key)
+                                   ? key
+                                   : null;
+                        }
                     );
                 }
             }
@@ -339,17 +356,41 @@ internal sealed partial class AnimationWorkspace
 
     private void AdvanceStatePreview()
     {
-        if (m_views.SelectedIndex != 1 || m_statePreview is not { } playback)
+        if (m_views.SelectedIndex != 1 || m_graph is not { } graph || m_document is not { } document)
         {
             m_statePreview = null;
             return;
         }
-        long now = Stopwatch.GetTimestamp();
-        playback.Advance(Stopwatch.GetElapsedTime(m_statePreviewTimestamp, now).TotalSeconds);
-        m_statePreviewTimestamp = now;
-        AnimationControllerStatus status = playback.status;
-        m_graph?.SetPlayback(status.state, status.destinationState, status.transition, status.transitionProgress);
+
+        bool playing = IsSimulating();
+        if (m_statePreviewControls is { } controls)
+        {
+            controls.IsEnabled = !playing;
+        }
+        AnimationControllerStatus status = default;
+        IAnimationControllerPlayer? player = null;
+        if (playing)
+        {
+            m_statePreview = null;
+            player = AnimationDocuments.FindSelectedPlayer(m_context, document.assetID);
+            status = player?.playbackStatus ?? default;
+        }
+        else if (m_statePreview is { } playback)
+        {
+            long now = Stopwatch.GetTimestamp();
+            playback.Advance(Stopwatch.GetElapsedTime(m_statePreviewTimestamp, now).TotalSeconds);
+            m_statePreviewTimestamp = now;
+            status = playback.status;
+        }
+        if (m_statePlaybackLabel is { } label)
+        {
+            label.IsVisible = playing;
+            label.Text = player is null ? "Select an Animator using this asset" : "Tracking selected Animator";
+        }
+        graph.SetPlayback(status.state, status.destinationState, status.transition, status.transitionProgress);
     }
+
+    private bool IsSimulating() => m_context.modules.TryGet(out IEditorPlayMode? mode) && mode.isPlaying;
 
     private void AddTransition(
         Guid from,
