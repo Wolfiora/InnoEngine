@@ -456,7 +456,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         };
         var disclosure = new ToggleButton
         {
-            Classes = { "editor-disclosure" },
+            Classes = { "editor-section-disclosure" },
             Tag = item.reference,
             IsChecked = !m_collapsedInspectorSections.Contains(item.reference)
         };

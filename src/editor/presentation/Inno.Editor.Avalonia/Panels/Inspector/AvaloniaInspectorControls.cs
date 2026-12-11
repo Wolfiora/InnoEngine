@@ -158,7 +158,7 @@ public sealed class AvaloniaInspectorControls
         };
         var header = new ToggleButton
         {
-            Classes = { "editor-disclosure", "inspector-group-header" },
+            Classes = { "editor-section-disclosure", "inspector-group-header" },
             IsChecked = expanded,
             Content = label
         };

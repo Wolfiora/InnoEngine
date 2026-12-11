@@ -110,7 +110,7 @@ internal static class EditorIcons
     internal const string CODE_FILE = "\uf1c9";
 
     /// <summary>
-    /// The forward chevron shared by navigation buttons and submenus.
+    /// The forward navigation icon.
     /// </summary>
     public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 

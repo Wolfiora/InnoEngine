@@ -388,6 +388,7 @@
     </ResourceDictionary>
   </Styles.Resources>
   <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTrees.axaml" />
+  <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorDisclosure.axaml" />
 
   <Style Selector=":is(Window)">
     <Setter Property="Background" Value="{DynamicResource EditorDialogBrush}" />
@@ -787,7 +788,7 @@
     <Setter Property="Width" Value="28" />
     <Setter Property="Padding" Value="6" />
   </Style>
-  <Style Selector="Path.asset-navigation-icon, MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
+  <Style Selector="Path.asset-navigation-icon">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
     <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
@@ -797,8 +798,7 @@
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
-  <Style Selector="Button.asset-navigation:disabled Path.asset-navigation-icon,
-                   MenuItem:disabled /template/ Path#PART_ChevronPath">
+  <Style Selector="Button.asset-navigation:disabled Path.asset-navigation-icon">
     <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="TextBox.asset-location">
@@ -922,11 +922,6 @@
   </Style>
   <Style Selector="MenuItem /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
-  </Style>
-  <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
-    <Setter Property="Data" Value="{x:Static editor:EditorIcons.FORWARD_CHEVRON}" />
-    <Setter Property="Stretch" Value="None" />
-    <Setter Property="Fill" Value="Transparent" />
   </Style>
   <Style Selector="ToolTip">
     <Setter Property="FontSize" Value="12" />

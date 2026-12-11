@@ -11,10 +11,8 @@
           <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="4"
                   TemplatedControl.IsTemplateFocusTarget="True">
             <Grid ColumnDefinitions="12,*" ColumnSpacing="4">
-              <Path Name="PART_Arrow" Data="M 0,0 L 3,3 L 0,6" Stretch="None" IsHitTestVisible="False"
-                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Stroke="{DynamicResource EditorMutedTextBrush}" StrokeThickness="2"
-                    StrokeLineCap="Round" StrokeJoin="Round" />
+              <Path Classes="editor-chevron" Data="{DynamicResource EditorDisclosureCollapsedGeometry}"
+                    Stroke="{DynamicResource EditorMutedTextBrush}" />
               <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14" FontWeight="SemiBold"
                          Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
@@ -27,8 +25,8 @@
       <Setter Property="CornerRadius" Value="3,3,0,0" />
       <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
     </Style>
-    <Style Selector="ToggleButton.animation-foldout-header:checked /template/ Path#PART_Arrow">
-      <Setter Property="Data" Value="M 0,0 L 3,3 L 6,0" />
+    <Style Selector="ToggleButton.animation-foldout-header:checked /template/ Path.editor-chevron">
+      <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
     </Style>
     <Style Selector="ToggleButton.animation-foldout-header:pointerover">
       <Setter Property="Background" Value="{DynamicResource EditorSceneRowBrush}" />

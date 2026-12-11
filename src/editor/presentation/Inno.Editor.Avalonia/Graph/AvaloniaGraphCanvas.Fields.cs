@@ -152,7 +152,7 @@ internal sealed partial class AvaloniaGraphCanvas
     {
         var button = new ToggleButton
         {
-            Classes = { "editor-disclosure", "graph-disclosure" },
+            Classes = { "editor-section-disclosure" },
             Width = DISCLOSURE_SIZE,
             Height = DISCLOSURE_SIZE,
             IsChecked = !m_collapsedNodes.Contains(id)
