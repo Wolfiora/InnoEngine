@@ -6,7 +6,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Holds one controller instance's transient state and evaluates one ordered transition per step.
 /// </summary>
-public sealed class AnimationControllerPlayback
+public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
 {
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
@@ -60,6 +60,18 @@ public sealed class AnimationControllerPlayback
             m_transition.id,
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
         );
+
+    /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetBool"/>
+    public bool TryGetBool(
+        Guid parameter,
+        out bool value
+    ) => m_parameters.TryGetValue(parameter, out value);
+
+    /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetFloat"/>
+    public bool TryGetFloat(
+        Guid parameter,
+        out float value
+    ) => m_floats.TryGetValue(parameter, out value);
 
     /// <summary>
     /// Updates a Boolean playback parameter.

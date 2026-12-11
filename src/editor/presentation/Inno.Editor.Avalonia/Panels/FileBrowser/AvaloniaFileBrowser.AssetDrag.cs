@@ -63,7 +63,7 @@ internal sealed partial class AvaloniaFileBrowser
     ) {
         m_assetDragPress = null;
         if (args.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed || args.KeyModifiers != KeyModifiers.None
-            || args.Source is not Visual source
+            || args.Source is not Visual source || InlineEditableCaption.IsEditingSource(source)
         ) {
             return;
         }

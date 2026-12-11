@@ -76,6 +76,10 @@ internal sealed partial class AvaloniaFileBrowser
             args
         ) =>
         {
+            if (InlineEditableCaption.IsEditingSource(args.Source))
+            {
+                return;
+            }
             if ((args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.Tag is EntryRow entry)
             {
                 args.Handled = true;
@@ -232,7 +236,7 @@ internal sealed partial class AvaloniaFileBrowser
             out TextBlock caption
         );
         m_itemActions.BindRename(
-            caption,
+            InlineEditableCaption.ReplaceLabel((Panel)item.Header!, caption),
             () => ReferenceEquals(m_folders.SelectedItem, item) ? EntryActions(item.Tag as EntryRow, includeSelection: false) : default
         );
         item.Tag = path;
@@ -251,7 +255,7 @@ internal sealed partial class AvaloniaFileBrowser
                 Grid header = EditorIcons.Label(entry.icon, entry.name, out _, out TextBlock assetCaption);
                 var asset = new TreeViewItem { Tag = entry, Header = header };
                 m_itemActions.BindRename(
-                    assetCaption,
+                    InlineEditableCaption.ReplaceLabel(header, assetCaption),
                     () => ReferenceEquals(m_folders.SelectedItem, asset) ? EntryActions(entry, includeSelection: false) : default
                 );
                 if (pipeline.TryGetPersistentID(entry.path, out Guid parentID))

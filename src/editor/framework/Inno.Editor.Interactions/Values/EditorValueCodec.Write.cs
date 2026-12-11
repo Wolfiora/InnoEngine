@@ -2,12 +2,15 @@ using System;
 using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -50,6 +53,62 @@ public static partial class EditorValueCodec
         Type type,
         SerializationRegistry serialization,
         IEditorValueReferences? references = null
+    ) => WriteJson(value, type, serialization, references, null);
+
+    /// <summary>
+    /// Captures dictionary key captions using the live keys, omitting entries whose data cannot be encoded.
+    /// </summary>
+    /// <param name="value">
+    /// The borrowed current value on the owner's thread.
+    /// </param>
+    /// <param name="type">
+    /// The current declared type.
+    /// </param>
+    /// <param name="serialization">
+    /// The active Core metadata registry.
+    /// </param>
+    /// <param name="references">
+    /// The optional domain reference representation.
+    /// </param>
+    /// <returns>
+    /// A detached read projection. An incomplete projection is unsuitable for replacement edits.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static EditorValueInspection InspectValue(
+        object? value,
+        Type type,
+        SerializationRegistry serialization,
+        IEditorValueReferences? references = null
+    ) {
+        var inspection = new InspectionCapture();
+        string json = WriteJson(value, type, serialization, references, inspection);
+        return new EditorValueInspection(json, new ReadOnlyDictionary<string, string?>(inspection.captions), inspection.isComplete);
+    }
+
+    /// <summary>
+    /// Identifies a child value by escaping one segment of its inspection path.
+    /// </summary>
+    /// <param name="path">
+    /// The parent path, or the empty string at the root.
+    /// </param>
+    /// <param name="segment">
+    /// The serialized member name, sequence index or encoded dictionary key.
+    /// </param>
+    /// <returns>
+    /// The child path in the detached inspection snapshot.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static string InspectionChildPath(
+        string path,
+        string segment
+    ) => path + "/" + segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+
+    private static string WriteJson(
+        object? value,
+        Type type,
+        SerializationRegistry serialization,
+        IEditorValueReferences? references,
+        InspectionCapture? inspection
     ) {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(serialization);
@@ -57,7 +116,7 @@ public static partial class EditorValueCodec
         using var writer = new Utf8JsonWriter(bytes, new JsonWriterOptions { MaxDepth = 64 });
         var active = new HashSet<object>(ReferenceEqualityComparer.Instance);
         int remaining = 100_000;
-        WriteValue(writer, value, type, serialization, references, active, ref remaining);
+        WriteValue(writer, value, type, serialization, references, active, ref remaining, inspection);
         writer.Flush();
         string result = Encoding.UTF8.GetString(bytes.WrittenSpan);
         if (result.Length > 1_048_576)
@@ -74,7 +133,9 @@ public static partial class EditorValueCodec
         SerializationRegistry serialization,
         IEditorValueReferences? references,
         HashSet<object> active,
-        ref int remaining
+        ref int remaining,
+        InspectionCapture? inspection,
+        string path = ""
     ) {
         if (--remaining < 0 || writer.BytesCommitted + writer.BytesPending > 4_194_304)
         {
@@ -163,8 +224,12 @@ public static partial class EditorValueCodec
             }
             if (metadata.collection is SerializationCollectionMetadata collection)
             {
-                WriteCollection(writer, value, collection, serialization, references, active, ref remaining);
+                WriteCollection(writer, value, collection, serialization, references, active, ref remaining, inspection, path);
                 return;
+            }
+            if (inspection is not null && !type.IsValueType && !typeof(ISerializable).IsAssignableFrom(type))
+            {
+                throw new NotSupportedException("The type has no structured serialization contract.");
             }
             writer.WriteStartObject();
             foreach (SerializationMemberMetadata member in metadata.members)
@@ -174,7 +239,18 @@ public static partial class EditorValueCodec
                     continue;
                 }
                 writer.WritePropertyName(member.name);
-                WriteValue(writer, member.GetValue(value), member.type, serialization, references, active, ref remaining);
+                string child = inspection is null ? string.Empty : InspectionChildPath(path, member.name);
+                WriteValue(
+                    writer,
+                    member.GetValue(value),
+                    member.type,
+                    serialization,
+                    references,
+                    active,
+                    ref remaining,
+                    inspection,
+                    child
+                );
             }
             writer.WriteEndObject();
         }
@@ -191,14 +267,19 @@ public static partial class EditorValueCodec
         SerializationRegistry serialization,
         IEditorValueReferences? references,
         HashSet<object> active,
-        ref int remaining
+        ref int remaining,
+        InspectionCapture? inspection,
+        string path
     ) {
         if (collection.keyType is null)
         {
             writer.WriteStartArray();
+            int index = 0;
             foreach (object? item in (IEnumerable)value)
             {
-                WriteValue(writer, item, collection.elementType, serialization, references, active, ref remaining);
+                string child = inspection is null ? string.Empty : InspectionChildPath(path, index.ToString(CultureInfo.InvariantCulture));
+                WriteValue(writer, item, collection.elementType, serialization, references, active, ref remaining, inspection, child);
+                index++;
             }
             writer.WriteEndArray();
             return;
@@ -214,6 +295,15 @@ public static partial class EditorValueCodec
         }
         foreach (KeyValuePair<object?, object?> pair in collection.enumerateMap!(value))
         {
+            if (writer.BytesCommitted + writer.BytesPending > 4_194_304)
+            {
+                throw new InvalidOperationException("The structured value exceeds capture limits.");
+            }
+            if (inspection is not null)
+            {
+                WriteInspectionEntry(writer, pair, collection, serialization, references, active, ref remaining, inspection, path);
+                continue;
+            }
             if (named)
             {
                 writer.WritePropertyName((string)pair.Key!);
@@ -222,10 +312,10 @@ public static partial class EditorValueCodec
             {
                 writer.WriteStartObject();
                 writer.WritePropertyName("key");
-                WriteValue(writer, pair.Key, collection.keyType, serialization, references, active, ref remaining);
+                WriteValue(writer, pair.Key, collection.keyType, serialization, references, active, ref remaining, inspection);
                 writer.WritePropertyName("value");
             }
-            WriteValue(writer, pair.Value, collection.elementType, serialization, references, active, ref remaining);
+            WriteValue(writer, pair.Value, collection.elementType, serialization, references, active, ref remaining, inspection);
             if (!named)
             {
                 writer.WriteEndObject();
@@ -241,6 +331,78 @@ public static partial class EditorValueCodec
         }
     }
 
+    private static void WriteInspectionEntry(
+        Utf8JsonWriter writer,
+        KeyValuePair<object?, object?> pair,
+        SerializationCollectionMetadata collection,
+        SerializationRegistry serialization,
+        IEditorValueReferences? references,
+        HashSet<object> active,
+        ref int remaining,
+        InspectionCapture inspection,
+        string path
+    ) {
+        bool named = collection.keyType == typeof(string);
+        var buffer = new ArrayBufferWriter<byte>();
+        using var entry = new Utf8JsonWriter(buffer, new JsonWriterOptions { MaxDepth = Math.Max(1, 64 - writer.CurrentDepth) });
+        string child;
+        try
+        {
+            if (named)
+            {
+                child = InspectionChildPath(path, (string)pair.Key!);
+            }
+            else
+            {
+                entry.WriteStartObject();
+                entry.WritePropertyName("key");
+                entry.Flush();
+                int start = buffer.WrittenCount;
+                WriteValue(entry, pair.Key, collection.keyType!, serialization, references, active, ref remaining, null);
+                entry.Flush();
+                string key = Encoding.UTF8.GetString(buffer.WrittenSpan[start..]);
+                child = InspectionChildPath(path, key);
+                entry.WritePropertyName("value");
+            }
+            WriteValue(entry, pair.Value, collection.elementType, serialization, references, active, ref remaining, inspection, child);
+            if (!named)
+            {
+                entry.WriteEndObject();
+            }
+            entry.Flush();
+        }
+        catch (Exception error) when (
+            remaining >= 0 && error is not OutOfMemoryException && RetirementPendingException.Find(error) is null
+        )
+        {
+            inspection.isComplete = false;
+            return;
+        }
+
+        if (named)
+        {
+            writer.WritePropertyName((string)pair.Key!);
+        }
+        else
+        {
+            try
+            {
+                inspection.captions[child] = pair.Key?.ToString();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException && RetirementPendingException.Find(error) is null)
+            {
+                inspection.captions[child] = null;
+            }
+        }
+        writer.WriteRawValue(buffer.WrittenSpan);
+    }
+
     private static string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
+
+    private sealed class InspectionCapture
+    {
+        internal Dictionary<string, string?> captions { get; } = new(StringComparer.Ordinal);
+        internal bool isComplete { get; set; } = true;
+    }
 }

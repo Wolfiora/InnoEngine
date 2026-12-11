@@ -13,12 +13,14 @@ public sealed class ScenePropertySnapshot
         InspectionPropertyState inspection,
         IReadOnlyList<EditorActionValueContract> contracts,
         string? json,
-        string unavailableReason
+        string unavailableReason,
+        EditorValueInspection? captured = null
     ) {
         this.inspection = inspection;
         this.contracts = contracts;
         this.json = json;
         this.unavailableReason = unavailableReason;
+        this.captured = captured;
     }
 
     /// <summary>
@@ -42,4 +44,10 @@ public sealed class ScenePropertySnapshot
     /// A failed property does not prevent reading other properties.
     /// </summary>
     public string unavailableReason { get; }
+
+    /// <summary>
+    /// Gets detached display metadata for a captured value.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public EditorValueInspection? captured { get; }
 }

@@ -1,11 +1,9 @@
 using System;
+using System.Linq;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Editor.Interactions;
 
@@ -13,12 +11,12 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaItemActions(
     IEditorInteractionHost interactions,
-    Action<EditorActionRequest> enqueue,
-    Action<Window, Window> showModal
+    Action<EditorActionRequest> enqueue
 ) {
     internal void Bind(
         Control target,
-        Func<Selection> selected
+        Func<Selection> selected,
+        Func<Control?> selectedRow
     ) => target.AddHandler(
         InputElement.KeyDownEvent,
         (
@@ -26,13 +24,13 @@ internal sealed class AvaloniaItemActions(
             args
         ) =>
         {
-            if (args.Source is Visual source && source.FindAncestorOfType<TextBox>(includeSelf: true) is not null)
+            if (InlineEditableCaption.IsEditingSource(args.Source))
             {
                 return;
             }
             if (AvaloniaRenameGesture.Matches(args))
             {
-                args.Handled = Rename(target, selected());
+                args.Handled = Rename(FindCaption(selectedRow()), selected());
             }
             else if (args.Key == Key.Delete && args.KeyModifiers == KeyModifiers.None
                      || args.Key == Key.Back && args.KeyModifiers == PrimaryModifier(target)
@@ -44,9 +42,9 @@ internal sealed class AvaloniaItemActions(
     );
 
     internal void BindRename(
-        TextBlock caption,
+        InlineEditableCaption caption,
         Func<Selection> selected
-    ) => AvaloniaRenameGesture.Bind(caption, () => Rename(caption, selected()));
+    ) => caption.BindRename(() => Rename(caption, selected()));
 
     internal void AddMenu(
         ContextMenu menu,
@@ -64,7 +62,7 @@ internal sealed class AvaloniaItemActions(
             entry.Click += (
                 _,
                 _
-            ) => Rename(target, selection);
+            ) => Rename(FindCaption(target), selection);
             menu.Items.Add(entry);
         }
 
@@ -95,73 +93,28 @@ internal sealed class AvaloniaItemActions(
     }
 
     private bool Rename(
-        Control target,
+        InlineEditableCaption? caption,
         Selection selection
-    ) {
-        if (selection.rename is not { } rename || !interactions.Query(rename(selection.name)).canExecute
-            || TopLevel.GetTopLevel(target) is not Window owner
-        ) {
-            return false;
-        }
+    ) => caption is not null && selection.rename is { } rename && interactions.Query(rename(selection.name)).canExecute
+         && caption.BeginEdit(selection.name, value =>
+         {
+             EditorActionRequest request = rename(value);
+             EditorActionAvailability availability = interactions.Query(request);
+             if (!availability.canExecute)
+             {
+                 return availability.reason ?? "This name is unavailable.";
+             }
+             enqueue(request);
+             return null;
+         });
 
-        var name = new TextBox { Text = selection.name };
-        AutomationProperties.SetName(name, "Name");
-        var validation = new TextBlock { TextWrapping = TextWrapping.Wrap, IsVisible = false };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
-        var accept = new Button { Content = "Rename", IsDefault = true };
-        var buttons = new StackPanel
+    private static InlineEditableCaption? FindCaption(Control? row)
+    {
+        if (row is TreeViewItem { Header: Panel header })
         {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 8,
-            Children = { cancel, accept }
-        };
-        var dialog = new Window
-        {
-            Title = "Rename",
-            Width = 360,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel { Margin = new Thickness(16), Spacing = 12, Children = { name, validation, buttons } }
-        };
-        dialog.Opened += (
-            _,
-            _
-        ) =>
-        {
-            name.Focus();
-            name.SelectAll();
-        };
-        cancel.Click += (
-            _,
-            _
-        ) => dialog.Close();
-        accept.Click += (
-            _,
-            _
-        ) =>
-        {
-            string value = (name.Text ?? string.Empty).Trim();
-            if (string.Equals(value, selection.name, StringComparison.Ordinal))
-            {
-                dialog.Close();
-                return;
-            }
-            EditorActionRequest request = rename(value);
-            EditorActionAvailability availability = interactions.Query(request);
-            if (!availability.canExecute)
-            {
-                validation.Text = availability.reason;
-                validation.IsVisible = true;
-                name.Focus();
-                return;
-            }
-            dialog.Close();
-            enqueue(request);
-        };
-        showModal(dialog, owner);
-        return true;
+            return header.Children.OfType<InlineEditableCaption>().FirstOrDefault();
+        }
+        return row?.FindDescendantOfType<InlineEditableCaption>();
     }
 
     private static KeyModifiers PrimaryModifier(Control target)

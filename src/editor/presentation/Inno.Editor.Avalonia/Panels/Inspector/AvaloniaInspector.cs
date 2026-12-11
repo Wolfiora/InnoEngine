@@ -86,6 +86,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     /// <inheritdoc/>
     protected override Type StyleKeyOverride => typeof(ScrollViewer);
 
+    internal Dictionary<string, string[]> collectionOrders { get; set; } = new(StringComparer.Ordinal);
+
     internal bool isEditing => m_inspectorGesture?.isActive == true;
 
     internal void RefreshIcons(EditorTypeIcons icons)

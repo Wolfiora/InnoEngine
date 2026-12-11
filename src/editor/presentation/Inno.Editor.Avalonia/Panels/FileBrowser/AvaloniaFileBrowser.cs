@@ -50,13 +50,12 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     internal AvaloniaFileBrowser(
         IEditorInteractionHost interactions,
         Action<Action> enqueue,
-        Action<EditorActionRequest> execute,
-        Action<Window, Window> showModal
+        Action<EditorActionRequest> execute
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
         m_execute = execute;
-        m_itemActions = new AvaloniaItemActions(interactions, Enqueue, showModal);
+        m_itemActions = new AvaloniaItemActions(interactions, Enqueue);
         RowDefinitions = new RowDefinitions("Auto,*");
 
         var toolbar = new Grid
@@ -111,7 +110,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         ) =>
         {
             ListBoxItem? item = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
-            if (item?.DataContext is EntryRow entry)
+            if (!InlineEditableCaption.IsEditingSource(args.Source) && item?.DataContext is EntryRow entry)
             {
                 OpenEntry(entry);
                 args.Handled = true;
@@ -124,8 +123,9 @@ internal sealed partial class AvaloniaFileBrowser : Grid
                 args
             ) =>
             {
-                if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None && m_entries.SelectedItem is EntryRow selected)
-                {
+                if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None && m_entries.SelectedItem is EntryRow selected
+                    && !InlineEditableCaption.IsEditingSource(args.Source)
+                ) {
                     OpenEntry(selected);
                     args.Handled = true;
                 }
@@ -134,10 +134,15 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         );
         m_entries.ContextRequested += OnEntriesContextRequested;
         m_folders.ContextRequested += OnFoldersContextRequested;
-        m_itemActions.Bind(m_entries, () => EntryActions(m_entries.SelectedItem as EntryRow, includeSelection: true));
+        m_itemActions.Bind(
+            m_entries,
+            () => EntryActions(m_entries.SelectedItem as EntryRow, includeSelection: true),
+            () => m_entries.ContainerFromIndex(m_entries.SelectedIndex)
+        );
         m_itemActions.Bind(
             m_folders,
-            () => EntryActions((m_folders.SelectedItem as TreeViewItem)?.Tag as EntryRow, includeSelection: false)
+            () => EntryActions((m_folders.SelectedItem as TreeViewItem)?.Tag as EntryRow, includeSelection: false),
+            () => m_folders.SelectedItem as TreeViewItem
         );
         BindAssetDrag();
         m_entries.SelectionChanged += (
@@ -343,7 +348,8 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     ) {
         ListBoxItem? item = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(m_entries, out _);
-        EntryRow? entry = item?.DataContext as EntryRow ?? (pointer ? null : m_entries.SelectedItem as EntryRow);
+        item ??= pointer ? null : m_entries.ContainerFromIndex(m_entries.SelectedIndex) as ListBoxItem;
+        EntryRow? entry = item?.DataContext as EntryRow;
         args.Handled = true;
         OpenContextMenu(item is null ? m_entries : item, pointer, m_directory, entry, includeSelection: true);
     }

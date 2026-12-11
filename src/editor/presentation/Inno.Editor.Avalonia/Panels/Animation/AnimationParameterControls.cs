@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Inno.Animation;
 
 namespace Inno.Editor.Avalonia;
@@ -31,74 +32,120 @@ internal static class AnimationParameterControls
         };
     }
 
-    internal static (Control content, Func<AnimationParameter[]> read) CreateEditor(
+    internal static (Control content, Func<AnimationParameter[]> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
         AnimationParameter[] parameters,
-        bool canEdit
+        bool canEdit,
+        Func<string, InspectorCollectionOrder> order,
+        Action<AnimationParameter>? changeLive = null
     ) {
-        var staged = new List<AnimationParameter>(parameters);
-        var lists = new StackPanel { Classes = { "inspector-fields" }, Children = { CreateList(false), CreateList(true) } };
-        Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", lists);
-        return (section, () => staged.ToArray());
+        var staged = new Dictionary<Guid, AnimationParameter>[2];
+        var updates = new Dictionary<Guid, Action<IAnimationPlaybackParameters?>>();
+        var maps = new StackPanel { Classes = { "inspector-fields" }, Children = { CreateMap(false), CreateMap(true) } };
+        Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", maps);
+        return (section, Read, Update);
 
-        Control CreateList(bool isFloat)
+        AnimationParameter[] Read()
+        {
+            Dictionary<Guid, AnimationParameter> entries = staged.SelectMany(map => map.Values).ToDictionary(item => item.id);
+            return parameters.Select(item => item.id)
+                .Concat(entries.Keys)
+                .Distinct()
+                .Where(entries.ContainsKey)
+                .Select(id => entries[id])
+                .ToArray();
+        }
+
+        void Update(IAnimationPlaybackParameters? player)
+        {
+            foreach (Action<IAnimationPlaybackParameters?> update in updates.Values)
+            {
+                update(player);
+            }
+        }
+
+        Control CreateMap(bool isFloat)
         {
             string title = isFloat ? "Float" : "Bool";
-            var list = new InspectorListEditor<AnimationParameter>(
+            int kind = isFloat ? 1 : 0;
+            AnimationParameter[] original = parameters.Where(parameter => parameter.isFloat == isFloat).ToArray();
+            staged[kind] = original.ToDictionary(parameter => parameter.id);
+            var map = new InspectorListEditor<AnimationParameter>(
                 title,
-                parameters.Where(parameter => parameter.isFloat == isFloat),
-                DrawParameter,
-                _ => new AnimationParameter { name = title, isFloat = isFloat },
+                original,
+                (
+                    _,
+                    label,
+                    parameter,
+                    change
+                ) =>
+                {
+                    Control field = ValueField(
+                        parameter,
+                        changeLive ?? change,
+                        changeLive is null ? null : observe => updates[parameter.id] = observe
+                    );
+                    AutomationProperties.SetName(field, label);
+                    return AvaloniaInspectorControls.CreatePropertyRow("Value", field);
+                },
                 values =>
                 {
-                    int next = 0;
-                    for (int index = 0; index < staged.Count; index++)
+                    HashSet<string> used = values.Select(item => item.name).ToHashSet(StringComparer.Ordinal);
+                    int suffix = 1;
+                    string key = title;
+                    while (used.Contains(key))
                     {
-                        if (staged[index].isFloat != isFloat)
-                        {
-                            continue;
-                        }
-                        if (next < values.Count)
-                        {
-                            staged[index] = values[next++];
-                        }
-                        else
-                        {
-                            staged.RemoveAt(index--);
-                        }
+                        key = $"{title} {++suffix}";
                     }
-                    staged.AddRange(values.Skip(next));
+                    return new AnimationParameter { name = key, isFloat = isFloat };
                 },
-                canEdit,
-                getName: parameter => parameter.name ?? string.Empty,
-                rename: (
-                    parameter,
-                    name
-                ) => parameter with { name = name }
+                values => staged[kind] = values.ToDictionary(parameter => parameter.id),
+                canEdit: canEdit || changeLive is not null,
+                validate: ValidateName,
+                getName: parameter => parameter.name,
+                rename: changeLive is null && canEdit
+                        ? (
+                            parameter,
+                            name
+                        ) => parameter with { name = name }
+                        : null,
+                displayOrder: order(title),
+                identity: parameter => parameter.id.ToString("N"),
+                useEmptyName: true,
+                canChangeCount: changeLive is null
             );
-            AutomationProperties.SetName(list, $"{title} items");
-            return list;
+            AutomationProperties.SetName(map, $"{title} parameters");
+            return map;
         }
     }
 
-    private static Control DrawParameter(
-        string label,
-        AnimationParameter parameter,
-        Action<AnimationParameter> change
+    private static string? ValidateName(
+        IReadOnlyList<AnimationParameter> parameters,
+        int index,
+        AnimationParameter candidate
     ) {
-        Control value = ValueField(parameter, change);
-        AutomationProperties.SetName(value, $"{label} default");
-        return AvaloniaInspectorControls.CreatePropertyRow("Default", value);
+        for (int other = 0; other < parameters.Count; other++)
+        {
+            if (other != index && parameters[other].name == candidate.name)
+            {
+                return "Dictionary keys must be unique.";
+            }
+        }
+        return null;
     }
+
+    private static decimal DisplayNumber(float value) => (decimal)Math.Clamp((double)value, -1e27, 1e27);
 
     private static Control ValueField(
         AnimationParameter parameter,
-        Action<AnimationParameter> change
+        Action<AnimationParameter> change,
+        Action<Action<IAnimationPlaybackParameters?>>? observe = null
     ) {
+        bool updating = false;
         if (parameter.isFloat)
         {
             var number = new NumericUpDown
             {
-                Value = (decimal)Math.Clamp((double)parameter.defaultFloat, -1e27, 1e27),
+                Value = DisplayNumber(parameter.defaultFloat),
                 Increment = 0.1m,
                 MinWidth = 0,
                 ShowButtonSpinner = false
@@ -109,11 +156,22 @@ internal static class AnimationParameterControls
                 _
             ) =>
             {
-                if (number.Value is { } value)
+                if (!updating && number.Value is { } value)
                 {
                     change(parameter with { defaultFloat = (float)value });
                 }
             };
+            observe?.Invoke(player =>
+            {
+                float value = 0f;
+                number.IsEnabled = player?.TryGetFloat(parameter.id, out value) == true;
+                if (number.IsEnabled && !number.IsKeyboardFocusWithin)
+                {
+                    updating = true;
+                    number.SetCurrentValue(NumericUpDown.ValueProperty, DisplayNumber(value));
+                    updating = false;
+                }
+            });
             return number;
         }
         var toggle = new CheckBox { IsChecked = parameter.defaultBool };
@@ -121,7 +179,24 @@ internal static class AnimationParameterControls
         toggle.IsCheckedChanged += (
             _,
             _
-        ) => change(parameter with { defaultBool = toggle.IsChecked == true });
+        ) =>
+        {
+            if (!updating)
+            {
+                change(parameter with { defaultBool = toggle.IsChecked == true });
+            }
+        };
+        observe?.Invoke(player =>
+        {
+            bool value = false;
+            toggle.IsEnabled = player?.TryGetBool(parameter.id, out value) == true;
+            if (toggle.IsEnabled)
+            {
+                updating = true;
+                toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, value);
+                updating = false;
+            }
+        });
         return toggle;
     }
 }

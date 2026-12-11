@@ -27,4 +27,10 @@ public sealed record DataAssetProperty(
     IReadOnlyList<EditorActionValueContract> contracts,
     string? json,
     string error
-);
+) {
+    /// <summary>
+    /// Gets detached display metadata for a captured value.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public EditorValueInspection? captured { get; init; }
+}

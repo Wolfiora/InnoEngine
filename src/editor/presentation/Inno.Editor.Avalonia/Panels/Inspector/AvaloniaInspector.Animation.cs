@@ -12,6 +12,8 @@ using Inno.Editor.Animation;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
+using Inno.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -32,11 +34,21 @@ internal sealed partial class AvaloniaInspector
     private AnimationWorkspace? m_animationWorkspace;
     private TextBlock? m_animationHeaderTitle;
     private Button? m_animationApply;
+    private Action? m_advanceAnimationAsset;
     private AnimationWorkspace.AnimationInspection? m_animationPresentation;
     private (Guid assetID, Guid revision, AssetPath path)? m_animationAssetSnapshot;
 
+    internal void AdvanceAnimationAssetInspector()
+    {
+        if (m_inspectorProperties.Children.Contains(m_animationAssetInspector) && m_animationAssetInspector.IsEffectivelyVisible)
+        {
+            m_advanceAnimationAsset?.Invoke();
+        }
+    }
+
     internal void DisposeAnimationInspector()
     {
+        m_advanceAnimationAsset = null;
         m_animationInspector.Content = null;
         m_animationAssetInspector.Content = null;
         m_animationPresentation = null;
@@ -202,13 +214,15 @@ internal sealed partial class AvaloniaInspector
 
             PrepareAnimationAssetInspector(path, editable ? "Animation" : "Animation (Read-only)");
             m_animationAssetSnapshot = snapshot;
-            var (parameters, read) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null);
-            var body = new StackPanel { Classes = { "document-inspector" }, Children = { parameters } };
+            var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
+            var runtime = new ContentControl { IsVisible = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var body = new StackPanel { Classes = { "document-inspector" }, Children = { parameters, runtime } };
             m_animationAssetInspector.Content = body;
             m_inspectorProperties.Children.Add(m_animationAssetInspector);
+            Button? apply = null;
             if (document is not null)
             {
-                var apply = new Button { Content = "Apply", Classes = { "inspector-asset-action" } };
+                apply = new Button { Content = "Apply", Classes = { "inspector-asset-action" } };
                 apply.Click += (
                     _,
                     _
@@ -231,6 +245,71 @@ internal sealed partial class AvaloniaInspector
                 };
                 SetInspectorHeaderActions(apply);
             }
+
+            EditorObjectReference? shownPlayer = null;
+            Action<IAnimationPlaybackParameters?>? update = null;
+            m_advanceAnimationAsset = Advance;
+            Advance();
+
+            InspectorCollectionOrder Order(string title)
+                => new(collectionOrders, $"asset/{snapshot.assetID:N}/animation-parameters/{title}");
+
+            void Advance()
+            {
+                bool play = m_interactions.TryGetModule(out IEditorPlayMode? mode) && mode?.isPlaying == true;
+                parameters.IsVisible = !play;
+                runtime.IsVisible = play;
+                if (apply is not null)
+                {
+                    apply.IsVisible = !play;
+                }
+                if (!play)
+                {
+                    runtime.Content = null;
+                    shownPlayer = null;
+                    update = null;
+                    return;
+                }
+                IAnimationControllerPlayer? player = AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID);
+                EditorObjectReference? reference = player is GameComponent component ? EditorObjectReference.Capture(component) : null;
+                if (runtime.Content is null || shownPlayer != reference)
+                {
+                    shownPlayer = reference;
+                    if (reference is { } live && player is IAnimationPlaybackParameters && player.controller is { } controller)
+                    {
+                        var (liveParameters, _, refresh) = AnimationParameterControls.CreateEditor(
+                            controller.parameters,
+                            false,
+                            Order,
+                            value => WriteLive(live, value)
+                        );
+                        runtime.Content = liveParameters;
+                        update = refresh;
+                    }
+                    else
+                    {
+                        string message = reference is null
+                                         ? "Select an Animator using this asset to edit playback values."
+                                         : "This Animator does not expose its current parameter values.";
+                        runtime.Content = InspectorLabel(message);
+                        update = null;
+                    }
+                }
+                update?.Invoke(player as IAnimationPlaybackParameters);
+            }
+
+            void WriteLive(
+                EditorObjectReference target,
+                AnimationParameter value
+            ) => m_enqueue(() =>
+            {
+                if (m_animationAssetSnapshot == snapshot
+                    && AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) is GameComponent current
+                    && EditorObjectReference.Capture(current) == target
+                ) {
+                    m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", value, [target]), null);
+                }
+            });
         }
         catch (Exception error) when (
             error is IOException or InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException
@@ -254,6 +333,7 @@ internal sealed partial class AvaloniaInspector
         m_inspectorProperties.Children.Clear();
         m_animationAssetInspector.Content = null;
         m_animationAssetSnapshot = null;
+        m_advanceAnimationAsset = null;
         m_inspectorHeader.Content = CreateInspectorAssetHeader(path, kind);
     }
 

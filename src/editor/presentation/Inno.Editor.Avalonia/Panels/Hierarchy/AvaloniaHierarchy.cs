@@ -34,20 +34,19 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         IEditorInteractionHost interactions,
         Action<Action> enqueue,
         Action<EditorActionRequest, bool> execute,
-        Action<string?> reportStatus,
-        Action<Window, Window> showModal
+        Action<string?> reportStatus
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
         m_execute = execute;
         m_reportStatus = reportStatus;
-        m_itemActions = new AvaloniaItemActions(interactions, request => enqueue(() => execute(request, false)), showModal);
+        m_itemActions = new AvaloniaItemActions(interactions, request => enqueue(() => execute(request, false)));
         Classes.Add("hierarchy");
         Margin = new Thickness(0, 0, 0, 4);
         SelectionMode = SelectionMode.Multiple;
         SelectionChanged += OnHierarchySelectionChanged;
         ContextRequested += OnHierarchyContextRequested;
-        m_itemActions.Bind(this, () => ItemActions(SelectedItem as TreeViewItem));
+        m_itemActions.Bind(this, () => ItemActions(SelectedItem as TreeViewItem), () => SelectedItem as TreeViewItem);
         BindHierarchyDragDrop();
     }
 
@@ -205,7 +204,10 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
-        m_itemActions.BindRename(caption, () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default);
+        m_itemActions.BindRename(
+            InlineEditableCaption.ReplaceLabel(header, caption),
+            () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default
+        );
         if (isScene)
         {
             item.Classes.Add("scene-row");

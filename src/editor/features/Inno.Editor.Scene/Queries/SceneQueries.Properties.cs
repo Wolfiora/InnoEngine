@@ -110,8 +110,13 @@ public sealed partial class SceneQueries
         IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_workspace.serialization);
         try
         {
-            string json = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_workspace.serialization, references);
-            return new ScenePropertySnapshot(inspection, contracts, json, string.Empty);
+            EditorValueInspection captured = EditorValueCodec.InspectValue(
+                property.GetValue(),
+                property.propertyType,
+                m_workspace.serialization,
+                references
+            );
+            return new ScenePropertySnapshot(inspection, contracts, captured.json, string.Empty, captured);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {

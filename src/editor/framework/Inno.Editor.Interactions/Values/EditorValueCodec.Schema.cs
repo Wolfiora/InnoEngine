@@ -96,6 +96,14 @@ public static partial class EditorValueCodec
                     ContractName(collection.keyType)
                 );
             }
+            if (!type.IsValueType && !typeof(ISerializable).IsAssignableFrom(type))
+            {
+                return new EditorActionValueContract(
+                    contract,
+                    EditorActionValueKind.Opaque,
+                    reason: "The type has no structured serialization contract."
+                );
+            }
             SerializationMemberMetadata[] members = metadata.members
                 .Where(static member => (member.visibility & (PropertyVisibility.Serialize | PropertyVisibility.Deserialize)) != 0)
                 .ToArray();

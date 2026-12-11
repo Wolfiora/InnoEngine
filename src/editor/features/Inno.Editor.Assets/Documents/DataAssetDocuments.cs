@@ -166,8 +166,16 @@ public sealed class DataAssetDocuments : EditorModule
         IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_serialization);
         try
         {
-            string json = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
-            return new(property.name, IsWritable(property), contracts, json, string.Empty);
+            EditorValueInspection captured = EditorValueCodec.InspectValue(
+                property.GetValue(),
+                property.propertyType,
+                m_serialization,
+                references
+            );
+            return new DataAssetProperty(property.name, IsWritable(property) && captured.isComplete, contracts, captured.json, string.Empty)
+            {
+                captured = captured
+            };
         }
         catch (Exception error) when (Recoverable(error) || error is NotSupportedException)
         {

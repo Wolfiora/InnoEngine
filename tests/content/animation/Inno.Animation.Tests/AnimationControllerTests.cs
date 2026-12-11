@@ -123,6 +123,29 @@ public sealed class AnimationControllerTests
         Assert.Same(upperKey, dominant);
     }
 
+    [Fact]
+    public void ParameterValuesBelongToOnePlaybackInstance()
+    {
+        var flag = new AnimationParameter { name = "Running" };
+        var speed = new AnimationParameter { name = "Speed", isFloat = true, defaultFloat = 0.5f };
+        var asset = new AnimationAsset { parameters = [flag, speed] };
+        var playback = new AnimationControllerPlayback(asset);
+
+        Assert.True(playback.SetBool(flag.id, true));
+        Assert.True(playback.SetFloat(speed.id, 2f));
+        Assert.True(playback.TryGetBool(flag.id, out bool enabled));
+        Assert.True(enabled);
+        Assert.True(playback.TryGetFloat(speed.id, out float value));
+        Assert.Equal(2f, value);
+        Assert.False(playback.TryGetFloat(flag.id, out _));
+
+        var restarted = new AnimationControllerPlayback(asset);
+        Assert.True(restarted.TryGetBool(flag.id, out enabled));
+        Assert.False(enabled);
+        Assert.True(restarted.TryGetFloat(speed.id, out value));
+        Assert.Equal(0.5f, value);
+    }
+
     private static AnimationMotion CreateMotion(
         float first,
         float last,

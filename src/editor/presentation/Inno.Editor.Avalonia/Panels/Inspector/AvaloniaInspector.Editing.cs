@@ -95,19 +95,30 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference target = targets[0];
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
-        if (!mixed && contract.kind is (EditorActionValueKind.Sequence or EditorActionValueKind.Set))
+        if (!mixed && property.contracts.Any(item => IsCollection(item.kind)))
         {
+            bool canEditCollection = canEdit && peers?.Any(peer => peer.captured?.isComplete == false) != true
+                                     && property.captured?.isComplete != false;
             Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);
-            return CreateDataSequence(
+            return CreateDataField(
                 label,
-                JsonNode.Parse(json) as JsonArray ?? [],
-                contracts[contract.elementContract],
+                JsonNode.Parse(json),
+                contract,
                 contracts,
                 GetCollectionReferenceChoices,
                 m_resolveAssetDrag,
-                next => ApplyPropertyEdit(null, targets, property, next?.ToJsonString() ?? "null"),
-                set: contract.kind == EditorActionValueKind.Set,
-                canEdit: canEdit
+                next =>
+                {
+                    if (canEditCollection)
+                    {
+                        ApplyPropertyEdit(null, targets, property, next?.ToJsonString() ?? "null");
+                    }
+                },
+                canEdit: canEditCollection,
+                view: new CollectionFieldView(
+                    $"scene/{target.persistentID:N}/{InspectorCollectionOrder.Fingerprint(property.inspection.name)}",
+                    property.captured?.mapKeyCaptions
+                )
             );
         }
         if (contract.contract == COLOR_CONTRACT && TryReadInspectorColor(value, out PickerColor color))

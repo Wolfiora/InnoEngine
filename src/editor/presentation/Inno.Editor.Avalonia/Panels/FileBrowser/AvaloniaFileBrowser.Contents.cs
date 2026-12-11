@@ -105,9 +105,10 @@ internal sealed partial class AvaloniaFileBrowser
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
-        tile.Children.Add(caption);
+        var editable = new InlineEditableCaption(caption);
+        tile.Children.Add(editable);
         m_itemActions.BindRename(
-            caption,
+            editable,
             () => ReferenceEquals(m_entries.SelectedItem, entry) ? EntryActions(entry, includeSelection: true) : default
         );
         if (entry.searchFolder is { } folder)

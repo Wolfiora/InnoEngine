@@ -13,7 +13,7 @@ namespace Inno.Runtime;
 /// Plays an animation controller's serialized property tracks on the owning object.
 /// </summary>
 [StableTypeID("a63fea47-1abc-43c7-89a9-76ab8872adbc")]
-public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer
+public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer, IAnimationPlaybackParameters
 {
     private readonly HashSet<string> m_reportedProperties = new(StringComparer.Ordinal);
     private AnimationControllerPlayback? m_playback;
@@ -75,6 +75,24 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer
         Guid parameter,
         float value
     ) => GetPlayback()?.SetFloat(parameter, value) == true;
+
+    /// <inheritdoc/>
+    public bool TryGetBool(
+        Guid parameter,
+        out bool value
+    ) {
+        value = false;
+        return GetPlayback()?.TryGetBool(parameter, out value) == true;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetFloat(
+        Guid parameter,
+        out float value
+    ) {
+        value = 0f;
+        return GetPlayback()?.TryGetFloat(parameter, out value) == true;
+    }
 
     /// <inheritdoc/>
     public bool TrySampleExtension(
