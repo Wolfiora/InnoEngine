@@ -44,6 +44,16 @@ internal sealed class AnimationCurveEditor : Control
         context.DrawEllipse(background, outline, second, HANDLE_RADIUS, HANDLE_RADIUS);
     }
 
+    internal AnimationBezierCurve curve
+    {
+        get => m_curve;
+        set
+        {
+            m_curve = value;
+            InvalidateVisual();
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -100,16 +110,6 @@ internal sealed class AnimationCurveEditor : Control
     {
         base.OnPointerCaptureLost(e);
         m_pointer = null;
-    }
-
-    internal AnimationBezierCurve curve
-    {
-        get => m_curve;
-        set
-        {
-            m_curve = value;
-            InvalidateVisual();
-        }
     }
 
     private Rect Plot
