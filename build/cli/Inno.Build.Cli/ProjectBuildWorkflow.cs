@@ -53,7 +53,12 @@ internal static class ProjectBuildWorkflow
             using BuildWorkspace authoring = BuildWorkspace.Open(command.projectDirectory, dotnet, cancellationToken);
             Console.WriteLine(
                 command.kind == BuildCommandKind.Scripts
-                ? authoring.ExportProjectScripts(command.outputDirectory, command.generateIdeProjects, cancellationToken)
+                ? authoring.ExportProjectScripts(
+                    command.outputDirectory,
+                    command.generateIdeProjects,
+                    command.includePluginAssemblies,
+                    cancellationToken
+                )
                 : authoring.ImportSample(command.sampleSource, cancellationToken).ToString()
             );
             return 0;

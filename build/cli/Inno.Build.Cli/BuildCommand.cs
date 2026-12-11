@@ -51,6 +51,8 @@ internal sealed class BuildCommand
 
     internal bool generateIdeProjects => m_values.ContainsKey("ide");
 
+    internal bool includePluginAssemblies => m_values.ContainsKey("include-plugin-assemblies");
+
     internal GameBuildRequest CreateGameRequest(BuildProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -108,7 +110,7 @@ internal sealed class BuildCommand
                 throw new ArgumentException($"Unexpected argument '{argument}'.");
             }
             string key = argument[2..];
-            if (key is "include-dependencies" or "ide")
+            if (key is "include-dependencies" or "ide" or "include-plugin-assemblies")
             {
                 values.Add(key, bool.TrueString);
                 continue;
@@ -124,7 +126,7 @@ internal sealed class BuildCommand
             BuildCommandKind.Game => ["target", "profile", "deployment", "startup-scene"],
             BuildCommandKind.Plugin => ["display-name", "dependencies", "include-dependencies"],
             BuildCommandKind.ImportSample => ["source"],
-            BuildCommandKind.Scripts => ["ide"],
+            BuildCommandKind.Scripts => ["ide", "include-plugin-assemblies"],
             _ => []
         };
         string[] preparation = kind is BuildCommandKind.Game or BuildCommandKind.Plugin
@@ -157,7 +159,7 @@ internal sealed class BuildCommand
         + "  InnoEngine.Build game --tools-target <native-target> --project <dir> --support-packs <dir> --output <dir> [--profile <BuildProfile.inno>] --target <target> [--deployment <provider-id>] [--startup-scene <scene>]\n"
         + "  InnoEngine.Build plugin --tools-target <native-target> --project <dir> --output <package.iplugin> --display-name <name> [--dependencies <id,id>] [--include-dependencies]\n"
         + "  InnoEngine.Build import-sample --project <dir> --source <plugin-id::~Sample> [--dotnet <SDK>]\n"
-        + "  InnoEngine.Build scripts --project <dir> --output <dir> [--dotnet <SDK>] [--ide]";
+        + "  InnoEngine.Build scripts --project <dir> --output <dir> [--dotnet <SDK>] [--ide] [--include-plugin-assemblies]";
 }
 
 internal enum BuildCommandKind
