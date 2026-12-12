@@ -56,17 +56,16 @@ public sealed class ScriptExecutionGenerationTests
             );
             Assert.True(await StageAsync(first, sceneSet));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
-            Assert.Null(await supervisor.CaptureSceneSetAsync(first));
+            Assert.Null(await supervisor.CaptureCheckpointAsync(first));
             Assert.False(File.Exists(trace));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
-            Assert.NotNull(await supervisor.CaptureSceneSetAsync(first));
+            Assert.NotNull(await supervisor.CaptureCheckpointAsync(first));
             Assert.False(File.Exists(trace));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Equal("Awake:worker text:0|Update|Update", await File.ReadAllTextAsync(trace));
-            ScriptExecutionSceneSet checkpoint = Assert.IsType<ScriptExecutionSceneSet>(await supervisor.CaptureSceneSetAsync(first));
-            Assert.Equal(sceneSet.activeSceneID, checkpoint.activeSceneID);
-            Assert.Equal(sceneSet.scenes.Count, checkpoint.scenes.Count);
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
+            Assert.Equal(first, checkpoint.identity);
             await Assert.ThrowsAsync<InvalidDataException>(
                 () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
             );
@@ -74,18 +73,25 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
             Assert.True(supervisor.HasAuthority(first));
-            Assert.True(await StageAsync(third, checkpoint));
+            Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.False(supervisor.TryPublish(third, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await supervisor.RetireInactiveAsync());
+            checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
+            Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
-            Assert.Null(await supervisor.CaptureSceneSetAsync(first));
+            Assert.Null(await supervisor.CaptureCheckpointAsync(first));
             Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
-            Assert.Equal("Awake:worker text:2|Update", await File.ReadAllTextAsync(trace));
+            Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
             Assert.True(await supervisor.RetireInactiveAsync());
 
             async Task<bool> StageAsync(
                 ScriptExecutionIdentity identity,
                 ScriptExecutionSceneSet state,
-                bool corruptPack = false
+                bool corruptPack = false,
+                ScriptExecutionCheckpoint? checkpoint = null
             ) {
                 ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
                 ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
@@ -102,6 +108,10 @@ public sealed class ScriptExecutionGenerationTests
                     artifacts = new Dictionary<string, string>(generation.artifacts) { [packName] = fingerprint },
                     contentPack = packName
                 };
+                if (checkpoint is not null)
+                {
+                    return await supervisor.StageHandoffAsync(identity, directory, generation.PrepareAsync, checkpoint);
+                }
                 return await supervisor.StageAsync(
                     identity,
                     directory,

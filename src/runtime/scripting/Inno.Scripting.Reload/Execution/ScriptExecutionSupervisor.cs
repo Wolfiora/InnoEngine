@@ -63,76 +63,41 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <returns>
     /// True when this candidate was prepared, or false when the slot is occupied or the generation is stale.
     /// </returns>
-    public async ValueTask<bool> StageAsync(
+    public ValueTask<bool> StageAsync(
         ScriptExecutionIdentity identity,
         IDisposable artifactLease,
         Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
         CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(artifactLease);
-        bool leaseOwnsSlot = false;
-        try
-        {
-            ArgumentNullException.ThrowIfNull(prepare);
-            if (identity.productBuildID != m_productBuildID || identity.sessionID == Guid.Empty || identity.generation <= 0)
-            {
-                throw new ArgumentException("The candidate does not belong to the installed Editor build.", nameof(identity));
-            }
-            if (!await m_changes.WaitAsync(0, cancellationToken).ConfigureAwait(false))
-            {
-                return false;
-            }
-            try
-            {
-                ObjectDisposedException.ThrowIf(m_closing, this);
-                if (m_secondary is not null || IsStale(identity))
-                {
-                    return false;
-                }
-                using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                preparation.CancelAfter(PREPARATION_TIMEOUT);
-                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease);
-                m_secondary = slot;
-                leaseOwnsSlot = true;
-                try
-                {
-                    ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
-                    await prepare(channel, preparation.Token).ConfigureAwait(false);
-                    preparation.Token.ThrowIfCancellationRequested();
-                    if (slot.process.hasExited)
-                    {
-                        throw new IOException("The script execution worker exited during preparation.");
-                    }
-                    slot.channel = channel;
-                    m_candidateReady = true;
-                    return true;
-                }
-                catch (Exception preparationFailure)
-                {
-                    try
-                    {
-                        await RetireSecondaryAsync().ConfigureAwait(false);
-                    }
-                    catch (Exception retirementFailure)
-                    {
-                        throw new AggregateException(preparationFailure, retirementFailure);
-                    }
-                    throw;
-                }
-            }
-            finally
-            {
-                m_changes.Release();
-            }
-        }
-        finally
-        {
-            if (!leaseOwnsSlot)
-            {
-                artifactLease.Dispose();
-            }
-        }
-    }
+    ) => StageCoreAsync(identity, artifactLease, prepare, checkpoint: null, cancellationToken);
+
+    /// <summary>
+    /// Prepares a candidate and restores a live checkpoint before making it eligible for publication.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's exact product, project session and generation.
+    /// </param>
+    /// <param name="artifactLease">
+    /// The artifact lease transferred on invocation, including when the checkpoint is declined.
+    /// </param>
+    /// <param name="prepare">
+    /// Sends and validates the candidate's frozen artifact inputs before checkpoint restoration.
+    /// </param>
+    /// <param name="checkpoint">
+    /// A checkpoint issued by this supervisor for the same project session.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and triggers candidate retirement.
+    /// </param>
+    /// <returns>
+    /// True if the candidate restored the checkpoint. Publication also requires the source frame to remain current.
+    /// </returns>
+    public ValueTask<bool> StageHandoffAsync(
+        ScriptExecutionIdentity identity,
+        IDisposable artifactLease,
+        Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
+        ScriptExecutionCheckpoint checkpoint,
+        CancellationToken cancellationToken = default
+    ) => StageCoreAsync(identity, artifactLease, prepare, checkpoint, cancellationToken);
 
     /// <summary>
     /// Prepares the complete script closure and initializes an empty worker world.
@@ -227,7 +192,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// The active generation that the owner prepared to replace, or null for initial publication.
     /// </param>
     /// <returns>
-    /// True if authority transferred. A busy supervisor, stale expectation or exited candidate returns false.
+    /// True if authority transferred. A busy supervisor, stale expectation, stale checkpoint or exited candidate returns false.
     /// </returns>
     public bool TryPublish(
         ScriptExecutionIdentity candidate,
@@ -241,10 +206,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
                 || m_active?.identity != expectedActive || next.process.hasExited
+                || next.checkpointSource is { } source && m_active?.captureSource != source
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryCloseExchanges())
+            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame))
             {
                 return false;
             }
@@ -314,12 +280,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// Cancels the exchange. A failed exchange revokes authority and begins retirement.
     /// </param>
     /// <returns>
-    /// A point-in-time scene set, or null if admission or capture was declined.
+    /// A point-in-time checkpoint, or null if admission or capture was declined.
     /// </returns>
-    public async ValueTask<ScriptExecutionSceneSet?> CaptureSceneSetAsync(
+    public async ValueTask<ScriptExecutionCheckpoint?> CaptureCheckpointAsync(
         ScriptExecutionIdentity identity,
         CancellationToken cancellationToken = default
-    ) => (await ExchangeWorldAsync(identity, deltaTime: null, cancellationToken).ConfigureAwait(false)).captured;
+    ) => (await ExchangeWorldAsync(identity, deltaTime: null, cancellationToken).ConfigureAwait(false)).checkpoint;
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
@@ -380,7 +346,89 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
            && published.sessionID == identity.sessionID
            && published.generation >= identity.generation;
 
-    private async ValueTask<(bool admitted, ScriptExecutionSceneSet? captured)> ExchangeWorldAsync(
+    private async ValueTask<bool> StageCoreAsync(
+        ScriptExecutionIdentity identity,
+        IDisposable artifactLease,
+        Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
+        ScriptExecutionCheckpoint? checkpoint,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(artifactLease);
+        bool leaseOwnsSlot = false;
+        try
+        {
+            ArgumentNullException.ThrowIfNull(prepare);
+            if (identity.productBuildID != m_productBuildID || identity.sessionID == Guid.Empty || identity.generation <= 0)
+            {
+                throw new ArgumentException("The candidate does not belong to the installed Editor build.", nameof(identity));
+            }
+            if (!await m_changes.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+            try
+            {
+                ObjectDisposedException.ThrowIf(m_closing, this);
+                if (m_secondary is not null || IsStale(identity)
+                    || checkpoint is not null
+                       && (m_active?.captureSource != checkpoint.source || checkpoint.identity.sessionID != identity.sessionID)
+                ) {
+                    return false;
+                }
+                using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                preparation.CancelAfter(PREPARATION_TIMEOUT);
+                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease)
+                {
+                    checkpointSource = checkpoint?.source,
+                    sourceFrame = checkpoint?.frame
+                };
+                m_secondary = slot;
+                leaseOwnsSlot = true;
+                try
+                {
+                    ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
+                    await prepare(channel, preparation.Token).ConfigureAwait(false);
+                    if (checkpoint is not null)
+                    {
+                        await checkpoint.sceneSet.RestoreAsync(channel, preparation.Token).ConfigureAwait(false);
+                    }
+                    preparation.Token.ThrowIfCancellationRequested();
+                    if (slot.process.hasExited)
+                    {
+                        throw new IOException("The script execution worker exited during preparation.");
+                    }
+                    slot.channel = channel;
+                    m_candidateReady = true;
+                    return true;
+                }
+                catch (Exception preparationFailure)
+                {
+                    try
+                    {
+                        await RetireSecondaryAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception retirementFailure)
+                    {
+                        throw new AggregateException(preparationFailure, retirementFailure);
+                    }
+                    throw;
+                }
+            }
+            finally
+            {
+                m_changes.Release();
+            }
+        }
+        finally
+        {
+            if (!leaseOwnsSlot)
+            {
+                artifactLease.Dispose();
+            }
+        }
+    }
+
+    private async ValueTask<(bool admitted, ScriptExecutionCheckpoint? checkpoint)> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         float? deltaTime,
         CancellationToken cancellationToken
@@ -404,12 +452,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             {
                 captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
             }
-            active.EndExchange(failed: false);
-            return (true, captured);
+            long frame = active.EndExchange(failed: false, advanced: deltaTime.HasValue);
+            return (true, captured is null ? null : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured));
         }
         catch (Exception exchangeFailure)
         {
-            active.EndExchange(failed: true);
+            _ = active.EndExchange(failed: true, advanced: false);
             try
             {
                 await m_changes.WaitAsync().ConfigureAwait(false);
@@ -460,12 +508,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         private bool m_exchangeInFlight;
         private bool m_exchangesClosed;
         private volatile bool m_faulted;
+        private long m_frame;
 
         internal ScriptExecutionIdentity identity { get; } = identity;
 
         internal ScriptExecutionProcess process { get; } = process;
 
         internal IDisposable artifactLease { get; } = artifactLease;
+
+        internal object captureSource { get; } = new();
+
+        internal object? checkpointSource { get; init; }
+
+        internal long? sourceFrame { get; init; }
 
         internal ScriptExecutionChannel? channel { get; set; }
 
@@ -484,11 +539,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
         }
 
-        internal bool TryCloseExchanges()
+        internal bool TryCloseExchanges(long? expectedFrame)
         {
             lock (m_exchanges)
             {
-                if (m_exchangeInFlight)
+                if (m_exchangeInFlight || expectedFrame is long frame && (m_faulted || m_frame != frame || process.hasExited))
                 {
                     return false;
                 }
@@ -497,12 +552,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
         }
 
-        internal void EndExchange(bool failed)
-        {
+        internal long EndExchange(
+            bool failed,
+            bool advanced
+        ) {
             lock (m_exchanges)
             {
+                if (advanced)
+                {
+                    m_frame++;
+                }
                 m_faulted = failed;
                 m_exchangeInFlight = false;
+                return m_frame;
             }
         }
     }
