@@ -26,8 +26,8 @@ internal sealed class FrameworkReferenceResolver
             cancellationToken.ThrowIfCancellationRequested();
             FileStamp[] stamps = inputs.frameworkReferences.Select(FileStamp.Read).ToArray();
             if (m_environment is { } cached && ReferenceEquals(cached.inputs, inputs)
-                && m_stamps!.AsSpan().SequenceEqual(stamps))
-            {
+                && m_stamps!.AsSpan().SequenceEqual(stamps)
+            ) {
                 return cached;
             }
             ScriptCompilationEnvironment environment = Capture(inputs, cancellationToken);
@@ -82,8 +82,11 @@ internal sealed class FrameworkReferenceResolver
         );
     }
 
-    private readonly record struct FileStamp(long length, DateTime modified, DateTime created)
-    {
+    private readonly record struct FileStamp(
+        long length,
+        DateTime modified,
+        DateTime created
+    ) {
         internal static FileStamp Read(string path)
         {
             var file = new FileInfo(path);

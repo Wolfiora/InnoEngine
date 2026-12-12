@@ -205,7 +205,10 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             </Project>
             """, cancellationToken).ConfigureAwait(false);
         ScriptCompilationInputs? installed = await TryCaptureInstalledFrameworkAsync(
-            sdk, project, owner.directory, cancellationToken
+            sdk,
+            project,
+            owner.directory,
+            cancellationToken
         ).ConfigureAwait(false);
         if (installed is null)
         {
@@ -258,18 +261,19 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         using JsonDocument document = JsonDocument.Parse(output);
         JsonElement items = document.RootElement.GetProperty("Items");
         if (items.GetProperty("PackageReference").GetArrayLength() != 0
-            || items.GetProperty("PackageDownload").GetArrayLength() != 0)
-        {
+            || items.GetProperty("PackageDownload").GetArrayLength() != 0
+        ) {
             return null;
         }
         string[] references = ReadFrameworkPaths(document.RootElement);
         string? packRoot = document.RootElement.GetProperty("Properties")
-            .GetProperty("NetCoreTargetingPackRoot").GetString();
+            .GetProperty("NetCoreTargetingPackRoot")
+            .GetString();
         if (references.Length == 0
             || string.IsNullOrEmpty(packRoot)
             || !Path.IsPathFullyQualified(packRoot)
-            || references.Any(path => !IsInstalledPackReference(packRoot, path)))
-        {
+            || references.Any(path => !IsInstalledPackReference(packRoot, path))
+        ) {
             return null;
         }
         return ReadFrameworkInputs(sdk, document.RootElement, references);

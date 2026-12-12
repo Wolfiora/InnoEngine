@@ -72,8 +72,8 @@ internal sealed class InstalledScriptFramework
         for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "Directory.Build.rsp"))
-                || File.Exists(Path.Combine(directory.FullName, "Directory.Packages.props")))
-            {
+                || File.Exists(Path.Combine(directory.FullName, "Directory.Packages.props"))
+            ) {
                 return null;
             }
 
@@ -104,9 +104,9 @@ internal sealed class InstalledScriptFramework
                     new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }
                 );
                 if (config.RootElement.ValueKind != JsonValueKind.Object
-                    || config.RootElement.TryGetProperty("sdk", out JsonElement sdk)
-                    && (sdk.ValueKind != JsonValueKind.Object || sdk.TryGetProperty("paths", out _)))
-                {
+                    || (config.RootElement.TryGetProperty("sdk", out JsonElement sdk)
+                        && (sdk.ValueKind != JsonValueKind.Object || sdk.TryGetProperty("paths", out _)))
+                ) {
                     return null;
                 }
 
@@ -121,16 +121,17 @@ internal sealed class InstalledScriptFramework
             }
         }
 
-        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
-            .OrderBy(static entry => (string)entry.Key, StringComparer.Ordinal))
-        {
+        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables()
+            .Cast<DictionaryEntry>()
+            .OrderBy(static entry => (string)entry.Key, StringComparer.Ordinal)
+        ) {
             string name = (string)variable.Key;
             if (name.StartsWith("Custom", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("MSBuildUserExtensionsPath", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("DirectoryPackagesPropsPath", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("MSBuildProjectExtensionsPath", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("NetCoreTargetingPackRoot", StringComparison.OrdinalIgnoreCase))
-            {
+                || name.Equals("NetCoreTargetingPackRoot", StringComparison.OrdinalIgnoreCase)
+            ) {
                 return null;
             }
             Append(name);
@@ -153,8 +154,8 @@ internal sealed class InstalledScriptFramework
         string installation = Path.GetDirectoryName(sdk.hostPath)!;
         string sdkDirectory = Path.Combine(installation, "sdk", sdk.sdkIdentity);
         if (!Path.GetFullPath(sdk.cliPath).Equals(Path.Combine(sdkDirectory, "dotnet.dll"), StringComparison.Ordinal)
-            || (File.GetAttributes(sdkDirectory) & FileAttributes.ReparsePoint) != 0)
-        {
+            || (File.GetAttributes(sdkDirectory) & FileAttributes.ReparsePoint) != 0
+        ) {
             return null;
         }
 
@@ -192,10 +193,17 @@ internal sealed class InstalledScriptFramework
         );
     }
 
-    private readonly record struct DirectoryStamp(string path, DateTime modified);
+    private readonly record struct DirectoryStamp(
+        string path,
+        DateTime modified
+    );
 
-    private readonly record struct FileStamp(string path, long length, DateTime modified, DateTime created)
-    {
+    private readonly record struct FileStamp(
+        string path,
+        long length,
+        DateTime modified,
+        DateTime created
+    ) {
         internal static FileStamp Read(string path)
         {
             var file = new FileInfo(path);

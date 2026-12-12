@@ -19,11 +19,8 @@ internal sealed class ScriptApiCatalog
     internal ScriptApiProfile GetProfile(bool includeEditor)
     {
         LoadReferencedInnoAssemblies();
-        var loaded = AssemblyLoadContext.Default.Assemblies
-            .Where(static assembly => (
-                !assembly.IsDynamic
-                && !string.IsNullOrWhiteSpace(assembly.Location)
-            ))
+        HashSet<Assembly> loaded = AssemblyLoadContext.Default.Assemblies
+            .Where(static assembly => !assembly.IsDynamic && !string.IsNullOrWhiteSpace(assembly.Location))
             .ToHashSet();
         lock (m_sync)
         {
