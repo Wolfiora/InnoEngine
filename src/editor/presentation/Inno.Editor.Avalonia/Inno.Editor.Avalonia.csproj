@@ -41,6 +41,7 @@
     <ProjectReference Include="../../features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../features/Inno.Editor.UI/Inno.Editor.UI.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Graph/Inno.Editor.Graph.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Animation/Inno.Editor.Animation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering.Shaders/Inno.Rendering.Shaders.csproj" PrivateAssets="compile" />

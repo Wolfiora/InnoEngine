@@ -60,15 +60,57 @@ public static class UIDocumentImportPipeline
                 )
             );
         }
+        IReadOnlyList<UIDocumentFontFace> fonts = ResolveFonts(
+            analysis,
+            path =>
+            {
+                FontAsset font = context.ResolveDependency<FontAsset>(path);
+                if (!font.isMissing)
+                {
+                    context.DependsOnArtifact(font.identity.persistentID);
+                }
+                return font;
+            }
+        );
+        string sourceUri = $"innoasset://{context.assetPath.source.value}/{context.assetPath.localPath}";
+        var source = new UIDocumentSource(language, analysis.text!, sourceUri);
+        output.SetAsset(new UIDocumentAsset());
+        await output.WriteArtifactAsync(
+            "runtime",
+            UIDocumentAsset.CreateRuntimePayload(implementationID, source, fonts),
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Resolves analyzed font declarations through the caller's mounted asset scope.
+    /// </summary>
+    /// <param name="analysis">
+    /// The detached frontend result.
+    /// </param>
+    /// <param name="resolve">
+    /// A resolver that can record dependencies with the current import or preview owner.
+    /// </param>
+    /// <returns>
+    /// The validated font identities in declaration order.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// A referenced font has no imported face.
+    /// </exception>
+    public static IReadOnlyList<UIDocumentFontFace> ResolveFonts(
+        UIDocumentAnalysis analysis,
+        Func<AssetPath, FontAsset> resolve
+    ) {
+        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(resolve);
         var fonts = new List<UIDocumentFontFace>(analysis.fonts.Count);
         foreach (UIDocumentFontDeclaration declaration in analysis.fonts)
         {
-            FontAsset font = context.ResolveDependency<FontAsset>(AssetPath.Parse(declaration.assetPath));
+            FontAsset font = resolve(AssetPath.Parse(declaration.assetPath));
             if (font.isMissing || font.metadata is not { faceCount: > 0 })
             {
                 throw new InvalidDataException($"UI font asset '{declaration.assetPath}' has no usable face.");
             }
-            context.DependsOnArtifact(font.identity.persistentID);
             fonts.Add(
                 new UIDocumentFontFace(
                     font.identity.persistentID,
@@ -78,13 +120,6 @@ public static class UIDocumentImportPipeline
                 )
             );
         }
-        string sourceUri = $"innoasset://{context.assetPath.source.value}/{context.assetPath.localPath}";
-        var source = new UIDocumentSource(language, analysis.text!, sourceUri);
-        output.SetAsset(new UIDocumentAsset());
-        await output.WriteArtifactAsync(
-            "runtime",
-            UIDocumentAsset.CreateRuntimePayload(implementationID, source, fonts),
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false);
+        return fonts.AsReadOnly();
     }
 }
