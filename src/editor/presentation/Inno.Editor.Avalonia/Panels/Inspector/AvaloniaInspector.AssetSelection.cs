@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Audio;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
@@ -93,10 +94,13 @@ internal sealed partial class AvaloniaInspector
         {
             AddFallbackRows(rows, diagnostics);
         }
-        TryAddAudioClipPreview(path);
         if (m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
             && assets.pipeline.TryGetAssetType(path, out Type? assetType)
         ) {
+            if (assetType == typeof(AudioClipAsset))
+            {
+                TryAddAudioClipPreview(path, assets.pipeline);
+            }
             TryAddAudioMixer(path, assetType);
         }
         return true;

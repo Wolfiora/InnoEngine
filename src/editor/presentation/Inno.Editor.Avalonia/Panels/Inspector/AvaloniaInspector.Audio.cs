@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Editor.Audio;
 
@@ -12,15 +13,44 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     private AudioClipPreviewControls? m_audioClipPreview;
+    private (AssetPipeline assets, AssetPath path, long revision)? m_unavailableAudioClip;
     private AudioMixerControls? m_audioMixer;
 
-    private void TryAddAudioClipPreview(AssetPath path)
-    {
-        if (IsInspectorVisible() && m_interactions.TryGetModule(out AudioInspectionModule? audio)
-            && audio?.OpenClip(path) is { } preview
+    private void TryAddAudioClipPreview(
+        AssetPath path,
+        AssetPipeline assets
+    ) {
+        if (!IsInspectorVisible() || !m_interactions.TryGetModule(out AudioInspectionModule? audio)
+            || audio is null
         ) {
-            m_audioClipPreview = new AudioClipPreviewControls(preview, m_enqueue);
-            m_inspectorProperties.Children.Add(m_audioClipPreview);
+            return;
+        }
+        long revision = assets.revision;
+        if (audio.OpenClip(path) is not { } preview)
+        {
+            m_unavailableAudioClip = (assets, path, revision);
+            return;
+        }
+        m_audioClipPreview = new AudioClipPreviewControls(preview, m_enqueue);
+        m_inspectorProperties.Children.Add(m_audioClipPreview);
+    }
+
+    private void AdvanceAudioClipPreview()
+    {
+        if (m_audioClipPreview is { isCurrent: false })
+        {
+            m_requestRefresh();
+            return;
+        }
+        m_audioClipPreview?.Refresh();
+        if (m_unavailableAudioClip is not { } pending || pending.assets.revision == pending.revision)
+        {
+            return;
+        }
+        m_unavailableAudioClip = (pending.assets, pending.path, pending.assets.revision);
+        if (pending.assets.TryGetInfo(pending.path, out AssetInfo? info) && info is { status: AssetImportStatus.Imported })
+        {
+            m_requestRefresh();
         }
     }
 
