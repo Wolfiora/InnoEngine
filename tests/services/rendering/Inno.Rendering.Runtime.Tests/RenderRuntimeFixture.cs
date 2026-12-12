@@ -722,6 +722,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         ) {
             Assert.True(frameOpen);
             _ = frameIndex;
+            Assert.All(graph.buffers, buffer => Assert.DoesNotContain(buffer.persistentHandle, destroyedBuffers));
             executeCount++;
             lastGraph = graph;
         }

@@ -76,6 +76,7 @@ public sealed partial class RenderRuntime
         try
         {
             m_resourceService.BeginFrame(m_frameIndex);
+            m_resourceService.BeginGraphResourceUse();
             m_uploads.BeginFrame(m_frameIndex);
             targets.PrepareFrame();
             m_primaryPresentationSize = m_device.primaryPresentationSize;
@@ -111,6 +112,7 @@ public sealed partial class RenderRuntime
             }
             finally
             {
+                m_resourceService.EndGraphResourceUse();
                 m_resourceService.EndMutation();
                 m_frameOpen = false;
                 m_frameContributors = RenderContributorSnapshot.EMPTY;
@@ -330,6 +332,7 @@ public sealed partial class RenderRuntime
                 }
             }
             recordedOutput = result;
+            m_resourceService.EndGraphResourceUse();
             m_resourceService.SweepUnused();
             m_uploads.SweepUnused();
         }
@@ -387,6 +390,10 @@ public sealed partial class RenderRuntime
         {
             CompleteFrameState(deviceFrameEndFailed: true);
             throw;
+        }
+        finally
+        {
+            m_resourceService.EndGraphResourceUse();
         }
         try
         {

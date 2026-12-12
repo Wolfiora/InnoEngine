@@ -32,7 +32,8 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         IRenderTargetArtifactProvider? targetArtifacts,
         TextureResolver textureResolver,
         Action<RenderTargetArtifactStatus> observeDependency,
-        int capacity
+        int capacity,
+        Func<bool> deferRetirement
     ) {
         m_device = device;
         m_diagnostics = diagnostics;
@@ -40,7 +41,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         m_textureResolver = textureResolver;
         m_observeDependency = observeDependency;
         m_capacity = capacity;
-        m_programs = new(DestroyPublication, capacity);
+        m_programs = new(DestroyPublication, capacity, deferRetirement);
     }
 
     /// <summary>
