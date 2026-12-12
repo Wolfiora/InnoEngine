@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
@@ -25,6 +26,30 @@ namespace Inno.Editor.Scene;
 internal sealed partial class EditorSceneWorkspace
 
 {
+    (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) IEditorScenePlayMode.CaptureStartSceneSet(
+        int maximumScenes,
+        int maximumBytes,
+        CancellationToken cancellationToken
+    ) {
+        if (m_isPreparingPlayMode || m_playModeSession is not null)
+        {
+            throw new InvalidOperationException("An editor Play Mode scene session is already active.");
+        }
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumScenes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        m_isPreparingPlayMode = true;
+        try
+        {
+            Refresh();
+            return m_runtimeSession.CaptureSceneSet(maximumScenes, maximumBytes, cancellationToken);
+        }
+        finally
+        {
+            m_isPreparingPlayMode = false;
+        }
+    }
+
     IDisposable IEditorScenePlayMode.BeginPlayMode(RuntimeSession runtimeSession)
     {
         ArgumentNullException.ThrowIfNull(runtimeSession);
