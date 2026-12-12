@@ -77,10 +77,10 @@ public static class ScriptExecutionWorker
     }
 
     /// <summary>
-    /// Loads the project's verified assembly modules into this worker's initially empty module host.
+    /// Loads the project's verified assembly modules over an authenticated worker connection.
     /// </summary>
-    /// <param name="productBuildID">
-    /// The build identity of the installed Editor entry.
+    /// <param name="channel">
+    /// The channel authenticated by <see cref="RunAsync"/>.
     /// </param>
     /// <param name="projectDirectory">
     /// The launch-selected project directory.
@@ -97,40 +97,33 @@ public static class ScriptExecutionWorker
     /// <returns>
     /// Completion after the Editor closes the connection and the worker can exit.
     /// </returns>
-    public static Task RunCompilationAsync(
-        Guid productBuildID,
+    public static async Task ServeCompilationAsync(
+        ScriptExecutionChannel channel,
         string projectDirectory,
         ModuleHost modules,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         CancellationToken cancellationToken = default
     ) {
+        ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(createModuleSource);
-        return RunAsync(productBuildID, ServeAsync, cancellationToken);
-
-        async Task ServeAsync(
-            ScriptExecutionIdentity _,
-            ScriptExecutionChannel channel,
-            CancellationToken cancellationToken
-        ) {
-            ScriptExecutionGeneration generation = await ScriptExecutionGeneration
-                .ReceiveAsync(channel, cancellationToken)
-                .ConfigureAwait(false);
-            string directory = await ScriptExecutionArtifacts
-                .VerifyAsync(projectDirectory, generation, cancellationToken)
-                .ConfigureAwait(false);
-            IModuleSource[] sources = generation.modules.Select(module => createModuleSource(module, directory)).ToArray();
-            if (sources.Length != 0)
-            {
-                using AssemblyReloadSession load = modules.BeginReload(sources);
-                load.Activate();
-                load.Complete();
-            }
-            await ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
-            if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
-            {
-                throw new InvalidDataException("The script execution worker received an unsupported command.");
-            }
+        ScriptExecutionGeneration generation = await ScriptExecutionGeneration
+            .ReceiveAsync(channel, cancellationToken)
+            .ConfigureAwait(false);
+        string directory = await ScriptExecutionArtifacts
+            .VerifyAsync(projectDirectory, generation, cancellationToken)
+            .ConfigureAwait(false);
+        IModuleSource[] sources = generation.modules.Select(module => createModuleSource(module, directory)).ToArray();
+        if (sources.Length != 0)
+        {
+            using AssemblyReloadSession load = modules.BeginReload(sources);
+            load.Activate();
+            load.Complete();
+        }
+        await ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
+        if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
+        {
+            throw new InvalidDataException("The script execution worker received an unsupported command.");
         }
     }
 }

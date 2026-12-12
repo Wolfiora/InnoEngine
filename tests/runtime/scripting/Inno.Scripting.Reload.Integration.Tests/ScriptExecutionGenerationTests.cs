@@ -2,17 +2,32 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 using Inno.Core.IO;
+using Inno.Editor.ScriptExecution;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
 
 public sealed class ScriptExecutionGenerationTests
 {
+    [Fact]
+    public Task APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
+        => Assert.ThrowsAsync<InvalidDataException>(() => EditorScriptExecution.RunAsync(
+            ScriptExecutionTestHost.buildID,
+            Path.GetTempPath(),
+            static () => throw new InvalidOperationException("An unauthenticated launch created an engine host."),
+            static (
+                _,
+                _
+            ) => throw new InvalidOperationException("An unauthenticated launch loaded a script module."),
+            CancellationToken.None
+        ));
+
     [Fact]
     public async Task WorkerLoadsTheVerifiedModuleAndRejectsAnAlteredReplacement()
     {

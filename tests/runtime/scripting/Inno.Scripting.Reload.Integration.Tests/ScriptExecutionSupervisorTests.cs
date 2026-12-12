@@ -78,6 +78,33 @@ public sealed class ScriptExecutionSupervisorTests
         }
     }
 
+    [Fact]
+    public async Task ExitedWorkerLosesAuthorityAndItsSlotCanBeReplaced()
+    {
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        var failed = new WorkerLease(first.generation);
+        var replacement = new WorkerLease(second.generation);
+        await using var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch());
+        Assert.True(await supervisor.StageAsync(first, failed, failed.PrepareAsync));
+        Assert.True(supervisor.TryPublish(first, expectedActive: null));
+        Assert.True(supervisor.HasAuthority(first));
+        using (Process process = Process.GetProcessById(failed.pid))
+        {
+            process.Kill();
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.False(supervisor.HasAuthority(first));
+        Assert.False(failed.disposedAfterExit);
+        Assert.True(await supervisor.StageAsync(second, replacement, replacement.PrepareAsync));
+        Assert.True(supervisor.TryPublish(second, first));
+        Assert.True(await supervisor.RetireInactiveAsync());
+        Assert.True(failed.disposedAfterExit);
+        Assert.True(supervisor.HasAuthority(second));
+    }
+
     private static bool IsRunning(int pid)
     {
         try

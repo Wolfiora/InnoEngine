@@ -13,9 +13,11 @@ internal sealed class ScriptExecutionProcess
     private static readonly TimeSpan GRACEFUL_EXIT_TIMEOUT = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan FORCED_EXIT_TIMEOUT = TimeSpan.FromSeconds(5);
 
+    private readonly object m_exitSync = new();
     private readonly Process m_process;
     private readonly NamedPipeServerStream m_pipe;
     private readonly byte[] m_secret;
+    private bool m_released;
 
     private ScriptExecutionProcess(
         Process process,
@@ -27,7 +29,16 @@ internal sealed class ScriptExecutionProcess
         m_secret = secret;
     }
 
-    internal bool hasExited => m_process.HasExited;
+    internal bool hasExited
+    {
+        get
+        {
+            lock (m_exitSync)
+            {
+                return m_released || m_process.HasExited;
+            }
+        }
+    }
 
     internal async ValueTask<ScriptExecutionChannel> ConnectAsync(
         ScriptExecutionIdentity identity,
@@ -68,7 +79,11 @@ internal sealed class ScriptExecutionProcess
             }
             await m_process.WaitForExitAsync().WaitAsync(FORCED_EXIT_TIMEOUT).ConfigureAwait(false);
         }
-        m_process.Dispose();
+        lock (m_exitSync)
+        {
+            m_released = true;
+            m_process.Dispose();
+        }
     }
 
     internal static ScriptExecutionProcess Start(ProcessStartInfo launch)

@@ -127,45 +127,16 @@ internal sealed partial class EditorSceneWorkspace
 
     private void MaterializeRuntimeSceneSet(PlayModeLease session)
     {
-        RuntimeSession runtimeSession = session.runtimeSession;
-        SceneWorld runtimeWorld = runtimeSession.scenes;
-        using IDisposable runtimeScope = runtimeSession.EnterExecutionScope();
         try
         {
-            IReadOnlyList<SceneDocumentSnapshot> snapshots = session.snapshots;
-            SerializationContext serializationContext = AssetSerializationContext.Create(m_assets);
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                SceneDocumentSnapshot snapshot = snapshots[i];
-                GameScene runtimeScene = m_serialization.Deserialize<GameScene>(snapshot.payload, serializationContext);
-                runtimeWorld.LoadSceneAdditive(runtimeScene, makeActive: false);
-                runtimeWorld.SetSceneIndex(runtimeScene, snapshot.sceneIndex);
-            }
-            if (session.activeSceneID is Guid activeSceneID)
-            {
-                GameScene? activeScene = runtimeWorld.loadedScenes.FirstOrDefault(
-                    scene => scene.identity.persistentID == activeSceneID
-                );
-                if (activeScene is not null)
-                {
-                    runtimeWorld.SetActiveScene(activeScene);
-                }
-            }
+            session.runtimeSession.RestoreSceneSet(
+                session.snapshots.Select(static snapshot => (ReadOnlyMemory<byte>)snapshot.payload).ToArray(),
+                session.activeSceneID,
+                AssetSerializationContext.Create(m_assets)
+            );
         }
         catch (Exception exception)
         {
-            try
-            {
-                runtimeWorld.UnloadAllScenes();
-            }
-            catch (Exception cleanupFailure)
-            {
-                throw new AggregateException(
-                    "The Play Mode scene set could not be constructed and its partial state could not be released.",
-                    exception,
-                    cleanupFailure
-                );
-            }
             throw new InvalidOperationException(
                 "The Play Mode start snapshot could not be materialized in its isolated runtime world.",
                 exception

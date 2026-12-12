@@ -6,6 +6,7 @@ using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.References;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -78,6 +79,46 @@ public sealed class RuntimeSessionTests : IDisposable
             Assert.Equal(0.04f, Time.time);
             Assert.Equal(0.04f, Time.deltaTime);
         }
+    }
+
+    [Fact]
+    public void DetachedSceneSetRestoresOrderAndActiveIdentityAfterPartialFailure()
+    {
+        using EngineHost sourceHost = CreateHost("Source");
+        using EngineHost destinationHost = CreateHost("Destination");
+        using RuntimeSession source = sourceHost.CreateSession(CreateOptions("source", RuntimeSessionKind.Edit));
+        using RuntimeSession destination = destinationHost.CreateSession(CreateOptions("destination", RuntimeSessionKind.Play));
+        SerializationContext context = SerializationContext.empty;
+        Guid activeID;
+        ReadOnlyMemory<byte> firstPayload;
+        ReadOnlyMemory<byte> secondPayload;
+        using (source.EnterExecutionScope())
+        {
+            var first = new GameScene("First");
+            var second = new GameScene("Second");
+            source.scenes.LoadSceneAdditive(first, makeActive: false);
+            source.scenes.LoadSceneAdditive(second);
+            activeID = second.identity.persistentID;
+            firstPayload = sourceHost.serialization.Serialize(first, context);
+            secondPayload = sourceHost.serialization.Serialize(second, context);
+        }
+
+        Assert.Throws<InvalidDataException>(
+            () => destination.RestoreSceneSet([firstPayload, ReadOnlyMemory<byte>.Empty], activeID, context)
+        );
+        Assert.Empty(destination.scenes.loadedScenes);
+        Assert.Null(destination.scenes.activeScene);
+        Assert.Throws<InvalidDataException>(() => destination.RestoreSceneSet([firstPayload], activeID, context));
+        Assert.Empty(destination.scenes.loadedScenes);
+
+        destination.RestoreSceneSet([firstPayload, secondPayload], activeID, context);
+
+        Assert.Collection(
+            destination.scenes.loadedScenes,
+            scene => Assert.Equal("First", scene.name),
+            scene => Assert.Equal("Second", scene.name)
+        );
+        Assert.Equal(activeID, destination.scenes.activeScene?.identity.persistentID);
     }
 
     [Fact]

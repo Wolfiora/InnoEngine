@@ -39,7 +39,7 @@ public static class EditorScriptExecution
     /// <returns>
     /// Completion after the worker's connection and module owner close.
     /// </returns>
-    public static async Task RunAsync(
+    public static Task RunAsync(
         Guid productBuildID,
         string projectDirectory,
         Func<EngineHost> createHost,
@@ -47,13 +47,21 @@ public static class EditorScriptExecution
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
-        using EngineHost host = createHost();
-        await ScriptExecutionWorker.RunCompilationAsync(
-            productBuildID,
-            projectDirectory,
-            host.modules,
-            createModuleSource,
-            cancellationToken
-        ).ConfigureAwait(false);
+        return ScriptExecutionWorker.RunAsync(productBuildID, ServeAsync, cancellationToken);
+
+        async Task ServeAsync(
+            ScriptExecutionIdentity _,
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            using EngineHost host = createHost();
+            await ScriptExecutionWorker.ServeCompilationAsync(
+                channel,
+                projectDirectory,
+                host.modules,
+                createModuleSource,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
     }
 }

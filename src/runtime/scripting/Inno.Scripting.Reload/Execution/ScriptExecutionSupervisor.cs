@@ -215,10 +215,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// The authenticated identity of the process that submitted the change.
     /// </param>
     /// <returns>
-    /// True if the identity currently owns execution authority.
+    /// True if the identity is published and its process remains live.
     /// </returns>
     public bool HasAuthority(ScriptExecutionIdentity identity)
-        => !m_closing && Volatile.Read(ref m_active)?.identity == identity;
+        => !m_closing
+           && Volatile.Read(ref m_active) is { } active
+           && active.identity == identity
+           && !active.process.hasExited;
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
