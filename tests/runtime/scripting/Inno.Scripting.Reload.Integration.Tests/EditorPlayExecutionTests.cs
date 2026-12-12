@@ -191,6 +191,8 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(2, State().frameCount);
             Assert.Contains(playQueries.GetObjects(playing), item => item.reference == spawned.reference);
             Assert.Single(world.ReadState().sceneIDs);
+            Assert.Null(world.ReadProperty(target, "checkpoint"));
+            Assert.Equal("2", world.ReadProperty(target, "count"));
             Execute("step");
             Assert.Equal(playing, Assert.Single(playQueries.GetScenes()).reference);
             Assert.Throws<ArgumentException>(() => playQueries.GetObjects(extra.reference));
@@ -199,6 +201,22 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playing, survivor.parent);
             Assert.Throws<ArgumentException>(() => playQueries.GetComponents(spawned.reference));
             Assert.Equal("3", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Execute("step");
+            EditorObjectReference marker = Assert.Single(
+                playQueries.GetComponents(player),
+                item => item.typeID == new Guid("33da2da8-c0be-4660-aa50-947b19e4d6ea")
+            ).reference;
+            Execute("step");
+            EditorObjectReference system = Assert.Single(playQueries.GetSystems(playing)).reference;
+            Assert.Equal("4", playQueries.GetProperties(marker).Single(row => row.inspection.name == "created").json);
+            Execute("step");
+            Assert.Throws<ArgumentException>(() => playQueries.GetProperties(marker));
+            Assert.Equal(system, Assert.Single(playQueries.GetSystems(playing)).reference);
+            Execute("step");
+            Assert.Throws<ArgumentException>(() => playQueries.GetProperties(system));
+            Assert.Empty(playQueries.GetSystems(playing));
+            Assert.Equal("7", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal(first, world.active);
             Execute("resume");
             WriteScript("invalid +");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
@@ -470,6 +488,16 @@ public sealed class EditorPlayExecutionTests
                 using InnoEngine.Scene;
                 using InnoEngine.Serialization;
 
+                [StableTypeID("33da2da8-c0be-4660-aa50-947b19e4d6ea")]
+                public sealed class Marker : GameBehavior
+                {
+                    [SerializableProperty]
+                    public int created { get; set; }
+                }
+
+                [StableTypeID("241d3df7-3690-4c11-8a47-77c090cc5084")]
+                public sealed class TemporarySystem : GameSystem { }
+
                 [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
                 public sealed class Counter : GameBehavior
                 {
@@ -481,7 +509,7 @@ public sealed class EditorPlayExecutionTests
                     [SerializableProperty]
                     public int checkpoint
                     {
-                        get => rejectCapture ? throw new System.InvalidOperationException("Busy") : 0;
+                        get => rejectCapture ? throw new System.FormatException("Busy") : 0;
                         set { }
                     }
 
@@ -500,6 +528,22 @@ public sealed class EditorPlayExecutionTests
                             gameObject.scene.DestroyObject(spawned);
                             SceneManager.UnloadActiveScene();
                             rejectCapture = true;
+                        }
+                        else if (count == 4)
+                        {
+                            gameObject.AddComponent<Marker>().created = count;
+                        }
+                        else if (count == 5)
+                        {
+                            gameObject.scene.AddSystem<TemporarySystem>();
+                        }
+                        else if (count == 6)
+                        {
+                            gameObject.RemoveComponent(gameObject.GetComponent<Marker>());
+                        }
+                        else if (count == 7)
+                        {
+                            gameObject.scene.RemoveSystem(gameObject.scene.GetSystems()[0]);
                         }
                         System.IO.File.WriteAllText({{path}} + ".pressed", Input.snapshot.WasKeyPressed(KeyCode.A).ToString());
                         System.IO.File.WriteAllText({{path}}, count.ToString());

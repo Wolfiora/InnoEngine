@@ -420,9 +420,7 @@ public static class EditorScriptExecution
                 outputSize = outputSize
             };
         }
-        catch (Exception failure) when (
-            failure is InvalidDataException or InvalidOperationException && RetirementPendingException.Find(failure) is null
-        )
+        catch (Exception failure) when (CanRejectSnapshot(failure))
         {
             // Reject the capture before writing any bytes. The live world still owns the next frame.
             return null;
@@ -447,7 +445,7 @@ public static class EditorScriptExecution
         {
             before = ScenePropertySerialization.CaptureProperties(target, host.serialization, assets);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        catch (Exception failure) when (CanRejectSnapshot(failure))
         {
             return null;
         }
@@ -464,7 +462,7 @@ public static class EditorScriptExecution
             RestoreProperties(request.Span[16..]);
             return ReadOnlyMemory<byte>.Empty;
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        catch (Exception failure) when (CanRejectSnapshot(failure))
         {
             // Only acknowledge rejection after restoring the state preceding the failed setter.
             RestoreProperties(before);
@@ -509,7 +507,7 @@ public static class EditorScriptExecution
                 {
                     return EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, host.serialization);
                 }
-                catch (Exception failure) when (failure is InvalidOperationException or NotSupportedException)
+                catch (Exception failure) when (CanRejectSnapshot(failure))
                 {
                     return null;
                 }
@@ -517,6 +515,14 @@ public static class EditorScriptExecution
         }
         return null;
     }
+
+    // Project accessors can throw domain exceptions before any reply has been written.
+    private static bool CanRejectSnapshot(Exception failure)
+        => failure is not OutOfMemoryException
+           and not StackOverflowException
+           and not AccessViolationException
+           and not OperationCanceledException
+           && RetirementPendingException.Find(failure) is null;
 
     private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
     {
