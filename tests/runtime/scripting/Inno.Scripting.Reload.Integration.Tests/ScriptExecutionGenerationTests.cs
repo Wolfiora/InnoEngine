@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Content;
+using Inno.Build;
 using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
@@ -51,7 +50,7 @@ public sealed class ScriptExecutionGenerationTests
         string error = Path.Combine(project, "worker-failure.log");
         try
         {
-            (ScriptExecutionSceneSet sceneSet, byte[] content) = CaptureSceneSet(project, trace);
+            (ScriptExecutionSceneSet sceneSet, string packPath, string fingerprint) = CaptureSceneSet(project, trace);
             File.Delete(Path.Combine(project, "Assets", "probe.txt"));
             await using var supervisor = new ScriptExecutionSupervisor(
                 build,
@@ -85,9 +84,8 @@ public sealed class ScriptExecutionGenerationTests
             ) {
                 ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
                 ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
-                string fingerprint = Convert.ToHexString(SHA256.HashData(content));
-                string packName = $"content-{fingerprint}.pack";
-                byte[] pack = (byte[])content.Clone();
+                string packName = Path.GetFileName(packPath);
+                byte[] pack = await File.ReadAllBytesAsync(packPath);
                 if (corruptPack)
                 {
                     pack[^1] ^= 1;
@@ -174,7 +172,7 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
-    private static (ScriptExecutionSceneSet sceneSet, byte[] content) CaptureSceneSet(
+    private static (ScriptExecutionSceneSet sceneSet, string packPath, string fingerprint) CaptureSceneSet(
         string project,
         string trace
     ) {
@@ -209,29 +207,13 @@ public sealed class ScriptExecutionGenerationTests
         string exported = Path.Combine(project, "Exported");
         assets.ExportRuntimeArtifacts(exported);
         using SerializationGeneration serialization = source.serialization.CaptureGeneration();
-        return (sceneSet, PackContent(exported, serialization));
-    }
-
-    private static byte[] PackContent(
-        string root,
-        SerializationGeneration serialization
-    ) {
-        using var bytes = new MemoryStream();
-        using (var archive = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            List<ContentEntry> entries = [];
-            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-            {
-                var key = new ContentKey(Path.GetRelativePath(root, file).Replace('\\', '/'));
-                byte[] payload = File.ReadAllBytes(file);
-                using Stream output = archive.CreateEntry(key.value!).Open();
-                output.Write(payload);
-                entries.Add(new ContentEntry(key, payload.Length, Convert.ToHexString(SHA256.HashData(payload))));
-            }
-            using Stream index = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
-            index.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), serialization));
-        }
-        return bytes.ToArray();
+        (string packPath, string fingerprint) = ContentPackWriter.WriteAsync(
+            exported,
+            Path.Combine(project, "Packed"),
+            serialization,
+            CancellationToken.None
+        ).AsTask().GetAwaiter().GetResult();
+        return (sceneSet, packPath, fingerprint);
     }
 
     private static byte[] EmitProbe()
