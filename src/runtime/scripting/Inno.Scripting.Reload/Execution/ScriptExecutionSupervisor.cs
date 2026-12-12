@@ -355,6 +355,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <param name="deltaTime">
     /// The non-negative finite elapsed time in seconds.
     /// </param>
+    /// <param name="input">
+    /// The detached input snapshot, valid until the frame exchange completes.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the frame. A failed exchange revokes the worker's authority and begins retirement.
     /// </param>
@@ -364,13 +367,18 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public async ValueTask<bool> AdvanceFrameAsync(
         ScriptExecutionIdentity identity,
         float deltaTime,
+        ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
     ) {
         if (!float.IsFinite(deltaTime) || deltaTime < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        return (await ExchangeWorldAsync(identity, deltaTime, cancellationToken).ConfigureAwait(false)).admitted;
+        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        return (await ExchangeWorldAsync(identity, deltaTime, input, cancellationToken).ConfigureAwait(false)).admitted;
     }
 
     /// <summary>
@@ -388,7 +396,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public async ValueTask<ScriptExecutionCheckpoint?> CaptureCheckpointAsync(
         ScriptExecutionIdentity identity,
         CancellationToken cancellationToken = default
-    ) => (await ExchangeWorldAsync(identity, deltaTime: null, cancellationToken).ConfigureAwait(false)).checkpoint;
+    ) => (await ExchangeWorldAsync(identity, deltaTime: null, input: default, cancellationToken).ConfigureAwait(false)).checkpoint;
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
@@ -604,6 +612,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private async ValueTask<(bool admitted, ScriptExecutionCheckpoint? checkpoint)> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         float? deltaTime,
+        ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -619,7 +628,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionSceneSet? captured = null;
             if (deltaTime is float elapsed)
             {
-                await ScriptExecutionFrame.AdvanceAsync(active.channel!, elapsed, exchange.Token).ConfigureAwait(false);
+                await ScriptExecutionFrame.AdvanceAsync(active.channel!, elapsed, input, exchange.Token).ConfigureAwait(false);
             }
             else
             {

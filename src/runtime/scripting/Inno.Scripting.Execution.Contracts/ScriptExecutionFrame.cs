@@ -20,6 +20,11 @@ public static class ScriptExecutionFrame
     private const int REQUEST_SIZE = 1 + sizeof(float);
 
     /// <summary>
+    /// Maximum encoded input bytes admitted with one simulation frame.
+    /// </summary>
+    public const int INPUT_BYTES_LIMIT = 64 * 1024;
+
+    /// <summary>
     /// Sends one frame and waits for the worker to finish advancing it.
     /// </summary>
     /// <param name="channel">
@@ -27,6 +32,9 @@ public static class ScriptExecutionFrame
     /// </param>
     /// <param name="deltaTime">
     /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="input">
+    /// The detached input snapshot for this frame. Empty represents a frame without input.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
@@ -37,6 +45,7 @@ public static class ScriptExecutionFrame
     public static async Task AdvanceAsync(
         ScriptExecutionChannel channel,
         float deltaTime,
+        ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
@@ -44,9 +53,14 @@ public static class ScriptExecutionFrame
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        var request = new byte[REQUEST_SIZE];
+        if (input.Length > INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        var request = new byte[REQUEST_SIZE + input.Length];
         request[0] = ADVANCE;
         BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(1), deltaTime);
+        input.CopyTo(request.AsMemory(REQUEST_SIZE));
         await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [ADVANCED])
         {
@@ -121,33 +135,33 @@ public static class ScriptExecutionFrame
     /// Cancels reception.
     /// </param>
     /// <returns>
-    /// The command and elapsed time in seconds for an advance. Null indicates the Editor closed the connection.
+    /// The command, elapsed time and detached input snapshot. Null indicates the Editor closed the connection.
     /// </returns>
-    public static async ValueTask<(ScriptExecutionWorldCommand command, float deltaTime)?> ReceiveAsync(
+    public static async ValueTask<(ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)?> ReceiveAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        byte[]? request = await channel.ReadAsync(REQUEST_SIZE, cancellationToken).ConfigureAwait(false);
+        byte[]? request = await channel.ReadAsync(REQUEST_SIZE + INPUT_BYTES_LIMIT, cancellationToken).ConfigureAwait(false);
         if (request is null)
         {
             return null;
         }
         if (request is [CAPTURE])
         {
-            return (ScriptExecutionWorldCommand.Capture, 0);
+            return (ScriptExecutionWorldCommand.Capture, 0, default);
         }
         if (request is [RESTORE_PREPARATION])
         {
-            return (ScriptExecutionWorldCommand.RestorePreparation, 0);
+            return (ScriptExecutionWorldCommand.RestorePreparation, 0, default);
         }
-        if (request.Length != REQUEST_SIZE || request[0] != ADVANCE)
+        if (request.Length < REQUEST_SIZE || request[0] != ADVANCE)
         {
             throw new InvalidDataException("The script execution worker expected a frame request.");
         }
         float deltaTime = BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(1));
         return float.IsFinite(deltaTime) && deltaTime >= 0
-               ? (ScriptExecutionWorldCommand.Advance, deltaTime)
+               ? (ScriptExecutionWorldCommand.Advance, deltaTime, request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE))
                : throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
     }
 

@@ -11,7 +11,7 @@ namespace Inno.Scripting.Execution.Contracts.Tests;
 public sealed class ScriptExecutionFrameTests
 {
     [Fact]
-    public async Task RoundTripsElapsedTimeAndAcknowledgesCompletion()
+    public async Task RoundTripsOneBoundedInputAndAcknowledgesCompletion()
     {
         using var request = new MemoryStream();
         using var response = new MemoryStream();
@@ -19,13 +19,20 @@ public sealed class ScriptExecutionFrameTests
         var editor = new ScriptExecutionChannel(response, request);
         await ScriptExecutionFrame.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
-        await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
+        var input = new byte[ScriptExecutionFrame.INPUT_BYTES_LIMIT];
+        input[0] = 42;
+        input[^1] = 13;
+        await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, input, CancellationToken.None);
         request.Position = 0;
 
-        Assert.Equal(
-            (ScriptExecutionWorldCommand.Advance, 0.125f),
-            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        (ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)? frame = await ScriptExecutionFrame.ReceiveAsync(
+            worker,
+            CancellationToken.None
         );
+        Assert.NotNull(frame);
+        Assert.Equal(ScriptExecutionWorldCommand.Advance, frame.Value.command);
+        Assert.Equal(0.125f, frame.Value.deltaTime);
+        Assert.Equal(input, frame.Value.input.ToArray());
         Assert.Null(await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
     }
 
@@ -40,12 +47,15 @@ public sealed class ScriptExecutionFrameTests
         await ScriptExecutionFrame.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         Assert.Null(await ScriptExecutionFrame.CaptureAsync(editor, CancellationToken.None));
-        await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
+        await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, default, CancellationToken.None);
         request.Position = 0;
 
-        Assert.Equal((ScriptExecutionWorldCommand.Capture, 0f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
         Assert.Equal(
-            (ScriptExecutionWorldCommand.Advance, 0.125f),
+            (ScriptExecutionWorldCommand.Capture, 0f, default(ReadOnlyMemory<byte>)),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.Advance, 0.125f, default(ReadOnlyMemory<byte>)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
     }
@@ -64,7 +74,7 @@ public sealed class ScriptExecutionFrameTests
         request.Position = 0;
 
         Assert.Equal(
-            (ScriptExecutionWorldCommand.RestorePreparation, 0f),
+            (ScriptExecutionWorldCommand.RestorePreparation, 0f, default(ReadOnlyMemory<byte>)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
         ScriptExecutionSceneSet received = Assert.IsType<ScriptExecutionSceneSet>(
@@ -87,7 +97,7 @@ public sealed class ScriptExecutionFrameTests
         using var request = new MemoryStream();
         var channel = new ScriptExecutionChannel(request, request);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => ScriptExecutionFrame.AdvanceAsync(channel, deltaTime, CancellationToken.None)
+            () => ScriptExecutionFrame.AdvanceAsync(channel, deltaTime, default, CancellationToken.None)
         );
         Assert.Equal(0, request.Length);
 
@@ -99,5 +109,26 @@ public sealed class ScriptExecutionFrameTests
         await Assert.ThrowsAsync<InvalidDataException>(
             () => ScriptExecutionFrame.ReceiveAsync(channel, CancellationToken.None).AsTask()
         );
+    }
+
+    [Fact]
+    public async Task RejectsOversizedInputOnBothSides()
+    {
+        using var request = new MemoryStream();
+        var channel = new ScriptExecutionChannel(request, request);
+        var input = new byte[ScriptExecutionFrame.INPUT_BYTES_LIMIT + 1];
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => ScriptExecutionFrame.AdvanceAsync(channel, 0.125f, input, CancellationToken.None)
+        );
+        Assert.Equal(0, request.Length);
+
+        var payload = new byte[1 + sizeof(float) + input.Length];
+        payload[0] = 5;
+        await channel.WriteAsync(payload);
+        request.Position = 0;
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => ScriptExecutionFrame.ReceiveAsync(channel, CancellationToken.None).AsTask()
+        );
+        Assert.Equal(sizeof(int), request.Position);
     }
 }

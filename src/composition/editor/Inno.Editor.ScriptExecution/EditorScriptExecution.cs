@@ -4,9 +4,13 @@ using System.IO;
 using System.Threading;
 using Inno.Animation.Runtime;
 using Inno.Content;
+using Inno.Core.Input;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
+using Inno.Input;
+using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -74,13 +78,17 @@ public static class EditorScriptExecution
             using PackContentStore? content = contentPack is { } pack
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
+            var input = new FrameInputBackend();
             using RuntimeSession world = host.CreateSession(
                 new RuntimeSessionOptions
                 {
                     kind = RuntimeSessionKind.Play,
                     contentStore = content,
                     randomSeed = sceneSet.randomSeed,
-                    createSubsystems = static _ => [AnimationRuntime.CreateBinding()]
+                    createSubsystems = _ => [
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(input, owner.identities, owner.events)),
+                        AnimationRuntime.CreateBinding()
+                    ]
                 }
             );
             using IDisposable preparation = world.scenes.SuspendLifecycle();
@@ -111,7 +119,15 @@ public static class EditorScriptExecution
                     preparation.Dispose();
                     hasAdvanced = true;
                 }
-                world.Tick(request.deltaTime);
+                input.pending = request.input;
+                try
+                {
+                    world.Tick(request.deltaTime);
+                }
+                finally
+                {
+                    input.pending = default;
+                }
                 ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
         }
@@ -180,5 +196,24 @@ public static class EditorScriptExecution
         var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
         using SerializationGeneration serialization = host.serialization.CaptureGeneration();
         return ContentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
+    }
+
+    private sealed class FrameInputBackend : IInputBackend
+    {
+        InputSnapshot IInputBackend.Capture(long frameIndex) => EditorExecutionInput.Decode(pending, frameIndex);
+
+        void IInputBackend.AttachDevices(IInputDeviceSource source) {}
+
+        void IInputBackend.SetTextInput(TextInputRequest? request)
+        {
+            if (request is not null)
+            {
+                throw new NotSupportedException("The execution worker cannot open Editor text input.");
+            }
+        }
+
+        void IDisposable.Dispose() => pending = default;
+
+        internal ReadOnlyMemory<byte> pending { private get; set; }
     }
 }

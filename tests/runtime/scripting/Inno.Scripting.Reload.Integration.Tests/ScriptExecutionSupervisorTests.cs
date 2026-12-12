@@ -28,7 +28,7 @@ public sealed class ScriptExecutionSupervisorTests
         Assert.True(supervisor.TryPublish(first, expectedActive: null));
         Assert.True(await supervisor.StageAsync(second, newLease, newLease.PrepareAsync));
 
-        Task<bool> frame = supervisor.AdvanceFrameAsync(first, 0.02f, cancellation.Token).AsTask();
+        Task<bool> frame = supervisor.AdvanceFrameAsync(first, 0.02f, cancellationToken: cancellation.Token).AsTask();
         Assert.False(supervisor.TryPublish(second, first));
         Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
         Assert.False(await supervisor.RetireSessionAsync(first.sessionID));

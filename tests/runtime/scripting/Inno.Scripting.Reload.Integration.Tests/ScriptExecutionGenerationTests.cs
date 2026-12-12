@@ -13,11 +13,13 @@ using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Core.IO;
+using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.References;
 using Inno.Runtime;
 using Inno.Scene;
@@ -301,11 +303,25 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(CompileAndStage(second, increment: 10, checkpoint));
             Assert.Equal("1", File.ReadAllText(trace));
             Assert.True(supervisor.TryPublish(second, first));
-            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
+            ReadOnlyMemory<byte> frameInput = EditorExecutionInput.Encode(
+                new InputSnapshot(
+                    0,
+                    keysDown: [KeyCode.A],
+                    keysPressed: [KeyCode.A],
+                    mouseDelta: new Vector2(2, -3),
+                    textInput: ["字"],
+                    changes: [new InputChange(InputChangeKind.KeyPressed, key: KeyCode.A)],
+                    composition: new TextComposition("文", 0, 1)
+                )
+            );
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f, frameInput));
+            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f, frameInput));
             Assert.Equal("11", File.ReadAllText(trace));
+            Assert.Equal("True:True:2:-3:字:KeyPressed:文", File.ReadAllText(trace + ".input"));
             Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
             Assert.Equal("21", File.ReadAllText(trace));
             Assert.Equal("True", File.ReadAllText(trace + ".animation"));
+            Assert.Equal("False:False:0:0:::", File.ReadAllText(trace + ".input"));
             Assert.True(await supervisor.RetireInactiveAsync());
 
             bool CompileAndStage(
@@ -319,6 +335,7 @@ public sealed class ScriptExecutionGenerationTests
                 string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
                 File.WriteAllText(script, $$"""
                     using InnoEngine.Animation;
+                    using InnoEngine.Input;
                     using InnoEngine.Reflection;
                     using InnoEngine.Scene;
                     using InnoEngine.Serialization;
@@ -341,6 +358,14 @@ public sealed class ScriptExecutionGenerationTests
                                 throw new System.InvalidOperationException("The worker did not retain its local animation playback.");
                             }
                             System.IO.File.WriteAllText({{path}} + ".animation", (elapsed > 0).ToString());
+                            var input = Input.snapshot;
+                            var text = input.textInput.Count == 0 ? "" : input.textInput[0];
+                            var change = input.changes.Count == 0 ? "" : input.changes[0].kind.ToString();
+                            System.IO.File.WriteAllText(
+                                {{path}} + ".input",
+                                $"{input.IsKeyDown(KeyCode.A)}:{input.WasKeyPressed(KeyCode.A)}:"
+                                    + $"{input.mouseDelta.x}:{input.mouseDelta.y}:{text}:{change}:{input.composition?.text}"
+                            );
                             count += {{increment}};
                             System.IO.File.WriteAllText({{path}}, count.ToString());
                         }
