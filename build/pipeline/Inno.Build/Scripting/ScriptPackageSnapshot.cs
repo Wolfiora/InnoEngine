@@ -14,13 +14,13 @@ namespace Inno.Build;
 internal sealed class ScriptPackageSnapshot
 {
     private readonly FileIdentity[] m_content;
-    private readonly FileInfo[] m_sdkFiles;
+    private readonly SdkFileStamp[] m_sdkFiles;
 
     private ScriptPackageSnapshot(
         string selection,
         ScriptPackageAssets assets,
         FileIdentity[] content,
-        FileInfo[] sdkFiles
+        SdkFileStamp[] sdkFiles
     ) {
         this.selection = selection;
         this.assets = assets;
@@ -36,14 +36,10 @@ internal sealed class ScriptPackageSnapshot
     {
         try
         {
-            foreach (FileInfo original in m_sdkFiles)
+            foreach (SdkFileStamp original in m_sdkFiles)
             {
-                var current = new FileInfo(original.FullName);
-                if (!current.Exists
-                    || original.LastWriteTimeUtc != current.LastWriteTimeUtc
-                    || original.CreationTimeUtc != current.CreationTimeUtc
-                    || original.Length != current.Length
-                ) {
+                if (original != SdkFileStamp.Read(new FileInfo(original.path)))
+                {
                     return false;
                 }
             }
@@ -62,6 +58,11 @@ internal sealed class ScriptPackageSnapshot
             return false;
         }
     }
+
+    internal byte[] Serialize()
+        => JsonSerializer.SerializeToUtf8Bytes(
+            new Manifest(selection, assets.compilePaths.ToArray(), assets.runtimePaths.ToArray(), m_content, m_sdkFiles)
+        );
 
     internal void VerifyRetainedAssets(ScriptPackageSnapshot previous)
     {
@@ -97,9 +98,9 @@ internal sealed class ScriptPackageSnapshot
             .Select(static value => value.GetString()!)
             .ToArray();
         string sdkDirectory = Path.GetDirectoryName(sdk.cliPath)!;
-        FileInfo[] sdkFiles = new DirectoryInfo(sdkDirectory).EnumerateFiles("*.dll")
+        SdkFileStamp[] sdkFiles = new DirectoryInfo(sdkDirectory).EnumerateFiles("*.dll")
             .Concat(new DirectoryInfo(Path.Combine(sdkDirectory, "Sdks", "Microsoft.NET.Sdk", "targets")).EnumerateFiles())
-            .Where(static file => file.Exists)
+            .Select(SdkFileStamp.Read)
             .ToArray();
         FileIdentity[] content = assets.compilePaths.Concat(assets.runtimePaths)
             .Concat(configurations)
@@ -128,6 +129,7 @@ internal sealed class ScriptPackageSnapshot
             }
 
             using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            Append("script-packages-net10.0-v1");
             Append(sdk);
             Append(runtimeIdentifier);
             foreach (ScriptPackageReference reference in references)
@@ -154,6 +156,37 @@ internal sealed class ScriptPackageSnapshot
             // Let the SDK report configuration errors and handle unsupported installations.
             return null;
         }
+    }
+
+    internal static ScriptPackageSnapshot? Deserialize(
+        string selection,
+        Stream payload
+    ) {
+        Manifest? manifest = JsonSerializer.Deserialize<Manifest>(payload);
+        if (manifest is null || manifest.selection != selection || manifest.compile is null || manifest.runtime is null
+            || manifest.content is null || manifest.sdk is not { Length: > 0 }
+        ) {
+            return null;
+        }
+        var verifiedPaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (FileIdentity asset in manifest.content)
+        {
+            if (string.IsNullOrEmpty(asset.path) || !Path.IsPathFullyQualified(asset.path) || !verifiedPaths.Add(asset.path))
+            {
+                return null;
+            }
+        }
+        if (!manifest.compile.Concat(manifest.runtime).All(verifiedPaths.Contains)
+            || !manifest.sdk.All(static file => !string.IsNullOrEmpty(file.path) && Path.IsPathFullyQualified(file.path))
+        ) {
+            return null;
+        }
+        return new ScriptPackageSnapshot(
+            selection,
+            new ScriptPackageAssets(manifest.compile, manifest.runtime),
+            manifest.content,
+            manifest.sdk
+        );
     }
 
     private static IEnumerable<string> EnumerateConfigurations(string requests)
@@ -204,6 +237,24 @@ internal sealed class ScriptPackageSnapshot
                  : fileNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
              ))
              : [];
+    }
+
+    private sealed record Manifest(
+        string selection,
+        string[] compile,
+        string[] runtime,
+        FileIdentity[] content,
+        SdkFileStamp[] sdk
+    );
+
+    private readonly record struct SdkFileStamp(
+        string path,
+        long length,
+        DateTime modified,
+        DateTime created
+    ) {
+        internal static SdkFileStamp Read(FileInfo file)
+            => new(file.FullName, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
     }
 
     private readonly record struct FileIdentity(

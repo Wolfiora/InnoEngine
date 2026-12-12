@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 using Inno.Assets;
+using Inno.Build;
 using Inno.Core.Serialization;
 using Inno.Plugins;
 using Inno.Scripting.Compiler;
@@ -20,6 +23,44 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public async Task PackageSnapshotSurvivesProviderRecreationAndRecoversFromAnInvalidIndex()
+    {
+        string root = m_fixture.projectRoot;
+        string feed = Path.Combine(root, "Packages");
+        Directory.CreateDirectory(feed);
+        ConfigurePackageFeed(root, feed);
+        _ = CreatePackage(feed, "Fixture.Persistent", "1.0.0", "public sealed class PersistentPackage { }");
+        string runtime = Path.Combine(root, "Assets", "Runtime");
+        Directory.CreateDirectory(runtime);
+        WritePackageDefinition(runtime, "Fixture.PersistentScripts", ScriptAssemblyScope.Runtime, "Fixture.Persistent@1.0.0");
+        m_fixture.Write("Runtime/PersistentScript.cs", "public sealed class PersistentScript { public PersistentPackage? package; }");
+        ScriptCompilationResult resolved = m_fixture.Compile();
+        Assert.True(resolved.success, FormatDiagnostics(resolved));
+
+        string dotnetHost = Path.Combine(
+            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
+            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
+        );
+        string directory = Path.Combine(root, "Library", "Scripting", "PackageSnapshots");
+        string manifest = Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot.json"));
+        File.SetLastWriteTimeUtc(manifest, DateTime.UnixEpoch.AddDays(1));
+        DateTime originalStamp = File.GetLastWriteTimeUtc(manifest);
+
+        ScriptCompiler reopened = m_fixture.CreateCompiler(new SdkScriptCompilationEnvironment(dotnetHost, root));
+        ScriptCompilationResult cached = await reopened.CompileAuthoringGenerationAsync();
+        Assert.True(cached.success, FormatDiagnostics(cached));
+        Assert.Equal(resolved.outputDirectory, cached.outputDirectory);
+        Assert.Equal(originalStamp, File.GetLastWriteTimeUtc(manifest));
+
+        File.WriteAllText(manifest, "interrupted package snapshot");
+        ScriptCompilationResult repaired = await reopened.CompileAuthoringGenerationAsync();
+        Assert.True(repaired.success, FormatDiagnostics(repaired));
+        Assert.Equal(resolved.outputDirectory, repaired.outputDirectory);
+        Assert.Equal(manifest, Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot.json")));
+        Assert.NotEqual("interrupted package snapshot", File.ReadAllText(manifest));
+    }
+
     [Fact]
     public void SuccessfulAuthoringResultProjectsResolvedPackagesWhenRestoreInputsChange()
     {
