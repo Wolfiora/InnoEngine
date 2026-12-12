@@ -64,6 +64,43 @@ public sealed class UIRuntimeTests
         Assert.Throws<ArgumentException>(() => new UIInputSnapshot(source, scale: new Vector2(0f, 1f)));
     }
 
+    [Fact]
+    public void SurfaceClosesOnlyItsOwnContextAndRetiresRemainingPublishedResources()
+    {
+        var backend = new CapturingBackend();
+        using var runtime = new UIRuntime(backend, new RejectingArtifacts());
+        var main = new UIRenderSurface(runtime, new UIContextOptions("game", 640, 360));
+        var preview = new UIRenderSurface(runtime, new UIContextOptions("preview", 320, 180));
+        var mesh = new UIMeshHandle(1);
+        var texture = new UITextureHandle(1);
+        var updates = new UIRenderFrameBuilder();
+        updates.AddMeshUpdate(mesh, 1, [new UIVertex(0f, 0f, 0f, 0f, uint.MaxValue)], [0]);
+        updates.AddTextureUpdate(texture, 1, 1, 1, [255, 255, 255, 255]);
+        backend.frame = updates.Build();
+
+        Assert.NotEqual(main.context, preview.context);
+        preview.Resize(800, 450, 2f);
+        preview.Resize(800, 450, 2f);
+        Assert.Equal((preview.context, 800, 450, 2f), Assert.Single(backend.resizes));
+        var input = new UIInputSnapshot(InputSnapshot.empty);
+        Assert.Same(backend.frame, main.Capture(input));
+        Assert.Same(backend.frame, preview.Capture(input));
+
+        backend.frame = UIRenderFrame.CreateRetirement([mesh], []);
+        preview.Capture(input);
+        UIRenderFrame previewEnd = preview.Close();
+        Assert.Empty(previewEnd.releasedMeshes);
+        Assert.Equal(texture, Assert.Single(previewEnd.releasedTextures));
+        Assert.Equal(preview.context, Assert.Single(backend.destroyed));
+        Assert.Same(UIRenderFrame.empty, preview.Close());
+        Assert.Throws<ObjectDisposedException>(() => preview.Capture(input));
+
+        UIRenderFrame mainEnd = main.Close();
+        Assert.Equal(mesh, Assert.Single(mainEnd.releasedMeshes));
+        Assert.Equal(texture, Assert.Single(mainEnd.releasedTextures));
+        Assert.Empty(mainEnd.commands);
+    }
+
     private sealed class FixedInput(InputSnapshot snapshot) : IInputService
     {
         public InputSnapshot snapshot { get; } = snapshot;
@@ -88,19 +125,21 @@ public sealed class UIRuntimeTests
 
     private sealed class CapturingBackend : IUIBackend
     {
+        private ulong m_nextContext;
+
         public string implementationID => "tests.ui";
         public UIBackendCapabilities capabilities { get; } = new([new UIDocumentLanguageID("tests.ui-language")], true);
 
-        public UIContextHandle CreateContext(UIContextOptions options) => new(1);
+        public UIContextHandle CreateContext(UIContextOptions options) => new(++m_nextContext);
 
-        public void DestroyContext(UIContextHandle context) {}
+        public void DestroyContext(UIContextHandle context) => destroyed.Add(context);
 
         public void SetViewport(
             UIContextHandle context,
             int width,
             int height,
             float density
-        ) {}
+        ) => resizes.Add((context, width, height, density));
 
         public UIDocumentHandle LoadDocument(
             UIContextHandle context,
@@ -170,12 +209,15 @@ public sealed class UIRuntimeTests
             UIInputSnapshot input
         ) => lastInput = input;
 
-        public UIRenderFrame Render(UIContextHandle context) => UIRenderFrame.empty;
+        public UIRenderFrame Render(UIContextHandle context) => frame;
 
         public IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context) => [];
 
         public void Dispose() {}
 
         internal UIInputSnapshot? lastInput { get; private set; }
+        internal UIRenderFrame frame { get; set; } = UIRenderFrame.empty;
+        internal List<(UIContextHandle context, int width, int height, float density)> resizes { get; } = [];
+        internal List<UIContextHandle> destroyed { get; } = [];
     }
 }

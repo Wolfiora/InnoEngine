@@ -3,6 +3,7 @@ using System.IO;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Adapter.UI;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
@@ -15,9 +16,12 @@ using Inno.Core.Settings;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.UI;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Plugins.Authoring;
+using Inno.UI;
+using Inno.UI.Assets;
 
 namespace Inno.Editor.Features.Tests;
 
@@ -43,6 +47,8 @@ public sealed class AssetHistoryTests : IDisposable
         m_identityScope = m_identities.EnterScope();
         _ = typeof(AssetEditingModule);
         _ = typeof(TextAsset);
+        _ = typeof(UIDocumentPreview);
+        _ = typeof(UIDocumentImporter);
         m_modules = new ModuleHost(
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(AssetHistoryTests).Assembly) }
         );
@@ -78,7 +84,7 @@ public sealed class AssetHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_identities, m_assets, m_plugins]
+            [m_types, m_serialization, m_identities, m_assets, m_plugins, new UIBackendCatalog([])]
         );
         m_runtime.Start();
     }
@@ -98,6 +104,64 @@ public sealed class AssetHistoryTests : IDisposable
         {
             Directory.Delete(m_projectRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public void CustomUIDocumentKeepsSourceThroughSharedEditsUndoAndSave()
+    {
+        const string INITIAL = "hud|  source  \n";
+        const string DRAFT = "hud|   new source  \n";
+        const string IMPLEMENTATION = "tests.ui.plain-hud";
+        AssetPath path = AssetPath.Project("Hud.iuidocument");
+        string fullPath = Path.Combine(m_projectRoot, "Assets", path.localPath);
+        File.WriteAllText(fullPath, INITIAL);
+        AssetImportSettingsSnapshot settings = m_assets.GetImportSettings(path);
+        var frontend = new PlainHUDFrontend();
+        Assert.True(
+            m_assets.SaveImportSettings(
+                path,
+                new UIDocumentImportSettings { languageId = frontend.languageID.value, implementationId = IMPLEMENTATION },
+                settings.fingerprint
+            )
+        );
+        Assert.Equal("source", m_assets.Load<UIDocumentAsset>(path).source?.text);
+        Assert.True(m_assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+        IEditorInteractionHost interactions = m_runtime.interactions;
+        Assert.True(interactions.For("panel/asset.file-browser", entry).Execute(AssetActionIDs.OPEN).succeeded);
+
+        EditorDocumentContext document = Assert.Single(interactions.documents.documents);
+        IEditorTextDocumentProvider provider = Assert.IsAssignableFrom<IEditorTextDocumentProvider>(
+            EditorTextDocuments.Find(interactions, document)
+        );
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? initial));
+        Assert.Equal(frontend.languageID.value, initial!.languageID);
+        Assert.Equal(INITIAL, initial.text);
+        Assert.True(interactions.Execute(Assert.IsType<EditorActionRequest>(provider.CreateEdit(initial, DRAFT))).succeeded);
+        Assert.Equal(INITIAL, File.ReadAllText(fullPath));
+        Assert.True(interactions.history.Undo().succeeded);
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? undone));
+        Assert.Equal(INITIAL, undone!.text);
+        Assert.True(interactions.history.Redo().succeeded);
+
+        Assert.True(interactions.TryGetModule(out UIDocumentPreview? preview));
+        Assert.True(preview!.CanCapture(document));
+        var view = new UIContextOptions("Draft preview", 640, 360, 2f);
+        Assert.True(provider.TryRead(document, out EditorTextSnapshot? edited));
+        Assert.True(
+            interactions.Execute(Assert.IsType<EditorActionRequest>(provider.CreateEdit(edited!, "malformed"))).succeeded
+        );
+        var (failedFrame, diagnostics) = preview.Capture(document, view);
+        Assert.Null(failedFrame);
+        Assert.Equal("HUD_HEADER", Assert.Single(diagnostics).code);
+        Assert.Equal(INITIAL, File.ReadAllText(fullPath));
+        Assert.True(interactions.history.Undo().succeeded);
+
+        var (unavailableFrame, unavailable) = preview.Capture(document, view);
+        Assert.Null(unavailableFrame);
+        Assert.Contains(IMPLEMENTATION, Assert.Single(unavailable).message);
+        EditorActionRequest save = interactions.CreateRequest(EditorDocumentActionIDs.SAVE, document.documentID);
+        Assert.True(interactions.Execute(save).succeeded);
+        Assert.Equal(DRAFT, File.ReadAllText(fullPath));
     }
 
     [Fact]

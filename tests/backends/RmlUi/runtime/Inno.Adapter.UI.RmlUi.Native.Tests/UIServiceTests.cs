@@ -254,6 +254,58 @@ public sealed class UIServiceTests : IDisposable
     }
 
     [Fact]
+    public void SurfacesPublishAndRetireIndependentResourceStreamsFromAnImportedDocument()
+    {
+        File.Copy(FontPath(), Path.Combine(m_assets, "Lato.ttf"));
+        File.WriteAllText(Path.Combine(m_assets, "Hud.rml"), """
+            <rml><head><style>
+              @font-face { font-family: Interface; src: url(Lato.ttf); }
+              body { margin: 0; font-family: Interface; font-size: 18dp; }
+              button { width: 120dp; height: 48dp; background-color: #3366cc; }
+            </style></head><body><button id="action">Launch</button><img src="badge.png" /></body></rml>
+            """);
+        using AssetLoader loader = CreateLoader();
+        var artifacts = new RetainingArtifactLookup(loader);
+        UIDocumentAsset document = Assert.IsType<UIDocumentAsset>(
+            loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
+        );
+        using var runtime = new UIRuntime(new RmlUiBackend(), artifacts);
+        var game = new UIRenderSurface(runtime, new UIContextOptions("hud-game", 320, 180));
+        var detached = new UIRenderSurface(runtime, new UIContextOptions("hud-detached", 320, 180));
+        var badge = new UITextureData(1, 1, [100, 80, 60, 255]);
+        foreach (UIRenderSurface view in new[] { game, detached })
+        {
+            runtime.RegisterTexture(view.context, "badge.png", badge);
+        }
+        UIDocumentHandle gameDocument = runtime.LoadDocument(game.context, document);
+        UIDocumentHandle detachedDocument = runtime.LoadDocument(detached.context, document);
+        runtime.ShowDocument(game.context, gameDocument);
+        runtime.ShowDocument(detached.context, detachedDocument);
+        detached.Resize(640, 360, 2f);
+
+        UIRenderFrame gameFrame = game.Capture(EmptyInput());
+        UIRenderFrame detachedFrame = detached.Capture(EmptyInput());
+        Assert.NotEmpty(gameFrame.commands);
+        Assert.NotEmpty(detachedFrame.commands);
+        Assert.Contains(gameFrame.textureUpdates, static entry => entry.width == 1 && entry.height == 1);
+        Assert.Contains(gameFrame.textureUpdates, static entry => entry.width > 1 && entry.height > 1);
+        Assert.Single(artifacts.retainedKeys);
+
+        UIRenderFrame retired = game.Close();
+        Assert.Empty(retired.commands);
+        Assert.Equal(
+            gameFrame.textureUpdates.Select(static update => update.texture.value).Order(),
+            retired.releasedTextures.Select(static handle => handle.value).Order()
+        );
+        Assert.Throws<InvalidOperationException>(() => runtime.ShowDocument(game.context, gameDocument));
+        Assert.Single(artifacts.retainedKeys);
+        Assert.True(runtime.SetText(detached.context, detachedDocument, "action", "Updated"));
+        Assert.NotEmpty(detached.Capture(EmptyInput()).commands);
+        Assert.NotEmpty(detached.Close().releasedTextures);
+        Assert.Empty(artifacts.retainedKeys);
+    }
+
+    [Fact]
     public void NativeBackendBuildsGeometryAndDrainsDomEvents()
     {
         using var backend = new RmlUiBackend();

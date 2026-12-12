@@ -651,6 +651,7 @@ internal sealed class EditorHost : ShellHost
                     discoveryDirectory = m_launch.automationDiscoveryDirectory
                 },
                 renderingHost,
+                adapters.ui,
                 viewportInputs,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -59,6 +60,44 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
         string extension,
         string label,
         string editAction
+    ) : this(assets, serialization, interactions, providerID, historyKind, [extension], label, editAction) {}
+
+    /// <summary>
+    /// Creates one source and history provider for a family of explicitly registered extensions.
+    /// </summary>
+    /// <param name="assets">
+    /// The catalog and mounted source owner.
+    /// </param>
+    /// <param name="serialization">
+    /// The shared History payload serializer.
+    /// </param>
+    /// <param name="interactions">
+    /// The workspace that owns document lifetime and History.
+    /// </param>
+    /// <param name="providerID">
+    /// The unique document provider identifier.
+    /// </param>
+    /// <param name="historyKind">
+    /// The neutral History protocol registered by this feature.
+    /// </param>
+    /// <param name="extensions">
+    /// The mounted source extensions, each including its leading dot.
+    /// </param>
+    /// <param name="label">
+    /// The display name for the source kind.
+    /// </param>
+    /// <param name="editAction">
+    /// The transactional Editor action registered by this feature.
+    /// </param>
+    protected AssetTextDocuments(
+        AssetPipeline assets,
+        SerializationRegistry serialization,
+        IEditorInteractionHost interactions,
+        string providerID,
+        string historyKind,
+        IReadOnlyList<string> extensions,
+        string label,
+        string editAction
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
 
@@ -71,7 +110,7 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             interactions,
             providerID,
             historyKind,
-            extension,
+            extensions,
             label,
             static bytes => UTF8.GetString(bytes),
             static text => UTF8.GetBytes(text)

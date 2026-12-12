@@ -3,14 +3,15 @@
              xmlns:edit="using:AvaloniaEdit"
              xmlns:editor="using:Inno.Editor.Avalonia"
              x:Class="Inno.Editor.Avalonia.AvaloniaCodeEditor">
-  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Background="{DynamicResource EditorPanelBrush}">
     <Border Background="{DynamicResource EditorInlineBrush}" BorderBrush="{DynamicResource EditorDividerBrush}"
             BorderThickness="0,0,0,1" Padding="8,5">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
         <ComboBox x:Name="Documents" HorizontalAlignment="Stretch"
                   AutomationProperties.Name="Open code documents" />
         <Button Grid.Column="1" x:Name="ReloadCode" Content="Reload" />
         <Button Grid.Column="2" x:Name="CompleteCode" Content="Complete" />
+        <Button Grid.Column="3" x:Name="PreviewCode" Content="Preview UI" IsVisible="False" />
       </Grid>
     </Border>
     <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorFonts.code}"
@@ -40,5 +41,11 @@
                 AutomationProperties.Name="Code font size" />
       </Grid>
     </Border>
+    <ScrollViewer Grid.Row="3" x:Name="PreviewResult" IsVisible="False" MaxHeight="220">
+      <StackPanel Spacing="4" Margin="8">
+        <TextBlock x:Name="PreviewStatus" TextWrapping="Wrap" />
+        <Image x:Name="PreviewImage" Stretch="Uniform" MaxHeight="200" AutomationProperties.Name="UI document preview" />
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>
