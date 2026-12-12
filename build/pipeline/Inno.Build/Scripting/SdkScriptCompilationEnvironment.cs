@@ -18,10 +18,13 @@ namespace Inno.Build;
 public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironmentProvider
 {
     private const string FRAMEWORK_PROPERTIES = "-getProperty:TargetFramework,LangVersion,DefineConstants,NETCoreSdkVersion,NetCoreTargetingPackRoot";
+    private const int PACKAGE_SNAPSHOT_LIMIT = 16;
 
     private readonly string m_dotnetHost;
     private readonly string m_projectRoot;
     private readonly SemaphoreSlim m_frameworkGate = new(1, 1);
+    private readonly SemaphoreSlim m_packageGate = new(1, 1);
+    private readonly LinkedList<ScriptPackageSnapshot> m_packageSnapshots = new();
     private InstalledScriptFramework? m_installedFramework;
 
     /// <summary>
@@ -54,16 +57,53 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
     public async ValueTask<ScriptPackageAssets> RestorePackagesAsync(
         IReadOnlyList<ScriptPackageReference> references,
         string runtimeIdentifier,
+        bool refresh = false,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(references);
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
+        ScriptPackageReference[] packages = references.OrderBy(static reference => reference.id, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static reference => reference.version, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
+        await m_packageGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string? selection = ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, packages, runtimeIdentifier);
+            LinkedListNode<ScriptPackageSnapshot>? cached = m_packageSnapshots.First;
+            while (cached is not null && cached.Value.selection != selection)
+            {
+                cached = cached.Next;
+            }
+            if (!refresh && cached is not null && cached.Value.IsCurrent(cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                m_packageSnapshots.Remove(cached);
+                m_packageSnapshots.AddFirst(cached);
+                return cached.Value.assets;
+            }
+            return await ResolvePackageSnapshotAsync(packages, runtimeIdentifier, requests, selection, cached, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            m_packageGate.Release();
+        }
+    }
+
+    private async Task<ScriptPackageAssets> ResolvePackageSnapshotAsync(
+        ScriptPackageReference[] references,
+        string runtimeIdentifier,
+        string requests,
+        string? selection,
+        LinkedListNode<ScriptPackageSnapshot>? previous,
+        CancellationToken cancellationToken
+    ) {
         DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
         ).ConfigureAwait(false);
-        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
         using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string project = Path.Combine(owner.directory, "Packages.csproj");
         new XDocument(
@@ -141,7 +181,36 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 + string.Join(", ", unsupportedAssets)
             );
         }
-        return new ScriptPackageAssets(ReadPaths("ResolvedCompileFileDefinitions"), ReadPaths("RuntimeCopyLocalItems"));
+        var assets = new ScriptPackageAssets(ReadPaths("ResolvedCompileFileDefinitions"), ReadPaths("RuntimeCopyLocalItems"));
+        if (selection is not null)
+        {
+            ScriptPackageSnapshot snapshot = ScriptPackageSnapshot.Capture(
+                selection,
+                sdk,
+                Path.Combine(owner.directory, "obj", "project.assets.json"),
+                assets,
+                cancellationToken
+            );
+            if (selection != ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, references, runtimeIdentifier))
+            {
+                throw new InvalidOperationException(
+                    "Script package settings changed during SDK resolution. Retry with the current settings."
+                );
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (previous is not null)
+            {
+                snapshot.VerifyRetainedAssets(previous.Value);
+                m_packageSnapshots.Remove(previous);
+            }
+            m_packageSnapshots.AddFirst(snapshot);
+            if (m_packageSnapshots.Count > PACKAGE_SNAPSHOT_LIMIT)
+            {
+                m_packageSnapshots.RemoveLast();
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return assets;
 
         IEnumerable<string> ReadPaths(string itemName)
             => items.GetProperty(itemName)

@@ -66,12 +66,26 @@ public sealed class ScriptCompiler
     public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
 
     /// <summary>
-    /// Regenerates IDE project files from the current source graph and logical API references.
+    /// Regenerates IDE project files from a completed authoring compilation or the current source graph.
     /// </summary>
+    /// <param name="compilation">
+    /// The successful authoring compilation to project. Null captures project inputs for a standalone projection.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The supplied result does not contain a successful authoring compilation.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the authoring asset pipeline is not initialized.
     /// </exception>
-    public void GenerateProjectFiles() => ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api);
+    public void GenerateProjectFiles(ScriptCompilationResult? compilation = null)
+    {
+        if (compilation is not null && compilation.projectInputs is null)
+        {
+            throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
+        }
+
+        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs);
+    }
 
     /// <summary>
     /// Compiles a complete runtime and editor candidate generation without activating it.

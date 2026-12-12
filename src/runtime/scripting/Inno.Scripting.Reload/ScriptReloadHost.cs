@@ -524,18 +524,24 @@ public sealed class ScriptReloadHost : IDisposable
     /// <summary>
     /// Generates standard SDK-style game/editor projects and a solution for IDE tooling.
     /// </summary>
+    /// <param name="compilation">
+    /// The successful compilation to project, or null for a standalone refresh of the current graph.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The supplied result does not contain this host's authoring compilation inputs.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void GenerateProjectFiles()
+    public void GenerateProjectFiles(ScriptCompilationResult? compilation = null)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_assets.isInitialized)
+        if (compilation is null && m_assets.isInitialized)
         {
             m_assets.Update();
             m_assets.Rescan();
         }
-        m_compiler.GenerateProjectFiles();
+        m_compiler.GenerateProjectFiles(compilation);
     }
 
     /// <summary>

@@ -27,26 +27,37 @@ internal static class ScriptProjectGenerator
         AssetPipeline assets,
         PluginEnvironment plugins,
         FrameworkReferenceResolver framework,
-        ScriptApiCatalog apiCatalog
+        ScriptApiCatalog apiCatalog,
+        ScriptProjectInputs? projectInputs
     ) {
+        if (projectInputs is not null && !ReferenceEquals(projectInputs.owner, options))
+        {
+            throw new ArgumentException("IDE projection inputs belong to another script compiler.", nameof(projectInputs));
+        }
+        if (projectInputs is null)
+        {
+            ScriptSourceSet discovered = ScriptSourceSet.Discover(
+                assets,
+                plugins,
+                includeEditor: true,
+                presentationCompiler: options.presentationCompiler
+            );
+            ScriptSourceSet resolved = ScriptPackageResolver.ResolveAsync(
+                options.compilationEnvironment,
+                discovered,
+                RuntimeInformation.RuntimeIdentifier
+            ).AsTask().GetAwaiter().GetResult();
+            projectInputs = new ScriptProjectInputs(options, resolved, framework.Resolve(options.compilationEnvironment.Capture()));
+        }
+        ScriptSourceSet sources = projectInputs.sources;
         Directory.CreateDirectory(options.projectRootDirectory);
         RemoveStalePluginProjectionFiles(options);
-        ScriptSourceSet sources = ScriptSourceSet.Discover(
-            assets,
-            plugins,
-            includeEditor: true,
-            presentationCompiler: options.presentationCompiler
-        );
-        sources = ScriptPackageResolver.ResolveAsync(options.compilationEnvironment, sources, RuntimeInformation.RuntimeIdentifier)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
         ScriptApiProfile runtimeApi = apiCatalog.GetProfile(includeEditor: false);
         ScriptApiProfile editorApi = apiCatalog.GetProfile(includeEditor: true);
-        ScriptCompilationEnvironment environment = framework.Resolve(options.compilationEnvironment.Capture());
+        ScriptCompilationEnvironment environment = projectInputs.environment;
         ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(options, runtimeApi, environment);
         ScriptApiReferenceSet editorApiReferences = ScriptApiReferenceBuilder.Build(
             options,
@@ -97,7 +108,6 @@ internal static class ScriptProjectGenerator
                     .ToArray(),
                 assembly.nullable,
                 assembly.allowUnsafe,
-                assembly.packageReferences,
                 assembly.packageCompileReferences,
                 ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
             )
@@ -193,7 +203,6 @@ internal static class ScriptProjectGenerator
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
-        IReadOnlyList<ScriptPackageReference> packageReferences,
         IReadOnlyList<ScriptManagedReference> packageCompileReferences,
         string sourcePathMap
     ) {
@@ -252,7 +261,7 @@ internal static class ScriptProjectGenerator
 
         foreach (ScriptManagedReference reference in packageCompileReferences)
         {
-            AddReference(referenceGroup, reference.sourcePath, "InnoResolvedPackageReference");
+            AddReference(referenceGroup, reference.sourcePath);
         }
 
         var folderGroup = new XElement("ItemGroup", new XElement("Folder", new XAttribute("Include", "Assets/")));
@@ -268,15 +277,6 @@ internal static class ScriptProjectGenerator
             propertyGroup,
             compileGroup,
             contentGroup,
-            new XElement(
-                "ItemGroup",
-                packageReferences.Select(static reference => new XElement(
-                    "PackageReference",
-                    new XAttribute("Include", reference.id),
-                    new XAttribute("Version", $"[{reference.version}]"),
-                    new XAttribute("ExcludeAssets", "build;buildTransitive;buildMultitargeting;analyzers;contentFiles")
-                ))
-            ),
             referenceGroup,
             codeAnalysisGroup
         );
@@ -359,11 +359,10 @@ internal static class ScriptProjectGenerator
 
     private static void AddReference(
         XElement group,
-        string path,
-        string itemName = "Reference"
+        string path
     ) {
         var reference = new XElement(
-            itemName,
+            "Reference",
             new XAttribute("Include", Path.GetFileNameWithoutExtension(path)),
             new XElement("HintPath", path),
             new XElement("Private", "false")

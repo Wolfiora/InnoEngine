@@ -123,6 +123,7 @@ internal static class ScriptCompilerEngine
                 options.compilationEnvironment,
                 sources,
                 deploymentInputs?.runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier,
+                refresh: !includeEditor,
                 cancellationToken
             ).ConfigureAwait(false);
         }
@@ -255,7 +256,10 @@ internal static class ScriptCompilerEngine
                 compiledAssemblies: [],
                 reusedAssemblies: sources.assemblies.Select(static assembly => assembly.name).ToArray(),
                 stageTimings: progress.Snapshot()
-            );
+            )
+            {
+                projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
+            };
         }
 
         IReadOnlyList<MetadataReference> platformReferences = environment.frameworkReferences;
@@ -376,7 +380,10 @@ internal static class ScriptCompilerEngine
             compiledAssemblies,
             reusedAssemblies,
             progress.Snapshot()
-        );
+        )
+        {
+            projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
+        };
     }
 
     private static async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(

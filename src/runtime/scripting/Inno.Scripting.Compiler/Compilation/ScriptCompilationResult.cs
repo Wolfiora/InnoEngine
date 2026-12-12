@@ -106,4 +106,6 @@ public sealed class ScriptCompilationResult
     internal IReadOnlyList<string> compiledAssemblies { get; }
 
     internal IReadOnlyList<string> reusedAssemblies { get; }
+
+    internal ScriptProjectInputs? projectInputs { get; init; }
 }

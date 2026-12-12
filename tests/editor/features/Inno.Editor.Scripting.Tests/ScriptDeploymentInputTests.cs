@@ -21,6 +21,66 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void SuccessfulAuthoringResultProjectsResolvedPackagesWhenRestoreInputsChange()
+    {
+        string feed = Path.Combine(m_fixture.projectRoot, "Packages");
+        Directory.CreateDirectory(feed);
+        ConfigurePackageFeed(m_fixture.projectRoot, feed);
+        _ = CreatePackage(feed, "Fixture.Projection", "1.0.0", "public static class PackageValue { public const int next = 7; }");
+        string runtime = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime");
+        Directory.CreateDirectory(runtime);
+        WritePackageDefinition(runtime, "Fixture.ProjectionScripts", ScriptAssemblyScope.Runtime, "Fixture.Projection@1.0.0");
+        m_fixture.Write("Runtime/PackageScript.cs", "public sealed class PackageScript { public int version => PackageValue.next; }");
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        string packageCache = Path.Combine(m_fixture.projectRoot, "PackageCache");
+        string dependency = Assert.Single(
+            Directory.EnumerateFiles(packageCache, "Fixture.Projection.dll", SearchOption.AllDirectories)
+        );
+        string emptyFeed = Path.Combine(m_fixture.projectRoot, "EmptyFeed");
+        Directory.CreateDirectory(emptyFeed);
+        ConfigurePackageFeed(m_fixture.projectRoot, emptyFeed, "./EmptyPackageCache");
+
+        reload.GenerateProjectFiles(first);
+
+        XElement project = XElement.Load(Path.Combine(m_fixture.projectRoot, "Fixture.ProjectionScripts.csproj"));
+        XElement reference = Assert.Single(
+            project.Descendants("Reference"),
+            element => (string?)element.Attribute("Include") == "Fixture.Projection"
+        );
+        Assert.Equal(dependency, (string?)reference.Element("HintPath"));
+        Assert.Empty(project.Descendants("PackageReference"));
+        m_fixture.Write("Runtime/PackageScript.cs", "public sealed class PackageScript { public int version => PackageValue.next + 1; }");
+        ScriptCompilationResult failed = m_fixture.CompilePending(reload);
+        Assert.False(failed.success);
+        Assert.Contains("NU1101", FormatDiagnostics(failed), StringComparison.Ordinal);
+        Assert.False(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "PackageScript", 7);
+
+        ConfigurePackageFeed(m_fixture.projectRoot, feed);
+        ScriptCompilationResult recovered = m_fixture.CompilePending(reload);
+        Assert.True(recovered.success, FormatDiagnostics(recovered));
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+
+        byte[] packageBytes = File.ReadAllBytes(dependency);
+        File.WriteAllBytes(dependency, [0, 0, 0]);
+        ScriptCompilationResult corrupt = m_fixture.CompilePending(reload);
+        Assert.False(corrupt.success);
+        Assert.Contains("changed contents", FormatDiagnostics(corrupt), StringComparison.Ordinal);
+        Assert.False(reload.ApplyPendingReload());
+        _ = CaptureActiveType(m_fixture, "PackageScript", 8);
+
+        File.WriteAllBytes(dependency, packageBytes);
+        ScriptCompilationResult repaired = m_fixture.CompilePending(reload);
+        Assert.True(repaired.success, FormatDiagnostics(repaired));
+    }
+
+    [Fact]
     public void SdkPackagesLoadTransitivelyAndFailedRestorePreservesTheActiveGeneration()
     {
         string runtime = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime");
@@ -420,7 +480,8 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 
     private static void ConfigurePackageFeed(
         string projectRoot,
-        string feed
+        string feed,
+        string packageCache = "./PackageCache"
     ) => new XDocument(
         new XElement(
             "configuration",
@@ -434,7 +495,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
                 new XElement(
                     "add",
                     new XAttribute("key", "globalPackagesFolder"),
-                    new XAttribute("value", "./PackageCache")
+                    new XAttribute("value", packageCache)
                 )
             )
         )

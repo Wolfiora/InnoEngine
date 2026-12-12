@@ -435,7 +435,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         {
             m_assets.CompleteExtensionDiscovery();
         }
-        bool projected = GenerateIdeProjection();
+        bool projected = GenerateIdeProjection(completion.succeeded ? completion.result : null);
         if (completion.succeeded)
         {
             completion.ticket?.MarkSucceeded(
@@ -482,12 +482,12 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         m_hideCompilationOnNextUpdate = true;
     }
 
-    private bool GenerateIdeProjection()
+    private bool GenerateIdeProjection(ScriptCompilationResult? compilation = null)
     {
         try
         {
             ScriptReloadHost manager = m_manager ?? throw new InvalidOperationException("Project scripting is not available.");
-            manager.GenerateProjectFiles();
+            manager.GenerateProjectFiles(compilation);
             ScriptDiagnosticPublisher.ClearIdeProjection();
             return true;
         }
