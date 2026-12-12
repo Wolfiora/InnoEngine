@@ -84,6 +84,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// </summary>
     public LogSessionID activeSessionID => m_controller.activeSessionID;
 
+    RuntimeSession? IEditorPlayModeRuntime.session => session;
+
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_controller.ListenStateChanges(listener);
 
@@ -113,8 +115,6 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     public bool Step(int frames) => m_controller.Step(frames);
 
     internal RuntimeSession? session => m_controller.session;
-
-    RuntimeSession? IEditorPlayModeRuntime.session => session;
 
     internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 

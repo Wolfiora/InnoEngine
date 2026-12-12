@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Xunit;
 using Inno.Core.Serialization;
 using Inno.Engine.Default;
 using Inno.Plugins;
@@ -9,7 +10,6 @@ using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
-using Xunit;
 
 namespace Inno.Editor.Scripting.Tests;
 

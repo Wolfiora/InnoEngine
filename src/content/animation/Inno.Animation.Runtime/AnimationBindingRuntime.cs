@@ -51,8 +51,6 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
         }
     }
 
-    internal long version => m_registry.snapshot.version;
-
     /// <summary>
     /// Applies a frame batch using the currently committed binding generation.
     /// </summary>
@@ -130,6 +128,8 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
         m_registry.Dispose();
         m_diagnostics.Replace([]);
     }
+
+    internal long version => m_registry.snapshot.version;
 
     private sealed class Registry(TypeCatalog types) : TypeRegistry<Snapshot>(types)
     {

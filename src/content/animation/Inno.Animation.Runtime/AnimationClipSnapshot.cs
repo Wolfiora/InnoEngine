@@ -21,7 +21,8 @@ internal sealed class AnimationClipSnapshot
 
     internal static AnimationTrack CaptureTrack(AnimationTrack track) => new(track.bindingId, track.keyframes);
 
-    internal static AnimationEventMarker CaptureMarker(AnimationEventMarker marker) => new()
+    internal static AnimationEventMarker CaptureMarker(AnimationEventMarker marker)
+        => new()
     {
         time = marker.time,
         eventId = marker.eventId,

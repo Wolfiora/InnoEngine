@@ -282,8 +282,9 @@ internal sealed partial class AvaloniaInspector
                     update = null;
                     return;
                 }
-                (EditorObjectReference target, AnimationPlaybackHandle handle)? reference =
-                    player is null ? null : (player.target, player.handle);
+                (EditorObjectReference target, AnimationPlaybackHandle handle)? reference = player is null
+                                                                                            ? null
+                                                                                            : (player.target, player.handle);
                 if (runtime.Content is null || shownPlayer != reference)
                 {
                     shownPlayer = reference;

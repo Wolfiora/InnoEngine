@@ -10,9 +10,9 @@ namespace Inno.Editor.Animation;
 
 public sealed partial class AnimationDocuments
 {
-    internal (AnimationAsset? controller, bool enabled) ReadLegacyController(MissingGameComponent target)
+    internal (AnimationAsset? controller, bool enabled) ReadPropertyAnimator(MissingGameComponent target)
     {
-        var data = new LegacyControllerReference();
+        var data = new PropertyAnimatorState();
         _ = m_serialization.RestorePropertiesData(
             data,
             target.CaptureSerializedState(),
@@ -22,7 +22,7 @@ public sealed partial class AnimationDocuments
         return (data.controller, data.enabled);
     }
 
-    internal AnimationPlaybackHandle? StartLegacyPlayback(
+    internal AnimationPlaybackHandle? StartRecoveredPlayback(
         GameObject owner,
         AnimationAsset controller
     ) {
@@ -41,7 +41,7 @@ public sealed partial class AnimationDocuments
         return runtime.Play(controller, new AnimationTarget(owner.identity));
     }
 
-    private sealed class LegacyControllerReference : ISerializable
+    private sealed class PropertyAnimatorState : ISerializable
     {
         [SerializableProperty]
         internal bool enabled { get; set; } = true;

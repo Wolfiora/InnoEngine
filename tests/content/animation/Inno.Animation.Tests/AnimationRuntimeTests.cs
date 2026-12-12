@@ -182,7 +182,7 @@ public sealed class AnimationRuntimeTests
                 new AnimationTransition { from = end.id, to = start.id }
             ]
         };
-        var unscaled = AnimationPlayOptions.defaultValue;
+        AnimationPlayOptions unscaled = AnimationPlayOptions.defaultValue;
         unscaled.clock = AnimationClock.Unscaled;
         AnimationPlaybackHandle a = runtime.Play(asset, firstTarget);
         AnimationPlaybackHandle b = runtime.Play(asset, secondTarget, unscaled);

@@ -4,7 +4,8 @@ namespace Inno.Animation.Runtime;
 
 internal static class AnimationControllerSnapshot
 {
-    internal static AnimationAsset Capture(AnimationAsset source) => new()
+    internal static AnimationAsset Capture(AnimationAsset source)
+        => new()
     {
         defaultState = source.defaultState,
         states = source.states.ToArray(),
@@ -20,7 +21,8 @@ internal static class AnimationControllerSnapshot
         return transition;
     }
 
-    private static AnimationBlendTree CaptureTree(AnimationBlendTree tree) => new()
+    private static AnimationBlendTree CaptureTree(AnimationBlendTree tree)
+        => new()
     {
         id = tree.id,
         name = tree.name,
@@ -28,7 +30,8 @@ internal static class AnimationControllerSnapshot
         children = tree.children.ToArray()
     };
 
-    private static AnimationMotion CaptureMotion(AnimationMotion motion) => new()
+    private static AnimationMotion CaptureMotion(AnimationMotion motion)
+        => new()
     {
         id = motion.id,
         name = motion.name,
@@ -40,13 +43,15 @@ internal static class AnimationControllerSnapshot
         extensionTracks = motion.extensionTracks.Select(CaptureExtensionTrack).ToArray()
     };
 
-    private static AnimationExtensionTrack CaptureExtensionTrack(AnimationExtensionTrack track) => new()
+    private static AnimationExtensionTrack CaptureExtensionTrack(AnimationExtensionTrack track)
+        => new()
     {
         bindingId = track.bindingId,
         keys = track.keys.Select(CaptureExtensionKey).ToArray()
     };
 
-    private static AnimationExtensionKey CaptureExtensionKey(AnimationExtensionKey key) => new()
+    private static AnimationExtensionKey CaptureExtensionKey(AnimationExtensionKey key)
+        => new()
     {
         id = key.id,
         frame = key.frame,
@@ -55,7 +60,8 @@ internal static class AnimationControllerSnapshot
         value = key.value is { } value ? CaptureExtensionValue(value) : null
     };
 
-    private static AnimationExtensionValue CaptureExtensionValue(AnimationExtensionValue value) => new()
+    private static AnimationExtensionValue CaptureExtensionValue(AnimationExtensionValue value)
+        => new()
     {
         stableTypeID = value.stableTypeID,
         data = value.data.ToArray(),

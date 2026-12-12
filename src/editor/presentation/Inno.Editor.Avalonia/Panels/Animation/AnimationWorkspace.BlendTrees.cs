@@ -465,6 +465,9 @@ internal sealed partial class AnimationWorkspace
             m_playback = AnimationPreviewPlayback.ForBlendTree(asset, tree, speed);
         }
 
+        /// <inheritdoc/>
+        public void Dispose() => m_playback.Dispose();
+
         internal bool isPlaying => m_playback.isPlaying;
 
         internal AnimationExtensionSegment Sample(string binding) => m_playback.Sample(binding);
@@ -478,8 +481,6 @@ internal sealed partial class AnimationWorkspace
         internal void Stop() => m_playback.Stop();
 
         internal void Advance() => m_playback.Advance();
-
-        public void Dispose() => m_playback.Dispose();
 
         internal void SetValue(float value)
         {

@@ -11,7 +11,7 @@ namespace Inno.Editor.Animation;
     "animation/convert-legacy-playback",
     description = "Recovers a missing PropertyAnimator's controller and target for explicit playback."
 )]
-internal sealed class ConvertLegacyAnimationAction(AnimationDocuments documents) : EditorAction<MissingGameComponent>
+internal sealed class RecoverPropertyAnimatorAction(AnimationDocuments documents) : EditorAction<MissingGameComponent>
 {
     private static readonly Guid LEGACY_TYPE_ID = new("a63fea47-1abc-43c7-89a9-76ab8872adbc");
 
@@ -31,7 +31,7 @@ internal sealed class ConvertLegacyAnimationAction(AnimationDocuments documents)
         }
         try
         {
-            (AnimationAsset? controller, bool enabled) = documents.ReadLegacyController(missing);
+            (AnimationAsset? controller, bool enabled) = documents.ReadPropertyAnimator(missing);
             if (controller is not { isMissing: false })
             {
                 return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The original Animation asset is missing or unassigned.");
@@ -47,7 +47,7 @@ internal sealed class ConvertLegacyAnimationAction(AnimationDocuments documents)
                 ["replacement"] = "Animation.Play(controller, new AnimationTarget(gameObject.identity))"
             };
             context.cancellationToken.ThrowIfCancellationRequested();
-            if (enabled && documents.StartLegacyPlayback(owner, controller) is { } handle)
+            if (enabled && documents.StartRecoveredPlayback(owner, controller) is { } handle)
             {
                 values["generation"] = handle.runtimeGeneration.ToString(CultureInfo.InvariantCulture);
                 values["playback"] = handle.value.ToString(CultureInfo.InvariantCulture);
@@ -56,7 +56,10 @@ internal sealed class ConvertLegacyAnimationAction(AnimationDocuments documents)
         }
         catch (Exception error) when (AnimationDocuments.IsRecoverable(error))
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, $"The original controller could not be recovered: {error.Message}");
+            return EditorActionResult.Failure(
+                EditorActionStatus.Unavailable,
+                $"The original controller could not be recovered: {error.Message}"
+            );
         }
     }
 }

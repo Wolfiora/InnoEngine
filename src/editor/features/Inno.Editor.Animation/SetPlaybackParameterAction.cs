@@ -11,8 +11,7 @@ namespace Inno.Editor.Animation;
     transactional = true,
     description = "Sets one parameter in an exact Play Mode animation instance."
 )]
-internal sealed class SetPlaybackParameterAction(AnimationDocuments documents)
-    : EditorAction<GameObject, AnimationPlaybackParameterEdit>
+internal sealed class SetPlaybackParameterAction(AnimationDocuments documents) : EditorAction<GameObject, AnimationPlaybackParameterEdit>
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, AnimationPlaybackParameterEdit> context)

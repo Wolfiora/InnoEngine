@@ -12,7 +12,7 @@ namespace Inno.Editor.Animation;
 public sealed class AnimationPreviewPlayback : IDisposable
 {
     private readonly AnimationAsset m_asset;
-    private readonly AnimationRuntime m_runtime = new(new EventDispatcher(), SamplingSink.instance, maxPlaybacks: 1);
+    private readonly AnimationRuntime m_runtime = new(new EventDispatcher(), SamplingSink.INSTANCE, maxPlaybacks: 1);
     private AnimationPlaybackHandle m_handle;
     private long m_timestamp;
 
@@ -43,27 +43,6 @@ public sealed class AnimationPreviewPlayback : IDisposable
     /// </summary>
     public AnimationControllerStatus status
         => m_runtime.TryGetControllerStatus(m_handle, out AnimationControllerStatus value) ? value : default;
-
-    /// <summary>
-    /// Creates an inactive preview for one blend tree using the same runtime that evaluates a controller.
-    /// </summary>
-    /// <param name="asset">
-    /// The detached draft containing the blend tree's parameters and motions.
-    /// </param>
-    /// <param name="tree">
-    /// The blend tree to preview.
-    /// </param>
-    /// <param name="speed">
-    /// The speed of the preview's state.
-    /// </param>
-    /// <returns>
-    /// An owner-thread preview disposed by the caller.
-    /// </returns>
-    public static AnimationPreviewPlayback ForBlendTree(
-        AnimationAsset asset,
-        AnimationBlendTree tree,
-        float speed
-    ) => new(CreatePreviewAsset(tree.id, speed, asset.motions, asset.parameters, [tree]));
 
     /// <summary>
     /// Starts a new sampling-only instance from the preview definition.
@@ -141,6 +120,27 @@ public sealed class AnimationPreviewPlayback : IDisposable
         m_timestamp = 0;
     }
 
+    /// <summary>
+    /// Creates an inactive preview for one blend tree using the same runtime that evaluates a controller.
+    /// </summary>
+    /// <param name="asset">
+    /// The detached draft containing the blend tree's parameters and motions.
+    /// </param>
+    /// <param name="tree">
+    /// The blend tree to preview.
+    /// </param>
+    /// <param name="speed">
+    /// The speed of the preview's state.
+    /// </param>
+    /// <returns>
+    /// An owner-thread preview disposed by the caller.
+    /// </returns>
+    public static AnimationPreviewPlayback ForBlendTree(
+        AnimationAsset asset,
+        AnimationBlendTree tree,
+        float speed
+    ) => new(CreatePreviewAsset(tree.id, speed, asset.motions, asset.parameters, [tree]));
+
     private static AnimationAsset CreatePreviewAsset(
         Guid motion,
         float speed,
@@ -161,8 +161,8 @@ public sealed class AnimationPreviewPlayback : IDisposable
 
     private sealed class SamplingSink : IAnimationBindingSink
     {
-        internal static readonly SamplingSink instance = new();
+        internal static readonly SamplingSink INSTANCE = new();
 
-        public void Apply(ReadOnlySpan<AnimationSample> samples) {}
+        void IAnimationBindingSink.Apply(ReadOnlySpan<AnimationSample> samples) {}
     }
 }

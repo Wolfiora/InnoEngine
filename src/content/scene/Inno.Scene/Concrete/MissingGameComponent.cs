@@ -51,10 +51,6 @@ public sealed class MissingGameComponent : GameComponent
     /// </summary>
     public string missingTypeName { get; }
 
-    internal IReadOnlyDictionary<Guid, Guid> referenceAliases => m_referenceAliases;
-
-    internal IReadOnlyList<AssetDependency> dependencies => m_dependencies;
-
     /// <summary>
     /// Copies the original property snapshots for an explicit migration that understands the missing schema.
     /// </summary>
@@ -63,6 +59,10 @@ public sealed class MissingGameComponent : GameComponent
     /// </returns>
     [ScriptingApiIgnore]
     public byte[] CaptureSerializedState() => (byte[])m_serializedState.Clone();
+
+    internal IReadOnlyDictionary<Guid, Guid> referenceAliases => m_referenceAliases;
+
+    internal IReadOnlyList<AssetDependency> dependencies => m_dependencies;
 
     internal void RestoreState(SceneElementState state)
     {

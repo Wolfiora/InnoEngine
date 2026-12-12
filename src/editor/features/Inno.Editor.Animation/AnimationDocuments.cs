@@ -161,6 +161,20 @@ public sealed partial class AnimationDocuments : EditorModule
         return owner is null ? null : FindPlayer(owner, assetID);
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context) => drafts.Start();
+
+    /// <inheritdoc/>
+    protected override void OnUpdate(EditorContext context) => drafts.Update();
+
+    /// <inheritdoc/>
+    protected override void OnStop(EditorContext context)
+    {
+        m_trackEditors.Clear();
+        trackEditorsChanged?.Invoke();
+        drafts.Dispose();
+    }
+
     internal AnimationLivePlayback? FindPlayer(
         GameObject target,
         Guid assetID
@@ -177,20 +191,6 @@ public sealed partial class AnimationDocuments : EditorModule
 
     internal RuntimeSession? GetPlaySession()
         => m_interactions.TryGetModule(out IEditorPlayModeRuntime? playMode) ? playMode?.session : null;
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => drafts.Start();
-
-    /// <inheritdoc/>
-    protected override void OnUpdate(EditorContext context) => drafts.Update();
-
-    /// <inheritdoc/>
-    protected override void OnStop(EditorContext context)
-    {
-        m_trackEditors.Clear();
-        trackEditorsChanged?.Invoke();
-        drafts.Dispose();
-    }
 
     internal void RequestOpen(Guid assetID) => requestedAssetID = assetID;
 

@@ -7,7 +7,9 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Animation;
 
 [EditorQuery("animation/bindings", description = "Lists binding protocols used by an open Animation draft and available track editors.")]
-internal sealed class AnimationBindingsQuery(AnimationDocuments documents) : EditorQuery<Guid, IReadOnlyList<AnimationBindingsQuery.Binding>>
+internal sealed class AnimationBindingsQuery(
+    AnimationDocuments documents
+) : EditorQuery<Guid, IReadOnlyList<AnimationBindingsQuery.Binding>>
 {
     /// <inheritdoc/>
     protected override IReadOnlyList<Binding> Capture(EditorQueryContext<Guid> context)
@@ -31,7 +33,10 @@ internal sealed class AnimationBindingsQuery(AnimationDocuments documents) : Edi
                 bindings.Add((track.bindingId, null));
             }
         }
-        var editors = documents.trackEditors.ToDictionary(static editor => editor.bindingID, static editor => editor.label);
+        Dictionary<string, string> editors = documents.trackEditors.ToDictionary(
+            static editor => editor.bindingID,
+            static editor => editor.label
+        );
         HashSet<string> used = bindings.Select(static binding => binding.id).ToHashSet(StringComparer.Ordinal);
         foreach (string id in editors.Keys)
         {

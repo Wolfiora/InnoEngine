@@ -68,35 +68,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     public long rejectedPlaybacks => m_rejectedPlaybacks;
 
     /// <summary>
-    /// Creates playback with the session-owned discovered binding catalog and an optional composition binding.
-    /// </summary>
-    /// <param name="owner">
-    /// The receiving runtime subsystem context. Its resource scope owns the catalog and its diagnostics.
-    /// </param>
-    /// <param name="applyUnclaimed">
-    /// Optional owner-thread binding for samples without a registered provider.
-    /// </param>
-    /// <returns>
-    /// A runtime whose playback retires with the receiving session.
-    /// </returns>
-    public static AnimationRuntime Create(
-        RuntimeSubsystemContext owner,
-        Func<AnimationSample, bool>? applyUnclaimed = null
-    ) {
-        ArgumentNullException.ThrowIfNull(owner);
-        DiagnosticReporter diagnostics = owner.resources.Own(
-            owner.diagnostics.CreateReporter(new DiagnosticSource($"inno.animation.bindings.{owner.identities.domainID}", "Animation"))
-        );
-        var bindings = owner.resources.Own(new AnimationBindingRuntime(owner.types, diagnostics, applyUnclaimed));
-        return new AnimationRuntime(owner.events, bindings)
-        {
-            m_reloadDiagnostics = owner.resources.Own(
-                owner.diagnostics.CreateReporter(new DiagnosticSource($"inno.animation.playback.{owner.identities.domainID}", "Animation"))
-            )
-        };
-    }
-
-    /// <summary>
     /// Starts one clip with the runtime's default playback policy.
     /// </summary>
     /// <param name="clip">
@@ -121,6 +92,12 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationClipAsset clip,
         AnimationTarget target
     ) => Play(clip, target, AnimationPlayOptions.defaultValue);
+
+    /// <inheritdoc/>
+    public AnimationPlaybackHandle Play(
+        AnimationAsset controller,
+        AnimationTarget target
+    ) => Play(controller, target, AnimationPlayOptions.defaultValue);
 
     /// <summary>
     /// Starts one clip with an explicit clock, looping, speed, layer, and blend policy.
@@ -160,12 +137,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationClipSnapshot snapshot = AnimationClipSnapshot.Capture(clip);
         return Admit(new Playback(target, options) { clip = snapshot });
     }
-
-    /// <inheritdoc/>
-    public AnimationPlaybackHandle Play(
-        AnimationAsset controller,
-        AnimationTarget target
-    ) => Play(controller, target, AnimationPlayOptions.defaultValue);
 
     /// <inheritdoc/>
     public AnimationPlaybackHandle Play(
@@ -512,12 +483,43 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         }
         AnimationSample[] output = samples
             .Select(static pair => new AnimationSample(pair.Key.target, pair.Key.binding, pair.Value.Complete()))
-            .Concat(extensions.Where(pair => !samples.ContainsKey(pair.Key))
-                .Select(static pair => AnimationSample.FromExtension(pair.Key.target, pair.Key.binding, pair.Value.segment)))
+            .Concat(
+                extensions.Where(pair => !samples.ContainsKey(pair.Key))
+                    .Select(static pair => AnimationSample.FromExtension(pair.Key.target, pair.Key.binding, pair.Value.segment))
+            )
             .OrderBy(static sample => sample.target.persistentID)
             .ThenBy(static sample => sample.binding.value, StringComparer.Ordinal)
             .ToArray();
         m_bindings.Apply(output);
+    }
+
+    /// <summary>
+    /// Creates playback with the session-owned discovered binding catalog and an optional composition binding.
+    /// </summary>
+    /// <param name="owner">
+    /// The receiving runtime subsystem context. Its resource scope owns the catalog and its diagnostics.
+    /// </param>
+    /// <param name="applyUnclaimed">
+    /// Optional owner-thread binding for samples without a registered provider.
+    /// </param>
+    /// <returns>
+    /// A runtime whose playback retires with the receiving session.
+    /// </returns>
+    public static AnimationRuntime Create(
+        RuntimeSubsystemContext owner,
+        Func<AnimationSample, bool>? applyUnclaimed = null
+    ) {
+        ArgumentNullException.ThrowIfNull(owner);
+        DiagnosticReporter diagnostics = owner.resources.Own(
+            owner.diagnostics.CreateReporter(new DiagnosticSource($"inno.animation.bindings.{owner.identities.domainID}", "Animation"))
+        );
+        AnimationBindingRuntime bindings = owner.resources.Own(new AnimationBindingRuntime(owner.types, diagnostics, applyUnclaimed));
+        return new AnimationRuntime(owner.events, bindings)
+        {
+            m_reloadDiagnostics = owner.resources.Own(
+                owner.diagnostics.CreateReporter(new DiagnosticSource($"inno.animation.playback.{owner.identities.domainID}", "Animation"))
+            )
+        };
     }
 
     /// <summary>
@@ -573,11 +575,13 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         }
         if (retired > 0)
         {
-            m_reloadDiagnostics?.Publish(new Diagnostic(
-                "animation.controller.generation-reset",
-                $"The new extension generation retired {retired} controller playback(s). Start new instances to use the new generation.",
-                DiagnosticSeverity.Info
-            ));
+            m_reloadDiagnostics?.Publish(
+                new Diagnostic(
+                    "animation.controller.generation-reset",
+                    $"The new extension generation retired {retired} controller playback(s). Start new instances to use the new generation.",
+                    DiagnosticSeverity.Info
+                )
+            );
         }
     }
 

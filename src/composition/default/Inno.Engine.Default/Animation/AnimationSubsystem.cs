@@ -13,9 +13,6 @@ namespace Inno.Engine.Default;
 /// </summary>
 public static class AnimationSubsystem
 {
-    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => Create(context.session, context.serialization);
-
     /// <summary>
     /// Creates the animation binding used by the default product and isolated execution hosts.
     /// </summary>
@@ -47,4 +44,7 @@ public static class AnimationSubsystem
             return AnimationRuntime.Create(owner, sceneBindings.TryApply);
         });
     }
+
+    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+        => Create(context.session, context.serialization);
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Animation;
@@ -14,24 +15,23 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Catalogs;
 using Inno.Extensibility.Types;
 using Inno.Scene;
-using Xunit;
 
 namespace Inno.Runtime.Tests;
 
-public sealed class LegacyPropertyAnimatorTests
+public sealed class PropertyAnimatorRecoveryTests
 {
     private const string LEGACY_TYPE_ID = "a63fea47-1abc-43c7-89a9-76ab8872adbc";
 
     [Fact]
     public void LegacySceneAndPrefabKeepMissingBytesReferencesAndOverrides()
     {
-        string root = Path.Combine(Path.GetTempPath(), "InnoLegacyAnimator", Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "InnoPropertyAnimatorFixture", Guid.NewGuid().ToString("N"));
         string assetRoot = Path.Combine(root, "Assets");
         Directory.CreateDirectory(assetRoot);
-        var scenePath = AssetPath.Project("Legacy.iscene");
-        var prefabPath = AssetPath.Project("Legacy.iprefab");
-        var sourcePath = AssetPath.Project("Source.ianimation");
-        var overridePath = AssetPath.Project("Override.ianimation");
+        AssetPath scenePath = AssetPath.Project("Legacy.iscene");
+        AssetPath prefabPath = AssetPath.Project("Legacy.iprefab");
+        AssetPath sourcePath = AssetPath.Project("Source.ianimation");
+        AssetPath overridePath = AssetPath.Project("Override.ianimation");
         Guid componentID;
         Guid transformID;
         Guid overrideID;
@@ -49,7 +49,7 @@ public sealed class LegacyPropertyAnimatorTests
                 overrideID = overrideController.identity.persistentID;
 
                 GameObject source = SceneManager.LoadNewScene("Prefab source").CreateObject("Source");
-                LegacyAnimator original = source.AddComponent<LegacyAnimator>();
+                PropertyAnimatorFixture original = source.AddComponent<PropertyAnimatorFixture>();
                 original.controller = sourceController;
                 source.AddComponent<ComponentLink>().target = original;
                 PrefabAsset prefab = PrefabAsset.Capture(source, host.serialization, assets);
@@ -57,7 +57,7 @@ public sealed class LegacyPropertyAnimatorTests
 
                 GameScene scene = SceneManager.LoadNewScene("With override");
                 GameObject instance = prefab.Instantiate(scene, host.serialization, assets);
-                LegacyAnimator animator = instance.GetComponent<LegacyAnimator>()!;
+                PropertyAnimatorFixture animator = instance.GetComponent<PropertyAnimatorFixture>()!;
                 animator.controller = overrideController;
                 animator.enabled = false;
                 componentID = animator.identity.persistentID;
@@ -80,7 +80,7 @@ public sealed class LegacyPropertyAnimatorTests
                 Assert.Equal(componentID, first.identity.persistentID);
                 Assert.Equal(transformID, owner.transform.identity.persistentID);
                 Assert.Equal(2, owner.prefabInstance!.orphanedOverrideCount);
-                var properties = new LegacyAnimator();
+                var properties = new PropertyAnimatorFixture();
                 host.serialization.RestorePropertiesData(
                     properties,
                     originalBytes,
@@ -106,7 +106,7 @@ public sealed class LegacyPropertyAnimatorTests
             {
                 GameScene scene = assets.Load<SceneAsset>(scenePath).Restore(host.serialization, assets);
                 GameObject owner = Assert.Single(scene.GetObjects());
-                LegacyAnimator restored = Assert.Single(owner.GetComponents().OfType<LegacyAnimator>());
+                PropertyAnimatorFixture restored = Assert.Single(owner.GetComponents().OfType<PropertyAnimatorFixture>());
                 Assert.Equal(componentID, restored.identity.persistentID);
                 Assert.Equal(transformID, owner.transform.identity.persistentID);
                 Assert.Same(restored, owner.GetComponent<ComponentLink>()!.target);
@@ -137,12 +137,12 @@ public sealed class LegacyPropertyAnimatorTests
 
     private static EngineHost CreateHost(bool includeLegacyType)
     {
-        Assembly fixtures = typeof(LegacyPropertyAnimatorTests).Assembly;
+        Assembly fixtures = typeof(PropertyAnimatorRecoveryTests).Assembly;
         using var hostClosure = new DotNetAssemblyCatalogSource(typeof(AnimationClipImporter).Assembly, fixtures);
         return new EngineHostBuilder()
             .UseMetadataSources(
                 new StaticAssemblyCatalogSource([..hostClosure.GetAssemblies(), fixtures], [typeof(object).Assembly]),
-                new LegacyTypeCatalogSource(includeLegacyType),
+                new PropertyAnimatorCatalogSource(includeLegacyType),
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
@@ -163,7 +163,7 @@ public sealed class LegacyPropertyAnimatorTests
     );
 
     [StableTypeID(LEGACY_TYPE_ID)]
-    private sealed class LegacyAnimator : GameBehavior
+    private sealed class PropertyAnimatorFixture : GameBehavior
     {
         [SerializableProperty]
         public AnimationAsset? controller { get; set; }
@@ -176,13 +176,14 @@ public sealed class LegacyPropertyAnimatorTests
         public GameComponent? target { get; set; }
     }
 
-    private sealed class LegacyTypeCatalogSource(bool includeLegacyType) : ITypeCatalogSource
+    private sealed class PropertyAnimatorCatalogSource(bool includeLegacyType) : ITypeCatalogSource
     {
         private readonly ReflectionTypeCatalogSource m_source = new();
 
         public IReadOnlyList<Type> GetTypes(Assembly assembly)
-            => includeLegacyType ? m_source.GetTypes(assembly)
-               : m_source.GetTypes(assembly).Where(static type => type != typeof(LegacyAnimator)).ToArray();
+            => includeLegacyType
+               ? m_source.GetTypes(assembly)
+               : m_source.GetTypes(assembly).Where(static type => type != typeof(PropertyAnimatorFixture)).ToArray();
 
         public TypeCatalogMetadata GetMetadata(Type type) => m_source.GetMetadata(type);
 
