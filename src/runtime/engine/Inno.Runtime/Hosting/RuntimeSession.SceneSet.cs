@@ -80,22 +80,84 @@ public sealed partial class RuntimeSession
         SerializationContext? context = null,
         Action<GameScene>? initialize = null
     ) {
+        if (m_scenePreparation is not null)
+        {
+            throw new InvalidOperationException("Use the active scene preparation to restore its checkpoint.");
+        }
+        RestoreSceneSetCore(payloads, activeSceneID, context, initialize, []);
+    }
+
+    /// <summary>
+    /// Suspends lifecycle callbacks while a new session accepts successive immutable scene checkpoints.
+    /// </summary>
+    /// <returns>
+    /// The preparation lease. Dispose it on the session owner before the first simulation frame.
+    /// </returns>
+    /// <remarks>
+    /// Use with an empty world. The lease owns scene restoration until released. Do not edit or advance the world
+    /// while preparing it. Discard the candidate session if preparation fails.
+    /// </remarks>
+    public RuntimeScenePreparation BeginScenePreparation()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_hasTicked || m_scenePreparation is not null || scenes.loadedScenes.Count != 0)
+        {
+            throw new InvalidOperationException("Scene preparation requires exclusive access to a new empty runtime world.");
+        }
+        m_scenePreparation = new RuntimeScenePreparation(this);
+        return m_scenePreparation;
+    }
+
+    internal void EndScenePreparation() => m_scenePreparation = null;
+
+    internal void RestoreSceneSetCore(
+        IReadOnlyList<ReadOnlyMemory<byte>> payloads,
+        Guid? activeSceneID,
+        SerializationContext? context,
+        Action<GameScene>? initialize,
+        IReadOnlyList<(GameScene scene, ReadOnlyMemory<byte> payload)> previous
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(payloads);
         using IDisposable admission = m_host.generations.AcquireRead("restore a runtime scene set");
         using IDisposable scope = EnterExecutionScope();
-        if (scenes.loadedScenes.Count != 0)
+        IReadOnlyList<GameScene> loaded = scenes.loadedScenes;
+        if (loaded.Count != previous.Count)
         {
-            throw new InvalidOperationException("Restoring a scene set requires an empty runtime world.");
+            throw new InvalidOperationException("The destination world does not match the scene preparation.");
         }
+        for (int index = 0; index < loaded.Count; index++)
+        {
+            if (loaded[index] != previous[index].scene)
+            {
+                throw new InvalidOperationException("The prepared scenes changed outside restoration.");
+            }
+        }
+
         context ??= CreateSceneSetContext();
         using SerializationGeneration serialization = m_host.serialization.CaptureGeneration();
         try
         {
-            foreach (ReadOnlyMemory<byte> payload in payloads)
+            // Vacate all changed slots first so a moved scene or member can reclaim its persistent identity.
+            for (int index = previous.Count - 1; index >= 0; index--)
             {
-                GameScene scene = serialization.Deserialize<GameScene>(payload.Span, context);
+                if (index >= payloads.Count || !previous[index].payload.Equals(payloads[index]))
+                {
+                    _ = scenes.UnloadScene(previous[index].scene);
+                }
+            }
+            for (int index = 0; index < payloads.Count; index++)
+            {
+                if (index < previous.Count && previous[index].payload.Equals(payloads[index]))
+                {
+                    continue;
+                }
+                GameScene scene = serialization.Deserialize<GameScene>(payloads[index].Span, context);
                 scenes.LoadSceneAdditive(scene, makeActive: false, initialize: initialize);
+                if (previous.Count != 0)
+                {
+                    scenes.SetSceneIndex(scene, index);
+                }
             }
             if (activeSceneID is Guid id)
             {
@@ -104,6 +166,10 @@ public sealed partial class RuntimeSession
                     throw new InvalidDataException("The active scene identity is absent from the restored scene set.");
                 }
                 scenes.SetActiveScene(active);
+            }
+            else if (previous.Count != 0 && payloads.Count != 0)
+            {
+                scenes.SetActiveScene(scenes.loadedScenes[0]);
             }
         }
         catch (Exception failure)

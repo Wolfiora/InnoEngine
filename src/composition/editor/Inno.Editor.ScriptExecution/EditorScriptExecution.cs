@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
@@ -96,8 +95,8 @@ public static class EditorScriptExecution
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
-            using IDisposable preparation = world.scenes.SuspendLifecycle();
-            Restore(world, sceneSet);
+            using RuntimeScenePreparation preparation = world.BeginScenePreparation();
+            Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
             (int width, int height)? outputSize = sceneSet.outputSize;
             long frameNumber = 0;
@@ -270,6 +269,15 @@ public static class EditorScriptExecution
                 }
             }
 
+            void Restore(ScriptExecutionSceneSet snapshot)
+            {
+                preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
+                if (!snapshot.simulationState.IsEmpty)
+                {
+                    world.RestoreSimulationState(snapshot.simulationState.Span);
+                }
+            }
+
             bool UpdateHierarchy()
             {
                 IReadOnlyList<GameScene> scenes = world.scenes.loadedScenes;
@@ -355,7 +363,15 @@ public static class EditorScriptExecution
                         {
                             throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
                         }
-                        sceneSet = RestorePreparation(world, channel, preparationJournal, sceneSet, cancellationToken);
+                        sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
+                        if (sceneSet.randomSeed.HasValue || sceneSet.simulationState.IsEmpty)
+                        {
+                            throw new InvalidDataException("A preparation refresh requires a live simulation checkpoint.");
+                        }
+                        Restore(sceneSet);
                         _ = UpdateHierarchy();
                         outputSize = sceneSet.outputSize;
                         PrepareRendering();
@@ -383,46 +399,6 @@ public static class EditorScriptExecution
                         .GetResult();
                 }
             }
-        }
-    }
-
-    private static ScriptExecutionSceneSet RestorePreparation(
-        RuntimeSession world,
-        ScriptExecutionChannel channel,
-        ScriptExecutionSceneJournal journal,
-        ScriptExecutionSceneSet previous,
-        CancellationToken cancellationToken
-    ) {
-        ScriptExecutionSceneSet scenes = ScriptExecutionSceneSet.ReceiveAsync(channel, journal, cancellationToken)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
-        if (scenes.randomSeed.HasValue || scenes.simulationState.IsEmpty)
-        {
-            throw new InvalidDataException("A preparation refresh requires a live simulation checkpoint.");
-        }
-        // The journal shares immutable buffers only for byte-identical scenes in the same slots.
-        if (previous.activeSceneID == scenes.activeSceneID && previous.scenes.SequenceEqual(scenes.scenes))
-        {
-            world.RestoreSimulationState(scenes.simulationState.Span);
-            return scenes;
-        }
-        using (world.EnterExecutionScope())
-        {
-            world.scenes.UnloadAllScenes();
-        }
-        Restore(world, scenes);
-        return scenes;
-    }
-
-    private static void Restore(
-        RuntimeSession world,
-        ScriptExecutionSceneSet sceneSet
-    ) {
-        world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
-        if (!sceneSet.simulationState.IsEmpty)
-        {
-            world.RestoreSimulationState(sceneSet.simulationState.Span);
         }
     }
 

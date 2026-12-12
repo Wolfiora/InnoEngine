@@ -162,6 +162,34 @@ public sealed class RuntimeSessionTests : IDisposable
         Assert.Equal(activeID, capturedActive);
         Assert.Equal(firstPayload.ToArray(), captured[0].ToArray());
         Assert.Equal(secondPayload.ToArray(), captured[1].ToArray());
+
+        using RuntimeSession candidate = destinationHost.CreateSession(CreateOptions("candidate", RuntimeSessionKind.Play));
+        using RuntimeScenePreparation preparation = candidate.BeginScenePreparation();
+        Assert.Throws<InvalidOperationException>(() => candidate.BeginScenePreparation());
+        Assert.Throws<InvalidOperationException>(() => candidate.Tick(0.02f));
+        preparation.Restore(captured, capturedActive);
+        GameScene original = candidate.scenes.loadedScenes[0];
+        GameScene retained = candidate.scenes.loadedScenes[1];
+        Guid firstID = original.identity.persistentID;
+        preparation.Restore(captured, firstID);
+        Assert.Same(original, candidate.scenes.activeScene);
+        Assert.Same(retained, candidate.scenes.loadedScenes[1]);
+        using (source.EnterExecutionScope())
+        {
+            GameScene first = source.scenes.loadedScenes[0];
+            first.name = "Updated";
+            firstPayload = sourceHost.serialization.Serialize(first, context);
+        }
+        preparation.Restore([firstPayload, captured[1]], activeID);
+        Assert.True(original.isDestroyed);
+        Assert.Equal("Updated", candidate.scenes.loadedScenes[0].name);
+        Assert.Equal(firstID, candidate.scenes.loadedScenes[0].identity.persistentID);
+        Assert.Same(retained, candidate.scenes.loadedScenes[1]);
+        Assert.Same(retained, candidate.scenes.activeScene);
+        Assert.Throws<InvalidDataException>(() => preparation.Restore([ReadOnlyMemory<byte>.Empty, captured[1]], activeID));
+        Assert.Empty(candidate.scenes.loadedScenes);
+        Assert.True(retained.isDestroyed);
+        Assert.Equal(2, destination.scenes.loadedScenes.Count);
     }
 
     [Fact]
