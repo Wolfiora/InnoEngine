@@ -349,6 +349,10 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         try
         {
             ScriptCompilationResult result = compilation.GetAwaiter().GetResult();
+            if (WaitForLatestInputs(ticket))
+            {
+                return;
+            }
             ScriptDiagnosticPublisher.PublishCompilation(result);
             if (result.success)
             {
@@ -356,7 +360,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
                 bool activated = m_manager.ApplyPendingReload();
                 if (!activated && m_manager.isCompilationPending)
                 {
-                    ticket?.MarkSuperseded();
+                    _ = WaitForLatestInputs(ticket);
                     return;
                 }
 
@@ -416,6 +420,20 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
                                             && m_manager?.isUnloadVerificationPending != true
                                             && m_manager?.isCompilationPending != true;
         }
+    }
+
+    private bool WaitForLatestInputs(ScriptCompilationTicket? ticket)
+    {
+        if (m_manager?.isCompilationPending != true)
+        {
+            return false;
+        }
+        if (ticket is { isCompleted: false } && ReferenceEquals(m_currentTicket, ticket))
+        {
+            ticket.MarkWaitingForLatestInputs();
+            m_explicitReloadPending = true;
+        }
+        return true;
     }
 
     private void CompleteAfterRetirement(PendingCompletion completion)

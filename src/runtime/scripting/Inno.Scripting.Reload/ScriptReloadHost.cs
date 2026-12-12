@@ -402,16 +402,22 @@ public sealed class ScriptReloadHost : IDisposable
         lock (m_sync)
         {
             ThrowIfFaultedLocked();
-            if (m_modules.generations.state == GenerationState.AwaitingCollection)
+            if (!CanStartCompilationLocked())
             {
                 compilation = null;
                 return false;
             }
-            long elapsed = Environment.TickCount64 - m_lastCompileRequestTimestamp;
-            if (m_requestedReload == ScriptReloadRequest.None
-                || isCompiling
-                || !m_compileWithoutDebounce && elapsed < m_options.debounceMilliseconds
-            ) {
+        }
+        if (m_assets.isInitialized)
+        {
+            // Fold asset notifications into the request that will capture their inputs.
+            m_assets.Update();
+        }
+        lock (m_sync)
+        {
+            ThrowIfFaultedLocked();
+            if (!CanStartCompilationLocked())
+            {
                 compilation = null;
                 return false;
             }
@@ -420,16 +426,18 @@ public sealed class ScriptReloadHost : IDisposable
             m_requestedReload = ScriptReloadRequest.None;
             m_compileWithoutDebounce = false;
         }
-        if (m_assets.isInitialized)
-        {
-            m_assets.Update();
-        }
         PluginUnavailabilityPlan? unavailability = request == ScriptReloadRequest.ReloadPlugins
                                                    ? CapturePluginUnavailabilityPlan()
                                                    : null;
         compilation = CompileAsync(request, unavailability, operation).AsTask();
         return true;
     }
+
+    private bool CanStartCompilationLocked()
+        => m_modules.generations.state != GenerationState.AwaitingCollection
+           && m_requestedReload != ScriptReloadRequest.None
+           && !isCompiling
+           && (m_compileWithoutDebounce || Environment.TickCount64 - m_lastCompileRequestTimestamp >= m_options.debounceMilliseconds);
 
     /// <summary>
     /// Applies the latest compiled generation at a main-thread safe point. When compilation fails, removal
