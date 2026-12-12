@@ -1,0 +1,76 @@
+using System;
+using System.Buffers;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Connects the private execution role of the installed Editor to its launching process.
+/// </summary>
+public static class ScriptExecutionWorker
+{
+    /// <summary>
+    /// Identifies the private role before it enters normal Editor composition.
+    /// </summary>
+    public const string ARGUMENT = "--script-execution-worker";
+
+    internal const string PIPE_VARIABLE = "INNO_SCRIPT_EXECUTION_PIPE";
+    internal const string SECRET_VARIABLE = "INNO_SCRIPT_EXECUTION_SECRET";
+    internal const PipeOptions PIPE_OPTIONS = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+    internal static readonly TimeSpan STARTUP_TIMEOUT = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Authenticates the launching Editor and serves its generation until the connection closes.
+    /// </summary>
+    /// <param name="productBuildID">
+    /// The build identity of this installed product entry.
+    /// </param>
+    /// <param name="serve">
+    /// The worker composition entry, called once after handshake with the authenticated identity and borrowed channel.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels startup and the active worker service.
+    /// </param>
+    /// <returns>
+    /// A task that completes after worker service and connection teardown.
+    /// </returns>
+    public static async Task RunAsync(
+        Guid productBuildID,
+        Func<ScriptExecutionIdentity, ScriptExecutionChannel, CancellationToken, Task> serve,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(serve);
+        string? pipeName = Environment.GetEnvironmentVariable(PIPE_VARIABLE);
+        string? encoded = Environment.GetEnvironmentVariable(SECRET_VARIABLE);
+        Environment.SetEnvironmentVariable(PIPE_VARIABLE, null);
+        Environment.SetEnvironmentVariable(SECRET_VARIABLE, null);
+        var secret = new byte[HMACSHA256.HashSizeInBytes];
+        if (!Guid.TryParseExact(pipeName, "N", out _)
+            || encoded is not { Length: HMACSHA256.HashSizeInBytes * 2 }
+            || Convert.FromHexString(encoded, secret, out _, out _) != OperationStatus.Done
+        ) {
+            CryptographicOperations.ZeroMemory(secret);
+            throw new InvalidDataException("Script execution requires a private launch from the Editor.");
+        }
+        using var pipe = new NamedPipeClientStream(".", pipeName!, PipeDirection.InOut, PIPE_OPTIONS);
+        var channel = new ScriptExecutionChannel(pipe, pipe);
+        ScriptExecutionIdentity identity;
+        try
+        {
+            using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startup.CancelAfter(STARTUP_TIMEOUT);
+            await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
+            identity = await ScriptExecutionHandshake.AcceptAsync(channel, productBuildID, secret, startup.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
+        await serve(identity, channel, cancellationToken).ConfigureAwait(false);
+    }
+}

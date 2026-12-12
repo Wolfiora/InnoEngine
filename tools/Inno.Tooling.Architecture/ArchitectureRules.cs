@@ -16,6 +16,7 @@ internal static partial class ArchitectureRules
         "Inno.Editor.",
         "Inno.Build",
         "Inno.Scripting.Compiler",
+        "Inno.Scripting.Execution.Contracts",
         "Inno.Scripting.Reload",
         "Inno.Assets.Pipeline",
         "Inno.Rendering.Assets.Authoring",
@@ -78,6 +79,7 @@ internal static partial class ArchitectureRules
         Dictionary<string, ProjectNode> graph = LoadProjectGraph(repositoryRoot, failures);
         ValidateCycles(repositoryRoot, graph, failures);
         ValidateConceptualLayerReferences(graph, failures);
+        ValidateScriptExecutionContracts(graph, failures);
         ValidateCompositionShellBoundaries(graph, failures);
         ValidatePlayerClosure(repositoryRoot, graph, failures);
         ValidateRemovedProjects(repositoryRoot, failures);
@@ -687,6 +689,26 @@ internal static partial class ArchitectureRules
                 failures.Add(
                     $"{host.relative}: product composition cannot reference concrete adapter project {target.relative}; use Inno.Adapter.Default and neutral contracts."
                 );
+            }
+        }
+    }
+
+    private static void ValidateScriptExecutionContracts(
+        IReadOnlyDictionary<string, ProjectNode> graph,
+        ICollection<string> failures
+    ) {
+        const string contracts = "Inno.Scripting.Execution.Contracts";
+        foreach (ProjectNode project in graph.Values)
+        {
+            if (project.name == contracts && project.references.Count > 0)
+            {
+                failures.Add($"{project.relative}: execution contracts cannot reference engine implementation projects.");
+            }
+            if (project.references.Any(static target => target.name == contracts)
+                && !RepositorySourceInventory.IsTestPath(project.relative)
+                && project.name is not ("Inno.Scripting.Reload" or "Inno.Editor.ScriptExecution" or "InnoEngine.Editor")
+            ) {
+                failures.Add($"{project.relative}: execution contracts belong to the reload owner and Editor execution entry.");
             }
         }
     }

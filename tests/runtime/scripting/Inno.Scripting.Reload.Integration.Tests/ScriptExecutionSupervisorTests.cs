@@ -1,0 +1,112 @@
+using System;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload.Integration.Tests;
+
+public sealed class ScriptExecutionSupervisorTests
+{
+    [Fact]
+    public async Task PublicationRevokesTheOldWorkerAndRetirementFreesItsSlotAfterExit()
+    {
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        ScriptExecutionIdentity third = first with { generation = 3 };
+        var oldLease = new WorkerLease(first.generation);
+        var newLease = new WorkerLease(second.generation);
+        var blockedLease = new WorkerLease(third.generation);
+        var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready"));
+        try
+        {
+            Assert.True(await supervisor.StageAsync(first, oldLease, oldLease.PrepareAsync));
+            Assert.False(supervisor.HasAuthority(first));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.True(await supervisor.StageAsync(second, newLease, newLease.PrepareAsync));
+            Assert.NotEqual(oldLease.pid, newLease.pid);
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.False(supervisor.HasAuthority(second));
+            Assert.False(supervisor.TryPublish(second, expectedActive: null));
+            Assert.False(await supervisor.StageAsync(third, blockedLease, blockedLease.PrepareAsync));
+            Assert.True(blockedLease.disposedAfterExit);
+
+            Assert.True(supervisor.TryPublish(second, first));
+            Assert.False(supervisor.HasAuthority(first));
+            Assert.True(supervisor.HasAuthority(second));
+            Assert.False(oldLease.disposedAfterExit);
+            Assert.True(await supervisor.RetireInactiveAsync());
+            Assert.True(oldLease.disposedAfterExit);
+            Assert.True(IsRunning(newLease.pid));
+        }
+        finally
+        {
+            await supervisor.DisposeAsync();
+        }
+        Assert.False(supervisor.HasAuthority(second));
+        Assert.True(newLease.disposedAfterExit);
+    }
+
+    [Fact]
+    public async Task FailedCandidatePreparationPreservesTheActiveProcess()
+    {
+        Guid build = ScriptExecutionTestHost.buildID;
+        var active = new ScriptExecutionIdentity(build, Guid.NewGuid(), 10);
+        ScriptExecutionIdentity rejected = active with { generation = 11 };
+        var activeLease = new WorkerLease(active.generation);
+        var rejectedLease = new WorkerLease(rejected.generation);
+        await using var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch());
+        Assert.True(await supervisor.StageAsync(active, activeLease, activeLease.PrepareAsync));
+        Assert.True(supervisor.TryPublish(active, expectedActive: null));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.StageAsync(rejected, rejectedLease, RejectAsync).AsTask());
+        Assert.True(rejectedLease.disposedAfterExit);
+        Assert.False(supervisor.TryPublish(rejected, active));
+        Assert.True(supervisor.HasAuthority(active));
+        Assert.True(IsRunning(activeLease.pid));
+
+        async Task RejectAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            await rejectedLease.PrepareAsync(channel, cancellationToken);
+            throw new InvalidDataException("Candidate manifest is invalid.");
+        }
+    }
+
+    private static bool IsRunning(int pid)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private sealed class WorkerLease(long generation) : IDisposable
+    {
+        public void Dispose() => disposedAfterExit = pid == 0 || !IsRunning(pid);
+
+        internal int pid { get; private set; }
+
+        internal bool disposedAfterExit { get; private set; }
+
+        internal async Task PrepareAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            byte[] ready = Assert.IsType<byte[]>(await channel.ReadAsync(cancellationToken));
+            Assert.Equal(generation, BinaryPrimitives.ReadInt64LittleEndian(ready.AsSpan(sizeof(int))));
+            pid = BinaryPrimitives.ReadInt32LittleEndian(ready);
+            Assert.True(IsRunning(pid));
+        }
+    }
+}
