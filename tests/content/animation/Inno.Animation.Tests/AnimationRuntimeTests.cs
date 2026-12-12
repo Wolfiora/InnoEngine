@@ -326,6 +326,53 @@ public sealed class AnimationRuntimeTests
         Assert.Equal(0.75f, time);
     }
 
+    [Fact]
+    public void CrossfadeDeliversLoopStartWhenTheSourceWrapsAtTheDominanceBoundary()
+    {
+        var events = new EventDispatcher();
+        using EventHub hub = events.CreateHub();
+        List<AnimationMarkerEvent> markers = [];
+        using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
+        using var runtime = new AnimationRuntime(events, new RecordingSink());
+        var source = new AnimationMotion
+        {
+            frameCount = 1,
+            sampleRate = 3,
+            loop = true,
+            events = [new AnimationEventMarker { time = 0f, eventId = "source-loop" }]
+        };
+        var destination = new AnimationMotion { frameCount = 5, sampleRate = 3 };
+        var parameter = new AnimationParameter { isFloat = true };
+        var blend = new AnimationBlendTree
+        {
+            parameterID = parameter.id,
+            children =
+            [
+                new AnimationBlendChild { motionID = source.id, threshold = 0f },
+                new AnimationBlendChild { motionID = destination.id, threshold = 1f }
+            ]
+        };
+        var from = new AnimationState { motionID = blend.id };
+        var to = new AnimationState { motionID = destination.id };
+        var asset = new AnimationAsset
+        {
+            defaultState = from.id,
+            states = [from, to],
+            motions = [source, destination],
+            parameters = [parameter],
+            blendTrees = [blend],
+            transitions = [new AnimationTransition { from = from.id, to = to.id, durationSeconds = 1.5625f }]
+        };
+        AnimationPlaybackHandle handle = runtime.Play(asset, AnimationTarget.samplingOnly);
+        Assert.True(runtime.SetFloat(handle, parameter.id, 0.5f));
+
+        runtime.Update(0.21875f, 0.21875f);
+        runtime.Update(1f, 1f);
+        events.Flush();
+
+        Assert.Equal("source-loop", Assert.Single(markers).eventID);
+    }
+
     [Theory]
     [InlineData(true, 0.25f)]
     [InlineData(false, 1f)]

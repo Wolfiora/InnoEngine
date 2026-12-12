@@ -69,7 +69,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     /// <summary>
     /// Gets the dominant motion's current clip-local position using its authored looping rule.
     /// </summary>
-    public double motionSeconds => GetDominantMotion(0d, out double seconds, out _, out _)?.LocalTime(seconds) ?? 0d;
+    public double motionSeconds => GetDominantMotion(0d, 0d, out double seconds, out _, out _)?.LocalTime(seconds) ?? 0d;
 
     /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetBool"/>
     public bool TryGetBool(
@@ -188,41 +188,49 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     /// <summary>
     /// Reads the dominant motion and its local clock within the current controller step.
     /// </summary>
-    /// <param name="offset">
-    /// The finite non-negative offset in controller seconds from the start of the step.
+    /// <param name="startOffset">
+    /// The finite nonnegative offset in controller seconds from the start of the step.
     /// </param>
-    /// <param name="seconds">
-    /// Receives the elapsed motion-local seconds including completed loops.
+    /// <param name="endOffset">
+    /// The finite end offset in controller seconds, no earlier than the start offset.
     /// </param>
-    /// <param name="rate">
-    /// Receives the motion-local rate per second of controller time.
+    /// <param name="start">
+    /// Receives the motion's elapsed seconds at the start, including completed loops.
     /// </param>
-    /// <param name="window">
-    /// Receives the number of controller seconds until the dominant motion changes, or positive infinity.
+    /// <param name="end">
+    /// Receives the elapsed seconds for the same motion at the end of its dominance window.
+    /// </param>
+    /// <param name="coveredUntil">
+    /// Receives the earlier of the requested end offset and the next dominance boundary.
     /// </param>
     /// <returns>
     /// The authored motion borrowed for this evaluation, or null when there is no motion.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The offset is negative or non-finite.
+    /// The start offset is negative, the end precedes the start, or either offset is non-finite.
     /// </exception>
     public AnimationMotion? GetDominantMotion(
-        double offset,
-        out double seconds,
-        out double rate,
-        out double window
+        double startOffset,
+        double endOffset,
+        out double start,
+        out double end,
+        out double coveredUntil
     ) {
-        if (!double.IsFinite(offset) || offset < 0d)
+        if (!double.IsFinite(startOffset) || startOffset < 0d)
         {
-            throw new ArgumentOutOfRangeException(nameof(offset));
+            throw new ArgumentOutOfRangeException(nameof(startOffset));
+        }
+        if (!double.IsFinite(endOffset) || endOffset < startOffset)
+        {
+            throw new ArgumentOutOfRangeException(nameof(endOffset));
         }
         double untilSwitch = m_transition.to == Guid.Empty
                              ? double.PositiveInfinity
                              : m_transition.durationSeconds * 0.5d - m_transitionElapsed;
-        bool destination = offset >= untilSwitch;
-        window = destination ? double.PositiveInfinity : untilSwitch - offset;
-        seconds = 0d;
-        rate = 0d;
+        bool destination = startOffset >= untilSwitch;
+        coveredUntil = destination ? endOffset : Math.Min(endOffset, untilSwitch);
+        start = 0d;
+        end = 0d;
         if (!m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
         {
             return null;
@@ -233,9 +241,9 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         {
             return null;
         }
-        double elapsed = AdvanceMotion(destination ? m_destinationElapsed : m_elapsed, offset, current.speed);
-        seconds = TimeAtPhase(motion, elapsed, blend.duration);
-        rate = MotionRate(current.speed) * (motion.duration / blend.duration);
+        double elapsed = destination ? m_destinationElapsed : m_elapsed;
+        start = TimeAtPhase(motion, AdvanceMotion(elapsed, startOffset, current.speed), blend.duration);
+        end = TimeAtPhase(motion, AdvanceMotion(elapsed, coveredUntil, current.speed), blend.duration);
         return motion;
     }
 
@@ -279,7 +287,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         string bindingID,
         out AnimationExtensionSegment segment
     ) {
-        if (GetDominantMotion(0d, out double seconds, out _, out _) is { } motion)
+        if (GetDominantMotion(0d, 0d, out double seconds, out _, out _) is { } motion)
         {
             return motion.TrySampleExtensionSegment(bindingID, seconds, out segment);
         }

@@ -605,7 +605,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 
         AnimationClipSnapshot clip = playback.clip!;
         double total = playback.time + delta;
-        EmitMarkers(handle, clip.events, clip.duration, playback.time, delta, playback.options.loop);
+        EmitMarkers(handle, clip.events, clip.duration, playback.time, total, playback.options.loop);
         playback.time = playback.options.loop ? total % clip.duration : Math.Min(total, clip.duration);
         return !playback.options.loop && total >= clip.duration;
     }
@@ -618,14 +618,19 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         double offset = 0d;
         while (offset < delta)
         {
-            AnimationMotion? motion = controller.GetDominantMotion(offset, out double start, out double rate, out double window);
-            double step = Math.Min(delta - offset, window);
+            AnimationMotion? motion = controller.GetDominantMotion(
+                offset,
+                delta,
+                out double start,
+                out double end,
+                out double coveredUntil
+            );
             if (motion is not null)
             {
                 // A marker at the end of a dominance window belongs to the motion that reached it.
-                EmitMarkers(handle, motion.events, motion.duration, start, step * rate, motion.loop);
+                EmitMarkers(handle, motion.events, motion.duration, start, end, motion.loop);
             }
-            offset += step;
+            offset = coveredUntil;
         }
     }
 
@@ -634,31 +639,32 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationEventMarker[] markers,
         double duration,
         double start,
-        double delta,
+        double end,
         bool loop
     ) {
-        if (m_events is null || markers.Length == 0 || delta <= 0d)
+        if (m_events is null || markers.Length == 0 || end <= start)
         {
             return;
         }
         if (!loop)
         {
-            EmitMarkerInterval(handle, markers, duration, start, Math.Min(start + delta, duration));
+            EmitMarkerInterval(handle, markers, duration, start, Math.Min(end, duration));
             return;
         }
 
         double cursor = start % duration;
-        double remaining = delta;
-        for (int cycle = 0; cycle < MAX_MARKER_CYCLES_PER_UPDATE && remaining > 0d; cycle++)
+        double endCursor = end % duration;
+        // Removing both local offsets leaves a whole number of authored durations.
+        double wraps = Math.Round(((end - start) + (cursor - endCursor)) / duration);
+        for (int cycle = 0; cycle < wraps && cycle < MAX_MARKER_CYCLES_PER_UPDATE; cycle++)
         {
-            double segment = Math.Min(remaining, duration - cursor);
-            EmitMarkerInterval(handle, markers, duration, cursor, cursor + segment);
-            remaining -= segment;
-            if (cursor + segment >= duration)
-            {
-                EmitMarkerInterval(handle, markers, duration, -1d, 0d);
-            }
+            EmitMarkerInterval(handle, markers, duration, cursor, duration);
+            EmitMarkerInterval(handle, markers, duration, -1d, 0d);
             cursor = 0d;
+        }
+        if (wraps < MAX_MARKER_CYCLES_PER_UPDATE)
+        {
+            EmitMarkerInterval(handle, markers, duration, cursor, endCursor);
         }
     }
 
