@@ -58,7 +58,6 @@ public sealed class ScriptReloadHost : IDisposable
     private ScriptCompilationResult? m_lastCompilation;
     private AssemblyModuleHandle? m_runtimeScriptModule;
     private AssemblyModuleHandle? m_editorScriptModule;
-    private string? m_activeCompilationDirectory;
     private ScriptReloadProgress m_progress = new(0, 0f, "Waiting for script changes.", false);
     private long m_progressOperation;
     private long m_activeProgressOperation;
@@ -237,6 +236,20 @@ public sealed class ScriptReloadHost : IDisposable
             lock (m_sync)
             {
                 return m_lastCompilation;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the compilation whose modules are authoritative for authoring. A rejected candidate leaves it intact.
+    /// </summary>
+    public ScriptCompilationResult? activeCompilation
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                return m_activeCompilation;
             }
         }
     }
@@ -494,9 +507,6 @@ public sealed class ScriptReloadHost : IDisposable
             IAssemblyUnloadProbe unload = PublishGeneration(reload);
             m_modules.generations.TrackRetirement(unload);
             m_retiringProgressOperation = pending.operationID;
-            m_activeCompilationDirectory = pending.unavailability is null
-                                           ? pending.compilation.outputDirectory
-                                           : null;
             RefreshModuleHandles();
             UpdateActiveFingerprints(plan);
             string completedStatus = pending.unavailability is null
@@ -602,7 +612,6 @@ public sealed class ScriptReloadHost : IDisposable
                         m_assets.Rescan();
                     }
                 }
-                m_activeCompilationDirectory = null;
                 m_activeCompilation = null;
             }
             finally
@@ -778,7 +787,7 @@ public sealed class ScriptReloadHost : IDisposable
                 if (!result.success || result.outputDirectory != m_lastCompilation?.outputDirectory)
                 {
                     string? previous = m_lastCompilation?.outputDirectory;
-                    _ = m_compiler.CollectArtifacts([m_activeCompilationDirectory, previous, result.outputDirectory]);
+                    _ = m_compiler.CollectArtifacts([activeCompilation?.outputDirectory, previous, result.outputDirectory]);
                 }
             }
             catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
@@ -1028,7 +1037,7 @@ public sealed class ScriptReloadHost : IDisposable
         }
         if (string.Equals(
             pending.compilation.outputDirectory,
-            m_activeCompilationDirectory,
+            activeCompilation?.outputDirectory,
             StringComparison.OrdinalIgnoreCase
         )) {
             return new ReloadPlan([], []);

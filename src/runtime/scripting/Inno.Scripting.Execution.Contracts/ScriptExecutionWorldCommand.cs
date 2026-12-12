@@ -28,5 +28,17 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Reads a serialized property on a persistent scene object between frames.
     /// </summary>
-    ReadProperty
+    ReadProperty,
+    /// <summary>
+    /// Restores an independent preview in the current generation.
+    /// </summary>
+    OpenPreview,
+    /// <summary>
+    /// Addresses only the next operation to an existing preview.
+    /// </summary>
+    AddressPreview,
+    /// <summary>
+    /// Retires one preview without retiring sibling worlds.
+    /// </summary>
+    ClosePreview
 }

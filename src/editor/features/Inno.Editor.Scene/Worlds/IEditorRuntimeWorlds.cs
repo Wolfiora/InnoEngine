@@ -20,9 +20,15 @@ public interface IEditorRuntimeWorlds
     /// <param name="session">
     /// A live session whose identity domain is registered with the Editor interactions.
     /// </param>
+    /// <param name="refresh">
+    /// Refreshes detached presentation data on the owner thread before resolving a query in this domain.
+    /// </param>
     /// <returns>
     /// A registration that removes the world from scene queries when disposed.
     /// </returns>
     [ScriptingApiIgnore]
-    IDisposable Register(RuntimeSession session);
+    IDisposable Register(
+        RuntimeSession session,
+        Action? refresh = null
+    );
 }

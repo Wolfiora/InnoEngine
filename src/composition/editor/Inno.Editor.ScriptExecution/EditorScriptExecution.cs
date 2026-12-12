@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Content;
 using Inno.Core.Input;
@@ -16,6 +17,7 @@ using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
+using Inno.Storage.Runtime;
 
 namespace Inno.Editor.ScriptExecution;
 
@@ -86,18 +88,8 @@ public static class EditorScriptExecution
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
             var input = new FrameInputBackend();
-            using RuntimeSession world = host.CreateSession(
-                new RuntimeSessionOptions
-                {
-                    kind = RuntimeSessionKind.Play,
-                    contentStore = content,
-                    randomSeed = sceneSet.randomSeed,
-                    createSubsystems = _ => [
-                        RuntimeSubsystemBinding.For(owner => new InputRuntime(input, owner.identities, owner.events)),
-                        AnimationRuntime.CreateBinding()
-                    ]
-                }
-            );
+            using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
+            var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             Restore(world, sceneSet);
             EditorExecutionRendering? rendering = null;
@@ -112,6 +104,138 @@ public static class EditorScriptExecution
             finally
             {
                 rendering?.Dispose();
+                foreach (var preview in previews.Values)
+                {
+                    preview.session.Dispose();
+                }
+            }
+
+            RuntimeSession CreateWorld(
+                RuntimeSessionKind kind,
+                FrameInputBackend backend,
+                int? seed
+            ) => host.CreateSession(new RuntimeSessionOptions
+            {
+                kind = kind,
+                contentStore = content,
+                randomSeed = seed,
+                createSubsystems = _ =>
+                {
+                    List<RuntimeSubsystemBinding> bindings =
+                    [
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
+                        AnimationRuntime.CreateBinding()
+                    ];
+                    if (kind == RuntimeSessionKind.Preview)
+                    {
+                        bindings.Add(RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage())));
+                    }
+                    return bindings;
+                }
+            });
+
+            ScriptExecutionWorldState? OpenPreview(Guid id)
+            {
+                ScriptExecutionSceneSet initial = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult() ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
+                if (previews.Count >= ScriptExecutionFrame.PREVIEW_LIMIT || previews.ContainsKey(id)
+                    || initial.scenes.Count != 1 || !initial.simulationState.IsEmpty || initial.outputSize.HasValue
+                ) {
+                    return null;
+                }
+                var backend = new FrameInputBackend();
+                RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, initial.randomSeed);
+                try
+                {
+                    Restore(candidate, initial);
+                    ScriptExecutionWorldState? state = ReadWorldState(candidate);
+                    if (state is not null && state.sceneIDs.Count == 1)
+                    {
+                        previews.Add(id, (candidate, backend));
+                        return state;
+                    }
+                    return null;
+                }
+                catch (Exception failure) when (failure is InvalidDataException or InvalidOperationException or ArgumentException)
+                {
+                    return null;
+                }
+                finally
+                {
+                    if (!previews.ContainsKey(id))
+                    {
+                        candidate.Dispose();
+                    }
+                }
+            }
+
+            void ServePreview(Guid id)
+            {
+                if (!previews.TryGetValue(id, out var preview))
+                {
+                    throw new InvalidDataException("The addressed preview is unavailable.");
+                }
+                if (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is not { } operation)
+                {
+                    throw new EndOfStreamException("The Editor closed during a preview request.");
+                }
+                switch (operation.command)
+                {
+                    case ScriptExecutionWorldCommand.Capture:
+                        ReplyCapture(preview.session, null);
+                        break;
+                    case ScriptExecutionWorldCommand.ReadState:
+                        ReplyState(ReadWorldState(preview.session));
+                        break;
+                    case ScriptExecutionWorldCommand.ReadProperty:
+                        ReplyProperty(preview.session, operation.input);
+                        break;
+                    case ScriptExecutionWorldCommand.Advance:
+                        Tick(preview.session, preview.input, operation.input, operation.deltaTime);
+                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        break;
+                    default:
+                        throw new InvalidDataException("The command cannot target a preview.");
+                }
+            }
+
+            void ReplyState(ScriptExecutionWorldState? state)
+                => ScriptExecutionFrame.ReplyToStateAsync(channel, state, cancellationToken).AsTask().GetAwaiter().GetResult();
+
+            void ReplyCapture(
+                RuntimeSession session,
+                (int width, int height)? size
+            ) {
+                ScriptExecutionSceneSet? checkpoint = Capture(session, size, cancellationToken);
+                ScriptExecutionFrame.ReplyToCaptureAsync(channel, checkpoint, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+
+            void ReplyProperty(
+                RuntimeSession session,
+                ReadOnlyMemory<byte> request
+            ) {
+                (Guid target, string name) = ScriptExecutionFrame.DecodePropertyRequest(request);
+                string? json = ReadProperty(host, session, target, name);
+                ScriptExecutionFrame.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+
+            static void Tick(
+                RuntimeSession session,
+                FrameInputBackend backend,
+                ReadOnlyMemory<byte> snapshot,
+                float deltaTime
+            ) {
+                backend.pending = snapshot;
+                try
+                {
+                    session.Tick(deltaTime);
+                }
+                finally
+                {
+                    backend.pending = default;
+                }
             }
 
             void PrepareRendering()
@@ -128,28 +252,39 @@ public static class EditorScriptExecution
                 bool hasAdvanced = false;
                 while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
                 {
+                    if (request.command == ScriptExecutionWorldCommand.OpenPreview)
+                    {
+                        ReplyState(OpenPreview(new Guid(request.input.Span)));
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.ClosePreview)
+                    {
+                        if (!previews.Remove(new Guid(request.input.Span), out var preview))
+                        {
+                            throw new InvalidDataException("The preview has already retired.");
+                        }
+                        preview.session.Dispose();
+                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.AddressPreview)
+                    {
+                        ServePreview(new Guid(request.input.Span));
+                        continue;
+                    }
                     if (request.command == ScriptExecutionWorldCommand.Capture)
                     {
-                        ScriptExecutionSceneSet? checkpoint = Capture(world, outputSize, cancellationToken);
-                        ScriptExecutionFrame.ReplyToCaptureAsync(channel, checkpoint, cancellationToken)
-                            .AsTask()
-                            .GetAwaiter()
-                            .GetResult();
+                        ReplyCapture(world, outputSize);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadState)
                     {
-                        ScriptExecutionFrame.ReplyToStateAsync(channel, ReadWorldState(world), cancellationToken)
-                            .AsTask()
-                            .GetAwaiter()
-                            .GetResult();
+                        ReplyState(ReadWorldState(world));
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadProperty)
                     {
-                        (Guid target, string name) = ScriptExecutionFrame.DecodePropertyRequest(request.input);
-                        string? json = ReadProperty(host, world, target, name);
-                        ScriptExecutionFrame.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        ReplyProperty(world, request.input);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
@@ -169,15 +304,9 @@ public static class EditorScriptExecution
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
                     outputSize = requestOutput ? request.size : null;
                     PrepareRendering();
-                    input.pending = request.input;
-                    try
+                    using (IDisposable? graphics = rendering?.EnterExecutionScope())
                     {
-                        using IDisposable? graphics = rendering?.EnterExecutionScope();
-                        world.Tick(request.deltaTime);
-                    }
-                    finally
-                    {
-                        input.pending = default;
+                        Tick(world, input, request.input, request.deltaTime);
                     }
                     frameNumber = checked(frameNumber + 1);
                     if (requestOutput)
@@ -257,6 +386,10 @@ public static class EditorScriptExecution
         string name
     ) {
         using IDisposable scope = world.EnterExecutionScope();
+        if (name == nameof(GameScene.name) && world.scenes.Find<GameScene>(target) is { } scene)
+        {
+            return EditorValueCodec.WriteJson(scene.name, typeof(string), host.serialization);
+        }
         if (world.scenes.Find<EngineObject>(target) is not ISerializable value)
         {
             return null;

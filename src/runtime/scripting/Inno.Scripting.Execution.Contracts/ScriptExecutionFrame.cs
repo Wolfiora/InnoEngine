@@ -27,6 +27,9 @@ public static class ScriptExecutionFrame
     private const byte READ_PROPERTY = 16;
     private const byte PROPERTY = 17;
     private const byte PROPERTY_UNAVAILABLE = 18;
+    private const byte OPEN_PREVIEW = 19;
+    private const byte ADDRESS_PREVIEW = 20;
+    private const byte CLOSE_PREVIEW = 21;
     private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
     private const int RENDER_HEIGHT_OFFSET = RENDER_WIDTH_OFFSET + sizeof(int);
@@ -44,6 +47,11 @@ public static class ScriptExecutionFrame
     /// Maximum encoded input bytes admitted with one simulation frame.
     /// </summary>
     public const int INPUT_BYTES_LIMIT = 64 * 1024;
+
+    /// <summary>
+    /// Maximum simultaneous previews sharing one worker generation.
+    /// </summary>
+    public const int PREVIEW_LIMIT = 8;
 
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
@@ -248,36 +256,85 @@ public static class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         await channel.WriteAsync(new byte[] { READ_STATE }, cancellationToken).ConfigureAwait(false);
-        byte[]? response = await channel.ReadAsync(
-            STATE_HEADER_SIZE + ScriptExecutionSceneSet.SCENE_LIMIT * GUID_SIZE,
-            cancellationToken
-        ).ConfigureAwait(false);
-        if (response is [STATE_UNAVAILABLE])
+        return await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Restores one isolated preview and reads its initial state before admitting any frames.
+    /// </summary>
+    /// <param name="channel">
+    /// The published worker connection.
+    /// </param>
+    /// <param name="previewID">
+    /// Unique identity within this generation.
+    /// </param>
+    /// <param name="scenes">
+    /// A detached initial scene and optional seed.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The initial state, or null when the worker rejected the preview.
+    /// </returns>
+    public static async ValueTask<ScriptExecutionWorldState?> OpenPreviewAsync(
+        ScriptExecutionChannel channel,
+        Guid previewID,
+        ScriptExecutionSceneSet scenes,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(scenes);
+        await SendPreviewAsync(channel, OPEN_PREVIEW, previewID, cancellationToken).ConfigureAwait(false);
+        await scenes.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
+        return await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Addresses the immediately following frame or query to one preview in the same exchange.
+    /// </summary>
+    /// <param name="channel">
+    /// The published worker connection.
+    /// </param>
+    /// <param name="previewID">
+    /// An open preview in the bound generation.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// Completion after sending the address.
+    /// </returns>
+    public static ValueTask AddressPreviewAsync(
+        ScriptExecutionChannel channel,
+        Guid previewID,
+        CancellationToken cancellationToken
+    ) => SendPreviewAsync(channel, ADDRESS_PREVIEW, previewID, cancellationToken);
+
+    /// <summary>
+    /// Retires one preview and waits for its runtime resources to be released.
+    /// </summary>
+    /// <param name="channel">
+    /// The published worker connection.
+    /// </param>
+    /// <param name="previewID">
+    /// An open preview in the bound generation.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// Completion after the worker confirms disposal.
+    /// </returns>
+    public static async ValueTask ClosePreviewAsync(
+        ScriptExecutionChannel channel,
+        Guid previewID,
+        CancellationToken cancellationToken
+    ) {
+        await SendPreviewAsync(channel, CLOSE_PREVIEW, previewID, cancellationToken).ConfigureAwait(false);
+        if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [ADVANCED])
         {
-            return null;
+            throw new InvalidDataException("The worker did not retire the preview.");
         }
-        if (response is null || response.Length < STATE_HEADER_SIZE || response[0] != STATE
-            || response[PAUSE_OFFSET] > 1 || (response.Length - STATE_HEADER_SIZE) % GUID_SIZE != 0
-        ) {
-            throw new InvalidDataException("The script execution worker returned an invalid world state.");
-        }
-        long frameCount = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
-        int seed = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(SEED_OFFSET));
-        var active = new Guid(response.AsSpan(ACTIVE_ID_OFFSET, GUID_SIZE));
-        var scenes = new Guid[(response.Length - STATE_HEADER_SIZE) / GUID_SIZE];
-        for (int index = 0; index < scenes.Length; index++)
-        {
-            scenes[index] = new Guid(response.AsSpan(STATE_HEADER_SIZE + index * GUID_SIZE, GUID_SIZE));
-        }
-        var state = new ScriptExecutionWorldState(
-            frameCount,
-            seed,
-            response[PAUSE_OFFSET] == 1,
-            active == Guid.Empty ? null : active,
-            Array.AsReadOnly(scenes)
-        );
-        ValidateState(state);
-        return state;
     }
 
     /// <summary>
@@ -439,6 +496,20 @@ public static class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadProperty, 0, request, default);
         }
+        if (request.Length == 1 + GUID_SIZE && request[0] is OPEN_PREVIEW or ADDRESS_PREVIEW or CLOSE_PREVIEW)
+        {
+            if (new Guid(request.AsSpan(1)) == Guid.Empty)
+            {
+                throw new InvalidDataException("A preview requires a nonempty world identity.");
+            }
+            ScriptExecutionWorldCommand operation = request[0] switch
+            {
+                OPEN_PREVIEW => ScriptExecutionWorldCommand.OpenPreview,
+                CLOSE_PREVIEW => ScriptExecutionWorldCommand.ClosePreview,
+                _ => ScriptExecutionWorldCommand.AddressPreview
+            };
+            return (operation, 0, request.AsMemory(1), default);
+        }
         if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT))
         {
             throw new InvalidDataException("The script execution worker expected a frame request.");
@@ -549,6 +620,56 @@ public static class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         return channel.WriteAsync(new byte[] { ADVANCED }, cancellationToken);
+    }
+
+    private static ValueTask SendPreviewAsync(
+        ScriptExecutionChannel channel,
+        byte operation,
+        Guid previewID,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentOutOfRangeException.ThrowIfEqual(previewID, Guid.Empty);
+        var request = new byte[1 + GUID_SIZE];
+        request[0] = operation;
+        _ = previewID.TryWriteBytes(request.AsSpan(1));
+        return channel.WriteAsync(request, cancellationToken);
+    }
+
+    private static async ValueTask<ScriptExecutionWorldState?> ReceiveStateAsync(
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        byte[]? response = await channel.ReadAsync(
+            STATE_HEADER_SIZE + ScriptExecutionSceneSet.SCENE_LIMIT * GUID_SIZE,
+            cancellationToken
+        ).ConfigureAwait(false);
+        if (response is [STATE_UNAVAILABLE])
+        {
+            return null;
+        }
+        if (response is null || response.Length < STATE_HEADER_SIZE || response[0] != STATE
+            || response[PAUSE_OFFSET] > 1 || (response.Length - STATE_HEADER_SIZE) % GUID_SIZE != 0
+        ) {
+            throw new InvalidDataException("The script execution worker returned an invalid world state.");
+        }
+        long frameCount = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
+        int seed = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(SEED_OFFSET));
+        var active = new Guid(response.AsSpan(ACTIVE_ID_OFFSET, GUID_SIZE));
+        var scenes = new Guid[(response.Length - STATE_HEADER_SIZE) / GUID_SIZE];
+        for (int index = 0; index < scenes.Length; index++)
+        {
+            scenes[index] = new Guid(response.AsSpan(STATE_HEADER_SIZE + index * GUID_SIZE, GUID_SIZE));
+        }
+        var state = new ScriptExecutionWorldState(
+            frameCount,
+            seed,
+            response[PAUSE_OFFSET] == 1,
+            active == Guid.Empty ? null : active,
+            Array.AsReadOnly(scenes)
+        );
+        ValidateState(state);
+        return state;
     }
 
     private static ValueTask SendFrameAsync(

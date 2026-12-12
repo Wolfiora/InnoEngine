@@ -63,6 +63,37 @@ public sealed class ScriptExecutionSession : IDisposable
     public Task retirement { get; private set; } = Task.CompletedTask;
 
     /// <summary>
+    /// Waits for worker preparation when the caller must enter a synchronous Play test scope.
+    /// Ordinary actions poll <see cref="TryPublish"/> at the frame boundary instead.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels this wait. Other pending previews may still need the same preparation.
+    /// </param>
+    public void WaitForPreparation(CancellationToken cancellationToken)
+        => m_preparation?.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Starts a separate simulation of one detached scene inside the published worker.
+    /// </summary>
+    /// <param name="scene">
+    /// One authored scene and its optional random seed. Simulation checkpoints and render requests are excluded.
+    /// </param>
+    /// <returns>
+    /// An owner-thread preview. Dispose it when the requesting client closes or the generation changes.
+    /// </returns>
+    public ScriptExecutionPreview OpenPreview(ScriptExecutionSceneSet scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        if (scene.scenes.Count != 1 || scene.scenes[0].IsEmpty
+            || scene.scenes[0].Length > ScriptExecutionSceneSet.SCENE_BYTES_LIMIT
+            || scene.activeSceneID == Guid.Empty || !scene.simulationState.IsEmpty || scene.outputSize.HasValue
+        ) {
+            throw new ArgumentException("A preview requires one bounded initial scene.", nameof(scene));
+        }
+        return new ScriptExecutionPreview(m_supervisor, RequireActive(), scene);
+    }
+
+    /// <summary>
     /// Captures the bounded start scenes on the authoring thread before starting a worker.
     /// </summary>
     /// <param name="compilation">

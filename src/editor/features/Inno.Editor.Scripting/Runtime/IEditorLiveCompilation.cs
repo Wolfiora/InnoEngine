@@ -1,4 +1,5 @@
 using System;
+using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting;
@@ -8,6 +9,12 @@ namespace Inno.Editor.Scripting;
 /// </summary>
 public interface IEditorLiveCompilation : IEditorScriptCompilation
 {
+    /// <summary>
+    /// Gets the last published authoring compilation available to new previews, including after a rejected edit.
+    /// Returns null during activation, retirement or a host fault.
+    /// </summary>
+    ScriptCompilationResult? authoringCompilation { get; }
+
     /// <summary>
     /// Binds the active world for the duration of Play.
     /// </summary>

@@ -410,6 +410,83 @@ internal static class SceneGraphSerialization
         );
     }
 
+    internal static bool TryRefreshPresentation(
+        SerializationReader reader,
+        GameScene scene
+    ) {
+        IReadOnlyList<SceneObjectStructureSnapshot> objects = scene.CaptureStructure().objects;
+        IReadOnlyList<GameSystem> systems = scene.GetSystems();
+        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(OBJECTS_KEY);
+        IReadOnlyList<SerializationReader> systemReaders = reader.ReadObjectArray(SYSTEMS_KEY);
+        if (objects.Count != objectReaders.Count || systems.Count != systemReaders.Count || ReadMissingReferenceAliases(reader).Count != 0)
+        {
+            return false;
+        }
+
+        // Check the entire topology before mutation. Prefab overrides and missing types require graph reconstruction.
+        var references = new SceneGraphReferenceMap(scene);
+        List<(ISerializable target, SerializationReader state)> properties = [];
+        for (int index = 0; index < objects.Count; index++)
+        {
+            SceneObjectStructureSnapshot entry = objects[index];
+            GameObject value = entry.gameObject;
+            SerializationReader source = objectReaders[index];
+            IReadOnlyList<SerializationReader> components = source.ReadObjectArray(COMPONENTS_KEY);
+            if (value.identity.persistentID != source.Read<Guid>(OBJECT_ID_KEY)
+                || value.prefabInstance is not null || source.Read<bool>(HAS_PREFAB_CONNECTION_KEY)
+                || (value.transform.parent?.gameObject.identity.persistentID ?? Guid.Empty) != source.Read<Guid>(PARENT_ID_KEY)
+                || value.transform.siblingIndex != source.Read<int>(SIBLING_INDEX_KEY)
+                || entry.components.Count != components.Count
+            ) {
+                return false;
+            }
+            references.Register(value.identity.persistentID, value);
+            for (int member = 0; member < components.Count; member++)
+            {
+                GameComponent component = entry.components[member];
+                SerializationReader data = components[member];
+                if (component.identity.persistentID != data.Read<Guid>(COMPONENT_ID_KEY)
+                    || !TryResolveComponentType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
+                    || type != component.GetType()
+                ) {
+                    return false;
+                }
+                references.Register(component.identity.persistentID, component);
+                properties.Add((component, data));
+            }
+        }
+        for (int index = 0; index < systems.Count; index++)
+        {
+            GameSystem system = systems[index];
+            SerializationReader data = systemReaders[index];
+            if (system.identity.persistentID != data.Read<Guid>(SYSTEM_ID_KEY)
+                || !TryResolveSystemType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
+                || type != system.GetType()
+            ) {
+                return false;
+            }
+            references.Register(system.identity.persistentID, system);
+            properties.Add((system, data));
+        }
+
+        for (int index = 0; index < objects.Count; index++)
+        {
+            GameObject value = objects[index].gameObject;
+            SerializationReader source = objectReaders[index];
+            value.name = source.Read<string>(NAME_KEY);
+            value.tag = source.Read<string>(TAG_KEY);
+            value.layer = new GameLayer(source.Read<int>(LAYER_KEY));
+            value.SetActive(source.Read<bool>(ACTIVE_SELF_KEY));
+        }
+        using IDisposable scope = references.Enter();
+        SerializationRegistry serialization = reader.context.GetRequired<SerializationRegistry>();
+        foreach ((ISerializable target, SerializationReader state) in properties)
+        {
+            serialization.RestorePropertiesData(target, state.Read<byte[]>(STATE_KEY), context: reader.context);
+        }
+        return true;
+    }
+
     internal static void ValidateScene(SerializationReader reader)
     {
         EnsurePersistentID(reader.Read<Guid>(SCENE_ID_KEY), $"{reader.path}.{SCENE_ID_KEY}");

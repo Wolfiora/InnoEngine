@@ -69,6 +69,10 @@ internal sealed class RunUntilAction(
             {
                 propertyJson = world.ReadProperty(subject.persistentID, path[0]);
             }
+            else if (!play && previews.GetExecution(scene) is { } preview)
+            {
+                propertyJson = preview.ReadProperty(subject.persistentID, path[0]);
+            }
             else
             {
                 ScenePropertySnapshot? property = FindProperty(subject, path[0]);

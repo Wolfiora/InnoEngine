@@ -618,11 +618,35 @@ internal sealed class EditorHost : ShellHost
             static service => service.Dispose()
         );
         console.Start();
+        ScriptExecutionSupervisor execution = activeProduct.execution
+                                              ?? throw new InvalidOperationException("Desktop Play requires an execution worker.");
+        var playLoop = new EditorPlayModeLoop
+        {
+            execution = new EditorPlayExecutionOptions
+            {
+                createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
+                createInput = () =>
+                {
+                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                    return gameInputSource.CreateBackend();
+                },
+                encodeInput = EditorExecutionInput.Encode,
+                present = renderingHost.SubmitGameImage,
+                readOutput = renderingHost.ReadGameOutput,
+                releaseOutput = () =>
+                {
+                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                    viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
+                    renderingHost.Release(EditorViewportInputs.GAME_VIEW);
+                }
+            }
+        };
         List<object> hostServices = [];
         hostServices.AddRange(
             [
                 new EditorPreviewOptions
                 {
+                    execution = playLoop.execution,
                     inputs = viewportInputs,
                     createSubsystems = (
                         owner,
@@ -663,29 +687,6 @@ internal sealed class EditorHost : ShellHost
                 buildSettings
             ]
         );
-        ScriptExecutionSupervisor execution = activeProduct.execution
-                                              ?? throw new InvalidOperationException("Desktop Play requires an execution worker.");
-        var playLoop = new EditorPlayModeLoop
-        {
-            execution = new EditorPlayExecutionOptions
-            {
-                createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
-                createInput = () =>
-                {
-                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
-                    return gameInputSource.CreateBackend();
-                },
-                encodeInput = EditorExecutionInput.Encode,
-                present = renderingHost.SubmitGameImage,
-                readOutput = renderingHost.ReadGameOutput,
-                releaseOutput = () =>
-                {
-                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
-                    viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
-                    renderingHost.Release(EditorViewportInputs.GAME_VIEW);
-                }
-            }
-        };
         var layer = new EditorLayer(
             activeProduct,
             playLoop,

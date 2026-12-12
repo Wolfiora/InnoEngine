@@ -571,11 +571,45 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     internal async ValueTask<string?> ReadPropertyAsync(
         ScriptExecutionIdentity identity,
         Guid target,
-        string name
+        string name,
+        Guid previewID = default
     ) {
         byte[] request = ScriptExecutionFrame.CreatePropertyRequest(target, name);
-        return (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.ReadProperty, input: request)
-            .ConfigureAwait(false)).property;
+        return (await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.ReadProperty,
+            input: request,
+            previewID: previewID
+        ).ConfigureAwait(false)).property;
+    }
+
+    internal async ValueTask<ScriptExecutionSceneSet?> CapturePreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Capture, previewID: previewID)
+        .ConfigureAwait(false)).scenes;
+
+    internal async ValueTask<ScriptExecutionWorldState?> ExchangePreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID,
+        ScriptExecutionWorldCommand command,
+        ScriptExecutionSceneSet? scenes = null,
+        float deltaTime = 0,
+        ReadOnlyMemory<byte> input = default
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            command,
+            deltaTime,
+            input: input,
+            previewID: previewID,
+            scenes: scenes
+        ).ConfigureAwait(false);
+        if (!reply.admitted && (command != ScriptExecutionWorldCommand.ClosePreview || HasAuthority(identity)))
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        return reply.state;
     }
 
     private bool IsStale(ScriptExecutionIdentity identity)
@@ -708,29 +742,25 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
-        (bool admitted, _, _, ScriptExecutionRenderedFrame? output, _) = await ExchangeWorldAsync(
+        WorldReply reply = await ExchangeWorldAsync(
             identity,
             command,
             deltaTime,
             size,
             input,
-            cancellationToken
+            cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        return (admitted, output);
+        return (reply.admitted, reply.output);
     }
 
-    private async ValueTask<(
-        bool admitted,
-        ScriptExecutionCheckpoint? checkpoint,
-        ScriptExecutionWorldState? state,
-        ScriptExecutionRenderedFrame? output,
-        string? property
-    )> ExchangeWorldAsync(
+    private async ValueTask<WorldReply> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionWorldCommand command,
         float deltaTime = 0,
         (int width, int height) size = default,
         ReadOnlyMemory<byte> input = default,
+        Guid previewID = default,
+        ScriptExecutionSceneSet? scenes = null,
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -747,8 +777,20 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             string? property = null;
+            if (previewID != Guid.Empty
+                && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
+            ) {
+                await ScriptExecutionFrame.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+            }
             switch (command)
             {
+                case ScriptExecutionWorldCommand.OpenPreview:
+                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, scenes!, exchange.Token)
+                        .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ClosePreview:
+                    await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.Advance:
                     await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token).ConfigureAwait(false);
                     break;
@@ -780,12 +822,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             long frame = active.EndExchange(
                 failed: false,
-                advanced: command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
+                advanced: previewID == Guid.Empty
+                          && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
             );
-            ScriptExecutionCheckpoint? checkpoint = captured is null
-                                                    ? null
-                                                    : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured);
-            return (true, checkpoint, state, output, property);
+            ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
+                                                    ? new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured)
+                                                    : null;
+            return new WorldReply(true, checkpoint, captured, state, output, property);
         }
         catch (Exception exchangeFailure)
         {
@@ -841,6 +884,15 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         await slot.process.RetireAsync().ConfigureAwait(false);
         slot.artifactLease.Dispose();
     }
+
+    private readonly record struct WorldReply(
+        bool admitted,
+        ScriptExecutionCheckpoint? checkpoint,
+        ScriptExecutionSceneSet? scenes,
+        ScriptExecutionWorldState? state,
+        ScriptExecutionRenderedFrame? output,
+        string? property
+    );
 
     private sealed class ProcessSlot(
         ScriptExecutionIdentity identity,

@@ -107,6 +107,14 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         ArgumentNullException.ThrowIfNull(target);
         SceneGraphSerialization.ValidateScene(reader);
         Guid sceneID = reader.Read<Guid>(SceneGraphSerialization.SCENE_ID_KEY);
+        if (sceneID == target.identity.persistentID
+            && reader.context.TryGet(out Presentation? presentation)
+            && ReferenceEquals(presentation?.scene, target)
+            && SceneGraphSerialization.TryRefreshPresentation(reader, target)
+        ) {
+            target.name = reader.Read<string>(SceneGraphSerialization.NAME_KEY);
+            return;
+        }
         target.PrepareRestoreTarget(sceneID);
         target.name = reader.Read<string>(SceneGraphSerialization.NAME_KEY);
         try
@@ -173,4 +181,6 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             }
         }
     }
+
+    internal sealed record Presentation(GameScene scene);
 }

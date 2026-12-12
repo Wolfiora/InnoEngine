@@ -153,6 +153,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     /// </summary>
     public ScriptCompilationResult? lastCompilation => m_manager?.lastCompilation;
 
+    /// <inheritdoc/>
+    public ScriptCompilationResult? authoringCompilation
+        => m_manager is { isFaulted: false } && !isCompiling ? m_manager.activeCompilation : null;
+
     /// <summary>
     /// Gets the ticket for the newest accepted compilation, or null when idle; rejected requests do not replace it.
     /// </summary>
@@ -217,18 +221,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     /// Gets whether script compilation is currently active.
     /// </summary>
     internal bool isCompiling
-        => m_manager?.isFaulted != true
-           && (m_showCompilation
-               || m_compilation is not null
-               || m_pendingCompletion is not null
-               || m_liveProjection is not null
-               || m_manager?.isCompiling == true
-               || m_manager?.isUnloadVerificationPending == true
-               || m_manager?.isCompilationPending == true);
+        => m_manager?.isFaulted != true && (hasActiveWork || m_manager?.isCompilationPending == true);
 
     internal bool isAvailable => m_manager is not null;
 
-    internal bool canReload => m_manager is not null && !isCompiling && !m_manager.isFaulted && m_reloads.CanRequestReload(out _);
+    // A queued automatic edit waits for focus. An explicit request can promote it in a hidden Editor.
+    internal bool canReload => m_manager is { isFaulted: false } && !hasActiveWork && m_reloads.CanRequestReload(out _);
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.
@@ -363,6 +361,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             QueueReload(static manager => manager.ReloadPlugins(), supersedeCurrentTicket: true);
         }
     }
+
+    private bool hasActiveWork
+        => m_showCompilation || m_compilation is not null || m_pendingCompletion is not null
+           || m_liveProjection is not null || m_manager?.isCompiling == true || m_manager?.isUnloadVerificationPending == true;
 
     private void CompleteCompilation()
     {

@@ -141,6 +141,42 @@ public sealed class SceneWorld : IDisposable
     }
 
     /// <summary>
+    /// Updates a suspended presentation scene from its simulation owner's serialized snapshot.
+    /// </summary>
+    /// <param name="scene">
+    /// The loaded presentation scene. Members keep their live identities when the graph can be refreshed in place.
+    /// </param>
+    /// <param name="snapshot">
+    /// Serialized state for the same persistent scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The active serialization registry of the presentation owner.
+    /// </param>
+    /// <param name="context">
+    /// The asset and reference resolution services for this world.
+    /// </param>
+    /// <remarks>
+    /// Retire the presentation if restoration fails. Structural replacements invalidate previous member addresses.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void RefreshPresentation(
+        GameScene scene,
+        ReadOnlySpan<byte> snapshot,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) {
+        EnsureActive();
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(context);
+        if (canDispatchLifecycle || !m_loadedScenes.Contains(scene))
+        {
+            throw new InvalidOperationException("Presentation requires a loaded scene with lifecycle dispatch suspended.");
+        }
+        using IDisposable scope = EnterScope();
+        serialization.Restore(scene, snapshot, context.With(new GameSceneConverter.Presentation(scene)));
+    }
+
+    /// <summary>
     /// Gets the hierarchy index of a loaded scene.
     /// </summary>
     /// <param name="scene">

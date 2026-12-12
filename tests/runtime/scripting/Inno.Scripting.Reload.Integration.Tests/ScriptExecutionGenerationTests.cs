@@ -351,7 +351,7 @@ public sealed class ScriptExecutionGenerationTests
                 moduleName = "Plugin.Probe",
                 mainAssemblyPath = modulePath
             });
-            return SerializeAuthoredScene(source);
+            return SerializeAuthoredScene(source, out _);
         }
     }
 
@@ -371,9 +371,42 @@ public sealed class ScriptExecutionGenerationTests
             using var world = new ScriptExecutionSession(authoring, supervisor);
             ScriptCompilationResult first = Compile("1");
             Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
-            world.Prepare(first, CreateCompiledScene(first, source) with { randomSeed = 762 });
+            ScriptExecutionSceneSet start = CreateCompiledScene(first, source, out Guid counter) with { randomSeed = 762 };
+            world.Prepare(first, start);
             Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
             ScriptExecutionIdentity original = world.active!.Value;
+            using ScriptExecutionPreview left = world.OpenPreview(start with { randomSeed = 111 });
+            using ScriptExecutionPreview right = world.OpenPreview(start with { randomSeed = 222 });
+            Assert.Equal(111, left.initialState.randomSeed);
+            Assert.Equal(222, right.initialState.randomSeed);
+            Assert.Equal(start.activeSceneID, right.initialState.activeSceneID);
+            left.Advance(0.02f, default);
+            left.Advance(0.02f, default);
+            Assert.Equal("2", File.ReadAllText(trace));
+            Assert.Equal(2, left.ReadState().frameCount);
+            Assert.Equal(0, right.ReadState().frameCount);
+            Assert.Equal("2", left.ReadProperty(counter, "count"));
+            Assert.Equal("0", right.ReadProperty(counter, "count"));
+            Assert.Equal(0, world.ReadState().frameCount);
+            List<ScriptExecutionPreview> remaining = [];
+            for (int index = 2; index < ScriptExecutionFrame.PREVIEW_LIMIT; index++)
+            {
+                remaining.Add(world.OpenPreview(start));
+            }
+            Assert.Throws<InvalidOperationException>(() => world.OpenPreview(start));
+            foreach (ScriptExecutionPreview preview in remaining)
+            {
+                preview.Dispose();
+            }
+            using (ScriptExecutionPreview reopened = world.OpenPreview(start with { scenes = [left.CaptureScene()] }))
+            {
+                Assert.Equal(0, reopened.initialState.frameCount);
+                Assert.Equal("2", reopened.ReadProperty(counter, "count"));
+            }
+            left.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => left.Advance(0.02f, default));
+            right.Advance(0.02f, default);
+            Assert.Equal("1", File.ReadAllText(trace));
             Advance(1);
             world.Prepare(first);
             Assert.False(world.isPreparing);
@@ -393,6 +426,8 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
             Assert.False(supervisor.HasAuthority(original));
             Assert.Equal(original.sessionID, world.active!.Value.sessionID);
+            Assert.Throws<InvalidOperationException>(() => right.ReadState());
+            Assert.Throws<InvalidOperationException>(() => right.CaptureScene());
             Assert.Equal(762, world.ReadState().randomSeed);
             Advance(14);
             Assert.Equal(5, world.ReadState().frameCount);
@@ -550,7 +585,7 @@ public sealed class ScriptExecutionGenerationTests
                 Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
                 if (checkpoint is null)
                 {
-                    ScriptExecutionSceneSet sceneSet = CreateCompiledScene(compilation, source);
+                    ScriptExecutionSceneSet sceneSet = CreateCompiledScene(compilation, source, out _);
                     return authoring.UseRuntimeContentPackAsync((
                         pack,
                         cancellationToken
@@ -589,7 +624,8 @@ public sealed class ScriptExecutionGenerationTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ScriptExecutionSceneSet CreateCompiledScene(
         ScriptCompilationResult compilation,
-        EngineHost source
+        EngineHost source,
+        out Guid componentID
     ) {
         ScriptModuleDeployment module = Assert.Single(
             compilation.moduleDeployments,
@@ -601,12 +637,14 @@ public sealed class ScriptExecutionGenerationTests
             moduleName = module.moduleName,
             mainAssemblyPath = module.mainAssemblyPath
         });
-        return SerializeAuthoredScene(source);
+        return SerializeAuthoredScene(source, out componentID);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static ScriptExecutionSceneSet SerializeAuthoredScene(EngineHost source)
-    {
+    private static ScriptExecutionSceneSet SerializeAuthoredScene(
+        EngineHost source,
+        out Guid componentID
+    ) {
         using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
         using IDisposable lifecycle = session.scenes.SuspendLifecycle();
         using IDisposable scope = session.EnterExecutionScope();
@@ -614,7 +652,7 @@ public sealed class ScriptExecutionGenerationTests
         Type type = source.types.GetSubTypesOf<GameBehavior>()
             .Select(source.types.Resolve)
             .Single(candidate => candidate.Name == "CheckpointBehavior");
-        _ = scene.CreateObject("Checkpoint").AddComponent(type);
+        componentID = scene.CreateObject("Checkpoint").AddComponent(type).identity.persistentID;
         return new ScriptExecutionSceneSet(scene.identity.persistentID, [source.serialization.Serialize(scene)]);
     }
 

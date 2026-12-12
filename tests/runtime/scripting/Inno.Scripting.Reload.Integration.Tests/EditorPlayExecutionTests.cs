@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
@@ -18,6 +20,7 @@ using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -46,15 +49,6 @@ public sealed class EditorPlayExecutionTests
                 () => input.textInputRequest,
                 () => input.connectedGamepads
             );
-            var previews = new EditorPreviewOptions
-            {
-                inputs = routing,
-                createSubsystems = static (
-                    _,
-                    _,
-                    _
-                ) => throw new InvalidOperationException("Play must not create a preview.")
-            };
             using var audio = new EditorAudioHost(
                 product.engine.types,
                 product.project.assets,
@@ -82,6 +76,20 @@ public sealed class EditorPlayExecutionTests
                     releaseOutput = static () => {}
                 }
             };
+            var previews = new EditorPreviewOptions
+            {
+                execution = loop.execution,
+                inputs = routing,
+                createSubsystems = static (
+                    session,
+                    lifetime,
+                    _
+                ) =>
+                {
+                    EventInputSource source = lifetime.Own(new EventInputSource(0));
+                    return [RuntimeSubsystemBinding.For(_ => new InputRuntime(source.CreateBackend(), session.identities, session.events))];
+                }
+            };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
             using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews]);
             runtime.Start();
@@ -100,6 +108,11 @@ public sealed class EditorPlayExecutionTests
                 )
             );
             Assert.True(added.succeeded, added.message);
+            WriteScript("invalid +");
+            PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
+            VerifyPreviewActions();
+            WriteScript("1");
+            PumpUntil(() => scripting!.state == EditorScriptCompilationState.Ready);
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
             ScriptExecutionIdentity first = world!.active!.Value;
@@ -187,6 +200,50 @@ public sealed class EditorPlayExecutionTests
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
             Assert.Null(world.active);
+
+            void VerifyPreviewActions()
+            {
+                using EditorActionClient previewClient = actions.CreateClient();
+                EditorActionResult opened = previewClient.Execute(
+                    actions.CreateRequest(
+                        EditorPreviewActionIDs.START,
+                        new EditorPreviewStart { paused = true, randomSeed = 123 },
+                        [EditorObjectReference.Capture(scene)]
+                    )
+                );
+                Assert.NotNull(opened.completion);
+                PumpUntil(() => opened.completion.IsCompleted);
+                opened = opened.completion.GetAwaiter().GetResult();
+                Assert.True(opened.succeeded, opened.message);
+                EditorObjectReference isolated = Assert.Single(opened.objects);
+                Assert.True(actions.TryGetModule(out IEditorPreviewSessions? sessions));
+                Assert.Equal(123, Assert.Single(sessions!.Capture()).randomSeed);
+                Assert.Equal(scene.name, Assert.Single(sessions.Capture()).name);
+                Assert.True(actions.TryGetModule(out SceneQueries? queries));
+                EditorObjectReference copy = Assert.Single(queries!.GetObjects(isolated)).reference;
+                Guid id = CaptureCounter(owner).persistentID;
+                EditorObjectReference component = queries.GetComponents(copy).Single(item => item.reference.persistentID == id).reference;
+                Assert.NotEqual(CaptureCounter(owner), component);
+                EditorActionResult step = previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [isolated]));
+                Assert.True(step.succeeded, step.message);
+                Assert.Equal("1", File.ReadAllText(trace));
+                Assert.Equal(0, world!.ReadState().frameCount);
+                EditorActionResult until = previewClient.Execute(
+                    actions.CreateRequest(
+                        "runtime/run-until",
+                        new EditorRunUntil { property = "count", value = "3", maxFrames = 2 },
+                        [component]
+                    )
+                );
+                Assert.True(until.succeeded, until.message);
+                Assert.Equal("3", File.ReadAllText(trace));
+                Assert.Equal("3", queries.GetProperties(component).Single(property => property.inspection.name == "count").json);
+                IReadOnlyList<ScenePropertySnapshot> source = queries.GetProperties(CaptureCounter(owner));
+                Assert.Equal("0", source.Single(property => property.inspection.name == "count").json);
+                Assert.True(previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [isolated])).succeeded);
+                Assert.Null(world.active);
+                Assert.Empty(sessions.Capture());
+            }
 
             EditorActionResult Inject(
                 EditorRuntimeInputKind kind,
