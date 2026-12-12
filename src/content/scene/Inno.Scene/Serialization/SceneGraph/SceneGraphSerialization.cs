@@ -964,12 +964,12 @@ internal static class SceneGraphSerialization
         IReadOnlyList<AssetDependency> dependencies
     ) {
         writer.Write(STATE_DEPENDENCIES_KEY, dependencies.ToArray());
-        IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
         if (dependencies.Count == 0)
         {
             writer.Write(STATE_DEPENDENCY_ASSETS_KEY, Array.Empty<AssetObject>());
             return;
         }
+        IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
         var assets = new AssetObject[dependencies.Count];
         for (int index = 0; index < dependencies.Count; index++)
         {

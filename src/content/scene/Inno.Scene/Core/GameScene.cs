@@ -417,7 +417,7 @@ public sealed class GameScene : EngineObject, ISerializable
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
 
-    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed;
+    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
 
     internal GameSystem AddSystem(
         Type systemType,

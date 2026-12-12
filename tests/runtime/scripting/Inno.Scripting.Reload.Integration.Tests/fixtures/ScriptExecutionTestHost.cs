@@ -16,6 +16,13 @@ internal static class ScriptExecutionTestHost
 {
     internal static Guid buildID => typeof(ScriptExecutionTestHost).Module.ModuleVersionId;
 
+    internal static EngineHost CreateHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(ScriptExecutionTestHost).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
     internal static ProcessStartInfo CreateLaunch(params string[] arguments)
     {
         var launch = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
@@ -41,11 +48,7 @@ internal static class ScriptExecutionTestHost
             await EditorScriptExecution.RunAsync(
                 buildID,
                 project,
-                static () => new EngineHostBuilder().UseMetadataSources(
-                    new DotNetAssemblyCatalogSource(typeof(ScriptExecutionTestHost).Assembly),
-                    new ReflectionTypeCatalogSource(),
-                    new ReflectionSerializationMetadataSource()
-                ).Build(),
+                CreateHost,
                 static (
                     module,
                     directory

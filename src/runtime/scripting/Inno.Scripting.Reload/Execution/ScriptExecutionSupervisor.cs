@@ -154,16 +154,52 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string projectDirectory,
         ScriptCompilationResult compilation,
         CancellationToken cancellationToken = default
+    ) => StageCompilationAsync(identity, projectDirectory, compilation, null, cancellationToken);
+
+    /// <summary>
+    /// Prepares the compiled generation and optionally restores its initial runtime scene set.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="sceneSet">
+    /// The optional detached scene set that must be restored before publication.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the candidate has completed all requested preparation.
+    /// </returns>
+    public ValueTask<bool> StageCompilationAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionSceneSet? sceneSet,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(compilation);
         var artifacts = new ScriptExecutionArtifacts(projectDirectory);
         return StageAsync(
             identity,
             artifacts,
-            (
+            async (
                 channel,
-                token
-            ) => artifacts.PrepareAsync(compilation, channel, token),
+                cancellationToken
+            ) =>
+            {
+                await artifacts.PrepareAsync(compilation, channel, cancellationToken).ConfigureAwait(false);
+                if (sceneSet is not null)
+                {
+                    await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+                }
+            },
             cancellationToken
         );
     }

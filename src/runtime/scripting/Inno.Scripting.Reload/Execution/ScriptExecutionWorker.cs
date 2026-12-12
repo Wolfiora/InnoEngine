@@ -92,12 +92,12 @@ public static class ScriptExecutionWorker
     /// Creates a module source restricted to the supplied verified artifact directory.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels startup and the active worker.
+    /// Cancels verification and loading of the compiled generation.
     /// </param>
     /// <returns>
-    /// Completion after the Editor closes the connection and the worker can exit.
+    /// Completion after the worker has acknowledged the loaded modules.
     /// </returns>
-    public static async Task ServeCompilationAsync(
+    public static async Task LoadCompilationAsync(
         ScriptExecutionChannel channel,
         string projectDirectory,
         ModuleHost modules,
@@ -121,9 +121,5 @@ public static class ScriptExecutionWorker
             load.Complete();
         }
         await ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
-        if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
-        {
-            throw new InvalidDataException("The script execution worker received an unsupported command.");
-        }
     }
 }

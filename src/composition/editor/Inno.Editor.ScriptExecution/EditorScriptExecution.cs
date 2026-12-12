@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -55,13 +57,27 @@ public static class EditorScriptExecution
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            await ScriptExecutionWorker.ServeCompilationAsync(
+            await ScriptExecutionWorker.LoadCompilationAsync(
                 channel,
                 projectDirectory,
                 host.modules,
                 createModuleSource,
                 cancellationToken
             ).ConfigureAwait(false);
+            ScriptExecutionSceneSet? sceneSet = await ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+                .ConfigureAwait(false);
+            if (sceneSet is null)
+            {
+                return;
+            }
+            using RuntimeSession world = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+            using IDisposable suspension = world.scenes.SuspendLifecycle();
+            world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID, SerializationContext.empty.With(world.references));
+            await ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
+            if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
+            {
+                throw new InvalidDataException("The script execution worker received an unsupported command.");
+            }
         }
     }
 }

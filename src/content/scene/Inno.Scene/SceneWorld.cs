@@ -26,6 +26,7 @@ public sealed class SceneWorld : IDisposable
     private IAssetReferenceResolver? m_prefabAssets;
     private GameScene? m_activeScene;
     private GameScene[]? m_loadedSceneSnapshot;
+    private int m_lifecycleSuspensions;
     private bool m_disposed;
 
     /// <summary>
@@ -123,6 +124,20 @@ public sealed class SceneWorld : IDisposable
         EnsureActive();
         IDisposable identityScope = m_identities.EnterScope();
         return new Scope(CURRENT_SCOPE.Enter(this), identityScope);
+    }
+
+    /// <summary>
+    /// Suspends scene lifecycle dispatch while the world owner prepares its initial state.
+    /// </summary>
+    /// <returns>
+    /// A lease that allows queued activation on subsequent frame dispatch once all suspensions are released.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IDisposable SuspendLifecycle()
+    {
+        EnsureActive();
+        m_lifecycleSuspensions++;
+        return new LifecycleSuspension(this);
     }
 
     /// <summary>
@@ -514,6 +529,8 @@ public sealed class SceneWorld : IDisposable
 
     internal SceneTypeCatalog typeCatalog => m_types;
 
+    internal bool canDispatchLifecycle => m_lifecycleSuspensions == 0;
+
     internal GameObject InstantiatePrefab(
         PrefabAsset prefab,
         GameScene scene,
@@ -539,6 +556,23 @@ public sealed class SceneWorld : IDisposable
     private void InvalidateSnapshot() => m_loadedSceneSnapshot = null;
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
+
+    private sealed class LifecycleSuspension(SceneWorld world) : IDisposable
+    {
+        private bool m_disposed;
+
+        /// <summary>
+        /// Releases this suspension without running scene callbacks on the caller's stack.
+        /// </summary>
+        public void Dispose()
+        {
+            if (!m_disposed)
+            {
+                world.m_lifecycleSuspensions--;
+                m_disposed = true;
+            }
+        }
+    }
 
     private sealed class Scope(
         IDisposable worldScope,

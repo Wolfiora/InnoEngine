@@ -6,11 +6,13 @@ namespace Inno.Scene.Tests;
 [Collection(SceneTestsCollection.NAME)]
 public sealed class SceneInitializationTests : IDisposable
 {
+    private readonly SceneWorld m_world;
     private readonly IDisposable m_scope;
 
     public SceneInitializationTests(SceneTestsFixture fixture)
     {
-        m_scope = fixture.world.EnterScope();
+        m_world = fixture.world;
+        m_scope = m_world.EnterScope();
     }
 
     [Fact]
@@ -51,6 +53,25 @@ public sealed class SceneInitializationTests : IDisposable
         Assert.True(behavior.isDestroyed);
         Assert.False(previous.isDestroyed);
         Assert.Same(previous, SceneManager.activeScene);
+    }
+
+    [Fact]
+    public void SuspendedWorldDefersAwakeUntilItsFirstAdmittedFrame()
+    {
+        var scene = new GameScene("Candidate");
+        InitialStateBehavior behavior = scene.CreateObject().AddComponent<InitialStateBehavior>();
+        behavior.value = 37;
+
+        using (m_world.SuspendLifecycle())
+        {
+            m_world.LoadSceneAdditive(scene);
+            m_world.Update(0.016f);
+            Assert.Equal(-1, behavior.observedAwake);
+        }
+
+        Assert.Equal(-1, behavior.observedAwake);
+        m_world.Update(0.016f);
+        Assert.Equal(37, behavior.observedAwake);
     }
 
     public void Dispose()

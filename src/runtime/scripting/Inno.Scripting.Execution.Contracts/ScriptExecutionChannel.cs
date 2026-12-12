@@ -76,18 +76,45 @@ public sealed class ScriptExecutionChannel
         int maximumLength,
         CancellationToken cancellationToken
     ) {
-        var header = new byte[sizeof(int)];
-        int first = await m_input.ReadAsync(header, cancellationToken).ConfigureAwait(false);
-        if (first == 0)
+        int length = await ReadFrameLengthAsync(cancellationToken).ConfigureAwait(false);
+        if (length == 0)
         {
             return null;
         }
-        await m_input.ReadExactlyAsync(header.AsMemory(first), cancellationToken).ConfigureAwait(false);
-        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
         ValidateLength(length, maximumLength);
         byte[] payload = GC.AllocateUninitializedArray<byte>(length);
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
         return payload;
+    }
+
+    internal async ValueTask ReadFrameIntoAsync(
+        Memory<byte> payload,
+        CancellationToken cancellationToken
+    ) {
+        int length = await ReadFrameLengthAsync(cancellationToken).ConfigureAwait(false);
+        if (length == 0)
+        {
+            throw new EndOfStreamException("The script execution pipe closed before receiving the expected frame.");
+        }
+        if (length != payload.Length)
+        {
+            throw new InvalidDataException("The script execution frame length differs from its declared segment length.");
+        }
+        await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<int> ReadFrameLengthAsync(CancellationToken cancellationToken)
+    {
+        var header = new byte[sizeof(int)];
+        int first = await m_input.ReadAsync(header, cancellationToken).ConfigureAwait(false);
+        if (first == 0)
+        {
+            return 0;
+        }
+        await m_input.ReadExactlyAsync(header.AsMemory(first), cancellationToken).ConfigureAwait(false);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        ValidateLength(length, FRAME_LIMIT);
+        return length;
     }
 
     private static void ValidateLength(

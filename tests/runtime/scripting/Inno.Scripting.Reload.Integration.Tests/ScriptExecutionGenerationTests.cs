@@ -8,7 +8,11 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 using Inno.Core.IO;
+using Inno.Core.Serialization;
 using Inno.Editor.ScriptExecution;
+using Inno.Runtime;
+using Inno.Scene;
+using Inno.Scene.Components;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
@@ -27,6 +31,56 @@ public sealed class ScriptExecutionGenerationTests
             ) => throw new InvalidOperationException("An unauthenticated launch loaded a script module."),
             CancellationToken.None
         ));
+
+    [Fact]
+    public async Task CandidateRestoresAnOrderedSceneSetBeforeItCanBePublished()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionWorld").FullName;
+        string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        byte[] image = EmitProbe();
+        ScriptExecutionSceneSet sceneSet = CaptureSceneSet();
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            Assert.True(await StageAsync(first, sceneSet));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
+            );
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+
+            async Task<bool> StageAsync(
+                ScriptExecutionIdentity identity,
+                ScriptExecutionSceneSet state
+            ) {
+                ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
+                ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
+                return await supervisor.StageAsync(
+                    identity,
+                    directory,
+                    async (
+                        channel,
+                        cancellationToken
+                    ) =>
+                    {
+                        await generation.PrepareAsync(channel, cancellationToken);
+                        await state.RestoreAsync(channel, cancellationToken);
+                    }
+                );
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
 
     [Fact]
     public async Task WorkerLoadsTheVerifiedModuleAndRejectsAnAlteredReplacement()
@@ -71,6 +125,24 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
+    private static ScriptExecutionSceneSet CaptureSceneSet()
+    {
+        using EngineHost source = ScriptExecutionTestHost.CreateHost();
+        using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
+        using IDisposable suspension = session.scenes.SuspendLifecycle();
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene first = session.scenes.LoadNewSceneAdditive("First");
+        GameScene second = session.scenes.LoadNewSceneAdditive("Active");
+        _ = first.CreateObject("Probe").AddComponent<ActivationProbe>();
+        return new ScriptExecutionSceneSet(
+            second.identity.persistentID,
+            [
+                source.serialization.Serialize(first, SerializationContext.empty),
+                source.serialization.Serialize(second, SerializationContext.empty)
+            ]
+        );
+    }
+
     private static byte[] EmitProbe()
     {
         using var output = new MemoryStream();
@@ -103,5 +175,11 @@ public sealed class ScriptExecutionGenerationTests
             new Dictionary<string, string> { [DLL] = digest },
             [new ScriptExecutionModule("Plugin.Probe", DLL, true, false, [], [], new Dictionary<string, bool>(), [])]
         );
+    }
+
+    private sealed class ActivationProbe : GameBehavior
+    {
+        protected override void Awake()
+            => throw new InvalidOperationException("Scene callbacks ran before publication.");
     }
 }
