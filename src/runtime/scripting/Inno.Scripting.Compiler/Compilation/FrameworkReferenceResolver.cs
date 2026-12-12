@@ -11,13 +11,41 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class FrameworkReferenceResolver
+internal sealed class FrameworkReferenceResolver
 {
-    internal static ScriptCompilationEnvironment Resolve(
-        IScriptCompilationEnvironmentProvider provider,
+    private readonly object m_sync = new();
+    private ScriptCompilationEnvironment? m_environment;
+    private FileStamp[]? m_stamps;
+
+    internal ScriptCompilationEnvironment Resolve(
+        ScriptCompilationInputs inputs,
         CancellationToken cancellationToken = default
     ) {
-        ScriptCompilationInputs inputs = provider.Capture(cancellationToken);
+        lock (m_sync)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            FileStamp[] stamps = inputs.frameworkReferences.Select(FileStamp.Read).ToArray();
+            if (m_environment is { } cached && ReferenceEquals(cached.inputs, inputs)
+                && m_stamps!.AsSpan().SequenceEqual(stamps))
+            {
+                return cached;
+            }
+            ScriptCompilationEnvironment environment = Capture(inputs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!stamps.SequenceEqual(inputs.frameworkReferences.Select(FileStamp.Read)))
+            {
+                throw new IOException("The selected SDK reference files changed during script reference preparation.");
+            }
+            m_environment = environment;
+            m_stamps = stamps;
+            return environment;
+        }
+    }
+
+    private static ScriptCompilationEnvironment Capture(
+        ScriptCompilationInputs inputs,
+        CancellationToken cancellationToken
+    ) {
         List<MetadataReference> references = [];
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -52,5 +80,14 @@ internal static class FrameworkReferenceResolver
             Convert.ToHexStringLower(hash.GetHashAndReset()),
             inputs
         );
+    }
+
+    private readonly record struct FileStamp(long length, DateTime modified, DateTime created)
+    {
+        internal static FileStamp Read(string path)
+        {
+            var file = new FileInfo(path);
+            return new(file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+        }
     }
 }

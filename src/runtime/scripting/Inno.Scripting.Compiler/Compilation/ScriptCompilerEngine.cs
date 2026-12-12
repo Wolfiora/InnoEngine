@@ -40,6 +40,8 @@ internal static class ScriptCompilerEngine
         ScriptCompilerOptions options,
         AssetPipeline assets,
         PluginEnvironment plugins,
+        FrameworkReferenceResolver framework,
+        ScriptApiCatalog apiCatalog,
         bool includeEditor,
         ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
@@ -57,6 +59,7 @@ internal static class ScriptCompilerEngine
         }
         cancellationToken.ThrowIfCancellationRequested();
         reportProgress?.Invoke(0f, "Discovering project scripts...");
+        long sourceCaptureStart = Stopwatch.GetTimestamp();
         ScriptSourceSet sources = ScriptSourceSet.Discover(
             assets,
             plugins,
@@ -64,10 +67,14 @@ internal static class ScriptCompilerEngine
             sourceSnapshot,
             options.presentationCompiler
         );
+        TimeSpan sourceCapture = Stopwatch.GetElapsedTime(sourceCaptureStart);
         return await Task.Run(
             () => CompileCapturedAsync(
                 options,
                 sources,
+                framework,
+                apiCatalog,
+                sourceCapture,
                 includeEditor,
                 deploymentInputs,
                 reportProgress,
@@ -80,6 +87,9 @@ internal static class ScriptCompilerEngine
     private static async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
         ScriptCompilerOptions options,
         ScriptSourceSet sources,
+        FrameworkReferenceResolver framework,
+        ScriptApiCatalog apiCatalog,
+        TimeSpan sourceCapture,
         bool includeEditor,
         ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
@@ -93,16 +103,20 @@ internal static class ScriptCompilerEngine
             reportProgress,
             initialCompleted: 1
         );
+        progress.Record("Discovering project scripts...", sourceCapture);
         progress.Complete("Project scripts discovered.");
 
         progress.Begin("Building the script API profile...");
-        ScriptApiProfile runtimeApi = ScriptApiCatalog.Build(includeEditor: false);
+        ScriptApiProfile runtimeApi = apiCatalog.GetProfile(includeEditor: false);
         ScriptApiProfile? editorApi = includeEditor
-                                      ? ScriptApiCatalog.Build(includeEditor: true)
+                                      ? apiCatalog.GetProfile(includeEditor: true)
                                       : null;
         progress.Complete("Script API profile built.");
-        progress.Begin("Resolving script references...");
-        ScriptCompilationEnvironment environment = FrameworkReferenceResolver.Resolve(options.compilationEnvironment, cancellationToken);
+        progress.Begin("Evaluating the script SDK framework...");
+        ScriptCompilationInputs inputs = options.compilationEnvironment.Capture(cancellationToken);
+        progress.Measure("Preparing SDK reference metadata...");
+        ScriptCompilationEnvironment environment = framework.Resolve(inputs, cancellationToken);
+        progress.Measure("Resolving script packages...");
         try
         {
             sources = await ScriptPackageResolver.ResolveAsync(
@@ -126,6 +140,7 @@ internal static class ScriptCompilerEngine
                 stageTimings: progress.Snapshot()
             );
         }
+        progress.Measure("Preparing script API references...");
         ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
             options,
             runtimeApi,
@@ -182,6 +197,7 @@ internal static class ScriptCompilerEngine
             }
             progress.Complete("Target Player runtime references resolved.");
         }
+        progress.Measure("Checking script artifact keys...");
         var assemblyKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         ScriptManagedReference[] managedReferences = sources.assemblies.SelectMany(static assembly => assembly.managedArtifacts)
             .DistinctBy(static reference => reference.name, StringComparer.OrdinalIgnoreCase)
@@ -322,6 +338,7 @@ internal static class ScriptCompilerEngine
                     stageTimings: progress.Snapshot()
                 );
             }
+            progress.Measure($"Publishing {assembly.name} artifacts...");
             File.WriteAllBytes(
                 GetDiagnosticsPath(assemblyStagingDirectory),
                 ScriptCompilerCacheSerialization.EncodeDiagnostics(result.diagnostics)
@@ -336,6 +353,7 @@ internal static class ScriptCompilerEngine
             compiledAssemblies.Add(assembly.name);
         }
 
+        progress.Measure("Publishing the script generation artifacts...");
         foreach (ScriptManagedReference reference in managedReferences)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -542,6 +560,7 @@ internal static class ScriptCompilerEngine
             );
         }
 
+        progress.Measure($"Binding and rewriting the {assemblyName} API surface...");
         var usingRewriter = new ScriptApiUsingRewriter(api.namespaceMappings, api.typeMappings);
         var propertyOrderRewriter = new SerializablePropertyOrderRewriter();
         var logicalReferences = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
@@ -653,6 +672,7 @@ internal static class ScriptCompilerEngine
         ) {
             return new CompilationResult(false, typeAnalysis.diagnostics);
         }
+        progress.Measure($"Generating {assemblyName} registration and serialization metadata...");
         GeneratorDriver registration = CSharpGeneratorDriver.Create(
             [
                 new RuntimeModuleCatalogGenerator().AsSourceGenerator(),
@@ -764,6 +784,7 @@ internal static class ScriptCompilerEngine
         foreach (ScriptSourceInput source in assembly.sources.OrderBy(static value => value.relativePath, StringComparer.Ordinal))
         {
             AppendHash(hash, source.relativePath);
+            AppendHash(hash, source.persistentID.ToString("N"));
             AppendHash(hash, source.contentHash);
         }
         foreach (string reference in assembly.references.OrderBy(static value => value, StringComparer.Ordinal))
@@ -1254,9 +1275,7 @@ internal static class ScriptCompilerEngine
 
         internal void Begin(string status)
         {
-            FinishCurrentStage();
-            m_stage = status;
-            m_stageStopwatch.Restart();
+            Measure(status);
             m_report?.Invoke((float)m_completed / m_total, status);
         }
 
@@ -1266,6 +1285,18 @@ internal static class ScriptCompilerEngine
             m_completed++;
             m_report?.Invoke(Math.Min(1f, (float)m_completed / m_total), status);
         }
+
+        internal void Measure(string stage)
+        {
+            FinishCurrentStage();
+            m_stage = stage;
+            m_stageStopwatch.Restart();
+        }
+
+        internal void Record(
+            string stage,
+            TimeSpan elapsed
+        ) => m_timings.Add(new ScriptCompilationStageTiming(stage, elapsed));
 
         internal IReadOnlyList<ScriptCompilationStageTiming> Snapshot()
         {

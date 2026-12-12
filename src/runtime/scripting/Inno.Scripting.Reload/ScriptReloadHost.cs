@@ -68,7 +68,7 @@ public sealed class ScriptReloadHost : IDisposable
     private long m_compilationStartedTimestamp;
     private TimeSpan m_lastCompilationElapsed;
     private ScriptReloadRequest m_requestedReload;
-    private bool m_initialCompileRequested;
+    private bool m_compileWithoutDebounce;
     private bool m_publishingGeneration;
     private int m_disposeStarted;
     private int m_isCompiling;
@@ -297,7 +297,7 @@ public sealed class ScriptReloadHost : IDisposable
                                     : hasActiveScripting
                                       ? ScriptReloadRequest.Recompile
                                       : ScriptReloadRequest.ReloadScripting;
-                m_initialCompileRequested = true;
+                m_compileWithoutDebounce = true;
                 m_lastCompileRequestTimestamp = Environment.TickCount64;
                 Volatile.Write(
                     ref m_progress,
@@ -351,12 +351,12 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues incremental recompilation of changed script assemblies.
+    /// Queues an explicit incremental recompilation of changed script assemblies for the next eligible frame.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile);
+    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile, skipDebounce: true);
 
     /// <summary>
     /// Queues a complete rebuild of both scripting load contexts while retaining the plugin generation.
@@ -386,7 +386,7 @@ public sealed class ScriptReloadHost : IDisposable
     /// <see langword="true"/> when a pending compilation was started.
     /// </returns>
     /// <remarks>
-    /// The initial automatic request is immediately ready and does not observe the debounce duration.
+    /// Initial startup and explicit incremental recompilation do not observe the file-change debounce.
     /// </remarks>
     public bool TryCompilePending(out Task<ScriptCompilationResult>? compilation)
     {
@@ -410,7 +410,7 @@ public sealed class ScriptReloadHost : IDisposable
             long elapsed = Environment.TickCount64 - m_lastCompileRequestTimestamp;
             if (m_requestedReload == ScriptReloadRequest.None
                 || isCompiling
-                || !m_initialCompileRequested && elapsed < m_options.debounceMilliseconds
+                || !m_compileWithoutDebounce && elapsed < m_options.debounceMilliseconds
             ) {
                 compilation = null;
                 return false;
@@ -418,7 +418,7 @@ public sealed class ScriptReloadHost : IDisposable
             request = m_requestedReload;
             operation = m_progress.operationID;
             m_requestedReload = ScriptReloadRequest.None;
-            m_initialCompileRequested = false;
+            m_compileWithoutDebounce = false;
         }
         if (m_assets.isInitialized)
         {
@@ -570,7 +570,7 @@ public sealed class ScriptReloadHost : IDisposable
                 lock (m_sync)
                 {
                     m_requestedReload = ScriptReloadRequest.None;
-                    m_initialCompileRequested = false;
+                    m_compileWithoutDebounce = false;
                     m_pendingCompilation = null;
                 }
                 if (m_modules.isInitialized)
@@ -940,8 +940,10 @@ public sealed class ScriptReloadHost : IDisposable
         }
     }
 
-    private void QueueReload(ScriptReloadRequest request)
-    {
+    private void QueueReload(
+        ScriptReloadRequest request,
+        bool skipDebounce = false
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         lock (m_sync)
         {
@@ -950,6 +952,7 @@ public sealed class ScriptReloadHost : IDisposable
             {
                 m_requestedReload = request;
             }
+            m_compileWithoutDebounce |= skipDebounce;
             m_lastCompileRequestTimestamp = Environment.TickCount64;
             Volatile.Write(
                 ref m_progress,

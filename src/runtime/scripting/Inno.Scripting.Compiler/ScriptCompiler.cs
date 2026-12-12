@@ -14,10 +14,12 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptCompiler
 {
+    private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
     private readonly ScriptCompilerOptions m_options;
     private readonly PluginEnvironment m_plugins;
+    private readonly FrameworkReferenceResolver m_framework = new();
 
     /// <summary>
     /// Creates a compiler over explicit authoring services owned by one host.
@@ -69,7 +71,7 @@ public sealed class ScriptCompiler
     /// <exception cref="InvalidOperationException">
     /// Thrown when the authoring asset pipeline is not initialized.
     /// </exception>
-    public void GenerateProjectFiles() => ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins);
+    public void GenerateProjectFiles() => ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api);
 
     /// <summary>
     /// Compiles a complete runtime and editor candidate generation without activating it.
@@ -114,6 +116,8 @@ public sealed class ScriptCompiler
         m_options,
         m_assets,
         m_plugins,
+        m_framework,
+        m_api,
         includeEditor: true,
         deploymentInputs: null,
         progress is null
@@ -172,6 +176,8 @@ public sealed class ScriptCompiler
             m_options,
             m_assets,
             m_plugins,
+            m_framework,
+            m_api,
             includeEditor: false,
             deploymentInputs: deploymentInputs,
             progress is null

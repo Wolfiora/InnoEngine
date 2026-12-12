@@ -25,7 +25,9 @@ internal static class ScriptProjectGenerator
     internal static void Generate(
         ScriptCompilerOptions options,
         AssetPipeline assets,
-        PluginEnvironment plugins
+        PluginEnvironment plugins,
+        FrameworkReferenceResolver framework,
+        ScriptApiCatalog apiCatalog
     ) {
         Directory.CreateDirectory(options.projectRootDirectory);
         RemoveStalePluginProjectionFiles(options);
@@ -42,9 +44,9 @@ internal static class ScriptProjectGenerator
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
-        ScriptApiProfile runtimeApi = ScriptApiCatalog.Build(includeEditor: false);
-        ScriptApiProfile editorApi = ScriptApiCatalog.Build(includeEditor: true);
-        ScriptCompilationEnvironment environment = FrameworkReferenceResolver.Resolve(options.compilationEnvironment);
+        ScriptApiProfile runtimeApi = apiCatalog.GetProfile(includeEditor: false);
+        ScriptApiProfile editorApi = apiCatalog.GetProfile(includeEditor: true);
+        ScriptCompilationEnvironment environment = framework.Resolve(options.compilationEnvironment.Capture());
         ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(options, runtimeApi, environment);
         ScriptApiReferenceSet editorApiReferences = ScriptApiReferenceBuilder.Build(
             options,
