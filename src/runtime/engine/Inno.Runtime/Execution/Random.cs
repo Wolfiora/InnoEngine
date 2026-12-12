@@ -10,7 +10,7 @@ namespace Inno.Runtime;
 /// <remarks>
 /// Each session owns one deterministic stream seeded by <see cref="RuntimeSessionOptions.randomSeed"/>, so the same
 /// seed and call order reproduce the same values on every platform. The stream belongs to the session's owner thread;
-/// jobs and other threads must receive values from it instead of calling this façade. The state is never persisted.
+/// jobs and other threads must receive values from it instead of calling this façade. Live session handoff preserves its position.
 /// </remarks>
 public static class Random
 {

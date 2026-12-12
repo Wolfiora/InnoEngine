@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Inno.Animation.Runtime;
 using Inno.Rendering.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -24,7 +25,7 @@ public static class DefaultEngine
             StorageSubsystem.Create(context),
             TextSubsystem.Create(context),
             UISubsystem.Create(context),
-            AnimationSubsystem.Create(context),
+            AnimationRuntime.CreateBinding(),
             AudioSubsystem.Create(context)
         ];
 

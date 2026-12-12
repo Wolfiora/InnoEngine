@@ -29,7 +29,6 @@
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" PrivateAssets="compile" />
 
     <ProjectReference Include="../../build/Inno.Build.MacOSArm64/Inno.Build.MacOSArm64.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Interactive/Inno.Editor.Interactive.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/composition/adapters/Inno.Adapter.Authoring.Default/Inno.Adapter.Authoring.Default.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" PrivateAssets="compile" />
@@ -41,6 +40,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>

@@ -2,19 +2,17 @@ using System;
 using System.Collections.Frozen;
 using Inno.Editor.Interactions;
 using Inno.Input;
-using Inno.Input.Runtime;
 
 namespace Inno.Editor.PlayMode;
 
 [EditorQuery("input/monitor", description = "Reports the latest Play input device and action snapshot.")]
-internal sealed class InputMonitorQuery(EditorPlayModeModule playMode) : EditorQuery<EditorInputMonitor>
+internal sealed class InputMonitorQuery(EditorPlayModeLoop playMode) : EditorQuery<EditorInputMonitor>
 {
     /// <inheritdoc/>
     protected override EditorInputMonitor Capture(EditorQueryContext context)
     {
-        InputRuntime? runtime = playMode.isPlaying ? playMode.session?.subsystems.GetRequiredSubsystem<InputRuntime>() : null;
-        InputSnapshot raw = runtime?.snapshot ?? InputSnapshot.empty;
-        InputActionFrame actions = runtime?.actions ?? InputActionFrame.empty;
+        InputSnapshot raw = playMode.inputSnapshot;
+        InputActionFrame actions = playMode.inputActions;
         return new EditorInputMonitor(
             raw.frameIndex,
             raw.keysPressed,
@@ -36,7 +34,9 @@ internal sealed class InputMonitorQuery(EditorPlayModeModule playMode) : EditorQ
                 StringComparer.Ordinal
             ),
             actions.edges,
-            actions.diagnostics
+            raw != InputSnapshot.empty && playMode.execution is not null
+            ? ["Action readings are unavailable for isolated Play."]
+            : actions.diagnostics
         );
     }
 }

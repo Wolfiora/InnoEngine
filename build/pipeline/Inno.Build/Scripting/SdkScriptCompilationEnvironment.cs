@@ -17,8 +17,12 @@ namespace Inno.Build;
 /// </summary>
 public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironmentProvider
 {
+    private const string FRAMEWORK_PROPERTIES = "-getProperty:TargetFramework,LangVersion,DefineConstants,NETCoreSdkVersion,NetCoreTargetingPackRoot";
     private readonly string m_dotnetHost;
     private readonly string m_projectRoot;
+    private readonly SemaphoreSlim m_frameworkGate = new(1, 1);
+    private readonly ScriptPackageSnapshotStore m_packageSnapshots;
+    private InstalledScriptFramework? m_installedFramework;
 
     /// <summary>
     /// Creates a host-owned input provider without selecting installed reference packs independently.
@@ -40,6 +44,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
         m_dotnetHost = dotnetHost;
         m_projectRoot = Path.GetFullPath(projectRoot);
+        m_packageSnapshots = new ScriptPackageSnapshotStore(Path.Combine(m_projectRoot, "Library", "Scripting", "PackageSnapshots"));
     }
 
     /// <inheritdoc/>
@@ -50,16 +55,59 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
     public async ValueTask<ScriptPackageAssets> RestorePackagesAsync(
         IReadOnlyList<ScriptPackageReference> references,
         string runtimeIdentifier,
+        bool refresh = false,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(references);
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
+        ScriptPackageReference[] packages = references.OrderBy(static reference => reference.id, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static reference => reference.version, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
+        cancellationToken.ThrowIfCancellationRequested();
+        string? selection = ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, packages, runtimeIdentifier);
+        if (selection is null)
+        {
+            (ScriptPackageAssets assets, _) = await ResolvePackageAssetsAsync(
+                packages,
+                runtimeIdentifier,
+                requests,
+                selection: null,
+                cancellationToken
+            ).ConfigureAwait(false);
+            return assets;
+        }
+
+        return await m_packageSnapshots.ResolveAsync(
+            selection,
+            refresh,
+            async token =>
+            {
+                (ScriptPackageAssets assets, ScriptPackageSnapshot? snapshot) = await ResolvePackageAssetsAsync(
+                    packages,
+                    runtimeIdentifier,
+                    requests,
+                    selection,
+                    token
+                ).ConfigureAwait(false);
+                return (assets, snapshot!);
+            },
+            cancellationToken
+        ).ConfigureAwait(false);
+    }
+
+    private async Task<(ScriptPackageAssets assets, ScriptPackageSnapshot? snapshot)> ResolvePackageAssetsAsync(
+        ScriptPackageReference[] references,
+        string runtimeIdentifier,
+        string requests,
+        string? selection,
+        CancellationToken cancellationToken
+    ) {
         DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
         ).ConfigureAwait(false);
-        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
         using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string project = Path.Combine(owner.directory, "Packages.csproj");
         new XDocument(
@@ -137,7 +185,30 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 + string.Join(", ", unsupportedAssets)
             );
         }
-        return new ScriptPackageAssets(ReadPaths("ResolvedCompileFileDefinitions"), ReadPaths("RuntimeCopyLocalItems"));
+        ScriptPackageAssets assets = ScriptPackageSnapshot.ReadAssets(
+            ReadPaths("ResolvedCompileFileDefinitions"),
+            ReadPaths("RuntimeCopyLocalItems"),
+            cancellationToken
+        );
+        ScriptPackageSnapshot? snapshot = null;
+        if (selection is not null)
+        {
+            snapshot = ScriptPackageSnapshot.Capture(
+                selection,
+                sdk,
+                Path.Combine(owner.directory, "obj", "project.assets.json"),
+                assets,
+                cancellationToken
+            );
+            if (selection != ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, references, runtimeIdentifier))
+            {
+                throw new InvalidOperationException(
+                    "Script package settings changed during SDK resolution. Retry with the current settings."
+                );
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return (assets, snapshot);
 
         IEnumerable<string> ReadPaths(string itemName)
             => items.GetProperty(itemName)
@@ -147,12 +218,34 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
 
     private async Task<ScriptCompilationInputs> CaptureAsync(CancellationToken cancellationToken)
     {
+        await m_frameworkGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkInputs");
+            string? selection = InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests);
+            if (m_installedFramework is { } installed && installed.IsCurrent(selection))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return installed.inputs;
+            }
+            return await EvaluateFrameworkAsync(requests, selection, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            m_frameworkGate.Release();
+        }
+    }
+
+    private async Task<ScriptCompilationInputs> EvaluateFrameworkAsync(
+        string requests,
+        string? selection,
+        CancellationToken cancellationToken
+    ) {
         DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
         ).ConfigureAwait(false);
-        string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkInputs");
         using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string project = Path.Combine(owner.directory, "Framework.csproj");
         await File.WriteAllTextAsync(project, """
@@ -173,12 +266,96 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 <PropertyGroup><DefineConstants></DefineConstants></PropertyGroup>
               </Target>
               <Target Name="CaptureScriptFramework" DependsOnTargets="ResolveReferences;InitializeScriptDefines;AddImplicitDefineConstants" />
+              <Target Name="CaptureInstalledScriptFramework"
+                      Condition="'@(PackageReference)' == '' and '@(PackageDownload)' == ''"
+                      DependsOnTargets="CaptureScriptFramework" />
             </Project>
             """, cancellationToken).ConfigureAwait(false);
+        ScriptCompilationInputs? installed = await TryCaptureInstalledFrameworkAsync(
+            sdk,
+            project,
+            owner.directory,
+            cancellationToken
+        ).ConfigureAwait(false);
+        if (installed is null)
+        {
+            return await CaptureRestoredFrameworkAsync(sdk, project, owner.directory, cancellationToken).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (selection is not null && selection == InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests))
+        {
+            m_installedFramework = InstalledScriptFramework.TryCreate(sdk, selection, installed);
+        }
+        return installed;
+    }
+
+    private static async Task<ScriptCompilationInputs?> TryCaptureInstalledFrameworkAsync(
+        DotNetSdkDescriptor sdk,
+        string project,
+        string directory,
+        CancellationToken cancellationToken
+    ) {
+        string output;
+        try
+        {
+            output = await RunSdkAsync(
+                sdk,
+                [
+                    sdk.cliPath,
+                    "msbuild",
+                    project,
+                    "-nologo",
+                    "-m:1",
+                    "-nr:false",
+                    "-t:CollectPackageReferences,CollectPackageDownloads,CaptureInstalledScriptFramework",
+                    "-p:SkipResolvePackageAssets=true",
+                    "-getItem:PackageReference,PackageDownload,ReferencePath",
+                    FRAMEWORK_PROPERTIES
+                ],
+                directory,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // A failed installed-pack probe is not a restore diagnostic.
+            // The normal SDK path reports missing packs and other restore requirements.
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement items = document.RootElement.GetProperty("Items");
+        if (items.GetProperty("PackageReference").GetArrayLength() != 0
+            || items.GetProperty("PackageDownload").GetArrayLength() != 0
+        ) {
+            return null;
+        }
+        string[] references = ReadFrameworkPaths(document.RootElement);
+        string? packRoot = document.RootElement.GetProperty("Properties")
+            .GetProperty("NetCoreTargetingPackRoot")
+            .GetString();
+        if (references.Length == 0
+            || string.IsNullOrEmpty(packRoot)
+            || !Path.IsPathFullyQualified(packRoot)
+            || references.Any(path => !IsInstalledPackReference(packRoot, path))
+        ) {
+            return null;
+        }
+        return ReadFrameworkInputs(sdk, document.RootElement, references);
+    }
+
+    private static async Task<ScriptCompilationInputs> CaptureRestoredFrameworkAsync(
+        DotNetSdkDescriptor sdk,
+        string project,
+        string directory,
+        CancellationToken cancellationToken
+    ) {
         _ = await RunSdkAsync(
             sdk,
             [sdk.cliPath, "restore", project, "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet"],
-            owner.directory,
+            directory,
             cancellationToken
         ).ConfigureAwait(false);
         string output = await RunSdkAsync(
@@ -192,13 +369,28 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 "-nr:false",
                 "-t:CaptureScriptFramework",
                 "-getItem:ReferencePath",
-                "-getProperty:TargetFramework,LangVersion,DefineConstants,NETCoreSdkVersion"
+                FRAMEWORK_PROPERTIES
             ],
-            owner.directory,
+            directory,
             cancellationToken
         ).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(output);
-        JsonElement properties = document.RootElement.GetProperty("Properties");
+        return ReadFrameworkInputs(sdk, document.RootElement, ReadFrameworkPaths(document.RootElement));
+    }
+
+    private static string[] ReadFrameworkPaths(JsonElement result)
+        => result.GetProperty("Items")
+            .GetProperty("ReferencePath")
+            .EnumerateArray()
+            .Select(static item => item.GetProperty("FullPath").GetString()!)
+            .ToArray();
+
+    private static ScriptCompilationInputs ReadFrameworkInputs(
+        DotNetSdkDescriptor sdk,
+        JsonElement result,
+        string[] references
+    ) {
+        JsonElement properties = result.GetProperty("Properties");
         if (properties.GetProperty("TargetFramework").GetString() != "net10.0"
             || properties.GetProperty("LangVersion").GetString() != "14.0"
             || properties.GetProperty("NETCoreSdkVersion").GetString() != sdk.sdkIdentity
@@ -207,12 +399,19 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         }
         return new ScriptCompilationInputs(
             sdk.sdkIdentity,
-            document.RootElement.GetProperty("Items")
-                .GetProperty("ReferencePath")
-                .EnumerateArray()
-                .Select(static item => item.GetProperty("FullPath").GetString()!),
+            references,
             properties.GetProperty("DefineConstants").GetString()!.Split(';', StringSplitOptions.RemoveEmptyEntries)
         );
+    }
+
+    private static bool IsInstalledPackReference(
+        string packRoot,
+        string path
+    ) {
+        string relative = Path.GetRelativePath(packRoot, path);
+        return !Path.IsPathRooted(relative)
+               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               && File.Exists(path);
     }
 
     private static async Task<string> RunSdkAsync(

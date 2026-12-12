@@ -223,6 +223,7 @@ internal sealed partial class AvaloniaInspector
                     }
                     .Concat(devices)
                     .Concat(values)
+                    .Concat(viewport.usesPlayWorker ? ["Action readings are unavailable for isolated Play."] : Array.Empty<string>())
                     .Concat(actions.diagnostics)
             );
         }

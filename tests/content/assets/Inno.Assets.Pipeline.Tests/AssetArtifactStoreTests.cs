@@ -59,7 +59,8 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
     public void ArtifactLookupRejectsWrongLengthAndExportRejectsSameLengthCorruption()
     {
         using var workspace = new TestWorkspace();
-        workspace.WriteText("Text/value.txt", "value");
+        string value = new string('a', 150_000) + "last chunk";
+        workspace.WriteText("Text/value.txt", value);
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
         Assert.True(loader.TryGetInfo(AssetPath.Project("Text/value.txt"), out AssetInfo? info));
@@ -70,13 +71,21 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
         File.WriteAllBytes(path, [1]);
         Assert.Throws<InvalidDataException>(() => loader.TryGetArtifact(info.persistentID, "runtime", out _));
         byte[] changed = (byte[])original.Clone();
-        changed[0] ^= 0x01;
+        Assert.True(original.Length > 128 * 1024);
+        changed[^1] ^= 0x01;
         File.WriteAllBytes(path, changed);
         Assert.True(loader.TryGetArtifact(info.persistentID, "runtime", out _));
-        Assert.Throws<InvalidDataException>(() => loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "CorruptedRuntime")));
+        string corrupted = Path.Combine(workspace.libraryRoot, "CorruptedRuntime");
+        Assert.Throws<InvalidDataException>(() => loader.ExportRuntimeArtifacts(corrupted));
+        Assert.Empty(Directory.EnumerateFiles(corrupted, "*", SearchOption.AllDirectories));
         File.WriteAllBytes(path, original);
         Assert.True(loader.TryGetArtifact(info.persistentID, "runtime", out _));
-        loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "ValidRuntime"));
+        string valid = Path.Combine(workspace.libraryRoot, "ValidRuntime");
+        loader.ExportRuntimeArtifacts(valid);
+        using ContentTestStore content = ContentTestStore.FromDirectory(valid);
+        using SerializationGeneration serialization = m_serialization.CaptureGeneration();
+        using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
+        Assert.Equal(value, database.Load<TextAsset>(AssetPath.Project("Text/value.txt")).content);
     }
 
     [Fact]

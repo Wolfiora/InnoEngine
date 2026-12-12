@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -65,7 +66,7 @@ public sealed partial class AssetLoader
     public AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
         CancellationToken cancellationToken
-    ) => Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, cancellationToken: cancellationToken));
+    ) => Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, cancellationToken: cancellationToken).content!);
 
     internal AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
@@ -73,12 +74,29 @@ public sealed partial class AssetLoader
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
-        return Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, serialization, cancellationToken));
+        return Execute(
+            () => ExportRuntimeArtifactsLocked(destinationLibraryRoot, serialization, cancellationToken: cancellationToken).content!
+        );
     }
 
-    private AssetRuntimeContentInfo ExportRuntimeArtifactsLocked(
+    internal string ExportRuntimeArtifactsIfChanged(
+        string destinationLibraryRoot,
+        string? existingIdentity,
+        SerializationGeneration serialization,
+        CancellationToken cancellationToken
+    ) => Execute(() => ExportRuntimeArtifactsLocked(
+        destinationLibraryRoot,
+        serialization,
+        identify: true,
+        existingIdentity: existingIdentity,
+        cancellationToken: cancellationToken
+    ).identity!);
+
+    private (AssetRuntimeContentInfo? content, string? identity) ExportRuntimeArtifactsLocked(
         string destinationLibraryRoot,
         SerializationGeneration? serialization = null,
+        bool identify = false,
+        string? existingIdentity = null,
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -152,6 +170,12 @@ public sealed partial class AssetLoader
             }
         }
 
+        string? identity = identify ? IdentifyRuntimeContent(exported, serialization!, cancellationToken) : null;
+        if (identity is not null && string.Equals(existingIdentity, identity, StringComparison.Ordinal))
+        {
+            return (null, identity);
+        }
+
         Directory.CreateDirectory(destination);
         AssetCatalogStore catalog = serialization is null
                                     ? new AssetCatalogStore(destination, m_serialization)
@@ -194,7 +218,7 @@ public sealed partial class AssetLoader
         {
             Directory.CreateDirectory(Path.Combine(destination, "Sources", source.value));
         }
-        return new AssetRuntimeContentInfo(sources, exported.Length, keys.Length, totalBytes);
+        return (new AssetRuntimeContentInfo(sources, exported.Length, keys.Length, totalBytes), identity);
     }
 
     private void ValidateExportInputsLocked(
@@ -310,5 +334,23 @@ public sealed partial class AssetLoader
             failed.Select(record => $"{record.relativePath}: {string.Join(" | ", record.meta.diagnostics)}")
         );
         throw new InvalidDataException($"Read-only Asset Source candidate contains failed imports: {details}");
+    }
+
+    private static string IdentifyRuntimeContent(
+        AssetRecord[] exported,
+        SerializationGeneration serialization,
+        CancellationToken cancellationToken
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> length = stackalloc byte[sizeof(int)];
+        foreach (AssetRecord record in exported)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] bytes = serialization.Serialize(record.meta);
+            BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
+            hash.AppendData(length);
+            hash.AppendData(bytes);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }
