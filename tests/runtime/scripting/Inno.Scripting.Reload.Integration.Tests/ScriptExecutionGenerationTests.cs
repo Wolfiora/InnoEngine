@@ -56,11 +56,17 @@ public sealed class ScriptExecutionGenerationTests
             );
             Assert.True(await StageAsync(first, sceneSet));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Null(await supervisor.CaptureSceneSetAsync(first));
             Assert.False(File.Exists(trace));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.NotNull(await supervisor.CaptureSceneSetAsync(first));
+            Assert.False(File.Exists(trace));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
-            Assert.Equal("Awake:worker text|Update|Update", await File.ReadAllTextAsync(trace));
+            Assert.Equal("Awake:worker text:0|Update|Update", await File.ReadAllTextAsync(trace));
+            ScriptExecutionSceneSet checkpoint = Assert.IsType<ScriptExecutionSceneSet>(await supervisor.CaptureSceneSetAsync(first));
+            Assert.Equal(sceneSet.activeSceneID, checkpoint.activeSceneID);
+            Assert.Equal(sceneSet.scenes.Count, checkpoint.scenes.Count);
             await Assert.ThrowsAsync<InvalidDataException>(
                 () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
             );
@@ -68,11 +74,12 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
             Assert.True(supervisor.HasAuthority(first));
-            Assert.True(await StageAsync(third, sceneSet));
+            Assert.True(await StageAsync(third, checkpoint));
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Null(await supervisor.CaptureSceneSetAsync(first));
             Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
-            Assert.Equal("Awake:worker text|Update", await File.ReadAllTextAsync(trace));
+            Assert.Equal("Awake:worker text:2|Update", await File.ReadAllTextAsync(trace));
             Assert.True(await supervisor.RetireInactiveAsync());
 
             async Task<bool> StageAsync(
@@ -260,12 +267,19 @@ public sealed class ScriptExecutionGenerationTests
         [SerializableProperty]
         public TextAsset? asset { get; set; }
 
+        [SerializableProperty]
+        public int ticks { get; set; }
+
         protected override void Awake()
         {
             TextAsset resolved = asset ?? throw new InvalidOperationException("The worker could not resolve the scene asset.");
-            File.WriteAllText(trace, "Awake:" + resolved.content);
+            File.WriteAllText(trace, $"Awake:{resolved.content}:{ticks}");
         }
 
-        protected override void Update() => File.AppendAllText(trace, "|Update");
+        protected override void Update()
+        {
+            ticks++;
+            File.AppendAllText(trace, "|Update");
+        }
     }
 }

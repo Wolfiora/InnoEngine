@@ -119,6 +119,16 @@ public sealed class RuntimeSessionTests : IDisposable
             scene => Assert.Equal("Second", scene.name)
         );
         Assert.Equal(activeID, destination.scenes.activeScene?.identity.persistentID);
+        Assert.Throws<InvalidDataException>(() => destination.CaptureSceneSet(maximumScenes: 1, maximumBytes: int.MaxValue));
+        int byteLimit = firstPayload.Length + secondPayload.Length;
+        Assert.Throws<InvalidDataException>(() => destination.CaptureSceneSet(maximumScenes: 2, maximumBytes: byteLimit - 1));
+        (Guid? capturedActive, IReadOnlyList<ReadOnlyMemory<byte>> captured) = destination.CaptureSceneSet(
+            maximumScenes: 2,
+            maximumBytes: byteLimit
+        );
+        Assert.Equal(activeID, capturedActive);
+        Assert.Equal(firstPayload.ToArray(), captured[0].ToArray());
+        Assert.Equal(secondPayload.ToArray(), captured[1].ToArray());
     }
 
     [Fact]

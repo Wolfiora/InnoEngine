@@ -244,7 +244,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryStopFrames())
+            if (m_active is { } active && !active.TryCloseExchanges())
             {
                 return false;
             }
@@ -301,46 +301,25 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        cancellationToken.ThrowIfCancellationRequested();
-        using CancellationTokenSource frame = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        frame.CancelAfter(FRAME_TIMEOUT);
-        if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
-            || active.process.hasExited || !active.TryBeginFrame()
-        ) {
-            return false;
-        }
-
-        try
-        {
-            await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, frame.Token).ConfigureAwait(false);
-            active.EndFrame(failed: false);
-            return true;
-        }
-        catch (Exception frameFailure)
-        {
-            active.EndFrame(failed: true);
-            try
-            {
-                await m_changes.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    if (m_active == active)
-                    {
-                        await RetireActiveAsync(active).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    m_changes.Release();
-                }
-            }
-            catch (Exception retirementFailure)
-            {
-                throw new AggregateException(frameFailure, retirementFailure);
-            }
-            throw;
-        }
+        return (await ExchangeWorldAsync(identity, deltaTime, cancellationToken).ConfigureAwait(false)).admitted;
     }
+
+    /// <summary>
+    /// Captures the published world's detached scene set between simulation frames.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A failed exchange revokes authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// A point-in-time scene set, or null if admission or capture was declined.
+    /// </returns>
+    public async ValueTask<ScriptExecutionSceneSet?> CaptureSceneSetAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(identity, deltaTime: null, cancellationToken).ConfigureAwait(false)).captured;
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
@@ -401,6 +380,59 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
            && published.sessionID == identity.sessionID
            && published.generation >= identity.generation;
 
+    private async ValueTask<(bool admitted, ScriptExecutionSceneSet? captured)> ExchangeWorldAsync(
+        ScriptExecutionIdentity identity,
+        float? deltaTime,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        exchange.CancelAfter(FRAME_TIMEOUT);
+        if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
+            || active.process.hasExited || !active.TryBeginExchange()
+        ) {
+            return default;
+        }
+        try
+        {
+            ScriptExecutionSceneSet? captured = null;
+            if (deltaTime is float elapsed)
+            {
+                await ScriptExecutionFrame.AdvanceAsync(active.channel!, elapsed, exchange.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+            }
+            active.EndExchange(failed: false);
+            return (true, captured);
+        }
+        catch (Exception exchangeFailure)
+        {
+            active.EndExchange(failed: true);
+            try
+            {
+                await m_changes.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (m_active == active)
+                    {
+                        await RetireActiveAsync(active).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    m_changes.Release();
+                }
+            }
+            catch (Exception retirementFailure)
+            {
+                throw new AggregateException(exchangeFailure, retirementFailure);
+            }
+            throw;
+        }
+    }
+
     private async Task RetireActiveAsync(ProcessSlot active)
     {
         await active.process.RetireAsync().ConfigureAwait(false);
@@ -424,9 +456,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionProcess process,
         IDisposable artifactLease
     ) {
-        private readonly object m_frames = new();
-        private bool m_frameInFlight;
-        private bool m_framesClosed;
+        private readonly object m_exchanges = new();
+        private bool m_exchangeInFlight;
+        private bool m_exchangesClosed;
         private volatile bool m_faulted;
 
         internal ScriptExecutionIdentity identity { get; } = identity;
@@ -439,38 +471,38 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal bool isFaulted => m_faulted;
 
-        internal bool TryBeginFrame()
+        internal bool TryBeginExchange()
         {
-            lock (m_frames)
+            lock (m_exchanges)
             {
-                if (m_framesClosed || m_frameInFlight || m_faulted)
+                if (m_exchangesClosed || m_exchangeInFlight || m_faulted)
                 {
                     return false;
                 }
-                m_frameInFlight = true;
+                m_exchangeInFlight = true;
                 return true;
             }
         }
 
-        internal bool TryStopFrames()
+        internal bool TryCloseExchanges()
         {
-            lock (m_frames)
+            lock (m_exchanges)
             {
-                if (m_frameInFlight)
+                if (m_exchangeInFlight)
                 {
                     return false;
                 }
-                m_framesClosed = true;
+                m_exchangesClosed = true;
                 return true;
             }
         }
 
-        internal void EndFrame(bool failed)
+        internal void EndExchange(bool failed)
         {
-            lock (m_frames)
+            lock (m_exchanges)
             {
                 m_faulted = failed;
-                m_frameInFlight = false;
+                m_exchangeInFlight = false;
             }
         }
     }

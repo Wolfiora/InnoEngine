@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
-/// Transfers one ordered, detached runtime scene set during candidate preparation.
+/// Transfers an ordered, detached runtime scene set between execution owners.
 /// </summary>
 /// <param name="activeSceneID">
 /// The persistent identity of the active scene, or null to select the default.
@@ -24,9 +24,17 @@ public sealed record ScriptExecutionSceneSet(
     private const byte SCENES_RESTORED = 4;
     private const int ID_SIZE = 16;
     private const int HEADER_SIZE = 1 + ID_SIZE + sizeof(int);
-    private const int SCENE_LIMIT = 256;
-    private const int SCENE_BYTES_LIMIT = 64 * 1024 * 1024;
     private const int CHUNK_SIZE = 256 * 1024;
+
+    /// <summary>
+    /// Maximum number of scenes in one transfer.
+    /// </summary>
+    public const int SCENE_LIMIT = 256;
+
+    /// <summary>
+    /// Maximum combined encoded payload size in one transfer.
+    /// </summary>
+    public const int SCENE_BYTES_LIMIT = 64 * 1024 * 1024;
 
     /// <summary>
     /// Sends the scene set and requires a candidate restoration acknowledgement.
@@ -44,37 +52,7 @@ public sealed record ScriptExecutionSceneSet(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
-        ArgumentNullException.ThrowIfNull(channel);
-        ArgumentNullException.ThrowIfNull(scenes);
-        if (scenes.Count > SCENE_LIMIT || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null)
-        {
-            throw new InvalidDataException("The script execution scene set has an invalid header.");
-        }
-
-        var header = new byte[HEADER_SIZE + scenes.Count * sizeof(int)];
-        header[0] = RESTORE_SCENES;
-        _ = (activeSceneID ?? Guid.Empty).TryWriteBytes(header.AsSpan(1, ID_SIZE));
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE), scenes.Count);
-        int remaining = SCENE_BYTES_LIMIT;
-        for (int index = 0; index < scenes.Count; index++)
-        {
-            int length = RequirePayloadLength(scenes[index].Length, remaining);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEADER_SIZE + index * sizeof(int)), length);
-            remaining -= length;
-        }
-
-        await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        foreach (ReadOnlyMemory<byte> scene in scenes)
-        {
-            ReadOnlyMemory<byte> pending = scene;
-            while (!pending.IsEmpty)
-            {
-                int length = Math.Min(pending.Length, CHUNK_SIZE);
-                await channel.WriteAsync(pending[..length], cancellationToken).ConfigureAwait(false);
-                pending = pending[length..];
-            }
-        }
-
+        await WriteAsync(channel, cancellationToken).ConfigureAwait(false);
         if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [SCENES_RESTORED])
         {
             throw new InvalidDataException("The script execution worker did not restore the scene set.");
@@ -85,13 +63,13 @@ public sealed record ScriptExecutionSceneSet(
     /// Reads a single optional scene set and validates its size before allocating the payloads.
     /// </summary>
     /// <param name="channel">
-    /// The authenticated candidate connection.
+    /// The authenticated connection transferring the scene payload.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels reception.
     /// </param>
     /// <returns>
-    /// The ordered scene set, or null when the peer closed before requesting scene restoration.
+    /// The ordered scene set, or null when the peer closed before transferring a set.
     /// </returns>
     public static async ValueTask<ScriptExecutionSceneSet?> ReceiveAsync(
         ScriptExecutionChannel channel,
@@ -160,6 +138,42 @@ public sealed record ScriptExecutionSceneSet(
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         return channel.WriteAsync(new byte[] { SCENES_RESTORED }, cancellationToken);
+    }
+
+    internal async ValueTask WriteAsync(
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentNullException.ThrowIfNull(scenes);
+        if (scenes.Count > SCENE_LIMIT || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null)
+        {
+            throw new InvalidDataException("The script execution scene set has an invalid header.");
+        }
+
+        var header = new byte[HEADER_SIZE + scenes.Count * sizeof(int)];
+        header[0] = RESTORE_SCENES;
+        _ = (activeSceneID ?? Guid.Empty).TryWriteBytes(header.AsSpan(1, ID_SIZE));
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE), scenes.Count);
+        int remaining = SCENE_BYTES_LIMIT;
+        for (int index = 0; index < scenes.Count; index++)
+        {
+            int length = RequirePayloadLength(scenes[index].Length, remaining);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEADER_SIZE + index * sizeof(int)), length);
+            remaining -= length;
+        }
+
+        await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        foreach (ReadOnlyMemory<byte> scene in scenes)
+        {
+            ReadOnlyMemory<byte> pending = scene;
+            while (!pending.IsEmpty)
+            {
+                int length = Math.Min(pending.Length, CHUNK_SIZE);
+                await channel.WriteAsync(pending[..length], cancellationToken).ConfigureAwait(false);
+                pending = pending[length..];
+            }
+        }
     }
 
     private static int RequirePayloadLength(

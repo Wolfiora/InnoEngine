@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Inno.Content;
@@ -75,21 +76,42 @@ public static class EditorScriptExecution
             using RuntimeSession world = host.CreateSession(
                 new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content }
             );
-            float? nextFrame;
-            using (world.scenes.SuspendLifecycle())
+            using IDisposable preparation = world.scenes.SuspendLifecycle();
+            world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
+            ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+            while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
             {
-                world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
-                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
-                nextFrame = ReadFrame();
-            }
-            while (nextFrame is float deltaTime)
-            {
-                world.Tick(deltaTime);
+                if (request.capture)
+                {
+                    ScriptExecutionFrame.ReplyToCaptureAsync(channel, Capture(world, cancellationToken), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                    continue;
+                }
+                preparation.Dispose();
+                world.Tick(request.deltaTime);
                 ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
-                nextFrame = ReadFrame();
             }
+        }
+    }
 
-            float? ReadFrame() => ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+    private static ScriptExecutionSceneSet? Capture(
+        RuntimeSession world,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = world.CaptureSceneSet(
+                ScriptExecutionSceneSet.SCENE_LIMIT,
+                ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
+                cancellationToken
+            );
+            return new ScriptExecutionSceneSet(activeSceneID, payloads);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
         }
     }
 

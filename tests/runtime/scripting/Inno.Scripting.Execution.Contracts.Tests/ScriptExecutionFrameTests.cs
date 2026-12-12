@@ -22,8 +22,26 @@ public sealed class ScriptExecutionFrameTests
         await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
         request.Position = 0;
 
-        Assert.Equal(0.125f, await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+        Assert.Equal((false, 0.125f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
         Assert.Null(await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeclinedCaptureLeavesTheChannelReadyForTheNextFrame()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        await ScriptExecutionFrame.ReplyToCaptureAsync(worker, null, CancellationToken.None);
+        await ScriptExecutionFrame.AcknowledgeAsync(worker, CancellationToken.None);
+        response.Position = 0;
+        Assert.Null(await ScriptExecutionFrame.CaptureAsync(editor, CancellationToken.None));
+        await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
+        request.Position = 0;
+
+        Assert.Equal((true, 0f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+        Assert.Equal((false, 0.125f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
     }
 
     [Theory]

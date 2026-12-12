@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Scene;
@@ -9,6 +10,52 @@ namespace Inno.Runtime;
 
 public sealed partial class RuntimeSession
 {
+    /// <summary>
+    /// Captures the loaded scene graphs on the session owner between simulation frames.
+    /// </summary>
+    /// <param name="maximumScenes">
+    /// Maximum number of scenes in the capture.
+    /// </param>
+    /// <param name="maximumBytes">
+    /// Maximum combined encoded size of the captured scenes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between scene captures.
+    /// </param>
+    /// <returns>
+    /// Detached scene payloads in load order and the persistent active scene identity.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The scene set exceeds the capture budget.
+    /// </exception>
+    public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureSceneSet(
+        int maximumScenes,
+        int maximumBytes,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumScenes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        using IDisposable admission = m_host.generations.AcquireRead("capture a runtime scene set");
+        using IDisposable scope = EnterExecutionScope();
+        IReadOnlyList<GameScene> loaded = scenes.loadedScenes;
+        if (loaded.Count > maximumScenes)
+        {
+            throw new InvalidDataException("The runtime scene set exceeds its scene budget.");
+        }
+        var captured = new ReadOnlyMemory<byte>[loaded.Count];
+        SerializationContext context = CreateSceneSetContext();
+        for (int index = 0; index < loaded.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] bytes = m_host.serialization.CaptureSnapshot(loaded[index], context).ToArray(maximumBytes);
+            captured[index] = bytes;
+            maximumBytes -= bytes.Length;
+        }
+        return (scenes.activeScene?.identity.persistentID, captured);
+    }
+
     /// <summary>
     /// Restores detached scene payloads into this session's empty world using its published type generation.
     /// </summary>
@@ -37,8 +84,7 @@ public sealed partial class RuntimeSession
         {
             throw new InvalidOperationException("Restoring a scene set requires an empty runtime world.");
         }
-        context ??= (m_snapshotAssets is { } assets ? AssetSerializationContext.Create(assets) : SerializationContext.empty)
-            .With(m_references);
+        context ??= CreateSceneSetContext();
         using SerializationGeneration serialization = m_host.serialization.CaptureGeneration();
         try
         {
@@ -69,4 +115,7 @@ public sealed partial class RuntimeSession
             throw;
         }
     }
+
+    private SerializationContext CreateSceneSetContext()
+        => (m_snapshotAssets is { } assets ? AssetSerializationContext.Create(assets) : SerializationContext.empty).With(m_references);
 }

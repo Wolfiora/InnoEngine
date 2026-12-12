@@ -13,6 +13,9 @@ public static class ScriptExecutionFrame
 {
     private const byte ADVANCE = 5;
     private const byte ADVANCED = 6;
+    private const byte CAPTURE = 7;
+    private const byte CAPTURE_ACCEPTED = 8;
+    private const byte CAPTURE_REJECTED = 9;
     private const int REQUEST_SIZE = 1 + sizeof(float);
 
     /// <summary>
@@ -51,7 +54,38 @@ public static class ScriptExecutionFrame
     }
 
     /// <summary>
-    /// Receives the next frame request.
+    /// Requests the current scene set between simulation frames.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection of the published worker.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
+    /// </param>
+    /// <returns>
+    /// The detached scene set, or null if the worker declined the capture.
+    /// </returns>
+    public static async ValueTask<ScriptExecutionSceneSet?> CaptureAsync(
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        await channel.WriteAsync(new byte[] { CAPTURE }, cancellationToken).ConfigureAwait(false);
+        byte[]? response = await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false);
+        if (response is [CAPTURE_REJECTED])
+        {
+            return null;
+        }
+        if (response is not [CAPTURE_ACCEPTED])
+        {
+            throw new InvalidDataException("The script execution worker did not accept the capture request.");
+        }
+        ScriptExecutionSceneSet? scenes = await ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken).ConfigureAwait(false);
+        return scenes ?? throw new EndOfStreamException("The script execution worker closed during scene capture.");
+    }
+
+    /// <summary>
+    /// Receives the next frame or capture request.
     /// </summary>
     /// <param name="channel">
     /// The authenticated connection to the launching Editor.
@@ -60,9 +94,9 @@ public static class ScriptExecutionFrame
     /// Cancels reception.
     /// </param>
     /// <returns>
-    /// The requested elapsed time in seconds, or null when the Editor closes the connection.
+    /// The capture flag and elapsed time in seconds. Null indicates the Editor closed the connection.
     /// </returns>
-    public static async ValueTask<float?> ReceiveAsync(
+    public static async ValueTask<(bool capture, float deltaTime)?> ReceiveAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -72,14 +106,47 @@ public static class ScriptExecutionFrame
         {
             return null;
         }
+        if (request is [CAPTURE])
+        {
+            return (true, 0);
+        }
         if (request.Length != REQUEST_SIZE || request[0] != ADVANCE)
         {
             throw new InvalidDataException("The script execution worker expected a frame request.");
         }
         float deltaTime = BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(1));
         return float.IsFinite(deltaTime) && deltaTime >= 0
-               ? deltaTime
+               ? (false, deltaTime)
                : throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
+    }
+
+    /// <summary>
+    /// Sends a detached scene set or a capture rejection between simulation frames.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection to the launching Editor.
+    /// </param>
+    /// <param name="sceneSet">
+    /// The result of the owner-thread capture, or null when the worker declined it.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the reply.
+    /// </param>
+    /// <returns>
+    /// Completion after sending the reply.
+    /// </returns>
+    public static async ValueTask ReplyToCaptureAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionSceneSet? sceneSet,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        byte response = sceneSet is null ? CAPTURE_REJECTED : CAPTURE_ACCEPTED;
+        await channel.WriteAsync(new byte[] { response }, cancellationToken).ConfigureAwait(false);
+        if (sceneSet is not null)
+        {
+            await sceneSet.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
