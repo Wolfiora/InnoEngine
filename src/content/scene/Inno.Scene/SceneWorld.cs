@@ -19,13 +19,14 @@ public sealed class SceneWorld : IDisposable
     private static readonly ExecutionSlot<SceneWorld> CURRENT_SCOPE = new("scene world");
 
     private readonly List<GameScene> m_loadedScenes = [];
-    private readonly HashSet<GameScene> m_preparingScenes = [];
     private readonly IdentityAllocator m_identities;
     private readonly SceneTypeCatalog m_types;
     private SerializationRegistry? m_prefabSerialization;
     private IAssetReferenceResolver? m_prefabAssets;
     private GameScene? m_activeScene;
+    private GameScene? m_preparingScene;
     private GameScene[]? m_loadedSceneSnapshot;
+    private bool m_isChangingSceneSet;
     private bool m_disposed;
 
     /// <summary>
@@ -103,11 +104,55 @@ public sealed class SceneWorld : IDisposable
     /// The persistent identity to resolve.
     /// </param>
     /// <returns>
-    /// The live compatible object, or <see langword="null"/> when this world does not own one.
+    /// The compatible registration, or <see langword="null"/> when this session has no matching registration.
     /// </returns>
+    /// <remarks>
+    /// Registration is also available during scene and prefab reconstruction. Use <see cref="FindCommitted{TObject}(Guid)"/>
+    /// to limit gameplay observation to published scene members.
+    /// </remarks>
     public TObject? Find<TObject>(Guid persistentID)
         where TObject : IdentityObject
             => m_identities.Get<TObject>(persistentID);
+
+    /// <summary>
+    /// Resolves a committed scene element in this session by its persistent identity.
+    /// </summary>
+    /// <typeparam name="TObject">
+    /// The required scene element type.
+    /// </typeparam>
+    /// <param name="persistentID">
+    /// The durable identity to resolve in this session.
+    /// </param>
+    /// <returns>
+    /// The current compatible element, or <see langword="null"/> when it is unavailable or uncommitted.
+    /// </returns>
+    /// <remarks>
+    /// Call on the owning session thread. Use the result only while its registration and membership remain valid.
+    /// Persistent lookup can resolve a replacement after reload. Capture its runtime identity to bind one live registration.
+    /// </remarks>
+    public TObject? FindCommitted<TObject>(Guid persistentID)
+        where TObject : EngineObject
+            => GetCommitted(m_identities.Get<TObject>(persistentID));
+
+    /// <summary>
+    /// Resolves a committed scene element by its exact live registration in this session.
+    /// </summary>
+    /// <typeparam name="TObject">
+    /// The required scene element type.
+    /// </typeparam>
+    /// <param name="runtimeIdentity">
+    /// The generation-safe identity captured in this session.
+    /// </param>
+    /// <returns>
+    /// The matching live element, or <see langword="null"/> for a stale, foreign or uncommitted identity.
+    /// </returns>
+    /// <remarks>
+    /// Call on the owning session thread. Read and copy any required fields in the current session phase.
+    /// The returned element is live and its fields are not a frame snapshot.
+    /// </remarks>
+    public TObject? FindCommitted<TObject>(RuntimeIdentity runtimeIdentity)
+        where TObject : EngineObject
+            => GetCommitted(m_identities.Get<TObject>(runtimeIdentity));
 
     /// <summary>
     /// Binds this world and its identity allocator to the current asynchronous execution context.
@@ -163,7 +208,7 @@ public sealed class SceneWorld : IDisposable
         GameScene scene,
         int sceneIndex
     ) {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(scene);
         int currentIndex = m_loadedScenes.IndexOf(scene);
         if (currentIndex < 0)
@@ -186,19 +231,39 @@ public sealed class SceneWorld : IDisposable
     /// <param name="scene">
     /// The scene to load.
     /// </param>
+    /// <remarks>
+    /// A new scene is initialized before publication. Activation failure preserves the previous set. Failure
+    /// retiring an old scene is reported after the new scene has become active.
+    /// </remarks>
     public void LoadScene(GameScene scene)
     {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(scene);
         if (ReferenceEquals(m_activeScene, scene) && m_loadedScenes.Count == 1)
         {
             return;
         }
-        UnloadAllScenes();
-        m_loadedScenes.Add(scene);
-        InvalidateSnapshot();
-        m_activeScene = scene;
-        scene.Load(this);
+
+        using IDisposable scope = EnterScope();
+        m_isChangingSceneSet = true;
+        try
+        {
+            GameScene[] previous = GetLoadedSceneSnapshot();
+            if (!m_loadedScenes.Contains(scene))
+            {
+                PrepareScene(scene, initialize: null);
+            }
+
+            m_loadedScenes.Clear();
+            m_loadedScenes.Add(scene);
+            m_activeScene = scene;
+            InvalidateSnapshot();
+            RetireScenes(previous, keep: scene);
+        }
+        finally
+        {
+            m_isChangingSceneSet = false;
+        }
     }
 
     /// <summary>
@@ -213,56 +278,36 @@ public sealed class SceneWorld : IDisposable
     /// <param name="initialize">
     /// Optional synchronous initialization before publication and activation callbacks. The scene must be unloaded;
     /// edit its members without loading it elsewhere or retaining it. Failure destroys the candidate and preserves
-    /// previously loaded scenes. The callback runs in the caller's session execution scope.
+    /// previously loaded scenes. The callback runs in the target world's execution scope. A successful candidate
+    /// becomes visible through loaded-scene and committed-member queries after activation returns.
     /// </param>
     public void LoadSceneAdditive(
         GameScene scene,
         bool makeActive = true,
         Action<GameScene>? initialize = null
     ) {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(scene);
-        if (m_preparingScenes.Contains(scene))
+        if (m_loadedScenes.Contains(scene))
         {
-            throw new InvalidOperationException("This scene is already being prepared for loading.");
-        }
-        if (initialize is not null && scene.isLoaded)
-        {
-            throw new InvalidOperationException("Initial state requires an unloaded scene candidate.");
-        }
-        if (!m_loadedScenes.Contains(scene))
-        {
-            if (scene.isLoaded)
+            if (initialize is not null)
             {
-                throw new InvalidOperationException("The scene already belongs to another loaded world.");
+                throw new InvalidOperationException("Initial state requires an unloaded scene candidate.");
             }
-            m_preparingScenes.Add(scene);
-            GameScene? previousActive = m_activeScene;
+        }
+        else
+        {
+            using IDisposable scope = EnterScope();
+            m_isChangingSceneSet = true;
             try
             {
-                initialize?.Invoke(scene);
+                PrepareScene(scene, initialize);
                 m_loadedScenes.Add(scene);
                 InvalidateSnapshot();
-                scene.Load(this);
-            }
-            catch (Exception failure)
-            {
-                m_loadedScenes.Remove(scene);
-                InvalidateSnapshot();
-                m_activeScene = previousActive;
-                try
-                {
-                    scene.Unload();
-                }
-                catch (Exception cleanupFailure)
-                {
-                    throw new AggregateException("Scene preparation and candidate cleanup failed.", failure, cleanupFailure);
-                }
-                throw;
             }
             finally
             {
-                m_preparingScenes.Remove(scene);
+                m_isChangingSceneSet = false;
             }
         }
         if (makeActive || m_activeScene is null)
@@ -282,7 +327,8 @@ public sealed class SceneWorld : IDisposable
     /// </returns>
     public GameScene LoadNewScene(string name = "Untitled Scene")
     {
-        EnsureActive();
+        EnsureSceneSetCanChange();
+        using IDisposable scope = EnterScope();
         var scene = new GameScene(m_types, name, persistentID: null);
         LoadScene(scene);
         return scene;
@@ -304,7 +350,8 @@ public sealed class SceneWorld : IDisposable
         string name = "Untitled Scene",
         bool makeActive = true
     ) {
-        EnsureActive();
+        EnsureSceneSetCanChange();
+        using IDisposable scope = EnterScope();
         var scene = new GameScene(m_types, name, persistentID: null);
         LoadSceneAdditive(scene, makeActive);
         return scene;
@@ -321,7 +368,7 @@ public sealed class SceneWorld : IDisposable
     /// </exception>
     public void SetActiveScene(GameScene scene)
     {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(scene);
         if (!m_loadedScenes.Contains(scene))
         {
@@ -346,7 +393,7 @@ public sealed class SceneWorld : IDisposable
         GameObject gameObject,
         GameScene destination
     ) {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(gameObject);
         ArgumentNullException.ThrowIfNull(destination);
         if (!gameObject.isRuntimeValid)
@@ -387,23 +434,27 @@ public sealed class SceneWorld : IDisposable
     /// </returns>
     public bool UnloadScene(GameScene scene)
     {
-        EnsureActive();
+        EnsureSceneSetCanChange();
         ArgumentNullException.ThrowIfNull(scene);
         if (!m_loadedScenes.Remove(scene))
         {
             return false;
         }
         InvalidateSnapshot();
+        if (ReferenceEquals(m_activeScene, scene))
+        {
+            m_activeScene = m_loadedScenes.Count > 0 ? m_loadedScenes[^1] : null;
+        }
+
+        using IDisposable scope = EnterScope();
+        m_isChangingSceneSet = true;
         try
         {
             scene.Unload();
         }
         finally
         {
-            if (ReferenceEquals(m_activeScene, scene))
-            {
-                m_activeScene = m_loadedScenes.Count > 0 ? m_loadedScenes[^1] : null;
-            }
+            m_isChangingSceneSet = false;
         }
         return true;
     }
@@ -413,25 +464,21 @@ public sealed class SceneWorld : IDisposable
     /// </summary>
     public void UnloadAllScenes()
     {
-        EnsureActive();
-        Exception? firstException = null;
-        for (int index = m_loadedScenes.Count - 1; index >= 0; index--)
-        {
-            try
-            {
-                m_loadedScenes[index].Unload();
-            }
-            catch (Exception exception)
-            {
-                firstException ??= exception;
-            }
-        }
+        EnsureSceneSetCanChange();
+        GameScene[] previous = GetLoadedSceneSnapshot();
         m_loadedScenes.Clear();
         InvalidateSnapshot();
         m_activeScene = null;
-        if (firstException is not null)
+
+        using IDisposable scope = EnterScope();
+        m_isChangingSceneSet = true;
+        try
         {
-            throw new InvalidOperationException("One or more scenes failed while unloading.", firstException);
+            RetireScenes(previous, keep: null);
+        }
+        finally
+        {
+            m_isChangingSceneSet = false;
         }
     }
 
@@ -493,6 +540,7 @@ public sealed class SceneWorld : IDisposable
             return;
         }
         using IDisposable scope = EnterScope();
+        EnsureSceneSetCanChange();
         try
         {
             UnloadAllScenes();
@@ -522,7 +570,7 @@ public sealed class SceneWorld : IDisposable
         EnsureActive();
         ArgumentNullException.ThrowIfNull(prefab);
         ArgumentNullException.ThrowIfNull(scene);
-        if (!m_loadedScenes.Contains(scene))
+        if (!m_loadedScenes.Contains(scene) && !(ReferenceEquals(m_preparingScene, scene) && scene.canDispatch))
         {
             throw new InvalidOperationException("A prefab can only be instantiated into a loaded scene in the current world.");
         }
@@ -534,11 +582,102 @@ public sealed class SceneWorld : IDisposable
         return prefab.Instantiate(scene, serialization, assets, parent);
     }
 
+    private TObject? GetCommitted<TObject>(TObject? target)
+        where TObject : EngineObject
+    {
+        if (target is null || target.isDestroyed)
+        {
+            return null;
+        }
+
+        GameScene? scene = target switch
+        {
+            GameScene owner => owner,
+            GameObject gameObject when gameObject.isRuntimeValid && gameObject.scene.ContainsCommitted(gameObject)
+                => gameObject.scene,
+            GameComponent component when component.ownerOrNull is { isRuntimeValid: true } owner
+                                         && owner.scene.ContainsCommitted(component) => owner.scene,
+            GameSystem system when system.ownerScene is { } owner && owner.Contains(system) => owner,
+            _ => null
+        };
+        return scene is not null && m_loadedScenes.Contains(scene) ? target : null;
+    }
+
+    private void PrepareScene(
+        GameScene scene,
+        Action<GameScene>? initialize
+    ) {
+        if (scene.isLoaded || !scene.CanLoadFrom(m_types)
+            || scene.identity.runtimeIdentity is not RuntimeIdentity registration
+            || !ReferenceEquals(m_identities.Get<GameScene>(registration), scene)
+        ) {
+            throw new InvalidOperationException($"Scene '{scene.name}' must be live and unloaded in the target scene world.");
+        }
+
+        m_preparingScene = scene;
+        try
+        {
+            initialize?.Invoke(scene);
+            scene.Load(this);
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                scene.Unload();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Scene preparation and candidate cleanup failed.", failure, cleanupFailure);
+            }
+            throw;
+        }
+        finally
+        {
+            m_preparingScene = null;
+        }
+    }
+
+    private void EnsureSceneSetCanChange()
+    {
+        EnsureActive();
+        if (m_isChangingSceneSet)
+        {
+            throw new InvalidOperationException("The scene set cannot change during scene activation or retirement.");
+        }
+    }
+
     private GameScene[] GetLoadedSceneSnapshot() => m_loadedSceneSnapshot ??= [.. m_loadedScenes];
 
     private void InvalidateSnapshot() => m_loadedSceneSnapshot = null;
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
+
+    private static void RetireScenes(
+        GameScene[] scenes,
+        GameScene? keep
+    ) {
+        Exception? firstException = null;
+        for (int index = scenes.Length - 1; index >= 0; index--)
+        {
+            if (ReferenceEquals(scenes[index], keep))
+            {
+                continue;
+            }
+            try
+            {
+                scenes[index].Unload();
+            }
+            catch (Exception exception)
+            {
+                firstException ??= exception;
+            }
+        }
+        if (firstException is not null)
+        {
+            throw new InvalidOperationException("One or more scenes failed while unloading.", firstException);
+        }
+    }
 
     private sealed class Scope(
         IDisposable worldScope,

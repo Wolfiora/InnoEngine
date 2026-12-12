@@ -96,6 +96,45 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void StaleHierarchyPlacementAndUnavailableSelectionLeaveHistoryUntouched()
+    {
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        GameScene scene = host.scenes.LoadNewSceneAdditive();
+        GameObject parent = edits!.CreateGameObject(scene);
+        GameObject first = edits.CreateGameObject(scene);
+        GameObject second = edits.CreateGameObject(scene);
+        EditorObjectReference sceneReference = EditorObjectReference.Capture(scene);
+        SceneObjectSnapshot view = queries!.GetObjects(sceneReference)[0];
+        Assert.True(queries.IsHierarchyCurrent(view));
+        EditorObjectReference[] captured = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
+        var placement = new SceneObjectMove
+        {
+            scene = sceneReference.persistentID,
+            parent = parent.identity.persistentID,
+            expectedHierarchyRevision = view.hierarchyRevision
+        };
+        EditorActionRequest guarded = host.interactions.CreateRequest(SceneActionIDs.MOVE_GAME_OBJECTS, placement, captured);
+        Assert.True(host.interactions.Query(guarded).canExecute);
+
+        second.transform.SetSiblingIndex(0);
+        Assert.False(queries.IsHierarchyCurrent(view));
+        Assert.False(host.interactions.Query(guarded).canExecute);
+        Assert.False(host.interactions.Execute(guarded).succeeded);
+        Assert.Null(first.transform.parent);
+        Assert.Null(second.transform.parent);
+
+        placement.expectedHierarchyRevision = null;
+        EditorActionRequest staleSelection = host.interactions.CreateRequest(SceneActionIDs.MOVE_GAME_OBJECTS, placement, captured);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
+        Assert.True(second.isDestroyed);
+        Assert.False(host.interactions.Execute(staleSelection).succeeded);
+        Assert.Null(first.transform.parent);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
+    }
+
+    [Fact]
     public void SceneOrderingAndHierarchySavesRunWithoutPresentationDropTargets()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());

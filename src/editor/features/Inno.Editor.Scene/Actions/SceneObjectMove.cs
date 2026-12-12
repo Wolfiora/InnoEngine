@@ -29,4 +29,11 @@ public sealed class SceneObjectMove : ISerializable
     /// </summary>
     [SerializableProperty]
     public int? index { get; set; }
+
+    /// <summary>
+    /// Gets or sets the destination hierarchy revision observed when choosing the placement.
+    /// Null computes the move against the current hierarchy.
+    /// </summary>
+    [SerializableProperty]
+    public ulong? expectedHierarchyRevision { get; set; }
 }

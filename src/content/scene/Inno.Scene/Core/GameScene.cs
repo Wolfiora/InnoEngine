@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene.Components;
@@ -12,6 +13,11 @@ namespace Inno.Scene;
 /// <summary>
 /// Owns a runtime scene, including its objects, components, hierarchy, and systems.
 /// </summary>
+/// <remarks>
+/// Create and remove members within the owning session's execution scope. Scene-wide object and component
+/// queries expose committed additions after the current scene lifecycle stage. References to removed members
+/// become unavailable immediately. The returned members expose live values on the owner thread.
+/// </remarks>
 [RequiresSerializationConverter]
 public sealed class GameScene : EngineObject, ISerializable
 {
@@ -128,6 +134,7 @@ public sealed class GameScene : EngineObject, ISerializable
         {
             return false;
         }
+        EnsureIdentityDomain();
         Guid persistentID = gameObject.identity.persistentID;
         Exception? firstException = null;
 
@@ -160,12 +167,16 @@ public sealed class GameScene : EngineObject, ISerializable
             {
                 firstException ??= exception;
             }
-            finally
+            try
             {
                 if (!component.isDestroyed)
                 {
                     component.Detach();
                 }
+            }
+            catch (Exception exception)
+            {
+                firstException ??= exception;
             }
         }
         m_systems.NotifyGameBehaviorStructureChanged();
@@ -435,6 +446,8 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal bool Contains(GameObject gameObject) => !isDestroyed && m_store.Contains(gameObject);
 
+    internal bool Contains(GameSystem system) => m_systems.Contains(system);
+
     internal void NotifyObjectMetadataChanged(GameObject gameObject)
     {
         EnsureOwned(gameObject);
@@ -448,6 +461,7 @@ public sealed class GameScene : EngineObject, ISerializable
         bool invokeReset
     ) {
         EnsureOwned(owner);
+        EnsureCanRegisterMember();
         ArgumentNullException.ThrowIfNull(componentType);
         if (componentType == typeof(MissingGameComponent))
         {
@@ -525,6 +539,7 @@ public sealed class GameScene : EngineObject, ISerializable
         GameComponent component
     ) {
         EnsureOwned(owner);
+        EnsureIdentityDomain();
         if (!ReferenceEquals(component.ownerOrNull, owner))
         {
             return false;
@@ -566,6 +581,7 @@ public sealed class GameScene : EngineObject, ISerializable
         IReadOnlyList<AssetDependency>? dependencies = null
     ) {
         EnsureOwned(owner);
+        EnsureCanRegisterMember();
         var component = new MissingGameComponent(missingType, missingTypeName, serializedState, dependencies);
         component.Attach(owner);
         bool addedToStore = false;
@@ -683,6 +699,12 @@ public sealed class GameScene : EngineObject, ISerializable
             );
 
     internal IDisposable BeginExecutionPhase() => m_store.BeginExecutionPhase();
+
+    internal bool CanLoadFrom(SceneTypeCatalog types) => !isDestroyed && !m_isUnloading && ReferenceEquals(m_types, types);
+
+    internal bool ContainsCommitted(GameObject gameObject) => m_store.ContainsCommitted(gameObject);
+
+    internal bool ContainsCommitted(GameComponent component) => m_store.ContainsCommitted(component);
 
     internal SceneStructureSnapshot CaptureStructure() => m_store.CaptureStructure();
 
@@ -980,7 +1002,7 @@ public sealed class GameScene : EngineObject, ISerializable
         Guid? transformPersistentID,
         bool invokeReset
     ) {
-        EnsureNotDestroyed();
+        EnsureCanRegisterMember();
         var gameObject = new GameObject(this, name);
         gameObject.RegisterIdentity(persistentID);
         try
@@ -1023,6 +1045,7 @@ public sealed class GameScene : EngineObject, ISerializable
             return;
         }
 
+        EnsureIdentityDomain();
         m_isUnloading = true;
         m_isLoaded = false;
         m_ownerWorld = null;
@@ -1043,7 +1066,14 @@ public sealed class GameScene : EngineObject, ISerializable
             }
         }
 
-        m_systems.Clear();
+        try
+        {
+            m_systems.Clear();
+        }
+        catch (Exception exception)
+        {
+            firstException ??= exception;
+        }
         m_hierarchy.Clear();
         m_store.Clear();
         m_sourceAsset = null;
@@ -1075,6 +1105,24 @@ public sealed class GameScene : EngineObject, ISerializable
         if (canDispatch)
         {
             m_systems.LateUpdate();
+        }
+    }
+
+    internal void EnsureIdentityDomain()
+    {
+        if (!IdentityAllocator.hasCurrent || identity.runtimeIdentity?.domainID != IdentityAllocator.current.domainID)
+        {
+            throw new InvalidOperationException($"Changing identity registrations for scene '{m_name}' requires its owning session.");
+        }
+    }
+
+    internal void EnsureCanRegisterMember()
+    {
+        EnsureNotDestroyed();
+        EnsureIdentityDomain();
+        if (m_isUnloading)
+        {
+            throw new InvalidOperationException($"Cannot register members while scene '{m_name}' is unloading.");
         }
     }
 

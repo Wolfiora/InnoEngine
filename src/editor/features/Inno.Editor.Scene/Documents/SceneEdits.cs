@@ -64,18 +64,12 @@ public sealed partial class SceneEdits : EditorModule
     public bool CanEdit(EngineObject target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (target.isDestroyed)
-        {
+        if (target.identity.runtimeIdentity is not { } registration
+            || !ReferenceEquals(m_workspace.world.FindCommitted<EngineObject>(registration), target)
+        ) {
             return false;
         }
-        try
-        {
-            return m_workspace.CanEdit(ResolveOwnerScene(target));
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
+        return m_workspace.CanEdit(ResolveOwnerScene(target));
     }
 
     /// <summary>

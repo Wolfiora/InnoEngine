@@ -82,27 +82,20 @@ internal sealed class SceneSystemScheduler
         return system;
     }
 
+    internal bool Contains(GameSystem system) => TryGetEntry(system, out _);
+
     internal bool Remove(GameSystem system)
     {
         if (!TryGetEntry(system, out SystemEntry? entry))
         {
             return false;
         }
+        m_scene.EnsureIdentityDomain();
         m_systems.Remove(entry!);
         m_displayOrder.Remove(entry!);
         RefreshDisplayIndices();
         InvalidateSnapshots();
-        try
-        {
-            SceneLifecycle.Destroy(system);
-        }
-        finally
-        {
-            if (!system.isDestroyed)
-            {
-                system.Detach();
-            }
-        }
+        DestroyAndDetach(system);
         return true;
     }
 
@@ -336,24 +329,25 @@ internal sealed class SceneSystemScheduler
 
     internal void Clear()
     {
-        GameSystem[] systems = [.. GetSystems()];
+        IReadOnlyList<GameSystem> systems = GetSystems();
         m_displayOrder.Clear();
         m_systems.RemoveAll();
         InvalidateSnapshots();
-        for (int i = 0; i < systems.Length; i++)
+        Exception? firstException = null;
+        for (int i = 0; i < systems.Count; i++)
         {
-            GameSystem system = systems[i];
             try
             {
-                SceneLifecycle.Destroy(system);
+                DestroyAndDetach(systems[i]);
             }
-            finally
+            catch (Exception exception)
             {
-                if (!system.isDestroyed)
-                {
-                    system.Detach();
-                }
+                firstException ??= exception;
             }
+        }
+        if (firstException is not null)
+        {
+            throw new InvalidOperationException("One or more systems failed while unloading.", firstException);
         }
     }
 
@@ -363,6 +357,7 @@ internal sealed class SceneSystemScheduler
         Guid? persistentID,
         bool invokeReset
     ) {
+        m_scene.EnsureCanRegisterMember();
         if (TryGetEntry(system, out _))
         {
             throw new InvalidOperationException(
@@ -456,6 +451,21 @@ internal sealed class SceneSystemScheduler
     {
         m_displayView = null;
         m_executionSnapshot = null;
+    }
+
+    private static void DestroyAndDetach(GameSystem system)
+    {
+        try
+        {
+            SceneLifecycle.Destroy(system);
+        }
+        finally
+        {
+            if (!system.isDestroyed)
+            {
+                system.Detach();
+            }
+        }
     }
 
     private static bool IsExecutionOrderValid(SystemEntry[] entries)

@@ -171,6 +171,28 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         );
     }
 
+    /// <summary>
+    /// Checks whether a captured hierarchy placement still describes the presented scene.
+    /// </summary>
+    /// <param name="snapshot">
+    /// The presentation snapshot whose scene registration and hierarchy revision are checked.
+    /// </param>
+    /// <returns>
+    /// True if the exact scene is still presented at the captured revision.
+    /// </returns>
+    public bool IsHierarchyCurrent(SceneObjectSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        using IDisposable operation = EnterQuery(0, 1);
+        return PresentedScenes().Any(
+            scene => (
+                scene.identity.runtimeIdentity == snapshot.scene.runtimeIdentity
+                && scene.identity.persistentID == snapshot.scene.persistentID
+                && scene.hierarchyRevision == snapshot.hierarchyRevision
+            )
+        );
+    }
+
     /// <inheritdoc/>
     [ScriptingApiIgnore]
     public IDisposable Register(RuntimeSession session)
@@ -213,12 +235,18 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     {
         if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? identity)
             || identity is not T target || target.isDestroyed || target.identity.persistentID != reference.persistentID
-            || !IsPresented(OwnerScene(target))
+            || !IsCommitted(reference, target)
         ) {
             throw new ArgumentException("The exact target is not present in this Editor scene world.", nameof(reference));
         }
         return target;
     }
+
+    private bool IsCommitted(
+        EditorObjectReference reference,
+        EngineObject target
+    ) => ReferenceEquals(m_workspace.world.FindCommitted<EngineObject>(reference.runtimeIdentity), target)
+         || m_worlds.Any(session => ReferenceEquals(session.scenes.FindCommitted<EngineObject>(reference.runtimeIdentity), target));
 
     private IReadOnlyList<SceneObjectSnapshot> Page(
         IEnumerable<EngineObject> objects,
@@ -274,12 +302,10 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             },
             (target as GameObject)?.tag,
             (target as GameObject)?.layer.index,
-            (target as GameObject)?.transform.siblingIndex
+            (target as GameObject)?.transform.siblingIndex,
+            scene.hierarchyRevision
         );
     }
-
-    private bool IsPresented(GameScene scene)
-        => m_workspace.scenes.Contains(scene) || m_worlds.Any(world => world.scenes.loadedScenes.Contains(scene));
 
     private IEnumerable<GameScene> PresentedScenes()
         => m_workspace.scenes.Concat(m_worlds.SelectMany(static world => world.scenes.loadedScenes));

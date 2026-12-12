@@ -193,12 +193,14 @@ internal sealed partial class AvaloniaHierarchy
             {
                 EditorInteraction gesture = m_interactions.For(
                     HIERARCHY_DROP_AREA,
-                    ResolveHierarchyDropTarget(accepted.destination)
+                    ResolveHierarchyDropTarget(accepted.destination.reference)
                 );
                 try
                 {
-                    if (IsEnabled && playState == drag.playState)
-                    {
+                    if (IsEnabled && playState == drag.playState
+                        && m_interactions.TryGetModule(out SceneQueries? queries)
+                        && queries!.IsHierarchyCurrent(accepted.destination)
+                    ) {
                         _ = gesture.Drop(drag.identity, accepted.placement);
                     }
                 }
@@ -242,7 +244,7 @@ internal sealed partial class AvaloniaHierarchy
             EditorDropVisual.InsertAfter => DROP_AFTER_CLASS,
             _ => DROP_INTO_CLASS
         };
-        return status.canDrop ? new HierarchyDropHit(destination.reference, placement, (hit.row, style)) : null;
+        return status.canDrop ? new HierarchyDropHit(destination, placement, (hit.row, style)) : null;
     }
 
     private IdentityObject? ResolveHierarchyDropTarget(EditorObjectReference reference)
@@ -276,7 +278,7 @@ internal sealed partial class AvaloniaHierarchy
     }
 
     private readonly record struct HierarchyDropHit(
-        EditorObjectReference destination,
+        SceneObjectSnapshot destination,
         EditorDropPlacement placement,
         (TreeViewItem row, string style) target
     );

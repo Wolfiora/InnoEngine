@@ -51,7 +51,11 @@ internal sealed class HierarchyObjectDrop : EditorDrop<GameObject, EngineObject>
         {
             targets = [EditorObjectReference.Capture(context.source)];
         }
-        var move = new SceneObjectMove { scene = scene.identity.persistentID };
+        var move = new SceneObjectMove
+        {
+            scene = scene.identity.persistentID,
+            expectedHierarchyRevision = scene.hierarchyRevision
+        };
         if (context.placement is EditorDropPlacement.Before or EditorDropPlacement.After)
         {
             if (destination is null || targets.Contains(EditorObjectReference.Capture(destination)))
@@ -61,7 +65,7 @@ internal sealed class HierarchyObjectDrop : EditorDrop<GameObject, EngineObject>
             Transform? parent = destination.transform.parent;
             int siblingIndex = destination.transform.siblingIndex;
             int index = siblingIndex;
-            foreach (EditorObjectReference target in targets)
+            foreach (EditorObjectReference target in targets.Distinct())
             {
                 if (!context.interactions.TryResolveIdentity(target.runtimeIdentity, out IdentityObject? source)
                     || source is not GameObject gameObject || gameObject.identity.persistentID != target.persistentID
