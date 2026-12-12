@@ -11,6 +11,57 @@ namespace Inno.Scripting.Execution.Contracts.Tests;
 public sealed class ScriptExecutionFrameTests
 {
     [Fact]
+    public async Task WorldStateRoundTripsInSceneOrderAndCanDeclineWithoutClosingTheChannel()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        Guid first = Guid.NewGuid();
+        Guid active = Guid.NewGuid();
+        await ScriptExecutionFrame.ReplyToStateAsync(worker, null, CancellationToken.None);
+        var world = new ScriptExecutionWorldState(7, -3, true, active, [first, active]);
+        await ScriptExecutionFrame.ReplyToStateAsync(worker, world, CancellationToken.None);
+        response.Position = 0;
+
+        Assert.Null(await ScriptExecutionFrame.ReadStateAsync(editor, CancellationToken.None));
+        ScriptExecutionWorldState state = Assert.IsType<ScriptExecutionWorldState>(
+            await ScriptExecutionFrame.ReadStateAsync(editor, CancellationToken.None)
+        );
+        Assert.Equal(7, state.frameCount);
+        Assert.Equal(-3, state.randomSeed);
+        Assert.True(state.isPaused);
+        Assert.Equal(active, state.activeSceneID);
+        Assert.Equal([first, active], state.sceneIDs);
+
+        request.Position = 0;
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.ReadState, 0f, default(ReadOnlyMemory<byte>)),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task RejectsInvalidWorldStateOnReceive()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        await ScriptExecutionFrame.ReplyToStateAsync(worker, new ScriptExecutionWorldState(0, 0, false, null, []), CancellationToken.None);
+        byte[] bytes = response.ToArray();
+        const int FRAME_COUNT_OFFSET = sizeof(int) + 1;
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(FRAME_COUNT_OFFSET), -1);
+        response.Position = 0;
+        await response.WriteAsync(bytes);
+        response.Position = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => ScriptExecutionFrame.ReadStateAsync(editor, CancellationToken.None).AsTask()
+        );
+    }
+
+    [Fact]
     public async Task RoundTripsOneBoundedInputAndAcknowledgesCompletion()
     {
         using var request = new MemoryStream();

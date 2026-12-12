@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,7 +18,15 @@ public static class ScriptExecutionFrame
     private const byte CAPTURE_ACCEPTED = 8;
     private const byte CAPTURE_REJECTED = 9;
     private const byte RESTORE_PREPARATION = 10;
+    private const byte READ_STATE = 11;
+    private const byte STATE = 12;
+    private const byte STATE_UNAVAILABLE = 13;
     private const int REQUEST_SIZE = 1 + sizeof(float);
+    private const int SEED_OFFSET = 1 + sizeof(long);
+    private const int PAUSE_OFFSET = SEED_OFFSET + sizeof(int);
+    private const int ACTIVE_ID_OFFSET = PAUSE_OFFSET + 1;
+    private const int GUID_SIZE = 16;
+    private const int STATE_HEADER_SIZE = ACTIVE_ID_OFFSET + GUID_SIZE;
 
     /// <summary>
     /// Maximum encoded input bytes admitted with one simulation frame.
@@ -126,6 +135,56 @@ public static class ScriptExecutionFrame
     }
 
     /// <summary>
+    /// Reads the current world state without serializing its scene graphs.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection of the published worker.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
+    /// </param>
+    /// <returns>
+    /// The detached world state, or null when the world exceeds the query's scene budget.
+    /// </returns>
+    public static async ValueTask<ScriptExecutionWorldState?> ReadStateAsync(
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        await channel.WriteAsync(new byte[] { READ_STATE }, cancellationToken).ConfigureAwait(false);
+        byte[]? response = await channel.ReadAsync(
+            STATE_HEADER_SIZE + ScriptExecutionSceneSet.SCENE_LIMIT * GUID_SIZE,
+            cancellationToken
+        ).ConfigureAwait(false);
+        if (response is [STATE_UNAVAILABLE])
+        {
+            return null;
+        }
+        if (response is null || response.Length < STATE_HEADER_SIZE || response[0] != STATE
+            || response[PAUSE_OFFSET] > 1 || (response.Length - STATE_HEADER_SIZE) % GUID_SIZE != 0
+        ) {
+            throw new InvalidDataException("The script execution worker returned an invalid world state.");
+        }
+        long frameCount = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
+        int seed = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(SEED_OFFSET));
+        var active = new Guid(response.AsSpan(ACTIVE_ID_OFFSET, GUID_SIZE));
+        var scenes = new Guid[(response.Length - STATE_HEADER_SIZE) / GUID_SIZE];
+        for (int index = 0; index < scenes.Length; index++)
+        {
+            scenes[index] = new Guid(response.AsSpan(STATE_HEADER_SIZE + index * GUID_SIZE, GUID_SIZE));
+        }
+        var state = new ScriptExecutionWorldState(
+            frameCount,
+            seed,
+            response[PAUSE_OFFSET] == 1,
+            active == Guid.Empty ? null : active,
+            Array.AsReadOnly(scenes)
+        );
+        ValidateState(state);
+        return state;
+    }
+
+    /// <summary>
     /// Receives the next world command.
     /// </summary>
     /// <param name="channel">
@@ -154,6 +213,10 @@ public static class ScriptExecutionFrame
         if (request is [RESTORE_PREPARATION])
         {
             return (ScriptExecutionWorldCommand.RestorePreparation, 0, default);
+        }
+        if (request is [READ_STATE])
+        {
+            return (ScriptExecutionWorldCommand.ReadState, 0, default);
         }
         if (request.Length < REQUEST_SIZE || request[0] != ADVANCE)
         {
@@ -195,6 +258,45 @@ public static class ScriptExecutionFrame
     }
 
     /// <summary>
+    /// Returns the detached scene identities and simulation state at the current frame boundary.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection to the launching Editor.
+    /// </param>
+    /// <param name="state">
+    /// The world state captured by the runtime owner, or null when it exceeds the query's scene budget.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the reply.
+    /// </param>
+    /// <returns>
+    /// Completion after the reply is sent.
+    /// </returns>
+    public static ValueTask ReplyToStateAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionWorldState? state,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        if (state is null)
+        {
+            return channel.WriteAsync(new byte[] { STATE_UNAVAILABLE }, cancellationToken);
+        }
+        ValidateState(state);
+        var response = new byte[STATE_HEADER_SIZE + state.sceneIDs.Count * GUID_SIZE];
+        response[0] = STATE;
+        BinaryPrimitives.WriteInt64LittleEndian(response.AsSpan(1), state.frameCount);
+        BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(SEED_OFFSET), state.randomSeed);
+        response[PAUSE_OFFSET] = state.isPaused ? (byte)1 : (byte)0;
+        _ = (state.activeSceneID ?? Guid.Empty).TryWriteBytes(response.AsSpan(ACTIVE_ID_OFFSET, GUID_SIZE));
+        for (int index = 0; index < state.sceneIDs.Count; index++)
+        {
+            _ = state.sceneIDs[index].TryWriteBytes(response.AsSpan(STATE_HEADER_SIZE + index * GUID_SIZE, GUID_SIZE));
+        }
+        return channel.WriteAsync(response, cancellationToken);
+    }
+
+    /// <summary>
     /// Acknowledges completion of an admitted simulation frame.
     /// </summary>
     /// <param name="channel">
@@ -212,5 +314,27 @@ public static class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         return channel.WriteAsync(new byte[] { ADVANCED }, cancellationToken);
+    }
+
+    private static void ValidateState(ScriptExecutionWorldState state)
+    {
+        if (state.frameCount < 0 || state.sceneIDs.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
+        {
+            throw new InvalidDataException("The script execution world state exceeds its budget.");
+        }
+        bool activeFound = state.activeSceneID is null;
+        var encountered = new HashSet<Guid>();
+        foreach (Guid scene in state.sceneIDs)
+        {
+            if (scene == Guid.Empty || !encountered.Add(scene))
+            {
+                throw new InvalidDataException("The script execution world state contains invalid scene identities.");
+            }
+            activeFound |= scene == state.activeSceneID;
+        }
+        if (!activeFound)
+        {
+            throw new InvalidDataException("The script execution world state is missing its active scene.");
+        }
     }
 }

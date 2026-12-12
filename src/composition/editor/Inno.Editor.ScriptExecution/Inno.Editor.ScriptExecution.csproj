@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Input/Inno.Core.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Mathematics/Inno.Core.Mathematics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/input/Inno.Input.Runtime/Inno.Input.Runtime.csproj" PrivateAssets="compile" />

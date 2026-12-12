@@ -16,5 +16,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Replaces the scene set of a worker that has yet to advance a frame.
     /// </summary>
-    RestorePreparation
+    RestorePreparation,
+    /// <summary>
+    /// Reads the current simulation counters and scene identities without serializing scene contents.
+    /// </summary>
+    ReadState
 }

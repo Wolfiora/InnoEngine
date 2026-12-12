@@ -383,7 +383,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
-        return (await ExchangeWorldAsync(identity, deltaTime, input, cancellationToken).ConfigureAwait(false)).admitted;
+        return (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, input, cancellationToken)
+            .ConfigureAwait(false)).admitted;
     }
 
     /// <summary>
@@ -401,7 +402,26 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public async ValueTask<ScriptExecutionCheckpoint?> CaptureCheckpointAsync(
         ScriptExecutionIdentity identity,
         CancellationToken cancellationToken = default
-    ) => (await ExchangeWorldAsync(identity, deltaTime: null, input: default, cancellationToken).ConfigureAwait(false)).checkpoint;
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Capture, cancellationToken: cancellationToken)
+        .ConfigureAwait(false)).checkpoint;
+
+    /// <summary>
+    /// Reads simulation counters and loaded scene identities from the published worker between frames.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A failed exchange revokes authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// The detached world state, or null when the generation or snapshot is unavailable.
+    /// </returns>
+    public async ValueTask<ScriptExecutionWorldState?> ReadWorldStateAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.ReadState, cancellationToken: cancellationToken)
+        .ConfigureAwait(false)).state;
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
@@ -616,11 +636,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
-    private async ValueTask<(bool admitted, ScriptExecutionCheckpoint? checkpoint)> ExchangeWorldAsync(
+    private async ValueTask<(bool admitted, ScriptExecutionCheckpoint? checkpoint, ScriptExecutionWorldState? state)> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
-        float? deltaTime,
-        ReadOnlyMemory<byte> input,
-        CancellationToken cancellationToken
+        ScriptExecutionWorldCommand command,
+        float deltaTime = 0,
+        ReadOnlyMemory<byte> input = default,
+        CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -633,16 +654,23 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             ScriptExecutionSceneSet? captured = null;
-            if (deltaTime is float elapsed)
+            ScriptExecutionWorldState? state = null;
+            switch (command)
             {
-                await ScriptExecutionFrame.AdvanceAsync(active.channel!, elapsed, input, exchange.Token).ConfigureAwait(false);
+                case ScriptExecutionWorldCommand.Advance:
+                    await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.Capture:
+                    captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ReadState:
+                    state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    break;
+                default:
+                    throw new InvalidOperationException("The world operation requires a published execution worker.");
             }
-            else
-            {
-                captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
-            }
-            long frame = active.EndExchange(failed: false, advanced: deltaTime.HasValue);
-            return (true, captured is null ? null : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured));
+            long frame = active.EndExchange(failed: false, advanced: command == ScriptExecutionWorldCommand.Advance);
+            return (true, captured is null ? null : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured), state);
         }
         catch (Exception exchangeFailure)
         {

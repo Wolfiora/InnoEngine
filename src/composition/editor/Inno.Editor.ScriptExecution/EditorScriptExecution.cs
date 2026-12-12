@@ -11,6 +11,7 @@ using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
+using Inno.Scene;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -105,6 +106,14 @@ public static class EditorScriptExecution
                         .GetResult();
                     continue;
                 }
+                if (request.command == ScriptExecutionWorldCommand.ReadState)
+                {
+                    ScriptExecutionFrame.ReplyToStateAsync(channel, ReadWorldState(world), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                    continue;
+                }
                 if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
                 {
                     if (hasAdvanced)
@@ -185,6 +194,28 @@ public static class EditorScriptExecution
         {
             return null;
         }
+    }
+
+    private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
+    {
+        IReadOnlyList<GameScene> loaded = world.scenes.loadedScenes;
+        if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
+        {
+            return null;
+        }
+        using IDisposable scope = world.EnterExecutionScope();
+        var scenes = new Guid[loaded.Count];
+        for (int index = 0; index < loaded.Count; index++)
+        {
+            scenes[index] = loaded[index].identity.persistentID;
+        }
+        return new ScriptExecutionWorldState(
+            Time.frameCount,
+            world.randomSeed,
+            world.isPaused,
+            world.scenes.activeScene?.identity.persistentID,
+            scenes
+        );
     }
 
     private static PackContentStore OpenContent(

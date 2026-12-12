@@ -371,7 +371,12 @@ public sealed class ScriptExecutionGenerationTests
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
             Assert.True(CompileAndStage(first, increment: 1, checkpoint: null));
+            Assert.Null(await supervisor.ReadWorldStateAsync(first));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            ScriptExecutionWorldState initial = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
+            Assert.Equal(0, initial.frameCount);
+            Assert.False(initial.isPaused);
+            Assert.Equal(Assert.Single(initial.sceneIDs), initial.activeSceneID);
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Equal("1", File.ReadAllText(trace));
             ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
@@ -380,6 +385,12 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(CompileAndStage(second, increment: 10, checkpoint));
             Assert.Equal("1", File.ReadAllText(trace));
             Assert.True(supervisor.TryPublish(second, first));
+            Assert.Null(await supervisor.ReadWorldStateAsync(first));
+            ScriptExecutionWorldState resumed = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(second));
+            Assert.Equal(1, resumed.frameCount);
+            Assert.Equal(initial.randomSeed, resumed.randomSeed);
+            Assert.Equal(initial.sceneIDs, resumed.sceneIDs);
+            Assert.Equal(initial.activeSceneID, resumed.activeSceneID);
             ReadOnlyMemory<byte> frameInput = EditorExecutionInput.Encode(
                 new InputSnapshot(
                     0,
@@ -399,6 +410,8 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("21", File.ReadAllText(trace));
             Assert.Equal("True", File.ReadAllText(trace + ".animation"));
             Assert.Equal("False:False:0:0:::", File.ReadAllText(trace + ".input"));
+            ScriptExecutionWorldState advanced = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(second));
+            Assert.Equal(3, advanced.frameCount);
             Assert.True(await supervisor.RetireInactiveAsync());
 
             bool CompileAndStage(
