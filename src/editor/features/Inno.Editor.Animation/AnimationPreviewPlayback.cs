@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using Inno.Animation;
 using Inno.Animation.Runtime;
-using Inno.Core.Events;
 
 namespace Inno.Editor.Animation;
 
@@ -12,7 +11,7 @@ namespace Inno.Editor.Animation;
 public sealed class AnimationPreviewPlayback : IDisposable
 {
     private readonly AnimationAsset m_asset;
-    private readonly AnimationRuntime m_runtime = new(new EventDispatcher(), SamplingSink.INSTANCE, maxPlaybacks: 1);
+    private readonly AnimationRuntime m_runtime = new(null, SamplingSink.INSTANCE, maxPlaybacks: 1);
     private AnimationPlaybackHandle m_handle;
     private long m_timestamp;
 
