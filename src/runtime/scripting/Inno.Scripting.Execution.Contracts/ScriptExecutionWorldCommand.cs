@@ -1,0 +1,20 @@
+namespace Inno.Scripting.Execution;
+
+/// <summary>
+/// Identifies an operation addressed to an execution worker's scene world.
+/// </summary>
+public enum ScriptExecutionWorldCommand
+{
+    /// <summary>
+    /// Advances an admitted simulation frame.
+    /// </summary>
+    Advance,
+    /// <summary>
+    /// Captures the scene set at the current frame boundary.
+    /// </summary>
+    Capture,
+    /// <summary>
+    /// Replaces the scene set of a worker that has yet to advance a frame.
+    /// </summary>
+    RestorePreparation
+}

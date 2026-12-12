@@ -182,6 +182,68 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     }
 
     /// <summary>
+    /// Replaces the prepared candidate's scenes from a more recent live checkpoint without restarting it.
+    /// </summary>
+    /// <param name="candidate">
+    /// The exact unpublished generation staged by this supervisor.
+    /// </param>
+    /// <param name="checkpoint">
+    /// A checkpoint issued by the current active worker for the candidate's project session.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange and retires the candidate if restoration already began.
+    /// </param>
+    /// <returns>
+    /// True after the candidate has restored the checkpoint. A busy supervisor or mismatched identity returns false.
+    /// </returns>
+    public async ValueTask<bool> RefreshHandoffAsync(
+        ScriptExecutionIdentity candidate,
+        ScriptExecutionCheckpoint checkpoint,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        if (!await m_changes.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
+                || next.process.hasExited || m_active?.captureSource != checkpoint.source
+                || candidate.sessionID != checkpoint.identity.sessionID || next.sourceFrame > checkpoint.frame
+            ) {
+                return false;
+            }
+            using CancellationTokenSource refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            refresh.CancelAfter(FRAME_TIMEOUT);
+            try
+            {
+                await ScriptExecutionFrame.RestorePreparationAsync(next.channel!, checkpoint.sceneSet, refresh.Token).ConfigureAwait(false);
+                refresh.Token.ThrowIfCancellationRequested();
+                next.checkpointSource = checkpoint.source;
+                next.sourceFrame = checkpoint.frame;
+                return true;
+            }
+            catch (Exception restoreFailure)
+            {
+                try
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+                catch (Exception retirementFailure)
+                {
+                    throw new AggregateException(restoreFailure, retirementFailure);
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    /// <summary>
     /// Publishes the prepared candidate at the caller's owner-thread safe point.
     /// The replaced process loses authority synchronously and occupies the retirement slot.
     /// </summary>
@@ -518,9 +580,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal object captureSource { get; } = new();
 
-        internal object? checkpointSource { get; init; }
+        internal object? checkpointSource { get; set; }
 
-        internal long? sourceFrame { get; init; }
+        internal long? sourceFrame { get; set; }
 
         internal ScriptExecutionChannel? channel { get; set; }
 

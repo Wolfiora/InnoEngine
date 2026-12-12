@@ -79,9 +79,10 @@ public static class EditorScriptExecution
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
             ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+            bool hasAdvanced = false;
             while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
             {
-                if (request.capture)
+                if (request.command == ScriptExecutionWorldCommand.Capture)
                 {
                     ScriptExecutionFrame.ReplyToCaptureAsync(channel, Capture(world, cancellationToken), cancellationToken)
                         .AsTask()
@@ -89,11 +90,41 @@ public static class EditorScriptExecution
                         .GetResult();
                     continue;
                 }
-                preparation.Dispose();
+                if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
+                {
+                    if (hasAdvanced)
+                    {
+                        throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
+                    }
+                    RestorePreparation(world, channel, cancellationToken);
+                    continue;
+                }
+                if (!hasAdvanced)
+                {
+                    preparation.Dispose();
+                    hasAdvanced = true;
+                }
                 world.Tick(request.deltaTime);
                 ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
         }
+    }
+
+    private static void RestorePreparation(
+        RuntimeSession world,
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        ScriptExecutionSceneSet scenes = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
+        using (world.EnterExecutionScope())
+        {
+            world.scenes.UnloadAllScenes();
+        }
+        world.RestoreSceneSet(scenes.scenes, scenes.activeSceneID);
+        ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
     }
 
     private static ScriptExecutionSceneSet? Capture(

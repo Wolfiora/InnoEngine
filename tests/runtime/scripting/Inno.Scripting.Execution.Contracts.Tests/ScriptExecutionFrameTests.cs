@@ -22,7 +22,10 @@ public sealed class ScriptExecutionFrameTests
         await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
         request.Position = 0;
 
-        Assert.Equal((false, 0.125f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.Advance, 0.125f),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
         Assert.Null(await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
     }
 
@@ -40,8 +43,39 @@ public sealed class ScriptExecutionFrameTests
         await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, CancellationToken.None);
         request.Position = 0;
 
-        Assert.Equal((true, 0f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
-        Assert.Equal((false, 0.125f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+        Assert.Equal((ScriptExecutionWorldCommand.Capture, 0f), await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.Advance, 0.125f),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task PreparedSceneReplacementCarriesAnOrderedSceneSet()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        response.Position = 0;
+        var scenes = new ScriptExecutionSceneSet(Guid.NewGuid(), [new byte[] { 1 }, new byte[] { 2 }]);
+        await ScriptExecutionFrame.RestorePreparationAsync(editor, scenes, CancellationToken.None);
+        request.Position = 0;
+
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.RestorePreparation, 0f),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
+        ScriptExecutionSceneSet received = Assert.IsType<ScriptExecutionSceneSet>(
+            await ScriptExecutionSceneSet.ReceiveAsync(worker, CancellationToken.None)
+        );
+        Assert.Equal(scenes.activeSceneID, received.activeSceneID);
+        Assert.Collection(
+            received.scenes,
+            scene => Assert.Equal(1, Assert.Single(scene.ToArray())),
+            scene => Assert.Equal(2, Assert.Single(scene.ToArray()))
+        );
     }
 
     [Theory]

@@ -77,9 +77,9 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.False(supervisor.TryPublish(third, first));
             Assert.True(supervisor.HasAuthority(first));
-            Assert.True(await supervisor.RetireInactiveAsync());
             checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
-            Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
+            Assert.True(await supervisor.RefreshHandoffAsync(third, checkpoint));
+            Assert.Equal("Awake:worker text:0|Update|Update|Update", await File.ReadAllTextAsync(trace));
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Null(await supervisor.CaptureCheckpointAsync(first));

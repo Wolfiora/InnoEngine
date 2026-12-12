@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
-/// Advances one simulation frame on an authenticated, published execution channel.
+/// Exchanges frame and preparation commands over an authenticated execution channel.
 /// </summary>
 public static class ScriptExecutionFrame
 {
@@ -16,6 +16,7 @@ public static class ScriptExecutionFrame
     private const byte CAPTURE = 7;
     private const byte CAPTURE_ACCEPTED = 8;
     private const byte CAPTURE_REJECTED = 9;
+    private const byte RESTORE_PREPARATION = 10;
     private const int REQUEST_SIZE = 1 + sizeof(float);
 
     /// <summary>
@@ -85,7 +86,33 @@ public static class ScriptExecutionFrame
     }
 
     /// <summary>
-    /// Receives the next frame or capture request.
+    /// Replaces the prepared scenes before the first frame is admitted.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection of the prepared candidate.
+    /// </param>
+    /// <param name="sceneSet">
+    /// The detached scenes to restore using the candidate's frozen generation.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
+    /// </param>
+    /// <returns>
+    /// Completion after the candidate acknowledges restoration.
+    /// </returns>
+    public static async Task RestorePreparationAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionSceneSet sceneSet,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentNullException.ThrowIfNull(sceneSet);
+        await channel.WriteAsync(new byte[] { RESTORE_PREPARATION }, cancellationToken).ConfigureAwait(false);
+        await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Receives the next world command.
     /// </summary>
     /// <param name="channel">
     /// The authenticated connection to the launching Editor.
@@ -94,9 +121,9 @@ public static class ScriptExecutionFrame
     /// Cancels reception.
     /// </param>
     /// <returns>
-    /// The capture flag and elapsed time in seconds. Null indicates the Editor closed the connection.
+    /// The command and elapsed time in seconds for an advance. Null indicates the Editor closed the connection.
     /// </returns>
-    public static async ValueTask<(bool capture, float deltaTime)?> ReceiveAsync(
+    public static async ValueTask<(ScriptExecutionWorldCommand command, float deltaTime)?> ReceiveAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -108,7 +135,11 @@ public static class ScriptExecutionFrame
         }
         if (request is [CAPTURE])
         {
-            return (true, 0);
+            return (ScriptExecutionWorldCommand.Capture, 0);
+        }
+        if (request is [RESTORE_PREPARATION])
+        {
+            return (ScriptExecutionWorldCommand.RestorePreparation, 0);
         }
         if (request.Length != REQUEST_SIZE || request[0] != ADVANCE)
         {
@@ -116,7 +147,7 @@ public static class ScriptExecutionFrame
         }
         float deltaTime = BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(1));
         return float.IsFinite(deltaTime) && deltaTime >= 0
-               ? (false, deltaTime)
+               ? (ScriptExecutionWorldCommand.Advance, deltaTime)
                : throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
     }
 
