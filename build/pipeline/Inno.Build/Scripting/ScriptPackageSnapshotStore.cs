@@ -14,8 +14,8 @@ namespace Inno.Build;
 internal sealed class ScriptPackageSnapshotStore(string directory)
 {
     private const int ENTRY_LIMIT = 16;
-    private const int ENTRY_BYTE_LIMIT = 1_048_576;
-    private const string EXTENSION = ".snapshot.json";
+    private const int CACHE_BYTE_LIMIT = 512 * 1024 * 1024;
+    private const string EXTENSION = ".snapshot";
 
     private readonly ConcurrentDictionary<(string selection, bool refresh), TaskCompletionSource<ScriptPackageAssets>> m_requests = new();
 
@@ -50,8 +50,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
             {
                 try
                 {
-                    ScriptPackageSnapshot? previous = Read(selection);
-                    ScriptPackageAssets? assets = refresh ? null : previous?.TryReadAssets(cancellationToken);
+                    ScriptPackageSnapshot? previous = Read(selection, refresh, out ScriptPackageAssets? assets, cancellationToken);
                     if (assets is null)
                     {
                         ScriptPackageSnapshot snapshot;
@@ -60,7 +59,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
                         {
                             snapshot.VerifyRetainedAssets(previous);
                         }
-                        await PublishAsync(snapshot, cancellationToken).ConfigureAwait(false);
+                        await PublishAsync(snapshot, assets, cancellationToken).ConfigureAwait(false);
                     }
                     cancellationToken.ThrowIfCancellationRequested();
                     RemoveFlight();
@@ -83,39 +82,51 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         }
     }
 
-    private ScriptPackageSnapshot? Read(string selection)
-    {
+    private ScriptPackageSnapshot? Read(
+        string selection,
+        bool refresh,
+        out ScriptPackageAssets? assets,
+        CancellationToken cancellationToken
+    ) {
+        assets = null;
+        ScriptPackageSnapshot? snapshot = null;
         try
         {
+            // The open file pins this archive across atomic replacement and eviction.
             using var stream = new FileStream(
                 PathBoundary.RequireUnlinkedPath(directory, SnapshotPath(selection)),
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read | FileShare.Delete
             );
-            return stream.Length is > 0 and <= ENTRY_BYTE_LIMIT ? ScriptPackageSnapshot.Deserialize(selection, stream) : null;
+            if (stream.Length is > 0 and <= ScriptPackageSnapshot.MAXIMUM_BYTES)
+            {
+                snapshot = ScriptPackageSnapshot.Deserialize(selection, stream);
+                if (!refresh)
+                {
+                    assets = snapshot?.ReadAssets(stream, cancellationToken);
+                }
+            }
         }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
-            return null;
+            // A readable manifest can still verify retained SDK assets during a fresh resolution.
         }
+        return snapshot;
     }
 
     private async Task PublishAsync(
         ScriptPackageSnapshot snapshot,
+        ScriptPackageAssets assets,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        byte[] payload = snapshot.Serialize();
-        if (payload.Length > ENTRY_BYTE_LIMIT)
-        {
-            return;
-        }
+        byte[] payload = snapshot.Serialize(assets);
         Directory.CreateDirectory(directory);
         string path = PathBoundary.RequireUnlinkedPath(directory, SnapshotPath(snapshot.selection));
         string gate = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
         using FileLease ownership = await FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
-        ScriptPackageSnapshot? previous = Read(snapshot.selection);
+        ScriptPackageSnapshot? previous = Read(snapshot.selection, refresh: true, out _, cancellationToken);
         if (previous is not null)
         {
             snapshot.VerifyRetainedAssets(previous);
@@ -125,14 +136,22 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         {
             staged.Delete();
         }
-        AtomicFile.WriteAllBytes(path, payload, overwrite: true, cancellationToken);
+        long retainedBytes = payload.Length;
+        int retainedEntries = 1;
         foreach (FileInfo entry in entries
             .Where(file => file.FullName != path && IsOwnedEntry(file))
             .OrderByDescending(static file => file.LastWriteTimeUtc)
-            .Skip(ENTRY_LIMIT - 1)
         ) {
-            entry.Delete();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (retainedEntries >= ENTRY_LIMIT || entry.Length > CACHE_BYTE_LIMIT - retainedBytes)
+            {
+                entry.Delete();
+                continue;
+            }
+            retainedEntries++;
+            retainedBytes += entry.Length;
         }
+        AtomicFile.WriteAllBytes(path, payload, overwrite: true, cancellationToken);
     }
 
     private string SnapshotPath(string selection) => Path.Combine(directory, selection + EXTENSION);

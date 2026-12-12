@@ -25,7 +25,7 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
 {
     [Fact]
-    public async Task PackageSnapshotSurvivesProviderRecreationAndRecoversFromAnInvalidIndex()
+    public async Task PackageSnapshotSurvivesProviderRecreationAndRecoversFromCorruption()
     {
         string root = m_fixture.projectRoot;
         string feed = Path.Combine(root, "Packages");
@@ -44,22 +44,31 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
         string directory = Path.Combine(root, "Library", "Scripting", "PackageSnapshots");
-        string manifest = Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot.json"));
-        File.SetLastWriteTimeUtc(manifest, DateTime.UnixEpoch.AddDays(1));
-        DateTime originalStamp = File.GetLastWriteTimeUtc(manifest);
+        string archive = Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot"));
+        byte[] originalArchive = File.ReadAllBytes(archive);
+        File.SetLastWriteTimeUtc(archive, DateTime.UnixEpoch.AddDays(1));
+        DateTime originalStamp = File.GetLastWriteTimeUtc(archive);
 
         ScriptCompiler reopened = m_fixture.CreateCompiler(new SdkScriptCompilationEnvironment(dotnetHost, root));
         ScriptCompilationResult cached = await reopened.CompileAuthoringGenerationAsync();
         Assert.True(cached.success, FormatDiagnostics(cached));
         Assert.Equal(resolved.outputDirectory, cached.outputDirectory);
-        Assert.Equal(originalStamp, File.GetLastWriteTimeUtc(manifest));
+        Assert.Equal(originalStamp, File.GetLastWriteTimeUtc(archive));
 
-        File.WriteAllText(manifest, "interrupted package snapshot");
+        byte[] damagedArchive = (byte[])originalArchive.Clone();
+        damagedArchive[^1] ^= 1;
+        File.WriteAllBytes(archive, damagedArchive);
+        ScriptCompilationResult repairedImage = await reopened.CompileAuthoringGenerationAsync();
+        Assert.True(repairedImage.success, FormatDiagnostics(repairedImage));
+        Assert.Equal(resolved.outputDirectory, repairedImage.outputDirectory);
+        Assert.Equal(originalArchive, File.ReadAllBytes(archive));
+
+        File.WriteAllText(archive, "interrupted package snapshot");
         ScriptCompilationResult repaired = await reopened.CompileAuthoringGenerationAsync();
         Assert.True(repaired.success, FormatDiagnostics(repaired));
         Assert.Equal(resolved.outputDirectory, repaired.outputDirectory);
-        Assert.Equal(manifest, Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot.json")));
-        Assert.NotEqual("interrupted package snapshot", File.ReadAllText(manifest));
+        Assert.Equal(archive, Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot")));
+        Assert.Equal(originalArchive, File.ReadAllBytes(archive));
     }
 
     [Fact]
@@ -95,6 +104,15 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.NotNull(resolvedImage);
         string installed = Assert.Single(result.runtimeAssemblyPaths, static path => Path.GetFileName(path) == "Fixture.Frozen.dll");
         Assert.Equal(resolvedImage, File.ReadAllBytes(installed));
+        compiler.GenerateProjectFiles(result);
+        XElement project = XElement.Load(Path.Combine(root, "Fixture.FrozenScripts.csproj"));
+        XElement package = Assert.Single(
+            project.Descendants("Reference"),
+            element => (string?)element.Attribute("Include") == "Fixture.Frozen"
+        );
+        string hintPath = Assert.IsType<string>((string?)package.Element("HintPath"));
+        Assert.StartsWith(Path.Combine(root, "Library", "IDE", "References", "Packages"), hintPath, StringComparison.Ordinal);
+        Assert.Equal(resolvedImage, File.ReadAllBytes(hintPath));
     }
 
     [Fact]
@@ -129,7 +147,8 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             project.Descendants("Reference"),
             element => (string?)element.Attribute("Include") == "Fixture.Projection"
         );
-        Assert.Equal(dependency, (string?)reference.Element("HintPath"));
+        string hintPath = Assert.IsType<string>((string?)reference.Element("HintPath"));
+        Assert.Equal(File.ReadAllBytes(dependency), File.ReadAllBytes(hintPath));
         Assert.Empty(project.Descendants("PackageReference"));
         m_fixture.Write("Runtime/PackageScript.cs", "public sealed class PackageScript { public int version => PackageValue.next + 1; }");
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);

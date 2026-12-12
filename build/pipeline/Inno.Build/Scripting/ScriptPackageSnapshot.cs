@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,8 @@ namespace Inno.Build;
 
 internal sealed class ScriptPackageSnapshot
 {
+    internal const int MAXIMUM_BYTES = 128 * 1024 * 1024;
+    private const int MAXIMUM_MANIFEST_BYTES = 1024 * 1024;
     private readonly string[] m_compilePaths;
     private readonly string[] m_runtimePaths;
     private readonly FileIdentity[] m_content;
@@ -35,47 +38,77 @@ internal sealed class ScriptPackageSnapshot
 
     internal string selection { get; }
 
-    internal ScriptPackageAssets? TryReadAssets(CancellationToken cancellationToken)
-    {
-        try
+    internal ScriptPackageAssets? ReadAssets(
+        Stream archive,
+        CancellationToken cancellationToken
+    ) {
+        foreach (SdkFileStamp original in m_sdkFiles)
         {
-            foreach (SdkFileStamp original in m_sdkFiles)
+            if (original != SdkFileStamp.Read(new FileInfo(original.path)))
             {
-                if (original != SdkFileStamp.Read(new FileInfo(original.path)))
-                {
-                    return null;
-                }
+                return null;
             }
-            ScriptPackageAssets assets = ReadAssets(m_compilePaths, m_runtimePaths, cancellationToken);
-            Dictionary<string, string> fingerprints = assets.compile.Concat(assets.runtime)
-                .DistinctBy(static asset => asset.path, StringComparer.Ordinal)
-                .ToDictionary(
-                    static asset => asset.path,
-                    static asset => asset.fingerprint.ToLowerInvariant(),
-                    StringComparer.Ordinal
-                );
-            foreach (FileIdentity original in m_content)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!fingerprints.TryGetValue(original.path, out string? fingerprint))
-                {
-                    fingerprint = FileIdentity.Read(original.path).fingerprint;
-                }
-                if (original.fingerprint != fingerprint)
-                {
-                    return null;
-                }
-            }
-            return assets;
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        foreach (FileIdentity original in m_content)
         {
-            return null;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (original != FileIdentity.Read(original.path))
+            {
+                return null;
+            }
         }
+
+        Dictionary<string, string> fingerprints = m_content.ToDictionary(static asset => asset.path, static asset => asset.fingerprint);
+        var images = new Dictionary<string, ScriptPackageAsset>(StringComparer.Ordinal);
+        foreach (string path in m_compilePaths.Concat(m_runtimePaths).Distinct(StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int length = ReadLength(archive);
+            byte[] image = GC.AllocateUninitializedArray<byte>(length);
+            archive.ReadExactly(image);
+            var asset = new ScriptPackageAsset(path, ImmutableCollectionsMarshal.AsImmutableArray(image));
+            if (!asset.fingerprint.Equals(fingerprints[path], StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            images.Add(path, asset);
+        }
+        return archive.Position == archive.Length
+               ? new ScriptPackageAssets(
+                   m_compilePaths.Select(path => images[path]),
+                   m_runtimePaths.Select(path => images[path])
+               )
+               : null;
     }
 
-    internal byte[] Serialize()
-        => JsonSerializer.SerializeToUtf8Bytes(new Manifest(selection, m_compilePaths, m_runtimePaths, m_content, m_sdkFiles));
+    internal byte[] Serialize(ScriptPackageAssets assets)
+    {
+        byte[] manifest = JsonSerializer.SerializeToUtf8Bytes(
+            new Manifest(selection, m_compilePaths, m_runtimePaths, m_content, m_sdkFiles)
+        );
+        ScriptPackageAsset[] images = assets.compile.Concat(assets.runtime).DistinctBy(static asset => asset.path).ToArray();
+        long length = sizeof(int) + manifest.LongLength + images.Sum(static asset => sizeof(int) + (long)asset.image.Length);
+        if (manifest.Length > MAXIMUM_MANIFEST_BYTES || length > MAXIMUM_BYTES)
+        {
+            throw new InvalidDataException($"The script package snapshot exceeds its {MAXIMUM_BYTES:N0}-byte archive limit.");
+        }
+        byte[] payload = GC.AllocateUninitializedArray<byte>((int)length);
+        int position = 0;
+        WriteBlock(manifest);
+        foreach (ScriptPackageAsset asset in images)
+        {
+            WriteBlock(asset.image.AsSpan());
+        }
+        return payload;
+
+        void WriteBlock(ReadOnlySpan<byte> block)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(position), block.Length);
+            position += sizeof(int);
+            block.CopyTo(payload.AsSpan(position));
+            position += block.Length;
+        }
+    }
 
     internal void VerifyRetainedAssets(ScriptPackageSnapshot previous)
     {
@@ -140,6 +173,7 @@ internal sealed class ScriptPackageSnapshot
         CancellationToken cancellationToken
     ) {
         var images = new Dictionary<string, ScriptPackageAsset>(StringComparer.Ordinal);
+        long remainingBytes = MAXIMUM_BYTES;
         return new ScriptPackageAssets(compilePaths.Select(ReadAsset), runtimePaths.Select(ReadAsset));
 
         ScriptPackageAsset ReadAsset(string path)
@@ -149,7 +183,20 @@ internal sealed class ScriptPackageSnapshot
             {
                 try
                 {
-                    asset = new ScriptPackageAsset(path, ImmutableCollectionsMarshal.AsImmutableArray(File.ReadAllBytes(path)));
+                    using FileStream stream = File.OpenRead(path);
+                    long length = stream.Length;
+                    if (length is <= 0 || length > remainingBytes)
+                    {
+                        throw new InvalidDataException($"Package contents exceed the script snapshot limit near '{path}'.");
+                    }
+                    byte[] image = GC.AllocateUninitializedArray<byte>((int)length);
+                    stream.ReadExactly(image);
+                    if (stream.ReadByte() != -1)
+                    {
+                        throw new InvalidDataException($"Package contents changed while reading '{path}'.");
+                    }
+                    remainingBytes -= length;
+                    asset = new ScriptPackageAsset(path, ImmutableCollectionsMarshal.AsImmutableArray(image));
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
@@ -176,7 +223,7 @@ internal sealed class ScriptPackageSnapshot
             }
 
             using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            Append("script-packages-net10.0-v1");
+            Append("script-packages-net10.0-v2");
             Append(sdk);
             Append(runtimeIdentifier);
             foreach (ScriptPackageReference reference in references)
@@ -209,7 +256,14 @@ internal sealed class ScriptPackageSnapshot
         string selection,
         Stream payload
     ) {
-        Manifest? manifest = JsonSerializer.Deserialize<Manifest>(payload);
+        int length = ReadLength(payload);
+        if (length > MAXIMUM_MANIFEST_BYTES)
+        {
+            return null;
+        }
+        byte[] bytes = GC.AllocateUninitializedArray<byte>(length);
+        payload.ReadExactly(bytes);
+        Manifest? manifest = JsonSerializer.Deserialize<Manifest>(bytes);
         if (manifest is null || manifest.selection != selection || manifest.compile is null || manifest.runtime is null
             || manifest.content is null || manifest.sdk is not { Length: > 0 }
         ) {
@@ -229,6 +283,18 @@ internal sealed class ScriptPackageSnapshot
             return null;
         }
         return new ScriptPackageSnapshot(selection, manifest.compile, manifest.runtime, manifest.content, manifest.sdk);
+    }
+
+    private static int ReadLength(Stream stream)
+    {
+        Span<byte> header = stackalloc byte[sizeof(int)];
+        stream.ReadExactly(header);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (length <= 0 || length > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException("The script package snapshot contains an invalid block length.");
+        }
+        return length;
     }
 
     private static IEnumerable<string> EnumerateConfigurations(string requests)

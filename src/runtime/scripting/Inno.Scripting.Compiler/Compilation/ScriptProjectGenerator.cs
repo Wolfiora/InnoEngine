@@ -5,9 +5,11 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Xml.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.IO;
 using Inno.Extensibility.Modules;
 using Inno.Plugins.Authoring;
 
@@ -51,6 +53,10 @@ internal static class ScriptProjectGenerator
         }
         ScriptSourceSet sources = projectInputs.sources;
         Directory.CreateDirectory(options.projectRootDirectory);
+        string referenceRoot = Path.Combine(options.ideDirectory, "References");
+        string packageRoot = Path.Combine(referenceRoot, "Packages");
+        string gate = PathBoundary.RequireUnlinkedPath(options.projectRootDirectory, Path.Combine(referenceRoot, "projection.lock"));
+        using FileLease publication = FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan).AsTask().GetAwaiter().GetResult();
         RemoveStalePluginProjectionFiles(options);
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
@@ -75,8 +81,17 @@ internal static class ScriptProjectGenerator
         string apiMapDirectory = Path.Combine(options.ideDirectory, "ScriptApiMaps");
         Directory.CreateDirectory(apiMapDirectory);
         string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);
+        var packagePaths = new Dictionary<(string name, string fingerprint), string>();
         foreach (ScriptAssemblyInput assembly in userAssemblies)
         {
+            foreach (ScriptManagedReference reference in assembly.packageCompileReferences)
+            {
+                (string name, string fingerprint) key = (reference.name, reference.fingerprint);
+                if (!packagePaths.ContainsKey(key))
+                {
+                    packagePaths.Add(key, PublishPackageReference(packageRoot, reference));
+                }
+            }
             bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor ? editorApi : runtimeApi;
             ScriptApiReferenceSet references = editor ? editorApiReferences : runtimeApiReferences;
@@ -108,7 +123,10 @@ internal static class ScriptProjectGenerator
                     .ToArray(),
                 assembly.nullable,
                 assembly.allowUnsafe,
-                assembly.packageCompileReferences,
+                assembly.packageCompileReferences.Select(reference => (
+                    packagePaths[(reference.name, reference.fingerprint)],
+                    reference.sourcePath
+                )).ToArray(),
                 ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
             )
                 .Save(Path.Combine(options.projectRootDirectory, assembly.name + ".csproj"));
@@ -117,6 +135,7 @@ internal static class ScriptProjectGenerator
             Path.Combine(options.projectRootDirectory, "InnoProject.sln"),
             CreateSolution(userAssemblies)
         );
+        ScriptApiArtifactCache.Collect(referenceRoot, packagePaths.Values.Select(Path.GetDirectoryName));
     }
 
     private static string[] ResolvePluginReferences(
@@ -203,7 +222,7 @@ internal static class ScriptProjectGenerator
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
-        IReadOnlyList<ScriptManagedReference> packageCompileReferences,
+        IReadOnlyList<(string path, string origin)> packageCompileReferences,
         string sourcePathMap
     ) {
         string frozenDefines = string.Join(
@@ -259,9 +278,9 @@ internal static class ScriptProjectGenerator
             AddReference(referenceGroup, path);
         }
 
-        foreach (ScriptManagedReference reference in packageCompileReferences)
+        foreach ((string path, string origin) in packageCompileReferences)
         {
-            AddReference(referenceGroup, reference.sourcePath);
+            AddReference(referenceGroup, path, origin);
         }
 
         var folderGroup = new XElement("ItemGroup", new XElement("Folder", new XAttribute("Include", "Assets/")));
@@ -357,9 +376,30 @@ internal static class ScriptProjectGenerator
         .OrderBy(static path => path, StringComparer.Ordinal)
         .ToArray();
 
+    private static string PublishPackageReference(
+        string root,
+        ScriptManagedReference reference
+    ) {
+        string file = Path.Combine(root, reference.fingerprint, Path.GetFileName(reference.sourcePath));
+        string path = PathBoundary.RequireUnlinkedPath(root, file);
+        if (File.Exists(path))
+        {
+            using FileStream stream = File.OpenRead(path);
+            if (stream.Length == reference.image.Length
+                && Convert.ToHexString(SHA256.HashData(stream)) == reference.fingerprint
+            ) {
+                return path;
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AtomicFile.WriteAllBytes(path, reference.image.AsSpan(), overwrite: true);
+        return path;
+    }
+
     private static void AddReference(
         XElement group,
-        string path
+        string path,
+        string? documentationSource = null
     ) {
         var reference = new XElement(
             "Reference",
@@ -367,7 +407,7 @@ internal static class ScriptProjectGenerator
             new XElement("HintPath", path),
             new XElement("Private", "false")
         );
-        string documentationPath = Path.ChangeExtension(path, ".xml");
+        string documentationPath = Path.ChangeExtension(documentationSource ?? path, ".xml");
         if (File.Exists(documentationPath))
         {
             reference.Add(new XElement("DocumentationFile", documentationPath));
