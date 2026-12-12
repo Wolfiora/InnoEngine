@@ -118,7 +118,7 @@ public sealed class ScriptExecutionGenerationTests
                 _,
                 _
             ) => throw new InvalidOperationException("An unauthenticated launch loaded a script module."),
-            CancellationToken.None
+            cancellationToken: CancellationToken.None
         ));
 
     [Fact]

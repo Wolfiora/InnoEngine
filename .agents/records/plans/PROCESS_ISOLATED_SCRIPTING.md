@@ -132,7 +132,7 @@ Record two short, annotated product workflows with the real Editor. First, keep 
 ## Execution ledger
 
 - [x] Owner boundaries, user-visible contracts and removal targets agreed.
-- [ ] Package and IDE snapshot slice plus focused measurements.
+- [x] Package and IDE snapshot slice plus focused measurements.
 - [ ] Production execution and generation transaction slice.
 - [ ] Play/Preview, CLI and authoring extension cutover with old routes removed.
 - [ ] Platform packaging, actual-use recording, paired performance and resource acceptance.

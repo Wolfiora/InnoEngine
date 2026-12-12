@@ -12,7 +12,7 @@ namespace Inno.Scripting.Execution;
 /// </summary>
 public sealed class ScriptExecutionChannel
 {
-    private const int FRAME_LIMIT = 4 * 1024 * 1024;
+    internal const int FRAME_LIMIT = 4 * 1024 * 1024;
 
     private readonly Stream m_input;
     private readonly Stream m_output;

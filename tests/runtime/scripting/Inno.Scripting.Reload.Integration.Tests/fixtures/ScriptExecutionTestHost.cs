@@ -104,6 +104,6 @@ internal static class ScriptExecutionTestHost
                 ),
                 managedDependencyNames = module.managedDependencies
             },
-            CancellationToken.None
+            cancellationToken: CancellationToken.None
         );
 }

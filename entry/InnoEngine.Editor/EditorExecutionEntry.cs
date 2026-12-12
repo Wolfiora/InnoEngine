@@ -10,6 +10,9 @@ using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
+#if INNO_HOST_MACOS_ARM64
+using Inno.Editor.MacOSArm64;
+#endif
 
 namespace InnoEngine.Editor;
 
@@ -26,7 +29,10 @@ internal static class EditorExecutionEntry
             projectDirectory,
             CreateHost,
             CreateModuleSource,
-            cancellationToken
+#if INNO_HOST_MACOS_ARM64
+            MacOSArm64EditorComposition.CreateExecutionRendering,
+#endif
+            cancellationToken: cancellationToken
         );
         return 0;
     }

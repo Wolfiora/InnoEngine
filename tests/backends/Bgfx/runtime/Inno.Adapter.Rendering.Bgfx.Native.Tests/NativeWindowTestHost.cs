@@ -35,5 +35,5 @@ internal static class NativeWindowTestHost
 
     internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
 
-    private static int Main(string[] arguments) => HOST.Execute(arguments);
+    private static int Main(string[] arguments) => ExecutionRenderingTests.TryRunWorker(arguments) ? 0 : HOST.Execute(arguments);
 }

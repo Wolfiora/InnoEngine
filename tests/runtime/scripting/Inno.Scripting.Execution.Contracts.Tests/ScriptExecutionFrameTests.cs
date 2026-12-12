@@ -11,6 +11,76 @@ namespace Inno.Scripting.Execution.Contracts.Tests;
 public sealed class ScriptExecutionFrameTests
 {
     [Fact]
+    public async Task RenderedOutputCarriesTheAuthenticatedIdentityAndDoesNotRequireASecondRequest()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
+        byte[] pixels = [5, 10, 250, 255, 33, 99, 166, 255];
+        await ScriptExecutionFrame.ReplyWithOutputAsync(worker, null, CancellationToken.None);
+        await ScriptExecutionFrame.ReplyWithOutputAsync(
+            worker,
+            new ScriptExecutionRenderedFrame(identity, 1, 2, 1, pixels),
+            CancellationToken.None
+        );
+        response.Position = 0;
+
+        Assert.Null(await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, default, CancellationToken.None));
+        ScriptExecutionRenderedFrame output = Assert.IsType<ScriptExecutionRenderedFrame>(
+            await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.25f, new byte[] { 42 }, CancellationToken.None)
+        );
+        Assert.Equal((identity, 1L, 2, 1), (output.identity, output.frameNumber, output.width, output.height));
+        Assert.Equal(pixels, output.pixels.ToArray());
+
+        request.Position = 0;
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.AdvanceWithOutput, 0.125f, default(ReadOnlyMemory<byte>)),
+            await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
+        );
+        (ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)? received = await ScriptExecutionFrame
+            .ReceiveAsync(worker, CancellationToken.None);
+        Assert.NotNull(received);
+        Assert.Equal(ScriptExecutionWorldCommand.AdvanceWithOutput, received.Value.command);
+        Assert.Equal(0.25f, received.Value.deltaTime);
+        Assert.Equal(42, Assert.Single(received.Value.input.ToArray()));
+        Assert.Null(await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1, 4)]
+    [InlineData(1, int.MaxValue, int.MaxValue, 4)]
+    [InlineData(1, 1025, 1024, 4)]
+    [InlineData(1, 1, 1, 3)]
+    public async Task RejectsInvalidRenderedFrameMetadataOrPayloadLength(
+        long frameNumber,
+        int width,
+        int height,
+        int bytes
+    ) {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
+        var header = new byte[1 + sizeof(long) + sizeof(int) + sizeof(int)];
+        header[0] = 15;
+        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(1), frameNumber);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + sizeof(long)), width);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + sizeof(long) + sizeof(int)), height);
+        await worker.WriteAsync(header);
+        await worker.WriteAsync(new byte[bytes]);
+        response.Position = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, default, CancellationToken.None).AsTask()
+        );
+        long headerLength = sizeof(int) + header.Length;
+        Assert.Equal(headerLength + (bytes == 3 ? sizeof(int) : 0), response.Position);
+    }
+
+    [Fact]
     public async Task WorldStateRoundTripsInSceneOrderAndCanDeclineWithoutClosingTheChannel()
     {
         using var request = new MemoryStream();

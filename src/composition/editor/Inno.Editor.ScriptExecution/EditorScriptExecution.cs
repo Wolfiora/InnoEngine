@@ -9,6 +9,7 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
+using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -42,6 +43,9 @@ public static class EditorScriptExecution
     /// <param name="createModuleSource">
     /// Binds module declarations to artifacts in the verified directory.
     /// </param>
+    /// <param name="createRendering">
+    /// The explicit platform factory for a worker-owned offscreen device and its composition programs.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
@@ -50,13 +54,14 @@ public static class EditorScriptExecution
         string projectDirectory,
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
-        CancellationToken cancellationToken
+        Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
+        CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
         ScriptExecutionWorker.Run(productBuildID, Serve, cancellationToken);
 
         void Serve(
-            ScriptExecutionIdentity _,
+            ScriptExecutionIdentity identity,
             ScriptExecutionChannel channel,
             CancellationToken cancellationToken
         ) {
@@ -95,49 +100,79 @@ public static class EditorScriptExecution
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             Restore(world, sceneSet);
             ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
-            bool hasAdvanced = false;
-            while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
+            EditorExecutionRendering? rendering = null;
+            long frameNumber = 0;
+            try
             {
-                if (request.command == ScriptExecutionWorldCommand.Capture)
+                ServeFrames();
+            }
+            finally
+            {
+                rendering?.Dispose();
+            }
+
+            void ServeFrames()
+            {
+                bool hasAdvanced = false;
+                while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
                 {
-                    ScriptExecutionFrame.ReplyToCaptureAsync(channel, Capture(world, cancellationToken), cancellationToken)
-                        .AsTask()
-                        .GetAwaiter()
-                        .GetResult();
-                    continue;
-                }
-                if (request.command == ScriptExecutionWorldCommand.ReadState)
-                {
-                    ScriptExecutionFrame.ReplyToStateAsync(channel, ReadWorldState(world), cancellationToken)
-                        .AsTask()
-                        .GetAwaiter()
-                        .GetResult();
-                    continue;
-                }
-                if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
-                {
-                    if (hasAdvanced)
+                    if (request.command == ScriptExecutionWorldCommand.Capture)
                     {
-                        throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
+                        ScriptExecutionFrame.ReplyToCaptureAsync(channel, Capture(world, cancellationToken), cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
+                        continue;
                     }
-                    RestorePreparation(world, channel, cancellationToken);
-                    continue;
+                    if (request.command == ScriptExecutionWorldCommand.ReadState)
+                    {
+                        ScriptExecutionFrame.ReplyToStateAsync(channel, ReadWorldState(world), cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
+                    {
+                        if (hasAdvanced)
+                        {
+                            throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
+                        }
+                        RestorePreparation(world, channel, cancellationToken);
+                        continue;
+                    }
+                    if (!hasAdvanced)
+                    {
+                        preparation.Dispose();
+                        hasAdvanced = true;
+                    }
+                    bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
+                    if (requestOutput && rendering is null && createRendering is not null)
+                    {
+                        (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
+                        rendering = new EditorExecutionRendering(identity, host, world, content, device, programs);
+                    }
+                    input.pending = request.input;
+                    try
+                    {
+                        using IDisposable? graphics = rendering?.EnterExecutionScope();
+                        world.Tick(request.deltaTime);
+                    }
+                    finally
+                    {
+                        input.pending = default;
+                    }
+                    frameNumber = checked(frameNumber + 1);
+                    if (requestOutput)
+                    {
+                        ScriptExecutionRenderedFrame? output = rendering?.Render(world, frameNumber);
+                        ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, cancellationToken).AsTask().GetAwaiter().GetResult();
+                    }
+                    else
+                    {
+                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                    }
                 }
-                if (!hasAdvanced)
-                {
-                    preparation.Dispose();
-                    hasAdvanced = true;
-                }
-                input.pending = request.input;
-                try
-                {
-                    world.Tick(request.deltaTime);
-                }
-                finally
-                {
-                    input.pending = default;
-                }
-                ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
         }
     }

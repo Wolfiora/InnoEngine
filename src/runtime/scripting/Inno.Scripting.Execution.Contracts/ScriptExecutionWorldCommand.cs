@@ -20,5 +20,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Reads the current simulation counters and scene identities without serializing scene contents.
     /// </summary>
-    ReadState
+    ReadState,
+    /// <summary>
+    /// Advances a simulation frame and requests the next available rendered image.
+    /// </summary>
+    AdvanceWithOutput
 }

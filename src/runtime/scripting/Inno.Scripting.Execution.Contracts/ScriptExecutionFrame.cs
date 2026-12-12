@@ -21,6 +21,11 @@ public static class ScriptExecutionFrame
     private const byte READ_STATE = 11;
     private const byte STATE = 12;
     private const byte STATE_UNAVAILABLE = 13;
+    private const byte ADVANCE_WITH_OUTPUT = 14;
+    private const byte RENDERED = 15;
+    private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
+    private const int RENDER_HEIGHT_OFFSET = RENDER_WIDTH_OFFSET + sizeof(int);
+    private const int RENDER_HEADER_SIZE = RENDER_HEIGHT_OFFSET + sizeof(int);
     private const int REQUEST_SIZE = 1 + sizeof(float);
     private const int SEED_OFFSET = 1 + sizeof(long);
     private const int PAUSE_OFFSET = SEED_OFFSET + sizeof(int);
@@ -57,24 +62,102 @@ public static class ScriptExecutionFrame
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
-        ArgumentNullException.ThrowIfNull(channel);
-        if (!float.IsFinite(deltaTime) || deltaTime < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(deltaTime));
-        }
-        if (input.Length > INPUT_BYTES_LIMIT)
-        {
-            throw new ArgumentOutOfRangeException(nameof(input));
-        }
-        var request = new byte[REQUEST_SIZE + input.Length];
-        request[0] = ADVANCE;
-        BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(1), deltaTime);
-        input.CopyTo(request.AsMemory(REQUEST_SIZE));
-        await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+        await SendFrameAsync(channel, ADVANCE, deltaTime, input, cancellationToken).ConfigureAwait(false);
         if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [ADVANCED])
         {
             throw new InvalidDataException("The script execution worker did not complete the frame.");
         }
+    }
+
+    /// <summary>
+    /// Advances a frame and reads a completed image if the worker has one available.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection of the published worker.
+    /// </param>
+    /// <param name="identity">
+    /// The generation bound to the connection by its handshake.
+    /// </param>
+    /// <param name="deltaTime">
+    /// The finite, non-negative elapsed time in seconds.
+    /// </param>
+    /// <param name="input">
+    /// The detached input snapshot for this frame.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
+    /// </param>
+    /// <returns>
+    /// An image belonging to the authenticated generation, or null when no output is ready.
+    /// </returns>
+    public static async ValueTask<ScriptExecutionRenderedFrame?> AdvanceWithOutputAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    ) {
+        await SendFrameAsync(channel, ADVANCE_WITH_OUTPUT, deltaTime, input, cancellationToken).ConfigureAwait(false);
+        byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE, cancellationToken).ConfigureAwait(false);
+        if (response is [ADVANCED])
+        {
+            return null;
+        }
+        if (response is null || response.Length != RENDER_HEADER_SIZE || response[0] != RENDERED)
+        {
+            throw new InvalidDataException("The script execution worker did not complete the rendered frame.");
+        }
+        long frameNumber = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
+        int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
+        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(width, height);
+        if (frameNumber <= 0 || bytes == 0)
+        {
+            throw new InvalidDataException("The script execution image metadata is invalid.");
+        }
+        byte[] pixels = GC.AllocateUninitializedArray<byte>(bytes);
+        await channel.ReadFrameIntoAsync(pixels, cancellationToken).ConfigureAwait(false);
+        return new ScriptExecutionRenderedFrame(identity, frameNumber, width, height, pixels);
+    }
+
+    /// <summary>
+    /// Completes a frame request with the next ready image, if any.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection to the launching Editor.
+    /// </param>
+    /// <param name="output">
+    /// The next ready image, or null when rendering has no completed output.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the reply.
+    /// </param>
+    /// <returns>
+    /// Completion after transferring the response and any image bytes.
+    /// </returns>
+    public static async ValueTask ReplyWithOutputAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionRenderedFrame? output,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        if (output is null)
+        {
+            await AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height);
+        if (output.frameNumber <= 0 || bytes == 0 || output.pixels.Length != bytes)
+        {
+            throw new ArgumentException("The script execution image is invalid.", nameof(output));
+        }
+        var header = new byte[RENDER_HEADER_SIZE];
+        header[0] = RENDERED;
+        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(1), output.frameNumber);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(RENDER_WIDTH_OFFSET), output.width);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(RENDER_HEIGHT_OFFSET), output.height);
+        await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await channel.WriteAsync(output.pixels, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -218,14 +301,19 @@ public static class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadState, 0, default);
         }
-        if (request.Length < REQUEST_SIZE || request[0] != ADVANCE)
+        if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT))
         {
             throw new InvalidDataException("The script execution worker expected a frame request.");
         }
         float deltaTime = BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(1));
-        return float.IsFinite(deltaTime) && deltaTime >= 0
-               ? (ScriptExecutionWorldCommand.Advance, deltaTime, request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE))
-               : throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
+        }
+        ScriptExecutionWorldCommand command = request[0] == ADVANCE
+                                              ? ScriptExecutionWorldCommand.Advance
+                                              : ScriptExecutionWorldCommand.AdvanceWithOutput;
+        return (command, deltaTime, request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE));
     }
 
     /// <summary>
@@ -314,6 +402,29 @@ public static class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         return channel.WriteAsync(new byte[] { ADVANCED }, cancellationToken);
+    }
+
+    private static ValueTask SendFrameAsync(
+        ScriptExecutionChannel channel,
+        byte command,
+        float deltaTime,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+        if (input.Length > INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        var request = new byte[REQUEST_SIZE + input.Length];
+        request[0] = command;
+        BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(1), deltaTime);
+        input.CopyTo(request.AsMemory(REQUEST_SIZE));
+        return channel.WriteAsync(request, cancellationToken);
     }
 
     private static void ValidateState(ScriptExecutionWorldState state)

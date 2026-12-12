@@ -374,18 +374,35 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         float deltaTime,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
-    ) {
-        if (!float.IsFinite(deltaTime) || deltaTime < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(deltaTime));
-        }
-        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
-        {
-            throw new ArgumentOutOfRangeException(nameof(input));
-        }
-        return (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, input, cancellationToken)
-            .ConfigureAwait(false)).admitted;
-    }
+    ) => (await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, input, cancellationToken)
+        .ConfigureAwait(false)).admitted;
+
+    /// <summary>
+    /// Advances the published world and accepts at most one completed game image.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="deltaTime">
+    /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="input">
+    /// The detached input snapshot, valid until the frame exchange completes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame and revokes the generation on a failed exchange.
+    /// </param>
+    /// <returns>
+    /// Whether the frame was admitted, and a detached image if one is ready.
+    /// The receiving owner must recheck authority when presenting the image.
+    /// </returns>
+    public async ValueTask<(bool admitted, ScriptExecutionRenderedFrame? output)> AdvanceWithOutputAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        ReadOnlyMemory<byte> input = default,
+        CancellationToken cancellationToken = default
+    ) => await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.AdvanceWithOutput, deltaTime, input, cancellationToken)
+        .ConfigureAwait(false);
 
     /// <summary>
     /// Captures the published world's detached scene set between simulation frames.
@@ -636,7 +653,37 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
-    private async ValueTask<(bool admitted, ScriptExecutionCheckpoint? checkpoint, ScriptExecutionWorldState? state)> ExchangeWorldAsync(
+    private async ValueTask<(bool admitted, ScriptExecutionRenderedFrame? output)> AdvanceCoreAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionWorldCommand command,
+        float deltaTime,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    ) {
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        (bool admitted, _, _, ScriptExecutionRenderedFrame? output) = await ExchangeWorldAsync(
+            identity,
+            command,
+            deltaTime,
+            input,
+            cancellationToken
+        ).ConfigureAwait(false);
+        return (admitted, output);
+    }
+
+    private async ValueTask<(
+        bool admitted,
+        ScriptExecutionCheckpoint? checkpoint,
+        ScriptExecutionWorldState? state,
+        ScriptExecutionRenderedFrame? output
+    )> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionWorldCommand command,
         float deltaTime = 0,
@@ -655,10 +702,24 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             ScriptExecutionSceneSet? captured = null;
             ScriptExecutionWorldState? state = null;
+            ScriptExecutionRenderedFrame? output = null;
             switch (command)
             {
                 case ScriptExecutionWorldCommand.Advance:
                     await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.AdvanceWithOutput:
+                    output = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                        active.channel!,
+                        identity,
+                        deltaTime,
+                        input,
+                        exchange.Token
+                    ).ConfigureAwait(false);
+                    if (output is not null)
+                    {
+                        active.AcceptOutput(output.frameNumber);
+                    }
                     break;
                 case ScriptExecutionWorldCommand.Capture:
                     captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
@@ -669,8 +730,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
             }
-            long frame = active.EndExchange(failed: false, advanced: command == ScriptExecutionWorldCommand.Advance);
-            return (true, captured is null ? null : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured), state);
+            long frame = active.EndExchange(
+                failed: false,
+                advanced: command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
+            );
+            ScriptExecutionCheckpoint? checkpoint = captured is null
+                                                    ? null
+                                                    : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured);
+            return (true, checkpoint, state, output);
         }
         catch (Exception exchangeFailure)
         {
@@ -737,6 +804,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         private volatile bool m_exchangesClosed;
         private volatile bool m_faulted;
         private long m_frame;
+        private long m_outputFrame;
 
         internal ScriptExecutionIdentity identity { get; } = identity;
 
@@ -753,6 +821,15 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal ScriptExecutionChannel? channel { get; set; }
 
         internal bool acceptsExchanges => !m_exchangesClosed && !m_faulted;
+
+        internal void AcceptOutput(long frame)
+        {
+            if (frame <= m_outputFrame || frame > m_frame + 1)
+            {
+                throw new InvalidDataException("The script execution image does not identify a new admitted frame.");
+            }
+            m_outputFrame = frame;
+        }
 
         internal bool TryBeginExchange()
         {

@@ -31,6 +31,7 @@ using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx.Runtime;
 using Inno.Platform;
 using Inno.Platform.MacOSArm64;
+using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
 using Inno.Shell;
@@ -42,6 +43,25 @@ namespace Inno.Editor.MacOSArm64;
 /// </summary>
 public static class MacOSArm64EditorComposition
 {
+    /// <summary>
+    /// Creates a windowless Metal device owned by the private Editor worker.
+    /// </summary>
+    /// <returns>
+    /// The device and the corresponding layer composition programs.
+    /// </returns>
+    public static (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
+    {
+        var backend = new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration());
+        IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
+        IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
+        {
+            preferredGraphicsApi = GraphicsApi.metal,
+            verticalSync = false,
+            forceSingleThreaded = true
+        });
+        return (device, programs);
+    }
+
     /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
