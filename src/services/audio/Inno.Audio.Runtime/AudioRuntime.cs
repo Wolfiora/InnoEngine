@@ -505,6 +505,10 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
         m_mixerDiagnosticSource = asset.mixerTypeId;
         try
         {
+            if (asset.isMissing)
+            {
+                throw new InvalidOperationException($"The configured mixer asset '{asset.assetPath}' is unavailable.");
+            }
             if (!m_extensions.extensions.TryBuildMixer(asset, out AudioMixer? mixer) || mixer is null)
             {
                 Publish(

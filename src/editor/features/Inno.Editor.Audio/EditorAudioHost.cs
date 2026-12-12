@@ -24,6 +24,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly DiagnosticHub m_diagnostics;
     private readonly Func<AudioProjectSettings> m_settingsProvider;
     private readonly Dictionary<RuntimeSession, AudioRuntime> m_sessions = [];
+    private readonly Dictionary<RuntimeSession, (AudioMixerAsset asset, long contentVersion, long typeVersion)> m_pendingMixers = [];
     private readonly List<IAudioDevice> m_pendingDevices = [];
     private readonly TypeCatalog m_types;
     private readonly bool m_allowMutedDeviceFallback;
@@ -101,7 +102,20 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <returns>
     /// A strict last-in-first-out execution scope.
     /// </returns>
-    public IDisposable EnterExecutionScope(RuntimeSession session) => GetRuntime(session).EnterExecutionScope();
+    public IDisposable EnterExecutionScope(RuntimeSession session)
+    {
+        AudioRuntime runtime = GetRuntime(session);
+        if (m_pendingMixers.TryGetValue(session, out var pending))
+        {
+            long typeVersion = m_types.current.version;
+            if (typeVersion != pending.typeVersion || pending.asset.contentVersion != pending.contentVersion)
+            {
+                m_pendingMixers.Remove(session);
+                ApplyDefaultMixer(session, runtime, m_settingsProvider().defaultMixer);
+            }
+        }
+        return runtime.EnterExecutionScope();
+    }
 
     /// <inheritdoc/>
     public bool CanPlayPreview(RuntimeSession session)
@@ -198,7 +212,14 @@ public sealed class EditorAudioHost : IEditorAudioHost
     public bool AuditionMixer(
         RuntimeSession session,
         AudioMixerAsset mixer
-    ) => CanPlayPreview(session) && GetRuntime(session).ApplyMixer(mixer);
+    ) {
+        if (!CanPlayPreview(session) || !GetRuntime(session).ApplyMixer(mixer))
+        {
+            return false;
+        }
+        m_pendingMixers.Remove(session);
+        return true;
+    }
 
     /// <inheritdoc/>
     public (AudioDeviceState device, AudioStatistics statistics, IReadOnlyList<AudioMixerBusState> buses)? CaptureMixerState(
@@ -221,6 +242,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         }
         m_disposed = true;
         m_preview = null;
+        m_pendingMixers.Clear();
         List<Exception>? failures = null;
         foreach (KeyValuePair<RuntimeSession, AudioRuntime> entry in m_sessions.Reverse().ToArray())
         {
@@ -299,14 +321,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 contentScopeProvider: () => SceneContentSource.CreateScope(session.scenes),
                 deviceRecoveryFactory: m_deviceFactory
             );
-            if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-            {
-                throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
-            }
             if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
             {
                 throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
             }
+            ApplyDefaultMixer(session, runtime, settings.defaultMixer);
             if (session.options.kind == RuntimeSessionKind.Play)
             {
                 ReleasePreview();
@@ -322,6 +341,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         }
         catch (Exception failure)
         {
+            m_pendingMixers.Remove(session);
             try
             {
                 if (runtime is not null)
@@ -350,6 +370,23 @@ public sealed class EditorAudioHost : IEditorAudioHost
             }
             throw;
         }
+    }
+
+    private void ApplyDefaultMixer(
+        RuntimeSession session,
+        AudioRuntime runtime,
+        AudioMixerAsset? mixer
+    ) {
+        if (mixer is null || runtime.ApplyMixer(mixer))
+        {
+            return;
+        }
+        if (session.options.kind != RuntimeSessionKind.Edit)
+        {
+            throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
+        }
+        // Edit starts before project extensions activate. Retain the usable graph until a committed input changes.
+        m_pendingMixers[session] = (mixer, mixer.contentVersion, m_types.current.version);
     }
 
     private IAudioDevice CreateDevice(IDiagnosticReporter diagnostics)
@@ -401,6 +438,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             m_playSession = null;
         }
         m_sessions.Remove(session);
+        m_pendingMixers.Remove(session);
     }
 
     private bool OwnsPreview(

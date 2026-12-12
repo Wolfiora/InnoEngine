@@ -94,6 +94,33 @@ public sealed class EditorAudioHostTests : IDisposable
     }
 
     [Fact]
+    public void EditRecoversTheConfiguredMixerAfterCatalogPublication()
+    {
+        var settings = new AudioProjectSettings { defaultMixer = new AudioMixerAsset { mixerTypeId = "unavailable.mixer" } };
+        var bus = new AudioBusID("fixture.recovered");
+        using var host = new EditorAudioHost(
+            m_engine.types,
+            m_artifacts,
+            m_engine.diagnostics,
+            deviceFactory: static () => new MutedAudioDevice(),
+            settingsProvider: () => settings
+        );
+        using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "mixer-edit"));
+        Assert.DoesNotContain(host.CaptureMixerState(edit)!.Value.buses, state => state.id == bus);
+
+        Assert.Throws<InvalidOperationException>(
+            () => m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Play, "mixer-play-failure"))
+        );
+
+        settings.defaultMixer = new AudioMixerAsset { buses = [new AudioMixerBusConfiguration { id = bus.value }] };
+        m_engine.types.Rebuild();
+        using (host.EnterExecutionScope(edit))
+        {
+            Assert.Contains(host.CaptureMixerState(edit)!.Value.buses, state => state.id == bus);
+        }
+    }
+
+    [Fact]
     public void ReplacingPreviewAndEnteringPlayRetireOnlyTheOwnedPreview()
     {
         using var host = new EditorAudioHost(
