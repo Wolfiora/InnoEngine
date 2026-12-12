@@ -16,6 +16,7 @@ namespace Inno.Editor.ScriptExecution;
 public static class EditorExecutionInput
 {
     private const int ITEM_LIMIT = 1024;
+    private const KeyModifier MODIFIER_MASK = KeyModifier.Alt | KeyModifier.Control | KeyModifier.Shift | KeyModifier.Super;
     private static readonly KeyCode[] KEYS = Enum.GetValues<KeyCode>();
     private static readonly MouseButton[] BUTTONS = Enum.GetValues<MouseButton>();
     private static readonly Encoding UTF8 = new UTF8Encoding(false, true);
@@ -73,17 +74,17 @@ public static class EditorExecutionInput
         using var reader = new BinaryReader(stream, UTF8);
         var snapshot = new InputSnapshot(
             frameIndex,
-            ReadItems(reader, static reader => (KeyCode)reader.ReadInt32()),
-            ReadItems(reader, static reader => (KeyCode)reader.ReadInt32()),
-            ReadItems(reader, static reader => (KeyCode)reader.ReadInt32()),
-            ReadItems(reader, static reader => (MouseButton)reader.ReadInt32()),
-            ReadItems(reader, static reader => (MouseButton)reader.ReadInt32()),
-            ReadItems(reader, static reader => (MouseButton)reader.ReadInt32()),
+            ReadItems(reader, ReadKey),
+            ReadItems(reader, ReadKey),
+            ReadItems(reader, ReadKey),
+            ReadItems(reader, ReadButton),
+            ReadItems(reader, ReadButton),
+            ReadItems(reader, ReadButton),
             ReadPoint(reader),
             ReadPoint(reader),
             ReadPoint(reader),
-            (KeyModifier)reader.ReadInt32(),
-            ReadItems(reader, static reader => reader.ReadString()),
+            ReadModifiers(reader),
+            ReadItems(reader, ReadText),
             ReadItems(reader, ReadChange),
             ReadComposition(reader)
         );
@@ -139,12 +140,12 @@ public static class EditorExecutionInput
 
     private static InputChange ReadChange(BinaryReader reader)
         => new(
-            (InputChangeKind)reader.ReadInt32(),
-            (KeyCode)reader.ReadInt32(),
-            (MouseButton)reader.ReadInt32(),
+            RequireDefined((InputChangeKind)reader.ReadInt32()),
+            ReadKey(reader),
+            ReadButton(reader),
             ReadPoint(reader),
-            (KeyModifier)reader.ReadInt32(),
-            reader.ReadBoolean() ? reader.ReadString() : null,
+            ReadModifiers(reader),
+            reader.ReadBoolean() ? ReadText(reader) : null,
             ReadComposition(reader),
             reader.ReadBoolean()
         );
@@ -163,7 +164,7 @@ public static class EditorExecutionInput
     }
 
     private static TextComposition? ReadComposition(BinaryReader reader)
-        => reader.ReadBoolean() ? new TextComposition(reader.ReadString(), reader.ReadInt32(), reader.ReadInt32()) : null;
+        => reader.ReadBoolean() ? new TextComposition(ReadText(reader), reader.ReadInt32(), reader.ReadInt32()) : null;
 
     private static void WriteText(
         BinaryWriter writer,
@@ -193,6 +194,39 @@ public static class EditorExecutionInput
     ) => writer.Write((int)button);
 
     private static Vector2 ReadPoint(BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle());
+
+    private static KeyCode ReadKey(BinaryReader reader) => RequireDefined((KeyCode)reader.ReadInt32());
+
+    private static MouseButton ReadButton(BinaryReader reader) => RequireDefined((MouseButton)reader.ReadInt32());
+
+    private static string ReadText(BinaryReader reader)
+    {
+        int length = reader.Read7BitEncodedInt();
+        Stream stream = reader.BaseStream;
+        if (length < 0 || length > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException("Frame input contains a truncated text value.");
+        }
+        return UTF8.GetString(reader.ReadBytes(length));
+    }
+
+    private static T RequireDefined<T>(T value)
+        where T : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            throw new InvalidDataException("Frame input contains an unrecognized input value.");
+        }
+        return value;
+    }
+
+    private static KeyModifier ReadModifiers(BinaryReader reader)
+    {
+        KeyModifier modifiers = (KeyModifier)reader.ReadInt32();
+        return (modifiers & ~MODIFIER_MASK) == 0
+               ? modifiers
+               : throw new InvalidDataException("Frame input contains unrecognized modifier flags.");
+    }
 
     private static int RequireCount(int count)
         => count is >= 0 and <= ITEM_LIMIT

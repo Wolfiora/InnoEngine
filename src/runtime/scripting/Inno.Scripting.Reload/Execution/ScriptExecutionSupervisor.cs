@@ -22,6 +22,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
     private ProcessSlot? m_secondary;
+    private Task? m_secondaryRetirement;
     private ScriptExecutionIdentity? m_published;
     private bool m_candidateReady;
     private volatile bool m_closing;
@@ -283,7 +284,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
     /// <summary>
     /// Publishes the prepared candidate at the caller's owner-thread safe point.
-    /// The replaced process loses authority synchronously and occupies the retirement slot.
+    /// The replaced process loses authority synchronously and begins retiring outside the safe point.
     /// </summary>
     /// <param name="candidate">
     /// The exact candidate accepted by the owner for publication.
@@ -321,6 +322,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             Volatile.Write(ref m_active, next);
             m_published = candidate;
             m_candidateReady = false;
+            if (m_secondary is { } previous)
+            {
+                m_secondaryRetirement = Task.Run(() => RetireSlotAsync(previous));
+            }
             return true;
         }
         finally
@@ -550,12 +555,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             try
             {
                 ObjectDisposedException.ThrowIf(m_closing, this);
-                if (m_secondary is not null || IsStale(identity)
+                if (m_candidateReady || IsStale(identity)
                     || checkpoint is not null
                        && (m_active?.captureSource != checkpoint.source || checkpoint.identity.sessionID != identity.sessionID)
                 ) {
                     return false;
                 }
+                await RetireSecondaryAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
                 var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease)
@@ -665,9 +672,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
     private async Task RetireActiveAsync(ProcessSlot active)
     {
-        await active.process.RetireAsync().ConfigureAwait(false);
+        await RetireSlotAsync(active).ConfigureAwait(false);
         Volatile.Write(ref m_active, null);
-        active.artifactLease.Dispose();
     }
 
     private async Task RetireSecondaryAsync()
@@ -675,10 +681,22 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         m_candidateReady = false;
         if (m_secondary is { } secondary)
         {
-            await secondary.process.RetireAsync().ConfigureAwait(false);
-            m_secondary = null;
-            secondary.artifactLease.Dispose();
+            try
+            {
+                await (m_secondaryRetirement ?? RetireSlotAsync(secondary)).ConfigureAwait(false);
+                m_secondary = null;
+            }
+            finally
+            {
+                m_secondaryRetirement = null;
+            }
         }
+    }
+
+    private static async Task RetireSlotAsync(ProcessSlot slot)
+    {
+        await slot.process.RetireAsync().ConfigureAwait(false);
+        slot.artifactLease.Dispose();
     }
 
     private sealed class ProcessSlot(

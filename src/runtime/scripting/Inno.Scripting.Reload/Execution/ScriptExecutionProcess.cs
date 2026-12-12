@@ -61,6 +61,13 @@ internal sealed class ScriptExecutionProcess
 
     internal async Task RetireAsync()
     {
+        lock (m_exitSync)
+        {
+            if (m_released)
+            {
+                return;
+            }
+        }
         m_pipe.Dispose();
         CryptographicOperations.ZeroMemory(m_secret);
         using var gracefulExit = new CancellationTokenSource(GRACEFUL_EXIT_TIMEOUT);

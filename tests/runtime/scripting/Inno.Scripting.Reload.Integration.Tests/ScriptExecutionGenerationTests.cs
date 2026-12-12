@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,6 +32,82 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 
 public sealed class ScriptExecutionGenerationTests
 {
+    [Fact]
+    public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
+    {
+        var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
+        var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
+        InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
+        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedText));
+        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedChanges));
+        Assert.Throws<NotSupportedException>(() => EditorExecutionInput.Encode(deviceChange));
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("key")]
+    [InlineData("utf8")]
+    [InlineData("selection")]
+    [InlineData("trailing")]
+    public async Task MalformedInputRevokesTheWorkerGeneration(string field)
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionInput").FullName;
+        string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var identity = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration generation = await StageFilesAsync(directory, EmitProbe(), corrupt: false);
+            Assert.True(await supervisor.StageAsync(identity, directory, PrepareAsync));
+            Assert.True(supervisor.TryPublish(identity, expectedActive: null));
+
+            byte[] input = EditorExecutionInput.Encode(
+                new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
+            ).ToArray();
+            switch (field)
+            {
+                case "count":
+                    BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
+                    break;
+                case "key":
+                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(sizeof(int)), int.MaxValue);
+                    break;
+                case "utf8":
+                    // Declare only the first byte of the composition's two-byte UTF-8 character.
+                    input[^11] = 1;
+                    break;
+                case "selection":
+                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(input.Length - 2 * sizeof(int)), 2);
+                    break;
+                case "trailing":
+                    input = [.. input, 0];
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(field));
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.AdvanceFrameAsync(identity, 0.02f, input).AsTask());
+            Assert.False(supervisor.HasAuthority(identity));
+            Assert.False(Directory.Exists(directory.directory));
+
+            async Task PrepareAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await generation.PrepareAsync(channel, cancellationToken);
+                await new ScriptExecutionSceneSet(null, []).RestoreAsync(channel, cancellationToken);
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
     [Fact]
     public void APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
         => Assert.Throws<InvalidDataException>(() => EditorScriptExecution.Run(

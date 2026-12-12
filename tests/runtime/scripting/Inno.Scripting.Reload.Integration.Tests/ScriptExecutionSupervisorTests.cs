@@ -54,6 +54,7 @@ public sealed class ScriptExecutionSupervisorTests
         var oldLease = new WorkerLease(first.generation);
         var newLease = new WorkerLease(second.generation);
         var blockedLease = new WorkerLease(third.generation);
+        var nextLease = new WorkerLease(third.generation);
         var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready"));
         try
         {
@@ -71,10 +72,10 @@ public sealed class ScriptExecutionSupervisorTests
             Assert.True(supervisor.TryPublish(second, first));
             Assert.False(supervisor.HasAuthority(first));
             Assert.True(supervisor.HasAuthority(second));
-            Assert.False(oldLease.disposedAfterExit);
-            Assert.True(await supervisor.RetireInactiveAsync());
+            await oldLease.retired.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(oldLease.disposedAfterExit);
             Assert.True(IsRunning(newLease.pid));
+            Assert.True(await supervisor.StageAsync(third, nextLease, nextLease.PrepareAsync));
         }
         finally
         {
@@ -82,6 +83,7 @@ public sealed class ScriptExecutionSupervisorTests
         }
         Assert.False(supervisor.HasAuthority(second));
         Assert.True(newLease.disposedAfterExit);
+        Assert.True(nextLease.disposedAfterExit);
     }
 
     [Fact]
@@ -181,11 +183,19 @@ public sealed class ScriptExecutionSupervisorTests
 
     private sealed class WorkerLease(long generation) : IDisposable
     {
-        public void Dispose() => disposedAfterExit = pid == 0 || !IsRunning(pid);
+        private readonly TaskCompletionSource m_retired = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Dispose()
+        {
+            disposedAfterExit = pid == 0 || !IsRunning(pid);
+            m_retired.TrySetResult();
+        }
 
         internal int pid { get; private set; }
 
         internal bool disposedAfterExit { get; private set; }
+
+        internal Task retired => m_retired.Task;
 
         internal async Task PrepareAsync(
             ScriptExecutionChannel channel,
