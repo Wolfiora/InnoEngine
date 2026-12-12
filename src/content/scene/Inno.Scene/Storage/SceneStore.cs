@@ -504,7 +504,7 @@ internal sealed class SceneStore
         }
         record.components.RemoveAt(currentIndex);
         record.components.Insert(targetIndex, component);
-        m_structureSnapshotCache = null;
+        InvalidateStructureCaches();
     }
 
     internal IReadOnlyList<GameObject> Query(SceneComponentTypeDescriptor requestedType)

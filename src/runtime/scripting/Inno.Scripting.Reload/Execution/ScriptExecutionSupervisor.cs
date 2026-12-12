@@ -353,7 +353,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         float deltaTime,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
-    ) => (await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, default, input, cancellationToken)
+    ) => (await AdvanceCoreAsync(identity, deltaTime, null, input, cancellationToken)
         .ConfigureAwait(false)).admitted;
 
     /// <summary>
@@ -385,18 +385,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
     ) {
-        if (size.width <= 0 || size.height <= 0 || size.width > ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / size.height)
-        {
-            throw new ArgumentOutOfRangeException(nameof(size));
-        }
-        return await AdvanceCoreAsync(
+        (bool admitted, _, ScriptExecutionRenderedFrame? output) = await AdvanceCoreAsync(
             identity,
-            ScriptExecutionWorldCommand.AdvanceWithOutput,
             deltaTime,
             size,
             input,
             cancellationToken
         ).ConfigureAwait(false);
+        return (admitted, output);
     }
 
     /// <summary>
@@ -637,6 +633,37 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return reply.state;
     }
 
+    internal async ValueTask<(bool admitted, bool changed, ScriptExecutionRenderedFrame? output)> AdvanceCoreAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        (int width, int height)? outputSize,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    ) {
+        if (outputSize is { } size
+            && (size.width <= 0 || size.height <= 0 || size.width > ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / size.height)
+        ) {
+            throw new ArgumentOutOfRangeException(nameof(outputSize));
+        }
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            outputSize.HasValue ? ScriptExecutionWorldCommand.AdvanceWithOutput : ScriptExecutionWorldCommand.Advance,
+            deltaTime,
+            outputSize.GetValueOrDefault(),
+            input,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        return (reply.admitted, reply.changed, reply.output);
+    }
+
     private bool IsStale(ScriptExecutionIdentity identity)
         => m_published is { } published
            && published.sessionID == identity.sessionID
@@ -751,33 +778,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
-    private async ValueTask<(bool admitted, ScriptExecutionRenderedFrame? output)> AdvanceCoreAsync(
-        ScriptExecutionIdentity identity,
-        ScriptExecutionWorldCommand command,
-        float deltaTime,
-        (int width, int height) size,
-        ReadOnlyMemory<byte> input,
-        CancellationToken cancellationToken
-    ) {
-        if (!float.IsFinite(deltaTime) || deltaTime < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(deltaTime));
-        }
-        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
-        {
-            throw new ArgumentOutOfRangeException(nameof(input));
-        }
-        WorldReply reply = await ExchangeWorldAsync(
-            identity,
-            command,
-            deltaTime,
-            size,
-            input,
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false);
-        return (reply.admitted, reply.output);
-    }
-
     private async ValueTask<WorldReply> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionWorldCommand command,
@@ -799,6 +799,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
+            bool changed = false;
             ScriptExecutionSceneSet? captured = null;
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
@@ -819,10 +820,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.Advance:
-                    await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token).ConfigureAwait(false);
+                    changed = await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token)
+                        .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.AdvanceWithOutput:
-                    output = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                    (changed, output) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
                         active.channel!,
                         identity,
                         deltaTime,
@@ -864,7 +866,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
-            return new WorldReply(true, checkpoint, captured, state, output, property, inspection);
+            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed);
         }
         catch (Exception exchangeFailure)
         {
@@ -928,7 +930,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
         string? property,
-        ReadOnlyMemory<byte>? inspection
+        ReadOnlyMemory<byte>? inspection,
+        bool changed
     );
 
     private sealed class ProcessSlot(

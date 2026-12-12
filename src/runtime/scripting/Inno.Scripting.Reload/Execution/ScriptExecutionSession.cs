@@ -25,6 +25,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private Task<bool>? m_preparation;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
+    private bool m_presentationDirty;
     private bool m_disposed;
 
     /// <summary>
@@ -243,26 +244,37 @@ public sealed class ScriptExecutionSession : IDisposable
         ReadOnlyMemory<byte> input,
         (int width, int height)? size
     ) {
-        ScriptExecutionIdentity current = RequireActive();
-        ScriptExecutionRenderedFrame? output = null;
-        bool admitted;
-        if (size is { } outputSize)
-        {
-            (admitted, output) = m_supervisor.AdvanceWithOutputAsync(current, deltaTime, outputSize, input)
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
-        }
-        else
-        {
-            admitted = m_supervisor.AdvanceFrameAsync(current, deltaTime, input).AsTask().GetAwaiter().GetResult();
-        }
+        (bool admitted, bool changed, ScriptExecutionRenderedFrame? output) = m_supervisor.AdvanceCoreAsync(
+            RequireActive(),
+            deltaTime,
+            size,
+            input,
+            CancellationToken.None
+        ).AsTask().GetAwaiter().GetResult();
         if (!admitted)
         {
             throw new InvalidOperationException("The published world rejected the frame.");
         }
         m_version++;
+        m_presentationDirty |= changed;
         return output;
+    }
+
+    /// <summary>
+    /// Consumes pending Play hierarchy changes between frames. A rejected capture stays pending.
+    /// </summary>
+    /// <returns>
+    /// The latest detached scenes, or null when unchanged or temporarily unavailable.
+    /// </returns>
+    public ScriptExecutionSceneSet? CaptureChangedScenes()
+    {
+        if (!m_presentationDirty)
+        {
+            return null;
+        }
+        ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
+        m_presentationDirty = checkpoint is null;
+        return checkpoint?.sceneSet;
     }
 
     /// <summary>

@@ -523,6 +523,10 @@ public sealed class EditorPlayModeController :
                         image.pixels
                     );
                 }
+                if (world.CaptureChangedScenes() is { } snapshot)
+                {
+                    m_scenes.RefreshPlayMode(world.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+                }
             }
             else
             {

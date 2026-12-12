@@ -124,6 +124,51 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
+    void IEditorScenePlayMode.RefreshPlayMode(
+        IReadOnlyList<Guid> sceneIDs,
+        Guid? activeSceneID,
+        IReadOnlyList<ReadOnlyMemory<byte>> payloads
+    ) {
+        if (m_playModeSession?.inspectObject is null)
+        {
+            throw new InvalidOperationException("The remote Play presentation is unavailable.");
+        }
+        using IDisposable scope = EnterSceneExecutionScope();
+        HashSet<Guid> retained = sceneIDs.ToHashSet();
+        if (payloads.Count != sceneIDs.Count || retained.Count != sceneIDs.Count || retained.Contains(Guid.Empty)
+            || activeSceneID is { } id && !retained.Contains(id)
+        ) {
+            throw new InvalidDataException("The Play hierarchy does not match the captured scene set.");
+        }
+        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        foreach (GameScene scene in world.loadedScenes)
+        {
+            if (!retained.Contains(scene.identity.persistentID))
+            {
+                _ = world.UnloadScene(scene);
+            }
+        }
+        for (int index = 0; index < sceneIDs.Count; index++)
+        {
+            ReadOnlySpan<byte> payload = payloads[index].Span;
+            GameScene? scene = world.Find<GameScene>(sceneIDs[index]);
+            if (scene is null)
+            {
+                scene = m_serialization.Deserialize<GameScene>(payload, context);
+                world.LoadSceneAdditive(scene, makeActive: false);
+            }
+            else
+            {
+                world.RefreshPresentation(scene, payload, m_serialization, context);
+            }
+            world.SetSceneIndex(scene, index);
+            if (scene.identity.persistentID == activeSceneID)
+            {
+                world.SetActiveScene(scene);
+            }
+        }
+    }
+
     internal void RefreshPlayProperties(EngineObject target)
     {
         if (m_playModeSession?.inspectObject is not { } inspect

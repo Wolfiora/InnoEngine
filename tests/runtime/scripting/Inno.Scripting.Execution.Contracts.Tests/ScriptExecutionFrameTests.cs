@@ -19,18 +19,29 @@ public sealed class ScriptExecutionFrameTests
         var editor = new ScriptExecutionChannel(response, request);
         var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
         byte[] pixels = [5, 10, 250, 255, 33, 99, 166, 255];
-        await ScriptExecutionFrame.ReplyWithOutputAsync(worker, null, CancellationToken.None);
+        await ScriptExecutionFrame.ReplyWithOutputAsync(worker, null, changed: false, CancellationToken.None);
         await ScriptExecutionFrame.ReplyWithOutputAsync(
             worker,
             new ScriptExecutionRenderedFrame(identity, 1, 2, 1, pixels),
+            changed: true,
             CancellationToken.None
         );
         response.Position = 0;
 
-        Assert.Null(await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, (2, 1), default, CancellationToken.None));
-        ScriptExecutionRenderedFrame output = Assert.IsType<ScriptExecutionRenderedFrame>(
-            await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.25f, (2, 1), new byte[] { 42 }, CancellationToken.None)
+        Assert.Equal(
+            (false, null),
+            await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, (2, 1), default, CancellationToken.None)
         );
+        (bool changed, ScriptExecutionRenderedFrame? image) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+            editor,
+            identity,
+            0.25f,
+            (2, 1),
+            new byte[] { 42 },
+            CancellationToken.None
+        );
+        Assert.True(changed);
+        ScriptExecutionRenderedFrame output = Assert.IsType<ScriptExecutionRenderedFrame>(image);
         Assert.Equal((identity, 1L, 2, 1), (output.identity, output.frameNumber, output.width, output.height));
         Assert.Equal(pixels, output.pixels.ToArray());
 
@@ -176,7 +187,7 @@ public sealed class ScriptExecutionFrameTests
         using var response = new MemoryStream();
         var worker = new ScriptExecutionChannel(request, response);
         var editor = new ScriptExecutionChannel(response, request);
-        await ScriptExecutionFrame.AcknowledgeAsync(worker, CancellationToken.None);
+        await ScriptExecutionFrame.AcknowledgeAsync(worker, changed: false, CancellationToken.None);
         response.Position = 0;
         var input = new byte[ScriptExecutionFrame.INPUT_BYTES_LIMIT];
         input[0] = 42;
@@ -205,7 +216,7 @@ public sealed class ScriptExecutionFrameTests
         var worker = new ScriptExecutionChannel(request, response);
         var editor = new ScriptExecutionChannel(response, request);
         await ScriptExecutionFrame.ReplyToCaptureAsync(worker, null, null, CancellationToken.None);
-        await ScriptExecutionFrame.AcknowledgeAsync(worker, CancellationToken.None);
+        await ScriptExecutionFrame.AcknowledgeAsync(worker, changed: false, CancellationToken.None);
         response.Position = 0;
         Assert.Null(await ScriptExecutionFrame.CaptureAsync(editor, null, CancellationToken.None));
         await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, default, CancellationToken.None);

@@ -731,6 +731,12 @@ public sealed class EditorPlayModeTests : IDisposable
             CancellationToken cancellationToken
         ) => throw new NotSupportedException();
 
+        public void RefreshPlayMode(
+            IReadOnlyList<Guid> sceneIDs,
+            Guid? activeSceneID,
+            IReadOnlyList<ReadOnlyMemory<byte>> payloads
+        ) => throw new NotSupportedException();
+
         public IDisposable BeginPlayMode(
             RuntimeSession runtimeSession,
             Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null

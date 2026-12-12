@@ -163,6 +163,14 @@ public sealed class EditorPlayExecutionTests
             Directory.SetLastWriteTimeUtc(expired, old);
             Assert.Equal(scene.identity.persistentID, Assert.Single(State().scenes).persistentID);
             Execute("pause");
+            Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
+            EditorObjectReference playing = Assert.Single(State().scenes);
+            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
+            EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
+            EditorObjectReference counter = playQueries.GetComponents(player)
+                .Single(item => item.reference.persistentID == CaptureCounter(owner).persistentID)
+                .reference;
+            Guid target = counter.persistentID;
             using EditorActionClient client = actions.CreateClient();
             routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 1, 640, 360);
             Assert.True(Inject(EditorRuntimeInputKind.FocusAcquire, 1).succeeded);
@@ -170,8 +178,27 @@ public sealed class EditorPlayExecutionTests
             Execute("step");
             Assert.Equal("1", File.ReadAllText(trace));
             Assert.Equal("True", File.ReadAllText(trace + ".pressed"));
+            SceneObjectSnapshot spawned = Assert.Single(playQueries.GetObjects(playing), item => item.name == "Runtime");
+            Assert.Single(playQueries.GetComponents(spawned.reference));
+            Assert.Equal(spawned.reference, playQueries.GetObjects(playing).Single(item => item.reference == player).parent);
+            SceneObjectSnapshot extra = Assert.Single(playQueries.GetScenes(), item => item.name == "Extra");
+            Assert.Equal(extra.reference.persistentID, world.ReadState().activeSceneID);
+            Assert.Contains(extra.reference, State().scenes);
+            Assert.Equal("1", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
             Execute("step");
             Assert.Equal("False", File.ReadAllText(trace + ".pressed"));
+            Assert.Equal(first, world.active);
+            Assert.Equal(2, State().frameCount);
+            Assert.Contains(playQueries.GetObjects(playing), item => item.reference == spawned.reference);
+            Assert.Single(world.ReadState().sceneIDs);
+            Execute("step");
+            Assert.Equal(playing, Assert.Single(playQueries.GetScenes()).reference);
+            Assert.Throws<ArgumentException>(() => playQueries.GetObjects(extra.reference));
+            SceneObjectSnapshot survivor = Assert.Single(playQueries.GetObjects(playing));
+            Assert.Equal(player, survivor.reference);
+            Assert.Equal(playing, survivor.parent);
+            Assert.Throws<ArgumentException>(() => playQueries.GetComponents(spawned.reference));
+            Assert.Equal("3", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
             Execute("resume");
             WriteScript("invalid +");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
@@ -208,14 +235,6 @@ public sealed class EditorPlayExecutionTests
             Execute("step");
             Assert.Equal((continued + 10).ToString(), File.ReadAllText(trace));
             Assert.Equal(continued + 1, State().frameCount);
-            Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
-            EditorObjectReference playing = Assert.Single(State().scenes);
-            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
-            EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
-            EditorObjectReference counter = playQueries.GetComponents(player)
-                .Single(item => item.reference.persistentID == CaptureCounter(owner).persistentID)
-                .reference;
-            Guid target = counter.persistentID;
             Assert.Null(world.ReadProperty(target, "missing"));
             Assert.Equal((continued + 10).ToString(), world.ReadProperty(target, "count"));
             EditorActionResult until = actions.Execute(
@@ -300,6 +319,8 @@ public sealed class EditorPlayExecutionTests
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
             Assert.Null(world.active);
             Assert.True(edits.CanEdit(owner));
+            Assert.Same(owner, Assert.Single(scene.GetObjects()));
+            Assert.Null(owner.transform.parent);
             Assert.Equal("0", playQueries.GetProperties(CaptureCounter(owner)).Single(row => row.inspection.name == "count").json);
 
             Assert.Equal(default, animator.playbackStatus);
@@ -455,9 +476,31 @@ public sealed class EditorPlayExecutionTests
                     [SerializableProperty]
                     public int count { get; set; }
 
+                    private bool rejectCapture;
+
+                    [SerializableProperty]
+                    public int checkpoint
+                    {
+                        get => rejectCapture ? throw new System.InvalidOperationException("Busy") : 0;
+                        set { }
+                    }
+
                     protected override void Update()
                     {
+                        rejectCapture = false;
                         count += {{increment}};
+                        if (Input.snapshot.WasKeyPressed(KeyCode.A))
+                        {
+                            gameObject.transform.SetParent(gameObject.scene.CreateObject("Runtime").transform);
+                            SceneManager.LoadNewSceneAdditive("Extra");
+                        }
+                        else if (gameObject.scene.FindObject("Runtime") is { } spawned)
+                        {
+                            gameObject.transform.SetParent(null);
+                            gameObject.scene.DestroyObject(spawned);
+                            SceneManager.UnloadActiveScene();
+                            rejectCapture = true;
+                        }
                         System.IO.File.WriteAllText({{path}} + ".pressed", Input.snapshot.WasKeyPressed(KeyCode.A).ToString());
                         System.IO.File.WriteAllText({{path}}, count.ToString());
                     }

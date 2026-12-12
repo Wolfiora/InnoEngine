@@ -60,4 +60,22 @@ public interface IEditorScenePlayMode
         RuntimeSession runtimeSession,
         Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
     );
+
+    /// <summary>
+    /// Updates the suspended Play presentation from the running world's hierarchy at a frame boundary.
+    /// </summary>
+    /// <param name="sceneIDs">
+    /// Persistent scene identities in the same order as the payloads.
+    /// </param>
+    /// <param name="activeSceneID">
+    /// The active scene in the running world.
+    /// </param>
+    /// <param name="payloads">
+    /// Detached scene graphs captured between frames.
+    /// </param>
+    void RefreshPlayMode(
+        IReadOnlyList<Guid> sceneIDs,
+        Guid? activeSceneID,
+        IReadOnlyList<ReadOnlyMemory<byte>> payloads
+    );
 }

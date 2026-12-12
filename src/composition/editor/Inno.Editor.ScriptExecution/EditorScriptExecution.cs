@@ -101,6 +101,9 @@ public static class EditorScriptExecution
             EditorExecutionRendering? rendering = null;
             (int width, int height)? outputSize = sceneSet.outputSize;
             long frameNumber = 0;
+            List<(GameScene scene, ulong revision)> hierarchy = [];
+            GameScene? activeScene = null;
+            _ = UpdateHierarchy();
             try
             {
                 PrepareRendering();
@@ -206,7 +209,10 @@ public static class EditorScriptExecution
                         break;
                     case ScriptExecutionWorldCommand.Advance:
                         Tick(preview.session, preview.input, operation.input, operation.deltaTime);
-                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        ScriptExecutionFrame.AcknowledgeAsync(channel, changed: false, cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
                         break;
                     default:
                         throw new InvalidDataException("The command cannot target a preview.");
@@ -264,6 +270,37 @@ public static class EditorScriptExecution
                 }
             }
 
+            bool UpdateHierarchy()
+            {
+                IReadOnlyList<GameScene> scenes = world.scenes.loadedScenes;
+                bool changed = activeScene != world.scenes.activeScene || scenes.Count != hierarchy.Count;
+                activeScene = world.scenes.activeScene;
+                if (scenes.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
+                {
+                    hierarchy.Clear();
+                    return true;
+                }
+                if (changed)
+                {
+                    hierarchy.Clear();
+                }
+                for (int index = 0; index < scenes.Count; index++)
+                {
+                    GameScene scene = scenes[index];
+                    (GameScene scene, ulong revision) current = (scene, scene.presentationRevision);
+                    if (index == hierarchy.Count)
+                    {
+                        hierarchy.Add(current);
+                    }
+                    else if (hierarchy[index] != current)
+                    {
+                        changed = true;
+                        hierarchy[index] = current;
+                    }
+                }
+                return changed;
+            }
+
             void ServeFrames()
             {
                 while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
@@ -280,7 +317,10 @@ public static class EditorScriptExecution
                             throw new InvalidDataException("The preview has already retired.");
                         }
                         preview.session.Dispose();
-                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        ScriptExecutionFrame.AcknowledgeAsync(channel, changed: false, cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.AddressPreview)
@@ -316,6 +356,7 @@ public static class EditorScriptExecution
                             throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
                         }
                         sceneSet = RestorePreparation(world, channel, preparationJournal, sceneSet, cancellationToken);
+                        _ = UpdateHierarchy();
                         outputSize = sceneSet.outputSize;
                         PrepareRendering();
                         ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
@@ -335,15 +376,11 @@ public static class EditorScriptExecution
                         Tick(world, input, request.input, request.deltaTime);
                     }
                     frameNumber = checked(frameNumber + 1);
-                    if (requestOutput)
-                    {
-                        ScriptExecutionRenderedFrame? output = rendering?.Render(world, frameNumber, request.size);
-                        ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, cancellationToken).AsTask().GetAwaiter().GetResult();
-                    }
-                    else
-                    {
-                        ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
-                    }
+                    ScriptExecutionRenderedFrame? output = requestOutput ? rendering?.Render(world, frameNumber, request.size) : null;
+                    ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, UpdateHierarchy(), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
                 }
             }
         }
