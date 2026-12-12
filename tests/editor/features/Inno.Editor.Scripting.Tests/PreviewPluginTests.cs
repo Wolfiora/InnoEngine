@@ -188,9 +188,11 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             PumpEditorUntil(
                 fixture,
                 runtime,
-                () => scripting.lastCompilation is not null
-                      && !ReferenceEquals(scripting.lastCompilation, previousResult)
-                      && scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed,
+                () => (
+                    scripting.lastCompilation is not null
+                    && !ReferenceEquals(scripting.lastCompilation, previousResult)
+                    && scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed
+                ),
                 () => scripting.progress.status
             );
             return Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
