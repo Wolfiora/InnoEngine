@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -66,9 +68,16 @@ internal static class AudioDeploymentValidation
             .Distinct(StringComparer.Ordinal)
             .Select(static path => MetadataReference.CreateFromFile(path))
             .ToArray();
+        // Bind the string in the decoder attribute against framework metadata. Only deployed assemblies supply decoders.
+        string runtimeDirectory = RuntimeEnvironment.GetRuntimeDirectory();
         CSharpCompilation compilation = CSharpCompilation.Create(
             "Inno.Build.AudioDeployment",
-            references: inputs,
+            references:
+            [
+                MetadataReference.CreateFromFile(Path.Combine(runtimeDirectory, "System.Private.CoreLib.dll")),
+                MetadataReference.CreateFromFile(Path.Combine(runtimeDirectory, "System.Runtime.dll")),
+                .. inputs
+            ],
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, metadataImportOptions: MetadataImportOptions.All)
         );
         var decoders = new HashSet<AudioCodecID>();
