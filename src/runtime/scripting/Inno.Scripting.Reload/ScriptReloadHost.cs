@@ -497,7 +497,6 @@ public sealed class ScriptReloadHost : IDisposable
             m_activeCompilationDirectory = pending.unavailability is null
                                            ? pending.compilation.outputDirectory
                                            : null;
-            _ = m_compiler.CollectArtifacts(m_activeCompilationDirectory is null ? [] : [m_activeCompilationDirectory]);
             RefreshModuleHandles();
             UpdateActiveFingerprints(plan);
             string completedStatus = pending.unavailability is null
@@ -774,6 +773,13 @@ public sealed class ScriptReloadHost : IDisposable
                         cancellationToken: effectiveCancellation
                     )
                     .ConfigureAwait(false);
+                // Worker publication bypasses authoring activation. Collect while the compile
+                // gate still protects this request, including partial builds and supersession.
+                if (!result.success || result.outputDirectory != m_lastCompilation?.outputDirectory)
+                {
+                    string? previous = m_lastCompilation?.outputDirectory;
+                    _ = m_compiler.CollectArtifacts([m_activeCompilationDirectory, previous, result.outputDirectory]);
+                }
             }
             catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
             {
@@ -814,6 +820,10 @@ public sealed class ScriptReloadHost : IDisposable
                             operation,
                             result.success ? null : unavailability
                         );
+                    }
+                    else
+                    {
+                        m_pendingCompilation = null;
                     }
                     SetCompilationProgress(
                         result.success || unavailability is not null ? COMPILATION_PROGRESS_SHARE : progress.fraction,

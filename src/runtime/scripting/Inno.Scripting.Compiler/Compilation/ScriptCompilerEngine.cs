@@ -5,6 +5,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,7 +30,7 @@ using EngineSeverity = Inno.Core.Diagnostics.DiagnosticSeverity;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptCompilerEngine
+internal sealed class ScriptCompilerEngine
 {
     private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
     private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
@@ -36,7 +39,9 @@ internal static class ScriptCompilerEngine
     private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
     private static readonly object CACHE_SYNC = new();
 
-    internal static async ValueTask<ScriptCompilationResult> CompileAsync(
+    private readonly ScriptSyntaxCache m_syntax = new();
+
+    internal async ValueTask<ScriptCompilationResult> CompileAsync(
         ScriptCompilerOptions options,
         AssetPipeline assets,
         PluginEnvironment plugins,
@@ -84,7 +89,7 @@ internal static class ScriptCompilerEngine
         ).ConfigureAwait(false);
     }
 
-    private static async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
+    private async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
         ScriptCompilerOptions options,
         ScriptSourceSet sources,
         FrameworkReferenceResolver framework,
@@ -251,6 +256,9 @@ internal static class ScriptCompilerEngine
             StringComparer.Ordinal
         );
         string[] generationFiles = GetGenerationFiles(sources, dependencyFingerprints.Keys);
+        ScriptProjectInputs? projection = editorApi is null
+                                          ? null
+                                          : new ScriptProjectInputs(options, sources, environment, runtimeApi, editorApi);
         if (TryCreateCachedResult(
             outputDirectory,
             sources,
@@ -271,7 +279,7 @@ internal static class ScriptCompilerEngine
             )
             {
                 artifactFingerprints = cachedResult.artifactFingerprints,
-                projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
+                projectInputs = projection
             };
         }
 
@@ -286,7 +294,12 @@ internal static class ScriptCompilerEngine
         progress.Begin("Preparing isolated Plugin module boundaries...");
         progress.Complete("Isolated Plugin module boundaries prepared.");
 
+        // Keep the generation key source-exact. Only downstream Roslyn consumers may reuse
+        // a compiled assembly when their complete reference metadata is equivalent.
         var compiledPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var referenceKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> referenced = sources.assemblies.SelectMany(static item => item.references)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
             bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
@@ -301,11 +314,26 @@ internal static class ScriptCompilerEngine
                                                   )
                                                   : runtimeApiReferences;
             string assemblyPath = Path.Combine(stagingDirectory, assembly.name + ".dll");
-            string assemblyCacheDirectory = Path.Combine(
-                options.outputDirectory,
-                ".assemblies",
-                assemblyKeys[assembly.name]
-            );
+            IReadOnlyList<string> defines = GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols);
+            string? deploymentKey = deploymentReferences?.fingerprint;
+            string ComputeKey(string? metadata)
+                => ComputeAssemblyBuildKey(assembly, apiReferences, deploymentKey, referenceKeys, defines, null, metadata);
+
+            void RecordAssembly()
+            {
+                compiledPaths.Add(assembly.name, assemblyPath);
+                if (!referenced.Contains(assembly.name))
+                {
+                    return;
+                }
+                string? metadata = assembly.editorPresentation ? null : ReadReferenceFingerprint(assemblyPath);
+                referenceKeys.Add(assembly.name, metadata is null ? assemblyKeys[assembly.name] : ComputeKey(metadata));
+            }
+
+            string cacheKey = assembly.editorPresentation || assembly.references.Count == 0
+                              ? assemblyKeys[assembly.name]
+                              : ComputeKey(null);
+            string assemblyCacheDirectory = Path.Combine(options.outputDirectory, ".assemblies", cacheKey);
             if (TryCopyCachedAssembly(
                 assemblyCacheDirectory,
                 assembly.name,
@@ -314,7 +342,7 @@ internal static class ScriptCompilerEngine
                 cancellationToken
             )) {
                 diagnostics.AddRange(cachedDiagnostics);
-                compiledPaths.Add(assembly.name, assemblyPath);
+                RecordAssembly();
                 reusedAssemblies.Add(assembly.name);
                 progress.Complete($"Reused cached {assembly.name} assembly artifact.");
                 continue;
@@ -338,7 +366,7 @@ internal static class ScriptCompilerEngine
                 platformReferences.Concat(dependencyReferences).ToArray(),
                 editor ? null : deploymentReferences,
                 assemblyStagingPath,
-                GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols),
+                defines,
                 presentation,
                 progress,
                 cancellationToken
@@ -368,7 +396,7 @@ internal static class ScriptCompilerEngine
                 DeleteStagingDirectory(stagingDirectory);
                 throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
             }
-            compiledPaths.Add(assembly.name, assemblyPath);
+            RecordAssembly();
             compiledAssemblies.Add(assembly.name);
         }
 
@@ -411,11 +439,11 @@ internal static class ScriptCompilerEngine
         )
         {
             artifactFingerprints = fingerprints,
-            projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
+            projectInputs = projection
         };
     }
 
-    private static async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
+    private async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
         string assemblyName,
         ScriptAssemblyInput assembly,
         ScriptApiProfile api,
@@ -484,7 +512,7 @@ internal static class ScriptCompilerEngine
         }
     }
 
-    private static async ValueTask<CompilationResult> CompileAssemblyAsync(
+    private async ValueTask<CompilationResult> CompileAssemblyAsync(
         string assemblyName,
         IReadOnlyList<ScriptSourceInput> sources,
         ScriptApiProfile api,
@@ -515,18 +543,25 @@ internal static class ScriptCompilerEngine
         for (int sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
             ScriptSourceInput sourceInput = sources[sourceIndex];
-            progress.Begin($"Parsing {assemblyName} sources ({sourceIndex + 1}/{sources.Count})...");
             cancellationToken.ThrowIfCancellationRequested();
-            string source = sourceInput.snapshotSource;
-            syntaxTrees.Add(
-                CSharpSyntaxTree.ParseText(
-                    SourceText.From(source, Encoding.UTF8),
-                    parseOptions,
-                    sourceInput.sourcePath,
-                    cancellationToken
-                )
+            string label = $"{assemblyName} source {sourceIndex + 1}/{sources.Count}";
+            progress.Begin($"Checking syntax for {label}...");
+            if (m_syntax.TryGet(sourceInput, parseOptions, out SyntaxTree? cached))
+            {
+                syntaxTrees.Add(cached);
+                progress.Complete($"Reused syntax for {label}.");
+                continue;
+            }
+            progress.Measure($"Parsing {label}...");
+            SyntaxTree tree = CSharpSyntaxTree.ParseText(
+                SourceText.From(sourceInput.snapshotSource, Encoding.UTF8),
+                parseOptions,
+                sourceInput.sourcePath,
+                cancellationToken
             );
-            progress.Complete($"Parsed {assemblyName} source {sourceIndex + 1}/{sources.Count}.");
+            m_syntax.Store(sourceInput, tree);
+            syntaxTrees.Add(tree);
+            progress.Complete($"Prepared {label}.");
         }
         progress.Begin($"Preparing generated {assemblyName} sources...");
         syntaxTrees.Add(
@@ -724,15 +759,13 @@ internal static class ScriptCompilerEngine
             cancellationToken
         );
         runtimeCompilation = (CSharpCompilation)registeredCompilation;
-        progress.Begin($"Checking {assemblyName} compilation diagnostics...");
-        Diagnostic[] preEmitDiagnostics = runtimeCompilation
-            .GetDiagnostics(cancellationToken)
-            .Concat(analyzerDiagnostics)
-            .Concat(registrationDiagnostics)
+        progress.Complete($"Generated {assemblyName} registration and serialization metadata.");
+        // Emit reports compiler diagnostics. Running GetDiagnostics on this same compilation
+        // first would bind every method body twice. The trimmed API check above is separate.
+        Diagnostic[] preEmitDiagnostics = analyzerDiagnostics.Concat(registrationDiagnostics)
             .Where(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Hidden)
             .Distinct(DiagnosticComparer.INSTANCE)
             .ToArray();
-        progress.Complete($"Checked {assemblyName} compilation diagnostics.");
         if (preEmitDiagnostics.Any(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
             return new CompilationResult(
@@ -782,16 +815,40 @@ internal static class ScriptCompilerEngine
         return new CompilationResult(emit.Success, diagnostics);
     }
 
+    private static string? ReadReferenceFingerprint(string assemblyPath)
+    {
+        using FileStream stream = File.OpenRead(assemblyPath);
+        using var image = new PEReader(stream);
+        MetadataReader metadata = image.GetMetadataReader();
+        // Roslyn changes the module version for every implementation edit. Only omit the
+        // single MVID slot. Retain every table, including private and generated members.
+        if (metadata.GetHeapSize(HeapIndex.Guid) != 16 || metadata.GetModuleDefinition().Mvid.IsNil)
+        {
+            return null;
+        }
+        int offset = metadata.GetHeapMetadataOffset(HeapIndex.Guid);
+        ReadOnlySpan<byte> bytes = image.GetMetadata().GetContent().AsSpan();
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(bytes[..offset]);
+        hash.AppendData(bytes[(offset + 16)..]);
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     private static string ComputeAssemblyBuildKey(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         string? deploymentReferenceFingerprint,
         IReadOnlyDictionary<string, string> dependencyKeys,
         IReadOnlyList<string> defines,
-        string? presentationFingerprint
+        string? presentationFingerprint,
+        string? referenceFingerprint = null
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, "Inno.ScriptAssemblyArtifact.SourceOwned");
+        AppendHash(hash, referenceFingerprint is null ? "Inno.ScriptAssemblyArtifact.SourceOwned" : "Inno.ScriptAssemblyReference");
+        if (referenceFingerprint is not null)
+        {
+            AppendHash(hash, referenceFingerprint);
+        }
         AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
         AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
         AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
@@ -821,7 +878,10 @@ internal static class ScriptCompilerEngine
         {
             AppendHash(hash, source.relativePath);
             AppendHash(hash, source.persistentID.ToString("N"));
-            AppendHash(hash, source.contentHash);
+            if (referenceFingerprint is null)
+            {
+                AppendHash(hash, source.contentHash);
+            }
         }
         foreach (string reference in assembly.references.OrderBy(static value => value, StringComparer.Ordinal))
         {

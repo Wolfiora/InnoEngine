@@ -57,6 +57,12 @@ public sealed class ScriptExecutionSession : IDisposable
     public bool isPreparing => m_preparation is not null;
 
     /// <summary>
+    /// Gets the previous worker's exit and artifact release after the most recent publication.
+    /// Observe failures before completing the reload request. The published world may advance while retirement runs.
+    /// </summary>
+    public Task retirement { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
     /// Captures the bounded start scenes on the authoring thread before starting a worker.
     /// </summary>
     /// <param name="compilation">
@@ -175,11 +181,12 @@ public sealed class ScriptExecutionSession : IDisposable
             {
                 throw new InvalidOperationException("The candidate rejected the final world checkpoint.");
             }
-            if (!m_supervisor.TryPublish(next, m_active))
+            if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit))
             {
                 throw new InvalidOperationException("The prepared generation lost its publication boundary.");
             }
             m_active = next;
+            retirement = previousExit;
             m_revision = m_pendingRevision;
             ClearPreparation();
             return true;

@@ -396,6 +396,9 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(762, world.ReadState().randomSeed);
             Advance(14);
             Assert.Equal(5, world.ReadState().frameCount);
+            Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
+            Assert.True(world.retirement.IsCompletedSuccessfully);
+            Assert.Single(Directory.GetDirectories(Path.Combine(project, "Library", "Artifacts", "ScriptExecution")));
             world.Dispose();
             Assert.Null(world.active);
 

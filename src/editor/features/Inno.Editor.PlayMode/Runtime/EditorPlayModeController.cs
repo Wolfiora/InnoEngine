@@ -170,14 +170,14 @@ public sealed class EditorPlayModeController :
     /// <inheritdoc/>
     bool IEditorReloadGuard.canActivateReload
         => !m_disposed
-           && (isLive || (m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling
-                          && m_runtimeSession is null && m_sceneLease is null && m_generationLease is null));
+           && m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling
+           && m_runtimeSession is null && m_sceneLease is null && m_generationLease is null;
 
     /// <inheritdoc/>
     string? IEditorReloadGuard.blockingReason
         => m_state == EditorPlayModeState.Editing
            ? null
-           : "Stop Play Mode and wait for its runtime session to retire before reloading scripts or Plugins.";
+           : "Stop Play Mode and wait for its runtime session to retire before replacing the authoring generation.";
 
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener)

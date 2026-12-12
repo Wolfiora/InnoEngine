@@ -306,38 +306,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public bool TryPublish(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive
-    ) {
-        if (!m_changes.Wait(0))
-        {
-            return false;
-        }
-        try
-        {
-            if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
-                || m_active?.identity != expectedActive || next.process.hasExited
-                || next.checkpointSource is { } source && m_active?.captureSource != source
-            ) {
-                return false;
-            }
-            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame, active.identity.sessionID == candidate.sessionID))
-            {
-                return false;
-            }
-            m_secondary = m_active;
-            Volatile.Write(ref m_active, next);
-            m_published = candidate;
-            m_candidateReady = false;
-            if (m_secondary is { } previous)
-            {
-                m_secondaryRetirement = Task.Run(() => RetireSlotAsync(previous));
-            }
-            return true;
-        }
-        finally
-        {
-            m_changes.Release();
-        }
-    }
+    ) => TryPublishWithRetirement(candidate, expectedActive, out _);
 
     /// <summary>
     /// Determines whether this generation may submit authoritative changes.
@@ -553,6 +522,45 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     await RetireActiveAsync(active).ConfigureAwait(false);
                 }
             }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    internal bool TryPublishWithRetirement(
+        ScriptExecutionIdentity candidate,
+        ScriptExecutionIdentity? expectedActive,
+        out Task retirement
+    ) {
+        retirement = Task.CompletedTask;
+        if (!m_changes.Wait(0))
+        {
+            return false;
+        }
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
+                || m_active?.identity != expectedActive || next.process.hasExited
+                || next.checkpointSource is { } source && m_active?.captureSource != source
+            ) {
+                return false;
+            }
+            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame, active.identity.sessionID == candidate.sessionID))
+            {
+                return false;
+            }
+            m_secondary = m_active;
+            Volatile.Write(ref m_active, next);
+            m_published = candidate;
+            m_candidateReady = false;
+            if (m_secondary is { } previous)
+            {
+                m_secondaryRetirement = Task.Run(() => RetireSlotAsync(previous));
+                retirement = m_secondaryRetirement;
+            }
+            return true;
         }
         finally
         {

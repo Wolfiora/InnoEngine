@@ -30,7 +30,8 @@ internal static class ScriptProjectGenerator
         PluginEnvironment plugins,
         FrameworkReferenceResolver framework,
         ScriptApiCatalog apiCatalog,
-        ScriptProjectInputs? projectInputs
+        ScriptProjectInputs? projectInputs,
+        CancellationToken cancellationToken
     ) {
         if (projectInputs is not null && !ReferenceEquals(projectInputs.owner, options))
         {
@@ -47,30 +48,45 @@ internal static class ScriptProjectGenerator
             ScriptSourceSet resolved = ScriptPackageResolver.ResolveAsync(
                 options.compilationEnvironment,
                 discovered,
-                RuntimeInformation.RuntimeIdentifier
+                RuntimeInformation.RuntimeIdentifier,
+                cancellationToken: cancellationToken
             ).AsTask().GetAwaiter().GetResult();
-            projectInputs = new ScriptProjectInputs(options, resolved, framework.Resolve(options.compilationEnvironment.Capture()));
+            projectInputs = new ScriptProjectInputs(
+                options,
+                resolved,
+                framework.Resolve(options.compilationEnvironment.Capture(cancellationToken), cancellationToken),
+                apiCatalog.GetProfile(includeEditor: false),
+                apiCatalog.GetProfile(includeEditor: true)
+            );
         }
         ScriptSourceSet sources = projectInputs.sources;
         Directory.CreateDirectory(options.projectRootDirectory);
         string referenceRoot = Path.Combine(options.ideDirectory, "References");
         string packageRoot = Path.Combine(referenceRoot, "Packages");
         string gate = PathBoundary.RequireUnlinkedPath(options.projectRootDirectory, Path.Combine(referenceRoot, "projection.lock"));
-        using FileLease publication = FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan).AsTask().GetAwaiter().GetResult();
-        RemoveStalePluginProjectionFiles(options);
+        using FileLease publication = FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
-        ScriptApiProfile runtimeApi = apiCatalog.GetProfile(includeEditor: false);
-        ScriptApiProfile editorApi = apiCatalog.GetProfile(includeEditor: true);
+        ScriptApiProfile runtimeApi = projectInputs.runtimeApi;
+        ScriptApiProfile editorApi = projectInputs.editorApi;
         ScriptCompilationEnvironment environment = projectInputs.environment;
-        ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(options, runtimeApi, environment);
+        ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
+            options,
+            runtimeApi,
+            environment,
+            cancellationToken: cancellationToken
+        );
         ScriptApiReferenceSet editorApiReferences = ScriptApiReferenceBuilder.Build(
             options,
             editorApi,
             environment,
             runtimeApi,
-            runtimeApiReferences
+            runtimeApiReferences,
+            cancellationToken
         );
         IReadOnlyDictionary<string, string> pluginReferences = ScriptIdePluginReferenceBuilder.Build(
             options,
@@ -78,6 +94,8 @@ internal static class ScriptProjectGenerator
             runtimeApiReferences,
             editorApiReferences
         );
+        cancellationToken.ThrowIfCancellationRequested();
+        RemoveStalePluginProjectionFiles(options);
         string apiMapDirectory = Path.Combine(options.ideDirectory, "ScriptApiMaps");
         Directory.CreateDirectory(apiMapDirectory);
         string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);

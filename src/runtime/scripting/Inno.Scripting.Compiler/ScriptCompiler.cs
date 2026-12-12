@@ -17,6 +17,7 @@ public sealed class ScriptCompiler
     private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
+    private readonly ScriptCompilerEngine m_engine = new();
     private readonly ScriptCompilerOptions m_options;
     private readonly PluginEnvironment m_plugins;
     private readonly FrameworkReferenceResolver m_framework = new();
@@ -71,20 +72,28 @@ public sealed class ScriptCompiler
     /// <param name="compilation">
     /// The successful authoring compilation to project. Null captures project inputs for a standalone projection.
     /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels waiting for the IDE publication lease. Once admitted, the writer completes publication.
+    /// </param>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled before acquiring the projection lease.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// The supplied result does not contain a successful authoring compilation.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the authoring asset pipeline is not initialized.
     /// </exception>
-    public void GenerateProjectFiles(ScriptCompilationResult? compilation = null)
-    {
+    public void GenerateProjectFiles(
+        ScriptCompilationResult? compilation = null,
+        CancellationToken cancellationToken = default
+    ) {
         if (compilation is not null && compilation.projectInputs is null)
         {
             throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
         }
 
-        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs);
+        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
     }
 
     /// <summary>
@@ -126,7 +135,7 @@ public sealed class ScriptCompiler
         IProgress<ScriptCompilationProgress>? progress = null,
         IAssetSourceSnapshot? sourceSnapshot = null,
         CancellationToken cancellationToken = default
-    ) => ScriptCompilerEngine.CompileAsync(
+    ) => m_engine.CompileAsync(
         m_options,
         m_assets,
         m_plugins,
@@ -186,7 +195,7 @@ public sealed class ScriptCompiler
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(deploymentInputs);
-        return ScriptCompilerEngine.CompileAsync(
+        return m_engine.CompileAsync(
             m_options,
             m_assets,
             m_plugins,
