@@ -145,7 +145,11 @@ public sealed unsafe partial class BgfxDevice
             throw new InvalidOperationException($"BGFX could not acquire an encoder for pass '{pass.name}'.");
         }
 
-        bgfx.Raw.encoder_touch(m_activeEncoder, viewID);
+        // Blits submit their own work. Touching a copy view also submits a draw to the absent window backbuffer.
+        if (pass.kind != RenderPassKind.Copy)
+        {
+            bgfx.Raw.encoder_touch(m_activeEncoder, viewID);
+        }
         return new BgfxCommandEncoder(this, m_activeEncoder, viewID);
     }
 

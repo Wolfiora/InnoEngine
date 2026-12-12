@@ -50,6 +50,9 @@ internal sealed class ScriptCompilationTicket : IScriptCompilationTicket
 
     internal void MarkCompiling(string status) => Transition(ScriptCompilationTicketState.Compiling, status, result: null);
 
+    internal void MarkWaitingForLatestInputs()
+        => Transition(ScriptCompilationTicketState.Queued, "Script changes are queued for this request.", result: null);
+
     internal void MarkSucceeded(
         ScriptCompilationResult result,
         string status

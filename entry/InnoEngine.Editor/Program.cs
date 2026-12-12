@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading;
 using Inno.Core.IO;
 using Inno.Editor.Automation;
+using Inno.Editor.ScriptExecution;
 #if INNO_HOST_WINDOWS_X64
 using Inno.Editor.WindowsX64;
 #elif INNO_HOST_MACOS_ARM64
@@ -58,10 +59,14 @@ internal static class Program
                 .GetResult();
             using (reading)
             {
+                if (arguments is ["--script-execution-project", string project, EditorScriptExecution.WORKER_ARGUMENT])
+                {
+                    return EditorExecutionEntry.Run(project, cancellation.Token);
+                }
 #if INNO_HOST_WINDOWS_X64
-                return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
+                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
 #elif INNO_HOST_MACOS_ARM64
-                return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
+                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
 #else
                 throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif

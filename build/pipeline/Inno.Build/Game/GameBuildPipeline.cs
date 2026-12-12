@@ -198,6 +198,7 @@ internal sealed class GameBuildPipeline
             for (int index = 0; index < assemblies.Length; index++)
             {
                 stagingToken.ThrowIfCancellationRequested();
+                PlayerSupportPackCatalog.ValidatePlayerFile(assemblies[index]);
                 string destination = Path.Combine(managed, Path.GetFileName(assemblies[index]));
                 if (File.Exists(destination))
                 {
@@ -283,6 +284,11 @@ internal sealed class GameBuildPipeline
             if (!Directory.Exists(normalizedComposed))
             {
                 throw new DirectoryNotFoundException("The game target did not create its declared output directory.");
+            }
+            foreach (string file in Directory.EnumerateFiles(normalizedComposed, "*", SearchOption.AllDirectories))
+            {
+                stagingToken.ThrowIfCancellationRequested();
+                PlayerSupportPackCatalog.ValidatePlayerFile(file);
             }
             stagingToken.ThrowIfCancellationRequested();
             string final = Path.Combine(outputRoot, Path.GetFileName(normalizedComposed));

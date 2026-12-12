@@ -128,7 +128,8 @@ internal sealed partial class AvaloniaViewport : Border
             }
             kind = new EditorViewportKindID(plan.outputKind);
         }
-        if (game && session is not null)
+        EditorViewportOutput? gameOutput = game ? session?.RequestGameOutput(width, height) : null;
+        if (game && session is not null && gameOutput is null)
         {
             rendering.SetOutputInput(m_viewportID, session.GetGameInput(width, height));
         }
@@ -147,7 +148,8 @@ internal sealed partial class AvaloniaViewport : Border
                 );
             }
         }
-        if (!rendering.TrySubmit(kind, m_viewportID, width, height, out EditorViewportOutput output))
+        EditorViewportOutput output = gameOutput.GetValueOrDefault();
+        if (gameOutput is null && !rendering.TrySubmit(kind, m_viewportID, width, height, out output))
         {
             ObserveSceneOutput(0);
             ClearGizmos();
