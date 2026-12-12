@@ -2,6 +2,23 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Process-isolated project scripting
+
+[Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)
+
+Implemented through product source revision `57b9255982dccb9b90ef513c6c1cb5483b4811b8`. Build persists bounded package asset images shared by Compiler and IDE projection. Compiler inventories the generation by digest and verifies cache hits. The authenticated supervisor stages copied generation artifacts and waits for the candidate to verify and load them. The Editor executable recognizes a private headless worker role. The production editing and Play paths still use the in-process project module owner.
+
+| Status | Scope and evidence |
+| --- | --- |
+| Passed | macOS ARM64, .NET 10.0.402, Debug. Source architecture passed for the generation inventory and headless entry changes. Compiler tests passed 16 with four Windows-only cases skipped. The corruption regression repaired a same-length PDB change from assembly cache without recompiling. Three process integration cases passed, including valid closure loading and rejection of an altered DLL with the prior authority preserved. |
+| Passed | Protocol suite on the same product source with the generation wire cases added. Ten tests passed, including the preparation request round trip and rejection of an unrelated message. |
+| Passed, earlier input | Official macOS Editor and CoreCLR Player on `6f75219724cbe1e24d92c42b7958ed55cdf37240`. Reopening reused the 1.0.0 index and the explicit no-op reload launched zero observed SDK children. Reopen itself launched two observed direct SDK children. Updating only the dependency re-ran restore and package evaluation, updated the generated IDE reference, and ran 2.0.0 in both Editor Play and the ordinary packaged Player. The [recording](https://app.devin.ai/sessions/60b3ccc62ae94a3190d4f413cf2705bc?testRecording=1866b009-d98e-4e3b-85bf-074a9ce15097) covers reuse, package change and Player startup. The minimal scene gave no render output. |
+| Failed | The `f19fd6d66` fast validation produced 32 Passed and 71 NotApplicable checks before failing its final input-stability verification. That run cannot certify unified validation. |
+| Failed | In the paired 90-request run on `57b925598`, unchanged compiler-result p95 was 141.1 ms without NuGet and 125.8 ms with NuGet against the 100 ms target. Compiler-result edit p50 was 545.3 ms and 662.5 ms. A concurrent Editor build ran during the sample. All warm requests had zero observed direct SDK processes. The probe did not independently timestamp DLL/PDB publication or run the new worker. |
+| Outstanding | Editor-owned publication and retirement, world and Missing state transfer, stale command and event rejection, Play and Preview, Animation routing, cross-process Game View, continuity of a single CLI attachment, and repeated reload bounds. Current installed Editor and Player closure, Windows, Browser Wasm, NativeAOT and isolated generation timing require product evidence. |
+
+The recorded first failures are the macOS pipe path exceeding its platform limit, the test fixture requesting a non-collectible context from a collectible module reload owner, and the generation implementation's initial architecture findings. The retries shortened the generated pipe name, used the supported test module lifetime, and corrected style and adapter dependency placement. The macOS Editor build in the execution worktree initially stopped at an absent pinned BGFX tool. The retry restored the exact submodule checkouts without changing their commits.
+
 ## Third-party runtime plugins
 
 The approved Editor relocation, shared actions and remaining plugin capabilities are **in progress**. [Editor action acceptance](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md) records the actual commit identities, bounded checks and outstanding product requirements separately from the earlier runtime-plugin delivery.

@@ -19,7 +19,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private const int COPY_BUFFER_SIZE = 65_536;
 
     private readonly string m_root;
-    private ProcessOwnedDirectory? m_lease;
+    private string? m_directory;
 
     internal ScriptExecutionArtifacts(string projectDirectory)
     {
@@ -29,18 +29,15 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (m_lease is null)
+        if (m_directory is not string directory)
         {
             return;
         }
-        m_lease.Dispose();
-        m_lease = null;
-        using FileLease owner = FileLease
-            .AcquireAsync(Path.Combine(m_root, "owner.lock"), TimeSpan.FromSeconds(5))
+        ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory)
             .AsTask()
             .GetAwaiter()
             .GetResult();
-        _ = ProcessOwnedDirectory.RetireMetadataUnderOwnership(m_root);
+        m_directory = null;
     }
 
     internal async Task PrepareAsync(
@@ -53,11 +50,15 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             throw new InvalidOperationException("Execution requires a published script compilation.");
         }
         string revision = Path.GetFileName(source);
-        m_lease = await ProcessOwnedDirectory.CreateAsync(m_root, cancellationToken).ConfigureAwait(false);
-        string path = m_lease.directory;
+        await RetireExitedArtifactsAsync(cancellationToken).ConfigureAwait(false);
+        Guid directoryID = Guid.NewGuid();
+        string path = await ProcessOwnedDirectory
+            .CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
+            .ConfigureAwait(false);
+        m_directory = path;
         var generation = new ScriptExecutionGeneration(
             revision,
-            Guid.ParseExact(Path.GetFileName(path), "N"),
+            directoryID,
             compilation.artifactFingerprints,
             compilation.moduleDeployments.Select(static module => new ScriptExecutionModule(
                 module.moduleName,
@@ -119,6 +120,14 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         string root = GetRoot(projectDirectory);
         string directory = Path.Combine(root, generation.directoryID.ToString("N"));
         ProcessOwnedDirectory.RegisterCurrentProcess(root, directory);
+        foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!generation.artifacts.ContainsKey(Path.GetFileName(entry)))
+            {
+                throw new InvalidDataException("The script execution directory contains an undeclared artifact.");
+            }
+        }
         long remaining = BYTE_LIMIT;
         foreach ((string file, string fingerprint) in generation.artifacts)
         {
@@ -143,6 +152,30 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             }
         }
         return directory;
+    }
+
+    private async Task RetireExitedArtifactsAsync(CancellationToken cancellationToken)
+    {
+        string ownerPath = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(
+            ownerPath,
+            TimeSpan.FromSeconds(5),
+            cancellationToken
+        ).ConfigureAwait(false);
+        foreach (ProcessOwnedDirectoryDescriptor claim in ProcessOwnedDirectory.ReadClaims(m_root, cancellationToken))
+        {
+            if (claim.ownerState != ProcessOwnerState.Exited)
+            {
+                continue;
+            }
+            using FileLease lease = await FileLease.AcquireAsync(
+                PathBoundary.RequireUnlinkedPath(m_root, claim.leasePath),
+                TimeSpan.Zero,
+                cancellationToken
+            ).ConfigureAwait(false);
+            Directory.Delete(PathBoundary.RequireUnlinkedPath(m_root, claim.directory), recursive: true);
+        }
+        _ = ProcessOwnedDirectory.RetireMetadataUnderOwnership(m_root, cancellationToken);
     }
 
     private static string GetRoot(string projectDirectory)

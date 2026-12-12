@@ -40,6 +40,15 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             Assert.True(Directory.Exists(valid.directory));
             Assert.False(Directory.Exists(damaged.directory));
+
+            ProcessOwnedDirectory expanded = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration undeclared = await StageFilesAsync(expanded, image, corrupt: false);
+            await File.WriteAllBytesAsync(Path.Combine(expanded.directory, "Inno.Execution.Probe.deps.json"), []);
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => supervisor.StageAsync(second, expanded, undeclared.PrepareAsync).AsTask()
+            );
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.False(Directory.Exists(expanded.directory));
         }
         finally
         {
