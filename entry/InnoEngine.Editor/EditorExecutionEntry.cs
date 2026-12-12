@@ -4,16 +4,14 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Inno.Adapter.Modules.DotNet;
-using Inno.Adapter.Serialization.DotNet;
 using Inno.Editor.Application;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
-using Inno.Runtime;
 using Inno.Scripting.Execution;
 #if INNO_HOST_MACOS_ARM64
-using Inno.Editor.MacOSArm64;
+using DesktopComposition = Inno.Editor.MacOSArm64.MacOSArm64EditorComposition;
 #elif INNO_HOST_WINDOWS_X64
-using Inno.Editor.WindowsX64;
+using DesktopComposition = Inno.Editor.WindowsX64.WindowsX64EditorComposition;
 #endif
 
 namespace InnoEngine.Editor;
@@ -29,13 +27,9 @@ internal static class EditorExecutionEntry
         EditorScriptExecution.Run(
             launch.productBuildID,
             projectDirectory,
-            CreateHost,
+            DesktopComposition.CreateEngineHost,
             CreateModuleSource,
-#if INNO_HOST_MACOS_ARM64
-            MacOSArm64EditorComposition.CreateExecutionRendering,
-#elif INNO_HOST_WINDOWS_X64
-            WindowsX64EditorComposition.CreateExecutionRendering,
-#endif
+            DesktopComposition.CreateExecutionRendering,
             cancellationToken: cancellationToken
         );
         return 0;
@@ -54,13 +48,6 @@ internal static class EditorExecutionEntry
         return start;
     }
 
-    private static EngineHost CreateHost()
-        => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(Program).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
-
     private static IModuleSource CreateModuleSource(
         ScriptExecutionModule module,
         string directory
@@ -78,6 +65,7 @@ internal static class EditorExecutionEntry
             static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
             StringComparer.OrdinalIgnoreCase
         ),
+        editorSharedAssemblies = DesktopComposition.editorSharedAssemblies,
         managedDependencyNames = module.managedDependencies
     };
 }

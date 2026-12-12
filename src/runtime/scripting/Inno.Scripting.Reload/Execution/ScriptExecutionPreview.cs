@@ -17,11 +17,11 @@ public sealed class ScriptExecutionPreview : IDisposable
     internal ScriptExecutionPreview(
         ScriptExecutionSupervisor supervisor,
         ScriptExecutionIdentity identity,
-        ScriptExecutionSceneSet scene
+        ScriptExecutionPreviewStart start
     ) {
         m_supervisor = supervisor;
         m_identity = identity;
-        this.initialState = supervisor.ExchangePreviewAsync(identity, m_id, ScriptExecutionWorldCommand.OpenPreview, scene)
+        this.initialState = supervisor.ExchangePreviewAsync(identity, m_id, ScriptExecutionWorldCommand.OpenPreview, start)
             .AsTask()
             .GetAwaiter()
             .GetResult() ?? throw new InvalidOperationException("The worker rejected the preview scene or reached its preview limit.");

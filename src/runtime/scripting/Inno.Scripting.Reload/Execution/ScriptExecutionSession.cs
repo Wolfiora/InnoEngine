@@ -75,22 +75,16 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <summary>
     /// Starts a separate simulation of one detached scene inside the published worker.
     /// </summary>
-    /// <param name="scene">
-    /// One authored scene and its optional random seed. Simulation checkpoints and render requests are excluded.
+    /// <param name="start">
+    /// One authored scene with an optional seed and initializer. The payload is borrowed until this call returns.
     /// </param>
     /// <returns>
     /// An owner-thread preview. Dispose it when the requesting client closes or the generation changes.
     /// </returns>
-    public ScriptExecutionPreview OpenPreview(ScriptExecutionSceneSet scene)
+    public ScriptExecutionPreview OpenPreview(ScriptExecutionPreviewStart start)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        if (scene.scenes.Count != 1 || scene.scenes[0].IsEmpty
-            || scene.scenes[0].Length > ScriptExecutionSceneSet.SCENE_BYTES_LIMIT
-            || scene.activeSceneID == Guid.Empty || !scene.simulationState.IsEmpty || scene.outputSize.HasValue
-        ) {
-            throw new ArgumentException("A preview requires one bounded initial scene.", nameof(scene));
-        }
-        return new ScriptExecutionPreview(m_supervisor, RequireActive(), scene);
+        ArgumentNullException.ThrowIfNull(start);
+        return new ScriptExecutionPreview(m_supervisor, RequireActive(), start);
     }
 
     /// <summary>

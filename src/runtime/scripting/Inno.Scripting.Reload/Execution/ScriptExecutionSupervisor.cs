@@ -593,7 +593,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionIdentity identity,
         Guid previewID,
         ScriptExecutionWorldCommand command,
-        ScriptExecutionSceneSet? scenes = null,
+        ScriptExecutionPreviewStart? start = null,
         float deltaTime = 0,
         ReadOnlyMemory<byte> input = default
     ) {
@@ -603,7 +603,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             deltaTime,
             input: input,
             previewID: previewID,
-            scenes: scenes
+            start: start
         ).ConfigureAwait(false);
         if (!reply.admitted && (command != ScriptExecutionWorldCommand.ClosePreview || HasAuthority(identity)))
         {
@@ -760,7 +760,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         (int width, int height) size = default,
         ReadOnlyMemory<byte> input = default,
         Guid previewID = default,
-        ScriptExecutionSceneSet? scenes = null,
+        ScriptExecutionPreviewStart? start = null,
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -785,7 +785,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             switch (command)
             {
                 case ScriptExecutionWorldCommand.OpenPreview:
-                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, scenes!, exchange.Token)
+                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ClosePreview:

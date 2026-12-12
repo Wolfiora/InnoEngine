@@ -44,6 +44,24 @@ namespace Inno.Editor.MacOSArm64;
 public static class MacOSArm64EditorComposition
 {
     /// <summary>
+    /// Gets the host-owned presentation contracts shared by authoring and worker modules.
+    /// </summary>
+    public static IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+
+    /// <summary>
+    /// Creates an independent host rooted at the same platform deployment for both Editor roles.
+    /// </summary>
+    /// <returns>
+    /// A host owned by the calling role.
+    /// </returns>
+    public static EngineHost CreateEngineHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(MacOSArm64EditorComposition).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
+    /// <summary>
     /// Creates a windowless Metal device owned by the private Editor worker.
     /// </summary>
     /// <returns>
@@ -172,7 +190,7 @@ public static class MacOSArm64EditorComposition
                 "SupportPacks"
             ),
             createEngineHost = CreateEngineHost,
-            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
             createSessionLogSink = (
                 kind,
                 session
@@ -211,17 +229,9 @@ public static class MacOSArm64EditorComposition
             ]
         );
 
-    private static EngineHost CreateEngineHost()
-        => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(MacOSArm64EditorComposition).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
-
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment,
-        IReadOnlyList<Assembly> editorSharedAssemblies
+        ScriptModuleDeployment deployment
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),

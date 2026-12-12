@@ -8,6 +8,7 @@ using Inno.Content;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -136,20 +137,25 @@ public static class EditorScriptExecution
 
             ScriptExecutionWorldState? OpenPreview(Guid id)
             {
-                ScriptExecutionSceneSet initial = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+                ScriptExecutionPreviewStart start = ScriptExecutionPreviewStart.ReceiveAsync(channel, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
-                    .GetResult() ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
-                if (previews.Count >= ScriptExecutionFrame.PREVIEW_LIMIT || previews.ContainsKey(id)
-                    || initial.scenes.Count != 1 || !initial.simulationState.IsEmpty || initial.outputSize.HasValue
-                ) {
+                    .GetResult();
+                if (previews.Count >= ScriptExecutionFrame.PREVIEW_LIMIT || previews.ContainsKey(id))
+                {
                     return null;
                 }
                 var backend = new FrameInputBackend();
-                RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, initial.randomSeed);
+                RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
-                    Restore(candidate, initial);
+                    candidate.RestoreSceneSet(
+                        start.scene.scenes,
+                        start.scene.activeSceneID,
+                        initialize: start.initializer == Guid.Empty
+                                    ? null
+                                    : scene => EditorPreviewInitializer.Apply(host, scene, start.initializer, start.initialState)
+                    );
                     ScriptExecutionWorldState? state = ReadWorldState(candidate);
                     if (state is not null && state.sceneIDs.Count == 1)
                     {
@@ -158,8 +164,9 @@ public static class EditorScriptExecution
                     }
                     return null;
                 }
-                catch (Exception failure) when (failure is InvalidDataException or InvalidOperationException or ArgumentException)
+                catch (Exception failure) when (failure is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
+                    // Project initializers can throw arbitrary exceptions. Keep sibling worlds available.
                     return null;
                 }
                 finally

@@ -19,7 +19,6 @@ using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
-using Inno.Extensibility.Types;
 using Inno.Input.Runtime;
 using Inno.Rendering;
 using Inno.Rendering.Runtime;
@@ -475,21 +474,9 @@ internal sealed class EditorPreviewModule(
             preview.session = session;
             if (options.execution is not null)
             {
-                _ = preview.resources.Own(session.scenes.SuspendLifecycle());
+                preview.presentationSuspension = session.scenes.SuspendLifecycle();
             }
             using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
-            Type? initializerType = null;
-            if (argument.initializer != Guid.Empty)
-            {
-                var reference = new TypeRef(argument.initializer);
-                TypeCacheSnapshot types = engine.types.current;
-                if (!engine.types.TryResolve(reference, out Type? type)
-                    || !typeof(EditorPreviewInitializer).IsAssignableFrom(type) || !types.CanCreateInstance(reference)
-                ) {
-                    throw new ArgumentException("The initializer must be a constructible EditorPreviewInitializer.");
-                }
-                initializerType = type;
-            }
             using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
             SerializationContext serializationContext = AssetSerializationContext.Create(assets);
             byte[] sceneBytes = serialization.Serialize(target, serializationContext);
@@ -500,12 +487,9 @@ internal sealed class EditorPreviewModule(
                 GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
                 session.scenes.LoadSceneAdditive(scene, initialize: candidate =>
                 {
-                    if (initializerType is not null)
+                    if (options.execution is null && argument.initializer != Guid.Empty)
                     {
-                        EditorPreviewInitializer initializer = (EditorPreviewInitializer)engine.types.current.CreateInstance(
-                            initializerType
-                        );
-                        initializer.Apply(candidate, argument.initialState);
+                        EditorPreviewInitializer.Apply(engine, candidate, argument.initializer, argument.initialState);
                     }
                     cancellationToken.ThrowIfCancellationRequested();
                 });
@@ -522,10 +506,11 @@ internal sealed class EditorPreviewModule(
                         m_execution = services.createSession();
                         m_execution.Prepare(scripting!.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
                     }
-                    ReadOnlyMemory<byte> initial = initializerType is null
-                                                   ? sceneBytes
-                                                   : serialization.Serialize(scene, serializationContext);
-                    var start = new ScriptExecutionSceneSet(scene.identity.persistentID, [initial]) { randomSeed = session.randomSeed };
+                    var start = new ScriptExecutionPreviewStart(
+                        new ScriptExecutionSceneSet(scene.identity.persistentID, [sceneBytes]) { randomSeed = session.randomSeed },
+                        argument.initializer,
+                        argument.initialState
+                    );
                     if (!synchronous)
                     {
                         preview.start = new PendingStart(start, cancellationToken);
@@ -576,7 +561,7 @@ internal sealed class EditorPreviewModule(
                 }
                 throw new InvalidOperationException("The shared preview generation failed to start.");
             }
-            OpenWorker(preview, pending.scene, pending.cancellationToken);
+            OpenWorker(preview, pending.request, pending.cancellationToken);
             pending.completion.SetResult(Publish(preview));
             preview.start = null;
         }
@@ -592,7 +577,7 @@ internal sealed class EditorPreviewModule(
 
     private void OpenWorker(
         Preview preview,
-        ScriptExecutionSceneSet start,
+        ScriptExecutionPreviewStart start,
         CancellationToken cancellationToken
     ) {
         preview.worker = preview.resources.Own(m_execution!.OpenPreview(start));
@@ -692,6 +677,8 @@ internal sealed class EditorPreviewModule(
         preview.renderer?.Release(preview.viewportID);
         preview.renderer = null;
         preview.resources.Dispose();
+        preview.presentationSuspension?.Dispose();
+        preview.presentationSuspension = null;
         if (m_previews.Count == 1 && m_execution is not null)
         {
             m_execution.Dispose();
@@ -1052,7 +1039,7 @@ internal sealed class EditorPreviewModule(
     }
 
     private sealed record PendingStart(
-        ScriptExecutionSceneSet scene,
+        ScriptExecutionPreviewStart request,
         CancellationToken cancellationToken
     ) {
         internal TaskCompletionSource<EditorActionResult> completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1077,6 +1064,7 @@ internal sealed class EditorPreviewModule(
         internal EditorObjectReference source { get; } = source;
         internal LifetimeScope resources { get; } = new();
         internal RuntimeSession? session { get; set; }
+        internal IDisposable? presentationSuspension { get; set; }
         internal PendingStart? start { get; set; }
         internal ScriptExecutionPreview? worker { get; set; }
         internal bool dirty { get; set; }

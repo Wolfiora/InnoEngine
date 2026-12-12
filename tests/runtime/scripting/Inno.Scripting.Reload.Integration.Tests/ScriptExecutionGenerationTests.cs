@@ -375,8 +375,8 @@ public sealed class ScriptExecutionGenerationTests
             world.Prepare(first, start);
             Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
             ScriptExecutionIdentity original = world.active!.Value;
-            using ScriptExecutionPreview left = world.OpenPreview(start with { randomSeed = 111 });
-            using ScriptExecutionPreview right = world.OpenPreview(start with { randomSeed = 222 });
+            using ScriptExecutionPreview left = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 111 }));
+            using ScriptExecutionPreview right = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 222 }));
             Assert.Equal(111, left.initialState.randomSeed);
             Assert.Equal(222, right.initialState.randomSeed);
             Assert.Equal(start.activeSceneID, right.initialState.activeSceneID);
@@ -391,14 +391,15 @@ public sealed class ScriptExecutionGenerationTests
             List<ScriptExecutionPreview> remaining = [];
             for (int index = 2; index < ScriptExecutionFrame.PREVIEW_LIMIT; index++)
             {
-                remaining.Add(world.OpenPreview(start));
+                remaining.Add(world.OpenPreview(new ScriptExecutionPreviewStart(start)));
             }
-            Assert.Throws<InvalidOperationException>(() => world.OpenPreview(start));
+            Assert.Throws<InvalidOperationException>(() => world.OpenPreview(new ScriptExecutionPreviewStart(start)));
             foreach (ScriptExecutionPreview preview in remaining)
             {
                 preview.Dispose();
             }
-            using (ScriptExecutionPreview reopened = world.OpenPreview(start with { scenes = [left.CaptureScene()] }))
+            var captured = new ScriptExecutionPreviewStart(start with { scenes = [left.CaptureScene()] });
+            using (ScriptExecutionPreview reopened = world.OpenPreview(captured))
             {
                 Assert.Equal(0, reopened.initialState.frameCount);
                 Assert.Equal("2", reopened.ReadProperty(counter, "count"));

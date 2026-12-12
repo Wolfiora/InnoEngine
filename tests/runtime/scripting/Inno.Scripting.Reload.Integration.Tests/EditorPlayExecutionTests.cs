@@ -38,6 +38,26 @@ public sealed class EditorPlayExecutionTests
         string script = Path.Combine(Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName, "Counter.cs");
         try
         {
+            string editor = Directory.CreateDirectory(Path.Combine(project, "Assets", "Editor")).FullName;
+            File.WriteAllText(Path.Combine(editor, "Initializer.editor.cs"), """
+                using System;
+                using InnoEditor.PlayMode;
+                using InnoEngine.Reflection;
+                using InnoEngine.Scene;
+
+                [StableTypeID("273cd179-c3a8-4490-9231-f863d623d6fa")]
+                public sealed class PreviewInitializer : EditorPreviewInitializer
+                {
+                    protected override void Initialize(GameScene scene, ReadOnlyMemory<byte> initialState)
+                    {
+                        if (initialState.IsEmpty)
+                        {
+                            throw new FormatException("Expected a preview label.");
+                        }
+                        scene.name = $"{Environment.ProcessId}/{initialState.Span[0]}";
+                    }
+                }
+                """);
             WriteScript("1");
             using var resources = new LifetimeScope();
             using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
@@ -204,10 +224,11 @@ public sealed class EditorPlayExecutionTests
             void VerifyPreviewActions()
             {
                 using EditorActionClient previewClient = actions.CreateClient();
+                var initializer = new Guid("273cd179-c3a8-4490-9231-f863d623d6fa");
                 EditorActionResult opened = previewClient.Execute(
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
-                        new EditorPreviewStart { paused = true, randomSeed = 123 },
+                        new EditorPreviewStart { paused = true, randomSeed = 123, initializer = initializer, initialState = [42] },
                         [EditorObjectReference.Capture(scene)]
                     )
                 );
@@ -218,7 +239,20 @@ public sealed class EditorPlayExecutionTests
                 EditorObjectReference isolated = Assert.Single(opened.objects);
                 Assert.True(actions.TryGetModule(out IEditorPreviewSessions? sessions));
                 Assert.Equal(123, Assert.Single(sessions!.Capture()).randomSeed);
-                Assert.Equal(scene.name, Assert.Single(sessions.Capture()).name);
+                string label = Assert.Single(sessions.Capture()).name;
+                Assert.EndsWith("/42", label, StringComparison.Ordinal);
+                Assert.NotEqual($"{Environment.ProcessId}/42", label);
+                EditorActionResult rejected = previewClient.Execute(
+                    actions.CreateRequest(
+                        EditorPreviewActionIDs.START,
+                        new EditorPreviewStart { initializer = initializer },
+                        [EditorObjectReference.Capture(scene)]
+                    )
+                );
+                Assert.NotNull(rejected.completion);
+                PumpUntil(() => rejected.completion.IsCompleted);
+                Assert.False(rejected.completion.GetAwaiter().GetResult().succeeded);
+                Assert.Equal(label, Assert.Single(sessions.Capture()).name);
                 Assert.True(actions.TryGetModule(out SceneQueries? queries));
                 EditorObjectReference copy = Assert.Single(queries!.GetObjects(isolated)).reference;
                 Guid id = CaptureCounter(owner).persistentID;

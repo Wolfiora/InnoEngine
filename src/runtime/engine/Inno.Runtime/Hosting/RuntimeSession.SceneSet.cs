@@ -68,13 +68,17 @@ public sealed partial class RuntimeSession
     /// <param name="context">
     /// The destination owner's serialization services, or null to resolve references through this session.
     /// </param>
+    /// <param name="initialize">
+    /// Optional callback to configure each restored scene inside this session before scene activation.
+    /// </param>
     /// <remarks>
     /// Call on the session owner before it starts advancing frames. Failure unloads scenes restored by this call.
     /// </remarks>
     public void RestoreSceneSet(
         IReadOnlyList<ReadOnlyMemory<byte>> payloads,
         Guid? activeSceneID,
-        SerializationContext? context = null
+        SerializationContext? context = null,
+        Action<GameScene>? initialize = null
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(payloads);
@@ -91,7 +95,7 @@ public sealed partial class RuntimeSession
             foreach (ReadOnlyMemory<byte> payload in payloads)
             {
                 GameScene scene = serialization.Deserialize<GameScene>(payload.Span, context);
-                scenes.LoadSceneAdditive(scene, makeActive: false);
+                scenes.LoadSceneAdditive(scene, makeActive: false, initialize: initialize);
             }
             if (activeSceneID is Guid id)
             {

@@ -268,8 +268,8 @@ public static class ScriptExecutionFrame
     /// <param name="previewID">
     /// Unique identity within this generation.
     /// </param>
-    /// <param name="scenes">
-    /// A detached initial scene and optional seed.
+    /// <param name="start">
+    /// A detached initial scene, optional seed and initializer.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the exchange.
@@ -280,12 +280,12 @@ public static class ScriptExecutionFrame
     public static async ValueTask<ScriptExecutionWorldState?> OpenPreviewAsync(
         ScriptExecutionChannel channel,
         Guid previewID,
-        ScriptExecutionSceneSet scenes,
+        ScriptExecutionPreviewStart start,
         CancellationToken cancellationToken
     ) {
-        ArgumentNullException.ThrowIfNull(scenes);
+        ArgumentNullException.ThrowIfNull(start);
         await SendPreviewAsync(channel, OPEN_PREVIEW, previewID, cancellationToken).ConfigureAwait(false);
-        await scenes.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
+        await start.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
         return await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
     }
 
