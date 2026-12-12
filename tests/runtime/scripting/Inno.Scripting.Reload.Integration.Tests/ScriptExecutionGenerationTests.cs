@@ -415,9 +415,13 @@ public sealed class ScriptExecutionGenerationTests
             ScriptCompilationResult broken = Compile("invalid +");
             Assert.False(broken.success);
             Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
-            Advance(2);
             ScriptCompilationResult repaired = Compile("10");
             Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
+            Assert.Throws<InvalidOperationException>(() => world.Prepare(repaired));
+            Assert.True(supervisor.HasAuthority(original));
+            Assert.False(world.isPreparing);
+            Assert.Equal(1, world.ReadState().frameCount);
+            Advance(2);
             world.Prepare(repaired);
             world.Discard();
             Assert.Equal(original, world.active);
@@ -457,6 +461,13 @@ public sealed class ScriptExecutionGenerationTests
                     {
                         [SerializableProperty]
                         public int count { get; set; }
+
+                        [SerializableProperty]
+                        public int checkpoint
+                        {
+                            get => count == 1 ? throw new System.InvalidOperationException("Not ready") : count;
+                            set => count = value;
+                        }
 
                         protected override void Update()
                         {

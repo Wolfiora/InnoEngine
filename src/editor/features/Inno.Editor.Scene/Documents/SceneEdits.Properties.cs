@@ -10,11 +10,72 @@ using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scene.Components;
 using Inno.Scene.Layers;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
+    /// <summary>
+    /// Refreshes one component from the running Play world and optionally applies a serialized change.
+    /// </summary>
+    /// <param name="id">
+    /// Stable identity in the currently presented Play scene.
+    /// </param>
+    /// <param name="change">
+    /// Synchronous owner-thread edit. Return false to reject the change. The caller owns its history entry.
+    /// </param>
+    /// <returns>
+    /// The borrowed presentation component for this update, or null outside Play, after removal or on rejection.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public GameComponent? AccessPlayComponent(
+        Guid id,
+        Func<GameComponent, bool>? change = null
+    ) {
+        using IDisposable scope = m_workspace.EnterSceneExecutionScope();
+        if (m_workspace.canPersist || m_workspace.Find<GameComponent>(id) is not { isDestroyed: false } target)
+        {
+            return null;
+        }
+        m_workspace.RefreshPlayProperties(target);
+        if (change is null)
+        {
+            return target;
+        }
+        IReadOnlyList<SerializationPropertySnapshot> before = Capture();
+        try
+        {
+            if (change(target))
+            {
+                IReadOnlyList<SerializationPropertySnapshot> after = Capture();
+                List<string> changed = [];
+                for (int index = 0; index < before.Count; index++)
+                {
+                    if (!before[index].data.Span.SequenceEqual(after[index].data.Span))
+                    {
+                        changed.Add(after[index].name);
+                    }
+                }
+                if (changed.Count != 0)
+                {
+                    m_workspace.PublishPlayProperties(target, changed, after);
+                }
+                return target;
+            }
+        }
+        catch (Exception exception)
+        {
+            RollbackAndRethrow(exception, () => RestoreSnapshots(target, before));
+            throw;
+        }
+        RestoreSnapshots(target, before);
+        return null;
+
+        IReadOnlyList<SerializationPropertySnapshot> Capture()
+            => ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+    }
+
     /// <summary>
     /// Renames a loaded scene and records the two display strings.
     /// </summary>

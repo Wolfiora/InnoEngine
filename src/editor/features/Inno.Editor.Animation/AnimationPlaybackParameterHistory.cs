@@ -1,14 +1,14 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 using Inno.Animation;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
+using Inno.Scene;
 
 namespace Inno.Editor.Animation;
 
 [EditorHistoryHandler(KIND)]
-internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace workspace) : EditorHistoryHandler
+internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : EditorHistoryHandler
 {
     internal const string KIND = "inno.animation/playback-parameter";
 
@@ -22,7 +22,8 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
         EditorHistoryDirection direction
     ) {
         Entry entry = Decode(change);
-        return FindPlayer(entry) is { } player && TryRead(player, entry.parameter, entry.isFloat, out _)
+        return edits.AccessPlayComponent(entry.component) is { } target && entry.Matches(target)
+               && target is IAnimationControllerPlayer player && TryRead(player, entry.parameter, entry.isFloat, out _)
                ? EditorHistoryAvailability.Available()
                : EditorHistoryAvailability.Unavailable("The running Animation parameter is unavailable.");
     }
@@ -35,7 +36,7 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
     ) {
         Entry entry = Decode(change);
         float value = direction == EditorHistoryDirection.Undo ? entry.before : entry.after;
-        return FindPlayer(entry) is { } player && entry.Set(player, value)
+        return entry.Set(edits, value)
                ? EditorHistoryResult.Success()
                : EditorHistoryResult.Failure("The running Animation parameter is unavailable.");
     }
@@ -60,19 +61,6 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
         return found;
     }
 
-    private IAnimationControllerPlayer? FindPlayer(Entry entry)
-        => workspace.canPersist
-           ? null
-           : workspace.scenes
-               .FirstOrDefault(scene => scene.identity.persistentID == entry.scene)
-               ?.GetObjects()
-               .SelectMany(static owner => owner.GetComponents())
-               .FirstOrDefault(component => (
-                   !component.isDestroyed && component.identity.persistentID == entry.component
-                   && component is IAnimationControllerPlayer { controller: { isMissing: false } controller }
-                   && controller.identity.persistentID == entry.asset
-               )) as IAnimationControllerPlayer;
-
     private static Entry Decode(EditorHistoryChange change)
     {
         Entry entry = JsonSerializer.Deserialize<Entry>(change.payload.ReadBytes());
@@ -94,10 +82,23 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
         float before,
         float after
     ) {
+        internal bool Matches(GameComponent target)
+            => target.gameObject.scene.identity.persistentID == scene
+               && target is IAnimationControllerPlayer { controller: { isMissing: false } controller }
+               && controller.identity.persistentID == asset;
+
         internal bool Set(
-            IAnimationControllerPlayer player,
+            SceneEdits edits,
             float value
-        ) => player is IAnimationPlaybackParameters parameters
-             && (isFloat ? parameters.SetFloat(parameter, value) : parameters.SetBool(parameter, value == 1f));
+        ) {
+            Entry entry = this;
+            return edits.AccessPlayComponent(component, Apply) is not null;
+
+            bool Apply(GameComponent target)
+                => entry.Matches(target) && target is IAnimationPlaybackParameters parameters
+                   && (entry.isFloat
+                       ? parameters.SetFloat(entry.parameter, value)
+                       : parameters.SetBool(entry.parameter, value == 1f));
+        }
     }
 }

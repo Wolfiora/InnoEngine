@@ -7,6 +7,8 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Animation;
+using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Execution;
@@ -133,6 +135,23 @@ public sealed class EditorPlayExecutionTests
             VerifyPreviewActions();
             WriteScript("1");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Ready);
+            var speed = new AnimationParameter { isFloat = true, name = "Speed", defaultFloat = 2f };
+            var running = new AnimationParameter { name = "Running" };
+            var idle = new AnimationState();
+            var run = new AnimationState { speed = 2f };
+            var blend = new AnimationTransition { from = idle.id, to = run.id, durationSeconds = 1000f };
+            AssetPath path = AssetPath.Project("Movement.ianimation");
+            var controller = new AnimationAsset
+            {
+                parameters = [speed, running],
+                defaultState = idle.id,
+                states = [idle, run],
+                transitions = [blend]
+            };
+            Assert.True(product.project.assets.Save(path, controller));
+            PropertyAnimator animator = owner.AddComponent<PropertyAnimator>();
+            animator.controller = product.project.assets.Load<AnimationAsset>(path);
+            Guid animatorID = animator.identity.persistentID;
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
             ScriptExecutionIdentity first = world!.active!.Value;
@@ -227,6 +246,17 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal((continued + 40).ToString(), current.json);
             Assert.False(edits.CanEdit(owner));
             object? compilation = scripting.lastCompilation;
+            SetParameter(speed with { defaultFloat = 7f });
+            SetParameter(running with { defaultBool = true });
+            AnimationControllerStatus playback = ReadAnimator(7f, true);
+            Assert.Equal(blend.id, playback.transition);
+            Assert.True(playback.transitionProgress > 0f);
+            Assert.True(actions.history.Undo().succeeded);
+            Assert.Equal(playback, ReadAnimator(7f, false));
+            Assert.True(actions.history.Undo().succeeded);
+            Assert.Equal(playback, ReadAnimator(2f, false));
+            Assert.True(actions.history.Redo().succeeded);
+            Assert.True(actions.history.Redo().succeeded);
             EditorActionResult updated = actions.Execute(
                 actions.CreateRequest(
                     SceneActionIDs.SET_PROPERTY,
@@ -247,23 +277,55 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("510", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
             Assert.Equal(published, world.active);
             Assert.Same(compilation, scripting.lastCompilation);
+            playback = ReadAnimator(7f, true);
             long pausedFrame = State().frameCount;
             WriteScript("20");
             PumpUntil(() => world.isPreparing);
             Assert.True(actions.history.Undo().succeeded);
             Assert.True(actions.history.Redo().succeeded);
+            SetParameter(speed with { defaultFloat = 9f });
             Assert.Equal("500", world.ReadProperty(target, "count"));
             PumpUntil(() => world.active != published);
             Assert.Equal(pausedFrame, State().frameCount);
+            Assert.Equal(playback, ReadAnimator(9f, true));
             Assert.Equal("500", world.ReadProperty(target, "count"));
             Execute("step");
             Assert.Equal("520", File.ReadAllText(trace));
+            AnimationControllerStatus advanced = ReadAnimator(9f, true);
+            Assert.True(advanced.transitionProgress > playback.transitionProgress);
+            Assert.True(actions.history.Undo().succeeded);
+            Assert.Equal(advanced, ReadAnimator(7f, true));
             PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
             Assert.Null(world.active);
             Assert.True(edits.CanEdit(owner));
             Assert.Equal("0", playQueries.GetProperties(CaptureCounter(owner)).Single(row => row.inspection.name == "count").json);
+
+            Assert.Equal(default, animator.playbackStatus);
+            Assert.True(animator.TryGetFloat(speed.id, out float authored));
+            Assert.Equal(2f, authored);
+
+            AnimationControllerStatus ReadAnimator(
+                float expectedSpeed,
+                bool expectedRunning
+            ) {
+                PropertyAnimator live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
+                Assert.True(live.TryGetFloat(speed.id, out float actual));
+                Assert.Equal(expectedSpeed, actual);
+                Assert.True(live.TryGetBool(running.id, out bool flag));
+                Assert.Equal(expectedRunning, flag);
+                return live.playbackStatus;
+            }
+
+            void SetParameter(AnimationParameter parameter)
+            {
+                GameComponent live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
+                EditorActionResult change = actions.Execute(
+                    actions.CreateRequest("animation/set-playback-parameter", parameter, [EditorObjectReference.Capture(live)])
+                );
+                Assert.True(change.succeeded, change.message);
+            }
 
             void VerifyPreviewActions()
             {
@@ -348,7 +410,11 @@ public sealed class EditorPlayExecutionTests
             }
 
             EditorPlayModeSnapshot State()
-                => Assert.IsType<EditorPlayModeSnapshot>(actions.CaptureQuery(new EditorQueryRequest("play-mode/state")).value);
+            {
+                EditorQueryResult result = actions.CaptureQuery(new EditorQueryRequest("play-mode/state"));
+                Assert.True(result.succeeded, result.message);
+                return Assert.IsType<EditorPlayModeSnapshot>(result.value);
+            }
 
             void PumpUntil(Func<bool> complete)
             {

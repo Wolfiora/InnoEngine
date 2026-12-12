@@ -22,6 +22,8 @@
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" />
+    <ProjectReference Include="../../../../src/content/animation/Inno.Animation.Assets/Inno.Animation.Assets.csproj" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Animation/Inno.Editor.Animation.csproj" />
     <ProjectReference Include="../../../../src/content/assets/Inno.Assets/Inno.Assets.csproj" />
     <ProjectReference Include="../../../../src/editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" />

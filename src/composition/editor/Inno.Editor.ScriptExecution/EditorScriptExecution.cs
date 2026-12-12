@@ -7,6 +7,7 @@ using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Content;
+using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
@@ -406,8 +407,11 @@ public static class EditorScriptExecution
                 outputSize = outputSize
             };
         }
-        catch (InvalidDataException)
+        catch (Exception failure) when (
+            failure is InvalidDataException or InvalidOperationException && RetirementPendingException.Find(failure) is null
+        )
         {
+            // Reject the capture before writing any bytes. The live world still owns the next frame.
             return null;
         }
     }
@@ -430,7 +434,7 @@ public static class EditorScriptExecution
         {
             before = ScenePropertySerialization.CaptureProperties(target, host.serialization, assets);
         }
-        catch (Exception)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             return null;
         }
@@ -447,7 +451,7 @@ public static class EditorScriptExecution
             RestoreProperties(request.Span[16..]);
             return ReadOnlyMemory<byte>.Empty;
         }
-        catch (Exception)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             // Only acknowledge rejection after restoring the state preceding the failed setter.
             RestoreProperties(before);

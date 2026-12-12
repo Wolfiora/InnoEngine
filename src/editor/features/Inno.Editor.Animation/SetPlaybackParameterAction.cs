@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 using Inno.Animation;
 using Inno.Editor.Interactions;
@@ -13,7 +12,7 @@ namespace Inno.Editor.Animation;
     transactional = true,
     description = "Sets one parameter in an animator's isolated Play Mode instance."
 )]
-internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace) : EditorAction<GameComponent, AnimationParameter>
+internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorAction<GameComponent, AnimationParameter>
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameComponent, AnimationParameter> context)
@@ -49,7 +48,7 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
             AnimationPlaybackParameterHistory.KIND,
             EditorHistoryPayload.FromBytes(JsonSerializer.SerializeToUtf8Bytes(edit))
         );
-        if (!edit.Set(player, after))
+        if (!edit.Set(edits, after))
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Animator rejected the new parameter value.");
         }
@@ -59,7 +58,7 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
         }
         catch
         {
-            _ = edit.Set(player, before);
+            _ = edit.Set(edits, before);
             throw;
         }
         return EditorActionResult.Success();
@@ -73,8 +72,8 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
         value = 0f;
         target = context.targets.Count == 1 ? context.targets[0] as GameComponent : null;
         AnimationParameter parameter = context.argument;
-        return target is IAnimationControllerPlayer { controller: { isMissing: false } } player && !target.isDestroyed
-               && !workspace.canPersist && workspace.scenes.Contains(target.gameObject.scene)
+        return target is { isDestroyed: false } && edits.AccessPlayComponent(target.identity.persistentID) == target
+               && target is IAnimationControllerPlayer { controller: { isMissing: false } } player
                && float.IsFinite(parameter.defaultFloat)
                && AnimationPlaybackParameterHistory.TryRead(player, parameter.id, parameter.isFloat, out value);
     }
