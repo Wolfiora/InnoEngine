@@ -1,8 +1,10 @@
 using System;
+using Inno.Core.Input;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Input;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
 
@@ -19,7 +21,14 @@ internal sealed class AvaloniaViewportSession(
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
+    internal InputSnapshot inputSnapshot => loop.inputSnapshot;
+
+    internal InputActionFrame inputActions => loop.inputActions;
+
     internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
+
+    internal IDisposable CaptureNextGamepadControl(Action<GamepadControl> assign)
+        => inputs.CaptureNextGamepadControl(assign);
 
     internal GamePresentationViewport GetGameViewport(
         int width,

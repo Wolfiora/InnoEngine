@@ -3,6 +3,7 @@ using Inno.Adapter;
 using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Audio;
+using Inno.Input;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Storage;
@@ -41,6 +42,9 @@ public sealed class EngineSessionComposition
     /// <param name="audioOverride">
     /// An optional product-specific audio owner, such as Editor preview/Play isolation.
     /// </param>
+    /// <param name="inputProfile">
+    /// Supplies the selected action profile from the current project's asset scope.
+    /// </param>
     public EngineSessionComposition(
         RuntimeSession session,
         IAdapterCatalog adapters,
@@ -49,7 +53,8 @@ public sealed class EngineSessionComposition
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
-        RuntimeSubsystemBinding? audioOverride = null
+        RuntimeSubsystemBinding? audioOverride = null,
+        Func<InputActionProfile?>? inputProfile = null
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
@@ -65,6 +70,7 @@ public sealed class EngineSessionComposition
         this.audioSettings = audioSettings;
         this.createStorage = createStorage;
         this.audioOverride = audioOverride;
+        this.inputProfile = inputProfile;
     }
 
     /// <summary>
@@ -106,4 +112,9 @@ public sealed class EngineSessionComposition
     /// Gets an optional product-specific audio owner factory.
     /// </summary>
     public RuntimeSubsystemBinding? audioOverride { get; }
+
+    /// <summary>
+    /// Gets the product-owned profile selector, or null for sessions with raw input only.
+    /// </summary>
+    public Func<InputActionProfile?>? inputProfile { get; }
 }

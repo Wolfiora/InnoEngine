@@ -14,6 +14,7 @@
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/platform/Inno.Platform/Inno.Platform.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../services/input/Inno.Input/Inno.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
   </ItemGroup>
 

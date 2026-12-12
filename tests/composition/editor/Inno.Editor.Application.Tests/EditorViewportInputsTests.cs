@@ -16,6 +16,30 @@ namespace Inno.Editor.Application.Tests;
 public sealed class EditorViewportInputsTests
 {
     [Fact]
+    public void PhysicalGamepadCaptureAdmitsOneControlAndRestoresNormalRouting()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        using var endpoint = new Endpoint(inputs, "game");
+        Focus(inputs, "game");
+        Guid gamepad = Guid.NewGuid();
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
+        List<GamepadControl> captures = [];
+        using IDisposable capture = inputs.CaptureNextGamepadControl(captures.Add);
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.LeftX, 0.3));
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.East, 1));
+        Assert.Equal([GamepadControl.South], captures);
+        InputDeviceState device = Assert.Single(endpoint.Capture().devices);
+        Assert.Equal(0, Gamepad.GetValue(device, GamepadControl.South));
+        Assert.Equal(1, Gamepad.GetValue(device, GamepadControl.East));
+
+        inputs.CaptureNextGamepadControl(captures.Add).Dispose();
+        inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
+        Assert.Equal([GamepadControl.South], captures);
+        Assert.Equal(1, Gamepad.GetValue(Assert.Single(endpoint.Capture().devices), GamepadControl.South));
+    }
+
+    [Fact]
     public void FocusTransfersOrderedInputAndReleasesThePreviousSession()
     {
         using var inputs = new EditorViewportInputs(_ => 7);

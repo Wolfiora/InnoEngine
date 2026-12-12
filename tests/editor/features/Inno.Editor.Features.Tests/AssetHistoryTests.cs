@@ -17,6 +17,7 @@ using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
+using Inno.Input;
 using Inno.Plugins.Authoring;
 
 namespace Inno.Editor.Features.Tests;
@@ -43,6 +44,7 @@ public sealed class AssetHistoryTests : IDisposable
         m_identityScope = m_identities.EnterScope();
         _ = typeof(AssetEditingModule);
         _ = typeof(TextAsset);
+        _ = typeof(InputActionProfile);
         m_modules = new ModuleHost(
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(AssetHistoryTests).Assembly) }
         );
@@ -98,6 +100,39 @@ public sealed class AssetHistoryTests : IDisposable
         {
             Directory.Delete(m_projectRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public void InputProfileCaptureEditsOneDraftAndSharesUndoAndSave()
+    {
+        EditorInteraction actions = m_runtime.interactions.For("editor/global");
+        EditorActionResult create = actions.Execute(
+            AssetActionIDs.CREATE_ASSET,
+            new AssetCreationRequest { template = "inno.input.profile" }
+        );
+        Assert.True(create.succeeded, create.message);
+        AssetPath path = AssetPath.Project("Input Actions.iasset");
+        Assert.True(m_runtime.interactions.TryGetModule(out DataAssetDocuments? documents));
+        Guid id = documents!.Open(path);
+        DataAssetInspection initial = documents.Inspect(id);
+        var capture = new InputBindingCapture();
+        capture.Begin(id, initial.revision, "confirm", "gamepad");
+        capture.Cancel();
+        Assert.Null(capture.Complete(InputActionBinding.KEYBOARD_ID, nameof(KeyCode.Enter), KeyModifier.None));
+        capture.Begin(id, initial.revision, "confirm", "gamepad");
+        InputBindingEdit edit = capture.Complete(InputActionBinding.KEYBOARD_ID, nameof(KeyCode.Enter), KeyModifier.None)!;
+        EditorActionResult applied = actions.Execute(AssetActionIDs.EDIT_INPUT_BINDING, edit);
+        Assert.True(applied.succeeded, applied.message);
+        Assert.Single(documents.GetInputConflicts(id));
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(AssetActionIDs.EDIT_INPUT_BINDING, edit).status);
+        Assert.Equal(Gamepad.TYPE_ID, m_assets.Load<InputActionProfile>(path)!.maps[0].actions[0].bindings[1].deviceID);
+
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Empty(documents.GetInputConflicts(id));
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.Single(documents.GetInputConflicts(id));
+        Assert.True(actions.Execute(EditorDocumentActionIDs.SAVE, initial.documentID).succeeded);
+        Assert.Equal(InputActionBinding.KEYBOARD_ID, m_assets.Load<InputActionProfile>(path)!.maps[0].actions[0].bindings[1].deviceID);
     }
 
     [Fact]

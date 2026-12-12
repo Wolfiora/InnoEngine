@@ -21,6 +21,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Platform;
 using Inno.Rendering;
@@ -307,7 +308,8 @@ internal sealed class GamePlayerHost : ShellHost
                         inputSource,
                         owner.assets,
                         () => settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID),
-                        () => options.createStorage(manifest)
+                        () => options.createStorage(manifest),
+                        inputProfile: () => settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile
                     )
                 );
             }
@@ -319,6 +321,10 @@ internal sealed class GamePlayerHost : ShellHost
             .GetRequiredSubsystem<AnimationRuntime>();
         InputRuntime inputRuntime = session.subsystems
             .GetRequiredSubsystem<InputRuntime>();
+        if (settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile is { } profile)
+        {
+            ApplyPlayerInputBindings(inputRuntime, profile);
+        }
         m_rendering = new RenderRuntime(
             m_engine.types,
             renderDevice,
@@ -347,6 +353,31 @@ internal sealed class GamePlayerHost : ShellHost
         {
             SceneAsset startupAsset = session.assets.Load<SceneAsset>(AssetPath.Parse(manifest.startupScene));
             session.scenes.LoadScene(startupAsset.Instantiate(m_engine.serialization, session.assets));
+        }
+    }
+
+    private void ApplyPlayerInputBindings(
+        InputRuntime runtime,
+        InputActionProfile profile
+    ) {
+        Logger logger = m_engine.logs.CreateLogger<GamePlayerHost>();
+        try
+        {
+            InputActionProfile merged = InputPlayerBindings.LoadAsync(
+                session.subsystems.GetRequiredSubsystem<StorageRuntime>(),
+                m_engine.serialization,
+                profile,
+                message => logger.Write(LogLevel.Warn, message)
+            ).AsTask().GetAwaiter().GetResult();
+            runtime.SetActionProfile(merged);
+        }
+        catch (Exception error) when (
+            RetirementPendingException.Find(error) is null
+            && error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
+               or ArgumentException or FormatException
+        )
+        {
+            logger.Write(LogLevel.Warn, $"Stored input bindings could not be loaded. Using the authored profile. {error.Message}");
         }
     }
 

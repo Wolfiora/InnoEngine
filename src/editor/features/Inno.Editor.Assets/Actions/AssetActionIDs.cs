@@ -49,4 +49,9 @@ public static class AssetActionIDs
     /// Replaces one serialized native data asset property in an open draft.
     /// </summary>
     public const string EDIT_DATA_PROPERTY = "assets/edit-data-property";
+
+    /// <summary>
+    /// Reassigns one stable binding slot in an open Input Action Profile draft.
+    /// </summary>
+    public const string EDIT_INPUT_BINDING = "input/edit-binding";
 }
