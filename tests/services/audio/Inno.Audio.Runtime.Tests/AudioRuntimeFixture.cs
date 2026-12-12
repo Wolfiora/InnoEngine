@@ -65,11 +65,13 @@ public abstract class AudioRuntimeFixture : IDisposable
         }
     );
 
-    protected AudioClipAsset CreateClip(long frameCount)
-    {
+    protected AudioClipAsset CreateClip(
+        long frameCount,
+        AudioClipMetadata? metadata = null
+    ) {
         var clip = new AudioClipAsset();
         byte[] payload = AudioClipMetadataCodec.Encode(
-            new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
+            metadata ?? new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
         );
         new AssetRuntimeOwner().Initialize(
             clip,

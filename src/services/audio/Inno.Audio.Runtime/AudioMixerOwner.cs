@@ -101,6 +101,21 @@ internal sealed class AudioMixerOwner : IDisposable
     internal AudioMixerOwner PrepareReplacement(IAudioDevice device)
         => new(device, m_activeMixer, m_busControls, m_suspended, m_extensions, m_retirementFailed, m_retire);
 
+    internal IReadOnlyList<AudioMixerBusState> CaptureBusStates()
+        => m_activeMixer.buses.Select(bus =>
+        {
+            BusControlState control = m_busControls[bus.id];
+            return new AudioMixerBusState(
+                bus.id,
+                bus.parent,
+                control.volume,
+                control.muted,
+                control.paused
+                || bus.id == AudioBusID.master
+                   && m_suspended
+            );
+        }).ToList().AsReadOnly();
+
     internal bool TryGetBus(
         AudioBusID id,
         out AudioBusHandle handle
@@ -201,7 +216,12 @@ internal sealed class AudioMixerOwner : IDisposable
         IEnumerable<AudioBusHandle> usedBuses
     ) {
         CollectRetiredBuses(usedBuses);
-        IReadOnlyDictionary<AudioBusID, AudioBusHandle> candidate = CreateBusSet(m_device, mixer, null);
+        BusControlState master = m_busControls[AudioBusID.master];
+        IReadOnlyDictionary<AudioBusID, AudioBusHandle> candidate = CreateBusSet(
+            m_device,
+            mixer,
+            new Dictionary<AudioBusID, BusControlState> { [AudioBusID.master] = master }
+        );
         if (m_buses.Count > 0)
         {
             m_retiredBuses.Add(new Dictionary<AudioBusID, AudioBusHandle>(m_buses));
@@ -215,7 +235,7 @@ internal sealed class AudioMixerOwner : IDisposable
         m_busControls.Clear();
         foreach (AudioBusDefinition bus in mixer.buses)
         {
-            m_busControls.Add(bus.id, new BusControlState(bus.volume, bus.muted, paused: false));
+            m_busControls.Add(bus.id, bus.id == AudioBusID.master ? master : new BusControlState(bus.volume, bus.muted, paused: false));
         }
         m_activeMixer = mixer;
     }

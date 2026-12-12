@@ -156,11 +156,24 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
         }
         m_updateNativeDocumentActions?.Invoke();
+        if (m_audioClipPreview is { isCurrent: false })
+        {
+            m_requestRefresh();
+        }
+        else
+        {
+            m_audioClipPreview?.Refresh();
+        }
+        m_audioMixer?.Refresh();
     }
 
     internal void ClearPropertyDrawers()
     {
         m_updateNativeDocumentActions = null;
+        m_audioClipPreview?.Release();
+        m_audioClipPreview = null;
+        m_audioMixer?.Release();
+        m_audioMixer = null;
         foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
         {
             m_interactions.ClosePropertyDrawer(content);

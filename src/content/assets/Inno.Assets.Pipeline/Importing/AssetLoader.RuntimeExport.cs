@@ -194,7 +194,17 @@ public sealed partial class AssetLoader
         {
             Directory.CreateDirectory(Path.Combine(destination, "Sources", source.value));
         }
-        return new AssetRuntimeContentInfo(sources, exported.Length, keys.Length, totalBytes);
+        return new AssetRuntimeContentInfo(
+            sources,
+            exported.Select(static record => new AssetRuntimeEntry(
+                AssetPath.Parse(record.relativePath),
+                record.persistentID,
+                record.meta.stableAssetTypeId,
+                new AssetArtifactKey(record.meta.artifactKey)
+            )).ToArray(),
+            keys.Length,
+            totalBytes
+        );
     }
 
     private void ValidateExportInputsLocked(

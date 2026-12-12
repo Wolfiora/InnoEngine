@@ -3,15 +3,31 @@ using System.Linq;
 using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Audio;
 
 /// <summary>
-/// Selects a mixer extension and ordered features without defining a game-specific mixing model.
+/// Stores authored bus routing and selects the extensions that contribute to the mixer graph.
 /// </summary>
 [StableTypeID("6e167326-d078-45e9-ad33-993300ee5fed")]
 public sealed class AudioMixerAsset : AssetObject
 {
+    /// <summary>
+    /// Gets or sets the authored non-master buses available to the mixer and its features.
+    /// </summary>
+    [SerializableProperty]
+    [ScriptingApiIgnore]
+    public AudioMixerBusConfiguration[] buses
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value.ToArray();
+        }
+    } = [];
+
     /// <summary>
     /// Gets or sets the globally stable mixer extension identifier.
     /// </summary>

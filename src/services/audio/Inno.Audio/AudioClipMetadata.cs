@@ -53,6 +53,14 @@ public readonly record struct AudioClipMetadata
     public AudioCodecID codec { get; }
 
     /// <summary>
+    /// Gets whether playback requires a registered stream decoder with the same codec identifier.
+    /// </summary>
+    /// <remarks>
+    /// Set this during import when the target audio device must use the runtime plugin decoder.
+    /// </remarks>
+    public bool requiresStreamDecoder { get; init; }
+
+    /// <summary>
     /// Gets the encoded channel count.
     /// </summary>
     public int channels { get; }

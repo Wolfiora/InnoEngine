@@ -24,6 +24,10 @@ public readonly record struct AudioProcessorParameter
         {
             throw new ArgumentException("A valid parameter identifier is required.", nameof(id));
         }
+        if (!float.IsFinite(value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
         this.id = id;
         this.value = value;
     }

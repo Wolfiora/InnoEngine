@@ -94,7 +94,7 @@ public sealed class EditorAudioHostTests : IDisposable
     }
 
     [Fact]
-    public void PreviewUsesTheRealAudioServiceAndRejectsPlaySessionPreview()
+    public void ReplacingPreviewAndEnteringPlayRetireOnlyTheOwnedPreview()
     {
         using var host = new EditorAudioHost(
             m_engine.types,
@@ -105,16 +105,42 @@ public sealed class EditorAudioHostTests : IDisposable
         using RuntimeSession edit = m_engine.CreateSession(
             CreateOptions(host, RuntimeSessionKind.Edit, "preview-edit")
         );
-        using RuntimeSession play = m_engine.CreateSession(
-            CreateOptions(host, RuntimeSessionKind.Play, "preview-play")
-        );
         AudioClipAsset clip = CreateClip();
+        AudioVoiceHandle editVoice;
+        using (host.EnterExecutionScope(edit))
+        {
+            editVoice = RuntimeAudio.Play(clip, new AudioPlayOptions(loop: true));
+        }
 
         AudioVoiceHandle voice = host.PlayPreview(edit, clip);
         Assert.True(voice.isValid);
         edit.Tick(0f);
-        Assert.True(host.StopPreview(edit, voice));
-        Assert.Throws<ArgumentException>(() => host.PlayPreview(play, clip));
+        AudioVoiceHandle replacement = host.PlayPreview(edit, clip);
+        Assert.True(replacement.isValid);
+        Assert.NotEqual(replacement, voice);
+        Assert.False(host.StopPreview(edit, voice));
+        Assert.False(host.StopPreview(edit, editVoice));
+        Assert.Equal(AudioPlaybackState.Invalid, host.GetPreviewState(edit, voice));
+        Assert.Equal(AudioPlaybackState.Preparing, host.GetPreviewState(edit, replacement));
+
+        using (RuntimeSession play = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Play, "preview-play")))
+        {
+            edit.Tick(0f);
+            Assert.False(host.CanPlayPreview(edit));
+            Assert.False(host.PlayPreview(edit, clip).isValid);
+            Assert.Equal(AudioPlaybackState.Invalid, host.GetPreviewState(edit, replacement));
+            Assert.Throws<ArgumentException>(() => host.PlayPreview(play, clip));
+        }
+
+        using (host.EnterExecutionScope(edit))
+        {
+            Assert.True(RuntimeAudio.TryGetVoiceState(editVoice, out AudioPlaybackState state));
+            Assert.Equal(AudioPlaybackState.Playing, state);
+        }
+        Assert.True(host.CanPlayPreview(edit));
+        AudioVoiceHandle newVoice = host.PlayPreview(edit, clip);
+        Assert.True(host.StopPreview(edit, newVoice));
+        Assert.False(host.StopPreview(edit, newVoice));
     }
 
     private RuntimeSessionOptions CreateOptions(

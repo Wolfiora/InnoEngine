@@ -89,11 +89,16 @@ internal sealed partial class AvaloniaInspector
         m_inspectorHeader.Content = path.isValid
                                     ? CreateInspectorAssetHeader(path, kind)
                                     : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
-        if (TryAddDocumentInspector(path, selected))
+        if (!TryAddDocumentInspector(path, selected))
         {
-            return true;
+            AddFallbackRows(rows, diagnostics);
         }
-        AddFallbackRows(rows, diagnostics);
+        TryAddAudioClipPreview(path);
+        if (m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+            && assets.pipeline.TryGetAssetType(path, out Type? assetType)
+        ) {
+            TryAddAudioMixer(path, assetType);
+        }
         return true;
     }
 
