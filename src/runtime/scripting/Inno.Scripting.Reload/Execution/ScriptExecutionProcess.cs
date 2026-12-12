@@ -63,11 +63,12 @@ internal sealed class ScriptExecutionProcess
     {
         m_pipe.Dispose();
         CryptographicOperations.ZeroMemory(m_secret);
+        using var gracefulExit = new CancellationTokenSource(GRACEFUL_EXIT_TIMEOUT);
         try
         {
-            await m_process.WaitForExitAsync().WaitAsync(GRACEFUL_EXIT_TIMEOUT).ConfigureAwait(false);
+            await m_process.WaitForExitAsync(gracefulExit.Token).ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException) when (gracefulExit.IsCancellationRequested)
         {
             try
             {
@@ -77,7 +78,15 @@ internal sealed class ScriptExecutionProcess
             {
                 // Exit raced the termination request.
             }
-            await m_process.WaitForExitAsync().WaitAsync(FORCED_EXIT_TIMEOUT).ConfigureAwait(false);
+            using var forcedExit = new CancellationTokenSource(FORCED_EXIT_TIMEOUT);
+            try
+            {
+                await m_process.WaitForExitAsync(forcedExit.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException failure) when (forcedExit.IsCancellationRequested)
+            {
+                throw new TimeoutException("The script execution worker did not exit after termination.", failure);
+            }
         }
         lock (m_exitSync)
         {
