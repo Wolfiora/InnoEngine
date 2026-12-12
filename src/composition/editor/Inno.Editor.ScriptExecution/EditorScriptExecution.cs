@@ -74,7 +74,7 @@ public static class EditorScriptExecution
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
             using RuntimeSession world = host.CreateSession(
-                new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content }
+                new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content, randomSeed = sceneSet.randomSeed }
             );
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             Restore(world, sceneSet);
@@ -119,6 +119,10 @@ public static class EditorScriptExecution
             .AsTask()
             .GetAwaiter()
             .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
+        if (scenes.randomSeed.HasValue || scenes.simulationState.IsEmpty)
+        {
+            throw new InvalidDataException("A preparation refresh requires a live simulation checkpoint.");
+        }
         using (world.EnterExecutionScope())
         {
             world.scenes.UnloadAllScenes();

@@ -31,6 +31,7 @@ public sealed class ScriptExecutionSceneSetTests
 
         Assert.NotNull(received);
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
+        Assert.Null(received.randomSeed);
         Assert.Equal(sceneSet.simulationState.ToArray(), received.simulationState.ToArray());
         Assert.Collection(
             received.scenes,
@@ -39,16 +40,49 @@ public sealed class ScriptExecutionSceneSetTests
         );
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MinValue)]
+    public async Task EncodesAnExplicitSeedForAFreshWorld(int seed)
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var sceneSet = new ScriptExecutionSceneSet(null, []) { randomSeed = seed };
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        response.Position = 0;
+        await sceneSet.RestoreAsync(editor, CancellationToken.None);
+        request.Position = 0;
+
+        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, CancellationToken.None);
+
+        Assert.NotNull(received);
+        Assert.Equal(seed, received.randomSeed);
+        Assert.True(received.simulationState.IsEmpty);
+    }
+
+    [Fact]
+    public async Task RejectsAnExplicitSeedWithLiveSimulationState()
+    {
+        using var request = new MemoryStream();
+        var channel = new ScriptExecutionChannel(request, request);
+        var sceneSet = new ScriptExecutionSceneSet(null, []) { randomSeed = 0, simulationState = new byte[] { 1 } };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => sceneSet.RestoreAsync(channel, CancellationToken.None));
+        Assert.Equal(0, request.Length);
+    }
+
     [Fact]
     public async Task RejectsOversizedAggregateBeforeReadingAnySceneBytes()
     {
         using var request = new MemoryStream();
         var channel = new ScriptExecutionChannel(request, request);
-        var header = new byte[25 + 2 * sizeof(int)];
+        var header = new byte[30 + 2 * sizeof(int)];
         header[0] = 3;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(17), 2);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(25), 64 * 1024 * 1024);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(29), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(30), 64 * 1024 * 1024);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(34), 1);
         await channel.WriteAsync(header);
         request.Position = 0;
 

@@ -46,6 +46,7 @@ public sealed class ScriptExecutionGenerationTests
         string project = Directory.CreateTempSubdirectory("InnoExecutionWorld").FullName;
         string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
         Guid build = ScriptExecutionTestHost.buildID;
+        const int SEED = -618;
         var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
         ScriptExecutionIdentity second = first with { generation = 2 };
         ScriptExecutionIdentity third = first with { generation = 3 };
@@ -60,7 +61,7 @@ public sealed class ScriptExecutionGenerationTests
                 build,
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
-            Assert.True(await StageAsync(first, sceneSet));
+            Assert.True(await StageAsync(first, sceneSet with { randomSeed = SEED }));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Null(await supervisor.CaptureCheckpointAsync(first));
             Assert.False(File.Exists(trace));
@@ -93,7 +94,8 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
             string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
             Assert.Equal(5, simulation.Length);
-            var expectedStream = new RandomStream(int.Parse(simulation[0], System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(SEED, int.Parse(simulation[0], System.Globalization.CultureInfo.InvariantCulture));
+            var expectedStream = new RandomStream(SEED);
             for (int frame = 1; frame <= 4; frame++)
             {
                 Assert.Equal($"{frame}:{expectedStream.NextInt32(0, int.MaxValue)}", simulation[frame]);
