@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
+    <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
+    <ProjectReference Include="../../../../src/services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" />

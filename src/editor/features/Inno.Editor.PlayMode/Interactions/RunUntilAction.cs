@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
-using Inno.Runtime;
 using Inno.Scene;
 
 namespace Inno.Editor.PlayMode;
@@ -41,7 +40,8 @@ internal sealed class RunUntilAction(
             );
         }
         EditorObjectReference subject = EditorObjectReference.Capture(context.target);
-        GameScene? scene = OwnerScene(context.target, context.clientID);
+        IReadOnlyList<GameScene> playing = playMode.PresentedScenes();
+        GameScene? scene = OwnerScene(context.target, playing.Concat(previews.OwnedScenes(context.clientID)));
         if (scene is null)
         {
             return EditorActionResult.Failure(
@@ -49,7 +49,7 @@ internal sealed class RunUntilAction(
                 "The target does not belong to a preview or Play world."
             );
         }
-        bool play = playMode.session?.scenes.loadedScenes.Contains(scene) == true;
+        bool play = playing.Contains(scene);
         if (play && !playMode.isPaused && !playMode.Pause())
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
@@ -63,22 +63,33 @@ internal sealed class RunUntilAction(
         Stopwatch clock = Stopwatch.StartNew();
         for (int frames = 0; ; frames++)
         {
-            ScenePropertySnapshot? property = FindProperty(subject, path[0]);
-            if (property?.json is null)
+            string? propertyJson;
+            string? unavailable = null;
+            if (play && playMode.world is { } world)
+            {
+                propertyJson = world.ReadProperty(subject.persistentID, path[0]);
+            }
+            else
+            {
+                ScenePropertySnapshot? property = FindProperty(subject, path[0]);
+                propertyJson = property?.json;
+                unavailable = property?.unavailableReason;
+            }
+            if (propertyJson is null)
             {
                 return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
-                    property?.unavailableReason ?? $"The target has no readable property '{path[0]}'."
+                    unavailable ?? $"The target has no readable property '{path[0]}'."
                 );
             }
-            JsonNode? actual = JsonNode.Parse(property.json);
+            JsonNode? actual = JsonNode.Parse(propertyJson);
             for (int member = 1; member < path.Length; member++)
             {
                 if (actual is not JsonObject value || !value.TryGetPropertyValue(path[member], out actual))
                 {
                     return EditorActionResult.Failure(
                         EditorActionStatus.InvalidArguments,
-                        $"Property '{path[0]}' value {property.json} has no member path '{request.property}'."
+                        $"Property '{path[0]}' value {propertyJson} has no member path '{request.property}'."
                     );
                 }
             }
@@ -147,20 +158,17 @@ internal sealed class RunUntilAction(
         }
     }
 
-    private GameScene? OwnerScene(
+    private static GameScene? OwnerScene(
         EngineObject target,
-        Guid clientID
-    ) {
-        IEnumerable<GameScene> worlds = (playMode.session?.scenes.loadedScenes ?? []).Concat(previews.OwnedScenes(clientID));
-        return target switch
-        {
-            GameScene scene => worlds.Contains(scene) ? scene : null,
-            GameObject value => worlds.Contains(value.scene) ? value.scene : null,
-            GameComponent component => worlds.Contains(component.gameObject.scene) ? component.gameObject.scene : null,
-            GameSystem system => worlds.FirstOrDefault(scene => scene.GetSystems().Contains(system)),
-            _ => null
-        };
-    }
+        IEnumerable<GameScene> worlds
+    ) => target switch
+    {
+        GameScene scene => worlds.Contains(scene) ? scene : null,
+        GameObject value => worlds.Contains(value.scene) ? value.scene : null,
+        GameComponent component => worlds.Contains(component.gameObject.scene) ? component.gameObject.scene : null,
+        GameSystem system => worlds.FirstOrDefault(scene => scene.GetSystems().Contains(system)),
+        _ => null
+    };
 
     private static bool TryParse(
         string json,

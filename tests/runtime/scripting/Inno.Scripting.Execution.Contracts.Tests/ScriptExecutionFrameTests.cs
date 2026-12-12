@@ -27,20 +27,24 @@ public sealed class ScriptExecutionFrameTests
         );
         response.Position = 0;
 
-        Assert.Null(await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, default, CancellationToken.None));
+        Assert.Null(await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, (2, 1), default, CancellationToken.None));
         ScriptExecutionRenderedFrame output = Assert.IsType<ScriptExecutionRenderedFrame>(
-            await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.25f, new byte[] { 42 }, CancellationToken.None)
+            await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.25f, (2, 1), new byte[] { 42 }, CancellationToken.None)
         );
         Assert.Equal((identity, 1L, 2, 1), (output.identity, output.frameNumber, output.width, output.height));
         Assert.Equal(pixels, output.pixels.ToArray());
 
         request.Position = 0;
         Assert.Equal(
-            (ScriptExecutionWorldCommand.AdvanceWithOutput, 0.125f, default(ReadOnlyMemory<byte>)),
+            (ScriptExecutionWorldCommand.AdvanceWithOutput, 0.125f, default(ReadOnlyMemory<byte>), (2, 1)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
-        (ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)? received = await ScriptExecutionFrame
-            .ReceiveAsync(worker, CancellationToken.None);
+        (
+            ScriptExecutionWorldCommand command,
+            float deltaTime,
+            ReadOnlyMemory<byte> input,
+            (int, int) size
+        )? received = await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None);
         Assert.NotNull(received);
         Assert.Equal(ScriptExecutionWorldCommand.AdvanceWithOutput, received.Value.command);
         Assert.Equal(0.25f, received.Value.deltaTime);
@@ -52,6 +56,7 @@ public sealed class ScriptExecutionFrameTests
     [InlineData(0, 1, 1, 4)]
     [InlineData(1, int.MaxValue, int.MaxValue, 4)]
     [InlineData(1, 1025, 1024, 4)]
+    [InlineData(1, 2, 1, 8)]
     [InlineData(1, 1, 1, 3)]
     public async Task RejectsInvalidRenderedFrameMetadataOrPayloadLength(
         long frameNumber,
@@ -74,10 +79,43 @@ public sealed class ScriptExecutionFrameTests
         response.Position = 0;
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, default, CancellationToken.None).AsTask()
+            () => ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, (1, 1), default, CancellationToken.None).AsTask()
         );
         long headerLength = sizeof(int) + header.Length;
         Assert.Equal(headerLength + (bytes == 3 ? sizeof(int) : 0), response.Position);
+    }
+
+    [Fact]
+    public async Task PropertyReadsAreBoundedAndDistinguishJsonNullFromMissing()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        Guid target = Guid.NewGuid();
+        byte[] address = ScriptExecutionFrame.CreatePropertyRequest(target, "health");
+        Assert.Throws<ArgumentException>(() => ScriptExecutionFrame.CreatePropertyRequest(Guid.Empty, "health"));
+        Assert.Throws<ArgumentException>(() => ScriptExecutionFrame.CreatePropertyRequest(target, new string('é', 513)));
+        Assert.Throws<InvalidDataException>(() => ScriptExecutionFrame.DecodePropertyRequest(address.AsMemory(0, 16)));
+        await ScriptExecutionFrame.ReplyToPropertyAsync(worker, "null", CancellationToken.None);
+        await ScriptExecutionFrame.ReplyToPropertyAsync(worker, null, CancellationToken.None);
+        response.Position = 0;
+        Assert.Equal("null", await ScriptExecutionFrame.ReadPropertyAsync(editor, address, CancellationToken.None));
+        Assert.Null(await ScriptExecutionFrame.ReadPropertyAsync(editor, address, CancellationToken.None));
+        request.Position = 0;
+        for (int index = 0; index < 2; index++)
+        {
+            (
+                ScriptExecutionWorldCommand command,
+                float deltaTime,
+                ReadOnlyMemory<byte> input,
+                (int, int) size
+            )? command = await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None);
+            Assert.NotNull(command);
+            Assert.Equal(ScriptExecutionWorldCommand.ReadProperty, command.Value.command);
+            Assert.Equal((target, "health"), ScriptExecutionFrame.DecodePropertyRequest(command.Value.input));
+        }
+        Assert.Null(await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None));
     }
 
     [Fact]
@@ -106,7 +144,7 @@ public sealed class ScriptExecutionFrameTests
 
         request.Position = 0;
         Assert.Equal(
-            (ScriptExecutionWorldCommand.ReadState, 0f, default(ReadOnlyMemory<byte>)),
+            (ScriptExecutionWorldCommand.ReadState, 0f, default(ReadOnlyMemory<byte>), (0, 0)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
     }
@@ -146,10 +184,12 @@ public sealed class ScriptExecutionFrameTests
         await ScriptExecutionFrame.AdvanceAsync(editor, 0.125f, input, CancellationToken.None);
         request.Position = 0;
 
-        (ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)? frame = await ScriptExecutionFrame.ReceiveAsync(
-            worker,
-            CancellationToken.None
-        );
+        (
+            ScriptExecutionWorldCommand command,
+            float deltaTime,
+            ReadOnlyMemory<byte> input,
+            (int, int) size
+        )? frame = await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None);
         Assert.NotNull(frame);
         Assert.Equal(ScriptExecutionWorldCommand.Advance, frame.Value.command);
         Assert.Equal(0.125f, frame.Value.deltaTime);
@@ -172,11 +212,11 @@ public sealed class ScriptExecutionFrameTests
         request.Position = 0;
 
         Assert.Equal(
-            (ScriptExecutionWorldCommand.Capture, 0f, default(ReadOnlyMemory<byte>)),
+            (ScriptExecutionWorldCommand.Capture, 0f, default(ReadOnlyMemory<byte>), (0, 0)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
         Assert.Equal(
-            (ScriptExecutionWorldCommand.Advance, 0.125f, default(ReadOnlyMemory<byte>)),
+            (ScriptExecutionWorldCommand.Advance, 0.125f, default(ReadOnlyMemory<byte>), (0, 0)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
     }
@@ -195,7 +235,7 @@ public sealed class ScriptExecutionFrameTests
         request.Position = 0;
 
         Assert.Equal(
-            (ScriptExecutionWorldCommand.RestorePreparation, 0f, default(ReadOnlyMemory<byte>)),
+            (ScriptExecutionWorldCommand.RestorePreparation, 0f, default(ReadOnlyMemory<byte>), (0, 0)),
             await ScriptExecutionFrame.ReceiveAsync(worker, CancellationToken.None)
         );
         ScriptExecutionSceneSet received = Assert.IsType<ScriptExecutionSceneSet>(
@@ -222,7 +262,7 @@ public sealed class ScriptExecutionFrameTests
         );
         Assert.Equal(0, request.Length);
 
-        var payload = new byte[1 + sizeof(float)];
+        var payload = new byte[1 + sizeof(float) + 2 * sizeof(int)];
         payload[0] = 5;
         BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(1), deltaTime);
         await channel.WriteAsync(payload);
@@ -243,7 +283,7 @@ public sealed class ScriptExecutionFrameTests
         );
         Assert.Equal(0, request.Length);
 
-        var payload = new byte[1 + sizeof(float) + input.Length];
+        var payload = new byte[1 + sizeof(float) + 2 * sizeof(int) + input.Length];
         payload[0] = 5;
         await channel.WriteAsync(payload);
         request.Position = 0;

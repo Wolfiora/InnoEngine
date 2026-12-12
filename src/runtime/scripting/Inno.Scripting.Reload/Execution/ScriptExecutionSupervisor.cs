@@ -46,6 +46,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets the installed build identity shared with every worker launched by this supervisor.
+    /// </summary>
+    public Guid productBuildID => m_productBuildID;
+
+    /// <summary>
     /// Starts and prepares a candidate while the existing generation remains authoritative.
     /// </summary>
     /// <param name="identity">
@@ -374,7 +379,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         float deltaTime,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
-    ) => (await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, input, cancellationToken)
+    ) => (await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.Advance, deltaTime, default, input, cancellationToken)
         .ConfigureAwait(false)).admitted;
 
     /// <summary>
@@ -385,6 +390,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// </param>
     /// <param name="deltaTime">
     /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="size">
+    /// Requested Game View dimensions in pixels within the detached image budget.
     /// </param>
     /// <param name="input">
     /// The detached input snapshot, valid until the frame exchange completes.
@@ -399,10 +407,23 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public async ValueTask<(bool admitted, ScriptExecutionRenderedFrame? output)> AdvanceWithOutputAsync(
         ScriptExecutionIdentity identity,
         float deltaTime,
+        (int width, int height) size,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
-    ) => await AdvanceCoreAsync(identity, ScriptExecutionWorldCommand.AdvanceWithOutput, deltaTime, input, cancellationToken)
-        .ConfigureAwait(false);
+    ) {
+        if (size.width <= 0 || size.height <= 0 || size.width > ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / size.height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(size));
+        }
+        return await AdvanceCoreAsync(
+            identity,
+            ScriptExecutionWorldCommand.AdvanceWithOutput,
+            deltaTime,
+            size,
+            input,
+            cancellationToken
+        ).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Captures the published world's detached scene set between simulation frames.
@@ -539,6 +560,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal async ValueTask<string?> ReadPropertyAsync(
+        ScriptExecutionIdentity identity,
+        Guid target,
+        string name
+    ) {
+        byte[] request = ScriptExecutionFrame.CreatePropertyRequest(target, name);
+        return (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.ReadProperty, input: request)
+            .ConfigureAwait(false)).property;
+    }
+
     private bool IsStale(ScriptExecutionIdentity identity)
         => m_published is { } published
            && published.sessionID == identity.sessionID
@@ -657,6 +688,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionIdentity identity,
         ScriptExecutionWorldCommand command,
         float deltaTime,
+        (int width, int height) size,
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
@@ -668,10 +700,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
-        (bool admitted, _, _, ScriptExecutionRenderedFrame? output) = await ExchangeWorldAsync(
+        (bool admitted, _, _, ScriptExecutionRenderedFrame? output, _) = await ExchangeWorldAsync(
             identity,
             command,
             deltaTime,
+            size,
             input,
             cancellationToken
         ).ConfigureAwait(false);
@@ -682,11 +715,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         bool admitted,
         ScriptExecutionCheckpoint? checkpoint,
         ScriptExecutionWorldState? state,
-        ScriptExecutionRenderedFrame? output
+        ScriptExecutionRenderedFrame? output,
+        string? property
     )> ExchangeWorldAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionWorldCommand command,
         float deltaTime = 0,
+        (int width, int height) size = default,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
     ) {
@@ -703,6 +738,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionSceneSet? captured = null;
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
+            string? property = null;
             switch (command)
             {
                 case ScriptExecutionWorldCommand.Advance:
@@ -713,6 +749,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         active.channel!,
                         identity,
                         deltaTime,
+                        size,
                         input,
                         exchange.Token
                     ).ConfigureAwait(false);
@@ -727,6 +764,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
+                case ScriptExecutionWorldCommand.ReadProperty:
+                    property = await ScriptExecutionFrame.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
             }
@@ -737,7 +777,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionCheckpoint? checkpoint = captured is null
                                                     ? null
                                                     : new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured);
-            return (true, checkpoint, state, output);
+            return (true, checkpoint, state, output, property);
         }
         catch (Exception exchangeFailure)
         {

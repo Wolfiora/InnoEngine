@@ -12,6 +12,8 @@ using Inno.Runtime;
 using Inno.Scripting.Execution;
 #if INNO_HOST_MACOS_ARM64
 using Inno.Editor.MacOSArm64;
+#elif INNO_HOST_WINDOWS_X64
+using Inno.Editor.WindowsX64;
 #endif
 
 namespace InnoEngine.Editor;
@@ -31,6 +33,8 @@ internal static class EditorExecutionEntry
             CreateModuleSource,
 #if INNO_HOST_MACOS_ARM64
             MacOSArm64EditorComposition.CreateExecutionRendering,
+#elif INNO_HOST_WINDOWS_X64
+            WindowsX64EditorComposition.CreateExecutionRendering,
 #endif
             cancellationToken: cancellationToken
         );

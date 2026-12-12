@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,10 +24,16 @@ public static class ScriptExecutionFrame
     private const byte STATE_UNAVAILABLE = 13;
     private const byte ADVANCE_WITH_OUTPUT = 14;
     private const byte RENDERED = 15;
+    private const byte READ_PROPERTY = 16;
+    private const byte PROPERTY = 17;
+    private const byte PROPERTY_UNAVAILABLE = 18;
+    private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
     private const int RENDER_HEIGHT_OFFSET = RENDER_WIDTH_OFFSET + sizeof(int);
     private const int RENDER_HEADER_SIZE = RENDER_HEIGHT_OFFSET + sizeof(int);
-    private const int REQUEST_SIZE = 1 + sizeof(float);
+    private const int WIDTH_OFFSET = 1 + sizeof(float);
+    private const int HEIGHT_OFFSET = WIDTH_OFFSET + sizeof(int);
+    private const int REQUEST_SIZE = HEIGHT_OFFSET + sizeof(int);
     private const int SEED_OFFSET = 1 + sizeof(long);
     private const int PAUSE_OFFSET = SEED_OFFSET + sizeof(int);
     private const int ACTIVE_ID_OFFSET = PAUSE_OFFSET + 1;
@@ -37,6 +44,8 @@ public static class ScriptExecutionFrame
     /// Maximum encoded input bytes admitted with one simulation frame.
     /// </summary>
     public const int INPUT_BYTES_LIMIT = 64 * 1024;
+
+    private static readonly UTF8Encoding UTF8 = new(false, true);
 
     /// <summary>
     /// Sends one frame and waits for the worker to finish advancing it.
@@ -62,7 +71,7 @@ public static class ScriptExecutionFrame
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
-        await SendFrameAsync(channel, ADVANCE, deltaTime, input, cancellationToken).ConfigureAwait(false);
+        await SendFrameAsync(channel, ADVANCE, deltaTime, default, input, cancellationToken).ConfigureAwait(false);
         if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [ADVANCED])
         {
             throw new InvalidDataException("The script execution worker did not complete the frame.");
@@ -81,6 +90,9 @@ public static class ScriptExecutionFrame
     /// <param name="deltaTime">
     /// The finite, non-negative elapsed time in seconds.
     /// </param>
+    /// <param name="size">
+    /// Requested Game View dimensions in pixels within the detached image budget.
+    /// </param>
     /// <param name="input">
     /// The detached input snapshot for this frame.
     /// </param>
@@ -94,10 +106,11 @@ public static class ScriptExecutionFrame
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
         float deltaTime,
+        (int width, int height) size,
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
-        await SendFrameAsync(channel, ADVANCE_WITH_OUTPUT, deltaTime, input, cancellationToken).ConfigureAwait(false);
+        await SendFrameAsync(channel, ADVANCE_WITH_OUTPUT, deltaTime, size, input, cancellationToken).ConfigureAwait(false);
         byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE, cancellationToken).ConfigureAwait(false);
         if (response is [ADVANCED])
         {
@@ -111,7 +124,7 @@ public static class ScriptExecutionFrame
         int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
         int bytes = ScriptExecutionRenderedFrame.GetPixelSize(width, height);
-        if (frameNumber <= 0 || bytes == 0)
+        if (frameNumber <= 0 || bytes == 0 || size != (width, height))
         {
             throw new InvalidDataException("The script execution image metadata is invalid.");
         }
@@ -268,6 +281,122 @@ public static class ScriptExecutionFrame
     }
 
     /// <summary>
+    /// Encodes a stable target and a single serialized property name.
+    /// </summary>
+    /// <param name="target">
+    /// Persistent object identity in the published scene set.
+    /// </param>
+    /// <param name="name">
+    /// Serialized member name using at most 1024 UTF-8 bytes.
+    /// </param>
+    /// <returns>
+    /// Validated detached property request.
+    /// </returns>
+    public static byte[] CreatePropertyRequest(
+        Guid target,
+        string name
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (target == Guid.Empty || UTF8.GetByteCount(name) > NAME_LIMIT)
+        {
+            throw new ArgumentException("Invalid execution property address.");
+        }
+        var request = new byte[1 + GUID_SIZE + UTF8.GetByteCount(name)];
+        request[0] = READ_PROPERTY;
+        target.TryWriteBytes(request.AsSpan(1));
+        UTF8.GetBytes(name, request.AsSpan(1 + GUID_SIZE));
+        return request;
+    }
+
+    /// <summary>
+    /// Reads a validated property request received from the controlling Editor.
+    /// </summary>
+    /// <param name="request">
+    /// The detached payload of a property command.
+    /// </param>
+    /// <returns>
+    /// Persistent identity and serialized member name.
+    /// </returns>
+    public static (Guid target, string name) DecodePropertyRequest(ReadOnlyMemory<byte> request)
+    {
+        if (request.Length <= 1 + GUID_SIZE || request.Length > 1 + GUID_SIZE + NAME_LIMIT || request.Span[0] != READ_PROPERTY)
+        {
+            throw new InvalidDataException("Invalid property request length or marker.");
+        }
+        var target = new Guid(request.Span.Slice(1, GUID_SIZE));
+        string name = UTF8.GetString(request.Span[(1 + GUID_SIZE)..]);
+        if (target == Guid.Empty || string.IsNullOrWhiteSpace(name))
+        {
+            throw new InvalidDataException("Invalid execution property address.");
+        }
+        return (target, name);
+    }
+
+    /// <summary>
+    /// Reads a bounded JSON value without advancing the active world.
+    /// </summary>
+    /// <param name="channel">
+    /// Authenticated worker channel.
+    /// </param>
+    /// <param name="request">
+    /// Encoded property request from the session owner.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame exchange.
+    /// </param>
+    /// <returns>
+    /// Detached JSON, or null for an unavailable property.
+    /// </returns>
+    public static async ValueTask<string?> ReadPropertyAsync(
+        ScriptExecutionChannel channel,
+        ReadOnlyMemory<byte> request,
+        CancellationToken cancellationToken
+    ) {
+        _ = DecodePropertyRequest(request);
+        await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+        byte[]? response = await channel.ReadAsync(cancellationToken).ConfigureAwait(false);
+        if (response is [PROPERTY_UNAVAILABLE])
+        {
+            return null;
+        }
+        if (response is not [PROPERTY, _, ..])
+        {
+            throw new InvalidDataException("Invalid execution property reply.");
+        }
+        return UTF8.GetString(response.AsSpan(1));
+    }
+
+    /// <summary>
+    /// Completes an execution property read.
+    /// </summary>
+    /// <param name="channel">
+    /// Authenticated Editor channel.
+    /// </param>
+    /// <param name="json">
+    /// Serialized property, or null when unavailable.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame exchange.
+    /// </param>
+    /// <returns>
+    /// Completion of the bounded reply.
+    /// </returns>
+    public static ValueTask ReplyToPropertyAsync(
+        ScriptExecutionChannel channel,
+        string? json,
+        CancellationToken cancellationToken
+    ) {
+        if (string.IsNullOrEmpty(json) || UTF8.GetByteCount(json) >= ScriptExecutionChannel.FRAME_LIMIT)
+        {
+            return channel.WriteAsync(new byte[] { PROPERTY_UNAVAILABLE }, cancellationToken);
+        }
+        var response = new byte[1 + UTF8.GetByteCount(json)];
+        response[0] = PROPERTY;
+        UTF8.GetBytes(json, response.AsSpan(1));
+        return channel.WriteAsync(response, cancellationToken);
+    }
+
+    /// <summary>
     /// Receives the next world command.
     /// </summary>
     /// <param name="channel">
@@ -277,9 +406,14 @@ public static class ScriptExecutionFrame
     /// Cancels reception.
     /// </param>
     /// <returns>
-    /// The command, elapsed time and detached input snapshot. Null indicates the Editor closed the connection.
+    /// The command, elapsed time, detached input and requested output size. Null indicates the Editor closed the connection.
     /// </returns>
-    public static async ValueTask<(ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input)?> ReceiveAsync(
+    public static async ValueTask<(
+        ScriptExecutionWorldCommand command,
+        float deltaTime,
+        ReadOnlyMemory<byte> input,
+        (int width, int height) size
+    )?> ReceiveAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -291,15 +425,19 @@ public static class ScriptExecutionFrame
         }
         if (request is [CAPTURE])
         {
-            return (ScriptExecutionWorldCommand.Capture, 0, default);
+            return (ScriptExecutionWorldCommand.Capture, 0, default, default);
         }
         if (request is [RESTORE_PREPARATION])
         {
-            return (ScriptExecutionWorldCommand.RestorePreparation, 0, default);
+            return (ScriptExecutionWorldCommand.RestorePreparation, 0, default, default);
         }
         if (request is [READ_STATE])
         {
-            return (ScriptExecutionWorldCommand.ReadState, 0, default);
+            return (ScriptExecutionWorldCommand.ReadState, 0, default, default);
+        }
+        if (request is [READ_PROPERTY, ..])
+        {
+            return (ScriptExecutionWorldCommand.ReadProperty, 0, request, default);
         }
         if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT))
         {
@@ -313,7 +451,16 @@ public static class ScriptExecutionFrame
         ScriptExecutionWorldCommand command = request[0] == ADVANCE
                                               ? ScriptExecutionWorldCommand.Advance
                                               : ScriptExecutionWorldCommand.AdvanceWithOutput;
-        return (command, deltaTime, request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE));
+        int width = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(WIDTH_OFFSET));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(HEIGHT_OFFSET));
+        if (command == ScriptExecutionWorldCommand.AdvanceWithOutput
+            ? ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
+            : width != 0 || height != 0
+        ) {
+            throw new InvalidDataException("Invalid output dimensions for the requested frame.");
+        }
+        ReadOnlyMemory<byte> input = request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE);
+        return (command, deltaTime, input, (width, height));
     }
 
     /// <summary>
@@ -408,6 +555,7 @@ public static class ScriptExecutionFrame
         ScriptExecutionChannel channel,
         byte command,
         float deltaTime,
+        (int width, int height) size,
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
@@ -420,9 +568,15 @@ public static class ScriptExecutionFrame
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
+        if (command == ADVANCE_WITH_OUTPUT && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(size));
+        }
         var request = new byte[REQUEST_SIZE + input.Length];
         request[0] = command;
         BinaryPrimitives.WriteSingleLittleEndian(request.AsSpan(1), deltaTime);
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(WIDTH_OFFSET), size.width);
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(HEIGHT_OFFSET), size.height);
         input.CopyTo(request.AsMemory(REQUEST_SIZE));
         return channel.WriteAsync(request, cancellationToken);
     }

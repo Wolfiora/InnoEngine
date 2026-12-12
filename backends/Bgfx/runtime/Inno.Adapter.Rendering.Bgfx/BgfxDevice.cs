@@ -77,9 +77,10 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     {
         ArgumentNullException.ThrowIfNull(options);
         GraphicsApi? requestedBackend = options.preferredBackend;
-        if (options.window is null && requestedBackend != GraphicsApi.noop && requestedBackend != GraphicsApi.metal)
-        {
-            throw new NotSupportedException("A windowless BGFX device requires an explicit supported renderer: Noop or Metal.");
+        if (options.window is null && requestedBackend != GraphicsApi.noop
+            && requestedBackend != GraphicsApi.metal && requestedBackend != GraphicsApi.direct3D11
+        ) {
+            throw new NotSupportedException("A windowless BGFX device requires an explicit Noop, Metal or Direct3D 11 renderer.");
         }
         PlatformNativeHandles nativeHandles = options.window is null
             ? default

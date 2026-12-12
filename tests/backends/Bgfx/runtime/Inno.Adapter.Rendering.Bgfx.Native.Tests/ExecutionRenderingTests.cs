@@ -27,9 +27,9 @@ public sealed class ExecutionRenderingTests
     private static readonly Guid BUILD = typeof(ExecutionRenderingTests).Module.ModuleVersionId;
 
     [Fact]
-    public async Task MetalWorkerReturnsAnImageToItsSupervisor()
+    public async Task DesktopWorkerReturnsAnImageToItsSupervisor()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows())
         {
             return;
         }
@@ -48,7 +48,7 @@ public sealed class ExecutionRenderingTests
             int frame = 0;
             for (; frame < 12 && image is null; frame++)
             {
-                (bool admitted, image) = await supervisor.AdvanceWithOutputAsync(identity, 0.016f);
+                (bool admitted, image) = await supervisor.AdvanceWithOutputAsync(identity, 0.016f, (1280, 720));
                 Assert.True(admitted);
             }
             Assert.NotNull(image);
@@ -57,8 +57,23 @@ public sealed class ExecutionRenderingTests
             Assert.Equal(1280, image.width);
             Assert.Equal(720, image.height);
             Assert.Equal(new byte[] { 255, 0, 255, 255 }, image.pixels.Span[..4].ToArray());
+            foreach ((int width, int height) size in new[] { (320, 240), (640, 360), (1280, 720) })
+            {
+                long previous = image.frameNumber;
+                image = null;
+                for (int attempt = 0; attempt < 12 && image is null; attempt++)
+                {
+                    (bool admitted, image) = await supervisor.AdvanceWithOutputAsync(identity, 0.016f, size);
+                    Assert.True(admitted);
+                }
+                Assert.NotNull(image);
+                Assert.True(image.frameNumber > previous);
+                Assert.Equal(size, (image.width, image.height));
+                Assert.Equal(new byte[] { 255, 0, 255, 255 }, image.pixels.Span[..4].ToArray());
+                Assert.Equal(new byte[] { 255, 0, 255, 255 }, image.pixels.Span[^4..].ToArray());
+            }
             Assert.True(await supervisor.RetireSessionAsync(identity.sessionID));
-            Assert.Equal((false, null), await supervisor.AdvanceWithOutputAsync(identity, 0.016f));
+            Assert.Equal((false, null), await supervisor.AdvanceWithOutputAsync(identity, 0.016f, (1280, 720)));
             Assert.False(Directory.Exists(artifacts.directory));
 
             async Task PrepareAsync(
@@ -76,7 +91,8 @@ public sealed class ExecutionRenderingTests
                     []
                 );
                 await generation.PrepareAsync(channel, cancellationToken);
-                await new ScriptExecutionSceneSet(null, []).RestoreAsync(channel, cancellationToken);
+                var scenes = new ScriptExecutionSceneSet(null, []) { outputSize = (1280, 720) };
+                await scenes.RestoreAsync(channel, cancellationToken);
             }
         }
         finally
@@ -106,7 +122,7 @@ public sealed class ExecutionRenderingTests
             static () => (
                 new BgfxDevice(new BgfxDeviceOptions
                 {
-                    preferredBackend = GraphicsApi.metal,
+                    preferredBackend = OperatingSystem.IsMacOS() ? GraphicsApi.metal : GraphicsApi.direct3D11,
                     forceSingleThreaded = true
                 }),
                 new BgfxCompositionProgramProvider()

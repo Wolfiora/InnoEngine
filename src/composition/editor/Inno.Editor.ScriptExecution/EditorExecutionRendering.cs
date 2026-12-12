@@ -14,31 +14,15 @@ namespace Inno.Editor.ScriptExecution;
 
 internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, IDisposable
 {
-    private const int WIDTH = 1280;
-    private const int HEIGHT = 720;
-
     private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.execution-copy");
 
-    private static readonly RenderTextureDescriptor COLOR = new(
-        WIDTH,
-        HEIGHT,
-        RenderTextureFormat.RGBA8Srgb,
-        RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
-    );
-
-    private static readonly RenderTextureDescriptor READBACK = new(
-        WIDTH,
-        HEIGHT,
-        RenderTextureFormat.RGBA8Srgb,
-        RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
-    );
-
-    private readonly RenderTexture m_color = new("Game output", COLOR);
+    private readonly RenderTexture m_color;
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
     private readonly RuntimeSubsystemPipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
+    private RenderTextureDescriptor m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
     private Task<RenderTextureReadbackResult>? m_pending;
     private ulong? m_copiedFrame;
@@ -53,8 +37,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RuntimeSession world,
         IRuntimeContentStore? content,
         IRenderDevice device,
-        IRenderLayerCompositionProgramProvider programs
+        IRenderLayerCompositionProgramProvider programs,
+        (int width, int height) size
     ) {
+        m_color = new RenderTexture("Game output", ColorDescriptor(size));
+        m_readbackDescriptor = ReadbackDescriptor(size);
         m_identity = identity;
         m_device = device;
         m_diagnostics = host.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.execution.rendering", "Rendering"));
@@ -104,18 +91,35 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex)
     {
-        if (!m_readback.isValid)
-        {
-            m_readback = m_device.CreateTexture(READBACK, "Game readback");
-        }
+        int width = m_color.descriptor.width;
+        int height = m_color.descriptor.height;
+        bool resized = width != m_readbackDescriptor.width || height != m_readbackDescriptor.height;
         if (m_pending is { IsCompleted: true } pending)
         {
             m_pending = null;
             RenderTextureReadbackResult image = pending.GetAwaiter().GetResult();
-            if (image.rowPitch == WIDTH * 4 && image.data.Length == WIDTH * HEIGHT * 4)
+            if (!resized && image.rowPitch == width * 4 && image.data.Length == width * height * 4)
             {
-                m_ready = new ScriptExecutionRenderedFrame(m_identity, m_pendingFrame, WIDTH, HEIGHT, image.data);
+                m_ready = new ScriptExecutionRenderedFrame(m_identity, m_pendingFrame, width, height, image.data);
             }
+        }
+        if (resized)
+        {
+            m_copiedFrame = null;
+            if (m_pending is not null)
+            {
+                return;
+            }
+            if (m_readback.isValid)
+            {
+                m_device.DestroyTexture(m_readback);
+                m_readback = default;
+            }
+            m_readbackDescriptor = ReadbackDescriptor((width, height));
+        }
+        if (!m_readback.isValid)
+        {
+            m_readback = m_device.CreateTexture(m_readbackDescriptor, "Game readback");
         }
         if (m_copiedFrame is ulong copied)
         {
@@ -138,8 +142,8 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             return;
         }
-        RenderTextureHandle source = graph.ImportTexture("Game color", color, COLOR);
-        RenderTextureHandle destination = graph.ImportTexture("Game readback", m_readback, READBACK);
+        RenderTextureHandle source = graph.ImportTexture("Game color", color, m_color.descriptor);
+        RenderTextureHandle destination = graph.ImportTexture("Game readback", m_readback, m_readbackDescriptor);
         graph.AddCopyPass(
             "Copy game output",
             COPY_PHASE,
@@ -160,8 +164,13 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     internal ScriptExecutionRenderedFrame? Render(
         RuntimeSession world,
-        long frameNumber
+        long frameNumber,
+        (int width, int height) size
     ) {
+        if (size != (m_color.descriptor.width, m_color.descriptor.height))
+        {
+            m_color.Resize(ColorDescriptor(size));
+        }
         m_requestedFrame = frameNumber;
         m_ready = null;
         using IDisposable scope = world.EnterExecutionScope();
@@ -185,4 +194,20 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
         return m_ready;
     }
+
+    private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
+        => new(
+            size.width,
+            size.height,
+            RenderTextureFormat.RGBA8Srgb,
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
+        );
+
+    private static RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
+        => new(
+            size.width,
+            size.height,
+            RenderTextureFormat.RGBA8Srgb,
+            RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
+        );
 }

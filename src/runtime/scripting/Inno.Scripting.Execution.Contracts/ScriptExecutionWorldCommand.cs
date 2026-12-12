@@ -24,5 +24,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Advances a simulation frame and requests the next available rendered image.
     /// </summary>
-    AdvanceWithOutput
+    AdvanceWithOutput,
+    /// <summary>
+    /// Reads a serialized property on a persistent scene object between frames.
+    /// </summary>
+    ReadProperty
 }

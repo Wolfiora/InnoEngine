@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" PrivateAssets="compile" />

@@ -26,7 +26,9 @@ public sealed record ScriptExecutionSceneSet(
     private const int STATE_LENGTH_OFFSET = 1 + ID_SIZE + sizeof(int);
     private const int SEED_FLAG_OFFSET = STATE_LENGTH_OFFSET + sizeof(int);
     private const int SEED_OFFSET = SEED_FLAG_OFFSET + 1;
-    private const int HEADER_SIZE = SEED_OFFSET + sizeof(int);
+    private const int WIDTH_OFFSET = SEED_OFFSET + sizeof(int);
+    private const int HEIGHT_OFFSET = WIDTH_OFFSET + sizeof(int);
+    private const int HEADER_SIZE = HEIGHT_OFFSET + sizeof(int);
     private const int SIMULATION_STATE_LIMIT = 256;
     private const int CHUNK_SIZE = 256 * 1024;
 
@@ -49,6 +51,11 @@ public sealed record ScriptExecutionSceneSet(
     /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
     /// </summary>
     public ReadOnlyMemory<byte> simulationState { get; init; }
+
+    /// <summary>
+    /// Gets the last requested output extent so the candidate can prepare its device before publication.
+    /// </summary>
+    public (int width, int height)? outputSize { get; init; }
 
     /// <summary>
     /// Sends the scene set and requires a candidate restoration acknowledgement.
@@ -106,11 +113,14 @@ public sealed record ScriptExecutionSceneSet(
         int stateLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET));
         byte hasSeed = header[SEED_FLAG_OFFSET];
         int seed = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SEED_OFFSET));
+        int width = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(WIDTH_OFFSET));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(HEIGHT_OFFSET));
         var active = new Guid(header.AsSpan(1, ID_SIZE));
         if (count is < 0 or > SCENE_LIMIT || stateLength is < 0 or > SIMULATION_STATE_LIMIT
             || header.Length != HEADER_SIZE + count * sizeof(int) + stateLength
             || count == 0 && active != Guid.Empty
             || hasSeed > 1 || hasSeed == 0 && seed != 0 || hasSeed == 1 && stateLength != 0
+            || (width != 0 || height != 0) && ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
@@ -142,6 +152,7 @@ public sealed record ScriptExecutionSceneSet(
         return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes)
         {
             randomSeed = hasSeed == 1 ? seed : null,
+            outputSize = width == 0 ? null : (width, height),
             simulationState = header.AsMemory(header.Length - stateLength, stateLength)
         };
     }
@@ -175,6 +186,7 @@ public sealed record ScriptExecutionSceneSet(
         if (scenes.Count > SCENE_LIMIT || simulationState.Length > SIMULATION_STATE_LIMIT
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
             || randomSeed.HasValue && !simulationState.IsEmpty
+            || outputSize is { } size && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
@@ -184,6 +196,11 @@ public sealed record ScriptExecutionSceneSet(
         _ = (activeSceneID ?? Guid.Empty).TryWriteBytes(header.AsSpan(1, ID_SIZE));
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE), scenes.Count);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET), simulationState.Length);
+        if (outputSize is { } extent)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(WIDTH_OFFSET), extent.width);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEIGHT_OFFSET), extent.height);
+        }
         if (randomSeed is int seed)
         {
             header[SEED_FLAG_OFFSET] = 1;

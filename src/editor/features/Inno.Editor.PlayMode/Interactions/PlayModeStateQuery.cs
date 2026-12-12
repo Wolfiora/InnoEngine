@@ -1,6 +1,6 @@
 using System.Linq;
 using Inno.Editor.Interactions;
-using Inno.Runtime;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.PlayMode;
 
@@ -14,16 +14,14 @@ internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode) : Editor
     /// <inheritdoc/>
     protected override EditorPlayModeSnapshot Capture(EditorQueryContext context)
     {
-        RuntimeSession? session = playMode.session;
+        ScriptExecutionWorldState? state = playMode.world?.ReadState();
         return new EditorPlayModeSnapshot(
             playMode.state,
             playMode.isPaused,
-            playMode.frameCount,
+            state?.frameCount ?? playMode.frameCount,
             playMode.lastFailure,
-            session?.randomSeed,
-            session is null
-            ? []
-            : session.scenes.loadedScenes.Select(EditorObjectReference.Capture).ToArray(),
+            state?.randomSeed ?? playMode.session?.randomSeed,
+            playMode.PresentedScenes(state?.sceneIDs).Select(EditorObjectReference.Capture).ToArray(),
             playMode.outputGeneration
         );
     }

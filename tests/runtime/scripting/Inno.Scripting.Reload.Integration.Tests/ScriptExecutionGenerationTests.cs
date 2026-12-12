@@ -356,6 +356,87 @@ public sealed class ScriptExecutionGenerationTests
     }
 
     [Fact]
+    public async Task EditorSessionKeepsAdvancingThroughBrokenAndSupersededCompilations()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoEditorExecution").FullName;
+        string trace = Path.Combine(project, "progress.txt");
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                ScriptExecutionTestHost.buildID,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+            using var world = new ScriptExecutionSession(authoring, supervisor);
+            ScriptCompilationResult first = Compile("1");
+            Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+            world.Prepare(first, CreateCompiledScene(first, source) with { randomSeed = 762 });
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            ScriptExecutionIdentity original = world.active!.Value;
+            Advance(1);
+            world.Prepare(first);
+            Assert.False(world.isPreparing);
+            Assert.Equal(original, world.active);
+            ScriptCompilationResult broken = Compile("invalid +");
+            Assert.False(broken.success);
+            Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
+            Advance(2);
+            ScriptCompilationResult repaired = Compile("10");
+            Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
+            world.Prepare(repaired);
+            world.Discard();
+            Assert.Equal(original, world.active);
+            Advance(3);
+            world.Prepare(repaired);
+            Advance(4);
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            Assert.False(supervisor.HasAuthority(original));
+            Assert.Equal(original.sessionID, world.active!.Value.sessionID);
+            Assert.Equal(762, world.ReadState().randomSeed);
+            Advance(14);
+            Assert.Equal(5, world.ReadState().frameCount);
+            world.Dispose();
+            Assert.Null(world.active);
+
+            void Advance(int expected)
+            {
+                Assert.Null(world.Advance(0.02f, default, size: null));
+                Assert.Equal(expected.ToString(), File.ReadAllText(trace));
+            }
+
+            ScriptCompilationResult Compile(string increment)
+            {
+                string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+                File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        [SerializableProperty]
+                        public int count { get; set; }
+
+                        protected override void Update()
+                        {
+                            count += {{increment}};
+                            System.IO.File.WriteAllText({{path}}, count.ToString());
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                return authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ACompiledReplacementRunsNewCodeWithTheLiveComponentState()
     {
         string project = Directory.CreateTempSubdirectory("InnoCompiledHandoff").FullName;

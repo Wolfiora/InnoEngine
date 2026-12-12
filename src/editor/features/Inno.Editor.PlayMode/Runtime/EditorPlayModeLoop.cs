@@ -1,4 +1,5 @@
 using System;
+using Inno.Editor.Rendering;
 using Inno.Input;
 
 namespace Inno.Editor.PlayMode;
@@ -13,9 +14,31 @@ public sealed class EditorPlayModeLoop
     private EditorPlayModeController? m_owner;
 
     /// <summary>
+    /// Gets the isolated execution services provided by the desktop product.
+    /// </summary>
+    public EditorPlayExecutionOptions? execution { get; init; }
+
+    /// <summary>
     /// Gets the last completed Play input frame, or an empty frame outside Play.
     /// </summary>
     public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
+
+    /// <summary>
+    /// Requests one Game View frame at the visible viewport size.
+    /// </summary>
+    /// <param name="width">
+    /// Visible width in device pixels.
+    /// </param>
+    /// <param name="height">
+    /// Visible height in device pixels.
+    /// </param>
+    /// <returns>
+    /// The published worker output, unready until its first image, or null outside worker Play.
+    /// </returns>
+    public EditorViewportOutput? RequestGameOutput(
+        int width,
+        int height
+    ) => m_owner?.RequestGameOutput(width, height);
 
     /// <summary>
     /// Advances the active simulation by one complete frame when Play Mode is running.

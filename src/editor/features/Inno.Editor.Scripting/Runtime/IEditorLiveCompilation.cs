@@ -1,0 +1,21 @@
+using System;
+using Inno.Scripting.Reload;
+
+namespace Inno.Editor.Scripting;
+
+/// <summary>
+/// Routes compiler completions to a running world at the Editor's safe frame boundary.
+/// </summary>
+public interface IEditorLiveCompilation : IEditorScriptCompilation
+{
+    /// <summary>
+    /// Binds the active world for the duration of Play.
+    /// </summary>
+    /// <param name="session">
+    /// The published world borrowed until the returned registration is released.
+    /// </param>
+    /// <returns>
+    /// An owner-thread registration to release before retiring the world.
+    /// </returns>
+    IDisposable BindExecution(ScriptExecutionSession session);
+}

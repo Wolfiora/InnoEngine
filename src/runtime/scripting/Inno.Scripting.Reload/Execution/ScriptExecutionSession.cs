@@ -1,0 +1,321 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Core.Execution;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Owns one project world's published generation and at most one compilation being prepared.
+/// All operations start on the Editor owner thread between simulation frames.
+/// </summary>
+public sealed class ScriptExecutionSession : IDisposable
+{
+    private readonly IScriptExecutionProject m_project;
+    private readonly ScriptExecutionSupervisor m_supervisor;
+    private readonly Guid m_sessionID = Guid.NewGuid();
+    private long m_generation;
+    private long m_frame;
+    private long m_capturedFrame;
+    private string? m_revision;
+    private string? m_pendingRevision;
+    private Task<bool>? m_preparation;
+    private CancellationTokenSource? m_cancellation;
+    private ScriptExecutionIdentity? m_active;
+    private bool m_disposed;
+
+    /// <summary>
+    /// Borrows the project and its worker supervisor until this world retires.
+    /// </summary>
+    /// <param name="project">
+    /// The opened project supplying immutable runtime content.
+    /// </param>
+    /// <param name="supervisor">
+    /// The installed Editor's process owner.
+    /// </param>
+    public ScriptExecutionSession(
+        IScriptExecutionProject project,
+        ScriptExecutionSupervisor supervisor
+    ) {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(supervisor);
+        m_project = project;
+        m_supervisor = supervisor;
+    }
+
+    /// <summary>
+    /// Gets the published identity, or null before initial publication and after retirement.
+    /// </summary>
+    public ScriptExecutionIdentity? active => m_active;
+
+    /// <summary>
+    /// Gets whether the owner must revisit a staged compilation at a frame boundary.
+    /// </summary>
+    public bool isPreparing => m_preparation is not null;
+
+    /// <summary>
+    /// Captures the bounded start scenes on the authoring thread before starting a worker.
+    /// </summary>
+    /// <param name="compilation">
+    /// The exact compilation accepted by the Play request.
+    /// </param>
+    /// <param name="capture">
+    /// Reads the active identity and scene payloads within the supplied count and byte limits.
+    /// </param>
+    /// <param name="randomSeed">
+    /// The requested deterministic seed, or null to choose one in the worker.
+    /// </param>
+    public void PrepareInitial(
+        ScriptCompilationResult compilation,
+        Func<int, int, CancellationToken, (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads)> capture,
+        int? randomSeed
+    ) {
+        ArgumentNullException.ThrowIfNull(capture);
+        (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> scenes) = capture(
+            ScriptExecutionSceneSet.SCENE_LIMIT,
+            ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
+            CancellationToken.None
+        );
+        Prepare(compilation, new ScriptExecutionSceneSet(activeSceneID, scenes) { randomSeed = randomSeed });
+    }
+
+    /// <summary>
+    /// Begins preparing a compiled generation. Identical active script inputs reuse the published world.
+    /// </summary>
+    /// <param name="compilation">
+    /// The successful immutable compiler result.
+    /// </param>
+    /// <param name="initialScenes">
+    /// The starting scene set for the first generation only.
+    /// </param>
+    public void Prepare(
+        ScriptCompilationResult compilation,
+        ScriptExecutionSceneSet? initialScenes = null
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(compilation);
+        if (!compilation.success || compilation.outputDirectory is null)
+        {
+            throw new InvalidOperationException("A world requires a published compilation.");
+        }
+        if (isPreparing || (m_active is null) != (initialScenes is not null))
+        {
+            throw new InvalidOperationException("The compilation does not match the current world transition.");
+        }
+        if (m_revision == compilation.outputDirectory && m_active is { } current && m_supervisor.HasAuthority(current))
+        {
+            return;
+        }
+
+        ScriptExecutionCheckpoint? checkpoint = m_active is null ? null : Capture();
+        m_capturedFrame = m_frame;
+        m_pendingRevision = compilation.outputDirectory;
+        m_generation = checked(m_generation + 1);
+        ScriptExecutionIdentity candidate = next;
+        m_cancellation = new CancellationTokenSource();
+        try
+        {
+            m_preparation = m_project.UseRuntimeContentPackAsync(PrepareWorkerAsync, m_cancellation.Token);
+        }
+        catch
+        {
+            ClearPreparation();
+            throw;
+        }
+
+        Task<bool> PrepareWorkerAsync(
+            string pack,
+            CancellationToken cancellationToken
+        ) => checkpoint is null
+             ? m_supervisor.StageCompilationAsync(
+                 candidate,
+                 m_project.projectDirectory,
+                 compilation,
+                 initialScenes!,
+                 pack,
+                 cancellationToken
+             ).AsTask()
+             : m_supervisor.StageCompilationHandoffAsync(
+                 candidate,
+                 m_project.projectDirectory,
+                 compilation,
+                 checkpoint,
+                 pack,
+                 cancellationToken
+             ).AsTask();
+    }
+
+    /// <summary>
+    /// Publishes a ready candidate at the current frame, refreshing it if simulation advanced during preparation.
+    /// </summary>
+    /// <returns>
+    /// False while preparation continues. True when the requested generation is authoritative.
+    /// </returns>
+    public bool TryPublish()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_preparation is null)
+        {
+            return m_active is { } current && m_supervisor.HasAuthority(current);
+        }
+        if (!m_preparation.IsCompleted)
+        {
+            return false;
+        }
+        try
+        {
+            if (!m_preparation.GetAwaiter().GetResult())
+            {
+                throw new InvalidOperationException("The project worker slot was unavailable.");
+            }
+            if (m_frame != m_capturedFrame && !m_supervisor.RefreshHandoffAsync(next, Capture()).AsTask().GetAwaiter().GetResult())
+            {
+                throw new InvalidOperationException("The candidate rejected the final world checkpoint.");
+            }
+            if (!m_supervisor.TryPublish(next, m_active))
+            {
+                throw new InvalidOperationException("The prepared generation lost its publication boundary.");
+            }
+            m_active = next;
+            m_revision = m_pendingRevision;
+            ClearPreparation();
+            return true;
+        }
+        catch
+        {
+            Discard();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Advances the published generation with one detached input snapshot.
+    /// </summary>
+    /// <param name="deltaTime">
+    /// Frame interval in seconds.
+    /// </param>
+    /// <param name="input">
+    /// Bounded input for this frame only.
+    /// </param>
+    /// <param name="size">
+    /// Requested Game View dimensions in pixels, or null for simulation only.
+    /// </param>
+    /// <returns>
+    /// The latest completed image, or null when no image is available.
+    /// </returns>
+    public ScriptExecutionRenderedFrame? Advance(
+        float deltaTime,
+        ReadOnlyMemory<byte> input,
+        (int width, int height)? size
+    ) {
+        ScriptExecutionIdentity current = RequireActive();
+        ScriptExecutionRenderedFrame? output = null;
+        bool admitted;
+        if (size is { } outputSize)
+        {
+            (admitted, output) = m_supervisor.AdvanceWithOutputAsync(current, deltaTime, outputSize, input)
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
+        }
+        else
+        {
+            admitted = m_supervisor.AdvanceFrameAsync(current, deltaTime, input).AsTask().GetAwaiter().GetResult();
+        }
+        if (!admitted)
+        {
+            throw new InvalidOperationException("The published world rejected the frame.");
+        }
+        m_frame++;
+        return output;
+    }
+
+    /// <summary>
+    /// Reads detached simulation state without ticking or capturing scene contents.
+    /// </summary>
+    /// <returns>
+    /// The currently published world's state.
+    /// </returns>
+    public ScriptExecutionWorldState ReadState()
+        => m_supervisor.ReadWorldStateAsync(RequireActive()).AsTask().GetAwaiter().GetResult()
+           ?? throw new InvalidOperationException("The published world has no readable state.");
+
+    /// <summary>
+    /// Reads an inspectable value from the current worker between simulation frames.
+    /// </summary>
+    /// <param name="target">
+    /// Persistent scene object identity.
+    /// </param>
+    /// <param name="name">
+    /// Serialized member name.
+    /// </param>
+    /// <returns>
+    /// The detached JSON value or null when the target or property is unavailable.
+    /// </returns>
+    public string? ReadProperty(
+        Guid target,
+        string name
+    ) => m_supervisor.ReadPropertyAsync(RequireActive(), target, name).AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Cancels a superseded preparation and confirms its retirement before another can start.
+    /// </summary>
+    public void Discard()
+    {
+        if (m_preparation is null)
+        {
+            return;
+        }
+        m_cancellation!.Cancel();
+        try
+        {
+            _ = m_preparation.GetAwaiter().GetResult();
+        }
+        catch (Exception) when (m_preparation.IsCanceled || m_preparation.IsFaulted)
+        {
+            // The staging failure belongs to the superseded request. Confirm cleanup below.
+        }
+        if (m_preparation.IsCompletedSuccessfully && m_preparation.Result
+            && !m_supervisor.RetireInactiveAsync().AsTask().GetAwaiter().GetResult()
+        ) {
+            throw new RetirementPendingException("The execution candidate is still retiring.");
+        }
+        ClearPreparation();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        Discard();
+        if (!m_supervisor.RetireSessionAsync(m_sessionID).AsTask().GetAwaiter().GetResult())
+        {
+            throw new RetirementPendingException("The execution world is still retiring.");
+        }
+        m_active = null;
+        m_disposed = true;
+    }
+
+    private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
+
+    private ScriptExecutionIdentity RequireActive()
+        => m_active ?? throw new InvalidOperationException("The execution world is not published.");
+
+    private ScriptExecutionCheckpoint Capture()
+        => m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult()
+           ?? throw new InvalidOperationException("The active world could not provide a live checkpoint.");
+
+    private void ClearPreparation()
+    {
+        m_cancellation!.Dispose();
+        m_cancellation = null;
+        m_preparation = null;
+        m_pendingRevision = null;
+    }
+}

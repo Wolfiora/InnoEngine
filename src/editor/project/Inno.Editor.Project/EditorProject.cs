@@ -15,13 +15,14 @@ using Inno.Core.Settings;
 using Inno.Plugins.Authoring;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Project;
 
 /// <summary>
 /// Owns the authoring-only asset, Plugin, and project-settings services composed by the Editor process.
 /// </summary>
-public sealed class EditorProject : IDisposable
+public sealed class EditorProject : IScriptExecutionProject, IDisposable
 {
     private readonly LifetimeScope m_resources;
     private readonly EditorExecutionContent m_executionContent;

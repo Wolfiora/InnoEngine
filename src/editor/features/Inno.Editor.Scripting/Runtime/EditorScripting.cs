@@ -18,7 +18,7 @@ namespace Inno.Editor.Scripting;
 /// Owns script compilation and activation for one editor project.
 /// </summary>
 [EditorModule("editor-scripting", order: 100)]
-internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
+internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
 {
     private readonly AssetPipeline m_assets;
     private readonly ModuleHost m_modules;
@@ -30,6 +30,8 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
     private readonly Logger m_log;
     private readonly DiagnosticHub m_diagnostics;
     private ScriptReloadHost? m_manager;
+    private ScriptExecutionSession? m_execution;
+    private bool m_refreshAuthoring;
     private Task<ScriptCompilationResult>? m_compilation;
     private ScriptCompilationTicket? m_compilationTicket;
     private ScriptCompilationTicket? m_currentTicket;
@@ -81,7 +83,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
     /// <inheritdoc/>
     public bool requiresExclusiveProgress
         // The workbench must keep its focus while an automatic request is waiting to start.
-        => isCompiling
+        => m_execution is null && isCompiling
            && (m_compilation is not null || m_pendingCompletion is not null
                || m_manager?.isUnloadVerificationPending == true || m_hideCompilationOnNextUpdate)
            && m_reloads.CanActivateReload(out _);
@@ -153,6 +155,18 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
     /// Gets the ticket for the newest accepted compilation, or null when idle; rejected requests do not replace it.
     /// </summary>
     public IScriptCompilationTicket? currentTicket => m_currentTicket;
+
+    /// <inheritdoc/>
+    public IDisposable BindExecution(ScriptExecutionSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (m_execution is not null || session.active is null || m_manager is null)
+        {
+            throw new InvalidOperationException("Live compilation requires one published execution world.");
+        }
+        m_execution = session;
+        return new ExecutionRegistration(this, session);
+    }
 
     /// <summary>
     /// Creates a compilation ticket for the newest observable source generation.
@@ -292,7 +306,7 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         {
             return;
         }
-        if (!context.isFocused && !m_explicitReloadPending)
+        if (m_execution is null && !context.isFocused && !m_explicitReloadPending)
         {
             return;
         }
@@ -346,11 +360,37 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
             return;
         }
         ScriptCompilationTicket? ticket = m_compilationTicket;
+        bool preparing = false;
         try
         {
             ScriptCompilationResult result = compilation.GetAwaiter().GetResult();
             if (WaitForLatestInputs(ticket))
             {
+                m_execution?.Discard();
+                return;
+            }
+            if (m_execution is { } execution)
+            {
+                if (!execution.isPreparing)
+                {
+                    ScriptDiagnosticPublisher.PublishCompilation(result);
+                    if (!result.success)
+                    {
+                        m_plugins.RollbackPending();
+                        ticket?.MarkFailed(result, "Compilation failed. Play continues with the published generation.");
+                        return;
+                    }
+                    execution.Prepare(result);
+                }
+                if (!execution.TryPublish())
+                {
+                    preparing = true;
+                    return;
+                }
+                m_refreshAuthoring = true;
+                m_activationFailure = null;
+                ScriptDiagnosticPublisher.ClearReload();
+                FinishCompletion(new PendingCompletion(ticket, result, true, "Play is running the requested generation."));
                 return;
             }
             ScriptDiagnosticPublisher.PublishCompilation(result);
@@ -414,11 +454,14 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         }
         finally
         {
-            m_compilation = null;
-            m_compilationTicket = null;
-            m_hideCompilationOnNextUpdate = m_pendingCompletion is null
-                                            && m_manager?.isUnloadVerificationPending != true
-                                            && m_manager?.isCompilationPending != true;
+            if (!preparing)
+            {
+                m_compilation = null;
+                m_compilationTicket = null;
+                m_hideCompilationOnNextUpdate = m_pendingCompletion is null
+                                                && m_manager?.isUnloadVerificationPending != true
+                                                && m_manager?.isCompilationPending != true;
+            }
         }
     }
 
@@ -567,6 +610,28 @@ internal sealed class EditorScripting : EditorModule, IEditorScriptCompilation
         m_blockFollowingUpdates = false;
         m_activationFailure = null;
         ScriptDiagnosticPublisher.ClearAll();
+    }
+
+    private sealed class ExecutionRegistration(
+        EditorScripting owner,
+        ScriptExecutionSession session
+    ) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (!ReferenceEquals(owner.m_execution, session))
+            {
+                return;
+            }
+            session.Discard();
+            owner.m_execution = null;
+            if (owner.m_refreshAuthoring)
+            {
+                owner.m_refreshAuthoring = false;
+                owner.QueueReload(static manager => manager.RecompileScripting(), supersedeCurrentTicket: false);
+            }
+        }
     }
 
     private sealed record PendingCompletion(

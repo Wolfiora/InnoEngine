@@ -44,6 +44,25 @@ namespace Inno.Editor.WindowsX64;
 public static class WindowsX64EditorComposition
 {
     /// <summary>
+    /// Creates a windowless Direct3D 11 device owned by the private Editor worker.
+    /// </summary>
+    /// <returns>
+    /// The device and the corresponding layer composition programs.
+    /// </returns>
+    public static (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
+    {
+        var backend = new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration());
+        IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
+        IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
+        {
+            preferredGraphicsApi = GraphicsApi.direct3D11,
+            verticalSync = false,
+            forceSingleThreaded = true
+        });
+        return (device, programs);
+    }
+
+    /// <summary>
     /// Runs the Editor on a Windows STA dispatcher. Omitting the project opens a folder dialog.
     /// </summary>
     /// <param name="arguments">

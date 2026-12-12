@@ -6,6 +6,7 @@ using Inno.Animation.Runtime;
 using Inno.Content;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
+using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -99,16 +100,27 @@ public static class EditorScriptExecution
             );
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             Restore(world, sceneSet);
-            ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             EditorExecutionRendering? rendering = null;
+            (int width, int height)? outputSize = sceneSet.outputSize;
             long frameNumber = 0;
             try
             {
+                PrepareRendering();
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                 ServeFrames();
             }
             finally
             {
                 rendering?.Dispose();
+            }
+
+            void PrepareRendering()
+            {
+                if (rendering is null && outputSize is { } size && createRendering is not null)
+                {
+                    (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
+                    rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size);
+                }
             }
 
             void ServeFrames()
@@ -118,7 +130,8 @@ public static class EditorScriptExecution
                 {
                     if (request.command == ScriptExecutionWorldCommand.Capture)
                     {
-                        ScriptExecutionFrame.ReplyToCaptureAsync(channel, Capture(world, cancellationToken), cancellationToken)
+                        ScriptExecutionSceneSet? checkpoint = Capture(world, outputSize, cancellationToken);
+                        ScriptExecutionFrame.ReplyToCaptureAsync(channel, checkpoint, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult();
@@ -130,6 +143,13 @@ public static class EditorScriptExecution
                             .AsTask()
                             .GetAwaiter()
                             .GetResult();
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.ReadProperty)
+                    {
+                        (Guid target, string name) = ScriptExecutionFrame.DecodePropertyRequest(request.input);
+                        string? json = ReadProperty(host, world, target, name);
+                        ScriptExecutionFrame.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
@@ -147,11 +167,8 @@ public static class EditorScriptExecution
                         hasAdvanced = true;
                     }
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
-                    if (requestOutput && rendering is null && createRendering is not null)
-                    {
-                        (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
-                        rendering = new EditorExecutionRendering(identity, host, world, content, device, programs);
-                    }
+                    outputSize = requestOutput ? request.size : null;
+                    PrepareRendering();
                     input.pending = request.input;
                     try
                     {
@@ -165,7 +182,7 @@ public static class EditorScriptExecution
                     frameNumber = checked(frameNumber + 1);
                     if (requestOutput)
                     {
-                        ScriptExecutionRenderedFrame? output = rendering?.Render(world, frameNumber);
+                        ScriptExecutionRenderedFrame? output = rendering?.Render(world, frameNumber, request.size);
                         ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, cancellationToken).AsTask().GetAwaiter().GetResult();
                     }
                     else
@@ -211,6 +228,7 @@ public static class EditorScriptExecution
 
     private static ScriptExecutionSceneSet? Capture(
         RuntimeSession world,
+        (int width, int height)? outputSize,
         CancellationToken cancellationToken
     ) {
         try
@@ -222,13 +240,42 @@ public static class EditorScriptExecution
             );
             return new ScriptExecutionSceneSet(activeSceneID, payloads)
             {
-                simulationState = world.CaptureSimulationState()
+                simulationState = world.CaptureSimulationState(),
+                outputSize = outputSize
             };
         }
         catch (InvalidDataException)
         {
             return null;
         }
+    }
+
+    private static string? ReadProperty(
+        EngineHost host,
+        RuntimeSession world,
+        Guid target,
+        string name
+    ) {
+        using IDisposable scope = world.EnterExecutionScope();
+        if (world.scenes.Find<EngineObject>(target) is not ISerializable value)
+        {
+            return null;
+        }
+        foreach (SerializedProperty property in host.serialization.GetProperties(value))
+        {
+            if (property.canRead && property.name == name)
+            {
+                try
+                {
+                    return EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, host.serialization);
+                }
+                catch (Exception failure) when (failure is InvalidOperationException or NotSupportedException)
+                {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
