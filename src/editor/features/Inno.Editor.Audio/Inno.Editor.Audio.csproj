@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
+    <ProjectReference Include="../Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/audio/Inno.Audio/Inno.Audio.csproj" />
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" />
