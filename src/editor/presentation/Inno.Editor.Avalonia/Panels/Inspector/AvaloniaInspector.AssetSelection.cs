@@ -8,6 +8,7 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Rendering.Assets;
 
 namespace Inno.Editor.Avalonia;
 
@@ -121,6 +122,10 @@ internal sealed partial class AvaloniaInspector
             m_inspectorProperties.Children.Add(CreateRegisteredControls(inspector.content, target)!);
             if (inspector.documentID != Guid.Empty)
             {
+                if (assetType == typeof(MaterialAsset))
+                {
+                    AddMaterialParameters(target);
+                }
                 m_inspectorProperties.Children.Add(CreateDataAssetActions(inspector.documentID, nativeDocument: true));
             }
             return true;

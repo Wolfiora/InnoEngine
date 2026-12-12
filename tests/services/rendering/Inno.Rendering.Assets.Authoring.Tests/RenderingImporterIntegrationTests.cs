@@ -158,6 +158,25 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void LoaderIndexesBlankMaterialsAndPipelinesAsUnassigned()
+    {
+        AssetPath materialPath = AssetPath.Project("Material.imaterial");
+        AssetPath pipelinePath = AssetPath.Project("Pipeline.irenderpipeline");
+        using (AssetLoader writer = CreateLoader(m_assets, m_library))
+        {
+            Assert.True(writer.Save(materialPath, new MaterialAsset()));
+            Assert.True(writer.Save(pipelinePath, new RenderPipelineAsset()));
+        }
+
+        using AssetLoader loader = CreateLoader(m_assets, m_library);
+        MaterialAsset material = Assert.IsType<MaterialAsset>(loader.Load(materialPath, typeof(MaterialAsset)));
+        RenderPipelineAsset pipeline = Assert.IsType<RenderPipelineAsset>(loader.Load(pipelinePath, typeof(RenderPipelineAsset)));
+        Assert.Null(material.shader);
+        Assert.Empty(pipeline.pipelineTypeId);
+        Assert.Empty(pipeline.features);
+    }
+
+    [Fact]
     public void ShaderIncludesUseTheCandidateMountSnapshotAndDeclaredPluginDependencies()
     {
         var providerID = new AssetSourceID("tests.provider");

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
@@ -60,6 +61,33 @@ internal sealed class PipelineInspector(TypeCatalog types) : EditorInspector
             RenderFeatureConfiguration feature = features[index];
             string label = (feature.enabled ? "Disable " : "Enable ") + feature.featureTypeId;
             content.AddButton(label, () => Edit(asset => asset.features[featureIndex].enabled = !feature.enabled));
+            if (index > 0)
+            {
+                content.AddButton("Move " + feature.featureTypeId + " up", () => Edit(asset =>
+                {
+                    RenderFeatureConfiguration[] entries = asset.features;
+                    (entries[featureIndex - 1], entries[featureIndex]) = (entries[featureIndex], entries[featureIndex - 1]);
+                }));
+            }
+            content.AddButton("Remove " + feature.featureTypeId, () => Edit(asset =>
+                asset.SetFeatures(
+                    asset.features.Where((
+                        _,
+                        slot
+                    ) => slot != featureIndex)
+                )));
+        }
+        if (!string.IsNullOrWhiteSpace(candidate.pipelineTypeId))
+        {
+            foreach (TypeRef type in snapshot.GetTypesWithAttribute<RenderFeatureExtensionAttribute>())
+            {
+                string id = snapshot.GetAttribute<RenderFeatureExtensionAttribute>(type, inherit: false)!.id;
+                if (features.All(feature => feature.featureTypeId != id))
+                {
+                    content.AddButton("Add " + id, () => Edit(asset =>
+                        asset.SetFeatures([.. asset.features, new RenderFeatureConfiguration(id)])));
+                }
+            }
         }
 
         void Edit(Action<RenderPipelineAsset> change)

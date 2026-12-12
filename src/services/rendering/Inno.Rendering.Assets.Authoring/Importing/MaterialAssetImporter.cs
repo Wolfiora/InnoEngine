@@ -49,7 +49,7 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         {
             output.DependsOnAsset(dependency);
         }
-        Validate(asset);
+        Validate(asset, allowUnassigned: dependencies.Count == 0);
         output.SetAsset(asset);
         await output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -76,14 +76,22 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        Validate(asset);
+        Validate(asset, allowUnassigned: true);
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
             NativeAssetSourceSerialization.Export(asset, context.services)
         );
     }
 
-    private static void Validate(MaterialAsset asset)
-    {
+    private static void Validate(
+        MaterialAsset asset,
+        bool allowUnassigned
+    ) {
+        if (allowUnassigned && asset.shader is null && !asset.techniqueId.isValid && asset.properties.Count == 0
+            && asset.keywords.Count == 0
+        ) {
+            // An unassigned source can be authored. Runtime binding still requires a committed Shader.
+            return;
+        }
         ShaderDefinition definition = asset.shader?.definition
                                       ?? throw new InvalidOperationException("A material requires a shader with a committed definition.");
         Dictionary<ShaderPropertyID, ShaderPropertyDefinition> properties = definition.properties
