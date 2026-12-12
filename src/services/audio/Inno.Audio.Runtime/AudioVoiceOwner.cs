@@ -239,7 +239,7 @@ internal sealed class AudioVoiceOwner
                 }
                 if (preparation == AudioClipState.Failed)
                 {
-                    throw new InvalidOperationException("Native audio preparation failed.");
+                    throw new InvalidOperationException($"Audio preparation failed for codec '{voice.clip.metadata?.codec}'.");
                 }
                 if (!m_mixer.TryGetBus(voice.options.bus, out AudioBusHandle bus))
                 {

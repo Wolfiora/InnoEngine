@@ -11,6 +11,7 @@ public static class AudioClipMetadataCodec
 {
     private const uint MAGIC = 0x4455_4149;
     private const int FIXED_SIZE = 32;
+    private const byte STREAM_DECODER_REQUIRED = 1;
 
     /// <summary>
     /// Encodes audio metadata into a compact deterministic runtime header.
@@ -31,6 +32,7 @@ public static class AudioClipMetadataCodec
         var output = new byte[FIXED_SIZE + codec.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(0, 4), MAGIC);
         output[4] = (byte)codec.Length;
+        output[5] = metadata.requiresStreamDecoder ? STREAM_DECODER_REQUIRED : (byte)0;
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(8, 4), metadata.channels);
         BinaryPrimitives.WriteInt32LittleEndian(output.AsSpan(12, 4), metadata.sampleRate);
         BinaryPrimitives.WriteInt64LittleEndian(output.AsSpan(16, 8), metadata.frameCount);
@@ -58,9 +60,14 @@ public static class AudioClipMetadataCodec
             throw new InvalidOperationException("The audio runtime header is invalid.");
         }
         int codecLength = payload[4];
+        byte flags = payload[5];
         if (payload.Length != FIXED_SIZE + codecLength || codecLength == 0)
         {
             throw new InvalidOperationException("The audio runtime header length is invalid.");
+        }
+        if ((flags & ~STREAM_DECODER_REQUIRED) != 0)
+        {
+            throw new InvalidOperationException("The audio runtime header contains unknown flags.");
         }
         try
         {
@@ -70,7 +77,10 @@ public static class AudioClipMetadataCodec
                 BinaryPrimitives.ReadInt32LittleEndian(payload[12..16]),
                 BinaryPrimitives.ReadInt64LittleEndian(payload[16..24]),
                 BinaryPrimitives.ReadInt64LittleEndian(payload[24..32])
-            );
+            )
+            {
+                requiresStreamDecoder = (flags & STREAM_DECODER_REQUIRED) != 0
+            };
         }
         catch (ArgumentException exception)
         {

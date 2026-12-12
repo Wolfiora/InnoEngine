@@ -35,6 +35,8 @@
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../services/audio/Inno.Audio/Inno.Audio.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/references/Inno.References/Inno.References.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />

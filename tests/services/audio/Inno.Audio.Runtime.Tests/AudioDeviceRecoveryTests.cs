@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -219,6 +220,29 @@ public sealed class AudioDeviceRecoveryTests : AudioRuntimeFixture
         mixer.mixerTypeId = "tests.audio.missing";
         Assert.False(runtime.ApplyMixer(mixer));
         Assert.True(runtime.SetBusMuted(new AudioBusID("tests.audio.bus.music"), true));
+    }
+
+    [Fact]
+    public void AuthoredMixerKeepsMasterControlsAndRejectedRoutingKeepsLastGoodSnapshot()
+    {
+        using AudioRuntime runtime = CreateRuntime();
+        var music = new AudioBusID("music");
+        Assert.True(runtime.SetBusVolume(AudioBusID.master, 0.3f));
+        var mixer = new AudioMixerAsset
+        {
+            buses = [new AudioMixerBusConfiguration { id = music.value, volume = 0.6f, muted = true }]
+        };
+
+        Assert.True(runtime.ApplyMixer(mixer));
+        IReadOnlyList<AudioMixerBusState> snapshot = runtime.CaptureMixerBusStates();
+        Assert.Equal(0.3f, Assert.Single(snapshot, bus => bus.id == AudioBusID.master).volume);
+        Assert.Equal(new AudioMixerBusState(music, AudioBusID.master, 0.6f, true, false), Assert.Single(snapshot, bus => bus.id == music));
+        Assert.True(runtime.SetBusMuted(music, false));
+        mixer.buses = [new AudioMixerBusConfiguration { id = music.value, parent = music.value }];
+        Assert.False(runtime.ApplyMixer(mixer));
+
+        Assert.False(Assert.Single(runtime.CaptureMixerBusStates(), bus => bus.id == music).muted);
+        Assert.True(Assert.Single(snapshot, bus => bus.id == music).muted);
     }
 
     [Fact]

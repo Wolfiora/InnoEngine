@@ -14,7 +14,10 @@ public sealed class ToneImporter : AssetImporter<AudioClipAsset>
         AssetImportWriter<AudioClipAsset> output,
         CancellationToken cancellationToken
     ) {
-        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, context.sourceBytes.Length, context.sourceBytes.Length);
+        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, context.sourceBytes.Length, context.sourceBytes.Length)
+        {
+            requiresStreamDecoder = true
+        };
         output.SetAsset(new AudioClipAsset());
         await output.WriteArtifactAsync("runtime", AudioClipMetadataCodec.Encode(metadata), cancellationToken: cancellationToken);
         await output.WriteArtifactAsync("audio-data", context.sourceBytes, cancellationToken: cancellationToken);

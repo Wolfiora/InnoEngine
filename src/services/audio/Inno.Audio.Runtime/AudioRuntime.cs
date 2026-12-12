@@ -36,6 +36,8 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     private long m_stolenVoiceCount;
     private float m_deviceRecoveryElapsed;
     private bool m_deviceLossReported;
+    private bool m_applicationSuspended;
+    private bool m_hostOutputSuspended;
     private bool m_disposed;
     private bool m_stopping;
     private bool m_extensionsRetired;
@@ -163,6 +165,34 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     /// Gets bounded provider admission counts from the most recent content collection on this device generation.
     /// </summary>
     public AudioContentStatistics contentStatistics => m_content.statistics;
+
+    /// <summary>
+    /// Checks whether the codec needs a decoder unavailable on the current device generation.
+    /// </summary>
+    /// <param name="metadata">
+    /// The clip's committed runtime metadata.
+    /// </param>
+    /// <returns>
+    /// The codec-specific reason playback is blocked, or null when it can be attempted.
+    /// </returns>
+    public string? GetClipDecoderBlocker(AudioClipMetadata metadata)
+    {
+        EnsureActive();
+        return m_clipCache.GetDecoderBlocker(metadata);
+    }
+
+    /// <summary>
+    /// Suspends or resumes this session's output independently of application and bus pause state.
+    /// </summary>
+    /// <param name="suspended">
+    /// Whether the host is temporarily withholding the session's audio output.
+    /// </param>
+    public void SetHostOutputSuspended(bool suspended)
+    {
+        EnsureActive();
+        m_mixer.SetSuspended(m_applicationSuspended || suspended);
+        m_hostOutputSuspended = suspended;
+    }
 
     /// <summary>
     /// Binds this runtime to script-facing audio APIs for the current asynchronous flow.
@@ -443,7 +473,19 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     }
 
     /// <summary>
-    /// Builds and atomically installs a mixer graph from reloadable extensions.
+    /// Captures detached control state for each bus of the active mixer graph.
+    /// </summary>
+    /// <returns>
+    /// A read-only snapshot without runtime bus handles or processor instances.
+    /// </returns>
+    public IReadOnlyList<AudioMixerBusState> CaptureMixerBusStates()
+    {
+        EnsureActive();
+        return m_mixer.CaptureBusStates();
+    }
+
+    /// <summary>
+    /// Builds and atomically installs a mixer graph from authored buses and reloadable extensions.
     /// </summary>
     /// <param name="asset">
     /// Mixer asset containing stable extension identifiers and neutral state.
@@ -810,7 +852,8 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     {
         if (e is ApplicationSuspensionChangedEvent suspension)
         {
-            m_mixer.SetSuspended(suspension.isSuspended);
+            m_mixer.SetSuspended(suspension.isSuspended || m_hostOutputSuspended);
+            m_applicationSuspended = suspension.isSuspended;
         }
     }
 

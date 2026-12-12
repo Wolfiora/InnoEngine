@@ -27,6 +27,8 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly List<IAudioDevice> m_pendingDevices = [];
     private readonly TypeCatalog m_types;
     private readonly bool m_allowMutedDeviceFallback;
+    private (RuntimeSession session, AudioVoiceHandle voice)? m_preview;
+    private RuntimeSession? m_playSession;
     private bool m_disposed;
 
     /// <summary>
@@ -101,6 +103,26 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// </returns>
     public IDisposable EnterExecutionScope(RuntimeSession session) => GetRuntime(session).EnterExecutionScope();
 
+    /// <inheritdoc/>
+    public bool CanPlayPreview(RuntimeSession session)
+        => !m_disposed && m_playSession is null && session.options.kind == RuntimeSessionKind.Edit
+           && m_sessions.ContainsKey(session);
+
+    /// <inheritdoc/>
+    public string? GetPreviewBlocker(
+        RuntimeSession session,
+        AudioClipMetadata metadata
+    ) {
+        if (!CanPlayPreview(session))
+        {
+            return "Preview is unavailable in the current Editor session.";
+        }
+        AudioRuntime runtime = GetRuntime(session);
+        return runtime.deviceState != AudioDeviceState.Ready
+               ? $"Audio output is {runtime.deviceState}. See Diagnostics for details."
+               : runtime.GetClipDecoderBlocker(metadata);
+    }
+
     /// <summary>
     /// Starts an Editor-owned preview voice through an active Edit Mode session.
     /// </summary>
@@ -114,8 +136,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// Optional playback parameters; omitted values use engine defaults.
     /// </param>
     /// <returns>
-    /// The preview voice handle, initially in the preparing state.
+    /// The new preview voice handle, or an invalid handle when playback is unavailable.
     /// </returns>
+    /// <remarks>
+    /// Replaces the current Editor preview without stopping other Edit session audio.
+    /// </remarks>
     public AudioVoiceHandle PlayPreview(
         RuntimeSession session,
         AudioClipAsset clip,
@@ -127,7 +152,18 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Audio previews require an Edit Mode runtime session.", nameof(session));
         }
-        return GetRuntime(session).Play(clip, options ?? AudioPlayOptions.defaultValue);
+        if (!CanPlayPreview(session))
+        {
+            return default;
+        }
+
+        ReleasePreview();
+        AudioVoiceHandle voice = GetRuntime(session).Play(clip, options ?? AudioPlayOptions.defaultValue);
+        if (voice.isValid)
+        {
+            m_preview = (session, voice);
+        }
+        return voice;
     }
 
     /// <summary>
@@ -147,12 +183,29 @@ public sealed class EditorAudioHost : IEditorAudioHost
         AudioVoiceHandle voice
     ) {
         ArgumentNullException.ThrowIfNull(session);
-        if (session.options.kind != RuntimeSessionKind.Edit)
-        {
-            return false;
-        }
-        return GetRuntime(session).Stop(voice);
+        return OwnsPreview(session, voice) && ReleasePreview();
     }
+
+    /// <inheritdoc/>
+    public AudioPlaybackState GetPreviewState(
+        RuntimeSession session,
+        AudioVoiceHandle voice
+    ) => OwnsPreview(session, voice) && GetRuntime(session).TryGetVoiceState(voice, out AudioPlaybackState state)
+         ? state
+         : AudioPlaybackState.Invalid;
+
+    /// <inheritdoc/>
+    public bool AuditionMixer(
+        RuntimeSession session,
+        AudioMixerAsset mixer
+    ) => CanPlayPreview(session) && GetRuntime(session).ApplyMixer(mixer);
+
+    /// <inheritdoc/>
+    public (AudioDeviceState device, AudioStatistics statistics, IReadOnlyList<AudioMixerBusState> buses)? CaptureMixerState(
+        RuntimeSession editSession
+    ) => !m_disposed && m_sessions.TryGetValue(m_playSession ?? editSession, out AudioRuntime? runtime)
+         ? (runtime.deviceState, runtime.statistics, runtime.CaptureMixerBusStates())
+         : null;
 
     /// <summary>
     /// Releases every active audio generation before their owning Editor sessions are torn down.
@@ -167,6 +220,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             return;
         }
         m_disposed = true;
+        m_preview = null;
         List<Exception>? failures = null;
         foreach (KeyValuePair<RuntimeSession, AudioRuntime> entry in m_sessions.Reverse().ToArray())
         {
@@ -253,11 +307,17 @@ public sealed class EditorAudioHost : IEditorAudioHost
             {
                 throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
             }
-            m_sessions.Add(session, runtime);
             if (session.options.kind == RuntimeSessionKind.Play)
             {
-                SetEditModePaused(true);
+                ReleasePreview();
+                SetEditOutputSuspended(true);
+                m_playSession = session;
             }
+            else if (session.options.kind == RuntimeSessionKind.Edit && m_playSession is not null)
+            {
+                runtime.SetHostOutputSuspended(true);
+            }
+            m_sessions.Add(session, runtime);
             return runtime;
         }
         catch (Exception failure)
@@ -331,22 +391,68 @@ public sealed class EditorAudioHost : IEditorAudioHost
             return;
         }
         runtime.Dispose();
-        bool wasPlayMode = session.options.kind == RuntimeSessionKind.Play;
-        if (wasPlayMode)
+        if (m_preview is { } preview && ReferenceEquals(preview.session, session))
         {
-            SetEditModePaused(false);
+            m_preview = null;
+        }
+        if (ReferenceEquals(m_playSession, session))
+        {
+            SetEditOutputSuspended(false);
+            m_playSession = null;
         }
         m_sessions.Remove(session);
     }
 
-    private void SetEditModePaused(bool paused)
+    private bool OwnsPreview(
+        RuntimeSession session,
+        AudioVoiceHandle voice
+    ) => !m_disposed && m_preview is { } preview && ReferenceEquals(preview.session, session) && preview.voice == voice;
+
+    private bool ReleasePreview()
     {
-        foreach ((RuntimeSession session, AudioRuntime runtime) in m_sessions)
+        if (m_preview is not { } preview)
         {
-            if (session.options.kind == RuntimeSessionKind.Edit)
+            return false;
+        }
+
+        bool stopped = GetRuntime(preview.session).Stop(preview.voice);
+        m_preview = null;
+        return stopped;
+    }
+
+    private void SetEditOutputSuspended(bool suspended)
+    {
+        List<AudioRuntime> updated = [];
+        try
+        {
+            foreach ((RuntimeSession session, AudioRuntime runtime) in m_sessions)
             {
-                _ = runtime.SetBusPaused(AudioBusID.master, paused);
+                if (session.options.kind == RuntimeSessionKind.Edit)
+                {
+                    runtime.SetHostOutputSuspended(suspended);
+                    updated.Add(runtime);
+                }
             }
+        }
+        catch (Exception failure)
+        {
+            List<Exception> failures = [failure];
+            foreach (AudioRuntime runtime in updated.AsEnumerable().Reverse())
+            {
+                try
+                {
+                    runtime.SetHostOutputSuspended(!suspended);
+                }
+                catch (Exception rollbackFailure)
+                {
+                    failures.Add(rollbackFailure);
+                }
+            }
+            if (failures.Count > 1)
+            {
+                throw new AggregateException("Editor audio mode transition and rollback failed.", failures);
+            }
+            throw;
         }
     }
 

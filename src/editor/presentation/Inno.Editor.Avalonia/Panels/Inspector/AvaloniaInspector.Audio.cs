@@ -1,0 +1,163 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Inno.Assets;
+using Inno.Audio;
+using Inno.Editor.Audio;
+
+namespace Inno.Editor.Avalonia;
+
+internal sealed partial class AvaloniaInspector
+{
+    private AudioClipPreviewControls? m_audioClipPreview;
+    private AudioMixerControls? m_audioMixer;
+
+    private void TryAddAudioClipPreview(AssetPath path)
+    {
+        if (IsInspectorVisible() && m_interactions.TryGetModule(out AudioInspectionModule? audio)
+            && audio?.OpenClip(path) is { } preview
+        ) {
+            m_audioClipPreview = new AudioClipPreviewControls(preview, m_enqueue);
+            m_inspectorProperties.Children.Add(m_audioClipPreview);
+        }
+    }
+
+    private void TryAddAudioMixer(
+        AssetPath path,
+        Type? assetType
+    ) {
+        if (assetType == typeof(AudioMixerAsset) && IsInspectorVisible()
+            && m_interactions.TryGetModule(out AudioInspectionModule? audio) && audio is not null
+        ) {
+            m_audioMixer = new AudioMixerControls(audio, path, m_enqueue);
+            m_inspectorProperties.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Runtime Mixer", m_audioMixer));
+        }
+    }
+
+    private sealed class AudioClipPreviewControls : StackPanel
+    {
+        private readonly AudioClipPreview m_preview;
+        private readonly Button m_play = new() { Content = "Play Preview" };
+        private readonly Button m_stop = new() { Content = "Stop Preview" };
+        private readonly TextBlock m_status = new();
+        private bool m_startRejected;
+
+        internal AudioClipPreviewControls(
+            AudioClipPreview preview,
+            Action<Action> enqueue
+        ) {
+            m_preview = preview;
+            Classes.Add("inspector-fields");
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            controls.Children.Add(m_play);
+            controls.Children.Add(m_stop);
+            AudioClipMetadata metadata = preview.metadata;
+            Children.Add(new TextBlock
+            {
+                Text = $"{metadata.codec} · {metadata.sampleRate:N0} Hz · {metadata.channels} ch · {metadata.duration:g}"
+            });
+            Children.Add(controls);
+            Children.Add(m_status);
+            m_play.Click += (
+                _,
+                _
+            ) => enqueue(() => m_startRejected = !m_preview.Play());
+            m_stop.Click += (
+                _,
+                _
+            ) => enqueue(m_preview.Stop);
+            Refresh();
+        }
+
+        internal bool isCurrent => m_preview.isCurrent;
+
+        internal void Refresh()
+        {
+            AudioPlaybackState state = m_preview.state;
+            string? blocker = m_preview.playbackBlocker;
+            m_play.IsEnabled = blocker is null;
+            m_stop.IsEnabled = state is AudioPlaybackState.Preparing or AudioPlaybackState.Scheduled
+                               or AudioPlaybackState.Playing or AudioPlaybackState.Paused;
+            m_status.Text = state switch
+            {
+                AudioPlaybackState.Preparing => "Preparing preview…",
+                AudioPlaybackState.Playing => "Preview playing",
+                AudioPlaybackState.Paused => "Preview paused",
+                AudioPlaybackState.Completed => "Preview ended",
+                _ when blocker is not null => blocker,
+                _ when m_startRejected => "Preview could not start. See Diagnostics for details.",
+                _ => string.Empty
+            };
+            m_status.IsVisible = m_status.Text.Length > 0;
+        }
+
+        internal void Release() => m_preview.Dispose();
+    }
+
+    private sealed class AudioMixerControls : StackPanel
+    {
+        private readonly AudioInspectionModule m_audio;
+        private readonly Button m_apply = new() { Content = "Audition Saved Mixer" };
+        private readonly TextBlock m_status = new();
+        private readonly TextBlock m_buses = new();
+        private long m_lastRefresh;
+        private bool m_released;
+
+        internal AudioMixerControls(
+            AudioInspectionModule audio,
+            AssetPath path,
+            Action<Action> enqueue
+        ) {
+            m_audio = audio;
+            Classes.Add("inspector-fields");
+            Children.Add(m_apply);
+            Children.Add(m_status);
+            Children.Add(m_buses);
+            m_apply.Click += (
+                _,
+                _
+            ) => enqueue(() =>
+            {
+                if (!m_released && IsEffectivelyVisible)
+                {
+                    m_status.Text = m_audio.AuditionMixer(path)
+                                    ? "Saved mixer is active in Edit Mode."
+                                    : "Could not audition the saved mixer. Check import state and Diagnostics.";
+                    m_lastRefresh = 0;
+                }
+            });
+            Refresh();
+        }
+
+        internal void Refresh()
+        {
+            m_apply.IsEnabled = m_audio.canAudition;
+            if (m_lastRefresh != 0 && Stopwatch.GetElapsedTime(m_lastRefresh) < TimeSpan.FromMilliseconds(250))
+            {
+                return;
+            }
+            m_lastRefresh = Stopwatch.GetTimestamp();
+            if (m_audio.CaptureMixerState() is not { } snapshot)
+            {
+                m_buses.Text = "Audio is unavailable.";
+                return;
+            }
+            m_buses.Text = string.Join(
+                Environment.NewLine,
+                [
+                    $"Device · {snapshot.device}",
+                    $"{snapshot.statistics.activeVoices} active voices · {snapshot.statistics.processorUnderrunFrames} effect underrun frames",
+                    .. snapshot.buses.Select(static bus => (
+                        $"{bus.id} · gain {bus.volume:G4}"
+                        + (bus.muted ? " · muted" : string.Empty)
+                        + (bus.paused ? " · paused" : string.Empty)
+                    ))
+                ]
+            );
+        }
+
+        internal void Release() => m_released = true;
+    }
+}

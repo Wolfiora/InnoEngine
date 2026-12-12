@@ -421,6 +421,24 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
         ) {
             ArgumentNullException.ThrowIfNull(asset);
             var builder = new AudioMixerBuilder();
+            foreach (AudioMixerBusConfiguration bus in asset.buses)
+            {
+                var busID = new AudioBusID(bus.id);
+                builder.AddBus(busID, new AudioBusID(bus.parent), bus.volume, bus.muted);
+                foreach (AudioMixerProcessorConfiguration processor in bus.processors)
+                {
+                    builder.AddProcessor(
+                        busID,
+                        new AudioProcessorConfiguration(
+                            new AudioProcessorID(processor.id),
+                            processor.parameters.Select(static entry => new AudioProcessorParameter(
+                                new AudioParameterID(entry.Key),
+                                entry.Value
+                            ))
+                        )
+                    );
+                }
+            }
             if (!string.IsNullOrWhiteSpace(asset.mixerTypeId))
             {
                 if (!m_mixers.TryGetValue(asset.mixerTypeId, out Type? mixerType))

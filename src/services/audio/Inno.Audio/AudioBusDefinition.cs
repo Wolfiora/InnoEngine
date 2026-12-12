@@ -40,7 +40,7 @@ public sealed class AudioBusDefinition
         {
             throw new ArgumentException("A valid bus identifier is required.", nameof(id));
         }
-        if (volume < 0f)
+        if (!float.IsFinite(volume) || volume < 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(volume));
         }

@@ -19,6 +19,37 @@ namespace Inno.Audio.Runtime.Tests;
 public sealed class AudioPlaybackTests : AudioRuntimeFixture
 {
     [Fact]
+    public void RequiredDecoderMissingCompletesVoiceWithCodecDiagnostic()
+    {
+        var metadata = new AudioClipMetadata(new AudioCodecID("tests/missing"), 2, 48_000, 48_000, 256)
+        {
+            requiresStreamDecoder = true
+        };
+        AudioClipAsset clip = CreateClip(48_000, metadata);
+        Assert.True(clip.metadata!.Value.requiresStreamDecoder);
+        var diagnostics = new DiagnosticHub();
+        var sink = new RecordingSink();
+        diagnostics.RegisterSink(sink);
+        using DiagnosticReporter reporter = diagnostics.CreateReporter(new DiagnosticSource("test.codec", "Audio"));
+        using var runtime = new AudioRuntime(m_types, new ReadyAudioDevice(), m_artifacts, m_events, reporter);
+        using EventHub events = m_events.CreateHub();
+        AudioVoiceCompletedEvent? completed = null;
+        events.Listen<AudioVoiceCompletedEvent>(value => completed = value);
+
+        AudioVoiceHandle voice = runtime.Play(clip);
+        runtime.Update(0f);
+        m_events.Flush();
+
+        Assert.Equal(voice, completed!.voice);
+        Assert.Equal(AudioCompletionReason.DecodeFailed, completed.reason);
+        Assert.Contains(sink.issues, issue => (
+            issue.code == "AUDIO_CLIP_PREPARATION_FAILED"
+            && issue.message.Contains("tests/missing", StringComparison.Ordinal)
+        ));
+        Assert.Empty(m_artifacts.retainedKeys);
+    }
+
+    [Fact]
     public void InvalidPlaybackOptionsDoNotStealOrAcquireAnArtifact()
     {
         using AudioRuntime runtime = CreateRuntime(maxVoices: 1);

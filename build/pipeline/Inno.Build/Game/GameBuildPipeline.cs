@@ -174,6 +174,19 @@ internal sealed class GameBuildPipeline
 
             AssetRuntimeContentInfo assetInfo = await assetExportTask.ConfigureAwait(false);
             await targetContentTask.ConfigureAwait(false);
+            EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
+            BuildDiagnostic[] audioDiagnostics = AudioDeploymentValidation.Validate(
+                m_assets,
+                assetInfo.entries,
+                assemblies.Concat(Directory.EnumerateFiles(Path.Combine(supportPack, "References"), "*.dll")),
+                target.runtimeIdentifier,
+                stagingToken
+            );
+            EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
+            if (audioDiagnostics.Length > 0)
+            {
+                return BuildResult.Failure(request.profile.target, audioDiagnostics);
+            }
             await BuildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
                 .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
