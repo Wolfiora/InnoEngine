@@ -73,6 +73,11 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
             snapshot = snapshot.WithDevices(m_connections.Select(static device => device.Capture()), m_changes);
             m_changes.Clear();
         }
+        if (snapshot.changes.Any(static change => change.kind == InputChangeKind.FocusLost))
+        {
+            m_textRequest?.Dispose();
+        }
+        EvaluateActions();
         OwnFrameScope(InputExecutionContext.EnterScope(this));
     }
 
@@ -82,6 +87,10 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     protected override void OnStop()
     {
         m_accepting = false;
+        m_routeActions = null;
+        m_actionEvaluator.Retire();
+        snapshot = InputSnapshot.empty;
+        actions = InputActionFrame.empty;
         List<Exception>? failures = null;
         try
         {

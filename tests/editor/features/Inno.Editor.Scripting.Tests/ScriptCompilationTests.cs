@@ -967,6 +967,38 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void InputActionsAndBindingEditsUseTheirDeclaredScriptScopes()
+    {
+        m_fixture.Write("InputActionProbe.cs", """
+            using InnoEngine.Input;
+
+            public static class InputActionProbe
+            {
+                public static bool Tapped()
+                    => Input.actions.TryGetAction("confirm", out InputActionState action) && action.pressed;
+            }
+            """);
+        const string EDIT = """
+            using InnoEditor.Assets;
+            using InnoEditor.PlayMode;
+
+            public static class InputEditProbe
+            {
+                public static InputBindingEdit Build(EditorInputMonitor monitor)
+                    => new() { actionID = monitor.actions.edges[0].actionID };
+            }
+            """;
+        m_fixture.Write("InputEditProbe.cs", EDIT);
+        ScriptCompilationResult runtimeResult = m_fixture.Compile();
+        Assert.False(runtimeResult.success);
+        m_fixture.Move("InputEditProbe.cs", "InputEditProbe.editor.cs");
+        ScriptCompilationResult editorResult = m_fixture.Compile();
+        Assert.True(editorResult.success, FormatDiagnostics(editorResult));
+        ScriptCompilationResult playerResult = m_fixture.CompileRuntimeDeployment();
+        Assert.True(playerResult.success, FormatDiagnostics(playerResult));
+    }
+
+    [Fact]
     public void RuntimeSourceCannotReferenceEditorApiButEditorSourceCan()
     {
         const string SOURCE = """

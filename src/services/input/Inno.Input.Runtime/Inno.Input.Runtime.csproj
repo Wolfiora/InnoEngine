@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Inno.Input/Inno.Input.csproj" />
+    <ProjectReference Include="../../storage/Inno.Storage/Inno.Storage.csproj" />
     <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>

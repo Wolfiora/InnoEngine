@@ -15,6 +15,30 @@ public static class Input
     public static InputSnapshot snapshot => InputExecutionContext.current.snapshot;
 
     /// <summary>
+    /// Gets the action values and ordered activation edges evaluated for the current runtime frame.
+    /// A host that only supplies raw input has no action frame.
+    /// </summary>
+    public static InputActionFrame actions
+        => InputExecutionContext.current is IInputActionService service ? service.actions : InputActionFrame.empty;
+
+    /// <summary>
+    /// Sets whether a map is evaluated beginning with the next runtime frame.
+    /// </summary>
+    /// <param name="mapID">
+    /// The stable, case-sensitive ID of an authored map.
+    /// </param>
+    /// <param name="enabled">
+    /// Whether the map participates in input evaluation.
+    /// </param>
+    /// <returns>
+    /// Whether the host supplies an action service and the active profile declared the map.
+    /// </returns>
+    public static bool SetActionMapEnabled(
+        string mapID,
+        bool enabled
+    ) => InputExecutionContext.current is IInputActionService service && service.SetActionMapEnabled(mapID, enabled);
+
+    /// <summary>
     /// Gets the current pointer position in window coordinates.
     /// </summary>
     public static Vector2 mousePosition => snapshot.mousePosition;

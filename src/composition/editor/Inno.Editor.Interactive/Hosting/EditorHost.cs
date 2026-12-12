@@ -33,6 +33,7 @@ using Inno.Editor.Project;
 using Inno.Editor.Rendering;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Platform;
 using Inno.Rendering;
@@ -731,7 +732,11 @@ internal sealed class EditorHost : ShellHost
                         new StorageScope(owner.options.applicationID)
                     )
                 ),
-                activeAudio.BindRuntimeSubsystem(owner)
+                activeAudio.BindRuntimeSubsystem(owner),
+                inputProfile: () => owner.options.kind != RuntimeSessionKind.Edit
+                                    && activeAuthoring.settings.TryGet(InputProjectSettings.settingID, out InputProjectSettings? input)
+                                    ? input?.profile
+                                    : null
             )
         );
     }

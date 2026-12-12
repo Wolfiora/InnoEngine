@@ -16,7 +16,7 @@ namespace Inno.Editor.Assets;
 /// Owns the default editor for native data assets and publishes detached Inspector values.
 /// </summary>
 [EditorModule("assets.data-documents", order: 160)]
-public sealed class DataAssetDocuments : EditorModule
+public sealed partial class DataAssetDocuments : EditorModule
 {
     internal const string HISTORY = "inno.data-asset/draft";
     private readonly AssetPipeline m_assets;

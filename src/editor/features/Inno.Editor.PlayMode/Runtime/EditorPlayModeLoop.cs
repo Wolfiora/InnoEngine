@@ -18,6 +18,11 @@ public sealed class EditorPlayModeLoop
     public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
 
     /// <summary>
+    /// Gets the immutable action results for the last Play input frame, or an empty frame outside Play.
+    /// </summary>
+    public InputActionFrame inputActions => m_owner?.inputActions ?? InputActionFrame.empty;
+
+    /// <summary>
     /// Advances the active simulation by one complete frame when Play Mode is running.
     /// </summary>
     /// <param name="deltaTime">

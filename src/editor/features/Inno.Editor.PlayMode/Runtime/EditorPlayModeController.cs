@@ -402,6 +402,11 @@ public sealed class EditorPlayModeController :
            ? m_runtimeSession!.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
            : InputSnapshot.empty;
 
+    internal InputActionFrame inputActions
+        => m_state == EditorPlayModeState.Playing
+           ? m_runtimeSession!.subsystems.GetRequiredSubsystem<InputRuntime>().actions
+           : InputActionFrame.empty;
+
     internal void Quiesce()
     {
         if (m_disposed)

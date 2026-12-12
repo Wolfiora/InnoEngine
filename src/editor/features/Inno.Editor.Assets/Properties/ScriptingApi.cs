@@ -20,6 +20,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AssetDraftAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetDraftEdit), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(DataAssetPropertyEdit), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(InputBindingEdit), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(DataAssetDocuments), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(DataAssetInspection), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(DataAssetProperty), ScriptingApiScope.Editor)]
