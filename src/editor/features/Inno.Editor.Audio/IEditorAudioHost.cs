@@ -45,6 +45,14 @@ public interface IEditorAudioHost : IDisposable
     bool CanPlayPreview(RuntimeSession session);
 
     /// <summary>
+    /// Releases the active preview and suspends Edit output while a Play worker owns simulation.
+    /// </summary>
+    /// <returns>
+    /// A lease to retire after the Play worker has exited.
+    /// </returns>
+    IDisposable SuspendForPlayWorker();
+
+    /// <summary>
     /// Describes whether the selected clip can be auditioned in the active Edit session.
     /// </summary>
     /// <param name="session">

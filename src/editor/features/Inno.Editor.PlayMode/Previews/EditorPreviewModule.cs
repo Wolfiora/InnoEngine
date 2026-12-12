@@ -465,6 +465,7 @@ internal sealed class EditorPreviewModule(
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    discoverSubsystems = options.execution is null,
                     randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,

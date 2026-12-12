@@ -170,6 +170,31 @@ public sealed class EditorAudioHostTests : IDisposable
         Assert.False(host.StopPreview(edit, newVoice));
     }
 
+    [Fact]
+    public void PlayWorkerLeaseRetiresPreviewUntilTheWorkerExits()
+    {
+        using var host = new EditorAudioHost(
+            m_engine.types,
+            m_artifacts,
+            m_engine.diagnostics,
+            deviceFactory: static () => new MutedAudioDevice()
+        );
+        using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "worker-edit"));
+        AudioClipAsset clip = CreateClip();
+        AudioVoiceHandle preview = host.PlayPreview(edit, clip);
+        Assert.True(preview.isValid);
+
+        using (host.SuspendForPlayWorker())
+        {
+            Assert.False(host.CanPlayPreview(edit));
+            Assert.False(host.PlayPreview(edit, clip).isValid);
+            Assert.Equal(AudioPlaybackState.Invalid, host.GetPreviewState(edit, preview));
+            Assert.Throws<InvalidOperationException>(() => host.SuspendForPlayWorker());
+        }
+
+        Assert.True(host.PlayPreview(edit, clip).isValid);
+    }
+
     private RuntimeSessionOptions CreateOptions(
         IEditorAudioHost host,
         RuntimeSessionKind kind,

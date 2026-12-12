@@ -669,7 +669,9 @@ internal sealed class EditorHost : ShellHost
                                 () => source.connectedGamepads
                             )
                         );
-                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring);
+                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring)
+                            .Where(static binding => binding.implementation != typeof(AudioRuntime))
+                            .ToArray();
                     }
                 },
                 new EditorAutomationServerOptions

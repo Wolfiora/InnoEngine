@@ -5,10 +5,14 @@ using System.Threading;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
+using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Content;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Editor.Audio;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
@@ -52,6 +56,9 @@ public static class EditorScriptExecution
     /// <param name="createRendering">
     /// The explicit platform factory for a worker-owned offscreen device and its composition programs.
     /// </param>
+    /// <param name="createAudioDevice">
+    /// The device factory chosen by the shipped product for worker-local audio.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
@@ -61,6 +68,7 @@ public static class EditorScriptExecution
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
+        Func<IAudioDevice>? createAudioDevice = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -72,6 +80,13 @@ public static class EditorScriptExecution
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
+            using DiagnosticLogSink? audioDiagnostics = createAudioDevice is null
+                                                        ? null
+                                                        : new DiagnosticLogSink(host.diagnostics, host.logs);
+            if (createAudioDevice is not null)
+            {
+                host.logs.RegisterSink(new ConsoleLogSink(useColors: false));
+            }
             (string path, string fingerprint)? contentPack = ScriptExecutionWorker.LoadCompilation(
                 channel,
                 projectDirectory,
@@ -92,6 +107,7 @@ public static class EditorScriptExecution
             using PackContentStore? content = contentPack is { } pack
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
+            byte[]? audioSettings = createAudioDevice is null ? null : ReadAudioSettings(content);
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -127,7 +143,7 @@ public static class EditorScriptExecution
                 kind = kind,
                 contentStore = content,
                 randomSeed = seed,
-                createSubsystems = _ =>
+                createSubsystems = owner =>
                 {
                     List<RuntimeSubsystemBinding> bindings =
                     [
@@ -137,6 +153,27 @@ public static class EditorScriptExecution
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         bindings.Add(RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage())));
+                    }
+                    if (createAudioDevice is not null && audioSettings is not null)
+                    {
+                        bindings.Add(
+                            RuntimeSubsystemBinding.For<AudioRuntime>(context =>
+                            {
+                                EditorAudioHost audio = context.resources.Own(
+                                    new EditorAudioHost(
+                                        host.types,
+                                        owner.assets,
+                                        host.diagnostics,
+                                        createAudioDevice,
+                                        () => host.serialization.Deserialize<AudioProjectSettings>(
+                                            audioSettings,
+                                            AssetSerializationContext.Create(owner.assets)
+                                        )
+                                    )
+                                );
+                                return (AudioRuntime)audio.BindRuntimeSubsystem(owner).Create(context);
+                            })
+                        );
                     }
                     return bindings;
                 }
@@ -156,6 +193,7 @@ public static class EditorScriptExecution
                 RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
+                    using IDisposable? audio = EnterAudioScope(candidate);
                     candidate.RestoreSceneSet(
                         start.scene.scenes,
                         start.scene.activeSceneID,
@@ -271,6 +309,7 @@ public static class EditorScriptExecution
 
             void Restore(ScriptExecutionSceneSet snapshot)
             {
+                using IDisposable? audio = EnterAudioScope(world);
                 preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
                 if (!snapshot.simulationState.IsEmpty)
                 {
@@ -544,6 +583,22 @@ public static class EditorScriptExecution
             world.scenes.activeScene?.identity.persistentID,
             scenes
         );
+    }
+
+    private static IDisposable? EnterAudioScope(RuntimeSession world)
+        => world.subsystems.TryGetSubsystem(out AudioRuntime? audio) ? audio!.EnterExecutionScope() : null;
+
+    private static byte[] ReadAudioSettings(PackContentStore? content)
+    {
+        if (content is null)
+        {
+            throw new InvalidDataException("The Editor audio worker requires a runtime content pack.");
+        }
+        using ContentReadLease document = content.Acquire(new ContentKey(AudioProjectSettings.SETTING_PROTOCOL_ID + ".inno"));
+        using Stream stream = document.OpenRead();
+        var bytes = new byte[checked((int)document.entry.length)];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     private static PackContentStore OpenContent(

@@ -39,7 +39,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         SerializationRegistry serialization
     ) {
         m_resources = resources;
-        m_executionContent = resources.Own(new EditorExecutionContent(projectDirectory, assets, serialization));
+        m_executionContent = resources.Own(new EditorExecutionContent(projectDirectory, assets, settings, serialization));
         this.projectDirectory = projectDirectory;
         this.settings = settings;
         this.assets = assets;

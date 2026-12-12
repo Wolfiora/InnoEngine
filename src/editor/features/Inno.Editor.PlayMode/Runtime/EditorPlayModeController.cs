@@ -59,6 +59,7 @@ public sealed class EditorPlayModeController :
     private IDisposable? m_presentationSuspension;
     private (int width, int height)? m_outputSize;
     private ScriptExecutionSession? m_execution;
+    private IDisposable? m_workerAudioLease;
     private IDisposable? m_liveCompilation;
     private IInputBackend? m_input;
     private InputSnapshot m_snapshot = InputSnapshot.empty;
@@ -584,6 +585,7 @@ public sealed class EditorPlayModeController :
             {
                 if (m_execution is null)
                 {
+                    m_workerAudioLease ??= m_audio?.SuspendForPlayWorker();
                     ScriptCompilationResult result = m_compilationTicket?.result
                                                      ?? throw new InvalidOperationException("Play requires a completed compilation.");
                     m_execution = execution.createSession();
@@ -598,6 +600,7 @@ public sealed class EditorPlayModeController :
                     kind = RuntimeSessionKind.Play,
                     applicationID = m_runtimeOptions.applicationID,
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    discoverSubsystems = false,
                     assetLookup = m_runtimeOptions.assetLookup,
                     referenceResolvers = m_runtimeOptions.referenceResolvers
                 });
@@ -679,8 +682,9 @@ public sealed class EditorPlayModeController :
         // The owner thread hands admission to the retirement reservation before it can process another frame.
         m_generationLease?.Dispose();
         m_generationLease = null;
-        if (m_sceneLease is null && m_runtimeSession is null && m_historyIsolation is null)
-        {
+        if (m_sceneLease is null && m_runtimeSession is null && m_execution is null
+            && m_workerAudioLease is null && m_historyIsolation is null
+        ) {
             return;
         }
         if (m_retirementReservation is null && m_engineHost.generations.state == GenerationState.Ready)
@@ -713,6 +717,7 @@ public sealed class EditorPlayModeController :
         DisposeResource(ref m_presentation, ref m_retirementFailures);
         DisposeResource(ref m_presentationSuspension, ref m_retirementFailures);
         DisposeResource(ref m_execution, ref m_retirementFailures);
+        DisposeResource(ref m_workerAudioLease, ref m_retirementFailures);
         DisposeResource(ref m_runtimeSession, ref m_retirementFailures);
         DisposeResource(ref m_historyIsolation, ref m_retirementFailures);
         if (m_retirementFailures is not null)

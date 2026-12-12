@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Inno.Adapter.Audio;
+using Inno.Adapter.Audio.MiniAudio;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Editor.Application;
 using Inno.Editor.ScriptExecution;
@@ -30,6 +32,7 @@ internal static class EditorExecutionEntry
             DesktopComposition.CreateEngineHost,
             CreateModuleSource,
             DesktopComposition.CreateExecutionRendering,
+            createAudioDevice: static () => new MiniAudioBackendProvider().CreateDevice(new AudioBackendOptions()),
             cancellationToken: cancellationToken
         );
         return 0;

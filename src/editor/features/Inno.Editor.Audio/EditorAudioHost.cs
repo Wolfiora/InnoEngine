@@ -30,6 +30,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly bool m_allowMutedDeviceFallback;
     private (RuntimeSession session, AudioVoiceHandle voice)? m_preview;
     private RuntimeSession? m_playSession;
+    private PlayWorkerAudioLease? m_playWorker;
     private bool m_disposed;
 
     /// <summary>
@@ -119,8 +120,23 @@ public sealed class EditorAudioHost : IEditorAudioHost
 
     /// <inheritdoc/>
     public bool CanPlayPreview(RuntimeSession session)
-        => !m_disposed && m_playSession is null && session.options.kind == RuntimeSessionKind.Edit
+        => !m_disposed && m_playSession is null && m_playWorker is null && session.options.kind == RuntimeSessionKind.Edit
            && m_sessions.ContainsKey(session);
+
+    /// <inheritdoc/>
+    public IDisposable SuspendForPlayWorker()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_playSession is not null || m_playWorker is not null)
+        {
+            throw new InvalidOperationException("Play Mode already owns audio.");
+        }
+        var lease = new PlayWorkerAudioLease(this);
+        ReleasePreview();
+        SetEditOutputSuspended(true);
+        m_playWorker = lease;
+        return lease;
+    }
 
     /// <inheritdoc/>
     public string? GetPreviewBlocker(
@@ -290,7 +306,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             throw new InvalidOperationException("The runtime session already owns an Editor audio generation.");
         }
         if (session.options.kind == RuntimeSessionKind.Play
-            && m_sessions.Keys.Any(static active => active.options.kind == RuntimeSessionKind.Play)
+            && (m_playWorker is not null || m_sessions.Keys.Any(static active => active.options.kind == RuntimeSessionKind.Play))
         ) {
             throw new InvalidOperationException("Only one isolated Play Mode audio generation may be active.");
         }
@@ -332,7 +348,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 SetEditOutputSuspended(true);
                 m_playSession = session;
             }
-            else if (session.options.kind == RuntimeSessionKind.Edit && m_playSession is not null)
+            else if (session.options.kind == RuntimeSessionKind.Edit && (m_playSession is not null || m_playWorker is not null))
             {
                 runtime.SetHostOutputSuspended(true);
             }
@@ -491,6 +507,23 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 throw new AggregateException("Editor audio mode transition and rollback failed.", failures);
             }
             throw;
+        }
+    }
+
+    private sealed class PlayWorkerAudioLease(EditorAudioHost owner) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (!ReferenceEquals(owner.m_playWorker, this))
+            {
+                return;
+            }
+            if (!owner.m_disposed)
+            {
+                owner.SetEditOutputSuspended(false);
+            }
+            owner.m_playWorker = null;
         }
     }
 

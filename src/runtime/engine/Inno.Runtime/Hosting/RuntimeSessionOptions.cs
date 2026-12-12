@@ -88,6 +88,12 @@ public sealed record RuntimeSessionOptions
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
 
     /// <summary>
+    /// Gets or initializes whether the session activates catalog-discovered subsystems.
+    /// Disable for a local presentation session when another process owns execution.
+    /// </summary>
+    public bool discoverSubsystems { get; init; } = true;
+
+    /// <summary>
     /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating
     /// system entropy.
     /// </summary>
