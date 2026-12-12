@@ -22,11 +22,15 @@ namespace Inno.Scripting.Execution;
 /// <param name="modules">
 /// The ordered module graph consuming the closure.
 /// </param>
+/// <param name="contentPack">
+/// The runtime content pack included in the artifact inventory, or null for a generation without deployed assets.
+/// </param>
 public sealed record ScriptExecutionGeneration(
     string revision,
     Guid directoryID,
     IReadOnlyDictionary<string, string> artifacts,
-    IReadOnlyList<ScriptExecutionModule> modules
+    IReadOnlyList<ScriptExecutionModule> modules,
+    string? contentPack = null
 ) {
     private const byte PREPARE = 1;
     private const byte PREPARED = 2;

@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Content;
 using Inno.Core.IO;
+using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Editor.ScriptExecution;
 using Inno.Runtime;
@@ -44,9 +49,10 @@ public sealed class ScriptExecutionGenerationTests
         byte[] image = EmitProbe();
         string trace = Path.Combine(project, "frame-trace.txt");
         string error = Path.Combine(project, "worker-failure.log");
-        ScriptExecutionSceneSet sceneSet = CaptureSceneSet(trace);
         try
         {
+            (ScriptExecutionSceneSet sceneSet, byte[] content) = CaptureSceneSet(project, trace);
+            File.Delete(Path.Combine(project, "Assets", "probe.txt"));
             await using var supervisor = new ScriptExecutionSupervisor(
                 build,
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
@@ -57,25 +63,41 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
-            Assert.Equal("Awake|Update|Update", await File.ReadAllTextAsync(trace));
+            Assert.Equal("Awake:worker text|Update|Update", await File.ReadAllTextAsync(trace));
             await Assert.ThrowsAsync<InvalidDataException>(
                 () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
             );
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
+            await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
+            Assert.True(supervisor.HasAuthority(first));
             Assert.True(await StageAsync(third, sceneSet));
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
-            Assert.Equal("Awake|Update", await File.ReadAllTextAsync(trace));
+            Assert.Equal("Awake:worker text|Update", await File.ReadAllTextAsync(trace));
             Assert.True(await supervisor.RetireInactiveAsync());
 
             async Task<bool> StageAsync(
                 ScriptExecutionIdentity identity,
-                ScriptExecutionSceneSet state
+                ScriptExecutionSceneSet state,
+                bool corruptPack = false
             ) {
                 ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
                 ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
+                string fingerprint = Convert.ToHexString(SHA256.HashData(content));
+                string packName = $"content-{fingerprint}.pack";
+                byte[] pack = (byte[])content.Clone();
+                if (corruptPack)
+                {
+                    pack[^1] ^= 1;
+                }
+                await File.WriteAllBytesAsync(Path.Combine(directory.directory, packName), pack);
+                generation = generation with
+                {
+                    artifacts = new Dictionary<string, string>(generation.artifacts) { [packName] = fingerprint },
+                    contentPack = packName
+                };
                 return await supervisor.StageAsync(
                     identity,
                     directory,
@@ -152,22 +174,64 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
-    private static ScriptExecutionSceneSet CaptureSceneSet(string trace)
-    {
+    private static (ScriptExecutionSceneSet sceneSet, byte[] content) CaptureSceneSet(
+        string project,
+        string trace
+    ) {
+        string assetRoot = Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName;
+        File.WriteAllText(Path.Combine(assetRoot, "probe.txt"), "worker text");
         using EngineHost source = ScriptExecutionTestHost.CreateHost();
+        using var assets = new AssetPipeline(
+            source.modules,
+            source.types,
+            source.serialization,
+            new IdentityAllocator(),
+            source.diagnostics,
+            source.logs,
+            AssetPipelineOptions.Create(assetRoot, Path.Combine(project, "Library")) with { enableFileSystemWatcher = false }
+        );
         using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         using IDisposable scope = session.EnterExecutionScope();
         GameScene first = session.scenes.LoadNewSceneAdditive("First");
         GameScene second = session.scenes.LoadNewSceneAdditive("Active");
-        first.CreateObject("Probe").AddComponent<ActivationProbe>().trace = trace;
-        return new ScriptExecutionSceneSet(
+        ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
+        probe.trace = trace;
+        probe.asset = assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
+        SerializationContext context = AssetSerializationContext.Create(assets);
+        var sceneSet = new ScriptExecutionSceneSet(
             second.identity.persistentID,
             [
-                source.serialization.Serialize(first, SerializationContext.empty),
-                source.serialization.Serialize(second, SerializationContext.empty)
+                source.serialization.Serialize(first, context),
+                source.serialization.Serialize(second, context)
             ]
         );
+        string exported = Path.Combine(project, "Exported");
+        assets.ExportRuntimeArtifacts(exported);
+        using SerializationGeneration serialization = source.serialization.CaptureGeneration();
+        return (sceneSet, PackContent(exported, serialization));
+    }
+
+    private static byte[] PackContent(
+        string root,
+        SerializationGeneration serialization
+    ) {
+        using var bytes = new MemoryStream();
+        using (var archive = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            List<ContentEntry> entries = [];
+            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                var key = new ContentKey(Path.GetRelativePath(root, file).Replace('\\', '/'));
+                byte[] payload = File.ReadAllBytes(file);
+                using Stream output = archive.CreateEntry(key.value!).Open();
+                output.Write(payload);
+                entries.Add(new ContentEntry(key, payload.Length, Convert.ToHexString(SHA256.HashData(payload))));
+            }
+            using Stream index = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
+            index.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), serialization));
+        }
+        return bytes.ToArray();
     }
 
     private static byte[] EmitProbe()
@@ -209,7 +273,14 @@ public sealed class ScriptExecutionGenerationTests
         [SerializableProperty]
         public string trace { get; set; } = string.Empty;
 
-        protected override void Awake() => File.WriteAllText(trace, "Awake");
+        [SerializableProperty]
+        public TextAsset? asset { get; set; }
+
+        protected override void Awake()
+        {
+            TextAsset resolved = asset ?? throw new InvalidOperationException("The worker could not resolve the scene asset.");
+            File.WriteAllText(trace, "Awake:" + resolved.content);
+        }
 
         protected override void Update() => File.AppendAllText(trace, "|Update");
     }

@@ -69,7 +69,10 @@ public static class ScriptExecutionWorker
     /// <param name="cancellationToken">
     /// Cancels verification and loading of the compiled generation.
     /// </param>
-    public static void LoadCompilation(
+    /// <returns>
+    /// The verified runtime content pack path and SHA-256 identity, or null for a generation without deployed assets.
+    /// </returns>
+    public static (string path, string fingerprint)? LoadCompilation(
         ScriptExecutionChannel channel,
         string projectDirectory,
         ModuleHost modules,
@@ -96,6 +99,7 @@ public static class ScriptExecutionWorker
             load.Complete();
         }
         ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+        return generation.contentPack is string file ? (Path.Combine(directory, file), generation.artifacts[file]) : null;
     }
 
     private static async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(

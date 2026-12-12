@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Threading;
+using Inno.Content;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -52,7 +54,7 @@ public static class EditorScriptExecution
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            ScriptExecutionWorker.LoadCompilation(
+            (string path, string fingerprint)? contentPack = ScriptExecutionWorker.LoadCompilation(
                 channel,
                 projectDirectory,
                 host.modules,
@@ -67,11 +69,16 @@ public static class EditorScriptExecution
             {
                 return;
             }
-            using RuntimeSession world = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+            using PackContentStore? content = contentPack is { } pack
+                                              ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
+                                              : null;
+            using RuntimeSession world = host.CreateSession(
+                new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content }
+            );
             float? nextFrame;
             using (world.scenes.SuspendLifecycle())
             {
-                world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID, SerializationContext.empty.With(world.references));
+                world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
                 ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                 nextFrame = ReadFrame();
             }
@@ -84,5 +91,16 @@ public static class EditorScriptExecution
 
             float? ReadFrame() => ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
         }
+    }
+
+    private static PackContentStore OpenContent(
+        string path,
+        string fingerprint,
+        EngineHost host,
+        CancellationToken cancellationToken
+    ) {
+        var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
+        using SerializationGeneration serialization = host.serialization.CaptureGeneration();
+        return ContentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
     }
 }

@@ -157,7 +157,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string projectDirectory,
         ScriptCompilationResult compilation,
         CancellationToken cancellationToken = default
-    ) => StageCompilationAsync(identity, projectDirectory, compilation, new ScriptExecutionSceneSet(null, []), cancellationToken);
+    ) => StageCompilationAsync(
+        identity,
+        projectDirectory,
+        compilation,
+        new ScriptExecutionSceneSet(null, []),
+        contentPackPath: null,
+        cancellationToken
+    );
 
     /// <summary>
     /// Prepares the compiled generation and restores its initial runtime scene set.
@@ -174,6 +181,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <param name="sceneSet">
     /// The detached scene set that must be restored before publication.
     /// </param>
+    /// <param name="contentPackPath">
+    /// The optional immutable runtime content pack named by its SHA-256 identity.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation and retires the candidate.
     /// </param>
@@ -185,7 +195,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string projectDirectory,
         ScriptCompilationResult compilation,
         ScriptExecutionSceneSet sceneSet,
-        CancellationToken cancellationToken
+        string? contentPackPath = null,
+        CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(compilation);
         ArgumentNullException.ThrowIfNull(sceneSet);
@@ -198,7 +209,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 cancellationToken
             ) =>
             {
-                await artifacts.PrepareAsync(compilation, channel, cancellationToken).ConfigureAwait(false);
+                await artifacts.PrepareAsync(compilation, contentPackPath, channel, cancellationToken).ConfigureAwait(false);
                 await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
             },
             cancellationToken

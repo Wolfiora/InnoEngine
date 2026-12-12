@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Scene;
 
@@ -18,7 +19,7 @@ public sealed partial class RuntimeSession
     /// The persistent identity of a scene in the payload set, or null to keep the first restored scene active.
     /// </param>
     /// <param name="context">
-    /// The destination owner's serialization services for resolving persistent references.
+    /// The destination owner's serialization services, or null to resolve references through this session.
     /// </param>
     /// <remarks>
     /// Call on the session owner before it starts advancing frames. Failure unloads scenes restored by this call.
@@ -26,17 +27,18 @@ public sealed partial class RuntimeSession
     public void RestoreSceneSet(
         IReadOnlyList<ReadOnlyMemory<byte>> payloads,
         Guid? activeSceneID,
-        SerializationContext context
+        SerializationContext? context = null
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(payloads);
-        ArgumentNullException.ThrowIfNull(context);
         using IDisposable admission = m_host.generations.AcquireRead("restore a runtime scene set");
         using IDisposable scope = EnterExecutionScope();
         if (scenes.loadedScenes.Count != 0)
         {
             throw new InvalidOperationException("Restoring a scene set requires an empty runtime world.");
         }
+        context ??= (m_snapshotAssets is { } assets ? AssetSerializationContext.Create(assets) : SerializationContext.empty)
+            .With(m_references);
         using SerializationGeneration serialization = m_host.serialization.CaptureGeneration();
         try
         {

@@ -17,6 +17,8 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private const int ARTIFACT_LIMIT = 16_384;
     private const long BYTE_LIMIT = 4L * 1024 * 1024 * 1024;
     private const int COPY_BUFFER_SIZE = 65_536;
+    private const string CONTENT_PREFIX = "content-";
+    private const string CONTENT_SUFFIX = ".pack";
 
     private readonly string m_root;
     private string? m_directory;
@@ -42,6 +44,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
 
     internal async Task PrepareAsync(
         ScriptCompilationResult compilation,
+        string? contentPackPath,
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -50,6 +53,17 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             throw new InvalidOperationException("Execution requires a published script compilation.");
         }
         string revision = Path.GetFileName(source);
+        string? packName = null;
+        IReadOnlyDictionary<string, string> fingerprints = compilation.artifactFingerprints;
+        if (contentPackPath is not null)
+        {
+            contentPackPath = Path.GetFullPath(contentPackPath);
+            packName = Path.GetFileName(contentPackPath);
+            string packHash = ReadPackHash(packName);
+            var combined = new Dictionary<string, string>(fingerprints, StringComparer.Ordinal);
+            combined.Add(packName, packHash);
+            fingerprints = combined;
+        }
         await RetireExitedArtifactsAsync(cancellationToken).ConfigureAwait(false);
         Guid directoryID = Guid.NewGuid();
         string path = await ProcessOwnedDirectory
@@ -59,7 +73,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         var generation = new ScriptExecutionGeneration(
             revision,
             directoryID,
-            compilation.artifactFingerprints,
+            fingerprints,
             compilation.moduleDeployments.Select(static module => new ScriptExecutionModule(
                 module.moduleName,
                 Path.GetFileName(module.mainAssemblyPath),
@@ -69,7 +83,8 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
                 module.upstreamModuleNames,
                 module.assemblyScopes.ToDictionary(static entry => entry.Key, static entry => entry.Value == AssemblyScope.Editor),
                 module.managedDependencyNames
-            )).ToArray()
+            )).ToArray(),
+            packName
         );
         Validate(generation);
         long remaining = BYTE_LIMIT;
@@ -77,7 +92,9 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         foreach (string file in generation.artifacts.Keys)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string input = PathBoundary.RequireUnlinkedPath(source, Path.Combine(source, file));
+            string input = file == packName
+                           ? PathBoundary.RequireUnlinkedPath(Path.GetDirectoryName(contentPackPath!)!, contentPackPath!)
+                           : PathBoundary.RequireUnlinkedPath(source, Path.Combine(source, file));
             using var reader = new FileStream(
                 input,
                 FileMode.Open,
@@ -181,6 +198,17 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private static string GetRoot(string projectDirectory)
         => Path.Combine(Path.GetFullPath(projectDirectory), "Library", "Artifacts", "ScriptExecution");
 
+    private static string ReadPackHash(string name)
+    {
+        if (name.Length != CONTENT_PREFIX.Length + 64 + CONTENT_SUFFIX.Length
+            || !name.StartsWith(CONTENT_PREFIX, StringComparison.Ordinal)
+            || !name.EndsWith(CONTENT_SUFFIX, StringComparison.Ordinal)
+        ) {
+            throw new InvalidDataException("The runtime content pack name does not declare its SHA-256 identity.");
+        }
+        return name[CONTENT_PREFIX.Length..^CONTENT_SUFFIX.Length];
+    }
+
     private static void Validate(ScriptExecutionGeneration generation)
     {
         if (generation.revision is not { Length: 64 } || !generation.revision.All(char.IsAsciiHexDigit)
@@ -200,6 +228,11 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             ) {
                 throw new InvalidDataException("The script execution generation contains an invalid artifact.");
             }
+        }
+        if (generation.contentPack is string pack
+            && (!generation.artifacts.TryGetValue(pack, out string? packFingerprint) || packFingerprint != ReadPackHash(pack))
+        ) {
+            throw new InvalidDataException("The runtime content pack does not match the verified artifact inventory.");
         }
         var modules = new HashSet<string>(StringComparer.Ordinal);
         foreach (ScriptExecutionModule module in generation.modules)
