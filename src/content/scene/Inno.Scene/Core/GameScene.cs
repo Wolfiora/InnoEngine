@@ -6,6 +6,7 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene.Components;
 using Inno.Scene.Layers;
+using Inno.Scripting.Api;
 
 namespace Inno.Scene;
 
@@ -20,6 +21,7 @@ public sealed class GameScene : EngineObject, ISerializable
     private readonly HierarchyService m_hierarchy;
     private readonly ActivationService m_activation = new();
     private readonly SceneSystemScheduler m_systems;
+    private ulong m_metadataRevision;
     private string m_name;
     private SceneWorld? m_ownerWorld;
     private bool m_isLoaded;
@@ -58,7 +60,12 @@ public sealed class GameScene : EngineObject, ISerializable
         set
         {
             EnsureNotDestroyed();
-            m_name = value ?? string.Empty;
+            string next = value ?? string.Empty;
+            if (next != m_name)
+            {
+                m_name = next;
+                m_metadataRevision++;
+            }
         }
     }
 
@@ -75,6 +82,14 @@ public sealed class GameScene : EngineObject, ISerializable
     /// identity, data format or guarantee that object properties remain unchanged.
     /// </remarks>
     public ulong hierarchyRevision => m_hierarchy.revision;
+
+    /// <summary>
+    /// Gets the scene-local revision of the hierarchy, object metadata, components and systems.
+    /// Compare only within this scene instance. Ordinary component property writes use separate inspection.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong presentationRevision
+        => unchecked(hierarchyRevision + (ulong)structureRevision + m_metadataRevision + m_systems.revision);
 
     /// <summary>
     /// Creates a game object with a mandatory transform component.
@@ -417,7 +432,7 @@ public sealed class GameScene : EngineObject, ISerializable
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
 
-    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed;
+    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
 
     internal GameSystem AddSystem(
         Type systemType,
@@ -439,6 +454,7 @@ public sealed class GameScene : EngineObject, ISerializable
     {
         EnsureOwned(gameObject);
         m_store.NotifyObjectMetadataChanged(gameObject);
+        m_metadataRevision++;
     }
 
     internal GameComponent AddComponent(
@@ -821,6 +837,10 @@ public sealed class GameScene : EngineObject, ISerializable
         bool active
     ) {
         EnsureOwned(gameObject);
+        if (gameObject.activeSelf != active)
+        {
+            m_metadataRevision++;
+        }
         m_activation.SetActive(gameObject, active);
         m_systems.NotifyHierarchyActivationChanged();
     }

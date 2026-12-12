@@ -1,0 +1,1030 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Owns one active execution process and one staging or retiring process for an Editor.
+/// Slots and their artifact leases remain owned until process exit is confirmed.
+/// </summary>
+public sealed class ScriptExecutionSupervisor : IAsyncDisposable
+{
+    private static readonly TimeSpan PREPARATION_TIMEOUT = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(5);
+
+    private readonly Func<ProcessStartInfo> m_launch;
+    private readonly SemaphoreSlim m_changes = new(1, 1);
+    private readonly Guid m_productBuildID;
+    private ProcessSlot? m_active;
+    private ProcessSlot? m_secondary;
+    private Task? m_secondaryRetirement;
+    private ScriptExecutionIdentity? m_published;
+    private bool m_candidateReady;
+    private volatile bool m_closing;
+
+    /// <summary>
+    /// Creates the process owner for the installed Editor build.
+    /// </summary>
+    /// <param name="productBuildID">
+    /// The shipped Editor entry's build identity.
+    /// </param>
+    /// <param name="launch">
+    /// Creates fresh launch options for the matching product entry. The supervisor appends the private worker role.
+    /// </param>
+    public ScriptExecutionSupervisor(
+        Guid productBuildID,
+        Func<ProcessStartInfo> launch
+    ) {
+        ArgumentNullException.ThrowIfNull(launch);
+        m_productBuildID = productBuildID;
+        m_launch = launch;
+    }
+
+    /// <summary>
+    /// Gets the installed build identity shared with every worker launched by this supervisor.
+    /// </summary>
+    public Guid productBuildID => m_productBuildID;
+
+    /// <summary>
+    /// Starts and prepares a candidate while the existing generation remains authoritative.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's exact product, project session and generation.
+    /// </param>
+    /// <param name="artifactLease">
+    /// An owned artifact lease transferred on invocation, including on cancellation or rejection.
+    /// </param>
+    /// <param name="prepare">
+    /// Sends and validates the candidate's frozen inputs through its authenticated connection.
+    /// Preparation must observe cancellation before returning its artifact lease to this owner.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and triggers candidate retirement.
+    /// </param>
+    /// <returns>
+    /// True when this candidate was prepared, or false when the slot is occupied or the generation is stale.
+    /// </returns>
+    public ValueTask<bool> StageAsync(
+        ScriptExecutionIdentity identity,
+        IDisposable artifactLease,
+        Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
+        CancellationToken cancellationToken = default
+    ) => StageCoreAsync(identity, artifactLease, prepare, checkpoint: null, cancellationToken);
+
+    /// <summary>
+    /// Prepares a candidate and restores a live checkpoint before making it eligible for publication.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's exact product, project session and generation.
+    /// </param>
+    /// <param name="artifactLease">
+    /// The artifact lease transferred on invocation, including when the checkpoint is declined.
+    /// </param>
+    /// <param name="prepare">
+    /// Sends and validates the candidate's frozen artifact inputs before checkpoint restoration.
+    /// </param>
+    /// <param name="checkpoint">
+    /// A checkpoint issued by this supervisor for the same project session.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and triggers candidate retirement.
+    /// </param>
+    /// <returns>
+    /// True if the candidate restored the checkpoint. Publication also requires the source frame to remain current.
+    /// </returns>
+    public ValueTask<bool> StageHandoffAsync(
+        ScriptExecutionIdentity identity,
+        IDisposable artifactLease,
+        Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
+        ScriptExecutionCheckpoint checkpoint,
+        CancellationToken cancellationToken = default
+    ) => StageCoreAsync(identity, artifactLease, prepare, checkpoint, cancellationToken);
+
+    /// <summary>
+    /// Prepares the complete script closure and initializes an empty worker world.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the loaded candidate is ready for publication.
+    /// </returns>
+    public ValueTask<bool> StageCompilationAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        CancellationToken cancellationToken = default
+    ) => StageCompilationAsync(
+        identity,
+        projectDirectory,
+        compilation,
+        new ScriptExecutionSceneSet(null, []),
+        contentPackPath: null,
+        cancellationToken
+    );
+
+    /// <summary>
+    /// Prepares the compiled generation and restores its initial runtime scene set.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="sceneSet">
+    /// The detached scene set that must be restored before publication.
+    /// </param>
+    /// <param name="contentPackPath">
+    /// The optional immutable runtime content pack named by its SHA-256 identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the candidate has completed all requested preparation.
+    /// </returns>
+    public ValueTask<bool> StageCompilationAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionSceneSet sceneSet,
+        string? contentPackPath = null,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(sceneSet);
+        return StageCompilationCoreAsync(
+            identity,
+            projectDirectory,
+            compilation,
+            sceneSet,
+            checkpoint: null,
+            contentPackPath,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Prepares the compiled generation and restores the live world captured by this supervisor.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="checkpoint">
+    /// The source worker's captured world and simulation progress.
+    /// </param>
+    /// <param name="contentPackPath">
+    /// The optional immutable runtime content pack named by its SHA-256 identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the candidate has restored the checkpoint. Its source must still be current at publication.
+    /// </returns>
+    public ValueTask<bool> StageCompilationHandoffAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionCheckpoint checkpoint,
+        string? contentPackPath = null,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        return StageCompilationCoreAsync(
+            identity,
+            projectDirectory,
+            compilation,
+            sceneSet: null,
+            checkpoint,
+            contentPackPath,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Replaces the prepared candidate's scenes from a more recent live checkpoint without restarting it.
+    /// </summary>
+    /// <param name="candidate">
+    /// The exact unpublished generation staged by this supervisor.
+    /// </param>
+    /// <param name="checkpoint">
+    /// A checkpoint issued by the current active worker for the candidate's project session.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange and retires the candidate if restoration already began.
+    /// </param>
+    /// <returns>
+    /// True after the candidate has restored the checkpoint. A busy supervisor or mismatched identity returns false.
+    /// </returns>
+    public async ValueTask<bool> RefreshHandoffAsync(
+        ScriptExecutionIdentity candidate,
+        ScriptExecutionCheckpoint checkpoint,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        if (!await m_changes.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
+                || next.process.hasExited || m_active?.captureSource != checkpoint.source
+                || candidate.sessionID != checkpoint.identity.sessionID || next.sourceVersion > checkpoint.version
+            ) {
+                return false;
+            }
+            using CancellationTokenSource refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            refresh.CancelAfter(FRAME_TIMEOUT);
+            try
+            {
+                await ScriptExecutionFrame.RestorePreparationAsync(
+                    next.channel!,
+                    checkpoint.sceneSet,
+                    next.journal,
+                    refresh.Token
+                ).ConfigureAwait(false);
+                refresh.Token.ThrowIfCancellationRequested();
+                next.checkpointSource = checkpoint.source;
+                next.sourceVersion = checkpoint.version;
+                return true;
+            }
+            catch (Exception restoreFailure)
+            {
+                try
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+                catch (Exception retirementFailure)
+                {
+                    throw new AggregateException(restoreFailure, retirementFailure);
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Publishes the prepared candidate at the caller's owner-thread safe point.
+    /// The replaced process loses authority synchronously and begins retiring outside the safe point.
+    /// </summary>
+    /// <param name="candidate">
+    /// The exact candidate accepted by the owner for publication.
+    /// </param>
+    /// <param name="expectedActive">
+    /// The active generation that the owner prepared to replace, or null for initial publication.
+    /// </param>
+    /// <returns>
+    /// True if authority transferred, or false when publication is currently unavailable.
+    /// </returns>
+    /// <remarks>
+    /// Replacing a live generation of the same session after an admitted frame requires its current checkpoint.
+    /// </remarks>
+    public bool TryPublish(
+        ScriptExecutionIdentity candidate,
+        ScriptExecutionIdentity? expectedActive
+    ) => TryPublishWithRetirement(candidate, expectedActive, out _);
+
+    /// <summary>
+    /// Determines whether this generation may submit authoritative changes.
+    /// The receiving owner must check the identity within its commit boundary.
+    /// </summary>
+    /// <param name="identity">
+    /// The authenticated identity of the process that submitted the change.
+    /// </param>
+    /// <returns>
+    /// True if the identity is published and its process remains live.
+    /// </returns>
+    public bool HasAuthority(ScriptExecutionIdentity identity)
+        => !m_closing
+           && Volatile.Read(ref m_active) is { } active
+           && active.identity == identity
+           && active.acceptsExchanges
+           && !active.process.hasExited;
+
+    /// <summary>
+    /// Advances the published worker's world with at most one frame outstanding on its connection.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="deltaTime">
+    /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="input">
+    /// The detached input snapshot, valid until the frame exchange completes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame. A failed exchange revokes the worker's authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// True once the frame completes, or false when the generation is unavailable or already advancing a frame.
+    /// </returns>
+    public async ValueTask<bool> AdvanceFrameAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        ReadOnlyMemory<byte> input = default,
+        CancellationToken cancellationToken = default
+    ) => (await AdvanceCoreAsync(identity, deltaTime, null, input, cancellationToken)
+        .ConfigureAwait(false)).admitted;
+
+    /// <summary>
+    /// Advances the published world and accepts at most one completed game image.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="deltaTime">
+    /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="size">
+    /// Requested Game View dimensions in pixels within the detached image budget.
+    /// </param>
+    /// <param name="input">
+    /// The detached input snapshot, valid until the frame exchange completes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame and revokes the generation on a failed exchange.
+    /// </param>
+    /// <returns>
+    /// Whether the frame was admitted, and a detached image if one is ready.
+    /// The receiving owner must recheck authority when presenting the image.
+    /// </returns>
+    public async ValueTask<(bool admitted, ScriptExecutionRenderedFrame? output)> AdvanceWithOutputAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        (int width, int height) size,
+        ReadOnlyMemory<byte> input = default,
+        CancellationToken cancellationToken = default
+    ) {
+        (bool admitted, _, ScriptExecutionRenderedFrame? output) = await AdvanceCoreAsync(
+            identity,
+            deltaTime,
+            size,
+            input,
+            cancellationToken
+        ).ConfigureAwait(false);
+        return (admitted, output);
+    }
+
+    /// <summary>
+    /// Captures the published world's detached scene set between simulation frames.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A failed exchange revokes authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// A point-in-time checkpoint, or null if admission or capture was declined.
+    /// </returns>
+    public async ValueTask<ScriptExecutionCheckpoint?> CaptureCheckpointAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Capture, cancellationToken: cancellationToken)
+        .ConfigureAwait(false)).checkpoint;
+
+    /// <summary>
+    /// Reads simulation counters and loaded scene identities from the published worker between frames.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange. A failed exchange revokes authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// The detached world state, or null when the generation or snapshot is unavailable.
+    /// </returns>
+    public async ValueTask<ScriptExecutionWorldState?> ReadWorldStateAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.ReadState, cancellationToken: cancellationToken)
+        .ConfigureAwait(false)).state;
+
+    /// <summary>
+    /// Cancels an unpublished candidate or retires the previous generation after publication.
+    /// </summary>
+    /// <returns>
+    /// True if the slot is free when the operation completes, or false if another operation is using it.
+    /// Termination failure retains the process slot and its lease.
+    /// </returns>
+    public async ValueTask<bool> RetireInactiveAsync()
+    {
+        if (!await m_changes.WaitAsync(0).ConfigureAwait(false))
+        {
+            return false;
+        }
+        try
+        {
+            await RetireSecondaryAsync().ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Stops the specified world at an owner-thread safe point and confirms its workers have exited.
+    /// The supervisor remains available for another world.
+    /// </summary>
+    /// <param name="sessionID">
+    /// The identity of the world to stop, including any candidate preparing a replacement.
+    /// </param>
+    /// <returns>
+    /// True when no slot remains for this world. False if a transition or frame is in progress.
+    /// </returns>
+    public async ValueTask<bool> RetireSessionAsync(Guid sessionID)
+    {
+        if (!await m_changes.WaitAsync(0).ConfigureAwait(false))
+        {
+            return false;
+        }
+        try
+        {
+            ProcessSlot? active = m_active?.identity.sessionID == sessionID ? m_active : null;
+            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false))
+            {
+                return false;
+            }
+            try
+            {
+                if (m_secondary?.identity.sessionID == sessionID)
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (active is not null)
+                {
+                    await RetireActiveAsync(active).ConfigureAwait(false);
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Revokes authority and confirms both process slots have exited before releasing their leases.
+    /// </summary>
+    /// <returns>
+    /// A task that completes after both slots have retired.
+    /// </returns>
+    public async ValueTask DisposeAsync()
+    {
+        m_closing = true;
+        await m_changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            try
+            {
+                await RetireSecondaryAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (m_active is { } active)
+                {
+                    await RetireActiveAsync(active).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    internal bool TryPublishWithRetirement(
+        ScriptExecutionIdentity candidate,
+        ScriptExecutionIdentity? expectedActive,
+        out Task retirement
+    ) {
+        retirement = Task.CompletedTask;
+        if (!m_changes.Wait(0))
+        {
+            return false;
+        }
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
+                || m_active?.identity != expectedActive || next.process.hasExited
+                || next.checkpointSource is { } source && m_active?.captureSource != source
+            ) {
+                return false;
+            }
+            if (m_active is { } active && !active.TryCloseExchanges(next.sourceVersion, active.identity.sessionID == candidate.sessionID))
+            {
+                return false;
+            }
+            // Publication ends the candidate restore stream. Live capture starts with a full checkpoint.
+            next.journal = new ScriptExecutionSceneJournal();
+            m_secondary = m_active;
+            Volatile.Write(ref m_active, next);
+            m_published = candidate;
+            m_candidateReady = false;
+            if (m_secondary is { } previous)
+            {
+                m_secondaryRetirement = Task.Run(() => RetireSlotAsync(previous));
+                retirement = m_secondaryRetirement;
+            }
+            return true;
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    internal async ValueTask<ReadOnlyMemory<byte>> InspectObjectAsync(
+        ScriptExecutionIdentity identity,
+        Guid target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        if (target == Guid.Empty || changes.Length > ScriptExecutionFrame.PROPERTY_BYTES_LIMIT)
+        {
+            throw new ArgumentException("A live object and a bounded property payload are required.");
+        }
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.InspectObject,
+            input: changes,
+            target: target
+        ).ConfigureAwait(false);
+        return reply.inspection ?? throw new InvalidOperationException("The Play object rejected the property exchange.");
+    }
+
+    internal async ValueTask<string?> ReadPropertyAsync(
+        ScriptExecutionIdentity identity,
+        Guid target,
+        string name,
+        Guid previewID = default
+    ) {
+        byte[] request = ScriptExecutionFrame.CreatePropertyRequest(target, name);
+        return (await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.ReadProperty,
+            input: request,
+            previewID: previewID
+        ).ConfigureAwait(false)).property;
+    }
+
+    internal async ValueTask<ScriptExecutionSceneSet?> CapturePreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID
+    ) => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.Capture, previewID: previewID)
+        .ConfigureAwait(false)).scenes;
+
+    internal async ValueTask<ScriptExecutionWorldState?> ExchangePreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID,
+        ScriptExecutionWorldCommand command,
+        ScriptExecutionPreviewStart? start = null,
+        float deltaTime = 0,
+        ReadOnlyMemory<byte> input = default
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            command,
+            deltaTime,
+            input: input,
+            previewID: previewID,
+            start: start
+        ).ConfigureAwait(false);
+        if (!reply.admitted && (command != ScriptExecutionWorldCommand.ClosePreview || HasAuthority(identity)))
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        return reply.state;
+    }
+
+    internal async ValueTask<(bool admitted, bool changed, ScriptExecutionRenderedFrame? output)> AdvanceCoreAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        (int width, int height)? outputSize,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    ) {
+        if (outputSize is { } size
+            && (size.width <= 0 || size.height <= 0 || size.width > ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / size.height)
+        ) {
+            throw new ArgumentOutOfRangeException(nameof(outputSize));
+        }
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+        if (input.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
+        {
+            throw new ArgumentOutOfRangeException(nameof(input));
+        }
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            outputSize.HasValue ? ScriptExecutionWorldCommand.AdvanceWithOutput : ScriptExecutionWorldCommand.Advance,
+            deltaTime,
+            outputSize.GetValueOrDefault(),
+            input,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        return (reply.admitted, reply.changed, reply.output);
+    }
+
+    private bool IsStale(ScriptExecutionIdentity identity)
+        => m_published is { } published
+           && published.sessionID == identity.sessionID
+           && published.generation >= identity.generation;
+
+    private ValueTask<bool> StageCompilationCoreAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionSceneSet? sceneSet,
+        ScriptExecutionCheckpoint? checkpoint,
+        string? contentPackPath,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(compilation);
+        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
+        return StageCoreAsync(identity, artifacts, PrepareAsync, checkpoint, cancellationToken);
+
+        async Task PrepareAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            await artifacts.PrepareAsync(compilation, contentPackPath, channel, cancellationToken).ConfigureAwait(false);
+            if (sceneSet is not null)
+            {
+                await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async ValueTask<bool> StageCoreAsync(
+        ScriptExecutionIdentity identity,
+        IDisposable artifactLease,
+        Func<ScriptExecutionChannel, CancellationToken, Task> prepare,
+        ScriptExecutionCheckpoint? checkpoint,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(artifactLease);
+        bool leaseOwnsSlot = false;
+        try
+        {
+            ArgumentNullException.ThrowIfNull(prepare);
+            if (identity.productBuildID != m_productBuildID || identity.sessionID == Guid.Empty || identity.generation <= 0)
+            {
+                throw new ArgumentException("The candidate does not belong to the installed Editor build.", nameof(identity));
+            }
+            if (!await m_changes.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+            try
+            {
+                ObjectDisposedException.ThrowIf(m_closing, this);
+                if (m_candidateReady || IsStale(identity)
+                    || checkpoint is not null
+                       && (m_active?.captureSource != checkpoint.source || checkpoint.identity.sessionID != identity.sessionID)
+                ) {
+                    return false;
+                }
+                await RetireSecondaryAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                preparation.CancelAfter(PREPARATION_TIMEOUT);
+                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease)
+                {
+                    checkpointSource = checkpoint?.source,
+                    sourceVersion = checkpoint?.version
+                };
+                m_secondary = slot;
+                leaseOwnsSlot = true;
+                try
+                {
+                    ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
+                    await prepare(channel, preparation.Token).ConfigureAwait(false);
+                    if (checkpoint is not null)
+                    {
+                        await checkpoint.sceneSet.RestoreAsync(channel, slot.journal, preparation.Token).ConfigureAwait(false);
+                    }
+                    preparation.Token.ThrowIfCancellationRequested();
+                    if (slot.process.hasExited)
+                    {
+                        throw new IOException("The script execution worker exited during preparation.");
+                    }
+                    slot.channel = channel;
+                    m_candidateReady = true;
+                    return true;
+                }
+                catch (Exception preparationFailure)
+                {
+                    try
+                    {
+                        await RetireSecondaryAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception retirementFailure)
+                    {
+                        throw new AggregateException(preparationFailure, retirementFailure);
+                    }
+                    throw;
+                }
+            }
+            finally
+            {
+                m_changes.Release();
+            }
+        }
+        finally
+        {
+            if (!leaseOwnsSlot)
+            {
+                artifactLease.Dispose();
+            }
+        }
+    }
+
+    private async ValueTask<WorldReply> ExchangeWorldAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionWorldCommand command,
+        float deltaTime = 0,
+        (int width, int height) size = default,
+        ReadOnlyMemory<byte> input = default,
+        Guid previewID = default,
+        ScriptExecutionPreviewStart? start = null,
+        Guid target = default,
+        CancellationToken cancellationToken = default
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        exchange.CancelAfter(FRAME_TIMEOUT);
+        if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
+            || active.process.hasExited || !active.TryBeginExchange()
+        ) {
+            return default;
+        }
+        try
+        {
+            bool changed = false;
+            ScriptExecutionSceneSet? captured = null;
+            ScriptExecutionWorldState? state = null;
+            ScriptExecutionRenderedFrame? output = null;
+            string? property = null;
+            ReadOnlyMemory<byte>? inspection = null;
+            if (previewID != Guid.Empty
+                && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
+            ) {
+                await ScriptExecutionFrame.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+            }
+            switch (command)
+            {
+                case ScriptExecutionWorldCommand.OpenPreview:
+                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
+                        .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ClosePreview:
+                    await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.Advance:
+                    changed = await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token)
+                        .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.AdvanceWithOutput:
+                    (changed, output) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                        active.channel!,
+                        identity,
+                        deltaTime,
+                        size,
+                        input,
+                        exchange.Token
+                    ).ConfigureAwait(false);
+                    if (output is not null)
+                    {
+                        active.AcceptOutput(output.frameNumber);
+                    }
+                    break;
+                case ScriptExecutionWorldCommand.Capture:
+                    captured = await ScriptExecutionFrame.CaptureAsync(
+                        active.channel!,
+                        previewID == Guid.Empty ? active.journal : null,
+                        exchange.Token
+                    ).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ReadState:
+                    state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.InspectObject:
+                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, exchange.Token)
+                        .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ReadProperty:
+                    property = await ScriptExecutionFrame.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
+                default:
+                    throw new InvalidOperationException("The world operation requires a published execution worker.");
+            }
+            long version = active.EndExchange(
+                failed: false,
+                edited: inspection.HasValue && !input.IsEmpty,
+                advanced: previewID == Guid.Empty
+                          && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
+            );
+            ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
+                                                    ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
+                                                    : null;
+            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed);
+        }
+        catch (Exception exchangeFailure)
+        {
+            _ = active.EndExchange(failed: true, advanced: false);
+            try
+            {
+                await m_changes.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (m_active == active)
+                    {
+                        await RetireActiveAsync(active).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    m_changes.Release();
+                }
+            }
+            catch (Exception retirementFailure)
+            {
+                throw new AggregateException(exchangeFailure, retirementFailure);
+            }
+            throw;
+        }
+    }
+
+    private async Task RetireActiveAsync(ProcessSlot active)
+    {
+        await RetireSlotAsync(active).ConfigureAwait(false);
+        Volatile.Write(ref m_active, null);
+    }
+
+    private async Task RetireSecondaryAsync()
+    {
+        m_candidateReady = false;
+        if (m_secondary is { } secondary)
+        {
+            try
+            {
+                await (m_secondaryRetirement ?? RetireSlotAsync(secondary)).ConfigureAwait(false);
+                m_secondary = null;
+            }
+            finally
+            {
+                m_secondaryRetirement = null;
+            }
+        }
+    }
+
+    private static async Task RetireSlotAsync(ProcessSlot slot)
+    {
+        await slot.process.RetireAsync().ConfigureAwait(false);
+        slot.artifactLease.Dispose();
+    }
+
+    private readonly record struct WorldReply(
+        bool admitted,
+        ScriptExecutionCheckpoint? checkpoint,
+        ScriptExecutionSceneSet? scenes,
+        ScriptExecutionWorldState? state,
+        ScriptExecutionRenderedFrame? output,
+        string? property,
+        ReadOnlyMemory<byte>? inspection,
+        bool changed
+    );
+
+    private sealed class ProcessSlot(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionProcess process,
+        IDisposable artifactLease
+    ) {
+        private readonly object m_exchanges = new();
+        private bool m_exchangeInFlight;
+        private volatile bool m_exchangesClosed;
+        private volatile bool m_faulted;
+        private long m_frame;
+        private long m_version;
+        private long m_outputFrame;
+
+        internal ScriptExecutionIdentity identity { get; } = identity;
+
+        internal ScriptExecutionProcess process { get; } = process;
+
+        internal IDisposable artifactLease { get; } = artifactLease;
+
+        internal object captureSource { get; } = new();
+
+        internal ScriptExecutionSceneJournal journal { get; set; } = new();
+
+        internal object? checkpointSource { get; set; }
+
+        internal long? sourceVersion { get; set; }
+
+        internal ScriptExecutionChannel? channel { get; set; }
+
+        internal bool acceptsExchanges => !m_exchangesClosed && !m_faulted;
+
+        internal void AcceptOutput(long frame)
+        {
+            if (frame <= m_outputFrame || frame > m_frame + 1)
+            {
+                throw new InvalidDataException("The script execution image does not identify a new admitted frame.");
+            }
+            m_outputFrame = frame;
+        }
+
+        internal bool TryBeginExchange()
+        {
+            lock (m_exchanges)
+            {
+                if (m_exchangesClosed || m_exchangeInFlight || m_faulted)
+                {
+                    return false;
+                }
+                m_exchangeInFlight = true;
+                return true;
+            }
+        }
+
+        internal bool TryCloseExchanges(
+            long? expectedVersion,
+            bool sameSession
+        ) {
+            lock (m_exchanges)
+            {
+                if (m_exchangeInFlight || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited))
+                {
+                    return false;
+                }
+                if (sameSession && expectedVersion is null && m_version != 0 && !m_faulted && !process.hasExited)
+                {
+                    return false;
+                }
+                m_exchangesClosed = true;
+                return true;
+            }
+        }
+
+        internal long EndExchange(
+            bool failed,
+            bool advanced,
+            bool edited = false
+        ) {
+            lock (m_exchanges)
+            {
+                if (advanced)
+                {
+                    m_frame++;
+                }
+                if (advanced || edited)
+                {
+                    m_version++;
+                }
+                m_faulted = failed;
+                m_exchangeInFlight = false;
+                return m_version;
+            }
+        }
+    }
+}

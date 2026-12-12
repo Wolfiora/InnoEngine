@@ -31,6 +31,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;
+using Inno.Editor.ScriptExecution;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input.Runtime;
@@ -43,6 +44,7 @@ using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
 using Inno.Shell;
 using Inno.Storage;
 using Inno.Storage.Runtime;
@@ -398,6 +400,7 @@ internal sealed class EditorHost : ShellHost
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             createScriptModuleSource = CreateScriptModuleSource,
+            executionWorker = m_launch.executionWorker,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
@@ -615,11 +618,35 @@ internal sealed class EditorHost : ShellHost
             static service => service.Dispose()
         );
         console.Start();
+        ScriptExecutionSupervisor execution = activeProduct.execution
+                                              ?? throw new InvalidOperationException("Desktop Play requires an execution worker.");
+        var playLoop = new EditorPlayModeLoop
+        {
+            execution = new EditorPlayExecutionOptions
+            {
+                createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
+                createInput = () =>
+                {
+                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                    return gameInputSource.CreateBackend();
+                },
+                encodeInput = EditorExecutionInput.Encode,
+                present = renderingHost.SubmitGameImage,
+                readOutput = renderingHost.ReadGameOutput,
+                releaseOutput = () =>
+                {
+                    viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                    viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
+                    renderingHost.Release(EditorViewportInputs.GAME_VIEW);
+                }
+            }
+        };
         List<object> hostServices = [];
         hostServices.AddRange(
             [
                 new EditorPreviewOptions
                 {
+                    execution = playLoop.execution,
                     inputs = viewportInputs,
                     createSubsystems = (
                         owner,
@@ -662,6 +689,7 @@ internal sealed class EditorHost : ShellHost
         );
         var layer = new EditorLayer(
             activeProduct,
+            playLoop,
             presentation,
             editorContext,
             engineHost.logs,

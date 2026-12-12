@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -74,6 +75,11 @@ public sealed class ScriptCompilationResult
     public IReadOnlyList<ScriptModuleDeployment> moduleDeployments { get; }
 
     /// <summary>
+    /// Gets the relative generation artifact names and their SHA-256 fingerprints.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> artifactFingerprints { get; internal init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets assembly names compiled during this request instead of reused from the artifact cache.
     /// </summary>
     public IReadOnlyList<string> compiledAssemblyNames => compiledAssemblies;
@@ -106,4 +112,6 @@ public sealed class ScriptCompilationResult
     internal IReadOnlyList<string> compiledAssemblies { get; }
 
     internal IReadOnlyList<string> reusedAssemblies { get; }
+
+    internal ScriptProjectInputs? projectInputs { get; init; }
 }

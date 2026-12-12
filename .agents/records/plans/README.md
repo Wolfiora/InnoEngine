@@ -1,5 +1,6 @@
 # Implementation plans
 
+- [Process-isolated scripting and locked package assets](PROCESS_ISOLATED_SCRIPTING.md): approved execution boundary, file ownership, migration and acceptance for Draft #137.
 - [Editor actions and plugin capabilities](EDITOR_ACTIONS_AND_PLUGIN_CAPABILITIES.md): approved source migration, shared authoring actions and six plugin capability issues; implementation in progress.
 - [Editor automation and Preview](EDITOR_AUTOMATION.md): active retained scope and acceptance matrix.
 - [Editor continuation handoff](EDITOR_ACTIONS_CONTINUATION.md): current implementation, remaining twelve-stage acceptance and next-agent execution order; Docs paused by the user.

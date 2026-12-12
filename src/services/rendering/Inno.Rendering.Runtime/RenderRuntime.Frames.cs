@@ -139,20 +139,9 @@ public sealed partial class RenderRuntime
         using ContentReadScope content = GetFrameContentScope();
         InputSnapshot input = m_inputSnapshotProvider?.Invoke() ?? m_frameInput;
         RenderOutputInput outputInput = CreatePrimaryOutputInput(input);
-        if (m_primaryModelOutputEnabled && m_primaryPresentationViewport is RenderViewport viewport)
+        if (m_primaryModelOutputEnabled)
         {
-            CollectModels(
-                new RenderOutputSession(
-                    "primary",
-                    content,
-                    viewport,
-                    m_frameIndex,
-                    deltaTime,
-                    this,
-                    outputInput,
-                    m_primaryRoute
-                )
-            );
+            CollectModelOutput(content, input, outputInput, deltaTime);
         }
         foreach (RenderExtensionRegistry.RequestProviderEntry entry in m_requestProviders.providers)
         {

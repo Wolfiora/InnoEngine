@@ -403,14 +403,8 @@ internal sealed record ScriptSourceSet(
         bool hasInfo = candidateAssets is null
                        ? assets.TryGetInfo(entry.assetPath, out AssetInfo? info)
                        : candidateAssets.TryGetInfo(entry.assetPath, out info);
-        if (!hasInfo
-            || info is null
-            || info.persistentID == Guid.Empty
-            || !(candidateAssets is null
-                 ? assets.TryGetArtifact(info.persistentID, "source", out AssetArtifactInfo? source)
-                 : candidateAssets.TryGetArtifact(info.persistentID, "source", out source))
-            || source is null
-        ) {
+        if (!hasInfo || info is null || info.persistentID == Guid.Empty)
+        {
             throw new InvalidDataException($"Script source '{entry.assetPath}' has no committed source artifact.");
         }
         IReadOnlyList<AssetSourceMount> mounts = candidateAssets?.sourceMounts ?? assets.sourceMounts;
@@ -424,7 +418,7 @@ internal sealed record ScriptSourceSet(
             mount.Resolve(entry.assetPath.localPath),
             reader.ReadToEnd(),
             info.persistentID,
-            source.contentHash
+            lease.info.contentHash
         );
     }
 

@@ -19,7 +19,7 @@ public sealed class BgfxDeviceOptions
     public GraphicsApi? preferredBackend { get; set; }
 
     /// <summary>
-    /// Gets or sets the main swapchain window. Only the Noop renderer may omit it.
+    /// Gets or sets the main swapchain window. The explicitly selected Noop and Metal renderers may omit it.
     /// </summary>
     public IPlatformWindow? window { get; set; }
 

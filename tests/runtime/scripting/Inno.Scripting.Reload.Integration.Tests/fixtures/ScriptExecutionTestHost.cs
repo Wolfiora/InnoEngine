@@ -1,0 +1,109 @@
+using System;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
+using Inno.Editor.ScriptExecution;
+using Inno.Extensibility.Modules;
+using Inno.Runtime;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload.Integration.Tests;
+
+internal static class ScriptExecutionTestHost
+{
+    internal static Guid buildID => typeof(ScriptExecutionTestHost).Module.ModuleVersionId;
+
+    internal static EngineHost CreateHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(ScriptExecutionTestHost).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
+    internal static ProcessStartInfo CreateLaunch(params string[] arguments)
+    {
+        var launch = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            CreateNoWindow = true
+        };
+        launch.ArgumentList.Add(typeof(ScriptExecutionTestHost).Assembly.Location);
+        foreach (string argument in arguments)
+        {
+            launch.ArgumentList.Add(argument);
+        }
+        return launch;
+    }
+
+    private static int Main(string[] arguments)
+    {
+        if (arguments.Length == 0 || arguments[^1] != ScriptExecutionWorker.ARGUMENT)
+        {
+            return 2;
+        }
+        if (arguments is ["--load-closure", string project, ScriptExecutionWorker.ARGUMENT])
+        {
+            try
+            {
+                RunClosure(project);
+                return 0;
+            }
+            catch (Exception failure)
+            {
+                File.WriteAllText(Path.Combine(project, "worker-failure.log"), failure.ToString());
+                return 1;
+            }
+        }
+        bool unresponsive = arguments is ["--hang-after-ready", ..];
+        ScriptExecutionWorker.Run(buildID, Serve);
+        return 0;
+
+        void Serve(
+            ScriptExecutionIdentity identity,
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            var ready = new byte[sizeof(int) + sizeof(long)];
+            BinaryPrimitives.WriteInt32LittleEndian(ready, Environment.ProcessId);
+            BinaryPrimitives.WriteInt64LittleEndian(ready.AsSpan(sizeof(int)), identity.generation);
+            channel.WriteAsync(ready, cancellationToken).AsTask().GetAwaiter().GetResult();
+            if (unresponsive)
+            {
+                Task.Delay(Timeout.Infinite, cancellationToken).GetAwaiter().GetResult();
+                return;
+            }
+            _ = channel.ReadAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    private static void RunClosure(string project)
+        => EditorScriptExecution.Run(
+            buildID,
+            project,
+            CreateHost,
+            static (
+                module,
+                directory
+            ) => new DotNetModuleSource
+            {
+                artifactRootDirectory = Path.Combine(directory, "Modules"),
+                moduleName = module.name,
+                mainAssemblyPath = Path.Combine(directory, module.primary),
+                domain = module.plugin ? AssemblyDomain.InnoPlugin : AssemblyDomain.InnoScripting,
+                scope = module.editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                preloadAssemblyPaths = module.preload.Select(file => Path.Combine(directory, file)).ToArray(),
+                upstreamModuleNames = module.upstream,
+                assemblyScopes = module.editorScopes.ToDictionary(
+                    static entry => entry.Key,
+                    static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                    StringComparer.OrdinalIgnoreCase
+                ),
+                managedDependencyNames = module.managedDependencies
+            },
+            cancellationToken: CancellationToken.None
+        );
+}

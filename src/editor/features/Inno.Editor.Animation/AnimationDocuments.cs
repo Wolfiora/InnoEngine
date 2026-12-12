@@ -146,8 +146,9 @@ public sealed partial class AnimationDocuments : EditorModule
         EditorContext context,
         Guid assetID
     ) {
-        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist)
-        {
+        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist
+            || !context.modules.TryGet(out SceneEdits? edits)
+        ) {
             return null;
         }
 
@@ -165,7 +166,8 @@ public sealed partial class AnimationDocuments : EditorModule
                : null;
 
         bool UsesAsset(IAnimationControllerPlayer candidate)
-            => candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
+            => candidate is GameComponent component && edits.AccessPlayComponent(component.identity.persistentID) == component
+               && candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
     }
 
     /// <inheritdoc/>
