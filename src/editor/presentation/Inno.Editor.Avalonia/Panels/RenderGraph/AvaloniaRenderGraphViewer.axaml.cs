@@ -12,13 +12,17 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaRenderGraphViewer : UserControl
 {
-    private readonly IEditorModules m_modules;
+    private readonly IEditorActions m_actions;
+    private readonly IEditorQueries m_queries;
     private RenderGraphSnapshot? m_snapshot;
     private GraphSelection? m_selection;
 
-    internal AvaloniaRenderGraphViewer(IEditorModules modules)
-    {
-        m_modules = modules;
+    internal AvaloniaRenderGraphViewer(
+        IEditorActions actions,
+        IEditorQueries queries
+    ) {
+        m_actions = actions;
+        m_queries = queries;
         InitializeComponent();
         CaptureButton.Click += OnCapture;
         PassFilter.SelectionChanged += OnFilterChanged;
@@ -38,10 +42,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
             _,
             args
         ) => SetResourceWidth(args.NewSize.Width);
-        if (m_modules.TryGet(out EditorRenderingModule? rendering))
-        {
-            m_snapshot = rendering.graphCapture?.latestGraphCapture;
-        }
+        m_snapshot = ReadLatestCapture();
         Present();
     }
 
@@ -49,16 +50,27 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         object? sender,
         RoutedEventArgs args
     ) {
-        if (!m_modules.TryGet(out EditorRenderingModule? rendering) || rendering.graphCapture is not { } capture)
-        {
-            Status.Text = "Frame capture unavailable";
-            return;
-        }
         CaptureButton.IsEnabled = false;
         Status.Text = "Waiting for the next compiled frame…";
         try
         {
-            m_snapshot = await capture.CaptureGraphAsync();
+            EditorActionResult result = m_actions.Execute(new EditorActionRequest(RenderGraphActionIDs.CAPTURE));
+            if (result.completion is { } completion)
+            {
+                result = await completion;
+            }
+            if (!result.succeeded)
+            {
+                Status.Text = result.message;
+                return;
+            }
+
+            if (ReadLatestCapture() is not { } snapshot)
+            {
+                Status.Text = "Frame capture unavailable";
+                return;
+            }
+            m_snapshot = snapshot;
             Select(null);
             Present();
             if (!m_snapshot.succeeded)
@@ -81,6 +93,9 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
             CaptureButton.IsEnabled = true;
         }
     }
+
+    private RenderGraphSnapshot? ReadLatestCapture()
+        => m_queries.CaptureQuery(new EditorQueryRequest(RenderGraphActionIDs.LATEST_GRAPH_QUERY)).value as RenderGraphSnapshot;
 
     private void OnFilterChanged(
         object? sender,

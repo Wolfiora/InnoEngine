@@ -205,7 +205,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     {
         ArgumentNullException.ThrowIfNull(context);
         EnsureActive();
-        var sink = new ViewContentSink();
+        List<ViewContentItem> items = [];
         foreach (RenderExtensionRegistry.ContentSourceEntry entry in m_extensions.extensions.sources.sources)
         {
             if (context.sourceIDs is { } sourceIDs
@@ -213,9 +213,11 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
             ) {
                 continue;
             }
+            using var sink = new ViewContentSink(items);
             try
             {
                 entry.source.Collect(context, sink);
+                sink.Commit();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -233,7 +235,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
                 );
             }
         }
-        return sink.items;
+        return items.AsReadOnly();
     }
 
     /// <summary>

@@ -11,10 +11,11 @@ public sealed partial class RenderRuntime
     private TaskCompletionSource<RenderGraphSnapshot>? m_graphCapture;
 
     /// <summary>
-    /// Requests an inspection snapshot of the next final frame graph compilation.
+    /// Requests an inspection snapshot of the next final graph after its frame has been submitted.
     /// </summary>
     /// <returns>
-    /// The detached compilation snapshot. Requests made before the same compilation share one capture.
+    /// The detached compilation snapshot, including a rejected compilation when it produces no graph.
+    /// Requests made before the same compilation share one capture. Submission failure faults the task.
     /// The task is canceled if the runtime retires before capture.
     /// </returns>
     [ScriptingApiIgnore]
@@ -28,28 +29,6 @@ public sealed partial class RenderRuntime
         }
     }
 
-    private RenderGraphCompileResult CompileFrameGraph(RenderGraphBuilder graph)
-    {
-        if (Volatile.Read(ref m_graphCapture) is null)
-        {
-            return graph.Compile();
-        }
-
-        TaskCompletionSource<RenderGraphSnapshot>? request = Interlocked.Exchange(ref m_graphCapture, null);
-        if (request is null)
-        {
-            return graph.Compile();
-        }
-        try
-        {
-            RenderGraphCompileResult result = graph.CompileWithSnapshot(m_frameIndex, out RenderGraphSnapshot snapshot);
-            request.SetResult(snapshot);
-            return result;
-        }
-        catch (Exception exception)
-        {
-            request.SetException(exception);
-            throw;
-        }
-    }
+    private TaskCompletionSource<RenderGraphSnapshot>? TakeGraphCapture()
+        => Interlocked.Exchange(ref m_graphCapture, null);
 }

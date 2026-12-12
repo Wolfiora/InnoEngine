@@ -17,6 +17,17 @@ public sealed class RenderResourceMap
 {
     private readonly Dictionary<RenderResourceID, RenderTextureHandle> m_textures = [];
     private readonly Dictionary<RenderResourceID, RenderBufferHandle> m_buffers = [];
+    private readonly RenderResourceMap? m_parent;
+
+    /// <summary>
+    /// Starts an empty semantic map for a pipeline request.
+    /// </summary>
+    public RenderResourceMap() {}
+
+    internal RenderResourceMap(RenderResourceMap parent)
+    {
+        m_parent = parent;
+    }
 
     /// <summary>
     /// Publishes a texture under a pipeline-defined semantic identifier.
@@ -81,7 +92,7 @@ public sealed class RenderResourceMap
     public bool TryGetTexture(
         RenderResourceID id,
         out RenderTextureHandle texture
-    ) => m_textures.TryGetValue(id, out texture);
+    ) => m_textures.TryGetValue(id, out texture) || (m_parent?.TryGetTexture(id, out texture) ?? false);
 
     /// <summary>
     /// Tries to get a published buffer.
@@ -98,5 +109,18 @@ public sealed class RenderResourceMap
     public bool TryGetBuffer(
         RenderResourceID id,
         out RenderBufferHandle buffer
-    ) => m_buffers.TryGetValue(id, out buffer);
+    ) => m_buffers.TryGetValue(id, out buffer) || (m_parent?.TryGetBuffer(id, out buffer) ?? false);
+
+    internal void PublishToParent()
+    {
+        RenderResourceMap parent = m_parent ?? throw new InvalidOperationException("Only staged resources can be committed.");
+        foreach ((RenderResourceID id, RenderTextureHandle texture) in m_textures)
+        {
+            parent.m_textures[id] = texture;
+        }
+        foreach ((RenderResourceID id, RenderBufferHandle buffer) in m_buffers)
+        {
+            parent.m_buffers[id] = buffer;
+        }
+    }
 }

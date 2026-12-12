@@ -128,7 +128,7 @@ public sealed partial class RenderRuntime
         {
             if (!TryCreateGeneration(snapshot, asset, out RenderPipelineGeneration? next))
             {
-                return false;
+                throw new InvalidOperationException("The selected pipeline or one of its enabled feature extensions is unavailable.");
             }
             entry.lastGood = next!;
         }
@@ -228,23 +228,27 @@ public sealed partial class RenderRuntime
     }
 
     private void AddFeatures(
-        RenderPipelineAsset asset,
-        IReadOnlyDictionary<string, RenderPipelineFeature> features,
+        IReadOnlyList<RenderPipelineGeneration.ConfiguredFeature> features,
         RenderPipelineContext context
     ) {
-        foreach (RenderFeatureConfiguration configuration in asset.features)
+        foreach ((RenderFeatureConfiguration configuration, RenderPipelineFeature feature) in features)
         {
-            if (!configuration.enabled
-                || !features.TryGetValue(configuration.featureTypeId, out RenderPipelineFeature? feature)
-            ) {
-                continue;
-            }
-
+            RenderTargetArtifactStatus dependencies = m_resourceService.outputDependencies;
             using RenderGraphMutationScope mutation = context.graph.BeginMutationScope();
+            var stagedResources = new RenderResourceMap(context.resources);
+            bool committed = false;
             try
             {
-                feature.AddRenderPasses(new RenderFeatureContext(context, configuration));
+                feature.AddRenderPasses(new RenderFeatureContext(context.WithResources(stagedResources), configuration));
+                RenderGraphValidationResult validation = context.graph.Validate();
+                if (!validation.isValid)
+                {
+                    PublishGraphDiagnostics(validation.diagnostics, configuration.featureTypeId);
+                    continue;
+                }
+                stagedResources.PublishToParent();
                 mutation.Commit();
+                committed = true;
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -260,6 +264,13 @@ public sealed partial class RenderRuntime
                         configuration.featureTypeId
                     )
                 );
+            }
+            finally
+            {
+                if (!committed)
+                {
+                    m_resourceService.RestoreOutputDependencies(dependencies);
+                }
             }
         }
     }

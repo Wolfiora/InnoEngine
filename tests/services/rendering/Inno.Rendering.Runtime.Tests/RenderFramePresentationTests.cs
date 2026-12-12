@@ -186,6 +186,52 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void FailedProviderPublishesNoRequestsAndCannotReuseItsSink()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new RenderRuntime(m_types, device, diagnostics);
+        using IDisposable executionScope = runtime.EnterExecutionScope();
+        runtime.Attach();
+        var pipeline = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        TestRequestProvider.pipeline = pipeline;
+        TestRequestProvider.enabled = true;
+        TestRequestProvider.failAfterSubmit = true;
+        runtime.Submit(CreateRequest("Independent Request", pipeline));
+
+        BeginRenderFrame(runtime, 0f);
+        runtime.Render(default);
+        Assert.Throws<InvalidOperationException>(
+            () => TestRequestProvider.lastSink!.Submit(CreateRequest("Expired Request", pipeline))
+        );
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        CompiledRenderPass pass = Assert.Single(Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes);
+        Assert.Equal("Request[0] Independent Request/Visible", pass.name);
+        Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_REQUEST_PROVIDER_FAILED");
+    }
+
+    [Fact]
+    public void FailedViewContentSourcePublishesNoItemsAndCannotReuseItsSink()
+    {
+        using var runtime = new RenderRuntime(m_types, TestDeviceProxy.Create(out _), new TestDiagnosticSink());
+        var view = new RenderView("probe", new RenderViewport(0, 0, 8, 8), Matrix.identity, Matrix.identity);
+        var context = new ViewContentContext(
+            ContentReadScope.empty,
+            "content-source-probe",
+            view,
+            0,
+            0f,
+            sourceIDs: [WorkingContentSource.ID, FailingContentSource.ID]
+        );
+
+        ViewContentItem item = Assert.Single(runtime.Collect(context));
+        Assert.Same(WorkingContentSource.ITEM, item);
+        Assert.Throws<InvalidOperationException>(() => FailingContentSource.borrowed!.Submit(item));
+    }
+
+    [Fact]
     public void RequestProviderReceivesExplicitHostContentScope()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
@@ -729,11 +775,13 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var target = new RenderTexture("Offscreen", descriptor);
         runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), pipeline));
         ulong frame = runtime.currentFrameIndex;
+        Task<RenderGraphSnapshot> capture = runtime.RequestGraphCaptureAsync();
         BeginRenderFrame(runtime, 0f);
 
         Assert.Throws<InvalidOperationException>(() => runtime.AfterRender(default));
         runtime.EndFrame(default);
 
+        Assert.IsType<InvalidOperationException>(Assert.Single(capture.Exception!.InnerExceptions));
         Assert.False(runtime.targets.TryGetTexture(target, out _));
         Assert.Null(runtime.targets.GetOutputStatus(target, frame));
         proxy.ReleaseRecordedGraph();
@@ -844,6 +892,58 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
                 )
                 .HasSideEffect();
             throw new InvalidOperationException("Expected request failure.");
+        }
+    }
+
+    [ViewContentSourceExtension(ID)]
+    public sealed class WorkingContentSource : IViewContentSource
+    {
+        internal const string ID = "tests.content.a-working";
+        internal static readonly ViewContentItem ITEM = new(default, default, default, default, new EmptyDrawable());
+
+        public void Collect(
+            ViewContentContext context,
+            IViewContentSink sink
+        ) {
+            if (context.sessionID == "content-source-probe")
+            {
+                sink.Submit(ITEM);
+            }
+        }
+
+        public void Dispose() {}
+    }
+
+    [ViewContentSourceExtension(ID)]
+    public sealed class FailingContentSource : IViewContentSource
+    {
+        internal const string ID = "tests.content.b-failing";
+        internal static IViewContentSink? borrowed;
+
+        public void Collect(
+            ViewContentContext context,
+            IViewContentSink sink
+        ) {
+            if (context.sessionID == "content-source-probe")
+            {
+                borrowed = sink;
+                sink.Submit(WorkingContentSource.ITEM);
+                throw new InvalidOperationException("View content source failed after submitting an item.");
+            }
+        }
+
+        public void Dispose() => borrowed = null;
+    }
+
+    private sealed class EmptyDrawable : IViewDrawable
+    {
+        public bool TryPrepare(
+            RenderPipelineContext context,
+            RenderView view,
+            out IPreparedViewDrawable? prepared
+        ) {
+            prepared = null;
+            return false;
         }
     }
 
