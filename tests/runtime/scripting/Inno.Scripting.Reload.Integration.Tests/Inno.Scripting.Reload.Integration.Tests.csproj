@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../../src/content/assets/Inno.Assets/Inno.Assets.csproj" />
     <ProjectReference Include="../../../../src/editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" />
+    <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Execution.Contracts/Inno.Scripting.Execution.Contracts.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

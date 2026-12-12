@@ -2,11 +2,13 @@ using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Editor.ScriptExecution;
+using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
 
@@ -90,7 +92,17 @@ internal static class ScriptExecutionTestHost
             {
                 artifactRootDirectory = Path.Combine(directory, "Modules"),
                 moduleName = module.name,
-                mainAssemblyPath = Path.Combine(directory, module.primary)
+                mainAssemblyPath = Path.Combine(directory, module.primary),
+                domain = module.plugin ? AssemblyDomain.InnoPlugin : AssemblyDomain.InnoScripting,
+                scope = module.editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                preloadAssemblyPaths = module.preload.Select(file => Path.Combine(directory, file)).ToArray(),
+                upstreamModuleNames = module.upstream,
+                assemblyScopes = module.editorScopes.ToDictionary(
+                    static entry => entry.Key,
+                    static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
+                    StringComparer.OrdinalIgnoreCase
+                ),
+                managedDependencyNames = module.managedDependencies
             },
             CancellationToken.None
         );

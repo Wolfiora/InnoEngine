@@ -163,20 +163,58 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string? contentPackPath = null,
         CancellationToken cancellationToken = default
     ) {
-        ArgumentNullException.ThrowIfNull(compilation);
         ArgumentNullException.ThrowIfNull(sceneSet);
-        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
-        return StageAsync(
+        return StageCompilationCoreAsync(
             identity,
-            artifacts,
-            async (
-                channel,
-                cancellationToken
-            ) =>
-            {
-                await artifacts.PrepareAsync(compilation, contentPackPath, channel, cancellationToken).ConfigureAwait(false);
-                await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
-            },
+            projectDirectory,
+            compilation,
+            sceneSet,
+            checkpoint: null,
+            contentPackPath,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Prepares the compiled generation and restores the live world captured by this supervisor.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="checkpoint">
+    /// The source worker's captured world and simulation progress.
+    /// </param>
+    /// <param name="contentPackPath">
+    /// The optional immutable runtime content pack named by its SHA-256 identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the candidate has restored the checkpoint. Its source must still be current at publication.
+    /// </returns>
+    public ValueTask<bool> StageCompilationHandoffAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionCheckpoint checkpoint,
+        string? contentPackPath = null,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        return StageCompilationCoreAsync(
+            identity,
+            projectDirectory,
+            compilation,
+            sceneSet: null,
+            checkpoint,
+            contentPackPath,
             cancellationToken
         );
     }
@@ -410,6 +448,31 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         => m_published is { } published
            && published.sessionID == identity.sessionID
            && published.generation >= identity.generation;
+
+    private ValueTask<bool> StageCompilationCoreAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        ScriptExecutionSceneSet? sceneSet,
+        ScriptExecutionCheckpoint? checkpoint,
+        string? contentPackPath,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(compilation);
+        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
+        return StageCoreAsync(identity, artifacts, PrepareAsync, checkpoint, cancellationToken);
+
+        async Task PrepareAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            await artifacts.PrepareAsync(compilation, contentPackPath, channel, cancellationToken).ConfigureAwait(false);
+            if (sceneSet is not null)
+            {
+                await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 
     private async ValueTask<bool> StageCoreAsync(
         ScriptExecutionIdentity identity,

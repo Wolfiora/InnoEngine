@@ -17,10 +17,12 @@ using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
+using Inno.Extensibility.Modules;
 using Inno.References;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Components;
+using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
@@ -272,6 +274,121 @@ public sealed class ScriptExecutionGenerationTests
             });
             return SerializeAuthoredScene(source);
         }
+    }
+
+    [Fact]
+    public async Task ACompiledReplacementRunsNewCodeWithTheLiveComponentState()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoCompiledHandoff").FullName;
+        string trace = Path.Combine(project, "compiled-trace.txt");
+        string error = Path.Combine(project, "worker-failure.log");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            Assert.True(CompileAndStage(first, increment: 1, checkpoint: null));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Equal("1", File.ReadAllText(trace));
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
+                await supervisor.CaptureCheckpointAsync(first)
+            );
+            Assert.True(CompileAndStage(second, increment: 10, checkpoint));
+            Assert.Equal("1", File.ReadAllText(trace));
+            Assert.True(supervisor.TryPublish(second, first));
+            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
+            Assert.Equal("11", File.ReadAllText(trace));
+            Assert.True(await supervisor.RetireInactiveAsync());
+
+            bool CompileAndStage(
+                ScriptExecutionIdentity identity,
+                int increment,
+                ScriptExecutionCheckpoint? checkpoint
+            ) {
+                using EngineHost source = ScriptExecutionTestHost.CreateHost();
+                using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+                string script = Path.Combine(project, "Assets", "CheckpointBehavior.cs");
+                string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+                File.WriteAllText(script, $$"""
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        [SerializableProperty]
+                        public int count { get; set; }
+
+                        protected override void Update()
+                        {
+                            count += {{increment}};
+                            System.IO.File.WriteAllText({{path}}, count.ToString());
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                ScriptCompilationResult compilation = authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+                Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
+                if (checkpoint is null)
+                {
+                    ScriptExecutionSceneSet sceneSet = CreateCompiledScene(compilation, source);
+                    return authoring.UseRuntimeContentPackAsync((
+                        pack,
+                        cancellationToken
+                    ) => supervisor.StageCompilationAsync(
+                        identity,
+                        project,
+                        compilation,
+                        sceneSet,
+                        pack,
+                        cancellationToken
+                    ).AsTask()).GetAwaiter().GetResult();
+                }
+                return authoring.UseRuntimeContentPackAsync((
+                    pack,
+                    cancellationToken
+                ) => supervisor.StageCompilationHandoffAsync(
+                    identity,
+                    project,
+                    compilation,
+                    checkpoint,
+                    pack,
+                    cancellationToken
+                ).AsTask()).GetAwaiter().GetResult();
+            }
+        }
+        catch (InvalidDataException failure) when (File.Exists(error))
+        {
+            throw new InvalidDataException(await File.ReadAllTextAsync(error), failure);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScriptExecutionSceneSet CreateCompiledScene(
+        ScriptCompilationResult compilation,
+        EngineHost source
+    ) {
+        ScriptModuleDeployment module = Assert.Single(
+            compilation.moduleDeployments,
+            static candidate => candidate.scope == AssemblyScope.Runtime
+        );
+        _ = source.modules.Load(new DotNetModuleSource
+        {
+            artifactRootDirectory = Path.Combine(compilation.outputDirectory!, "AuthoringModules"),
+            moduleName = module.moduleName,
+            mainAssemblyPath = module.mainAssemblyPath
+        });
+        return SerializeAuthoredScene(source);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
