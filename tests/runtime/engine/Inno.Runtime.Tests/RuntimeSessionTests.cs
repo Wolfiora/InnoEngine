@@ -105,9 +105,9 @@ public sealed class RuntimeSessionTests : IDisposable
             Assert.Throws<InvalidOperationException>(() => firstScene.CreateObject());
             Assert.Throws<InvalidOperationException>(() => firstScene.DestroyObject(firstObject));
             Assert.Same(secondScene, Assert.Single(SceneManager.loadedScenes));
-            Assert.Throws<InvalidOperationException>(() => second.scenes.MoveGameObjectToScene(
-                secondScene.CreateObject(), firstScene
-            ));
+            Assert.Throws<InvalidOperationException>(
+                () => second.scenes.MoveGameObjectToScene(secondScene.CreateObject(), firstScene)
+            );
         }
 
         using (first.EnterExecutionScope())

@@ -351,21 +351,6 @@ internal sealed class SceneSystemScheduler
         }
     }
 
-    private static void DestroyAndDetach(GameSystem system)
-    {
-        try
-        {
-            SceneLifecycle.Destroy(system);
-        }
-        finally
-        {
-            if (!system.isDestroyed)
-            {
-                system.Detach();
-            }
-        }
-    }
-
     private void Add(
         GameSystem system,
         SceneSystemTypeDescriptor descriptor,
@@ -466,6 +451,21 @@ internal sealed class SceneSystemScheduler
     {
         m_displayView = null;
         m_executionSnapshot = null;
+    }
+
+    private static void DestroyAndDetach(GameSystem system)
+    {
+        try
+        {
+            SceneLifecycle.Destroy(system);
+        }
+        finally
+        {
+            if (!system.isDestroyed)
+            {
+                system.Detach();
+            }
+        }
     }
 
     private static bool IsExecutionOrderValid(SystemEntry[] entries)

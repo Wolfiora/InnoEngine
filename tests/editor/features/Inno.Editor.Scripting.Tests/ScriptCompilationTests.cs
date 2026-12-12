@@ -222,7 +222,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [Fact]
     public void InstalledScenePluginBindsCommittedMembersThroughTheProjectedSdk()
     {
-        const string runtime = """
+        const string RUNTIME_SOURCE = """
             using InnoEngine.Scene;
             using InnoEngine.Serialization;
 
@@ -249,7 +249,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 }
             }
             """;
-        const string editor = """
+        const string EDITOR_SOURCE = """
             using InnoEditor.Interactions;
             using InnoEditor.Scene;
             using InnoEngine.Scene;
@@ -272,40 +272,30 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 }
             }
             """;
-        using var fixture = new ScriptingFixture((root, serialization) => WritePluginPackage(
-            root,
-            "scene-contract.iplugin",
-            serialization,
-            new PluginManifest { pluginId = "fixture.scene-contract", displayName = "Scene contract" },
-            new Dictionary<string, byte[]>
-            {
-                ["Assets/SceneContract.cs"] = Encoding.UTF8.GetBytes(runtime),
-                ["Assets/SceneContract.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
-                ["Assets/SceneContract.editor.cs"] = Encoding.UTF8.GetBytes(editor),
-                ["Assets/SceneContract.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
-            }
-        ));
+        using var fixture = new ScriptingFixture(Install);
         using ScriptReloadHost reload = fixture.CreateReloadHost();
         reload.Start();
         ScriptCompilationResult compiled = fixture.CompilePending(reload);
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
         VerifyInstalledScenePlugin(fixture);
-    }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void VerifyInstalledScenePlugin(ScriptingFixture fixture)
-    {
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
-        using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
-        GameObject owner = scene.CreateObject("Plugin owner");
-        GameComponent component = owner.AddComponent(fixture.ResolveActiveType("FixtureSceneComponent"));
-        GameSystem system = scene.AddSystem(fixture.ResolveActiveType("FixtureSceneSystem"));
-        session.Tick(0.016f);
-        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
-        SerializedProperty value = Assert.Single(fixture.host.serialization.GetProperties(component), property => property.name == "value");
-        Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
+        static void Install(
+            string root,
+            SerializationRegistry serialization
+        ) => WritePluginPackage(
+            root,
+            "scene-contract.iplugin",
+            serialization,
+            new PluginManifest { pluginId = "fixture.scene-contract", displayName = "Scene contract" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/SceneContract.cs"] = Encoding.UTF8.GetBytes(RUNTIME_SOURCE),
+                ["Assets/SceneContract.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                ["Assets/SceneContract.editor.cs"] = Encoding.UTF8.GetBytes(EDITOR_SOURCE),
+                ["Assets/SceneContract.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+            }
+        );
     }
 
     [Theory]
@@ -1308,6 +1298,21 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         {
             lifetime.Unload();
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void VerifyInstalledScenePlugin(ScriptingFixture fixture)
+    {
+        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
+        GameObject owner = scene.CreateObject("Plugin owner");
+        GameComponent component = owner.AddComponent(fixture.ResolveActiveType("FixtureSceneComponent"));
+        GameSystem system = scene.AddSystem(fixture.ResolveActiveType("FixtureSceneSystem"));
+        session.Tick(0.016f);
+        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
+        SerializedProperty value = Assert.Single(fixture.host.serialization.GetProperties(component), property => property.name == "value");
+        Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
     }
 
     private static void WriteProjectionPlugin(

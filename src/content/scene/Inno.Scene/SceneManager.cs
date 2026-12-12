@@ -45,7 +45,7 @@ public static class SceneManager
     /// </remarks>
     public static TObject? FindCommitted<TObject>(Guid persistentID)
         where TObject : EngineObject
-        => SceneWorld.current.FindCommitted<TObject>(persistentID);
+            => SceneWorld.current.FindCommitted<TObject>(persistentID);
 
     /// <summary>
     /// Resolves the exact live registration of a committed element in the running session.
@@ -64,7 +64,7 @@ public static class SceneManager
     /// </remarks>
     public static TObject? FindCommitted<TObject>(RuntimeIdentity runtimeIdentity)
         where TObject : EngineObject
-        => SceneWorld.current.FindCommitted<TObject>(runtimeIdentity);
+            => SceneWorld.current.FindCommitted<TObject>(runtimeIdentity);
 
     /// <summary>
     /// Gets the hierarchy index of a scene loaded by the current runtime session.

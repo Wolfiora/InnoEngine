@@ -56,7 +56,10 @@ internal sealed class MoveGameObjectsAction(
         }
         if (context.argument.expectedHierarchyRevision is ulong revision && revision != scene.hierarchyRevision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The destination hierarchy changed. Choose the move again.");
+            return EditorActionResult.Failure(
+                EditorActionStatus.TargetUnavailable,
+                "The destination hierarchy changed. Choose the move again."
+            );
         }
         edits.MoveGameObjects(sources, scene, parent, context.argument.index ?? int.MaxValue);
         return EditorActionResult.Success(sources.Select(value => EditorObjectReference.Capture(value)).ToArray());

@@ -200,8 +200,7 @@ internal sealed partial class AvaloniaHierarchy
                     if (IsEnabled && playState == drag.playState
                         && m_interactions.TryGetModule(out SceneQueries? queries)
                         && queries!.IsHierarchyCurrent(accepted.destination)
-                    )
-                    {
+                    ) {
                         _ = gesture.Drop(drag.identity, accepted.placement);
                     }
                 }

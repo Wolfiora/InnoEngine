@@ -288,11 +288,8 @@ internal sealed class SceneStore
 
     internal bool Contains(GameObject gameObject) => gameObject.GetAttachment(this)?.isAlive == true;
 
-    internal bool ContainsCommitted(GameObject gameObject) => gameObject.GetAttachment(this) is
-    {
-        isAlive: true,
-        isCommitted: true
-    };
+    internal bool ContainsCommitted(GameObject gameObject)
+        => gameObject.GetAttachment(this) is { isAlive: true, isCommitted: true };
 
     internal bool ContainsCommitted(GameComponent component)
         => TryGetEntry(component, out ComponentEntry? entry) && IsVisible(entry!);

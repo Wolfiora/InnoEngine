@@ -171,6 +171,28 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         );
     }
 
+    /// <summary>
+    /// Checks whether a captured hierarchy placement still describes the presented scene.
+    /// </summary>
+    /// <param name="snapshot">
+    /// The presentation snapshot whose scene registration and hierarchy revision are checked.
+    /// </param>
+    /// <returns>
+    /// True if the exact scene is still presented at the captured revision.
+    /// </returns>
+    public bool IsHierarchyCurrent(SceneObjectSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        using IDisposable operation = EnterQuery(0, 1);
+        return PresentedScenes().Any(
+            scene => (
+                scene.identity.runtimeIdentity == snapshot.scene.runtimeIdentity
+                && scene.identity.persistentID == snapshot.scene.persistentID
+                && scene.hierarchyRevision == snapshot.hierarchyRevision
+            )
+        );
+    }
+
     /// <inheritdoc/>
     [ScriptingApiIgnore]
     public IDisposable Register(RuntimeSession session)
@@ -218,26 +240,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             throw new ArgumentException("The exact target is not present in this Editor scene world.", nameof(reference));
         }
         return target;
-    }
-
-    /// <summary>
-    /// Checks whether a captured hierarchy placement still describes the presented scene.
-    /// </summary>
-    /// <param name="snapshot">
-    /// The presentation snapshot whose scene registration and hierarchy revision are checked.
-    /// </param>
-    /// <returns>
-    /// True if the exact scene is still presented at the captured revision.
-    /// </returns>
-    public bool IsHierarchyCurrent(SceneObjectSnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        using IDisposable operation = EnterQuery(0, 1);
-        return PresentedScenes().Any(scene =>
-            scene.identity.runtimeIdentity == snapshot.scene.runtimeIdentity
-            && scene.identity.persistentID == snapshot.scene.persistentID
-            && scene.hierarchyRevision == snapshot.hierarchyRevision
-        );
     }
 
     private bool IsCommitted(

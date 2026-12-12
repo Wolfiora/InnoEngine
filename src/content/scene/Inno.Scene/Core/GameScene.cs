@@ -446,6 +446,8 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal bool Contains(GameObject gameObject) => !isDestroyed && m_store.Contains(gameObject);
 
+    internal bool Contains(GameSystem system) => m_systems.Contains(system);
+
     internal void NotifyObjectMetadataChanged(GameObject gameObject)
     {
         EnsureOwned(gameObject);
@@ -703,8 +705,6 @@ public sealed class GameScene : EngineObject, ISerializable
     internal bool ContainsCommitted(GameObject gameObject) => m_store.ContainsCommitted(gameObject);
 
     internal bool ContainsCommitted(GameComponent component) => m_store.ContainsCommitted(component);
-
-    internal bool Contains(GameSystem system) => m_systems.Contains(system);
 
     internal SceneStructureSnapshot CaptureStructure() => m_store.CaptureStructure();
 

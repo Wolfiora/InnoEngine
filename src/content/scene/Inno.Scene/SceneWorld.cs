@@ -132,7 +132,7 @@ public sealed class SceneWorld : IDisposable
     /// </remarks>
     public TObject? FindCommitted<TObject>(Guid persistentID)
         where TObject : EngineObject
-        => GetCommitted(m_identities.Get<TObject>(persistentID));
+            => GetCommitted(m_identities.Get<TObject>(persistentID));
 
     /// <summary>
     /// Resolves a committed scene element by its exact live registration in this session.
@@ -152,7 +152,7 @@ public sealed class SceneWorld : IDisposable
     /// </remarks>
     public TObject? FindCommitted<TObject>(RuntimeIdentity runtimeIdentity)
         where TObject : EngineObject
-        => GetCommitted(m_identities.Get<TObject>(runtimeIdentity));
+            => GetCommitted(m_identities.Get<TObject>(runtimeIdentity));
 
     /// <summary>
     /// Binds this world and its identity allocator to the current asynchronous execution context.
@@ -651,6 +651,12 @@ public sealed class SceneWorld : IDisposable
         }
     }
 
+    private GameScene[] GetLoadedSceneSnapshot() => m_loadedSceneSnapshot ??= [.. m_loadedScenes];
+
+    private void InvalidateSnapshot() => m_loadedSceneSnapshot = null;
+
+    private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
+
     private static void RetireScenes(
         GameScene[] scenes,
         GameScene? keep
@@ -676,12 +682,6 @@ public sealed class SceneWorld : IDisposable
             throw new InvalidOperationException("One or more scenes failed while unloading.", firstException);
         }
     }
-
-    private GameScene[] GetLoadedSceneSnapshot() => m_loadedSceneSnapshot ??= [.. m_loadedScenes];
-
-    private void InvalidateSnapshot() => m_loadedSceneSnapshot = null;
-
-    private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
     private sealed class Scope(
         IDisposable worldScope,
