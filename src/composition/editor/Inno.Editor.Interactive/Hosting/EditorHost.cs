@@ -398,6 +398,7 @@ internal sealed class EditorHost : ShellHost
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             createScriptModuleSource = CreateScriptModuleSource,
+            executionWorker = m_launch.executionWorker,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,

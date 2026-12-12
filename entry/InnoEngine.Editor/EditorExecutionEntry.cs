@@ -1,9 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Editor.Application;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -13,18 +15,33 @@ namespace InnoEngine.Editor;
 
 internal static class EditorExecutionEntry
 {
+    internal static EditorExecutionWorkerLaunch launch { get; } = new(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
+
     internal static int Run(
         string projectDirectory,
         CancellationToken cancellationToken
     ) {
         EditorScriptExecution.Run(
-            typeof(Program).Module.ModuleVersionId,
+            launch.productBuildID,
             projectDirectory,
             CreateHost,
             CreateModuleSource,
             cancellationToken
         );
         return 0;
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string projectDirectory)
+    {
+        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("The Editor executable path is unavailable.");
+        var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
+        if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        }
+        start.ArgumentList.Add("--script-execution-project");
+        start.ArgumentList.Add(projectDirectory);
+        return start;
     }
 
     private static EngineHost CreateHost()

@@ -21,6 +21,7 @@ using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Build.WindowsX64;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
@@ -48,6 +49,9 @@ public static class WindowsX64EditorComposition
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options.
     /// </param>
+    /// <param name="executionWorker">
+    /// The matching Editor executable's private worker launch.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
     /// An open native folder dialog retains its callback owner until the user completes or closes it.
@@ -57,11 +61,13 @@ public static class WindowsX64EditorComposition
     /// </returns>
     public static int Run(
         string[] arguments,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         try
         {
             ArgumentNullException.ThrowIfNull(arguments);
+            ArgumentNullException.ThrowIfNull(executionWorker);
             cancellationToken.ThrowIfCancellationRequested();
             if (!OperatingSystem.IsWindows())
             {
@@ -69,7 +75,7 @@ public static class WindowsX64EditorComposition
             }
             if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
-                return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken);
+                return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken);
             }
 
             var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -78,7 +84,7 @@ public static class WindowsX64EditorComposition
                 try
                 {
                     result.SetResult(
-                        AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken)
+                        AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken)
                     );
                 }
                 catch (Exception exception)
@@ -105,11 +111,18 @@ public static class WindowsX64EditorComposition
             Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
             return 1;
         }
+
+        Task<int> StartProjectAsync(
+            string[] projectArguments,
+            Action<string> switchProject,
+            CancellationToken cancellationToken
+        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
     }
 
     private static Task<int> RunProjectAsync(
         string[] arguments,
         Action<string> switchProject,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -132,6 +145,7 @@ public static class WindowsX64EditorComposition
         {
             defaultBuildTarget = WindowsX64BuildModule.target.id,
             projectDirectory = project,
+            executionWorker = executionWorker,
             automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"),
             adapterCatalog = adapters,

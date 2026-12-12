@@ -21,6 +21,7 @@ using Inno.Build.MacOSArm64;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
@@ -47,6 +48,9 @@ public static class MacOSArm64EditorComposition
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options.
     /// </param>
+    /// <param name="executionWorker">
+    /// The matching Editor executable's private worker launch.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
     /// An open native folder dialog retains its callback owner until the user completes or closes it.
@@ -56,13 +60,15 @@ public static class MacOSArm64EditorComposition
     /// </returns>
     public static int Run(
         string[] arguments,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         try
         {
             ArgumentNullException.ThrowIfNull(arguments);
+            ArgumentNullException.ThrowIfNull(executionWorker);
             cancellationToken.ThrowIfCancellationRequested();
-            return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: true, cancellationToken);
+            return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -78,11 +84,18 @@ public static class MacOSArm64EditorComposition
             Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
             return 1;
         }
+
+        Task<int> StartProjectAsync(
+            string[] projectArguments,
+            Action<string> switchProject,
+            CancellationToken cancellationToken
+        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
     }
 
     private static Task<int> RunProjectAsync(
         string[] arguments,
         Action<string> switchProject,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -101,6 +114,7 @@ public static class MacOSArm64EditorComposition
         {
             defaultBuildTarget = MacOSArm64BuildModule.target.id,
             projectDirectory = project,
+            executionWorker = executionWorker,
             automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
             adapterCatalog = adapters,

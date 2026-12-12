@@ -4,6 +4,7 @@ using Inno.Adapter.Presentation;
 using Inno.Build;
 using Inno.Build.Composition;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
@@ -99,6 +100,11 @@ public sealed class EditorLaunchOptions
     /// Gets the factory transferring a candidate script module source to the existing reload transaction.
     /// </summary>
     public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
+
+    /// <summary>
+    /// Gets the installed Editor's private execution entry supplied by the product.
+    /// </summary>
+    public EditorExecutionWorkerLaunch? executionWorker { get; init; }
 
     /// <summary>
     /// Gets an optional factory transferring each edit or play log sink to its owning session.

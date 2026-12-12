@@ -64,9 +64,9 @@ internal static class Program
                     return EditorExecutionEntry.Run(project, cancellation.Token);
                 }
 #if INNO_HOST_WINDOWS_X64
-                return WindowsX64EditorComposition.Run(arguments, cancellation.Token);
+                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
 #elif INNO_HOST_MACOS_ARM64
-                return MacOSArm64EditorComposition.Run(arguments, cancellation.Token);
+                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
 #else
                 throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
