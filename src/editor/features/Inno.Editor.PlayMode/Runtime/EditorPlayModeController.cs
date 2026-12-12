@@ -416,6 +416,11 @@ public sealed class EditorPlayModeController :
            ? m_runtimeSession?.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot ?? m_snapshot
            : InputSnapshot.empty;
 
+    internal InputActionFrame inputActions
+        => isPlaying
+           ? m_runtimeSession?.subsystems.GetRequiredSubsystem<InputRuntime>().actions ?? InputActionFrame.empty
+           : InputActionFrame.empty;
+
     internal EditorViewportOutput? RequestGameOutput(
         int width,
         int height
@@ -431,11 +436,6 @@ public sealed class EditorPlayModeController :
         m_outputSize = (renderWidth, renderHeight);
         return execution!.readOutput(current.generation);
     }
-
-    internal InputActionFrame inputActions
-        => m_state == EditorPlayModeState.Playing && m_runtimeSession is not null
-           ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().actions
-           : InputActionFrame.empty;
 
     internal void Quiesce()
     {

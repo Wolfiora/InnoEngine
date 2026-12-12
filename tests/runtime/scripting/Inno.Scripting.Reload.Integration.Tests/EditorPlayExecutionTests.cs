@@ -226,7 +226,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("True", File.ReadAllText(trace + ".action"));
             Assert.Contains(KeyCode.A, loop.inputSnapshot.keysPressed);
             EditorQueryResult monitored = actions.CaptureQuery(new EditorQueryRequest("input/monitor"));
-            var reading = Assert.IsType<EditorInputMonitor>(monitored.value);
+            EditorInputMonitor reading = Assert.IsType<EditorInputMonitor>(monitored.value);
             Assert.Contains(KeyCode.A, reading.keysPressed);
             Assert.Empty(reading.actions);
             SceneObjectSnapshot spawned = Assert.Single(playQueries.GetObjects(playing), item => item.name == "Runtime");
@@ -482,13 +482,14 @@ public sealed class EditorPlayExecutionTests
                 Assert.Null(world.active);
                 Assert.Empty(sessions.Capture());
 
-                EditorActionResult InjectPreview(EditorRuntimeInputKind kind) => previewClient.Execute(
-                    actions.CreateRequest(
-                        "runtime/input",
-                        new EditorRuntimeInput { kind = kind, key = KeyCode.K, outputGeneration = 1 },
-                        [isolated]
-                    )
-                );
+                EditorActionResult InjectPreview(EditorRuntimeInputKind kind)
+                    => previewClient.Execute(
+                        actions.CreateRequest(
+                            "runtime/input",
+                            new EditorRuntimeInput { kind = kind, key = KeyCode.K, outputGeneration = 1 },
+                            [isolated]
+                        )
+                    );
             }
 
             EditorActionResult Inject(
