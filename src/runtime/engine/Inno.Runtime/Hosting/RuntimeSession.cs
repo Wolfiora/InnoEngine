@@ -372,7 +372,7 @@ public sealed partial class RuntimeSession : IDisposable
         m_subsystems.Start([
             RuntimeSubsystemBinding.For(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
             .. options.createSubsystems(this)
-        ]);
+        ], options.discoverSubsystems);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -516,6 +516,7 @@ public sealed partial class RuntimeSession : IDisposable
             randomSeed = options.randomSeed,
             createSubsystems = options.createSubsystems
                                ?? throw new ArgumentException("Runtime subsystem bindings cannot be null.", nameof(options)),
+            discoverSubsystems = options.discoverSubsystems,
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

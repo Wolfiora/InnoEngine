@@ -467,6 +467,7 @@ internal sealed class EditorPreviewModule(
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                     randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
+                    discoverSubsystems = options.execution is null,
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]
                 })

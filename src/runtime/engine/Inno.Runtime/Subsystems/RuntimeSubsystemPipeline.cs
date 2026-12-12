@@ -327,13 +327,18 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    internal void Start(IReadOnlyList<RuntimeSubsystemBinding> configuredBindings)
-    {
+    internal void Start(
+        IReadOnlyList<RuntimeSubsystemBinding> configuredBindings,
+        bool discoverSubsystems = true
+    ) {
         ArgumentNullException.ThrowIfNull(configuredBindings);
         try
         {
-            m_extensions = new ExtensionRegistry(this, configuredBindings.ToArray());
-            RuntimeSubsystemBinding[] ordered = m_extensions.ordered;
+            if (discoverSubsystems)
+            {
+                m_extensions = new ExtensionRegistry(this, configuredBindings.ToArray());
+            }
+            RuntimeSubsystemBinding[] ordered = m_extensions?.ordered ?? Order(configuredBindings);
             if (ordered.Any(binding => binding.descriptor.lifetime != m_context.lifetime))
             {
                 throw new InvalidOperationException($"Subsystem lifetime does not match its {m_context.lifetime} owner.");

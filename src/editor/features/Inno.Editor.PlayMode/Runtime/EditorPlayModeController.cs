@@ -598,6 +598,7 @@ public sealed class EditorPlayModeController :
                     kind = RuntimeSessionKind.Play,
                     applicationID = m_runtimeOptions.applicationID,
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    discoverSubsystems = false,
                     assetLookup = m_runtimeOptions.assetLookup,
                     referenceResolvers = m_runtimeOptions.referenceResolvers
                 });
