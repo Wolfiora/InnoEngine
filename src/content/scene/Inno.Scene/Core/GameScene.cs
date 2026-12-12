@@ -1108,24 +1108,6 @@ public sealed class GameScene : EngineObject, ISerializable
         }
     }
 
-    private void EnsureOwned(GameObject gameObject)
-    {
-        ArgumentNullException.ThrowIfNull(gameObject);
-        EnsureNotDestroyed();
-        if (!m_store.Contains(gameObject))
-        {
-            throw new InvalidOperationException($"GameObject does not belong to scene '{m_name}'.");
-        }
-    }
-
-    private void EnsureNotDestroyed()
-    {
-        if (isDestroyed)
-        {
-            throw new InvalidOperationException($"Scene '{m_name}' has been destroyed and cannot be reused.");
-        }
-    }
-
     internal void EnsureIdentityDomain()
     {
         if (!IdentityAllocator.hasCurrent || identity.runtimeIdentity?.domainID != IdentityAllocator.current.domainID)
@@ -1141,6 +1123,24 @@ public sealed class GameScene : EngineObject, ISerializable
         if (m_isUnloading)
         {
             throw new InvalidOperationException($"Cannot register members while scene '{m_name}' is unloading.");
+        }
+    }
+
+    private void EnsureOwned(GameObject gameObject)
+    {
+        ArgumentNullException.ThrowIfNull(gameObject);
+        EnsureNotDestroyed();
+        if (!m_store.Contains(gameObject))
+        {
+            throw new InvalidOperationException($"GameObject does not belong to scene '{m_name}'.");
+        }
+    }
+
+    private void EnsureNotDestroyed()
+    {
+        if (isDestroyed)
+        {
+            throw new InvalidOperationException($"Scene '{m_name}' has been destroyed and cannot be reused.");
         }
     }
 

@@ -641,10 +641,6 @@ public sealed class SceneWorld : IDisposable
     private void EnsureSceneSetCanChange()
     {
         EnsureActive();
-        if (CURRENT_SCOPE.TryGet(out SceneWorld? currentWorld) && !ReferenceEquals(currentWorld, this))
-        {
-            throw new InvalidOperationException("The scene set cannot change from another session's execution scope.");
-        }
         if (m_isChangingSceneSet)
         {
             throw new InvalidOperationException("The scene set cannot change during scene activation or retirement.");
