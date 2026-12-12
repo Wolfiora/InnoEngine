@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Identity;
 
 namespace Inno.Scene;
 
@@ -26,6 +27,44 @@ public static class SceneManager
     /// Gets an immutable snapshot of scenes loaded by the current runtime session.
     /// </summary>
     public static IReadOnlyList<GameScene> loadedScenes => SceneWorld.current.loadedScenes;
+
+    /// <summary>
+    /// Resolves the current committed element for a saved identity in the running session.
+    /// </summary>
+    /// <typeparam name="TObject">
+    /// The required scene element type.
+    /// </typeparam>
+    /// <param name="persistentID">
+    /// The durable identity to look up.
+    /// </param>
+    /// <returns>
+    /// The current compatible element, or <see langword="null"/> when it is unavailable or uncommitted.
+    /// </returns>
+    /// <remarks>
+    /// Use within a session callback. Persistent lookup may resolve a new registration after reload.
+    /// </remarks>
+    public static TObject? FindCommitted<TObject>(Guid persistentID)
+        where TObject : EngineObject
+        => SceneWorld.current.FindCommitted<TObject>(persistentID);
+
+    /// <summary>
+    /// Resolves the exact live registration of a committed element in the running session.
+    /// </summary>
+    /// <typeparam name="TObject">
+    /// The required scene element type.
+    /// </typeparam>
+    /// <param name="runtimeIdentity">
+    /// The live identity captured in this session.
+    /// </param>
+    /// <returns>
+    /// The matching element, or <see langword="null"/> for a stale, foreign or uncommitted identity.
+    /// </returns>
+    /// <remarks>
+    /// Use within a session callback. Read any required fields in the current execution phase.
+    /// </remarks>
+    public static TObject? FindCommitted<TObject>(RuntimeIdentity runtimeIdentity)
+        where TObject : EngineObject
+        => SceneWorld.current.FindCommitted<TObject>(runtimeIdentity);
 
     /// <summary>
     /// Gets the hierarchy index of a scene loaded by the current runtime session.
@@ -58,6 +97,10 @@ public static class SceneManager
     /// <param name="scene">
     /// The scene to load.
     /// </param>
+    /// <remarks>
+    /// Candidate activation completes before the current scene set is replaced. An activation failure preserves
+    /// the old scenes. Once the new set is published, failures retiring old scenes are reported to the caller.
+    /// </remarks>
     public static void LoadScene(GameScene scene) => SceneWorld.current.LoadScene(scene);
 
     /// <summary>

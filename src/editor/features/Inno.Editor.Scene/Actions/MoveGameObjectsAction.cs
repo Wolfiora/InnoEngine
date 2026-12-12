@@ -32,6 +32,10 @@ internal sealed class MoveGameObjectsAction(
         {
             return EditorActionAvailability.Unavailable("The destination scene or parent is not an editable loaded object.");
         }
+        if (context.argument.expectedHierarchyRevision is ulong revision && revision != scene.hierarchyRevision)
+        {
+            return EditorActionAvailability.Unavailable("The destination hierarchy changed. Choose the move again.");
+        }
         for (Transform? ancestor = parent?.transform; ancestor is not null; ancestor = ancestor.parent)
         {
             if (sources.Contains(ancestor.gameObject))
@@ -49,6 +53,10 @@ internal sealed class MoveGameObjectsAction(
         if (!TryResolve(context.argument, out GameScene? scene, out GameObject? parent))
         {
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The destination is no longer available.");
+        }
+        if (context.argument.expectedHierarchyRevision is ulong revision && revision != scene.hierarchyRevision)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The destination hierarchy changed. Choose the move again.");
         }
         edits.MoveGameObjects(sources, scene, parent, context.argument.index ?? int.MaxValue);
         return EditorActionResult.Success(sources.Select(value => EditorObjectReference.Capture(value)).ToArray());

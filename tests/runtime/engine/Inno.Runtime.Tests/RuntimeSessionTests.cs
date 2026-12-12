@@ -81,6 +81,45 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
+    public void SceneLoadingRejectsForeignCandidatesBeforeChangingEitherSession()
+    {
+        using EngineHost host = CreateHost("SceneOwnership");
+        using RuntimeSession first = host.CreateSession(CreateOptions("first", RuntimeSessionKind.Play));
+        using RuntimeSession second = host.CreateSession(CreateOptions("second", RuntimeSessionKind.Play));
+        GameScene firstScene;
+        GameScene foreign;
+        GameObject firstObject;
+        using (first.EnterExecutionScope())
+        {
+            firstScene = SceneManager.LoadNewScene("First");
+            firstObject = firstScene.CreateObject("First object");
+            foreign = new GameScene("Detached foreign scene");
+        }
+
+        using (second.EnterExecutionScope())
+        {
+            GameScene secondScene = SceneManager.LoadNewScene("Second");
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(firstScene));
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(foreign));
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadSceneAdditive(foreign));
+            Assert.Throws<InvalidOperationException>(() => firstScene.CreateObject());
+            Assert.Throws<InvalidOperationException>(() => firstScene.DestroyObject(firstObject));
+            Assert.Same(secondScene, Assert.Single(SceneManager.loadedScenes));
+            Assert.Throws<InvalidOperationException>(() => second.scenes.MoveGameObjectToScene(
+                secondScene.CreateObject(), firstScene
+            ));
+        }
+
+        using (first.EnterExecutionScope())
+        {
+            SceneManager.LoadSceneAdditive(foreign, makeActive: false);
+            Assert.Equal([firstScene, foreign], SceneManager.loadedScenes);
+            Assert.Same(firstScene, SceneManager.activeScene);
+            Assert.Same(firstObject, Assert.Single(firstScene.GetObjects()));
+        }
+    }
+
+    [Fact]
     public void ScriptFacadesRejectCallsOutsideAnActiveSession()
     {
         Assert.Throws<InvalidOperationException>(() => _ = SceneManager.loadedScenes);

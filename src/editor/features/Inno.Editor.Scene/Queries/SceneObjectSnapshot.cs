@@ -21,7 +21,8 @@ public sealed class SceneObjectSnapshot
         bool? isEnabled,
         string? tag,
         int? layerIndex,
-        int? siblingIndex
+        int? siblingIndex,
+        ulong hierarchyRevision
     ) {
         this.reference = reference;
         this.scene = scene;
@@ -36,6 +37,7 @@ public sealed class SceneObjectSnapshot
         this.tag = tag;
         this.layerIndex = layerIndex;
         this.siblingIndex = siblingIndex;
+        this.hierarchyRevision = hierarchyRevision;
     }
 
     /// <summary>
@@ -105,4 +107,9 @@ public sealed class SceneObjectSnapshot
     /// Null indicates that the member is not a game object.
     /// </summary>
     public int? siblingIndex { get; }
+
+    /// <summary>
+    /// Gets the owning scene's hierarchy revision when this view was captured.
+    /// </summary>
+    public ulong hierarchyRevision { get; }
 }

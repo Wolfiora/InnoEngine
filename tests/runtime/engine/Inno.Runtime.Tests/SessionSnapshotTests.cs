@@ -10,6 +10,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Scene;
+using Inno.Scene.Components;
 
 namespace Inno.Runtime.Tests;
 
@@ -164,6 +165,52 @@ public sealed class SessionSnapshotTests : IDisposable
         {
             Assert.Equal(new byte[] { 4, 5 }, SessionSnapshots.Deserialize<Progress>(bytes).marker);
         }
+    }
+
+    [Fact]
+    public void CommittedResolutionUsesTheSelectedSessionAndExactRegistration()
+    {
+        using RuntimeSession first = CreateSession();
+        using RuntimeSession second = CreateSession();
+        var asset = new SceneAsset();
+        Guid targetID;
+        RuntimeIdentity firstRegistration;
+        using (first.EnterExecutionScope())
+        {
+            GameScene source = SceneManager.LoadNewScene("Source");
+            GameObject target = source.CreateObject();
+            targetID = target.identity.persistentID;
+            firstRegistration = target.identity.runtimeIdentity!.Value;
+            asset.CaptureFrom(source, m_host.serialization, m_assets);
+            Assert.Same(target, SceneManager.FindCommitted<GameObject>(firstRegistration));
+        }
+
+        using (second.EnterExecutionScope())
+        {
+            GameScene primary = SceneManager.LoadNewScene("Primary");
+            GameScene candidate = asset.Restore(m_host.serialization, m_assets);
+            GameObject restored = Assert.Single(candidate.GetObjects());
+            Assert.Equal(targetID, restored.identity.persistentID);
+            Assert.Null(SceneManager.FindCommitted<GameObject>(targetID));
+            SceneManager.LoadSceneAdditive(candidate, makeActive: false);
+            Assert.Same(primary, SceneManager.activeScene);
+            Assert.Same(restored, SceneManager.FindCommitted<GameObject>(targetID));
+            Assert.Null(SceneManager.FindCommitted<GameObject>(firstRegistration));
+            RuntimeIdentity restoredRegistration = restored.identity.runtimeIdentity!.Value;
+            Transform restoredTransform = restored.transform;
+            RuntimeIdentity transformRegistration = restoredTransform.identity.runtimeIdentity!.Value;
+            SceneManager.LoadScene(candidate);
+            Assert.Same(candidate, Assert.Single(SceneManager.loadedScenes));
+            Assert.Same(restored, SceneManager.FindCommitted<GameObject>(restoredRegistration));
+            Assert.Same(restoredTransform, SceneManager.FindCommitted<Transform>(transformRegistration));
+            Assert.True(SceneManager.UnloadScene(candidate));
+            SceneManager.LoadSceneAdditive(asset.Restore(m_host.serialization, m_assets));
+            Assert.NotNull(SceneManager.FindCommitted<GameObject>(targetID));
+            Assert.Null(SceneManager.FindCommitted<GameObject>(restoredRegistration));
+            Assert.Null(SceneManager.FindCommitted<Transform>(transformRegistration));
+        }
+
+        Assert.NotNull(first.scenes.FindCommitted<GameObject>(firstRegistration));
     }
 
     public void Dispose()
