@@ -81,8 +81,17 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         return await m_packageSnapshots.ResolveAsync(
             selection,
             refresh,
-            async token => (await ResolvePackageAssetsAsync(packages, runtimeIdentifier, requests, selection, token)
-                .ConfigureAwait(false)).snapshot!,
+            async token =>
+            {
+                (ScriptPackageAssets assets, ScriptPackageSnapshot? snapshot) = await ResolvePackageAssetsAsync(
+                    packages,
+                    runtimeIdentifier,
+                    requests,
+                    selection,
+                    token
+                ).ConfigureAwait(false);
+                return (assets, snapshot!);
+            },
             cancellationToken
         ).ConfigureAwait(false);
     }
@@ -176,7 +185,11 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 + string.Join(", ", unsupportedAssets)
             );
         }
-        var assets = new ScriptPackageAssets(ReadPaths("ResolvedCompileFileDefinitions"), ReadPaths("RuntimeCopyLocalItems"));
+        ScriptPackageAssets assets = ScriptPackageSnapshot.ReadAssets(
+            ReadPaths("ResolvedCompileFileDefinitions"),
+            ReadPaths("RuntimeCopyLocalItems"),
+            cancellationToken
+        );
         ScriptPackageSnapshot? snapshot = null;
         if (selection is not null)
         {

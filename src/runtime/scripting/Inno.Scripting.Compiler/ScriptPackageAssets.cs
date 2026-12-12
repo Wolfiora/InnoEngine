@@ -5,36 +5,36 @@ using System.Linq;
 namespace Inno.Scripting.Compiler;
 
 /// <summary>
-/// Contains the managed compile-time and runtime paths selected by the host SDK for a package graph.
+/// Contains the managed images selected by the host SDK for a package graph.
 /// </summary>
 public sealed class ScriptPackageAssets
 {
     /// <summary>
-    /// Captures both sets of SDK-selected managed assembly paths.
+    /// Captures both sets of SDK-selected managed assemblies.
     /// </summary>
-    /// <param name="compilePaths">
-    /// Paths used as compilation references.
+    /// <param name="compile">
+    /// Images used as compilation references.
     /// </param>
-    /// <param name="runtimePaths">
-    /// Implementation paths selected for deployment.
+    /// <param name="runtime">
+    /// Implementation images selected for deployment.
     /// </param>
     public ScriptPackageAssets(
-        IEnumerable<string> compilePaths,
-        IEnumerable<string> runtimePaths
+        IEnumerable<ScriptPackageAsset> compile,
+        IEnumerable<ScriptPackageAsset> runtime
     ) {
-        ArgumentNullException.ThrowIfNull(compilePaths);
-        ArgumentNullException.ThrowIfNull(runtimePaths);
-        this.compilePaths = Array.AsReadOnly(compilePaths.ToArray());
-        this.runtimePaths = Array.AsReadOnly(runtimePaths.ToArray());
+        ArgumentNullException.ThrowIfNull(compile);
+        ArgumentNullException.ThrowIfNull(runtime);
+        this.compile = Array.AsReadOnly(compile.ToArray());
+        this.runtime = Array.AsReadOnly(runtime.ToArray());
     }
 
     /// <summary>
-    /// Gets the managed compile-time reference paths.
+    /// Gets the frozen compile-time references.
     /// </summary>
-    public IReadOnlyList<string> compilePaths { get; }
+    public IReadOnlyList<ScriptPackageAsset> compile { get; }
 
     /// <summary>
-    /// Gets the managed implementation paths selected for deployment.
+    /// Gets the frozen implementations selected for deployment.
     /// </summary>
-    public IReadOnlyList<string> runtimePaths { get; }
+    public IReadOnlyList<ScriptPackageAsset> runtime { get; }
 }

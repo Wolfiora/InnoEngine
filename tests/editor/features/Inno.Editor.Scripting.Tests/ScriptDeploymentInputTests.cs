@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
@@ -59,6 +60,41 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.Equal(resolved.outputDirectory, repaired.outputDirectory);
         Assert.Equal(manifest, Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot.json")));
         Assert.NotEqual("interrupted package snapshot", File.ReadAllText(manifest));
+    }
+
+    [Fact]
+    public async Task AuthoringCompilesTheCapturedPackageBytesAfterTheSdkCacheChanges()
+    {
+        string root = m_fixture.projectRoot;
+        string feed = Path.Combine(root, "Packages");
+        Directory.CreateDirectory(feed);
+        ConfigurePackageFeed(root, feed);
+        _ = CreatePackage(feed, "Fixture.Frozen", "1.0.0", "public sealed class FrozenPackage { }");
+        string runtime = Path.Combine(root, "Assets", "Runtime");
+        Directory.CreateDirectory(runtime);
+        WritePackageDefinition(runtime, "Fixture.FrozenScripts", ScriptAssemblyScope.Runtime, "Fixture.Frozen@1.0.0");
+        m_fixture.Write("Runtime/FrozenScript.cs", "public sealed class FrozenScript { public FrozenPackage? package; }");
+        m_fixture.Rescan();
+        byte[]? resolvedImage = null;
+        var environment = new ObservedPackageEnvironment(
+            m_fixture.compilationEnvironment,
+            () =>
+            {
+                string cached = Assert.Single(
+                    Directory.EnumerateFiles(Path.Combine(root, "PackageCache"), "Fixture.Frozen.dll", SearchOption.AllDirectories)
+                );
+                resolvedImage = File.ReadAllBytes(cached);
+                File.WriteAllBytes(cached, [0, 0, 0]);
+            }
+        );
+        ScriptCompiler compiler = m_fixture.CreateCompiler(environment);
+
+        ScriptCompilationResult result = await compiler.CompileAuthoringGenerationAsync();
+
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.NotNull(resolvedImage);
+        string installed = Assert.Single(result.runtimeAssemblyPaths, static path => Path.GetFileName(path) == "Fixture.Frozen.dll");
+        Assert.Equal(resolvedImage, File.ReadAllBytes(installed));
     }
 
     [Fact]
@@ -541,6 +577,25 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             )
         )
     ).Save(Path.Combine(projectRoot, "NuGet.Config"));
+
+    private sealed class ObservedPackageEnvironment(
+        IScriptCompilationEnvironmentProvider inner,
+        Action onPackageSelection
+    ) : IScriptCompilationEnvironmentProvider
+    {
+        public ScriptCompilationInputs Capture(CancellationToken cancellationToken = default) => inner.Capture(cancellationToken);
+
+        public async ValueTask<ScriptPackageAssets> RestorePackagesAsync(
+            IReadOnlyList<ScriptPackageReference> references,
+            string runtimeIdentifier,
+            bool refresh = false,
+            CancellationToken cancellationToken = default
+        ) {
+            ScriptPackageAssets selected = await inner.RestorePackagesAsync(references, runtimeIdentifier, refresh, cancellationToken);
+            onPackageSelection();
+            return selected;
+        }
+    }
 
     private sealed class Stages : IProgress<ScriptCompilationProgress>
     {

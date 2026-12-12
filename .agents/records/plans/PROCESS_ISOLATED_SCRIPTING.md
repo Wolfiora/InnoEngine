@@ -1,4 +1,4 @@
-# Process-isolated scripting and locked package assets
+# Process-isolated scripting and immutable package assets
 
 Approved for `perf/accelerate-script-compilation` and Draft [PR #137](https://github.com/Wolfiora/InnoEngine/pull/137). The starting implementation is `3314d4e4e7609b116dd1d4c14ca041b86145af5b`. #130 measurements remain historical until reproduced against the corresponding new revision.
 
@@ -14,7 +14,7 @@ Approved for `perf/accelerate-script-compilation` and Draft [PR #137](https://gi
 
 | Owner | Inputs | Completion boundary |
 |---|---|---|
-| Build | Project declarations, effective SDK, target, NuGet inputs and current lock | Publishes validated package graph and deployment assets. Never asks Runtime or Editor for restoration. |
+| Build | Project declarations, effective SDK, target and NuGet inputs | Publishes validated package graph and deployment assets. Never asks Runtime or Editor for restoration. |
 | Compiler | Immutable source, framework, package and API inputs | Emits complete immutable managed artifacts, stable type facts and diagnostics. Never starts the execution process or resolves NuGet sources. |
 | Reload | Frozen compiled closure, compatibility checks and generation participants | Determines whether to reuse or replace. Owns candidate publication, compensation, process slot accounting, confirmed retirement and artifact leases. It has no UI dependency. |
 | Editor | Existing actions and tickets, frame admission, project lease and authoring ownership | Owns document and UI authority and coordinates safe-point publication. Keeps public CLI/MCP connections and preserves their ownership and outcome semantics. |
@@ -38,7 +38,7 @@ build/pipeline/Inno.Build/
   Scripting/
     SdkScriptCompilationEnvironment.cs      Existing SDK provider and package entry point
     ScriptPackageInputs.cs                  Canonical restore fingerprint
-    ScriptPackageSnapshot.cs                Build-owned lock and asset publication
+    ScriptPackageSnapshot.cs                Build-owned input and asset identities
     ScriptPackageSnapshotStore.cs           Leases, lookup, integrity and budget
   Game/GameBuildPipeline.cs                  Consume the target's immutable closure
 src/runtime/scripting/
@@ -71,7 +71,7 @@ src/editor/
   automation/Inno.Editor.Automation/        Same public session, request IDs and result receipts
 tools/Inno.Tooling.Architecture/             Classify projects and verify new dependency direction
 tests/
-  build/pipeline/Inno.Build.Tests/           SDK and lock/cache invalidations
+  build/pipeline/Inno.Build.Tests/           SDK and cache invalidations
   runtime/scripting/                        Protocol, compile and process lifetime tests by owner
   editor/features/Inno.Editor.Scripting.Tests/
   product/fixtures/                         Real authoring project, plugin and packaged journeys
@@ -85,10 +85,10 @@ Pick the private launch entry through production composition after proving the m
 ## Phase 1 · Resolve and freeze NuGet dependencies
 
 1. Preserve the current exact direct version syntax, per-assembly effective package requirements, upstream compatibility and duplicate managed assembly checks. Group only equivalent SDK requests. Use SDK-selected compile and runtime assets and retain current diagnostics for unsupported native, satellite or runtime target assets until actual deployment support exists.
-2. Separate author-owned dependency lock and machine-owned materialization. Use the SDK's resolved package graph and hashes to write a deterministic lock for each distinct supported restore input. The lock is project data and contains stable package/configuration identities and content identities only. Absolute SDK and package paths, feed authentication, and restore scratch files stay out of project data. Within the project, compiled code, IDE references and execution consume the matching immutable asset snapshot. Build target variants pin their matching TFM/RID rather than consuming Editor host assets.
-3. Key evaluated assets by canonical direct requirements, the relevant lock entry, selected SDK and `global.json`, TFM/RID, effective restore mode, source/configuration/package-root inputs, and the restore recipe. Track the existence and content of files that may be added at any relevant precedence level. Include inherited NuGet configuration and relevant .NET/NuGet environment, with only non-sensitive facts persisted. For effective inputs that cannot be observed reliably, fall back to SDK evaluation and diagnostics. Avoid rewriting the same lock to invalidate its own key. A config change uses the normal SDK route.
+2. Author-owned package declarations retain their ordinary SDK restore semantics. Capture the SDK-selected graph and content identities in a machine-owned cache under the project Library. Store only non-sensitive facts. Compiled code, IDE references and execution consume the matching immutable asset snapshot. Build target variants consume assets for their own TFM/RID.
+3. Key evaluated assets by canonical direct requirements, selected SDK and `global.json`, TFM/RID, effective restore mode, source/configuration/package-root inputs, and the restore recipe. Track the existence and content of files that may be added at any relevant precedence level. Include inherited NuGet configuration and relevant .NET/NuGet environment, with only non-sensitive facts persisted. Unobservable inputs and configuration changes use ordinary SDK evaluation and diagnostics.
 4. Start with request reuse across compile and IDE. Add per-project bounded, single-flight materialization across requests and a stable disk snapshot that can be recovered on restart. A live lease covers every consumer, including launch and export. Stage files under the existing Core IO owned directories. Atomically publish only after validation and retain old files while leased. Verify bytes before accepting or reopening untrusted content. On hot lookup read immutable leased artifacts, with an explicit freshness and integrity policy for any source still writable by another owner. Cancellation, corruption and partial outputs never publish. Bad or missing cache goes through normal SDK resolution. An unresolved new graph has a failed request, with the old running generation intact.
-5. Package edits, explicit resolution, required re-materialization and the Build/CI policy run NuGet and normal auditing. Warm code edits consume a valid graph without a subprocess. CI and packaging use locked mode with a specific diagnostic for changed or unsatisfied inputs. Keep package files and paths scoped to their project and targets. Evict idle generated materializations and artifact entries by count and bytes without pruning the SDK's global cache.
+5. Package edits, explicit resolution, required re-materialization, CI and packaging run ordinary NuGet restore and auditing. Warm code edits consume a valid graph without a subprocess. Use SDK diagnostics for changed or unsatisfied inputs. Keep package files and paths scoped to their project and targets. Evict idle generated materializations and artifact entries by count and bytes without pruning the SDK's global cache.
 
 ## Phase 2 · Incremental compiler and immutable generation closure
 
@@ -119,7 +119,7 @@ Run the smallest responsible deterministic suite after each slice. Use unified v
 
 | Evidence | Required scenario |
 |---|---|
-| Build unit and integration | Warm zero SDK launches with unchanged inputs, compile and IDE same graph, multiple independent graph variants, config added/edited/removed, SDK, TFM/RID, package files and lock changes, missing/bad cache, concurrent calls, cancellation, official restore diagnostics, conflicts and offline locked build. |
+| Build unit and integration | Warm zero SDK launches with unchanged inputs, compile and IDE same graph, multiple independent graph variants, config added/edited/removed, SDK, TFM/RID, changed package files, missing/bad cache, concurrent calls, cancellation, official restore diagnostics, conflicts and ordinary deployment restore. |
 | Compiler tests | Type identities and IDE parity, branch-local reuse, externally visible API changes invalidating consumers, first failure-preserving paths, and no artifact publication from stale tickets. |
 | Worker/Reload integration | Two-slot maximum through supersession and project switches, boot/handshake failures, maliciously oversized/invalid protocol input rejected defensively, real process fault, unresponsive worker termination with exit confirmation, old process holding strong managed references, state transfer failure, stale output/command rejection, crash recovery and successful shutdown. Verify flags on actual production host entry. |
 | Editor and CLI journey | Open through the official Editor, maintain one attached CLI and its receipts across reload, run an old component and preview, change method, change field and exercise Missing recovery, reject a bad candidate after real Play, support explicit build and Undo. Revalidate real action/catalog and IPC frame boundaries. |

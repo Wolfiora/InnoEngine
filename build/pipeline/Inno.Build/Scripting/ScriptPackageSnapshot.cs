@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,26 +14,28 @@ namespace Inno.Build;
 
 internal sealed class ScriptPackageSnapshot
 {
+    private readonly string[] m_compilePaths;
+    private readonly string[] m_runtimePaths;
     private readonly FileIdentity[] m_content;
     private readonly SdkFileStamp[] m_sdkFiles;
 
     private ScriptPackageSnapshot(
         string selection,
-        ScriptPackageAssets assets,
+        string[] compilePaths,
+        string[] runtimePaths,
         FileIdentity[] content,
         SdkFileStamp[] sdkFiles
     ) {
         this.selection = selection;
-        this.assets = assets;
+        m_compilePaths = compilePaths;
+        m_runtimePaths = runtimePaths;
         m_content = content;
         m_sdkFiles = sdkFiles;
     }
 
     internal string selection { get; }
 
-    internal ScriptPackageAssets assets { get; }
-
-    internal bool IsCurrent(CancellationToken cancellationToken)
+    internal ScriptPackageAssets? TryReadAssets(CancellationToken cancellationToken)
     {
         try
         {
@@ -40,29 +43,39 @@ internal sealed class ScriptPackageSnapshot
             {
                 if (original != SdkFileStamp.Read(new FileInfo(original.path)))
                 {
-                    return false;
+                    return null;
                 }
             }
+            ScriptPackageAssets assets = ReadAssets(m_compilePaths, m_runtimePaths, cancellationToken);
+            Dictionary<string, string> fingerprints = assets.compile.Concat(assets.runtime)
+                .DistinctBy(static asset => asset.path, StringComparer.Ordinal)
+                .ToDictionary(
+                    static asset => asset.path,
+                    static asset => asset.fingerprint.ToLowerInvariant(),
+                    StringComparer.Ordinal
+                );
             foreach (FileIdentity original in m_content)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (original != FileIdentity.Read(original.path))
+                if (!fingerprints.TryGetValue(original.path, out string? fingerprint))
                 {
-                    return false;
+                    fingerprint = FileIdentity.Read(original.path).fingerprint;
+                }
+                if (original.fingerprint != fingerprint)
+                {
+                    return null;
                 }
             }
-            return true;
+            return assets;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
     internal byte[] Serialize()
-        => JsonSerializer.SerializeToUtf8Bytes(
-            new Manifest(selection, assets.compilePaths.ToArray(), assets.runtimePaths.ToArray(), m_content, m_sdkFiles)
-        );
+        => JsonSerializer.SerializeToUtf8Bytes(new Manifest(selection, m_compilePaths, m_runtimePaths, m_content, m_sdkFiles));
 
     internal void VerifyRetainedAssets(ScriptPackageSnapshot previous)
     {
@@ -71,7 +84,7 @@ internal sealed class ScriptPackageSnapshot
             static file => file.fingerprint,
             StringComparer.Ordinal
         );
-        HashSet<string> retained = previous.assets.compilePaths.Concat(previous.assets.runtimePaths).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> retained = previous.m_compilePaths.Concat(previous.m_runtimePaths).ToHashSet(StringComparer.Ordinal);
         foreach (FileIdentity file in previous.m_content)
         {
             if (retained.Contains(file.path) && current.TryGetValue(file.path, out string? fingerprint) && fingerprint != file.fingerprint)
@@ -102,16 +115,50 @@ internal sealed class ScriptPackageSnapshot
             .Concat(new DirectoryInfo(Path.Combine(sdkDirectory, "Sdks", "Microsoft.NET.Sdk", "targets")).EnumerateFiles())
             .Select(SdkFileStamp.Read)
             .ToArray();
-        FileIdentity[] content = assets.compilePaths.Concat(assets.runtimePaths)
-            .Concat(configurations)
-            .Distinct(StringComparer.Ordinal)
-            .Select(path =>
+        List<FileIdentity> content = [];
+        foreach (ScriptPackageAsset asset in assets.compile.Concat(assets.runtime).DistinctBy(static asset => asset.path))
+        {
+            content.Add(new FileIdentity(asset.path, asset.fingerprint.ToLowerInvariant()));
+        }
+        foreach (string configuration in configurations.Distinct(StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            content.Add(FileIdentity.Read(configuration));
+        }
+        return new ScriptPackageSnapshot(
+            selection,
+            assets.compile.Select(static asset => asset.path).ToArray(),
+            assets.runtime.Select(static asset => asset.path).ToArray(),
+            content.ToArray(),
+            sdkFiles
+        );
+    }
+
+    internal static ScriptPackageAssets ReadAssets(
+        IEnumerable<string> compilePaths,
+        IEnumerable<string> runtimePaths,
+        CancellationToken cancellationToken
+    ) {
+        var images = new Dictionary<string, ScriptPackageAsset>(StringComparer.Ordinal);
+        return new ScriptPackageAssets(compilePaths.Select(ReadAsset), runtimePaths.Select(ReadAsset));
+
+        ScriptPackageAsset ReadAsset(string path)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!images.TryGetValue(path, out ScriptPackageAsset? asset))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return FileIdentity.Read(path);
-            })
-            .ToArray();
-        return new ScriptPackageSnapshot(selection, assets, content, sdkFiles);
+                try
+                {
+                    asset = new ScriptPackageAsset(path, ImmutableCollectionsMarshal.AsImmutableArray(File.ReadAllBytes(path)));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    throw new InvalidDataException($"Cannot read managed package reference '{path}'. {exception.Message}", exception);
+                }
+                images.Add(path, asset);
+            }
+            return asset;
+        }
     }
 
     internal static string? ReadSelectionKey(
@@ -181,12 +228,7 @@ internal sealed class ScriptPackageSnapshot
         ) {
             return null;
         }
-        return new ScriptPackageSnapshot(
-            selection,
-            new ScriptPackageAssets(manifest.compile, manifest.runtime),
-            manifest.content,
-            manifest.sdk
-        );
+        return new ScriptPackageSnapshot(selection, manifest.compile, manifest.runtime, manifest.content, manifest.sdk);
     }
 
     private static IEnumerable<string> EnumerateConfigurations(string requests)

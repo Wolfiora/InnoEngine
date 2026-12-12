@@ -22,7 +22,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     internal async ValueTask<ScriptPackageAssets> ResolveAsync(
         string selection,
         bool refresh,
-        Func<CancellationToken, Task<ScriptPackageSnapshot>> resolve,
+        Func<CancellationToken, Task<(ScriptPackageAssets assets, ScriptPackageSnapshot snapshot)>> resolve,
         CancellationToken cancellationToken
     ) {
         (string selection, bool refresh) key = (selection, refresh);
@@ -51,22 +51,20 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
                 try
                 {
                     ScriptPackageSnapshot? previous = Read(selection);
-                    if (!refresh && previous?.IsCurrent(cancellationToken) == true)
+                    ScriptPackageAssets? assets = refresh ? null : previous?.TryReadAssets(cancellationToken);
+                    if (assets is null)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-                    else
-                    {
-                        ScriptPackageSnapshot snapshot = await resolve(cancellationToken).ConfigureAwait(false);
+                        ScriptPackageSnapshot snapshot;
+                        (assets, snapshot) = await resolve(cancellationToken).ConfigureAwait(false);
                         if (previous is not null)
                         {
                             snapshot.VerifyRetainedAssets(previous);
                         }
                         await PublishAsync(snapshot, cancellationToken).ConfigureAwait(false);
-                        previous = snapshot;
                     }
+                    cancellationToken.ThrowIfCancellationRequested();
                     RemoveFlight();
-                    proposed.SetResult(previous.assets);
+                    proposed.SetResult(assets);
                 }
                 catch (OperationCanceledException exception)
                 {

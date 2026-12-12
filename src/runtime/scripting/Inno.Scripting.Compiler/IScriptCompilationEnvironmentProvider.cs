@@ -37,7 +37,7 @@ public interface IScriptCompilationEnvironmentProvider
     /// Cancels restore and evaluation.
     /// </param>
     /// <returns>
-    /// The restored SDK asset paths.
+    /// The frozen images of the managed assets selected by the SDK.
     /// </returns>
     /// <exception cref="NotSupportedException">
     /// The provider does not supply SDK package restore.

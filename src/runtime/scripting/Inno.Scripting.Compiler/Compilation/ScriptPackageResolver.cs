@@ -104,20 +104,20 @@ internal static class ScriptPackageResolver
         }
         ScriptPackageAssets assets = await environment.RestorePackagesAsync(requirements, runtimeIdentifier, refresh, cancellationToken)
             .ConfigureAwait(false);
-        foreach (string path in assets.runtimePaths.Order(StringComparer.Ordinal))
+        foreach (ScriptPackageAsset asset in assets.runtime.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.CapturePackageAsset(path);
+            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
             if (!implementations.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple implementations of '{reference.name}'.");
             }
         }
         var compile = new Dictionary<string, ScriptManagedReference>(StringComparer.OrdinalIgnoreCase);
-        foreach (string path in assets.compilePaths.Order(StringComparer.Ordinal))
+        foreach (ScriptPackageAsset asset in assets.compile.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.CapturePackageAsset(path);
+            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
             if (!compile.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple compile references for '{reference.name}'.");
