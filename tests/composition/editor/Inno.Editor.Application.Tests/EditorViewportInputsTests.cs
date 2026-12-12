@@ -23,7 +23,7 @@ public sealed class EditorViewportInputsTests
         Focus(inputs, "game");
         Guid gamepad = Guid.NewGuid();
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
-        var captures = new List<GamepadControl>();
+        List<GamepadControl> captures = [];
         using IDisposable capture = inputs.CaptureNextGamepadControl(captures.Add);
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.LeftX, 0.3));
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));

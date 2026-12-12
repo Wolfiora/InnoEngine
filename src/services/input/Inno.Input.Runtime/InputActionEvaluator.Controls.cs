@@ -40,7 +40,7 @@ internal sealed partial class InputActionEvaluator
             case InputDeviceChangeKind.Disconnected:
                 return m_devices.Remove(change.instance);
             case InputDeviceChangeKind.ValueChanged when change.controlID is { } controlID
-                                                        && m_devices.TryGetValue(change.instance, out Device? device):
+                                                         && m_devices.TryGetValue(change.instance, out Device? device):
                 float value = consumed ? 0 : (float)Math.Clamp(change.value, -1, 1);
                 if (device.controls.GetValueOrDefault(controlID) == value) return false;
                 if (value == 0)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Adapter.Storage;
@@ -9,7 +10,6 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Input.Runtime;
-using Xunit;
 
 namespace Inno.Input.Tests;
 
@@ -32,20 +32,26 @@ public sealed partial class InputRuntimeTests
             [
                 new InputActionBinding
                 {
-                    id = "primary", deviceID = InputActionBinding.KEYBOARD_ID, controlID = nameof(KeyCode.Space)
+                    id = "primary",
+                    deviceID = InputActionBinding.KEYBOARD_ID,
+                    controlID = nameof(KeyCode.Space)
                 }
             ]
         });
-        var messages = new List<string>();
+        List<string> messages = [];
         Assert.Same(authored, await InputPlayerBindings.LoadAsync(storage, serialization, authored, messages.Add));
         var assignment = new InputPlayerBindings.Assignment
         {
-            actionID = "jump", bindingID = "primary",
-            deviceID = InputActionBinding.KEYBOARD_ID, controlID = nameof(KeyCode.Enter)
+            actionID = "jump",
+            bindingID = "primary",
+            deviceID = InputActionBinding.KEYBOARD_ID,
+            controlID = nameof(KeyCode.Enter)
         };
         await InputPlayerBindings.SaveAsync(storage, serialization, authored, [assignment]);
         assignment.controlID = nameof(KeyCode.A);
-        Assert.Throws<InvalidOperationException>(() => InputPlayerBindings.SaveAsync(storage, serialization, authored, [assignment, assignment]));
+        Assert.Throws<InvalidOperationException>(
+            () => InputPlayerBindings.SaveAsync(storage, serialization, authored, [assignment, assignment])
+        );
         InputActionProfile merged = await InputPlayerBindings.LoadAsync(storage, serialization, authored, messages.Add);
         Assert.Equal(nameof(KeyCode.Space), authored.maps[0].actions[0].bindings[0].controlID);
         Assert.Equal(nameof(KeyCode.Enter), merged.maps[0].actions[0].bindings[0].controlID);

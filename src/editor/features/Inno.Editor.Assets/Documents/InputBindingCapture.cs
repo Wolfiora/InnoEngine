@@ -21,10 +21,18 @@ public sealed class InputBindingCapture
     /// <summary>
     /// Begins listening for one eligible control for the given document revision and binding slot.
     /// </summary>
-    /// <param name="assetID">The persistent profile asset identity.</param>
-    /// <param name="revision">The profile draft revision displayed to the user.</param>
-    /// <param name="actionID">The stable action ID.</param>
-    /// <param name="bindingID">The stable binding slot ID.</param>
+    /// <param name="assetID">
+    /// The persistent profile asset identity.
+    /// </param>
+    /// <param name="revision">
+    /// The profile draft revision displayed to the user.
+    /// </param>
+    /// <param name="actionID">
+    /// The stable action ID.
+    /// </param>
+    /// <param name="bindingID">
+    /// The stable binding slot ID.
+    /// </param>
     public void Begin(
         Guid assetID,
         Guid revision,
@@ -40,10 +48,18 @@ public sealed class InputBindingCapture
     /// <summary>
     /// Completes the pending capture and returns an edit for the original document revision.
     /// </summary>
-    /// <param name="deviceID">The neutral device protocol.</param>
-    /// <param name="controlID">The observed physical control.</param>
-    /// <param name="modifiers">The modifiers held when the control activated.</param>
-    /// <returns>The pending edit, or null if the view was no longer listening.</returns>
+    /// <param name="deviceID">
+    /// The neutral device protocol.
+    /// </param>
+    /// <param name="controlID">
+    /// The observed physical control.
+    /// </param>
+    /// <param name="modifiers">
+    /// The modifiers held when the control activated.
+    /// </param>
+    /// <returns>
+    /// The pending edit, or null if the view was no longer listening.
+    /// </returns>
     public InputBindingEdit? Complete(
         string deviceID,
         string controlID,
@@ -63,11 +79,13 @@ public sealed class InputBindingCapture
 
     internal static IReadOnlyList<string> FindConflicts(InputActionProfile profile)
         => profile.maps
-                  .SelectMany(map => map.actions.SelectMany(action => action.bindings.Select(binding => (map, action, binding))))
-                  .Where(entry => entry.binding.deviceID.Length > 0)
-                  .GroupBy(entry => (entry.binding.deviceID, entry.binding.controlID))
-                  .Where(group => group.Count() > 1)
-                  .Select(group => $"{group.Key.deviceID}/{group.Key.controlID}: "
-                                   + string.Join(", ", group.Select(entry => $"{entry.map.id}/{entry.action.id}/{entry.binding.id}")))
-                  .ToArray();
+            .SelectMany(map => map.actions.SelectMany(action => action.bindings.Select(binding => (map, action, binding))))
+            .Where(entry => entry.binding.deviceID.Length > 0)
+            .GroupBy(entry => (entry.binding.deviceID, entry.binding.controlID))
+            .Where(group => group.Count() > 1)
+            .Select(group => (
+                $"{group.Key.deviceID}/{group.Key.controlID}: "
+                + string.Join(", ", group.Select(entry => $"{entry.map.id}/{entry.action.id}/{entry.binding.id}"))
+            ))
+            .ToArray();
 }

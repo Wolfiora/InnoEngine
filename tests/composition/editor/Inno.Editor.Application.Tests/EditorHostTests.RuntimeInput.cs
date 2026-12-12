@@ -1,11 +1,13 @@
 using System;
 using System.Linq;
+using System.Text.Json;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Editor.Application;
+using Inno.Editor.Automation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Input;
@@ -39,6 +41,11 @@ public sealed partial class EditorHostTests
                 .. PlayServices(product, resources, gameInput, play)
             ]
         );
+        Guid automationSession = Guid.NewGuid();
+        using var automation = new EditorAutomationDispatcher(automationSession, host.interactions);
+        JsonElement emptyMonitor = ReadInputMonitor(automation, automationSession);
+        Assert.Equal(0, emptyMonitor.GetProperty("frameIndex").GetInt64());
+        Assert.Empty(emptyMonitor.GetProperty("devices").EnumerateArray());
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient owner = host.interactions.CreateClient();
@@ -152,6 +159,11 @@ public sealed partial class EditorHostTests
         Assert.True(injected.succeeded, injected.message);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         Assert.True(playSystem.keyDown);
+        JsonElement monitor = ReadInputMonitor(automation, automationSession);
+        Assert.Equal(play.inputSnapshot.frameIndex, monitor.GetProperty("frameIndex").GetInt64());
+        JsonElement device = Assert.Single(monitor.GetProperty("devices").EnumerateArray());
+        Assert.Equal(Gamepad.TYPE_ID, device.GetProperty("typeID").GetString());
+        Assert.Equal(1d, device.GetProperty("controls").GetProperty(Gamepad.GetControlID(GamepadControl.South)).GetDouble());
         playOwner.Dispose();
         Assert.Empty(gameInput.connectedGamepads);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
@@ -273,6 +285,21 @@ public sealed partial class EditorHostTests
                 playing.scenes
             )
         );
+    }
+
+    private static JsonElement ReadInputMonitor(
+        EditorAutomationDispatcher automation,
+        Guid session
+    ) {
+        EditorAutomationResponse reply = automation.Dispatch(new EditorAutomationRequest
+        {
+            requestID = Guid.NewGuid(),
+            sessionID = session,
+            operation = "query",
+            query = "input/monitor"
+        });
+        Assert.Equal("Succeeded", reply.status);
+        return reply.data!.Value;
     }
 
     private static EditorActionRequest InputRequest(

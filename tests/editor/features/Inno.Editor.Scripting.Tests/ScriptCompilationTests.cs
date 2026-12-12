@@ -985,7 +985,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             public static class InputEditProbe
             {
                 public static InputBindingEdit Build(EditorInputMonitor monitor)
-                    => new() { actionID = monitor.actions.edges[0].actionID };
+                    => new() { actionID = monitor.edges[0].actionID };
             }
             """;
         m_fixture.Write("InputEditProbe.cs", EDIT);

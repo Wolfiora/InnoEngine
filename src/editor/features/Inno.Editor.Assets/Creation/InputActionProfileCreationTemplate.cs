@@ -6,7 +6,9 @@ namespace Inno.Editor.Assets;
 [AssetCreationMenu("inno.input.profile", "Input/Action Profile", ".iasset", "Input Actions")]
 internal sealed class InputActionProfileCreationTemplate : AssetCreationTemplate<InputActionProfile>
 {
-    protected override InputActionProfile CreateAsset() => new()
+    /// <inheritdoc/>
+    protected override InputActionProfile CreateAsset()
+        => new()
     {
         maps =
         [

@@ -22,51 +22,32 @@ public static partial class InputPlayerBindings
     private const int MAX_BYTES = 256 * 1024;
 
     /// <summary>
-    /// Declares a control replacement for a stable binding slot. Two empty IDs clear the slot.
-    /// </summary>
-    public struct Assignment : ISerializable
-    {
-        /// <summary>Creates an unassigned replacement. Supply a stable action and slot ID before saving.</summary>
-        public Assignment() {}
-
-        /// <summary>Gets or sets the profile-wide stable action ID.</summary>
-        [SerializableProperty]
-        public string actionID { get; set; } = string.Empty;
-
-        /// <summary>Gets or sets the stable slot ID within the action.</summary>
-        [SerializableProperty]
-        public string bindingID { get; set; } = string.Empty;
-
-        /// <summary>Gets or sets the stable device protocol ID.</summary>
-        [SerializableProperty]
-        public string deviceID { get; set; } = string.Empty;
-
-        /// <summary>Gets or sets the physical control ID in that protocol.</summary>
-        [SerializableProperty]
-        public string controlID { get; set; } = string.Empty;
-
-        /// <summary>Gets or sets the required modifier flags.</summary>
-        [SerializableProperty]
-        public KeyModifier modifiers { get; set; }
-    }
-
-    private sealed class Document : ISerializable
-    {
-        [SerializableProperty]
-        public Assignment[] assignments { get; set; } = [];
-    }
-
-    /// <summary>
     /// Atomically writes the complete override list to the application's storage sandbox.
     /// </summary>
-    /// <param name="storage">The Player's application-specific storage.</param>
-    /// <param name="serialization">The active Player serialization registry.</param>
-    /// <param name="profile">The deployed persistent action profile.</param>
-    /// <param name="assignments">Unique assignments to existing slots. Pass an empty collection to clear overrides.</param>
-    /// <param name="cancellationToken">Cancels the storage operation.</param>
-    /// <returns>A task that completes when the replacement is committed.</returns>
-    /// <exception cref="InvalidOperationException">An assignment is malformed, duplicate, or refers to a missing slot.</exception>
-    /// <exception cref="InvalidDataException">The encoded assignments exceed the override limit.</exception>
+    /// <param name="storage">
+    /// The Player's application-specific storage.
+    /// </param>
+    /// <param name="serialization">
+    /// The active Player serialization registry.
+    /// </param>
+    /// <param name="profile">
+    /// The deployed persistent action profile.
+    /// </param>
+    /// <param name="assignments">
+    /// Unique assignments to existing slots. Pass an empty collection to clear overrides.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the storage operation.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the replacement is committed.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// An assignment is malformed, duplicate, or refers to a missing slot.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// The encoded assignments exceed the override limit.
+    /// </exception>
     public static ValueTask SaveAsync(
         IApplicationStorage storage,
         SerializationRegistry serialization,
@@ -87,14 +68,30 @@ public static partial class InputPlayerBindings
     /// <summary>
     /// Loads the Player's persisted assignments into a detached profile for the next session frame.
     /// </summary>
-    /// <param name="storage">The Player's application-specific storage.</param>
-    /// <param name="serialization">The active Player serialization registry.</param>
-    /// <param name="profile">The deployed persistent action profile.</param>
-    /// <param name="reportStaleSlot">Receives a diagnostic for each override whose authored slot no longer exists.</param>
-    /// <param name="cancellationToken">Cancels the storage operation.</param>
-    /// <returns>The merged profile, or the authored profile when there is no stored override.</returns>
-    /// <exception cref="InvalidOperationException">The authored profile or a stored assignment is invalid.</exception>
-    /// <exception cref="InvalidDataException">The stored payload exceeds the override size limit.</exception>
+    /// <param name="storage">
+    /// The Player's application-specific storage.
+    /// </param>
+    /// <param name="serialization">
+    /// The active Player serialization registry.
+    /// </param>
+    /// <param name="profile">
+    /// The deployed persistent action profile.
+    /// </param>
+    /// <param name="reportStaleSlot">
+    /// Receives a diagnostic for each override whose authored slot no longer exists.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the storage operation.
+    /// </param>
+    /// <returns>
+    /// The merged profile, or the authored profile when there is no stored override.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The authored profile or a stored assignment is invalid.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// The stored payload exceeds the override size limit.
+    /// </exception>
     public static async ValueTask<InputActionProfile> LoadAsync(
         IApplicationStorage storage,
         SerializationRegistry serialization,
@@ -137,8 +134,8 @@ public static partial class InputPlayerBindings
         foreach (Assignment assignment in assignments)
         {
             if (string.IsNullOrWhiteSpace(assignment.actionID) || string.IsNullOrWhiteSpace(assignment.bindingID)
-                || !slots.TryAdd((assignment.actionID, assignment.bindingID), assignment))
-            {
+                || !slots.TryAdd((assignment.actionID, assignment.bindingID), assignment)
+            ) {
                 throw new InvalidOperationException("Player input bindings must target unique, nonempty action and slot IDs.");
             }
         }
@@ -176,5 +173,55 @@ public static partial class InputPlayerBindings
             }
             return binding;
         }
+    }
+
+    /// <summary>
+    /// Declares a control replacement for a stable binding slot. Two empty IDs clear the slot.
+    /// </summary>
+    public struct Assignment : ISerializable
+    {
+        /// <summary>
+        /// Creates an unassigned replacement. Supply a stable action and slot ID before saving.
+        /// </summary>
+        public Assignment() {}
+
+        /// <summary>
+        /// Gets or sets the profile-wide stable action ID.
+        /// </summary>
+        [SerializableProperty]
+        public string actionID { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the stable slot ID within the action.
+        /// </summary>
+        [SerializableProperty]
+        public string bindingID { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the stable device protocol ID.
+        /// </summary>
+        [SerializableProperty]
+        public string deviceID { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the physical control ID in that protocol.
+        /// </summary>
+        [SerializableProperty]
+        public string controlID { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the required modifier flags.
+        /// </summary>
+        [SerializableProperty]
+        public KeyModifier modifiers { get; set; }
+    }
+
+    private sealed class Document : ISerializable
+    {
+        /// <summary>
+        /// Gets or sets the saved assignments keyed by authored action and binding IDs.
+        /// </summary>
+        [SerializableProperty]
+        public Assignment[] assignments { get; set; } = [];
     }
 }

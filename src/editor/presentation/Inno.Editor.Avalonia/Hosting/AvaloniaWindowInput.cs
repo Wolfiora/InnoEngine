@@ -14,6 +14,9 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaWindowInput
 {
+    internal static readonly AttachedProperty<bool> CAPTURES_KEYBOARD = AvaloniaProperty
+        .RegisterAttached<AvaloniaWindowInput, InputElement, bool>("CapturesKeyboard");
+
     private static readonly IReadOnlyDictionary<PhysicalKey, KeyCode> KEYS = MapPhysicalKeys();
     private readonly Window m_window;
     private readonly uint m_windowID;

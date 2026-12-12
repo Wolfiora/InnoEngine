@@ -22,6 +22,21 @@ public static class Input
         => InputExecutionContext.current is IInputActionService service ? service.actions : InputActionFrame.empty;
 
     /// <summary>
+    /// Gets the current pointer position in window coordinates.
+    /// </summary>
+    public static Vector2 mousePosition => snapshot.mousePosition;
+
+    /// <summary>
+    /// Gets pointer movement accumulated during this frame.
+    /// </summary>
+    public static Vector2 mouseDelta => snapshot.mouseDelta;
+
+    /// <summary>
+    /// Gets wheel movement accumulated during this frame.
+    /// </summary>
+    public static Vector2 scrollDelta => snapshot.scrollDelta;
+
+    /// <summary>
     /// Sets whether a map is evaluated beginning with the next runtime frame.
     /// </summary>
     /// <param name="mapID">
@@ -37,21 +52,6 @@ public static class Input
         string mapID,
         bool enabled
     ) => InputExecutionContext.current is IInputActionService service && service.SetActionMapEnabled(mapID, enabled);
-
-    /// <summary>
-    /// Gets the current pointer position in window coordinates.
-    /// </summary>
-    public static Vector2 mousePosition => snapshot.mousePosition;
-
-    /// <summary>
-    /// Gets pointer movement accumulated during this frame.
-    /// </summary>
-    public static Vector2 mouseDelta => snapshot.mouseDelta;
-
-    /// <summary>
-    /// Gets wheel movement accumulated during this frame.
-    /// </summary>
-    public static Vector2 scrollDelta => snapshot.scrollDelta;
 
     /// <summary>
     /// Requests text entry for a text control in the current session. Dispose the returned request

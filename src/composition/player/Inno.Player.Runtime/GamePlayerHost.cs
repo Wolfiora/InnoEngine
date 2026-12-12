@@ -373,9 +373,10 @@ internal sealed class GamePlayerHost : ShellHost
         }
         catch (Exception error) when (
             RetirementPendingException.Find(error) is null
-            && error is IOException or UnauthorizedAccessException or InvalidOperationException
-                or ArgumentException or FormatException
-        ) {
+            && error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
+               or ArgumentException or FormatException
+        )
+        {
             logger.Write(LogLevel.Warn, $"Stored input bindings could not be loaded. Using the authored profile. {error.Message}");
         }
     }

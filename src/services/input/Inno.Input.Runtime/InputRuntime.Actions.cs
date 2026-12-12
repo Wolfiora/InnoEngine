@@ -127,13 +127,20 @@ public sealed partial class InputRuntime : IInputActionService
     {
         private WeakReference<InputRuntime>? m_owner = new(owner);
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (m_owner?.TryGetTarget(out InputRuntime? input) == true && input.m_accepting)
             {
                 input.EnsureActionMutation();
-                if (processorID is null) input.m_routeActions = null;
-                else input.m_actionEvaluator.RemoveProcessor(processorID);
+                if (processorID is null)
+                {
+                    input.m_routeActions = null;
+                }
+                else
+                {
+                    input.m_actionEvaluator.RemoveProcessor(processorID);
+                }
             }
             m_owner = null;
         }

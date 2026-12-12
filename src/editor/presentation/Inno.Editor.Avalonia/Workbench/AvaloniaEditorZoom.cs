@@ -59,8 +59,13 @@ internal sealed class AvaloniaEditorZoom
         object? sender,
         KeyEventArgs args
     ) {
-        KeyModifiers primary = (sender as Window)?.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers
-                               ?? KeyModifiers.Control;
+        Window? window = sender as Window;
+        if (window?.FocusManager?.GetFocusedElement() is InputElement focused
+            && focused.GetValue(AvaloniaWindowInput.CAPTURES_KEYBOARD)
+        ) {
+            return;
+        }
+        KeyModifiers primary = window?.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
         if (args.KeyModifiers == primary || args.KeyModifiers == (primary | KeyModifiers.Shift))
         {
             switch (args.Key)

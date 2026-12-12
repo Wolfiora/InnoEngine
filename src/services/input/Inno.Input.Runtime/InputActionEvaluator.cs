@@ -24,10 +24,10 @@ internal sealed partial class InputActionEvaluator
     {
         profile?.Validate();
         m_maps = profile?.maps
-                        .OrderByDescending(static map => map.priority)
-                        .ThenBy(static map => map.id, StringComparer.Ordinal)
-                        .Select(static map => new Map(map))
-                        .ToArray() ?? [];
+            .OrderByDescending(static map => map.priority)
+            .ThenBy(static map => map.id, StringComparer.Ordinal)
+            .Select(static map => new Map(map))
+            .ToArray() ?? [];
     }
 
     internal bool SetMapEnabled(
@@ -57,9 +57,11 @@ internal sealed partial class InputActionEvaluator
         m_edges.Clear();
         m_diagnostics.Clear();
         m_failedBindings.Clear();
-        foreach (string removed in m_states.Keys.Except(m_maps.SelectMany(static map => map.actions)
-                                                              .Select(static action => action.id)).ToArray())
-        {
+        foreach (string removed in m_states.Keys.Except(
+            m_maps.SelectMany(static map => map.actions)
+                .Select(static action => action.id)
+        ).ToArray()
+        ) {
             if (m_states.Remove(removed, out InputActionState previous) && previous.active)
             {
                 m_edges.Add(new InputActionEdge(removed, false));
@@ -89,7 +91,10 @@ internal sealed partial class InputActionEvaluator
     {
         m_keys.Clear();
         m_buttons.Clear();
-        foreach (Device device in m_devices.Values) device.controls.Clear();
+        foreach (Device device in m_devices.Values)
+        {
+            device.controls.Clear();
+        }
     }
 
     internal void Retire()
@@ -166,8 +171,8 @@ internal sealed partial class InputActionEvaluator
         );
         if (description.processorID.Length == 0 || rescaled == 0) return rescaled;
         if (!m_processors.TryGetValue(description.processorID, out InputBindingProcessor? processor)
-            || m_failedBindings.Contains((actionID, description.id)))
-        {
+            || m_failedBindings.Contains((actionID, description.id))
+        ) {
             return 0;
         }
         try
@@ -208,8 +213,8 @@ internal sealed partial class InputActionEvaluator
                         m_diagnostics.Add($"{prefix} references unknown control '{description.deviceID}/{description.controlID}'.");
                     }
                     else if (description.deviceID.Length != 0 && binding.key is null && binding.button is null
-                             && !raw.devices.Any(device => device.typeID == description.deviceID))
-                    {
+                             && !raw.devices.Any(device => device.typeID == description.deviceID)
+                    ) {
                         m_diagnostics.Add($"{prefix} has no connected '{description.deviceID}' device.");
                     }
                 }
@@ -219,8 +224,7 @@ internal sealed partial class InputActionEvaluator
 
     private sealed class Map(InputActionMap definition)
     {
-        internal readonly ActionDefinition[] actions
-            = definition.actions.Select(static action => new ActionDefinition(action)).ToArray();
+        internal readonly ActionDefinition[] actions = definition.actions.Select(static action => new ActionDefinition(action)).ToArray();
 
         internal readonly string id = definition.id;
         internal bool enabled = definition.enabledByDefault;
@@ -244,8 +248,8 @@ internal sealed partial class InputActionEvaluator
         internal Binding(InputActionBinding description)
         {
             this.description = description;
-            control = (description.deviceID, description.controlID);
-            recognized = description.deviceID switch
+            this.control = (description.deviceID, description.controlID);
+            this.recognized = description.deviceID switch
             {
                 InputActionBinding.KEYBOARD_ID
                     => TryGetControl(description.controlID, out key) && key != KeyCode.Unknown,
@@ -260,7 +264,8 @@ internal sealed partial class InputActionEvaluator
         private static bool TryGetControl<T>(
             string id,
             out T? control
-        ) where T : struct, Enum {
+        ) where T : struct, Enum
+        {
             if (Enum.TryParse(id, out T value) && string.Equals(Enum.GetName(value), id, StringComparison.Ordinal))
             {
                 control = value;

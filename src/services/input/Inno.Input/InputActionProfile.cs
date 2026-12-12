@@ -39,8 +39,8 @@ public sealed class InputActionProfile : AssetObject
             foreach (InputActionDefinition action in map.actions)
             {
                 if (string.IsNullOrWhiteSpace(action.id) || !actionIDs.Add(action.id)
-                    || !Enum.IsDefined(action.kind) || action.bindings is null)
-                {
+                    || !Enum.IsDefined(action.kind) || action.bindings is null
+                ) {
                     throw new InvalidOperationException($"Invalid or duplicate input action '{map.id}/{action.id}'.");
                 }
                 var bindingIDs = new HashSet<string>(StringComparer.Ordinal);

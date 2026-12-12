@@ -17,24 +17,30 @@ public sealed partial class InputRuntimeTests
     {
         var backend = new EventInputBackend(1);
         using var runtime = new InputRuntime(backend, new IdentityAllocator(), new EventDispatcher());
-        runtime.SetActionProfile(Profile(
-            new InputActionDefinition
-            {
-                id = "jump",
-                bindings =
-                [
-                    new InputActionBinding
-                    {
-                        id = "keyboard", deviceID = InputActionBinding.KEYBOARD_ID,
-                        controlID = nameof(KeyCode.Space), modifiers = KeyModifier.Shift
-                    },
-                    new InputActionBinding
-                    {
-                        id = "mouse", deviceID = InputActionBinding.POINTER_ID, controlID = nameof(MouseButton.Left)
-                    }
-                ]
-            }
-        ));
+        runtime.SetActionProfile(
+            Profile(
+                new InputActionDefinition
+                {
+                    id = "jump",
+                    bindings =
+                    [
+                        new InputActionBinding
+                        {
+                            id = "keyboard",
+                            deviceID = InputActionBinding.KEYBOARD_ID,
+                            controlID = nameof(KeyCode.Space),
+                            modifiers = KeyModifier.Shift
+                        },
+                        new InputActionBinding
+                        {
+                            id = "mouse",
+                            deviceID = InputActionBinding.POINTER_ID,
+                            controlID = nameof(MouseButton.Left)
+                        }
+                    ]
+                }
+            )
+        );
         InputDeliveryFrame? observed = null;
         using IDisposable route = runtime.RegisterActionDelivery(frame =>
         {
@@ -61,7 +67,7 @@ public sealed partial class InputRuntimeTests
         Assert.True(Input.WasMouseButtonPressed(MouseButton.Left));
         Assert.Same(Input.snapshot, observed!.raw);
         Assert.Throws<ObjectDisposedException>(() => observed.Consume(0));
-        Assert.Equal([new("jump", true), new("jump", false)], previous.edges);
+        Assert.Equal([new InputActionEdge("jump", true), new InputActionEdge("jump", false)], previous.edges);
         Assert.Equal(new InputActionState(InputActionKind.Button, Vector2.ZERO, true, true), previous.actions["jump"]);
         runtime.EndFrame(default);
 
@@ -94,12 +100,17 @@ public sealed partial class InputRuntimeTests
             [
                 new InputActionBinding
                 {
-                    id = "keyboard-left", deviceID = InputActionBinding.KEYBOARD_ID,
-                    controlID = nameof(KeyCode.A), direction = new Vector2(-1, 0)
+                    id = "keyboard-left",
+                    deviceID = InputActionBinding.KEYBOARD_ID,
+                    controlID = nameof(KeyCode.A),
+                    direction = new Vector2(-1, 0)
                 },
                 new InputActionBinding
                 {
-                    id = "stick", deviceID = Gamepad.TYPE_ID, controlID = nameof(GamepadControl.LeftX), deadZone = 0.25f
+                    id = "stick",
+                    deviceID = Gamepad.TYPE_ID,
+                    controlID = nameof(GamepadControl.LeftX),
+                    deadZone = 0.25f
                 }
             ]
         });
@@ -107,7 +118,7 @@ public sealed partial class InputRuntimeTests
         other.SetActionProfile(profile);
         runtime.Attach();
         other.Attach();
-        var gamepad = Guid.NewGuid();
+        Guid gamepad = Guid.NewGuid();
         backend.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
         backend.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.LeftX, 0.1));
         runtime.BeginFrame(default);
@@ -140,22 +151,28 @@ public sealed partial class InputRuntimeTests
     public void SessionProcessorLeaseAndMapPriorityUseTheCurrentProfileCopy()
     {
         using var runtime = new InputRuntime(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
-        InputActionBinding binding = new()
+        var binding = new InputActionBinding()
         {
-            id = "dial", deviceID = "fixture.dial", controlID = "position", processorID = "fixture.invert",
+            id = "dial",
+            deviceID = "fixture.dial",
+            controlID = "position",
+            processorID = "fixture.invert",
             processorConfig = "invert"
         };
-        InputActionProfile profile = new()
+        var profile = new InputActionProfile()
         {
             maps =
             [
                 new InputActionMap
                 {
-                    id = "game", actions = [new InputActionDefinition { id = "steer", kind = InputActionKind.Axis, bindings = [binding] }]
+                    id = "game",
+                    actions = [new InputActionDefinition { id = "steer", kind = InputActionKind.Axis, bindings = [binding] }]
                 },
                 new InputActionMap
                 {
-                    id = "overlay", priority = 5, actions = [
+                    id = "overlay",
+                    priority = 5,
+                    actions = [
                         new InputActionDefinition { id = "cursor", kind = InputActionKind.Axis, bindings = [binding] }
                     ]
                 }
@@ -201,28 +218,36 @@ public sealed partial class InputRuntimeTests
     {
         var backend = new EventInputBackend(1);
         using var runtime = new InputRuntime(backend, new IdentityAllocator(), new EventDispatcher());
-        runtime.SetActionProfile(Profile(new InputActionDefinition
-        {
-            id = "move",
-            kind = InputActionKind.Vector2,
-            bindings =
-            [
-                new InputActionBinding
-                {
-                    id = "left", deviceID = InputActionBinding.KEYBOARD_ID,
-                    controlID = nameof(KeyCode.A), direction = new Vector2(-1, 0)
-                },
-                new InputActionBinding
-                {
-                    id = "right", deviceID = InputActionBinding.KEYBOARD_ID, controlID = nameof(KeyCode.D)
-                },
-                new InputActionBinding
-                {
-                    id = "up", deviceID = InputActionBinding.KEYBOARD_ID,
-                    controlID = nameof(KeyCode.W), direction = new Vector2(0, -1)
-                }
-            ]
-        }));
+        runtime.SetActionProfile(
+            Profile(new InputActionDefinition
+            {
+                id = "move",
+                kind = InputActionKind.Vector2,
+                bindings =
+                [
+                    new InputActionBinding
+                    {
+                        id = "left",
+                        deviceID = InputActionBinding.KEYBOARD_ID,
+                        controlID = nameof(KeyCode.A),
+                        direction = new Vector2(-1, 0)
+                    },
+                    new InputActionBinding
+                    {
+                        id = "right",
+                        deviceID = InputActionBinding.KEYBOARD_ID,
+                        controlID = nameof(KeyCode.D)
+                    },
+                    new InputActionBinding
+                    {
+                        id = "up",
+                        deviceID = InputActionBinding.KEYBOARD_ID,
+                        controlID = nameof(KeyCode.W),
+                        direction = new Vector2(0, -1)
+                    }
+                ]
+            })
+        );
         runtime.Attach();
         backend.ProcessEvent(new KeyPressedEvent(1, KeyCode.D));
         backend.ProcessEvent(new KeyPressedEvent(1, KeyCode.W));

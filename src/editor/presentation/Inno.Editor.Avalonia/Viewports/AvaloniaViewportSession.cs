@@ -21,11 +21,11 @@ internal sealed class AvaloniaViewportSession(
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
-    internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
-
     internal InputSnapshot inputSnapshot => loop.inputSnapshot;
 
     internal InputActionFrame inputActions => loop.inputActions;
+
+    internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
 
     internal IDisposable CaptureNextGamepadControl(Action<GamepadControl> assign)
         => inputs.CaptureNextGamepadControl(assign);

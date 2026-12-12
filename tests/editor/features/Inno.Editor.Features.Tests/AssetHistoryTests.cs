@@ -111,7 +111,7 @@ public sealed class AssetHistoryTests : IDisposable
             new AssetCreationRequest { template = "inno.input.profile" }
         );
         Assert.True(create.succeeded, create.message);
-        var path = AssetPath.Project("Input Actions.iasset");
+        AssetPath path = AssetPath.Project("Input Actions.iasset");
         Assert.True(m_runtime.interactions.TryGetModule(out DataAssetDocuments? documents));
         Guid id = documents!.Open(path);
         DataAssetInspection initial = documents.Inspect(id);

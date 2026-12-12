@@ -120,9 +120,15 @@ public sealed class EditorViewportInputs : IDisposable
     /// <summary>
     /// Captures the next physical gamepad activation for the focused Editor binding view.
     /// </summary>
-    /// <param name="assign">Receives the control once, on the owner thread, before delivery to a game view.</param>
-    /// <returns>A lease to cancel the capture when the binding view loses focus or closes.</returns>
-    /// <exception cref="InvalidOperationException">A view is already listening, or the calling thread is wrong.</exception>
+    /// <param name="assign">
+    /// Receives the control once, on the owner thread, before delivery to a game view.
+    /// </param>
+    /// <returns>
+    /// A lease to cancel the capture when the binding view loses focus or closes.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// A view is already listening, or the calling thread is wrong.
+    /// </exception>
     public IDisposable CaptureNextGamepadControl(Action<GamepadControl> assign)
     {
         EnsureOwner();
@@ -467,8 +473,8 @@ public sealed class EditorViewportInputs : IDisposable
         TrackPhysicalGamepad(evnt);
         if (m_gamepadCapture is { } capture
             && evnt is GamepadEvent { kind: GamepadEventKind.ValueChanged } gamepad
-            && m_physicalGamepads.Contains(gamepad.connection) && Math.Abs(gamepad.value) >= 0.65)
-        {
+            && m_physicalGamepads.Contains(gamepad.connection) && Math.Abs(gamepad.value) >= 0.65
+        ) {
             capture.Dispose();
             capture.assign(gamepad.control);
             return;
@@ -877,6 +883,7 @@ public sealed class EditorViewportInputs : IDisposable
     {
         internal readonly Action<GamepadControl> assign = onControl;
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (owner.m_disposed) return;

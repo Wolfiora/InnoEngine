@@ -30,9 +30,15 @@ public sealed partial class DataAssetDocuments
     /// <summary>
     /// Reports physical controls shared by more than one binding, with the exact map, action and slot IDs.
     /// </summary>
-    /// <param name="assetID">The persistent identity of the open profile.</param>
-    /// <returns>The overlap diagnostics in authored order.</returns>
-    /// <exception cref="InvalidOperationException">The draft is not a valid Input Action Profile.</exception>
+    /// <param name="assetID">
+    /// The persistent identity of the open profile.
+    /// </param>
+    /// <returns>
+    /// The overlap diagnostics in authored order.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The draft is not a valid Input Action Profile.
+    /// </exception>
     [ScriptingApiIgnore]
     public IReadOnlyList<string> GetInputConflicts(Guid assetID)
     {
@@ -56,7 +62,7 @@ public sealed partial class DataAssetDocuments
         {
             candidate.Validate();
             InputActionDefinition action = candidate.maps.SelectMany(static map => map.actions)
-                                                    .FirstOrDefault(action => action.id == edit.actionID);
+                .FirstOrDefault(action => action.id == edit.actionID);
             if (action.id is null)
             {
                 return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The profile does not declare the action.");

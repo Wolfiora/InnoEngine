@@ -16,7 +16,10 @@ public sealed class InputDeliveryFrame
     private HashSet<int>? m_consumedDevices;
     private bool m_closed;
 
-    internal InputDeliveryFrame(InputSnapshot raw) => this.raw = raw;
+    internal InputDeliveryFrame(InputSnapshot raw)
+    {
+        this.raw = raw;
+    }
 
     /// <summary>
     /// Gets the unfiltered immutable input captured for the session.

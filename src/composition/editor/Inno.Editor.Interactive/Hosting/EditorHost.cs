@@ -733,10 +733,12 @@ internal sealed class EditorHost : ShellHost
                     )
                 ),
                 activeAudio.BindRuntimeSubsystem(owner),
-                inputProfile: () => owner.options.kind != RuntimeSessionKind.Edit
-                                    && activeAuthoring.settings.TryGet(InputProjectSettings.settingID, out InputProjectSettings? input)
-                                    ? input?.profile
-                                    : null
+                inputProfile: () => (
+                    owner.options.kind != RuntimeSessionKind.Edit
+                    && activeAuthoring.settings.TryGet(InputProjectSettings.settingID, out InputProjectSettings? input)
+                    ? input?.profile
+                    : null
+                )
             )
         );
     }
