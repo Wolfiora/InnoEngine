@@ -3,8 +3,10 @@ using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Animation;
+using Inno.Animation.Runtime;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
+using Inno.Engine.Default;
 using Inno.Extensibility.Types;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -22,7 +24,7 @@ public sealed class PropertyAnimationTests
                 new StaticAssemblyCatalogSource(
                     [
                         typeof(PropertyAnimationTests).Assembly,
-                        typeof(PropertyAnimator).Assembly,
+                        typeof(AnimationPropertyBinding).Assembly,
                         typeof(Transform).Assembly,
                         typeof(AnimationMotion).Assembly
                     ],
@@ -36,7 +38,8 @@ public sealed class PropertyAnimationTests
         {
             kind = RuntimeSessionKind.Play,
             applicationID = "tests.serialized-animation",
-            maxFrameDeltaTime = 1f
+            maxFrameDeltaTime = 1f,
+            createSubsystems = owner => [AnimationSubsystem.Create(owner, host.serialization)]
         });
         Guid transformID = host.types.GetTypeRef(typeof(Transform)).stableID;
         var position = new AnimationPropertyBinding(transformID, nameof(Transform.localPosition), "x");
@@ -71,16 +74,30 @@ public sealed class PropertyAnimationTests
         var asset = new AnimationAsset { motions = [restored], states = [state], defaultState = state.id };
         GameObject owner;
         AnimatedSettings settings;
+        PlaybackDriver driver;
+        GameObject clipTarget;
+        AnimationPlaybackHandle clipHandle;
         using (session.EnterExecutionScope())
         {
-            owner = SceneManager.LoadNewScene("Animation").CreateObject();
+            GameScene scene = SceneManager.LoadNewScene("Animation");
+            owner = scene.CreateObject();
             owner.transform.localPosition = new Vector3(0f, 4f, 5f);
             owner.transform.localEulerAnglesXYZDegrees = new Vector3(15f, 0f, 30f);
             settings = owner.AddComponent<AnimatedSettings>();
-            owner.AddComponent<PropertyAnimator>().controller = asset;
+            driver = owner.AddComponent<PlaybackDriver>();
+            driver.controller = asset;
+            clipTarget = scene.CreateObject();
+            Assert.True(session.subsystems.TryGetSubsystem(out AnimationRuntime? runtime));
+            clipHandle = runtime!.Play(new AnimationClipAsset
+            {
+                duration = 1f,
+                tracks = [new AnimationTrack(position.id, [new AnimationKeyframe(0f, new AnimationValue(AnimationValueKind.Scalar, 9f))])]
+            }, new AnimationTarget(clipTarget.identity));
         }
         session.Tick(0.1f);
         Assert.Equal(new Vector3(1f, 4f, 5f), owner.transform.localPosition);
+        Assert.Equal(owner.transform.localPosition, driver.latePosition);
+        Assert.Equal(9f, clipTarget.transform.localPosition.x);
         Assert.Equal(new Vector3(15f, 180f, 30f), owner.transform.localEulerAnglesXYZDegrees);
         Assert.Equal(Vector3.ONE, owner.transform.localScale);
         Assert.False(settings.flag);
@@ -91,6 +108,13 @@ public sealed class PropertyAnimationTests
         Assert.Equal(new Vector3(3f, 3f, 3f), owner.transform.localScale);
         Assert.True(settings.flag);
         Assert.Equal(8, settings.mode);
+        Assert.True(session.subsystems.TryGetSubsystem(out AnimationRuntime? animation));
+        Assert.True(animation!.TryGetControllerStatus(driver.handle, out _));
+
+        host.types.Rebuild();
+        session.Tick(0.1f);
+        Assert.False(animation.TryGetControllerStatus(driver.handle, out _));
+        Assert.True(animation.TryGetState(clipHandle, out _, out _));
 
         AnimationExtensionTrack Track<T>(
             AnimationPropertyBinding binding,
@@ -112,6 +136,20 @@ public sealed class PropertyAnimationTests
                 new AnimationExtensionKey { frame = 2, value = binding.Capture(host.serialization, null, typeof(T), right) }
             ]
         };
+    }
+
+    [StableTypeID("f49454c1-88eb-41d2-93ae-4fd0fa020c43")]
+    private sealed class PlaybackDriver : GameBehavior
+    {
+        internal AnimationAsset controller { get; set; } = null!;
+
+        internal AnimationPlaybackHandle handle { get; private set; }
+
+        internal Vector3 latePosition { get; private set; }
+
+        protected override void Start() => handle = Animation.Animation.Play(controller, new AnimationTarget(gameObject.identity));
+
+        protected override void LateUpdate() => latePosition = gameObject.transform.localPosition;
     }
 
     [StableTypeID("336eefee-9c7e-4cbb-bcc1-fbd508d234dc")]

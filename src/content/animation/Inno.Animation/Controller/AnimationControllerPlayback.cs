@@ -11,6 +11,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
+    private readonly HashSet<Guid> m_triggers = [];
     private AnimationTransition m_transition;
     private double m_transitionElapsed;
     private double m_destinationElapsed;
@@ -38,7 +39,11 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             }
             else
             {
-                m_parameters.TryAdd(parameter.id, parameter.defaultBool);
+                m_parameters.TryAdd(parameter.id, !parameter.isTrigger && parameter.defaultBool);
+                if (parameter.isTrigger)
+                {
+                    m_triggers.Add(parameter.id);
+                }
             }
         }
         this.state = controller.TryGetState(controller.defaultState, out _) ? controller.defaultState : Guid.Empty;
@@ -61,11 +66,19 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
         );
 
+    /// <summary>
+    /// Gets the dominant motion's current clip-local position using its authored looping rule.
+    /// </summary>
+    public double motionSeconds => GetDominantMotion(0d, 0d, out double seconds, out _, out _)?.LocalTime(seconds) ?? 0d;
+
     /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetBool"/>
     public bool TryGetBool(
         Guid parameter,
         out bool value
-    ) => m_parameters.TryGetValue(parameter, out value);
+    ) {
+        value = false;
+        return !m_triggers.Contains(parameter) && m_parameters.TryGetValue(parameter, out value);
+    }
 
     /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetFloat"/>
     public bool TryGetFloat(
@@ -89,7 +102,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         Guid parameter,
         bool value
     ) {
-        if (!m_parameters.ContainsKey(parameter))
+        if (m_triggers.Contains(parameter) || !m_parameters.ContainsKey(parameter))
         {
             return false;
         }
@@ -119,6 +132,119 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         }
         m_floats[parameter] = value;
         return true;
+    }
+
+    /// <summary>
+    /// Arms a trigger until an accepted transition consumes it.
+    /// </summary>
+    /// <param name="parameter">
+    /// The authored trigger parameter identity.
+    /// </param>
+    /// <returns>
+    /// True when the identity belongs to a trigger.
+    /// </returns>
+    public bool Trigger(Guid parameter)
+    {
+        if (!m_triggers.Contains(parameter))
+        {
+            return false;
+        }
+        m_parameters[parameter] = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Seeks the current source motion without evaluating transitions or emitting markers.
+    /// </summary>
+    /// <param name="seconds">
+    /// Finite source-motion time in seconds, clamped to its current duration.
+    /// </param>
+    /// <returns>
+    /// True when the active state has a playable motion.
+    /// </returns>
+    public bool Seek(double seconds)
+    {
+        if (!double.IsFinite(seconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+        }
+        if (!m_controller.TryGetState(state, out AnimationState current))
+        {
+            return false;
+        }
+        double duration = ResolveMotion(current).duration;
+        if (duration <= 0d)
+        {
+            return false;
+        }
+
+        m_elapsed = Math.Clamp(seconds, 0d, duration);
+        m_transition = default;
+        m_transitionElapsed = 0d;
+        m_destinationElapsed = 0d;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the dominant motion and its local clock within the current controller step.
+    /// </summary>
+    /// <param name="startOffset">
+    /// The finite nonnegative offset in controller seconds from the start of the step.
+    /// </param>
+    /// <param name="endOffset">
+    /// The finite end offset in controller seconds, no earlier than the start offset.
+    /// </param>
+    /// <param name="start">
+    /// Receives the motion's elapsed seconds at the start, including completed loops.
+    /// </param>
+    /// <param name="end">
+    /// Receives the elapsed seconds for the same motion at the end of its dominance window.
+    /// </param>
+    /// <param name="coveredUntil">
+    /// Receives the earlier of the requested end offset and the next dominance boundary.
+    /// </param>
+    /// <returns>
+    /// The authored motion borrowed for this evaluation, or null when there is no motion.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The start offset is negative, the end precedes the start, or either offset is non-finite.
+    /// </exception>
+    public AnimationMotion? GetDominantMotion(
+        double startOffset,
+        double endOffset,
+        out double start,
+        out double end,
+        out double coveredUntil
+    ) {
+        if (!double.IsFinite(startOffset) || startOffset < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startOffset));
+        }
+        if (!double.IsFinite(endOffset) || endOffset < startOffset)
+        {
+            throw new ArgumentOutOfRangeException(nameof(endOffset));
+        }
+        double untilSwitch = m_transition.to == Guid.Empty
+                             ? double.PositiveInfinity
+                             : m_transition.durationSeconds * 0.5d - m_transitionElapsed;
+        bool destination = startOffset >= untilSwitch;
+        coveredUntil = destination ? endOffset : Math.Min(endOffset, untilSwitch);
+        start = 0d;
+        end = 0d;
+        if (!m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
+        {
+            return null;
+        }
+        Motion blend = ResolveMotion(current);
+        AnimationMotion? motion = blend.weight > 0.5f ? blend.upper : blend.lower;
+        if (motion is null)
+        {
+            return null;
+        }
+        double elapsed = destination ? m_destinationElapsed : m_elapsed;
+        start = TimeAtPhase(motion, AdvanceMotion(elapsed, startOffset, current.speed), blend.duration);
+        end = TimeAtPhase(motion, AdvanceMotion(elapsed, coveredUntil, current.speed), blend.duration);
+        return motion;
     }
 
     /// <summary>
@@ -161,16 +287,9 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         string bindingID,
         out AnimationExtensionSegment segment
     ) {
-        bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
-        if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
+        if (GetDominantMotion(0d, 0d, out double seconds, out _, out _) is { } motion)
         {
-            Motion blend = ResolveMotion(current);
-            AnimationMotion? motion = blend.weight > 0.5f ? blend.upper : blend.lower;
-            if (motion is not null)
-            {
-                double elapsed = destination ? m_destinationElapsed : m_elapsed;
-                return motion.TrySampleExtensionSegment(bindingID, TimeAtPhase(motion, elapsed, blend.duration), out segment);
-            }
+            return motion.TrySampleExtensionSegment(bindingID, seconds, out segment);
         }
         segment = default;
         return false;
@@ -257,6 +376,16 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             {
                 state = transition.to;
                 m_elapsed = 0d;
+            }
+            if (transition.conditions is { } conditions)
+            {
+                foreach (AnimationCondition condition in conditions)
+                {
+                    if (m_triggers.Contains(condition.parameterID))
+                    {
+                        m_parameters[condition.parameterID] = false;
+                    }
+                }
             }
             return;
         }
@@ -386,10 +515,9 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         double elapsed,
         double seconds,
         float speed
-    ) {
-        double rate = float.IsFinite(speed) ? Math.Max(0f, speed) : 0f;
-        return Math.Min(double.MaxValue, elapsed + seconds * rate);
-    }
+    ) => Math.Min(double.MaxValue, elapsed + seconds * MotionRate(speed));
+
+    private static double MotionRate(float speed) => float.IsFinite(speed) ? Math.Max(0f, speed) : 0d;
 
     private readonly record struct Motion(
         AnimationMotion? lower,

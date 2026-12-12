@@ -1,9 +1,7 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 using Inno.Animation;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
 using Inno.Scene;
 
 namespace Inno.Editor.Animation;
@@ -11,25 +9,27 @@ namespace Inno.Editor.Animation;
 [EditorAction(
     "animation/set-playback-parameter",
     transactional = true,
-    description = "Sets one parameter in an animator's isolated Play Mode instance."
+    description = "Sets one parameter in an exact Play Mode animation instance."
 )]
-internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace) : EditorAction<GameComponent, AnimationParameter>
+internal sealed class SetPlaybackParameterAction(AnimationDocuments documents) : EditorAction<GameObject, AnimationPlaybackParameterEdit>
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameComponent, AnimationParameter> context)
-        => TryRead(context, out _, out _)
+    protected override EditorActionAvailability Query(EditorActionContext<GameObject, AnimationPlaybackParameterEdit> context)
+        => TryRead(context, out _, out _, out _)
            ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select a running Animator with this parameter.");
+           : EditorActionAvailability.Unavailable("Select a live controller instance with this parameter.");
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameComponent, AnimationParameter> context)
+    protected override EditorActionResult Execute(EditorActionContext<GameObject, AnimationPlaybackParameterEdit> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        if (!TryRead(context, out GameComponent? target, out float before) || target is not IAnimationControllerPlayer player)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The running Animator is unavailable.");
+        if (!TryRead(context, out GameObject? target, out AnimationLivePlayback? player, out float before)
+            || target is null || player is null
+        ) {
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The controller instance is unavailable.");
         }
-        AnimationParameter parameter = context.argument;
+        AnimationPlaybackParameterEdit request = context.argument;
+        AnimationParameter parameter = request.parameter;
         float after = parameter.isFloat ? parameter.defaultFloat : parameter.defaultBool ? 1f : 0f;
         if (before == after)
         {
@@ -37,9 +37,11 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
         }
 
         var edit = new AnimationPlaybackParameterHistory.Entry(
-            target.gameObject.scene.identity.persistentID,
+            target.scene.identity.persistentID,
             target.identity.persistentID,
-            player.controller!.identity.persistentID,
+            request.assetID,
+            request.generation,
+            request.playback,
             parameter.id,
             parameter.isFloat,
             before,
@@ -51,7 +53,7 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
         );
         if (!edit.Set(player, after))
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Animator rejected the new parameter value.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The controller rejected the new parameter value.");
         }
         try
         {
@@ -66,16 +68,18 @@ internal sealed class SetPlaybackParameterAction(IEditorSceneWorkspace workspace
     }
 
     private bool TryRead(
-        EditorActionContext<GameComponent, AnimationParameter> context,
-        out GameComponent? target,
+        EditorActionContext<GameObject, AnimationPlaybackParameterEdit> context,
+        out GameObject? target,
+        out AnimationLivePlayback? player,
         out float value
     ) {
         value = 0f;
-        target = context.targets.Count == 1 ? context.targets[0] as GameComponent : null;
-        AnimationParameter parameter = context.argument;
-        return target is IAnimationControllerPlayer { controller: { isMissing: false } } player && !target.isDestroyed
-               && !workspace.canPersist && workspace.scenes.Contains(target.gameObject.scene)
-               && float.IsFinite(parameter.defaultFloat)
+        target = context.targets.Count == 1 ? context.targets[0] as GameObject : null;
+        AnimationPlaybackParameterEdit request = context.argument;
+        AnimationParameter parameter = request.parameter;
+        player = target is null ? null : documents.FindPlayer(target, request.assetID);
+        return player is not null && player.handle.runtimeGeneration == request.generation && player.handle.value == request.playback
+               && !parameter.isTrigger && float.IsFinite(parameter.defaultFloat)
                && AnimationPlaybackParameterHistory.TryRead(player, parameter.id, parameter.isFloat, out value);
     }
 }

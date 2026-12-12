@@ -181,7 +181,7 @@ public sealed class AnimationMotion : ISerializable
         }
     }
 
-    private double LocalTime(double seconds)
+    internal double LocalTime(double seconds)
     {
         double elapsed = double.IsFinite(seconds) ? Math.Max(0d, seconds) : 0d;
         return loop ? elapsed % duration : Math.Min(elapsed, duration);

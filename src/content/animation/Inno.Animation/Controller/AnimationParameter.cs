@@ -32,6 +32,12 @@ public struct AnimationParameter
     public bool isFloat { get; set; }
 
     /// <summary>
+    /// Gets or sets whether a Boolean parameter is armed explicitly and consumed by a transition.
+    /// </summary>
+    [SerializableProperty]
+    public bool isTrigger { get; set; }
+
+    /// <summary>
     /// Gets or sets the initial value of a Boolean parameter.
     /// </summary>
     [SerializableProperty]

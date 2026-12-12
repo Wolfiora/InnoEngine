@@ -11,7 +11,7 @@ using Inno.Runtime;
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("play-mode", order: 220)]
-internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
+internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPlayModeRuntime
 {
     private readonly EditorPlayModeController m_controller;
     private readonly EditorPlayModeLoop m_loop;
@@ -83,6 +83,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// Gets the isolated log session that owns the current Play Mode request.
     /// </summary>
     public LogSessionID activeSessionID => m_controller.activeSessionID;
+
+    RuntimeSession? IEditorPlayModeRuntime.session => session;
 
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_controller.ListenStateChanges(listener);

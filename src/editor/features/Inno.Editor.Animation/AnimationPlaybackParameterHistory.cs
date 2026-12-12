@@ -3,12 +3,12 @@ using System.Linq;
 using System.Text.Json;
 using Inno.Animation;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
+using Inno.Scene;
 
 namespace Inno.Editor.Animation;
 
 [EditorHistoryHandler(KIND)]
-internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace workspace) : EditorHistoryHandler
+internal sealed class AnimationPlaybackParameterHistory(AnimationDocuments documents) : EditorHistoryHandler
 {
     internal const string KIND = "inno.animation/playback-parameter";
 
@@ -41,42 +41,39 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
     }
 
     internal static bool TryRead(
-        IAnimationControllerPlayer player,
+        IAnimationPlaybackParameters player,
         Guid parameter,
         bool isFloat,
         out float value
     ) {
         value = 0f;
-        if (player is not IAnimationPlaybackParameters reader)
-        {
-            return false;
-        }
         if (isFloat)
         {
-            return reader.TryGetFloat(parameter, out value);
+            return player.TryGetFloat(parameter, out value);
         }
-        bool found = reader.TryGetBool(parameter, out bool flag);
+        bool found = player.TryGetBool(parameter, out bool flag);
         value = flag ? 1f : 0f;
         return found;
     }
 
-    private IAnimationControllerPlayer? FindPlayer(Entry entry)
-        => workspace.canPersist
-           ? null
-           : workspace.scenes
-               .FirstOrDefault(scene => scene.identity.persistentID == entry.scene)
-               ?.GetObjects()
-               .SelectMany(static owner => owner.GetComponents())
-               .FirstOrDefault(component => (
-                   !component.isDestroyed && component.identity.persistentID == entry.component
-                   && component is IAnimationControllerPlayer { controller: { isMissing: false } controller }
-                   && controller.identity.persistentID == entry.asset
-               )) as IAnimationControllerPlayer;
+    private AnimationLivePlayback? FindPlayer(Entry entry)
+    {
+        GameObject? target = documents.GetPlaySession()?.scenes.loadedScenes
+            .FirstOrDefault(scene => scene.identity.persistentID == entry.scene)
+            ?.GetObjects()
+            .FirstOrDefault(owner => owner.identity.persistentID == entry.target);
+        if (target is null || documents.FindPlayer(target, entry.asset) is not { } player)
+        {
+            return null;
+        }
+        return player.handle.runtimeGeneration == entry.generation && player.handle.value == entry.playback ? player : null;
+    }
 
     private static Entry Decode(EditorHistoryChange change)
     {
         Entry entry = JsonSerializer.Deserialize<Entry>(change.payload.ReadBytes());
-        if (entry.scene == Guid.Empty || entry.component == Guid.Empty || entry.asset == Guid.Empty || entry.parameter == Guid.Empty
+        if (entry.scene == Guid.Empty || entry.target == Guid.Empty || entry.asset == Guid.Empty || entry.parameter == Guid.Empty
+            || entry.generation == 0 || entry.playback == 0
             || !float.IsFinite(entry.before) || !float.IsFinite(entry.after)
             || !entry.isFloat && (entry.before is not (0f or 1f) || entry.after is not (0f or 1f))
         ) {
@@ -87,17 +84,18 @@ internal sealed class AnimationPlaybackParameterHistory(IEditorSceneWorkspace wo
 
     internal readonly record struct Entry(
         Guid scene,
-        Guid component,
+        Guid target,
         Guid asset,
+        uint generation,
+        ulong playback,
         Guid parameter,
         bool isFloat,
         float before,
         float after
     ) {
         internal bool Set(
-            IAnimationControllerPlayer player,
+            IAnimationPlaybackParameters player,
             float value
-        ) => player is IAnimationPlaybackParameters parameters
-             && (isFloat ? parameters.SetFloat(parameter, value) : parameters.SetBool(parameter, value == 1f));
+        ) => isFloat ? player.SetFloat(parameter, value) : player.SetBool(parameter, value == 1f);
     }
 }

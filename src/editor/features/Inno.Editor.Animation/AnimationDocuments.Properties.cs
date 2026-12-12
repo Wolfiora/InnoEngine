@@ -108,6 +108,30 @@ public sealed partial class AnimationDocuments
         AnimationExtensionValue? key
     ) => editor is PropertyTrackEditor property ? property.DescribeKey(key) : null;
 
+    internal bool CanBind(
+        string bindingID,
+        AnimationValueKind? kind
+    ) {
+        TypeCacheSnapshot types = m_types.current;
+        foreach (TypeRef reference in types.GetTypesWithAttribute<AnimationBindingProviderAttribute>())
+        {
+            AnimationBindingProviderAttribute declaration = types.GetAttribute<AnimationBindingProviderAttribute>(reference, false)!;
+            if (string.Equals(declaration.bindingID.value, bindingID, StringComparison.Ordinal)
+                && (declaration.isExtension ? kind is null : declaration.kind == kind)
+            ) {
+                return true;
+            }
+        }
+        if (!AnimationPropertyBinding.TryParse(bindingID, out AnimationPropertyBinding binding)
+            || binding.Resolve(m_types, m_serialization) is not { } property
+        ) {
+            return false;
+        }
+
+        Type type = property.channel?.valueType ?? property.member.type;
+        return kind is null || AnimationPropertyBinding.GetNumericKind(type) == kind;
+    }
+
     private static GameObject? GetSelectedObject(EditorContext context)
     {
         if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || !workspace.canPersist)
