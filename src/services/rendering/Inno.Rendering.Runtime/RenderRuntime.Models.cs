@@ -17,7 +17,7 @@ namespace Inno.Rendering.Runtime;
 public sealed partial class RenderRuntime
 {
     /// <summary>
-    /// Sets the explicit model composition route for the primary output at a frame boundary.
+    /// Sets the explicit model composition route at a frame boundary.
     /// </summary>
     /// <param name="route">
     /// Ordered model identities, or null for automatic single-model selection.
@@ -33,11 +33,11 @@ public sealed partial class RenderRuntime
     }
 
     /// <summary>
-    /// Enables or disables model rendering to the host's primary backbuffer.
-    /// Editor hosts disable this because their Game and Scene sessions own offscreen outputs.
+    /// Enables or disables automatic model rendering to the host's configured target or primary backbuffer.
+    /// Hosts that submit their own view requests disable automatic model rendering.
     /// </summary>
     /// <param name="enabled">
-    /// Whether the primary backbuffer is a model output.
+    /// Whether the host collects and renders models automatically.
     /// </param>
     public void SetPrimaryModelOutputEnabled(bool enabled)
     {
@@ -49,8 +49,44 @@ public sealed partial class RenderRuntime
         m_primaryModelOutputEnabled = enabled;
     }
 
-    private void CollectModels(RenderOutputSession session)
-    {
+    private void CollectModelOutput(
+        ContentReadScope content,
+        InputSnapshot input,
+        RenderOutputInput primaryInput,
+        float deltaTime
+    ) {
+        RenderViewport? viewport = m_primaryPresentationViewport;
+        RenderOutputInput outputInput = primaryInput;
+        RenderTarget target = RenderTarget.backbuffer;
+        if (m_modelOutputTarget is { } offscreen)
+        {
+            var size = new RenderPresentationSize(offscreen.descriptor.width, offscreen.descriptor.height);
+            viewport = new RenderViewport(0, 0, size.width, size.height);
+            outputInput = CreateOutputInput(input, size, viewport.Value);
+            target = RenderTarget.FromTexture(offscreen);
+        }
+        if (viewport is { } available)
+        {
+            CollectModels(
+                new RenderOutputSession(
+                    "primary",
+                    content,
+                    available,
+                    m_frameIndex,
+                    deltaTime,
+                    this,
+                    outputInput,
+                    m_primaryRoute
+                ),
+                target
+            );
+        }
+    }
+
+    private void CollectModels(
+        RenderOutputSession session,
+        RenderTarget target
+    ) {
         try
         {
             List<RenderExtensionRegistry.RenderModelEntry> applicable = m_scratch.applicableModels;
@@ -143,7 +179,7 @@ public sealed partial class RenderRuntime
                     requests.Add(
                         new RenderRequest(
                             model.name,
-                            RenderTarget.backbuffer,
+                            target,
                             session.viewport,
                             model.pipeline,
                             model.data,
@@ -164,7 +200,10 @@ public sealed partial class RenderRuntime
                     return;
                 }
             }
-            if (requests.Count == 1 && m_device.primaryPresentationEncodesSrgb && !requiresTextureTarget)
+            bool direct = target.texture is { } texture
+                          ? texture.descriptor.format == format
+                          : m_device.primaryPresentationEncodesSrgb && !requiresTextureTarget;
+            if (requests.Count == 1 && direct)
             {
                 Submit(requests[0]);
             }
@@ -172,7 +211,7 @@ public sealed partial class RenderRuntime
             {
                 SubmitComposition(
                     $"Output:{session.id}",
-                    RenderTarget.backbuffer,
+                    target,
                     session.viewport,
                     format!.Value,
                     requests,
