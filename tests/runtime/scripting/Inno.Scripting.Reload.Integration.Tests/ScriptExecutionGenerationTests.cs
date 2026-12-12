@@ -1,17 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
 using Xunit;
+using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
+using Inno.References;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Components;
@@ -188,6 +193,87 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
+    [Fact]
+    public async Task AnAbsentScriptRetainsItsSerializedStateUntilAWorkerCanLoadItAgain()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionMissing").FullName;
+        string trace = Path.Combine(project, "restored.txt");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var missing = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity recovered = missing with { generation = 2 };
+        try
+        {
+            ScriptExecutionSceneSet authored = CreateAuthoredScene();
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+            ProcessOwnedDirectory missingFiles = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration missingGeneration = await StageFilesAsync(missingFiles, EmitProbe(), corrupt: false);
+            Assert.True(await supervisor.StageAsync(missing, missingFiles, PrepareMissingAsync));
+            Assert.True(supervisor.TryPublish(missing, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(missing, 0.02f));
+            Assert.False(File.Exists(trace));
+
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
+                await supervisor.CaptureCheckpointAsync(missing)
+            );
+            ProcessOwnedDirectory recoveredFiles = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration recoveredGeneration = await StageFilesAsync(
+                recoveredFiles,
+                EmitMissingProbe(trace, initialValue: 990),
+                corrupt: false
+            );
+            Assert.True(await supervisor.StageHandoffAsync(recovered, recoveredFiles, recoveredGeneration.PrepareAsync, checkpoint));
+            Assert.False(File.Exists(trace));
+            Assert.True(supervisor.TryPublish(recovered, missing));
+            Assert.True(await supervisor.AdvanceFrameAsync(recovered, 0.02f));
+            Assert.Equal("42", await File.ReadAllTextAsync(trace));
+            Assert.True(await supervisor.RetireInactiveAsync());
+
+            async Task PrepareMissingAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await missingGeneration.PrepareAsync(channel, cancellationToken);
+                await authored.RestoreAsync(channel, cancellationToken);
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        ScriptExecutionSceneSet CreateAuthoredScene()
+        {
+            string modulePath = Path.Combine(project, "Inno.Execution.Probe.dll");
+            File.WriteAllBytes(modulePath, EmitMissingProbe(trace, initialValue: 42));
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            _ = source.modules.Load(new DotNetModuleSource
+            {
+                artifactRootDirectory = Path.Combine(project, "AuthoringModules"),
+                moduleName = "Plugin.Probe",
+                mainAssemblyPath = modulePath
+            });
+            return SerializeAuthoredScene(source);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScriptExecutionSceneSet SerializeAuthoredScene(EngineHost source)
+    {
+        using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
+        using IDisposable lifecycle = session.scenes.SuspendLifecycle();
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene scene = session.scenes.LoadNewSceneAdditive("Missing checkpoint");
+        Type type = source.types.GetSubTypesOf<GameBehavior>()
+            .Select(source.types.Resolve)
+            .Single(candidate => candidate.Name == "CheckpointBehavior");
+        _ = scene.CreateObject("Checkpoint").AddComponent(type);
+        return new ScriptExecutionSceneSet(scene.identity.persistentID, [source.serialization.Serialize(scene)]);
+    }
+
     private static (ScriptExecutionSceneSet sceneSet, byte[] content) CaptureSceneSet(
         string project,
         string trace
@@ -236,16 +322,54 @@ public sealed class ScriptExecutionGenerationTests
     }
 
     private static byte[] EmitProbe()
-    {
+        => EmitProbe(
+            "public sealed class WorkerProbe { public int value => 42; }",
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]
+        );
+
+    private static byte[] EmitProbe(
+        string source,
+        IEnumerable<MetadataReference> references
+    ) {
         using var output = new MemoryStream();
         CSharpCompilation compilation = CSharpCompilation.Create(
             "Inno.Execution.Probe",
-            [CSharpSyntaxTree.ParseText("public sealed class WorkerProbe { public int value => 42; }")],
-            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            [CSharpSyntaxTree.ParseText(source)],
+            references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
-        Assert.True(compilation.Emit(output).Success);
+        EmitResult result = compilation.Emit(output);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
         return output.ToArray();
+    }
+
+    private static byte[] EmitMissingProbe(
+        string trace,
+        int initialValue
+    ) {
+        string pathLiteral = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+        string source = $$"""
+        using Inno.Core.Serialization;
+        using Inno.Scene;
+
+        public sealed class CheckpointBehavior : GameBehavior
+        {
+            [SerializableProperty]
+            public int state { get; set; } = {{initialValue}};
+
+            protected override void Awake() => System.IO.File.WriteAllText({{pathLiteral}}, state.ToString());
+        }
+        """;
+        string[] framework = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
+        IEnumerable<MetadataReference> references = framework
+            .Concat([
+                typeof(GameBehavior).Assembly.Location,
+                typeof(SerializablePropertyAttribute).Assembly.Location,
+                typeof(EngineObject).Assembly.Location
+            ])
+            .Distinct(StringComparer.Ordinal)
+            .Select(static path => MetadataReference.CreateFromFile(path));
+        return EmitProbe(source, references);
     }
 
     private static async Task<ScriptExecutionGeneration> StageFilesAsync(
