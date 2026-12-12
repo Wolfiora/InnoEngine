@@ -187,6 +187,28 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void PipelineRecoveryResolvesOnlyThatAssetsGenerationFailure()
+    {
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new RenderRuntime(m_types, TestDeviceProxy.Create(out _), diagnostics);
+        var recovering = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+        recovering.pipelineTypeId = "tests.runtime.missing-pipeline";
+        var unavailable = new RenderPipelineAsset { pipelineTypeId = recovering.pipelineTypeId };
+
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+        Assert.False(runtime.TryActivateDefaultPipeline(unavailable));
+        recovering.pipelineTypeId = SideEffectPipeline.EXTENSION_ID;
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+
+        Diagnostic failure = Assert.Single(
+            diagnostics.items,
+            static diagnostic => diagnostic.code == "RENDER_EXTENSION_GENERATION_FAILED"
+        );
+        Assert.Equal(unavailable.identity.persistentID, failure.objectID);
+    }
+
+    [Fact]
     public void TargetRetirementRetainsProgressAndOrdinaryErrorsAcrossPendingRetries()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);

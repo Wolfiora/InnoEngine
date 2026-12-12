@@ -257,7 +257,9 @@ public sealed partial class RenderRuntime
             }
             foreach (RenderPipelineAsset asset in m_retiredAssets)
             {
-                m_extensions.Retire(m_generations[asset].lastGood);
+                GenerationCacheEntry entry = m_generations[asset];
+                m_extensions.Retire(entry.lastGood);
+                m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: entry.assetIdentity.persistentID);
                 m_generations.Remove(asset);
             }
         }

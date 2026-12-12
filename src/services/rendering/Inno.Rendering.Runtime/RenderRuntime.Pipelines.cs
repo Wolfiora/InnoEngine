@@ -92,14 +92,13 @@ public sealed partial class RenderRuntime
                 new Diagnostic(
                     "RENDER_EXTENSION_REGISTRY_FAILED",
                     $"Rendering extension discovery kept every last-good generation: {exception.Message}",
-                    DiagnosticSeverity.Error,
-                    asset.pipelineTypeId
+                    DiagnosticSeverity.Error
                 )
             );
             return m_generations.TryGetValue(asset, out GenerationCacheEntry? failedEntry)
                    && (generation = failedEntry.lastGood) is not null;
         }
-        m_diagnostics.Resolve("RENDER_EXTENSION_REGISTRY_FAILED", asset.pipelineTypeId);
+        m_diagnostics.Resolve("RENDER_EXTENSION_REGISTRY_FAILED");
 
         if (!m_generations.TryGetValue(asset, out GenerationCacheEntry? entry))
         {
@@ -142,16 +141,18 @@ public sealed partial class RenderRuntime
             m_diagnostics.Publish(
                 new Diagnostic(
                     "RENDER_EXTENSION_GENERATION_FAILED",
-                    $"Pipeline '{asset.pipelineTypeId}' kept its last-good generation: {exception.Message}",
+                    previous is null
+                    ? $"Pipeline '{asset.pipelineTypeId}' is unavailable: {exception.Message}"
+                    : $"Pipeline '{asset.pipelineTypeId}' kept its last-good generation: {exception.Message}",
                     DiagnosticSeverity.Error,
-                    asset.pipelineTypeId
+                    objectID: entry.assetIdentity.persistentID
                 )
             );
             generation = entry.lastGood;
             return generation is not null;
         }
 
-        m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", asset.pipelineTypeId);
+        m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: entry.assetIdentity.persistentID);
         m_extensions.Retire(previous);
 
         generation = entry.lastGood;
@@ -210,6 +211,7 @@ public sealed partial class RenderRuntime
 
                 if (entry.attemptedTypeCacheVersion != snapshot.typeCacheVersion)
                 {
+                    m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: entry.assetIdentity.persistentID);
                     m_generations.Remove(asset);
                 }
             }
@@ -443,6 +445,13 @@ public sealed partial class RenderRuntime
                 throw;
             }
             m_owner.m_diagnostics.Resolve("RENDER_EXTENSION_RELOAD_REJECTED");
+            foreach ((RenderPipelineAsset asset, GenerationState candidate) in m_candidates)
+            {
+                if (candidate.lastGood is not null)
+                {
+                    m_owner.m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: asset.identity.persistentID);
+                }
+            }
             Finish();
         }
 
