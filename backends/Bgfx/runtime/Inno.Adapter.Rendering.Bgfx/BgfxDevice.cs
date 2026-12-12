@@ -76,9 +76,10 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     public BgfxDevice(BgfxDeviceOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.window is null && options.preferredBackend != GraphicsApi.noop)
+        GraphicsApi? requestedBackend = options.preferredBackend;
+        if (options.window is null && requestedBackend != GraphicsApi.noop && requestedBackend != GraphicsApi.metal)
         {
-            throw new NotSupportedException("BGFX requires a primary window unless the Noop renderer is explicitly selected.");
+            throw new NotSupportedException("A windowless BGFX device requires an explicit supported renderer: Noop or Metal.");
         }
         PlatformNativeHandles nativeHandles = options.window is null
             ? default
@@ -109,7 +110,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                ? bgfx.ResetFlags.SrgbBackbuffer
                : bgfx.ResetFlags.None));
 
-        bgfx.RendererType? preferredRenderer = options.preferredBackend is GraphicsApi backend
+        bgfx.RendererType? preferredRenderer = requestedBackend is GraphicsApi backend
                                                ? BgfxCapabilityMapper.ToNativeRenderer(backend)
                                                : null;
         m_processLease = BgfxProcessDeviceLease.Acquire(options.forceSingleThreaded);
@@ -153,9 +154,9 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             }
 
             this.capabilities = BgfxCapabilityMapper.FromNative(bgfx.Raw.get_caps());
-            if (!m_hasPrimarySurface && capabilities.backend != GraphicsApi.noop)
+            if (!m_hasPrimarySurface && capabilities.backend != requestedBackend)
             {
-                throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of Noop.");
+                throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of {requestedBackend}.");
             }
         }
         catch (Exception exception)

@@ -12,6 +12,13 @@ internal static class NativeWindowTestHost
             .SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy(),
         ["BgfxProcessLifetimeTests.RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode"] = () => new BgfxProcessLifetimeTests()
             .RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode(),
+        ["BgfxProcessLifetimeTests.ExplicitWindowlessMetalClearsAndReadsAnOffscreenTexture"] = () =>
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                new BgfxProcessLifetimeTests().ExplicitWindowlessMetalClearsAndReadsAnOffscreenTexture();
+            }
+        },
         ["BgfxShutdownTests.CancellationWaitsForNativeReadbackRetirement"] = () => new BgfxShutdownTests()
             .CancellationWaitsForNativeReadbackRetirement(),
         ["BgfxShutdownTests.ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner"] = () => new BgfxShutdownTests()
