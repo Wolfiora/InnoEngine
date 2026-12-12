@@ -31,6 +31,7 @@ public sealed class ScriptExecutionSupervisorTests
         Task<bool> frame = supervisor.AdvanceFrameAsync(first, 0.02f, cancellation.Token).AsTask();
         Assert.False(supervisor.TryPublish(second, first));
         Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+        Assert.False(await supervisor.RetireSessionAsync(first.sessionID));
         Assert.True(supervisor.HasAuthority(first));
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => frame);
@@ -81,6 +82,34 @@ public sealed class ScriptExecutionSupervisorTests
         }
         Assert.False(supervisor.HasAuthority(second));
         Assert.True(newLease.disposedAfterExit);
+    }
+
+    [Fact]
+    public async Task RetiringOneSessionFreesBothSlotsAndAllowsTheNextSessionToStart()
+    {
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity candidate = first with { generation = 2 };
+        var next = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        var activeLease = new WorkerLease(first.generation);
+        var candidateLease = new WorkerLease(candidate.generation);
+        var nextLease = new WorkerLease(next.generation);
+        await using var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready"));
+        Assert.True(await supervisor.StageAsync(first, activeLease, activeLease.PrepareAsync));
+        Assert.True(supervisor.TryPublish(first, expectedActive: null));
+        Assert.True(await supervisor.StageAsync(candidate, candidateLease, candidateLease.PrepareAsync));
+
+        Task<bool> retirement = supervisor.RetireSessionAsync(first.sessionID).AsTask();
+        Assert.False(supervisor.HasAuthority(first));
+        Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+        Assert.True(await retirement);
+        Assert.True(activeLease.disposedAfterExit);
+        Assert.True(candidateLease.disposedAfterExit);
+
+        Assert.True(await supervisor.StageAsync(next, nextLease, nextLease.PrepareAsync));
+        Assert.True(supervisor.TryPublish(next, expectedActive: null));
+        Assert.True(await supervisor.RetireSessionAsync(first.sessionID));
+        Assert.True(supervisor.HasAuthority(next));
     }
 
     [Fact]

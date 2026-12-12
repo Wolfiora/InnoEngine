@@ -343,7 +343,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         => !m_closing
            && Volatile.Read(ref m_active) is { } active
            && active.identity == identity
-           && !active.isFaulted
+           && active.acceptsExchanges
            && !active.process.hasExited;
 
     /// <summary>
@@ -406,6 +406,51 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             await RetireSecondaryAsync().ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Stops the specified world at an owner-thread safe point and confirms its workers have exited.
+    /// The supervisor remains available for another world.
+    /// </summary>
+    /// <param name="sessionID">
+    /// The identity of the world to stop, including any candidate preparing a replacement.
+    /// </param>
+    /// <returns>
+    /// True when no slot remains for this world. False if a transition or frame is in progress.
+    /// </returns>
+    public async ValueTask<bool> RetireSessionAsync(Guid sessionID)
+    {
+        if (!await m_changes.WaitAsync(0).ConfigureAwait(false))
+        {
+            return false;
+        }
+        try
+        {
+            ProcessSlot? active = m_active?.identity.sessionID == sessionID ? m_active : null;
+            if (active is not null && !active.TryCloseExchanges(expectedFrame: null, sameSession: false))
+            {
+                return false;
+            }
+            try
+            {
+                if (m_secondary?.identity.sessionID == sessionID)
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (active is not null)
+                {
+                    await RetireActiveAsync(active).ConfigureAwait(false);
+                }
+            }
             return true;
         }
         finally
@@ -634,7 +679,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     ) {
         private readonly object m_exchanges = new();
         private bool m_exchangeInFlight;
-        private bool m_exchangesClosed;
+        private volatile bool m_exchangesClosed;
         private volatile bool m_faulted;
         private long m_frame;
 
@@ -652,7 +697,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal ScriptExecutionChannel? channel { get; set; }
 
-        internal bool isFaulted => m_faulted;
+        internal bool acceptsExchanges => !m_exchangesClosed && !m_faulted;
 
         internal bool TryBeginExchange()
         {
