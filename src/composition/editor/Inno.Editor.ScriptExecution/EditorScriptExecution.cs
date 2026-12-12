@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
@@ -77,7 +78,9 @@ public static class EditorScriptExecution
                 createModuleSource,
                 cancellationToken
             );
-            ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+            var preparationJournal = new ScriptExecutionSceneJournal();
+            var captureJournal = new ScriptExecutionSceneJournal();
+            ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
@@ -216,7 +219,12 @@ public static class EditorScriptExecution
                 (int width, int height)? size
             ) {
                 ScriptExecutionSceneSet? checkpoint = Capture(session, size, cancellationToken);
-                ScriptExecutionFrame.ReplyToCaptureAsync(channel, checkpoint, cancellationToken).AsTask().GetAwaiter().GetResult();
+                ScriptExecutionFrame.ReplyToCaptureAsync(
+                    channel,
+                    checkpoint,
+                    session == world ? captureJournal : null,
+                    cancellationToken
+                ).AsTask().GetAwaiter().GetResult();
             }
 
             void ReplyProperty(
@@ -256,7 +264,6 @@ public static class EditorScriptExecution
 
             void ServeFrames()
             {
-                bool hasAdvanced = false;
                 while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
                 {
                     if (request.command == ScriptExecutionWorldCommand.OpenPreview)
@@ -296,17 +303,21 @@ public static class EditorScriptExecution
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
                     {
-                        if (hasAdvanced)
+                        if (sceneSet is null || preparationJournal is null)
                         {
                             throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
                         }
-                        RestorePreparation(world, channel, cancellationToken);
+                        sceneSet = RestorePreparation(world, channel, preparationJournal, sceneSet, cancellationToken);
+                        outputSize = sceneSet.outputSize;
+                        PrepareRendering();
+                        ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
-                    if (!hasAdvanced)
+                    if (preparationJournal is not null)
                     {
                         preparation.Dispose();
-                        hasAdvanced = true;
+                        preparationJournal = null;
+                        sceneSet = null;
                     }
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
                     outputSize = requestOutput ? request.size : null;
@@ -330,12 +341,14 @@ public static class EditorScriptExecution
         }
     }
 
-    private static void RestorePreparation(
+    private static ScriptExecutionSceneSet RestorePreparation(
         RuntimeSession world,
         ScriptExecutionChannel channel,
+        ScriptExecutionSceneJournal journal,
+        ScriptExecutionSceneSet previous,
         CancellationToken cancellationToken
     ) {
-        ScriptExecutionSceneSet scenes = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+        ScriptExecutionSceneSet scenes = ScriptExecutionSceneSet.ReceiveAsync(channel, journal, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
@@ -343,12 +356,18 @@ public static class EditorScriptExecution
         {
             throw new InvalidDataException("A preparation refresh requires a live simulation checkpoint.");
         }
+        // The journal shares immutable buffers only for byte-identical scenes in the same slots.
+        if (previous.activeSceneID == scenes.activeSceneID && previous.scenes.SequenceEqual(scenes.scenes))
+        {
+            world.RestoreSimulationState(scenes.simulationState.Span);
+            return scenes;
+        }
         using (world.EnterExecutionScope())
         {
             world.scenes.UnloadAllScenes();
         }
         Restore(world, scenes);
-        ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+        return scenes;
     }
 
     private static void Restore(

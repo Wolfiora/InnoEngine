@@ -93,8 +93,8 @@ public sealed class ScriptExecutionPreviewStart
         {
             await channel.ReadFrameIntoAsync(state, cancellationToken).ConfigureAwait(false);
         }
-        ScriptExecutionSceneSet scene = await ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken).ConfigureAwait(false)
-                                        ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
+        ScriptExecutionSceneSet scene = await ScriptExecutionSceneSet.ReceiveAsync(channel, null, cancellationToken)
+            .ConfigureAwait(false) ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
         return new ScriptExecutionPreviewStart(scene, initializer, state);
     }
 
@@ -110,6 +110,6 @@ public sealed class ScriptExecutionPreviewStart
         {
             await channel.WriteAsync(initialState, cancellationToken).ConfigureAwait(false);
         }
-        await scene.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
+        await scene.WriteAsync(channel, null, cancellationToken).ConfigureAwait(false);
     }
 }

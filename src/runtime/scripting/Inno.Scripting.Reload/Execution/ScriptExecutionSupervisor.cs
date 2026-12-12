@@ -262,7 +262,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             refresh.CancelAfter(FRAME_TIMEOUT);
             try
             {
-                await ScriptExecutionFrame.RestorePreparationAsync(next.channel!, checkpoint.sceneSet, refresh.Token).ConfigureAwait(false);
+                await ScriptExecutionFrame.RestorePreparationAsync(
+                    next.channel!,
+                    checkpoint.sceneSet,
+                    next.journal,
+                    refresh.Token
+                ).ConfigureAwait(false);
                 refresh.Token.ThrowIfCancellationRequested();
                 next.checkpointSource = checkpoint.source;
                 next.sourceFrame = checkpoint.frame;
@@ -551,6 +556,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             {
                 return false;
             }
+            // Publication ends the candidate restore stream. Live capture starts with a full checkpoint.
+            next.journal = new ScriptExecutionSceneJournal();
             m_secondary = m_active;
             Volatile.Write(ref m_active, next);
             m_published = candidate;
@@ -688,7 +695,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     await prepare(channel, preparation.Token).ConfigureAwait(false);
                     if (checkpoint is not null)
                     {
-                        await checkpoint.sceneSet.RestoreAsync(channel, preparation.Token).ConfigureAwait(false);
+                        await checkpoint.sceneSet.RestoreAsync(channel, slot.journal, preparation.Token).ConfigureAwait(false);
                     }
                     preparation.Token.ThrowIfCancellationRequested();
                     if (slot.process.hasExited)
@@ -809,7 +816,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     }
                     break;
                 case ScriptExecutionWorldCommand.Capture:
-                    captured = await ScriptExecutionFrame.CaptureAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    captured = await ScriptExecutionFrame.CaptureAsync(
+                        active.channel!,
+                        previewID == Guid.Empty ? active.journal : null,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
@@ -913,6 +924,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal IDisposable artifactLease { get; } = artifactLease;
 
         internal object captureSource { get; } = new();
+
+        internal ScriptExecutionSceneJournal journal { get; set; } = new();
 
         internal object? checkpointSource { get; set; }
 

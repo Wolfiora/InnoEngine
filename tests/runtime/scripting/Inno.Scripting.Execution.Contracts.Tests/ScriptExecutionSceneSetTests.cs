@@ -31,7 +31,7 @@ public sealed class ScriptExecutionSceneSetTests
         await sceneSet.RestoreAsync(editor, CancellationToken.None);
         request.Position = 0;
 
-        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, CancellationToken.None);
+        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
 
         Assert.NotNull(received);
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
@@ -42,6 +42,50 @@ public sealed class ScriptExecutionSceneSetTests
             received.scenes,
             scene => Assert.Equal(large, scene.ToArray()),
             scene => Assert.Equal(small, scene.ToArray())
+        );
+    }
+
+    [Fact]
+    public async Task HandoffOnlyTransfersChangedBlocksAgainstTheAcknowledgedRevision()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var sender = new ScriptExecutionSceneJournal();
+        var receiver = new ScriptExecutionSceneJournal();
+        var original = new byte[1024 * 1024 + 1];
+        new Random(137).NextBytes(original);
+        byte[] changed = (byte[])original.Clone();
+        changed[1]++;
+        changed[^1]++;
+        var first = new ScriptExecutionSceneSet(Guid.NewGuid(), [original, original]);
+        var second = new ScriptExecutionSceneSet(Guid.NewGuid(), [changed, original, new byte[] { 3 }])
+        {
+            simulationState = new byte[] { 4 }
+        };
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        response.Position = 0;
+        await first.RestoreAsync(editor, sender, CancellationToken.None);
+        long boundary = request.Position;
+        await second.RestoreAsync(editor, sender, CancellationToken.None);
+        Assert.InRange(request.Position - boundary, 4097, 5000);
+        request.Position = 0;
+        ScriptExecutionSceneSet? initial = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
+        ScriptExecutionSceneSet? final = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
+        Assert.NotNull(initial);
+        Assert.NotNull(final);
+        Assert.Equal(second.activeSceneID, final.activeSceneID);
+        Assert.Equal(4, Assert.Single(final.simulationState.ToArray()));
+        Assert.Equal(changed, final.scenes[0].ToArray());
+        Assert.Equal(original, initial.scenes[0].ToArray());
+        Assert.Equal(initial.scenes[1], final.scenes[1]);
+        Assert.Equal(3, Assert.Single(final.scenes[2].ToArray()));
+        Assert.Equal(request.Length, request.Position);
+        request.Position = boundary;
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None).AsTask()
         );
     }
 
@@ -60,7 +104,7 @@ public sealed class ScriptExecutionSceneSetTests
         await sceneSet.RestoreAsync(editor, CancellationToken.None);
         request.Position = 0;
 
-        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, CancellationToken.None);
+        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
 
         Assert.NotNull(received);
         Assert.Equal(seed, received.randomSeed);
@@ -84,16 +128,17 @@ public sealed class ScriptExecutionSceneSetTests
     {
         using var request = new MemoryStream();
         var channel = new ScriptExecutionChannel(request, request);
-        var header = new byte[38 + 2 * sizeof(int)];
+        const int HEADER_SIZE = 70;
+        var header = new byte[HEADER_SIZE + 2 * sizeof(int)];
         header[0] = 3;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(17), 2);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(38), 64 * 1024 * 1024);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(42), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEADER_SIZE), 64 * 1024 * 1024);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEADER_SIZE + sizeof(int)), 1);
         await channel.WriteAsync(header);
         request.Position = 0;
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => ScriptExecutionSceneSet.ReceiveAsync(channel, CancellationToken.None).AsTask()
+            () => ScriptExecutionSceneSet.ReceiveAsync(channel, null, CancellationToken.None).AsTask()
         );
     }
 }

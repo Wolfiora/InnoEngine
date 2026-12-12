@@ -187,6 +187,9 @@ public static class ScriptExecutionFrame
     /// <param name="channel">
     /// The authenticated connection of the published worker.
     /// </param>
+    /// <param name="journal">
+    /// Matching receiver state for live checkpoints. Standalone previews omit it.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
     /// </param>
@@ -195,6 +198,7 @@ public static class ScriptExecutionFrame
     /// </returns>
     public static async ValueTask<ScriptExecutionSceneSet?> CaptureAsync(
         ScriptExecutionChannel channel,
+        ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
@@ -208,7 +212,8 @@ public static class ScriptExecutionFrame
         {
             throw new InvalidDataException("The script execution worker did not accept the capture request.");
         }
-        ScriptExecutionSceneSet? scenes = await ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken).ConfigureAwait(false);
+        ScriptExecutionSceneSet? scenes = await ScriptExecutionSceneSet.ReceiveAsync(channel, journal, cancellationToken)
+            .ConfigureAwait(false);
         return scenes ?? throw new EndOfStreamException("The script execution worker closed during scene capture.");
     }
 
@@ -221,6 +226,9 @@ public static class ScriptExecutionFrame
     /// <param name="sceneSet">
     /// The detached scenes to restore using the candidate's frozen generation.
     /// </param>
+    /// <param name="journal">
+    /// The sender state established when preparing the candidate, or null for a full transfer.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
     /// </param>
@@ -230,12 +238,13 @@ public static class ScriptExecutionFrame
     public static async Task RestorePreparationAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneSet sceneSet,
+        ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(sceneSet);
         await channel.WriteAsync(new byte[] { RESTORE_PREPARATION }, cancellationToken).ConfigureAwait(false);
-        await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+        await sceneSet.RestoreAsync(channel, journal, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -543,6 +552,9 @@ public static class ScriptExecutionFrame
     /// <param name="sceneSet">
     /// The result of the owner-thread capture, or null when the worker declined it.
     /// </param>
+    /// <param name="journal">
+    /// Matching sender state for live checkpoints. Retain immutable bytes until the next capture.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the reply.
     /// </param>
@@ -552,6 +564,7 @@ public static class ScriptExecutionFrame
     public static async ValueTask ReplyToCaptureAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneSet? sceneSet,
+        ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
@@ -559,7 +572,7 @@ public static class ScriptExecutionFrame
         await channel.WriteAsync(new byte[] { response }, cancellationToken).ConfigureAwait(false);
         if (sceneSet is not null)
         {
-            await sceneSet.WriteAsync(channel, cancellationToken).ConfigureAwait(false);
+            await sceneSet.WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
         }
     }
 
