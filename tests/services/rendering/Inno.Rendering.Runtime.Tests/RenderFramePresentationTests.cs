@@ -341,6 +341,36 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void ModelOutputRendersToPersistentTextureWithoutPresentationSurface()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        proxy.presentationSize = null;
+        proxy.primaryPresentationEncodesSrgb = false;
+        FirstTestRenderModel.enabled = true;
+        FirstTestRenderModel.requiresTextureTarget = true;
+        var target = new RenderTexture(
+            "Offscreen model output",
+            new RenderTextureDescriptor(64, 32, RenderTextureFormat.RGBA8Srgb, RenderTextureUsage.ColorAttachment)
+        );
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new RenderRuntime(m_types, device, diagnostics, modelOutputTarget: target);
+
+        BeginRenderFrame(runtime, 0f);
+        runtime.Render(default);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.Null(device.primaryPresentationSize);
+        Assert.Equal(1, FirstTestRenderModel.buildCount);
+        Assert.Equal(new RenderViewport(0, 0, 64, 32), Assert.Single(CompositionLayerPipeline.viewports));
+        Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle texture));
+        Assert.Equal(Assert.Single(proxy.createdTextures), texture);
+        Assert.True(proxy.lastGraph is not null, string.Join("\n", diagnostics.items.Select(item => item.message)));
+        Assert.Single(proxy.lastGraph.passes);
+        runtime.Detach();
+    }
+
+    [Fact]
     public void OutputWithoutAnApplicableModelReportsItsMissingRenderer()
     {
         var diagnostics = new TestDiagnosticSink();

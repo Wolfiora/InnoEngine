@@ -1,13 +1,59 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Core.Execution;
 using Inno.Editor.Application;
+using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public async Task ProductOwnsThePrivateWorkerSupervisorUntilProjectClose()
+    {
+        Guid buildID = Guid.NewGuid();
+        EditorHostOptions defaults = CreateOptions();
+        ScriptExecutionSupervisor? composed = null;
+        var options = new EditorHostOptions
+        {
+            projectDirectory = defaults.projectDirectory,
+            dotnetHost = defaults.dotnetHost,
+            keyboard = defaults.keyboard,
+            createEngineHost = defaults.createEngineHost,
+            createScriptModuleSource = defaults.createScriptModuleSource,
+            executionWorker = new EditorExecutionWorkerLaunch(
+                buildID,
+                static _ => throw new InvalidOperationException("Opening a project must not launch a worker.")
+            ),
+            composeServices = composition =>
+            {
+                composed = composition.execution;
+                return [];
+            }
+        };
+        using var resources = new LifetimeScope();
+        ScriptExecutionSupervisor supervisor;
+        using (EditorProductSession product = EditorProductSession.Open(options, resources))
+        {
+            supervisor = Assert.IsType<ScriptExecutionSupervisor>(product.execution);
+            Assert.Same(supervisor, composed);
+        }
+        var identity = new ScriptExecutionIdentity(buildID, Guid.NewGuid(), 1);
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => supervisor.StageAsync(
+                identity,
+                new LifetimeScope(),
+                static (
+                    _,
+                    _
+                ) => Task.CompletedTask
+            ).AsTask()
+        );
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -1,0 +1,213 @@
+using System;
+using System.Threading.Tasks;
+using Inno.Assets;
+using Inno.Content;
+using Inno.Core.Diagnostics;
+using Inno.Rendering;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
+using Inno.Runtime.Contracts;
+using Inno.Scene;
+using Inno.Scripting.Execution;
+
+namespace Inno.Editor.ScriptExecution;
+
+internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, IDisposable
+{
+    private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.execution-copy");
+
+    private readonly RenderTexture m_color;
+    private readonly IRenderDevice m_device;
+    private readonly ScriptExecutionIdentity m_identity;
+    private readonly DiagnosticReporter m_diagnostics;
+    private readonly RuntimeSubsystemPipeline m_pipeline;
+    private readonly RenderRuntime m_runtime;
+    private RenderTextureDescriptor m_readbackDescriptor;
+    private PersistentTextureHandle m_readback;
+    private Task<RenderTextureReadbackResult>? m_pending;
+    private ulong? m_copiedFrame;
+    private long m_pendingFrame;
+    private long m_requestedFrame;
+    private long m_copiedFrameNumber;
+    private ScriptExecutionRenderedFrame? m_ready;
+
+    internal EditorExecutionRendering(
+        ScriptExecutionIdentity identity,
+        EngineHost host,
+        RuntimeSession world,
+        IRuntimeContentStore? content,
+        IRenderDevice device,
+        IRenderLayerCompositionProgramProvider programs,
+        (int width, int height) size
+    ) {
+        m_color = new RenderTexture("Game output", ColorDescriptor(size));
+        m_readbackDescriptor = ReadbackDescriptor(size);
+        m_identity = identity;
+        m_device = device;
+        m_diagnostics = host.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.execution.rendering", "Rendering"));
+        try
+        {
+            IRenderTargetArtifactProvider? artifacts = content is null
+                                                       ? null
+                                                       : new ContentRenderTargetArtifactProvider(
+                                                           content,
+                                                           host.serialization,
+                                                           AssetSerializationContext.Create(world.assets)
+                                                       );
+            m_runtime = new RenderRuntime(
+                host.types,
+                device,
+                m_diagnostics,
+                contributors: [this],
+                targetArtifacts: artifacts,
+                contentScopeProvider: () => SceneContentSource.CreateScope(world.scenes),
+                compositionProgramProvider: programs,
+                modelOutputTarget: m_color
+            );
+            m_pipeline = host.CreateHostPipeline([RuntimeSubsystemBinding.For(_ => m_runtime)]);
+        }
+        catch
+        {
+            m_diagnostics.Dispose();
+            device.Dispose();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        try
+        {
+            m_pipeline.Dispose();
+        }
+        finally
+        {
+            m_diagnostics.Dispose();
+            m_device.Dispose();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void PrepareFrame(ulong frameIndex)
+    {
+        int width = m_color.descriptor.width;
+        int height = m_color.descriptor.height;
+        bool resized = width != m_readbackDescriptor.width || height != m_readbackDescriptor.height;
+        if (m_pending is { IsCompleted: true } pending)
+        {
+            m_pending = null;
+            RenderTextureReadbackResult image = pending.GetAwaiter().GetResult();
+            if (!resized && image.rowPitch == width * 4 && image.data.Length == width * height * 4)
+            {
+                m_ready = new ScriptExecutionRenderedFrame(m_identity, m_pendingFrame, width, height, image.data);
+            }
+        }
+        if (resized)
+        {
+            m_copiedFrame = null;
+            if (m_pending is not null)
+            {
+                return;
+            }
+            if (m_readback.isValid)
+            {
+                m_device.DestroyTexture(m_readback);
+                m_readback = default;
+            }
+            m_readbackDescriptor = ReadbackDescriptor((width, height));
+        }
+        if (!m_readback.isValid)
+        {
+            m_readback = m_device.CreateTexture(m_readbackDescriptor, "Game readback");
+        }
+        if (m_copiedFrame is ulong copied)
+        {
+            m_copiedFrame = null;
+            if (m_pending is null
+                && m_runtime.targets.GetOutputStatus(m_color, copied) == RenderTargetArtifactStatus.Ready
+            ) {
+                m_pending = m_runtime.resources.ReadTextureAsync(m_readback).AsTask();
+                m_pendingFrame = m_copiedFrameNumber;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void AddRenderPasses(
+        RenderGraphBuilder graph,
+        ulong frameIndex
+    ) {
+        if (m_pending is not null || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color))
+        {
+            return;
+        }
+        RenderTextureHandle source = graph.ImportTexture("Game color", color, m_color.descriptor);
+        RenderTextureHandle destination = graph.ImportTexture("Game readback", m_readback, m_readbackDescriptor);
+        graph.AddCopyPass(
+            "Copy game output",
+            COPY_PHASE,
+            (source, destination, owner: this, frameIndex),
+            static (
+                copy,
+                pass
+            ) =>
+            {
+                pass.commands.CopyTexture(copy.source, copy.destination);
+                copy.owner.m_copiedFrame = copy.frameIndex;
+                copy.owner.m_copiedFrameNumber = copy.owner.m_requestedFrame;
+            }
+        ).CopyTexture(source, destination).HasSideEffect();
+    }
+
+    internal IDisposable EnterExecutionScope() => m_runtime.EnterExecutionScope();
+
+    internal ScriptExecutionRenderedFrame? Render(
+        RuntimeSession world,
+        long frameNumber,
+        (int width, int height) size
+    ) {
+        if (size != (m_color.descriptor.width, m_color.descriptor.height))
+        {
+            m_color.Resize(ColorDescriptor(size));
+        }
+        m_requestedFrame = frameNumber;
+        m_ready = null;
+        using IDisposable scope = world.EnterExecutionScope();
+        var frame = new RuntimeFrame(
+            Time.frameCount - 1,
+            Time.time,
+            Time.unscaledTime,
+            Time.deltaTime,
+            Time.unscaledDeltaTime,
+            Time.timeScale,
+            Time.isPaused
+        );
+        m_pipeline.BeginFrame(frame);
+        try
+        {
+            m_pipeline.RenderFrame(frame);
+        }
+        finally
+        {
+            m_pipeline.EndFrame(frame);
+        }
+        return m_ready;
+    }
+
+    private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
+        => new(
+            size.width,
+            size.height,
+            RenderTextureFormat.RGBA8Srgb,
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
+        );
+
+    private static RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
+        => new(
+            size.width,
+            size.height,
+            RenderTextureFormat.RGBA8Srgb,
+            RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
+        );
+}

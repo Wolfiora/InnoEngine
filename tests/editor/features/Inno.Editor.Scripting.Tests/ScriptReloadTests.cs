@@ -6,6 +6,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Xunit;
@@ -874,8 +875,22 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
 
     private sealed class PluginPlayScene(ScriptingFixture fixture) : IEditorScenePlayMode
     {
-        public IDisposable BeginPlayMode(RuntimeSession runtimeSession)
-        {
+        public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureStartSceneSet(
+            int maximumScenes,
+            int maximumBytes,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public void RefreshPlayMode(
+            IReadOnlyList<Guid> sceneIDs,
+            Guid? activeSceneID,
+            IReadOnlyList<ReadOnlyMemory<byte>> payloads
+        ) => throw new NotSupportedException();
+
+        public IDisposable BeginPlayMode(
+            RuntimeSession runtimeSession,
+            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+        ) {
             var scene = new GameScene("Plugin Play Reload");
             GameObject owner = scene.CreateObject("Plugin Component Owner");
             _ = owner.AddComponent(fixture.ResolveActiveType("PluginBehavior"));

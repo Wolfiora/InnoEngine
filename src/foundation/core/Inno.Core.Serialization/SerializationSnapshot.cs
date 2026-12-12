@@ -27,6 +27,24 @@ public sealed class SerializationSnapshot
     public byte[] ToArray() => BinarySerializationFormat.Encode(root);
 
     /// <summary>
+    /// Encodes this capture after measuring its payload against a byte budget.
+    /// </summary>
+    /// <param name="maximumBytes">
+    /// The maximum length of the returned payload.
+    /// </param>
+    /// <returns>
+    /// A new caller-owned byte array.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The measured payload exceeds the budget.
+    /// </exception>
+    public byte[] ToArray(int maximumBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        return BinarySerializationFormat.Encode(root, maximumBytes);
+    }
+
+    /// <summary>
     /// Streams this capture in the ordinary deterministic binary format without requiring a contiguous complete-output buffer.
     /// </summary>
     /// <param name="destination">

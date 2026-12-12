@@ -36,6 +36,8 @@ internal sealed class SceneSystemScheduler
         m_typeKey = m_systems.DefineKey<int>("scene.system.type");
     }
 
+    internal ulong revision { get; private set; }
+
     internal TSystem Add<TSystem>()
         where TSystem : GameSystem, new()
             => (TSystem)Add(typeof(TSystem), persistentID: null, invokeReset: true);
@@ -454,6 +456,7 @@ internal sealed class SceneSystemScheduler
 
     private void InvalidateSnapshots()
     {
+        revision++;
         m_displayView = null;
         m_executionSnapshot = null;
     }

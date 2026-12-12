@@ -23,7 +23,7 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
     /// <summary>
     /// Gets or assigns the controller, resetting playback to the default state.
     /// </summary>
-    [SerializableProperty]
+    [SerializableProperty(order = 0)]
     public AnimationAsset? controller
     {
         get => m_controller;
@@ -145,6 +145,23 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
     {
         controller = null;
         base.Reset();
+    }
+
+    [SerializableProperty(PropertyVisibility.Hide, order = 1)]
+    private AnimationPlaybackSnapshot? playback
+    {
+        get => m_playback?.Capture();
+        set
+        {
+            if (value is null)
+            {
+                m_playback = null;
+            }
+            else if (GetPlayback()?.TryRestore(value.Value) != true)
+            {
+                throw new InvalidOperationException("The Animation controller cannot restore the captured playback state.");
+            }
+        }
     }
 
     private AnimationControllerPlayback? GetPlayback()

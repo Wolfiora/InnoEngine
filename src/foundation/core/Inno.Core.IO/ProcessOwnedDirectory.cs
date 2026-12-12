@@ -150,6 +150,96 @@ public sealed class ProcessOwnedDirectory : IDisposable
     }
 
     /// <summary>
+    /// Retires a directory created by the current process after all registered consumers have exited.
+    /// </summary>
+    /// <param name="directory">
+    /// The absolute directory returned by <see cref="CreateForProcessAsync"/>.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels while waiting for ownership. Once deletion starts it runs to completion.
+    /// </param>
+    /// <returns>
+    /// Completion after payload and claim removal.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The directory is unclaimed or was created by a different process.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// A consumer remains active, cannot be verified, or deletion fails.
+    /// </exception>
+    public static async ValueTask RetireForCurrentProcessAsync(
+        string directory,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (!Path.IsPathFullyQualified(directory) || Path.GetDirectoryName(directory) is not string root)
+        {
+            throw new ArgumentException("Process storage requires an absolute child path.", nameof(directory));
+        }
+        string ownerPath = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(
+            ownerPath,
+            TimeSpan.FromSeconds(5),
+            cancellationToken
+        ).ConfigureAwait(false);
+        string relative = RequireClaim(root, directory);
+        string record = RecordPath(root, relative);
+        Claim claim = ReadClaim(record);
+        ProcessOwnerStamp current = ProcessOwnerStamp.CaptureCurrent();
+        if (new ProcessOwnerStamp(claim.processID, claim.startedUtcTicks) != current)
+        {
+            throw new InvalidDataException("Only the directory's producer can retire it through this operation.");
+        }
+        if (QueryOwners(record, current) != ProcessOwnerState.Exited)
+        {
+            throw new IOException("A temporary directory still has an active or unverifiable subprocess owner.");
+        }
+        Directory.Delete(directory, recursive: true);
+        _ = RetireMetadataUnderOwnership(root);
+    }
+
+    /// <summary>
+    /// Retires payloads and metadata whose recorded producers and readers have exited.
+    /// </summary>
+    /// <param name="root">
+    /// The absolute producer-controlled root.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between ownership checks or directory retirements.
+    /// </param>
+    /// <returns>
+    /// Completion after reclaimable payloads and metadata have been retired.
+    /// </returns>
+    public static async ValueTask RetireExitedAsync(
+        string root,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (!Path.IsPathFullyQualified(root) || Path.TrimEndingDirectorySeparator(root) == Path.GetPathRoot(root))
+        {
+            throw new ArgumentException("Temporary ownership requires an explicit child root.", nameof(root));
+        }
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string ownerPath = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(ownerPath, TimeSpan.FromSeconds(5), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (ProcessOwnedDirectoryDescriptor claim in ReadClaims(root, cancellationToken))
+        {
+            if (claim.ownerState != ProcessOwnerState.Exited)
+            {
+                continue;
+            }
+            using FileLease lease = await FileLease.AcquireAsync(
+                PathBoundary.RequireUnlinkedPath(root, claim.leasePath),
+                TimeSpan.Zero,
+                cancellationToken
+            ).ConfigureAwait(false);
+            Directory.Delete(PathBoundary.RequireUnlinkedPath(root, claim.directory), recursive: true);
+        }
+        _ = RetireMetadataUnderOwnership(root, cancellationToken);
+    }
+
+    /// <summary>
     /// Creates a fresh directory and ownership record under an explicitly supplied file boundary.
     /// </summary>
     /// <param name="root">

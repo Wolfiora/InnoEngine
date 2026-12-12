@@ -14,10 +14,13 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptCompiler
 {
+    private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
+    private readonly ScriptCompilerEngine m_engine = new();
     private readonly ScriptCompilerOptions m_options;
     private readonly PluginEnvironment m_plugins;
+    private readonly FrameworkReferenceResolver m_framework = new();
 
     /// <summary>
     /// Creates a compiler over explicit authoring services owned by one host.
@@ -64,12 +67,34 @@ public sealed class ScriptCompiler
     public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
 
     /// <summary>
-    /// Regenerates IDE project files from the current source graph and logical API references.
+    /// Regenerates IDE project files from a completed authoring compilation or the current source graph.
     /// </summary>
+    /// <param name="compilation">
+    /// The successful authoring compilation to project. Null captures project inputs for a standalone projection.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels waiting for the IDE publication lease. Once admitted, the writer completes publication.
+    /// </param>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled before acquiring the projection lease.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The supplied result does not contain a successful authoring compilation.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the authoring asset pipeline is not initialized.
     /// </exception>
-    public void GenerateProjectFiles() => ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins);
+    public void GenerateProjectFiles(
+        ScriptCompilationResult? compilation = null,
+        CancellationToken cancellationToken = default
+    ) {
+        if (compilation is not null && compilation.projectInputs is null)
+        {
+            throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
+        }
+
+        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
+    }
 
     /// <summary>
     /// Compiles a complete runtime and editor candidate generation without activating it.
@@ -110,10 +135,12 @@ public sealed class ScriptCompiler
         IProgress<ScriptCompilationProgress>? progress = null,
         IAssetSourceSnapshot? sourceSnapshot = null,
         CancellationToken cancellationToken = default
-    ) => ScriptCompilerEngine.CompileAsync(
+    ) => m_engine.CompileAsync(
         m_options,
         m_assets,
         m_plugins,
+        m_framework,
+        m_api,
         includeEditor: true,
         deploymentInputs: null,
         progress is null
@@ -168,10 +195,12 @@ public sealed class ScriptCompiler
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(deploymentInputs);
-        return ScriptCompilerEngine.CompileAsync(
+        return m_engine.CompileAsync(
             m_options,
             m_assets,
             m_plugins,
+            m_framework,
+            m_api,
             includeEditor: false,
             deploymentInputs: deploymentInputs,
             progress is null

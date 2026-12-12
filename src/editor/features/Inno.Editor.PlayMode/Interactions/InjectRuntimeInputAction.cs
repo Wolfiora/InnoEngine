@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Inno.Core.Events;
 using Inno.Editor.Interactions;
-using Inno.Runtime;
 using Inno.Scene;
 
 namespace Inno.Editor.PlayMode;
@@ -117,8 +116,7 @@ internal sealed class InjectRuntimeInputAction(
         EditorActionContext<GameScene, EditorRuntimeInput> context,
         out string? viewportID
     ) {
-        RuntimeSession? play = playMode.session;
-        if (play is not null && play.scenes.loadedScenes.Contains(context.target))
+        if (playMode.PresentedScenes().Contains(context.target))
         {
             viewportID = EditorViewportInputs.GAME_VIEW;
             return null;

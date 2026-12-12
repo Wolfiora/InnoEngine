@@ -136,19 +136,51 @@ public sealed partial class AssetPipeline
     /// A pending or faulted generation cannot start a new export.
     /// </remarks>
     [ScriptingApiIgnore]
-    public async Task<AssetRuntimeContentInfo> ExportRuntimeArtifactsAsync(
+    public Task<AssetRuntimeContentInfo> ExportRuntimeArtifactsAsync(
         string destinationContentRoot,
         CancellationToken cancellationToken = default
-    ) {
+    ) => RunRuntimeExportAsync(
+        (
+            loader,
+            serialization
+        ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken)
+    );
+
+    /// <summary>
+    /// Validates current runtime inputs and exports them when a retained snapshot has a different identity.
+    /// </summary>
+    /// <param name="destinationContentRoot">
+    /// An empty destination. A matching snapshot leaves it empty.
+    /// </param>
+    /// <param name="existingIdentity">
+    /// The identity of the caller's retained immutable snapshot, or null to export unconditionally.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels validation or export before the result is returned.
+    /// </param>
+    /// <returns>
+    /// The verified identity of the current content closure.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public Task<string> ExportRuntimeArtifactsIfChangedAsync(
+        string destinationContentRoot,
+        string? existingIdentity,
+        CancellationToken cancellationToken = default
+    ) => RunRuntimeExportAsync(
+        (
+            loader,
+            serialization
+        ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken)
+    );
+
+    private async Task<T> RunRuntimeExportAsync<T>(Func<AssetLoader, SerializationGeneration, T> export)
+    {
         EnsureOwnerThread();
         using IDisposable operationScope = m_generations.AcquireRead("export runtime artifacts");
         WaitForIdle();
         AssetLoader loader = GetLoader();
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
-        return await Task.Run(
-            () => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken),
-            CancellationToken.None
-        ).ConfigureAwait(false);
+        return await Task.Run(() => export(loader, serialization), CancellationToken.None).ConfigureAwait(false);
     }
 
     private void CollectArtifactsIfDue(

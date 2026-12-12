@@ -8,6 +8,7 @@ namespace Inno.Scripting.Compiler;
 internal sealed class ScriptArtifactCache
 {
     private const int BUILD_KEY_LENGTH = 64;
+    private const int MAXIMUM_ENTRIES = 1_024;
     private const long DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
     private static readonly TimeSpan DEFAULT_GRACE_PERIOD = TimeSpan.FromDays(7);
 
@@ -51,7 +52,7 @@ internal sealed class ScriptArtifactCache
             {
                 continue;
             }
-            if (entry.lastWriteUtc > cutoff && totalSize <= DEFAULT_MAXIMUM_SIZE)
+            if (entry.lastWriteUtc > cutoff && totalSize <= DEFAULT_MAXIMUM_SIZE && entries.Length - removed <= MAXIMUM_ENTRIES)
             {
                 continue;
             }

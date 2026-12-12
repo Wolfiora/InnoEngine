@@ -21,6 +21,7 @@ using Inno.Build.MacOSArm64;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
@@ -30,6 +31,7 @@ using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx.Runtime;
 using Inno.Platform;
 using Inno.Platform.MacOSArm64;
+using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
 using Inno.Shell;
@@ -42,10 +44,50 @@ namespace Inno.Editor.MacOSArm64;
 public static class MacOSArm64EditorComposition
 {
     /// <summary>
+    /// Gets the host-owned presentation contracts shared by authoring and worker modules.
+    /// </summary>
+    public static IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+
+    /// <summary>
+    /// Creates an independent host rooted at the same platform deployment for both Editor roles.
+    /// </summary>
+    /// <returns>
+    /// A host owned by the calling role.
+    /// </returns>
+    public static EngineHost CreateEngineHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(MacOSArm64EditorComposition).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
+    /// <summary>
+    /// Creates a windowless Metal device owned by the private Editor worker.
+    /// </summary>
+    /// <returns>
+    /// The device and the corresponding layer composition programs.
+    /// </returns>
+    public static (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
+    {
+        var backend = new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration());
+        IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
+        IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
+        {
+            preferredGraphicsApi = GraphicsApi.metal,
+            verticalSync = false,
+            forceSingleThreaded = true
+        });
+        return (device, programs);
+    }
+
+    /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options.
+    /// </param>
+    /// <param name="executionWorker">
+    /// The matching Editor executable's private worker launch.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -56,13 +98,15 @@ public static class MacOSArm64EditorComposition
     /// </returns>
     public static int Run(
         string[] arguments,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         try
         {
             ArgumentNullException.ThrowIfNull(arguments);
+            ArgumentNullException.ThrowIfNull(executionWorker);
             cancellationToken.ThrowIfCancellationRequested();
-            return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: true, cancellationToken);
+            return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -78,11 +122,18 @@ public static class MacOSArm64EditorComposition
             Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
             return 1;
         }
+
+        Task<int> StartProjectAsync(
+            string[] projectArguments,
+            Action<string> switchProject,
+            CancellationToken cancellationToken
+        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
     }
 
     private static Task<int> RunProjectAsync(
         string[] arguments,
         Action<string> switchProject,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -101,6 +152,7 @@ public static class MacOSArm64EditorComposition
         {
             defaultBuildTarget = MacOSArm64BuildModule.target.id,
             projectDirectory = project,
+            executionWorker = executionWorker,
             automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
             adapterCatalog = adapters,
@@ -138,7 +190,7 @@ public static class MacOSArm64EditorComposition
                 "SupportPacks"
             ),
             createEngineHost = CreateEngineHost,
-            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
             createSessionLogSink = (
                 kind,
                 session
@@ -177,17 +229,9 @@ public static class MacOSArm64EditorComposition
             ]
         );
 
-    private static EngineHost CreateEngineHost()
-        => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(MacOSArm64EditorComposition).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
-
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment,
-        IReadOnlyList<Assembly> editorSharedAssemblies
+        ScriptModuleDeployment deployment
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),

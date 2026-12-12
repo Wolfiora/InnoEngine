@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Runtime.Contracts;
 
@@ -332,6 +333,24 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             .ToArray();
         m_bindings.Apply(output);
     }
+
+    /// <summary>
+    /// Binds playback and its type-catalog-driven output to the receiving runtime session.
+    /// </summary>
+    /// <returns>
+    /// A binding whose playback, providers and diagnostics retire with the session.
+    /// </returns>
+    public static RuntimeSubsystemBinding CreateBinding()
+        => RuntimeSubsystemBinding.For(static owner =>
+        {
+            DiagnosticReporter reporter = owner.resources.Own(
+                owner.diagnostics.CreateReporter(
+                    new DiagnosticSource($"inno.animation.bindings.{owner.identities.domainID}", "Animation")
+                )
+            );
+            AnimationBindingRuntime bindings = owner.resources.Own(new AnimationBindingRuntime(owner.types, reporter));
+            return new AnimationRuntime(owner.events, bindings);
+        });
 
     /// <summary>
     /// Captures snapshots and binds service façades.

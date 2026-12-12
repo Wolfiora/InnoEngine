@@ -9,18 +9,46 @@ using Inno.Scripting.Api;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptApiCatalog
+internal sealed class ScriptApiCatalog
 {
-    internal static ScriptApiProfile Build(bool includeEditor)
+    private readonly object m_sync = new();
+    private HashSet<Assembly> m_loaded = [];
+    private ScriptApiProfile? m_runtime;
+    private ScriptApiProfile? m_editor;
+
+    internal ScriptApiProfile GetProfile(bool includeEditor)
     {
         LoadReferencedInnoAssemblies();
-        Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(static assembly => (
-                !assembly.IsDynamic
-                && !string.IsNullOrWhiteSpace(assembly.Location)
-                && AssemblyLoadContext.GetLoadContext(assembly) == AssemblyLoadContext.Default
-            ))
-            .ToArray();
+        HashSet<Assembly> loaded = AssemblyLoadContext.Default.Assemblies
+            .Where(static assembly => !assembly.IsDynamic && !string.IsNullOrWhiteSpace(assembly.Location))
+            .ToHashSet();
+        lock (m_sync)
+        {
+            if (!m_loaded.SetEquals(loaded))
+            {
+                m_loaded = loaded;
+                m_runtime = null;
+                m_editor = null;
+            }
+            ref ScriptApiProfile? cached = ref (includeEditor ? ref m_editor : ref m_runtime);
+            if (cached is not null)
+            {
+                return cached;
+            }
+            ScriptApiProfile profile = Build(loaded, includeEditor);
+            if (profile.implementationAssemblies.All(static assembly => !assembly.IsCollectible)
+                && profile.exports.All(static assembly => assembly.exports.All(static export => !export.type.IsCollectible))
+            ) {
+                cached = profile;
+            }
+            return profile;
+        }
+    }
+
+    private static ScriptApiProfile Build(
+        IReadOnlyCollection<Assembly> loaded,
+        bool includeEditor
+    ) {
         Dictionary<string, Assembly> byName = loaded
             .Where(static assembly => assembly.GetName().Name is not null)
             .GroupBy(static assembly => assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase)

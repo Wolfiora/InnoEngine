@@ -1,0 +1,129 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Inno.Scripting.Execution;
+
+/// <summary>
+/// Exchanges bounded, length-prefixed frames over a private duplex connection.
+/// The connection owner must close both streams if a frame operation fails.
+/// </summary>
+public sealed class ScriptExecutionChannel
+{
+    internal const int FRAME_LIMIT = 4 * 1024 * 1024;
+
+    private readonly Stream m_input;
+    private readonly Stream m_output;
+
+    /// <summary>
+    /// Wraps caller-owned streams for a connection with one reader and one writer.
+    /// </summary>
+    /// <param name="input">
+    /// The stream receiving frames from the peer.
+    /// </param>
+    /// <param name="output">
+    /// The stream sending frames to the peer.
+    /// </param>
+    public ScriptExecutionChannel(
+        Stream input,
+        Stream output
+    ) {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        m_input = input;
+        m_output = output;
+    }
+
+    /// <summary>
+    /// Reads one complete frame after checking its declared length.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels the pending read.
+    /// </param>
+    /// <returns>
+    /// The caller-owned payload, or null when the peer closed before the next header.
+    /// </returns>
+    public ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken = default)
+        => ReadAsync(FRAME_LIMIT, cancellationToken);
+
+    /// <summary>
+    /// Sends one complete frame. The payload must stay unchanged through completion.
+    /// </summary>
+    /// <param name="payload">
+    /// The bounded nonempty frame payload.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the pending write.
+    /// </param>
+    /// <returns>
+    /// A task that completes once the frame has been flushed.
+    /// </returns>
+    public async ValueTask WriteAsync(
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken = default
+    ) {
+        ValidateLength(payload.Length, FRAME_LIMIT);
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
+        await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await m_output.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async ValueTask<byte[]?> ReadAsync(
+        int maximumLength,
+        CancellationToken cancellationToken
+    ) {
+        int length = await ReadFrameLengthAsync(cancellationToken).ConfigureAwait(false);
+        if (length == 0)
+        {
+            return null;
+        }
+        ValidateLength(length, maximumLength);
+        byte[] payload = GC.AllocateUninitializedArray<byte>(length);
+        await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        return payload;
+    }
+
+    internal async ValueTask ReadFrameIntoAsync(
+        Memory<byte> payload,
+        CancellationToken cancellationToken
+    ) {
+        int length = await ReadFrameLengthAsync(cancellationToken).ConfigureAwait(false);
+        if (length == 0)
+        {
+            throw new EndOfStreamException("The script execution pipe closed before receiving the expected frame.");
+        }
+        if (length != payload.Length)
+        {
+            throw new InvalidDataException("The script execution frame length differs from its declared segment length.");
+        }
+        await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<int> ReadFrameLengthAsync(CancellationToken cancellationToken)
+    {
+        var header = new byte[sizeof(int)];
+        int first = await m_input.ReadAsync(header, cancellationToken).ConfigureAwait(false);
+        if (first == 0)
+        {
+            return 0;
+        }
+        await m_input.ReadExactlyAsync(header.AsMemory(first), cancellationToken).ConfigureAwait(false);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        ValidateLength(length, FRAME_LIMIT);
+        return length;
+    }
+
+    private static void ValidateLength(
+        int length,
+        int maximumLength
+    ) {
+        if (length <= 0 || length > maximumLength)
+        {
+            throw new InvalidDataException("The script execution frame exceeds the protocol bounds.");
+        }
+    }
+}

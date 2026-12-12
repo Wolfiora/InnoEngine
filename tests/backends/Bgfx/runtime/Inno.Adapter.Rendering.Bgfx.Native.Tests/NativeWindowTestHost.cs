@@ -12,6 +12,13 @@ internal static class NativeWindowTestHost
             .SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy(),
         ["BgfxProcessLifetimeTests.RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode"] = () => new BgfxProcessLifetimeTests()
             .RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode(),
+        ["BgfxProcessLifetimeTests.ExplicitWindowlessMetalClearsAndReadsAnOffscreenTexture"] = () =>
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                new BgfxProcessLifetimeTests().ExplicitWindowlessMetalClearsAndReadsAnOffscreenTexture();
+            }
+        },
         ["BgfxShutdownTests.CancellationWaitsForNativeReadbackRetirement"] = () => new BgfxShutdownTests()
             .CancellationWaitsForNativeReadbackRetirement(),
         ["BgfxShutdownTests.ShutdownAfterAnOffscreenGraphReleasesTheProcessOwner"] = () => new BgfxShutdownTests()
@@ -28,5 +35,5 @@ internal static class NativeWindowTestHost
 
     internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
 
-    private static int Main(string[] arguments) => HOST.Execute(arguments);
+    private static int Main(string[] arguments) => ExecutionRenderingTests.TryRunWorker(arguments) ? 0 : HOST.Execute(arguments);
 }

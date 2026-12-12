@@ -17,6 +17,11 @@ namespace Inno.Editor.PlayMode;
 public sealed class EditorPreviewOptions
 {
     /// <summary>
+    /// Gets the shared desktop execution services. Standalone session hosts provide their own simulation subsystems.
+    /// </summary>
+    public EditorPlayExecutionOptions? execution { get; init; }
+
+    /// <summary>
     /// Gets the factory creating fresh subsystem bindings for each candidate preview.
     /// </summary>
     public required Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }

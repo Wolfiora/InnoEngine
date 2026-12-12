@@ -49,6 +49,7 @@ public sealed class EditorRenderingHostService :
     private readonly Dictionary<Guid, ShaderValidationState> m_shaderValidations = [];
     private ulong m_nextPreviewID;
     private ulong m_nextOutputGeneration;
+    private GameImage? m_gameImage;
     private Task<RenderGraphSnapshot>? m_pendingGraphCapture;
     private RenderGraphSnapshot? m_latestGraphCapture;
     private bool m_retiring;
@@ -253,6 +254,10 @@ public sealed class EditorRenderingHostService :
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (viewportID == EditorViewportInputs.GAME_VIEW)
+        {
+            m_gameImage = null;
+        }
         if (m_viewports.TryGetValue(viewportID, out ViewportState? pendingState))
         {
             pendingState.capture?.TrySetCanceled();
@@ -288,6 +293,7 @@ public sealed class EditorRenderingHostService :
             return;
         }
         _ = frameIndex;
+        UploadGameImage();
         PrepareTexturePreviews();
         StartCaptureReadbacks();
         AcquireCaptureTextures();
@@ -667,6 +673,7 @@ public sealed class EditorRenderingHostService :
     /// </summary>
     public void ReleaseAll()
     {
+        m_gameImage = null;
         if (m_disposed)
         {
             return;
@@ -740,6 +747,64 @@ public sealed class EditorRenderingHostService :
             m_shaderValidations.Clear();
         }
         m_disposed = true;
+    }
+
+    /// <summary>
+    /// Retains only the latest completed worker image until the next device frame opens.
+    /// </summary>
+    /// <param name="generation">
+    /// Published Play generation.
+    /// </param>
+    /// <param name="frame">
+    /// Completed simulation frame within the current Play session.
+    /// </param>
+    /// <param name="width">
+    /// Image width in pixels.
+    /// </param>
+    /// <param name="height">
+    /// Image height in pixels.
+    /// </param>
+    /// <param name="pixels">
+    /// Immutable tightly packed RGBA8 sRGB data.
+    /// </param>
+    public void SubmitGameImage(
+        long generation,
+        long frame,
+        int width,
+        int height,
+        ReadOnlyMemory<byte> pixels
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed || m_retiring, this);
+        if (generation <= 0 || frame < 0 || width <= 0 || height <= 0 || pixels.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("Invalid Play image.");
+        }
+        if (m_gameImage is { } previous
+            && (generation < previous.generation || generation == previous.generation && frame <= previous.frame)
+        ) {
+            throw new InvalidOperationException("The submitted Play image is stale.");
+        }
+        m_gameImage = new GameImage(generation, frame, width, height, pixels);
+    }
+
+    /// <summary>
+    /// Reads the last resident Game View output for a published Play generation.
+    /// </summary>
+    /// <param name="generation">
+    /// The execution generation currently authorized to present.
+    /// </param>
+    /// <returns>
+    /// The resident output, or an unready value before the first matching upload.
+    /// </returns>
+    public EditorViewportOutput ReadGameOutput(long generation)
+    {
+        const string ID = EditorViewportInputs.GAME_VIEW;
+        if (!m_viewports.TryGetValue(ID, out ViewportState? state) || state.executionGeneration != generation)
+        {
+            return default;
+        }
+        RenderTextureDescriptor size = state.target.descriptor;
+        return new EditorViewportOutput(ID, state.generation, size.width, size.height, state.residentTexture.isValid);
     }
 
     /// <summary>
@@ -1030,6 +1095,55 @@ public sealed class EditorRenderingHostService :
     private IPresentationContext Presentation()
         => m_presentation ?? throw new InvalidOperationException("This host does not present Editor UI.");
 
+    private void UploadGameImage()
+    {
+        if (m_gameImage is not { } image)
+        {
+            return;
+        }
+        const string ID = EditorViewportInputs.GAME_VIEW;
+        if (!m_viewports.TryGetValue(ID, out ViewportState? state)
+            || state.executionGeneration != image.generation
+            || state.target.descriptor.width != image.width
+            || state.target.descriptor.height != image.height
+        ) {
+            Release(ID);
+            m_gameImage = image;
+            var descriptor = new RenderTextureDescriptor(
+                image.width,
+                image.height,
+                RenderTextureFormat.RGBA8Srgb,
+                RenderTextureUsage.Sampled | RenderTextureUsage.CopySource | RenderTextureUsage.ColorAttachment
+            );
+            state = new ViewportState(new RenderTexture("Game View", descriptor))
+            {
+                executionGeneration = image.generation,
+                initialUpload = [new RenderTextureSubresourceData(0, 0, image.pixels.Span)]
+            };
+            m_viewports.Add(ID, state);
+        }
+        PersistentTextureHandle resident = m_runtime.resources.AcquireTexture(
+            new RenderPersistentResourceID(ID),
+            image.generation,
+            state.target.descriptor,
+            state.initialUpload,
+            "Editor/Game View"
+        );
+        bool replaced = state.residentTexture.isValid && resident != state.residentTexture;
+        if (resident != state.residentTexture)
+        {
+            Unregister(state);
+            state.generation = checked(++m_nextOutputGeneration);
+            state.presentationTexture = m_presentation?.RegisterTexture(resident) ?? default;
+            state.residentTexture = resident;
+        }
+        if (replaced || state.uploadedFrame is long previous && previous != image.frame)
+        {
+            m_runtime.resources.UpdateTexture(resident, new RenderTextureRegion(0, 0, 0, 0, image.width, image.height, 1), image.pixels);
+        }
+        state.uploadedFrame = image.frame;
+    }
+
     private static RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
         => new(
             composition.pixelWidth,
@@ -1038,8 +1152,19 @@ public sealed class EditorRenderingHostService :
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled | RenderTextureUsage.CopySource
         );
 
+    private sealed record GameImage(
+        long generation,
+        long frame,
+        int width,
+        int height,
+        ReadOnlyMemory<byte> pixels
+    );
+
     private sealed class ViewportState(RenderTexture target)
     {
+        internal long executionGeneration { get; init; }
+        internal long? uploadedFrame { get; set; }
+        internal RenderTextureSubresourceData[] initialUpload { get; init; } = [];
         internal RenderTexture target { get; } = target;
         internal ulong generation { get; set; }
         internal PersistentTextureHandle residentTexture { get; set; }

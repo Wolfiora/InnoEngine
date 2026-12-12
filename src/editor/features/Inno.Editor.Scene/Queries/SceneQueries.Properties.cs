@@ -47,6 +47,7 @@ public sealed partial class SceneQueries
         {
             return [];
         }
+        m_workspace.RefreshPlayProperties(target);
         GameScene scene = OwnerScene(target);
         using IDisposable world = EnterWorld(scene);
         var references = new ScenePropertyReferences(scene, m_workspace, m_interactions);

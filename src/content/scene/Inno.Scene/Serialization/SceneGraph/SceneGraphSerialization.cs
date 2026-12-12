@@ -167,7 +167,8 @@ internal static class SceneGraphSerialization
         SceneGraphReferenceMap references,
         IReadOnlyList<KeyValuePair<Guid, Guid>> missingReferenceAliases,
         SerializationContext context,
-        bool restoreProperties = true
+        bool restoreProperties = true,
+        bool reconcile = false
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(objectReaders);
@@ -186,12 +187,15 @@ internal static class SceneGraphSerialization
             IReadOnlyList<SerializationReader> componentReaders = objectReader.ReadObjectArray(COMPONENTS_KEY);
             SerializationReader transformReader = componentReaders.Single(IsTransform);
             Guid sourceTransformID = transformReader.Read<Guid>(COMPONENT_ID_KEY);
-            GameObject gameObject = scene.CreateObject(
-                objectReader.Read<string>(NAME_KEY),
+            GameObject? retained = reconcile ? scene.FindObject(sourceObjectID) : null;
+            string name = objectReader.Read<string>(NAME_KEY);
+            GameObject gameObject = retained ?? scene.CreateObject(
+                name,
                 preservePersistentIDs ? sourceObjectID : null,
                 preservePersistentIDs ? sourceTransformID : null,
                 invokeReset: false
             );
+            retained?.SetNameDirect(name);
             gameObject.SetTagDirect(objectReader.Read<string>(TAG_KEY));
             gameObject.SetLayerDirect(new GameLayer(objectReader.Read<int>(LAYER_KEY)));
             gameObject.SetActiveSelfDirect(objectReader.Read<bool>(ACTIVE_SELF_KEY));
@@ -236,7 +240,8 @@ internal static class SceneGraphSerialization
                 }
                 else
                 {
-                    component = scene.AddComponent(
+                    GameComponent? retained = reconcile ? scene.FindComponent(sourceComponentID) : null;
+                    component = retained ?? scene.AddComponent(
                         gameObject,
                         componentType,
                         preservePersistentIDs ? sourceComponentID : null,
@@ -252,7 +257,18 @@ internal static class SceneGraphSerialization
                     $"Scene graph object '{sourceObjectID}' does not contain its validated Transform component."
                 );
             }
-            gameObject.SetComponentIndex(gameObject.transform, transformIndex);
+            if (!reconcile)
+            {
+                gameObject.SetComponentIndex(gameObject.transform, transformIndex);
+            }
+            else
+            {
+                for (int index = 0; index < componentReaders.Count; index++)
+                {
+                    Guid id = componentReaders[index].Read<Guid>(COMPONENT_ID_KEY);
+                    gameObject.SetComponentIndex(componentBySourceID[id], index);
+                }
+            }
         }
 
         foreach ((Guid sourceID, GameObject gameObject) in gameObjectBySourceID)
@@ -410,6 +426,93 @@ internal static class SceneGraphSerialization
         );
     }
 
+    internal static IReadOnlyDictionary<Guid, GameSystem> PreparePresentation(
+        SerializationReader reader,
+        GameScene scene
+    ) {
+        IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(OBJECTS_KEY);
+        var parents = new Dictionary<Guid, Guid>(objectReaders.Count);
+        var retainedComponents = new HashSet<Guid>();
+        foreach (SerializationReader source in objectReaders)
+        {
+            Guid id = source.Read<Guid>(OBJECT_ID_KEY);
+            GameObject? owner = scene.FindObject(id);
+            if (owner is null)
+            {
+                continue;
+            }
+            foreach (SerializationReader data in source.ReadObjectArray(COMPONENTS_KEY))
+            {
+                Guid member = data.Read<Guid>(COMPONENT_ID_KEY);
+                if (scene.FindComponent(member) is { } existing && existing.gameObject == owner
+                    && TryResolveComponentType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
+                    && existing.GetType() == type
+                ) {
+                    retainedComponents.Add(member);
+                }
+            }
+            if (retainedComponents.Contains(owner.transform.identity.persistentID))
+            {
+                parents.Add(id, source.Read<Guid>(PARENT_ID_KEY));
+            }
+        }
+
+        // Detach survivors before removing a former parent or reversing an edge.
+        IReadOnlyList<SceneObjectStructureSnapshot> objects = scene.CaptureStructure().objects;
+        foreach (SceneObjectStructureSnapshot entry in objects)
+        {
+            GameObject value = entry.gameObject;
+            if (parents.TryGetValue(value.identity.persistentID, out Guid parent)
+                && value.transform.parent is { } previous
+                && (previous.gameObject.identity.persistentID != parent || !parents.ContainsKey(parent))
+            ) {
+                scene.SetParent(value.transform, null, worldPositionStays: false);
+            }
+        }
+        foreach (SceneObjectStructureSnapshot entry in objects)
+        {
+            GameObject value = entry.gameObject;
+            if (!parents.ContainsKey(value.identity.persistentID))
+            {
+                if (value.isRuntimeValid)
+                {
+                    _ = scene.DestroyObject(value);
+                }
+                continue;
+            }
+            value.SetPrefabConnectionDirect(null);
+            value.SetPrefabInstanceDirect(null);
+            foreach (GameComponent component in entry.components)
+            {
+                if (!retainedComponents.Contains(component.identity.persistentID))
+                {
+                    _ = value.RemoveComponent(component);
+                }
+            }
+        }
+
+        Dictionary<Guid, GameSystem> systems = scene.GetSystems().ToDictionary(static system => system.identity.persistentID);
+        var retainedSystems = new Dictionary<Guid, GameSystem>();
+        foreach (SerializationReader data in reader.ReadObjectArray(SYSTEMS_KEY))
+        {
+            Guid id = data.Read<Guid>(SYSTEM_ID_KEY);
+            if (systems.TryGetValue(id, out GameSystem? system)
+                && TryResolveSystemType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
+                && type == system.GetType()
+            ) {
+                retainedSystems.Add(id, system);
+            }
+        }
+        foreach ((Guid id, GameSystem system) in systems)
+        {
+            if (!retainedSystems.ContainsKey(id))
+            {
+                _ = scene.RemoveSystem(system);
+            }
+        }
+        return retainedSystems;
+    }
+
     internal static void ValidateScene(SerializationReader reader)
     {
         EnsurePersistentID(reader.Read<Guid>(SCENE_ID_KEY), $"{reader.path}.{SCENE_ID_KEY}");
@@ -448,10 +551,12 @@ internal static class SceneGraphSerialization
         IReadOnlyList<SerializationReader> systemReaders,
         bool preservePersistentIDs,
         SceneGraphReferenceMap references,
-        ICollection<EngineObject>? missingPlaceholders = null
+        ICollection<EngineObject>? missingPlaceholders = null,
+        IReadOnlyDictionary<Guid, GameSystem>? retainedSystems = null
     ) {
         ValidateSystems(systemReaders);
         var result = new List<(GameSystem, byte[])>(systemReaders.Count);
+        int index = 0;
         foreach (SerializationReader systemReader in systemReaders)
         {
             Guid sourceID = systemReader.Read<Guid>(SYSTEM_ID_KEY);
@@ -472,8 +577,13 @@ internal static class SceneGraphSerialization
             }
             else
             {
-                system = scene.AddSystem(systemType, preservePersistentIDs ? sourceID : null, invokeReset: false);
+                system = retainedSystems?.GetValueOrDefault(sourceID)
+                         ?? scene.AddSystem(systemType, preservePersistentIDs ? sourceID : null, invokeReset: false);
                 result.Add((system, state));
+            }
+            if (retainedSystems is not null)
+            {
+                scene.SetSystemIndex(system, index++);
             }
             references.Register(sourceID, system);
         }
@@ -964,12 +1074,12 @@ internal static class SceneGraphSerialization
         IReadOnlyList<AssetDependency> dependencies
     ) {
         writer.Write(STATE_DEPENDENCIES_KEY, dependencies.ToArray());
-        IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
         if (dependencies.Count == 0)
         {
             writer.Write(STATE_DEPENDENCY_ASSETS_KEY, Array.Empty<AssetObject>());
             return;
         }
+        IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
         var assets = new AssetObject[dependencies.Count];
         for (int index = 0; index < dependencies.Count; index++)
         {

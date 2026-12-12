@@ -34,6 +34,35 @@ public sealed class RandomStream
     }
 
     /// <summary>
+    /// Reopens the exact position captured from a compatible stream.
+    /// </summary>
+    /// <param name="state">
+    /// The original stream words packed in order.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// Every state word is zero.
+    /// </exception>
+    public RandomStream((ulong low, ulong high) state)
+    {
+        if ((state.low | state.high) == 0)
+        {
+            throw new ArgumentException("A random stream cannot have an all-zero state.", nameof(state));
+        }
+        m_s0 = (uint)state.low;
+        m_s1 = (uint)(state.low >> 32);
+        m_s2 = (uint)state.high;
+        m_s3 = (uint)(state.high >> 32);
+    }
+
+    /// <summary>
+    /// Captures the stream position without consuming a sample.
+    /// </summary>
+    /// <returns>
+    /// The stream words packed in order for restoration by the same implementation.
+    /// </returns>
+    public (ulong low, ulong high) CaptureState() => (((ulong)m_s1 << 32) | m_s0, ((ulong)m_s3 << 32) | m_s2);
+
+    /// <summary>
     /// Advances the stream and returns a uniformly sampled value in [0, 1).
     /// </summary>
     /// <returns>

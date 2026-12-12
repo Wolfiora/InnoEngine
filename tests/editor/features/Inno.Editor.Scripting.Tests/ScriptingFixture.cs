@@ -90,16 +90,7 @@ internal sealed class ScriptingFixture : IDisposable
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
         this.compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot);
-        this.compiler = new ScriptCompiler(
-            new ScriptCompilerOptions
-            {
-                projectRootDirectory = projectRoot,
-                compilationEnvironment = compilationEnvironment,
-                presentationCompiler = presentationCompiler
-            },
-            assets,
-            m_plugins
-        );
+        this.compiler = CreateCompiler(compilationEnvironment, presentationCompiler);
     }
 
     public void Dispose()
@@ -168,6 +159,20 @@ internal sealed class ScriptingFixture : IDisposable
             """);
 
     internal void Rescan() => assets.Rescan();
+
+    internal ScriptCompiler CreateCompiler(
+        IScriptCompilationEnvironmentProvider environment,
+        IScriptPresentationCompiler? presentationCompiler = null
+    ) => new(
+        new ScriptCompilerOptions
+        {
+            projectRootDirectory = projectRoot,
+            compilationEnvironment = environment,
+            presentationCompiler = presentationCompiler
+        },
+        assets,
+        m_plugins
+    );
 
     internal ScriptCompilationResult Compile(
         IProgress<ScriptCompilationProgress>? progress = null,

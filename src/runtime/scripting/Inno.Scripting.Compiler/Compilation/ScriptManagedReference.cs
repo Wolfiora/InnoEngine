@@ -47,7 +47,8 @@ internal sealed record ScriptManagedReference(
         string localPath
     ) => Capture(mount.Resolve(localPath), new AssetPath(mount.id, localPath).ToString());
 
-    internal static ScriptManagedReference CapturePackageAsset(string path) => Capture(path, path);
+    internal static ScriptManagedReference FromPackageAsset(ScriptPackageAsset asset)
+        => ReadImage(asset.path, asset.path, asset.image, asset.fingerprint);
 
     private static ScriptManagedReference Capture(
         string fullPath,
@@ -56,19 +57,35 @@ internal sealed record ScriptManagedReference(
         try
         {
             ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(fullPath));
+            return ReadImage(fullPath, path, image, Convert.ToHexString(SHA256.HashData(image.AsSpan())));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidDataException($"Cannot read managed reference '{path}'. {exception.Message}", exception);
+        }
+    }
+
+    private static ScriptManagedReference ReadImage(
+        string fullPath,
+        string path,
+        ImmutableArray<byte> image,
+        string fingerprint
+    ) {
+        try
+        {
             using var reader = new PEReader(image);
             string name = PortableManagedLibrary.ReadName(reader, path, Path.GetFileNameWithoutExtension(path));
             MetadataReader metadata = reader.GetMetadataReader();
             return new ScriptManagedReference(
                 name,
                 fullPath,
-                Convert.ToHexString(SHA256.HashData(image.AsSpan())),
+                fingerprint,
                 image,
                 reader.PEHeaders.CoffHeader.Machine,
                 metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name)).ToArray()
             );
         }
-        catch (Exception exception) when (exception is IOException or BadImageFormatException or UnauthorizedAccessException)
+        catch (BadImageFormatException exception)
         {
             throw new InvalidDataException($"Cannot read managed reference '{path}'. {exception.Message}", exception);
         }

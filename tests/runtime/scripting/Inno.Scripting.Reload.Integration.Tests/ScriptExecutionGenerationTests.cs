@@ -1,0 +1,818 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Xunit;
+using Inno.Adapter.Modules.DotNet;
+using Inno.Assets;
+using Inno.Core.IO;
+using Inno.Core.Input;
+using Inno.Core.Mathematics;
+using Inno.Core.Serialization;
+using Inno.Editor.Project;
+using Inno.Editor.ScriptExecution;
+using Inno.Extensibility.Modules;
+using Inno.Input;
+using Inno.References;
+using Inno.Runtime;
+using Inno.Scene;
+using Inno.Scene.Components;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload.Integration.Tests;
+
+public sealed class ScriptExecutionGenerationTests
+{
+    [Fact]
+    public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
+    {
+        var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
+        var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
+        InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
+        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedText));
+        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedChanges));
+        Assert.Throws<NotSupportedException>(() => EditorExecutionInput.Encode(deviceChange));
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("key")]
+    [InlineData("utf8")]
+    [InlineData("selection")]
+    [InlineData("trailing")]
+    public async Task MalformedInputRevokesTheWorkerGeneration(string field)
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionInput").FullName;
+        string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var identity = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration generation = await StageFilesAsync(directory, EmitProbe(), corrupt: false);
+            Assert.True(await supervisor.StageAsync(identity, directory, PrepareAsync));
+            Assert.True(supervisor.TryPublish(identity, expectedActive: null));
+
+            byte[] input = EditorExecutionInput.Encode(
+                new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
+            ).ToArray();
+            switch (field)
+            {
+                case "count":
+                    BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
+                    break;
+                case "key":
+                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(sizeof(int)), int.MaxValue);
+                    break;
+                case "utf8":
+                    // Declare only the first byte of the composition's two-byte UTF-8 character.
+                    input[^11] = 1;
+                    break;
+                case "selection":
+                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(input.Length - 2 * sizeof(int)), 2);
+                    break;
+                case "trailing":
+                    input = [.. input, 0];
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(field));
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.AdvanceFrameAsync(identity, 0.02f, input).AsTask());
+            Assert.False(supervisor.HasAuthority(identity));
+            Assert.False(Directory.Exists(directory.directory));
+
+            async Task PrepareAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await generation.PrepareAsync(channel, cancellationToken);
+                await new ScriptExecutionSceneSet(null, []).RestoreAsync(channel, cancellationToken);
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
+        => Assert.Throws<InvalidDataException>(() => EditorScriptExecution.Run(
+            ScriptExecutionTestHost.buildID,
+            Path.GetTempPath(),
+            static () => throw new InvalidOperationException("An unauthenticated launch created an engine host."),
+            static (
+                _,
+                _
+            ) => throw new InvalidOperationException("An unauthenticated launch loaded a script module."),
+            cancellationToken: CancellationToken.None
+        ));
+
+    [Fact]
+    public async Task CandidateRestoresAnOrderedSceneSetBeforeItCanBePublished()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionWorld").FullName;
+        string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+        Guid build = ScriptExecutionTestHost.buildID;
+        const int SEED = -618;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        ScriptExecutionIdentity third = first with { generation = 3 };
+        byte[] image = EmitProbe();
+        string trace = Path.Combine(project, "frame-trace.txt");
+        string error = Path.Combine(project, "worker-failure.log");
+        try
+        {
+            (ScriptExecutionSceneSet sceneSet, byte[] content) = CaptureSceneSet(project, trace);
+            File.Delete(Path.Combine(project, "Assets", "probe.txt"));
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            Assert.True(await StageAsync(first, sceneSet with { randomSeed = SEED }));
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Null(await supervisor.CaptureCheckpointAsync(first));
+            Assert.False(File.Exists(trace));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.NotNull(await supervisor.CaptureCheckpointAsync(first));
+            Assert.False(File.Exists(trace));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Equal("Awake:worker text:0|Update|Update", await File.ReadAllTextAsync(trace));
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
+            Assert.Equal(first, checkpoint.identity);
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
+            );
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await StageAsync(second, sceneSet));
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await supervisor.RetireInactiveAsync());
+            Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.False(supervisor.TryPublish(third, first));
+            Assert.True(supervisor.HasAuthority(first));
+            checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
+            Assert.True(await supervisor.RefreshHandoffAsync(third, checkpoint));
+            Assert.Equal("Awake:worker text:0|Update|Update|Update", await File.ReadAllTextAsync(trace));
+            Assert.True(supervisor.TryPublish(third, first));
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Null(await supervisor.CaptureCheckpointAsync(first));
+            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
+            Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
+            string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
+            Assert.Equal(5, simulation.Length);
+            Assert.Equal(SEED, int.Parse(simulation[0], System.Globalization.CultureInfo.InvariantCulture));
+            var expectedStream = new RandomStream(SEED);
+            for (int frame = 1; frame <= 4; frame++)
+            {
+                Assert.Equal($"{frame}:{expectedStream.NextInt32(0, int.MaxValue)}", simulation[frame]);
+            }
+            Assert.True(await supervisor.RetireInactiveAsync());
+
+            async Task<bool> StageAsync(
+                ScriptExecutionIdentity identity,
+                ScriptExecutionSceneSet state,
+                bool corruptPack = false,
+                ScriptExecutionCheckpoint? checkpoint = null
+            ) {
+                ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
+                ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
+                string fingerprint = Convert.ToHexString(SHA256.HashData(content));
+                string packName = $"content-{fingerprint}.pack";
+                byte[] pack = (byte[])content.Clone();
+                if (corruptPack)
+                {
+                    pack[^1] ^= 1;
+                }
+                await File.WriteAllBytesAsync(Path.Combine(directory.directory, packName), pack);
+                generation = generation with
+                {
+                    artifacts = new Dictionary<string, string>(generation.artifacts) { [packName] = fingerprint },
+                    contentPack = packName
+                };
+                if (checkpoint is not null)
+                {
+                    return await supervisor.StageHandoffAsync(identity, directory, generation.PrepareAsync, checkpoint);
+                }
+                return await supervisor.StageAsync(
+                    identity,
+                    directory,
+                    async (
+                        channel,
+                        cancellationToken
+                    ) =>
+                    {
+                        await generation.PrepareAsync(channel, cancellationToken);
+                        await state.RestoreAsync(channel, cancellationToken);
+                    }
+                );
+            }
+        }
+        catch (InvalidDataException failure) when (File.Exists(error))
+        {
+            throw new InvalidDataException(await File.ReadAllTextAsync(error), failure);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WorkerLoadsTheVerifiedModuleAndRejectsAnAlteredReplacement()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecution").FullName;
+        string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        byte[] image = EmitProbe();
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            ProcessOwnedDirectory valid = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration accepted = await StageFilesAsync(valid, image, corrupt: false);
+            Assert.True(await supervisor.StageAsync(first, valid, PrepareEmptyWorldAsync));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+
+            ProcessOwnedDirectory damaged = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration rejected = await StageFilesAsync(damaged, image, corrupt: true);
+            await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.StageAsync(second, damaged, rejected.PrepareAsync).AsTask());
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.True(Directory.Exists(valid.directory));
+            Assert.False(Directory.Exists(damaged.directory));
+
+            ProcessOwnedDirectory expanded = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration undeclared = await StageFilesAsync(expanded, image, corrupt: false);
+            await File.WriteAllBytesAsync(Path.Combine(expanded.directory, "Inno.Execution.Probe.deps.json"), []);
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => supervisor.StageAsync(second, expanded, undeclared.PrepareAsync).AsTask()
+            );
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.False(Directory.Exists(expanded.directory));
+
+            async Task PrepareEmptyWorldAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await accepted.PrepareAsync(channel, cancellationToken);
+                await new ScriptExecutionSceneSet(null, []).RestoreAsync(channel, cancellationToken);
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnAbsentScriptRetainsItsSerializedStateUntilAWorkerCanLoadItAgain()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoExecutionMissing").FullName;
+        string trace = Path.Combine(project, "restored.txt");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var missing = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity recovered = missing with { generation = 2 };
+        try
+        {
+            ScriptExecutionSceneSet authored = CreateAuthoredScene();
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+            ProcessOwnedDirectory missingFiles = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration missingGeneration = await StageFilesAsync(missingFiles, EmitProbe(), corrupt: false);
+            Assert.True(await supervisor.StageAsync(missing, missingFiles, PrepareMissingAsync));
+            Assert.True(supervisor.TryPublish(missing, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(missing, 0.02f));
+            Assert.False(File.Exists(trace));
+
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
+                await supervisor.CaptureCheckpointAsync(missing)
+            );
+            ProcessOwnedDirectory recoveredFiles = await ProcessOwnedDirectory.CreateAsync(root);
+            ScriptExecutionGeneration recoveredGeneration = await StageFilesAsync(
+                recoveredFiles,
+                EmitMissingProbe(trace, initialValue: 990),
+                corrupt: false
+            );
+            Assert.True(await supervisor.StageHandoffAsync(recovered, recoveredFiles, recoveredGeneration.PrepareAsync, checkpoint));
+            Assert.False(File.Exists(trace));
+            Assert.True(supervisor.TryPublish(recovered, missing));
+            Assert.True(await supervisor.AdvanceFrameAsync(recovered, 0.02f));
+            Assert.Equal("42", await File.ReadAllTextAsync(trace));
+            Assert.True(await supervisor.RetireInactiveAsync());
+
+            async Task PrepareMissingAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await missingGeneration.PrepareAsync(channel, cancellationToken);
+                await authored.RestoreAsync(channel, cancellationToken);
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        ScriptExecutionSceneSet CreateAuthoredScene()
+        {
+            string modulePath = Path.Combine(project, "Inno.Execution.Probe.dll");
+            File.WriteAllBytes(modulePath, EmitMissingProbe(trace, initialValue: 42));
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            _ = source.modules.Load(new DotNetModuleSource
+            {
+                artifactRootDirectory = Path.Combine(project, "AuthoringModules"),
+                moduleName = "Plugin.Probe",
+                mainAssemblyPath = modulePath
+            });
+            return SerializeAuthoredScene(source, out _);
+        }
+    }
+
+    [Fact]
+    public async Task EditorSessionKeepsAdvancingThroughBrokenAndSupersededCompilations()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoEditorExecution").FullName;
+        string trace = Path.Combine(project, "progress.txt");
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                ScriptExecutionTestHost.buildID,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+            using var world = new ScriptExecutionSession(authoring, supervisor);
+            ScriptCompilationResult first = Compile("1");
+            Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+            ScriptExecutionSceneSet start = CreateCompiledScene(first, source, out Guid counter) with { randomSeed = 762 };
+            world.Prepare(first, start);
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            ScriptExecutionIdentity original = world.active!.Value;
+            using ScriptExecutionPreview left = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 111 }));
+            using ScriptExecutionPreview right = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 222 }));
+            Assert.Equal(111, left.initialState.randomSeed);
+            Assert.Equal(222, right.initialState.randomSeed);
+            Assert.Equal(start.activeSceneID, right.initialState.activeSceneID);
+            left.Advance(0.02f, default);
+            left.Advance(0.02f, default);
+            Assert.Equal("2", File.ReadAllText(trace));
+            Assert.Equal(2, left.ReadState().frameCount);
+            Assert.Equal(0, right.ReadState().frameCount);
+            Assert.Equal("2", left.ReadProperty(counter, "count"));
+            Assert.Equal("0", right.ReadProperty(counter, "count"));
+            Assert.Equal(0, world.ReadState().frameCount);
+            List<ScriptExecutionPreview> remaining = [];
+            for (int index = 2; index < ScriptExecutionFrame.PREVIEW_LIMIT; index++)
+            {
+                remaining.Add(world.OpenPreview(new ScriptExecutionPreviewStart(start)));
+            }
+            Assert.Throws<InvalidOperationException>(() => world.OpenPreview(new ScriptExecutionPreviewStart(start)));
+            foreach (ScriptExecutionPreview preview in remaining)
+            {
+                preview.Dispose();
+            }
+            var captured = new ScriptExecutionPreviewStart(start with { scenes = [left.CaptureScene()] });
+            using (ScriptExecutionPreview reopened = world.OpenPreview(captured))
+            {
+                Assert.Equal(0, reopened.initialState.frameCount);
+                Assert.Equal("2", reopened.ReadProperty(counter, "count"));
+            }
+            left.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => left.Advance(0.02f, default));
+            right.Advance(0.02f, default);
+            Assert.Equal("1", File.ReadAllText(trace));
+            Advance(1);
+            world.Prepare(first);
+            Assert.False(world.isPreparing);
+            Assert.Equal(original, world.active);
+            ScriptCompilationResult broken = Compile("invalid +");
+            Assert.False(broken.success);
+            Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
+            ScriptCompilationResult repaired = Compile("10");
+            Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
+            Assert.Throws<InvalidOperationException>(() => world.Prepare(repaired));
+            Assert.True(supervisor.HasAuthority(original));
+            Assert.False(world.isPreparing);
+            Assert.Equal(1, world.ReadState().frameCount);
+            Advance(2);
+            world.Prepare(repaired);
+            world.Discard();
+            Assert.Equal(original, world.active);
+            Advance(3);
+            world.Prepare(repaired);
+            Advance(4);
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            Assert.False(supervisor.HasAuthority(original));
+            Assert.Equal(original.sessionID, world.active!.Value.sessionID);
+            Assert.Throws<InvalidOperationException>(() => right.ReadState());
+            Assert.Throws<InvalidOperationException>(() => right.CaptureScene());
+            Assert.Equal(762, world.ReadState().randomSeed);
+            Advance(14);
+            Assert.Equal(5, world.ReadState().frameCount);
+            Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
+            Assert.True(world.retirement.IsCompletedSuccessfully);
+            Assert.Single(Directory.GetDirectories(Path.Combine(project, "Library", "Artifacts", "ScriptExecution")));
+            world.Dispose();
+            Assert.Null(world.active);
+
+            void Advance(int expected)
+            {
+                Assert.Null(world.Advance(0.02f, default, size: null));
+                Assert.Equal(expected.ToString(), File.ReadAllText(trace));
+            }
+
+            ScriptCompilationResult Compile(string increment)
+            {
+                string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+                File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        [SerializableProperty]
+                        public int count { get; set; }
+
+                        [SerializableProperty]
+                        public int checkpoint
+                        {
+                            get => count == 1 ? throw new System.InvalidOperationException("Not ready") : count;
+                            set => count = value;
+                        }
+
+                        protected override void Update()
+                        {
+                            count += {{increment}};
+                            System.IO.File.WriteAllText({{path}}, count.ToString());
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                return authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ACompiledReplacementRunsNewCodeWithTheLiveComponentState()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoCompiledHandoff").FullName;
+        string trace = Path.Combine(project, "compiled-trace.txt");
+        string error = Path.Combine(project, "worker-failure.log");
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            Assert.True(CompileAndStage(first, increment: 1, checkpoint: null));
+            Assert.Null(await supervisor.ReadWorldStateAsync(first));
+            Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            ScriptExecutionWorldState initial = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
+            Assert.Equal(0, initial.frameCount);
+            Assert.False(initial.isPaused);
+            Assert.Equal(Assert.Single(initial.sceneIDs), initial.activeSceneID);
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Equal("1", File.ReadAllText(trace));
+            ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
+                await supervisor.CaptureCheckpointAsync(first)
+            );
+            Assert.True(CompileAndStage(second, increment: 10, checkpoint));
+            Assert.Equal("1", File.ReadAllText(trace));
+            Assert.True(supervisor.TryPublish(second, first));
+            Assert.Null(await supervisor.ReadWorldStateAsync(first));
+            ScriptExecutionWorldState resumed = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(second));
+            Assert.Equal(1, resumed.frameCount);
+            Assert.Equal(initial.randomSeed, resumed.randomSeed);
+            Assert.Equal(initial.sceneIDs, resumed.sceneIDs);
+            Assert.Equal(initial.activeSceneID, resumed.activeSceneID);
+            ReadOnlyMemory<byte> frameInput = EditorExecutionInput.Encode(
+                new InputSnapshot(
+                    0,
+                    keysDown: [KeyCode.A],
+                    keysPressed: [KeyCode.A],
+                    mouseDelta: new Vector2(2, -3),
+                    textInput: ["字"],
+                    changes: [new InputChange(InputChangeKind.KeyPressed, key: KeyCode.A)],
+                    composition: new TextComposition("文", 0, 1)
+                )
+            );
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f, frameInput));
+            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f, frameInput));
+            Assert.Equal("11", File.ReadAllText(trace));
+            Assert.Equal("True:True:2:-3:字:KeyPressed:文", File.ReadAllText(trace + ".input"));
+            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
+            Assert.Equal("21", File.ReadAllText(trace));
+            Assert.Equal("True", File.ReadAllText(trace + ".animation"));
+            Assert.Equal("False:False:0:0:::", File.ReadAllText(trace + ".input"));
+            ScriptExecutionWorldState advanced = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(second));
+            Assert.Equal(3, advanced.frameCount);
+            Assert.True(await supervisor.RetireInactiveAsync());
+
+            bool CompileAndStage(
+                ScriptExecutionIdentity identity,
+                int increment,
+                ScriptExecutionCheckpoint? checkpoint
+            ) {
+                using EngineHost source = ScriptExecutionTestHost.CreateHost();
+                using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+                string script = Path.Combine(project, "Assets", "CheckpointBehavior.cs");
+                string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+                File.WriteAllText(script, $$"""
+                    using InnoEngine.Animation;
+                    using InnoEngine.Input;
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        private AnimationPlaybackHandle m_playback;
+
+                        [SerializableProperty]
+                        public int count { get; set; }
+
+                        protected override void Awake()
+                            => m_playback = Animation.Play(new AnimationClipAsset { duration = 1 }, AnimationTarget.samplingOnly);
+
+                        protected override void Update()
+                        {
+                            if (!Animation.TryGetState(m_playback, out _, out float elapsed))
+                            {
+                                throw new System.InvalidOperationException("The worker did not retain its local animation playback.");
+                            }
+                            System.IO.File.WriteAllText({{path}} + ".animation", (elapsed > 0).ToString());
+                            var input = Input.snapshot;
+                            var text = input.textInput.Count == 0 ? "" : input.textInput[0];
+                            var change = input.changes.Count == 0 ? "" : input.changes[0].kind.ToString();
+                            System.IO.File.WriteAllText(
+                                {{path}} + ".input",
+                                $"{input.IsKeyDown(KeyCode.A)}:{input.WasKeyPressed(KeyCode.A)}:"
+                                    + $"{input.mouseDelta.x}:{input.mouseDelta.y}:{text}:{change}:{input.composition?.text}"
+                            );
+                            count += {{increment}};
+                            System.IO.File.WriteAllText({{path}}, count.ToString());
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                ScriptCompilationResult compilation = authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+                Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
+                if (checkpoint is null)
+                {
+                    ScriptExecutionSceneSet sceneSet = CreateCompiledScene(compilation, source, out _);
+                    return authoring.UseRuntimeContentPackAsync((
+                        pack,
+                        cancellationToken
+                    ) => supervisor.StageCompilationAsync(
+                        identity,
+                        project,
+                        compilation,
+                        sceneSet,
+                        pack,
+                        cancellationToken
+                    ).AsTask()).GetAwaiter().GetResult();
+                }
+                return authoring.UseRuntimeContentPackAsync((
+                    pack,
+                    cancellationToken
+                ) => supervisor.StageCompilationHandoffAsync(
+                    identity,
+                    project,
+                    compilation,
+                    checkpoint,
+                    pack,
+                    cancellationToken
+                ).AsTask()).GetAwaiter().GetResult();
+            }
+        }
+        catch (InvalidDataException failure) when (File.Exists(error))
+        {
+            throw new InvalidDataException(await File.ReadAllTextAsync(error), failure);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScriptExecutionSceneSet CreateCompiledScene(
+        ScriptCompilationResult compilation,
+        EngineHost source,
+        out Guid componentID
+    ) {
+        ScriptModuleDeployment module = Assert.Single(
+            compilation.moduleDeployments,
+            static candidate => candidate.scope == AssemblyScope.Runtime
+        );
+        _ = source.modules.Load(new DotNetModuleSource
+        {
+            artifactRootDirectory = Path.Combine(compilation.outputDirectory!, "AuthoringModules"),
+            moduleName = module.moduleName,
+            mainAssemblyPath = module.mainAssemblyPath
+        });
+        return SerializeAuthoredScene(source, out componentID);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScriptExecutionSceneSet SerializeAuthoredScene(
+        EngineHost source,
+        out Guid componentID
+    ) {
+        using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
+        using IDisposable lifecycle = session.scenes.SuspendLifecycle();
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene scene = session.scenes.LoadNewSceneAdditive("Missing checkpoint");
+        Type type = source.types.GetSubTypesOf<GameBehavior>()
+            .Select(source.types.Resolve)
+            .Single(candidate => candidate.Name == "CheckpointBehavior");
+        componentID = scene.CreateObject("Checkpoint").AddComponent(type).identity.persistentID;
+        return new ScriptExecutionSceneSet(scene.identity.persistentID, [source.serialization.Serialize(scene)]);
+    }
+
+    private static (ScriptExecutionSceneSet sceneSet, byte[] content) CaptureSceneSet(
+        string project,
+        string trace
+    ) {
+        string assetRoot = Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName;
+        string assetPath = Path.Combine(assetRoot, "probe.txt");
+        File.WriteAllText(assetPath, "worker text");
+        using EngineHost source = ScriptExecutionTestHost.CreateHost();
+        using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+        using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
+        using IDisposable suspension = session.scenes.SuspendLifecycle();
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene first = session.scenes.LoadNewSceneAdditive("First");
+        GameScene second = session.scenes.LoadNewSceneAdditive("Active");
+        ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
+        probe.trace = trace;
+        probe.asset = authoring.assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
+        SerializationContext context = AssetSerializationContext.Create(authoring.assets);
+        var sceneSet = new ScriptExecutionSceneSet(
+            second.identity.persistentID,
+            [
+                source.serialization.Serialize(first, context),
+                source.serialization.Serialize(second, context)
+            ]
+        );
+        string firstPack = ReadPackPath();
+        byte[] content = File.ReadAllBytes(firstPack);
+        File.SetLastWriteTimeUtc(firstPack, DateTime.UnixEpoch);
+        DateTime retainedTime = File.GetLastWriteTimeUtc(firstPack);
+        Assert.Equal(firstPack, ReadPackPath());
+        Assert.Equal(retainedTime, File.GetLastWriteTimeUtc(firstPack));
+
+        File.WriteAllText(assetPath, "changed text");
+        authoring.assets.Rescan();
+        string replacement = ReadPackPath();
+        Assert.NotEqual(firstPack, replacement);
+        Assert.False(File.Exists(firstPack));
+        Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(replacement)!));
+        return (sceneSet, content);
+
+        string ReadPackPath()
+            => authoring.UseRuntimeContentPackAsync(static (
+                path,
+                _
+            ) => Task.FromResult(path)).GetAwaiter().GetResult();
+    }
+
+    private static byte[] EmitProbe()
+        => EmitProbe(
+            "public sealed class WorkerProbe { public int value => 42; }",
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]
+        );
+
+    private static byte[] EmitProbe(
+        string source,
+        IEnumerable<MetadataReference> references
+    ) {
+        using var output = new MemoryStream();
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            "Inno.Execution.Probe",
+            [CSharpSyntaxTree.ParseText(source)],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+        EmitResult result = compilation.Emit(output);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+        return output.ToArray();
+    }
+
+    private static byte[] EmitMissingProbe(
+        string trace,
+        int initialValue
+    ) {
+        string pathLiteral = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
+        string source = $$"""
+        using Inno.Core.Serialization;
+        using Inno.Scene;
+
+        public sealed class CheckpointBehavior : GameBehavior
+        {
+            [SerializableProperty]
+            public int state { get; set; } = {{initialValue}};
+
+            protected override void Awake() => System.IO.File.WriteAllText({{pathLiteral}}, state.ToString());
+        }
+        """;
+        string[] framework = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
+        IEnumerable<MetadataReference> references = framework
+            .Concat([
+                typeof(GameBehavior).Assembly.Location,
+                typeof(SerializablePropertyAttribute).Assembly.Location,
+                typeof(EngineObject).Assembly.Location
+            ])
+            .Distinct(StringComparer.Ordinal)
+            .Select(static path => MetadataReference.CreateFromFile(path));
+        return EmitProbe(source, references);
+    }
+
+    private static async Task<ScriptExecutionGeneration> StageFilesAsync(
+        ProcessOwnedDirectory storage,
+        byte[] image,
+        bool corrupt
+    ) {
+        const string DLL = "Inno.Execution.Probe.dll";
+        string digest = Convert.ToHexString(SHA256.HashData(image));
+        byte[] candidate = (byte[])image.Clone();
+        if (corrupt)
+        {
+            candidate[^1] ^= 1;
+        }
+        await File.WriteAllBytesAsync(Path.Combine(storage.directory, DLL), candidate);
+        return new ScriptExecutionGeneration(
+            digest,
+            Guid.ParseExact(Path.GetFileName(storage.directory), "N"),
+            new Dictionary<string, string> { [DLL] = digest },
+            [new ScriptExecutionModule("Plugin.Probe", DLL, true, false, [], [], new Dictionary<string, bool>(), [])]
+        );
+    }
+
+    private sealed class ActivationProbe : GameBehavior
+    {
+        [SerializableProperty]
+        public string trace { get; set; } = string.Empty;
+
+        [SerializableProperty]
+        public TextAsset? asset { get; set; }
+
+        [SerializableProperty]
+        public int ticks { get; set; }
+
+        protected override void Awake()
+        {
+            TextAsset resolved = asset ?? throw new InvalidOperationException("The worker could not resolve the scene asset.");
+            File.WriteAllText(trace, $"Awake:{resolved.content}:{ticks}");
+            if (ticks == 0)
+            {
+                File.WriteAllText(trace + ".simulation", $"{Runtime.Random.seed}\n");
+            }
+        }
+
+        protected override void Update()
+        {
+            ticks++;
+            File.AppendAllText(trace, "|Update");
+            File.AppendAllText(trace + ".simulation", $"{Time.frameCount}:{Runtime.Random.Range(0, int.MaxValue)}\n");
+        }
+    }
+}

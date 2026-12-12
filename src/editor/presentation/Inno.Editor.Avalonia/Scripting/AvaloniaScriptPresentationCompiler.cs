@@ -48,7 +48,7 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
     /// <summary>
     /// Gets the exact host-owned Avalonia assemblies shared with presentation scripts.
     /// </summary>
-    public IReadOnlyList<Assembly> hostAssemblies { get; } =
+    public static IReadOnlyList<Assembly> hostAssemblies { get; } =
     [
         typeof(StyledElement).Assembly,
         typeof(UserControl).Assembly,

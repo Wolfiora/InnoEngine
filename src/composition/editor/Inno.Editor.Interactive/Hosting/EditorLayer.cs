@@ -20,7 +20,7 @@ internal sealed class EditorLayer : Layer
     private readonly IPresentationContext m_presentation;
     private readonly EditorContext m_context;
     private readonly EditorProjectDiagnosticPublisher m_diagnostics = new();
-    private readonly EditorPlayModeLoop m_playModeLoop = new();
+    private readonly EditorPlayModeLoop m_playModeLoop;
     private readonly EditorPresentationRuntime m_runtime;
     private readonly Action m_drawFrame;
     private readonly Action m_prepareFrame;
@@ -32,6 +32,7 @@ internal sealed class EditorLayer : Layer
 
     internal EditorLayer(
         EditorProductSession productSession,
+        EditorPlayModeLoop playLoop,
         IPresentationContext presentation,
         EditorContext context,
         LogRouter logs,
@@ -39,6 +40,7 @@ internal sealed class EditorLayer : Layer
         IReadOnlyList<object> hostServices
     ) {
         ArgumentNullException.ThrowIfNull(productSession);
+        m_playModeLoop = playLoop;
         ArgumentNullException.ThrowIfNull(presentation);
         m_presentation = presentation;
         m_context = context;
