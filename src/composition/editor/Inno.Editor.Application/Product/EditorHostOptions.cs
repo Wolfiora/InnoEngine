@@ -49,6 +49,11 @@ public sealed class EditorHostOptions
     public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
 
     /// <summary>
+    /// Gets the installed Editor's private project execution entry when available to this product.
+    /// </summary>
+    public EditorExecutionWorkerLaunch? executionWorker { get; init; }
+
+    /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];

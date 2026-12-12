@@ -64,7 +64,7 @@ internal static class CSharpScriptWorkspace
                 filePath: path,
                 compilationOptions: options,
                 parseOptions: parse,
-                metadataReferences: Items(xml, "Reference").Concat(Items(xml, "InnoResolvedPackageReference"))
+                metadataReferences: Items(xml, "Reference")
                     .Select(reference => ReadReference(reference, directory))
             );
             solution = solution.AddProject(project);

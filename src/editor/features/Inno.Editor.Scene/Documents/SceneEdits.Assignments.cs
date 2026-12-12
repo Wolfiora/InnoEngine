@@ -41,6 +41,7 @@ public sealed partial class SceneEdits
         {
             throw new ArgumentException("The target is not a current serialized object in this workspace.", nameof(target));
         }
+        m_workspace.RefreshPlayProperties(target);
         SerializedProperty property = m_workspace.serialization.GetProperties(serializable)
             .SingleOrDefault(candidate => candidate.name == propertyName)
             ?? throw new ArgumentException("The property is not readable in this workspace.", nameof(propertyName));
@@ -157,6 +158,10 @@ public sealed partial class SceneEdits
         foreach (EngineObject target in targets.Distinct())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (assignment.componentName is not null)
+            {
+                m_workspace.RefreshPlayProperties(target);
+            }
             ValidatePropertyAssignment(target, assignment);
             SerializedProperty property = ResolveEditableProperty(target, assignment.property);
             byte[] data = assignment.json is string json

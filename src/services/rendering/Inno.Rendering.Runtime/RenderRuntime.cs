@@ -34,6 +34,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly Func<InputSnapshot>? m_inputSnapshotProvider;
     private readonly Func<RenderPresentationSize?>? m_primaryInputSurfaceSizeProvider;
     private readonly Func<RenderPresentationSize, RenderViewport>? m_primaryPresentationViewportProvider;
+    private readonly RenderTexture? m_modelOutputTarget;
     private readonly RenderResourceService m_resourceService;
     private readonly RenderFrameUploadService m_uploads;
     private readonly RenderLayerCompositor m_compositor;
@@ -104,6 +105,10 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// <param name="compositionProgramProvider">
     /// Backend-specific program provider used when the host composites multiple render layers.
     /// </param>
+    /// <param name="modelOutputTarget">
+    /// Optional persistent color target for the host's model output. The host controls its extent at frame boundaries.
+    /// When omitted, models use the device's primary presentation surface.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The contributor sequence contains a null entry or the same contributor more than once.
     /// No rendering generation is registered in this case.
@@ -119,7 +124,8 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         RenderResourceLimits? resourceLimits = null,
         Func<InputSnapshot>? inputSnapshotProvider = null,
         Func<RenderPresentationSize?>? primaryInputSurfaceSizeProvider = null,
-        IRenderLayerCompositionProgramProvider? compositionProgramProvider = null
+        IRenderLayerCompositionProgramProvider? compositionProgramProvider = null,
+        RenderTexture? modelOutputTarget = null
     ) {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(device);
@@ -144,6 +150,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         m_inputSnapshotProvider = inputSnapshotProvider;
         m_primaryInputSurfaceSizeProvider = primaryInputSurfaceSizeProvider;
         m_primaryPresentationViewportProvider = primaryPresentationViewportProvider;
+        m_modelOutputTarget = modelOutputTarget;
         m_extensions = new RenderExtensionRegistry(types);
         m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
         m_resourceService = new RenderResourceService(m_device, m_diagnostics, targetArtifacts, resourceLimits);

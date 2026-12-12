@@ -38,6 +38,57 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void ImplementationEditsReuseConsumersButConstantsAndDefaultArgumentsInvalidateThem()
+    {
+        Define("Foundation", []);
+        Define("Combat", ["Foundation"]);
+        m_fixture.Write("Combat/Caller.cs", "public static class Caller { public static int Read() => Rules.Value() + Rules.Bonus; }");
+        ScriptCompilationResult baseline = CompileRules(1, 3, 5);
+        ScriptCompilationResult edited = CompileRules(2, 3, 5);
+        Assert.NotEqual(baseline.outputDirectory, edited.outputDirectory);
+        Assert.Contains("Foundation", edited.compiledAssemblyNames);
+        Assert.Contains("Combat", edited.reusedAssemblyNames);
+        Assert.Equal(
+            File.ReadAllBytes(Path.Combine(baseline.outputDirectory!, "Combat.dll")),
+            File.ReadAllBytes(Path.Combine(edited.outputDirectory!, "Combat.dll"))
+        );
+        ScriptCompilationResult constant = CompileRules(2, 4, 5);
+        Assert.Contains("Combat", constant.compiledAssemblyNames);
+        ScriptCompilationResult argument = CompileRules(2, 4, 6);
+        Assert.Contains("Combat", argument.compiledAssemblyNames);
+
+        void Define(
+            string name,
+            string[] references
+        ) {
+            string root = Directory.CreateDirectory(Path.Combine(m_fixture.projectRoot, "Assets", name)).FullName;
+            File.WriteAllBytes(
+                Path.Combine(root, name + ".iasmdef"),
+                m_fixture.assets.CreateSourceStore().Encode(
+                    new ScriptAssemblyDefinitionAsset(name, ScriptAssemblyScope.Runtime, references)
+                )
+            );
+        }
+
+        ScriptCompilationResult CompileRules(
+            int implementation,
+            int bonus,
+            int defaultValue
+        ) {
+            m_fixture.Write("Foundation/Rules.cs", $$"""
+                public static class Rules
+                {
+                    public const int Bonus = {{bonus}};
+                    public static int Value(int x = {{defaultValue}}) => x + {{implementation}};
+                }
+                """);
+            ScriptCompilationResult result = m_fixture.Compile();
+            Assert.True(result.success, FormatDiagnostics(result));
+            return result;
+        }
+    }
+
     [Theory]
     [InlineData("ExplicitRuntime.test.cs")]
     [InlineData("ExplicitRuntime.tests.cs")]

@@ -51,6 +51,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
+            using IDisposable scope = m_workspace.EnterSceneExecutionScope();
             ScenePropertyHistoryData data = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
             EngineObject? target = m_workspace.Find<EngineObject>(data.targetID);
             if (target is null || target.isDestroyed)
@@ -101,6 +102,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        using IDisposable scope = m_workspace.EnterSceneExecutionScope();
         ScenePropertyHistoryData data;
         EngineObject? target;
         try
@@ -120,6 +122,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         byte[][] rollback;
         try
         {
+            m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
                 .Select(delta => ScenePropertySerialization.CaptureProperty(
                     target,
@@ -137,6 +140,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         try
         {
             RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
+            m_workspace.PublishPlayProperties(target, data.deltas.Select(static delta => delta.propertyName));
             return EditorHistoryResult.Success();
         }
         catch (Exception exception)

@@ -85,7 +85,8 @@ public sealed class StaticGraphRestoreTests
             string[] common = ["-p:Configuration=Debug", "-p:ArtifactsPath=" + artifacts, "-nodeReuse:false"];
             using JsonDocument route = await EvaluateAsync(host, entry, common);
             JsonElement properties = route.RootElement.GetProperty("Properties");
-            string product = properties.GetProperty("InnoProductRestoreProject").GetString()!;
+            Assert.Equal(entry, properties.GetProperty("InnoProductRestoreProject").GetString());
+            string product = properties.GetProperty("InnoDevelopmentEditorProject").GetString()!;
             Assert.True(File.Exists(product));
             string[] productProperties =
             [
@@ -185,6 +186,8 @@ public sealed class StaticGraphRestoreTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         using var output = new StringWriter();
         using var error = new StringWriter();
+        string query = "-getProperty:ProjectAssetsFile,InnoProductRestoreProject,InnoDevelopmentEditorProject,"
+                       + "InnoNativeTarget,InnoToolTarget,InnoProductBuildProperties";
         await ToolchainEnvironment.RunAsync(
             host,
             [
@@ -192,7 +195,7 @@ public sealed class StaticGraphRestoreTests
                 project,
                 "-nologo",
                 .. properties,
-                "-getProperty:ProjectAssetsFile,InnoProductRestoreProject,InnoNativeTarget,InnoToolTarget,InnoProductBuildProperties",
+                query,
                 "-getItem:ProjectReference"
             ],
             Path.GetDirectoryName(project)!,

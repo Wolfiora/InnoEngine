@@ -21,6 +21,7 @@ using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Build.WindowsX64;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Application;
 using Inno.Editor.Automation;
 using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
@@ -43,10 +44,50 @@ namespace Inno.Editor.WindowsX64;
 public static class WindowsX64EditorComposition
 {
     /// <summary>
+    /// Gets the host-owned presentation contracts shared by authoring and worker modules.
+    /// </summary>
+    public static IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+
+    /// <summary>
+    /// Creates an independent host rooted at the same platform deployment for both Editor roles.
+    /// </summary>
+    /// <returns>
+    /// A host owned by the calling role.
+    /// </returns>
+    public static EngineHost CreateEngineHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(WindowsX64EditorComposition).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
+    /// <summary>
+    /// Creates a windowless Direct3D 11 device owned by the private Editor worker.
+    /// </summary>
+    /// <returns>
+    /// The device and the corresponding layer composition programs.
+    /// </returns>
+    public static (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
+    {
+        var backend = new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration());
+        IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
+        IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
+        {
+            preferredGraphicsApi = GraphicsApi.direct3D11,
+            verticalSync = false,
+            forceSingleThreaded = true
+        });
+        return (device, programs);
+    }
+
+    /// <summary>
     /// Runs the Editor on a Windows STA dispatcher. Omitting the project opens a folder dialog.
     /// </summary>
     /// <param name="arguments">
     /// An optional project directory and the shared Editor command-line options.
+    /// </param>
+    /// <param name="executionWorker">
+    /// The matching Editor executable's private worker launch.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
@@ -57,11 +98,13 @@ public static class WindowsX64EditorComposition
     /// </returns>
     public static int Run(
         string[] arguments,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         try
         {
             ArgumentNullException.ThrowIfNull(arguments);
+            ArgumentNullException.ThrowIfNull(executionWorker);
             cancellationToken.ThrowIfCancellationRequested();
             if (!OperatingSystem.IsWindows())
             {
@@ -69,7 +112,7 @@ public static class WindowsX64EditorComposition
             }
             if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
-                return AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken);
+                return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken);
             }
 
             var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -78,7 +121,7 @@ public static class WindowsX64EditorComposition
                 try
                 {
                     result.SetResult(
-                        AvaloniaEditorDesktop.Run(arguments, RunProjectAsync, showTemplateStatusIcon: false, cancellationToken)
+                        AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken)
                     );
                 }
                 catch (Exception exception)
@@ -105,11 +148,18 @@ public static class WindowsX64EditorComposition
             Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
             return 1;
         }
+
+        Task<int> StartProjectAsync(
+            string[] projectArguments,
+            Action<string> switchProject,
+            CancellationToken cancellationToken
+        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
     }
 
     private static Task<int> RunProjectAsync(
         string[] arguments,
         Action<string> switchProject,
+        EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -132,6 +182,7 @@ public static class WindowsX64EditorComposition
         {
             defaultBuildTarget = WindowsX64BuildModule.target.id,
             projectDirectory = project,
+            executionWorker = executionWorker,
             automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"),
             adapterCatalog = adapters,
@@ -171,7 +222,7 @@ public static class WindowsX64EditorComposition
                 "SupportPacks"
             ),
             createEngineHost = CreateEngineHost,
-            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment, presentationCompiler.hostAssemblies),
+            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
             createSessionLogSink = (
                 kind,
                 session
@@ -209,17 +260,9 @@ public static class WindowsX64EditorComposition
             ]
         );
 
-    private static EngineHost CreateEngineHost()
-        => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(WindowsX64EditorComposition).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
-
     private static IModuleSource CreateScriptModuleSource(
         string project,
-        ScriptModuleDeployment deployment,
-        IReadOnlyList<Assembly> editorSharedAssemblies
+        ScriptModuleDeployment deployment
     ) => new DotNetModuleSource
     {
         artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),

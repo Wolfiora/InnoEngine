@@ -58,7 +58,6 @@ public sealed class ScriptReloadHost : IDisposable
     private ScriptCompilationResult? m_lastCompilation;
     private AssemblyModuleHandle? m_runtimeScriptModule;
     private AssemblyModuleHandle? m_editorScriptModule;
-    private string? m_activeCompilationDirectory;
     private ScriptReloadProgress m_progress = new(0, 0f, "Waiting for script changes.", false);
     private long m_progressOperation;
     private long m_activeProgressOperation;
@@ -68,7 +67,7 @@ public sealed class ScriptReloadHost : IDisposable
     private long m_compilationStartedTimestamp;
     private TimeSpan m_lastCompilationElapsed;
     private ScriptReloadRequest m_requestedReload;
-    private bool m_initialCompileRequested;
+    private bool m_compileWithoutDebounce;
     private bool m_publishingGeneration;
     private int m_disposeStarted;
     private int m_isCompiling;
@@ -242,6 +241,20 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
+    /// Gets the compilation whose modules are authoritative for authoring. A rejected candidate leaves it intact.
+    /// </summary>
+    public ScriptCompilationResult? activeCompilation
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                return m_activeCompilation;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets whether retired collectible assembly generations are still being verified for unload.
     /// </summary>
     public bool isUnloadVerificationPending
@@ -297,7 +310,7 @@ public sealed class ScriptReloadHost : IDisposable
                                     : hasActiveScripting
                                       ? ScriptReloadRequest.Recompile
                                       : ScriptReloadRequest.ReloadScripting;
-                m_initialCompileRequested = true;
+                m_compileWithoutDebounce = true;
                 m_lastCompileRequestTimestamp = Environment.TickCount64;
                 Volatile.Write(
                     ref m_progress,
@@ -351,12 +364,12 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues incremental recompilation of changed script assemblies.
+    /// Queues an explicit incremental recompilation of changed script assemblies for the next eligible frame.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile);
+    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile, skipDebounce: true);
 
     /// <summary>
     /// Queues a complete rebuild of both scripting load contexts while retaining the plugin generation.
@@ -386,7 +399,7 @@ public sealed class ScriptReloadHost : IDisposable
     /// <see langword="true"/> when a pending compilation was started.
     /// </returns>
     /// <remarks>
-    /// The initial automatic request is immediately ready and does not observe the debounce duration.
+    /// Initial startup and explicit incremental recompilation do not observe the file-change debounce.
     /// </remarks>
     public bool TryCompilePending(out Task<ScriptCompilationResult>? compilation)
     {
@@ -402,27 +415,29 @@ public sealed class ScriptReloadHost : IDisposable
         lock (m_sync)
         {
             ThrowIfFaultedLocked();
-            if (m_modules.generations.state == GenerationState.AwaitingCollection)
+            if (!CanStartCompilationLocked())
             {
                 compilation = null;
                 return false;
             }
-            long elapsed = Environment.TickCount64 - m_lastCompileRequestTimestamp;
-            if (m_requestedReload == ScriptReloadRequest.None
-                || isCompiling
-                || !m_initialCompileRequested && elapsed < m_options.debounceMilliseconds
-            ) {
+        }
+        if (m_assets.isInitialized)
+        {
+            // Fold asset notifications into the request that will capture their inputs.
+            m_assets.Update();
+        }
+        lock (m_sync)
+        {
+            ThrowIfFaultedLocked();
+            if (!CanStartCompilationLocked())
+            {
                 compilation = null;
                 return false;
             }
             request = m_requestedReload;
             operation = m_progress.operationID;
             m_requestedReload = ScriptReloadRequest.None;
-            m_initialCompileRequested = false;
-        }
-        if (m_assets.isInitialized)
-        {
-            m_assets.Update();
+            m_compileWithoutDebounce = false;
         }
         PluginUnavailabilityPlan? unavailability = request == ScriptReloadRequest.ReloadPlugins
                                                    ? CapturePluginUnavailabilityPlan()
@@ -492,10 +507,6 @@ public sealed class ScriptReloadHost : IDisposable
             IAssemblyUnloadProbe unload = PublishGeneration(reload);
             m_modules.generations.TrackRetirement(unload);
             m_retiringProgressOperation = pending.operationID;
-            m_activeCompilationDirectory = pending.unavailability is null
-                                           ? pending.compilation.outputDirectory
-                                           : null;
-            _ = m_compiler.CollectArtifacts(m_activeCompilationDirectory is null ? [] : [m_activeCompilationDirectory]);
             RefreshModuleHandles();
             UpdateActiveFingerprints(plan);
             string completedStatus = pending.unavailability is null
@@ -524,18 +535,24 @@ public sealed class ScriptReloadHost : IDisposable
     /// <summary>
     /// Generates standard SDK-style game/editor projects and a solution for IDE tooling.
     /// </summary>
+    /// <param name="compilation">
+    /// The successful compilation to project, or null for a standalone refresh of the current graph.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The supplied result does not contain this host's authoring compilation inputs.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void GenerateProjectFiles()
+    public void GenerateProjectFiles(ScriptCompilationResult? compilation = null)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_assets.isInitialized)
+        if (compilation is null && m_assets.isInitialized)
         {
             m_assets.Update();
             m_assets.Rescan();
         }
-        m_compiler.GenerateProjectFiles();
+        m_compiler.GenerateProjectFiles(compilation);
     }
 
     /// <summary>
@@ -570,7 +587,7 @@ public sealed class ScriptReloadHost : IDisposable
                 lock (m_sync)
                 {
                     m_requestedReload = ScriptReloadRequest.None;
-                    m_initialCompileRequested = false;
+                    m_compileWithoutDebounce = false;
                     m_pendingCompilation = null;
                 }
                 if (m_modules.isInitialized)
@@ -595,7 +612,6 @@ public sealed class ScriptReloadHost : IDisposable
                         m_assets.Rescan();
                     }
                 }
-                m_activeCompilationDirectory = null;
                 m_activeCompilation = null;
             }
             finally
@@ -766,6 +782,13 @@ public sealed class ScriptReloadHost : IDisposable
                         cancellationToken: effectiveCancellation
                     )
                     .ConfigureAwait(false);
+                // Worker publication bypasses authoring activation. Collect while the compile
+                // gate still protects this request, including partial builds and supersession.
+                if (!result.success || result.outputDirectory != m_lastCompilation?.outputDirectory)
+                {
+                    string? previous = m_lastCompilation?.outputDirectory;
+                    _ = m_compiler.CollectArtifacts([activeCompilation?.outputDirectory, previous, result.outputDirectory]);
+                }
             }
             catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
             {
@@ -807,6 +830,10 @@ public sealed class ScriptReloadHost : IDisposable
                             result.success ? null : unavailability
                         );
                     }
+                    else
+                    {
+                        m_pendingCompilation = null;
+                    }
                     SetCompilationProgress(
                         result.success || unavailability is not null ? COMPILATION_PROGRESS_SHARE : progress.fraction,
                         m_requestedReload != ScriptReloadRequest.None
@@ -842,6 +869,12 @@ public sealed class ScriptReloadHost : IDisposable
             m_compileGate.Release();
         }
     }
+
+    private bool CanStartCompilationLocked()
+        => m_modules.generations.state != GenerationState.AwaitingCollection
+           && m_requestedReload != ScriptReloadRequest.None
+           && !isCompiling
+           && (m_compileWithoutDebounce || Environment.TickCount64 - m_lastCompileRequestTimestamp >= m_options.debounceMilliseconds);
 
     private void OnAssetDatabaseChanged(AssetChangeSet changeSet)
     {
@@ -940,8 +973,10 @@ public sealed class ScriptReloadHost : IDisposable
         }
     }
 
-    private void QueueReload(ScriptReloadRequest request)
-    {
+    private void QueueReload(
+        ScriptReloadRequest request,
+        bool skipDebounce = false
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         lock (m_sync)
         {
@@ -950,6 +985,7 @@ public sealed class ScriptReloadHost : IDisposable
             {
                 m_requestedReload = request;
             }
+            m_compileWithoutDebounce |= skipDebounce;
             m_lastCompileRequestTimestamp = Environment.TickCount64;
             Volatile.Write(
                 ref m_progress,
@@ -1001,7 +1037,7 @@ public sealed class ScriptReloadHost : IDisposable
         }
         if (string.Equals(
             pending.compilation.outputDirectory,
-            m_activeCompilationDirectory,
+            activeCompilation?.outputDirectory,
             StringComparison.OrdinalIgnoreCase
         )) {
             return new ReloadPlan([], []);
