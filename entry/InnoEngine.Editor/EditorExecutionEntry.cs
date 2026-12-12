@@ -3,11 +3,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Editor.Application;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Scripting.Execution;
+using Inno.UI.Runtime;
 #if INNO_HOST_MACOS_ARM64
 using DesktopComposition = Inno.Editor.MacOSArm64.MacOSArm64EditorComposition;
 #elif INNO_HOST_WINDOWS_X64
@@ -30,6 +32,7 @@ internal static class EditorExecutionEntry
             DesktopComposition.CreateEngineHost,
             CreateModuleSource,
             DesktopComposition.CreateExecutionRendering,
+            createUI: static artifacts => UIRuntime.CreateBinding(DefaultAdapterCatalog.CreateStandardUIBackend, artifacts),
             cancellationToken: cancellationToken
         );
         return 0;

@@ -484,6 +484,27 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     }
 
     /// <summary>
+    /// Creates a session binding that owns a fresh backend for each admitted subsystem.
+    /// </summary>
+    /// <param name="createBackend">
+    /// Creates a backend and transfers its ownership to the new runtime.
+    /// </param>
+    /// <param name="artifacts">
+    /// The artifact lookup borrowed from the receiving session.
+    /// </param>
+    /// <returns>
+    /// The UI subsystem binding for the receiving session.
+    /// </returns>
+    public static RuntimeSubsystemBinding CreateBinding(
+        Func<IUIBackend> createBackend,
+        IAssetArtifactLookup artifacts
+    ) {
+        ArgumentNullException.ThrowIfNull(createBackend);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        return RuntimeSubsystemBinding.For(_ => new UIRuntime(createBackend(), artifacts));
+    }
+
+    /// <summary>
     /// Captures the input service snapshot and binds script-facing UI for the complete runtime frame.
     /// </summary>
     /// <param name="frame">

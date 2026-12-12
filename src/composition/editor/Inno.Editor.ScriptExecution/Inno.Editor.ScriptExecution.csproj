@@ -12,7 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" PrivateAssets="compile" />
@@ -25,11 +24,12 @@
     <ProjectReference Include="../../../services/rendering/Inno.Rendering.Runtime/Inno.Rendering.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/deployment/Inno.Content/Inno.Content.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" />
+    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
     <ProjectReference Include="../../../services/input/Inno.Input/Inno.Input.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />

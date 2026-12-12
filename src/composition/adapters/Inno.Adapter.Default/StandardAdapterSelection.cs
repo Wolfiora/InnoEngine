@@ -31,6 +31,8 @@ public static class StandardAdapterSelection
         rendering = RenderingBackendID.bgfx,
         audio = AudioBackendID.miniAudio,
         text = TextBackendID.freeTypeHarfBuzz,
-        ui = UIBackendID.rmlUI
+        ui = defaultUI
     };
+
+    internal static UIBackendID defaultUI => UIBackendID.rmlUI;
 }

@@ -52,6 +52,9 @@ public static class EditorScriptExecution
     /// <param name="createRendering">
     /// The explicit platform factory for a worker-owned offscreen device and its composition programs.
     /// </param>
+    /// <param name="createUI">
+    /// Creates UI bindings for isolated Play and Preview sessions with deployed artifacts.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
@@ -61,6 +64,7 @@ public static class EditorScriptExecution
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
+        Func<IAssetArtifactLookup, RuntimeSubsystemBinding>? createUI = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -127,13 +131,17 @@ public static class EditorScriptExecution
                 kind = kind,
                 contentStore = content,
                 randomSeed = seed,
-                createSubsystems = _ =>
+                createSubsystems = owner =>
                 {
                     List<RuntimeSubsystemBinding> bindings =
                     [
                         RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
                         AnimationRuntime.CreateBinding()
                     ];
+                    if (content is not null && createUI is not null)
+                    {
+                        bindings.Add(createUI(owner.assets));
+                    }
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         bindings.Add(RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage())));
