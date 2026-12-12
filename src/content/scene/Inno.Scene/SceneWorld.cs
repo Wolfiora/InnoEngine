@@ -539,8 +539,8 @@ public sealed class SceneWorld : IDisposable
         {
             return;
         }
-        EnsureSceneSetCanChange();
         using IDisposable scope = EnterScope();
+        EnsureSceneSetCanChange();
         try
         {
             UnloadAllScenes();
