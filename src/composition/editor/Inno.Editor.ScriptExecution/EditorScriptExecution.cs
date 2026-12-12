@@ -1,7 +1,5 @@
 using System;
-using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -38,10 +36,7 @@ public static class EditorScriptExecution
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
-    /// <returns>
-    /// Completion after the worker's connection and module owner close.
-    /// </returns>
-    public static Task RunAsync(
+    public static void Run(
         Guid productBuildID,
         string projectDirectory,
         Func<EngineHost> createHost,
@@ -49,35 +44,45 @@ public static class EditorScriptExecution
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
-        return ScriptExecutionWorker.RunAsync(productBuildID, ServeAsync, cancellationToken);
+        ScriptExecutionWorker.Run(productBuildID, Serve, cancellationToken);
 
-        async Task ServeAsync(
+        void Serve(
             ScriptExecutionIdentity _,
             ScriptExecutionChannel channel,
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            await ScriptExecutionWorker.LoadCompilationAsync(
+            ScriptExecutionWorker.LoadCompilation(
                 channel,
                 projectDirectory,
                 host.modules,
                 createModuleSource,
                 cancellationToken
-            ).ConfigureAwait(false);
-            ScriptExecutionSceneSet? sceneSet = await ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
-                .ConfigureAwait(false);
+            );
+            ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, cancellationToken)
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
             if (sceneSet is null)
             {
                 return;
             }
             using RuntimeSession world = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
-            using IDisposable suspension = world.scenes.SuspendLifecycle();
-            world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID, SerializationContext.empty.With(world.references));
-            await ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
-            if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
+            float? nextFrame;
+            using (world.scenes.SuspendLifecycle())
             {
-                throw new InvalidDataException("The script execution worker received an unsupported command.");
+                world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID, SerializationContext.empty.With(world.references));
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                nextFrame = ReadFrame();
             }
+            while (nextFrame is float deltaTime)
+            {
+                world.Tick(deltaTime);
+                ScriptExecutionFrame.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                nextFrame = ReadFrame();
+            }
+
+            float? ReadFrame() => ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
         }
     }
 }

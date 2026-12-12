@@ -37,7 +37,7 @@ internal static class ScriptExecutionTestHost
         return launch;
     }
 
-    private static async Task<int> Main(string[] arguments)
+    private static int Main(string[] arguments)
     {
         if (arguments.Length == 0 || arguments[^1] != ScriptExecutionWorker.ARGUMENT)
         {
@@ -45,28 +45,22 @@ internal static class ScriptExecutionTestHost
         }
         if (arguments is ["--load-closure", string project, ScriptExecutionWorker.ARGUMENT])
         {
-            await EditorScriptExecution.RunAsync(
-                buildID,
-                project,
-                CreateHost,
-                static (
-                    module,
-                    directory
-                ) => new DotNetModuleSource
-                {
-                    artifactRootDirectory = Path.Combine(directory, "Modules"),
-                    moduleName = module.name,
-                    mainAssemblyPath = Path.Combine(directory, module.primary)
-                },
-                CancellationToken.None
-            );
-            return 0;
+            try
+            {
+                RunClosure(project);
+                return 0;
+            }
+            catch (Exception failure)
+            {
+                File.WriteAllText(Path.Combine(project, "worker-failure.log"), failure.ToString());
+                return 1;
+            }
         }
         bool unresponsive = arguments is ["--hang-after-ready", ..];
-        await ScriptExecutionWorker.RunAsync(buildID, ServeAsync);
+        ScriptExecutionWorker.Run(buildID, Serve);
         return 0;
 
-        async Task ServeAsync(
+        void Serve(
             ScriptExecutionIdentity identity,
             ScriptExecutionChannel channel,
             CancellationToken cancellationToken
@@ -74,13 +68,30 @@ internal static class ScriptExecutionTestHost
             var ready = new byte[sizeof(int) + sizeof(long)];
             BinaryPrimitives.WriteInt32LittleEndian(ready, Environment.ProcessId);
             BinaryPrimitives.WriteInt64LittleEndian(ready.AsSpan(sizeof(int)), identity.generation);
-            await channel.WriteAsync(ready, cancellationToken);
+            channel.WriteAsync(ready, cancellationToken).AsTask().GetAwaiter().GetResult();
             if (unresponsive)
             {
-                await Task.Delay(Timeout.Infinite, cancellationToken);
+                Task.Delay(Timeout.Infinite, cancellationToken).GetAwaiter().GetResult();
                 return;
             }
-            _ = await channel.ReadAsync(cancellationToken);
+            _ = channel.ReadAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
         }
     }
+
+    private static void RunClosure(string project)
+        => EditorScriptExecution.Run(
+            buildID,
+            project,
+            CreateHost,
+            static (
+                module,
+                directory
+            ) => new DotNetModuleSource
+            {
+                artifactRootDirectory = Path.Combine(directory, "Modules"),
+                moduleName = module.name,
+                mainAssemblyPath = Path.Combine(directory, module.primary)
+            },
+            CancellationToken.None
+        );
 }

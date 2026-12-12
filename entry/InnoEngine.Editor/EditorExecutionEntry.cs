@@ -17,10 +17,13 @@ internal static class EditorExecutionEntry
         string projectDirectory,
         CancellationToken cancellationToken
     ) {
-        EditorScriptExecution
-            .RunAsync(typeof(Program).Module.ModuleVersionId, projectDirectory, CreateHost, CreateModuleSource, cancellationToken)
-            .GetAwaiter()
-            .GetResult();
+        EditorScriptExecution.Run(
+            typeof(Program).Module.ModuleVersionId,
+            projectDirectory,
+            CreateHost,
+            CreateModuleSource,
+            cancellationToken
+        );
         return 0;
     }
 

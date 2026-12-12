@@ -15,12 +15,14 @@ namespace Inno.Scripting.Reload;
 public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 {
     private static readonly TimeSpan PREPARATION_TIMEOUT = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(5);
 
     private readonly Func<ProcessStartInfo> m_launch;
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
     private ProcessSlot? m_secondary;
+    private ScriptExecutionIdentity? m_published;
     private bool m_candidateReady;
     private volatile bool m_closing;
 
@@ -101,6 +103,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     {
                         throw new IOException("The script execution worker exited during preparation.");
                     }
+                    slot.channel = channel;
                     m_candidateReady = true;
                     return true;
                 }
@@ -132,7 +135,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     }
 
     /// <summary>
-    /// Prepares the complete, published script closure in the candidate's private working directory.
+    /// Prepares the complete script closure and initializes an empty worker world.
     /// </summary>
     /// <param name="identity">
     /// The candidate's product, session and generation.
@@ -154,10 +157,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string projectDirectory,
         ScriptCompilationResult compilation,
         CancellationToken cancellationToken = default
-    ) => StageCompilationAsync(identity, projectDirectory, compilation, null, cancellationToken);
+    ) => StageCompilationAsync(identity, projectDirectory, compilation, new ScriptExecutionSceneSet(null, []), cancellationToken);
 
     /// <summary>
-    /// Prepares the compiled generation and optionally restores its initial runtime scene set.
+    /// Prepares the compiled generation and restores its initial runtime scene set.
     /// </summary>
     /// <param name="identity">
     /// The candidate's product, session and generation.
@@ -169,7 +172,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// The successful compiler result whose artifact fingerprints must match.
     /// </param>
     /// <param name="sceneSet">
-    /// The optional detached scene set that must be restored before publication.
+    /// The detached scene set that must be restored before publication.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation and retires the candidate.
@@ -181,10 +184,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionIdentity identity,
         string projectDirectory,
         ScriptCompilationResult compilation,
-        ScriptExecutionSceneSet? sceneSet,
+        ScriptExecutionSceneSet sceneSet,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(compilation);
+        ArgumentNullException.ThrowIfNull(sceneSet);
         var artifacts = new ScriptExecutionArtifacts(projectDirectory);
         return StageAsync(
             identity,
@@ -195,10 +199,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) =>
             {
                 await artifacts.PrepareAsync(compilation, channel, cancellationToken).ConfigureAwait(false);
-                if (sceneSet is not null)
-                {
-                    await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
-                }
+                await sceneSet.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
             },
             cancellationToken
         );
@@ -232,8 +233,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
+            if (m_active is { } active && !active.TryStopFrames())
+            {
+                return false;
+            }
             m_secondary = m_active;
             Volatile.Write(ref m_active, next);
+            m_published = candidate;
             m_candidateReady = false;
             return true;
         }
@@ -257,7 +263,73 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         => !m_closing
            && Volatile.Read(ref m_active) is { } active
            && active.identity == identity
+           && !active.isFaulted
            && !active.process.hasExited;
+
+    /// <summary>
+    /// Advances the published worker's world with at most one frame outstanding on its connection.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact published generation expected by the caller.
+    /// </param>
+    /// <param name="deltaTime">
+    /// The non-negative finite elapsed time in seconds.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the frame. A failed exchange revokes the worker's authority and begins retirement.
+    /// </param>
+    /// <returns>
+    /// True once the frame completes, or false when the generation is unavailable or already advancing a frame.
+    /// </returns>
+    public async ValueTask<bool> AdvanceFrameAsync(
+        ScriptExecutionIdentity identity,
+        float deltaTime,
+        CancellationToken cancellationToken = default
+    ) {
+        if (!float.IsFinite(deltaTime) || deltaTime < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource frame = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        frame.CancelAfter(FRAME_TIMEOUT);
+        if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
+            || active.process.hasExited || !active.TryBeginFrame()
+        ) {
+            return false;
+        }
+
+        try
+        {
+            await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, frame.Token).ConfigureAwait(false);
+            active.EndFrame(failed: false);
+            return true;
+        }
+        catch (Exception frameFailure)
+        {
+            active.EndFrame(failed: true);
+            try
+            {
+                await m_changes.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (m_active == active)
+                    {
+                        await RetireActiveAsync(active).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    m_changes.Release();
+                }
+            }
+            catch (Exception retirementFailure)
+            {
+                throw new AggregateException(frameFailure, retirementFailure);
+            }
+            throw;
+        }
+    }
 
     /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
@@ -303,9 +375,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             {
                 if (m_active is { } active)
                 {
-                    await active.process.RetireAsync().ConfigureAwait(false);
-                    Volatile.Write(ref m_active, null);
-                    active.artifactLease.Dispose();
+                    await RetireActiveAsync(active).ConfigureAwait(false);
                 }
             }
         }
@@ -316,9 +386,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     }
 
     private bool IsStale(ScriptExecutionIdentity identity)
-        => m_active is { } active
-           && active.identity.sessionID == identity.sessionID
-           && active.identity.generation >= identity.generation;
+        => m_published is { } published
+           && published.sessionID == identity.sessionID
+           && published.generation >= identity.generation;
+
+    private async Task RetireActiveAsync(ProcessSlot active)
+    {
+        await active.process.RetireAsync().ConfigureAwait(false);
+        Volatile.Write(ref m_active, null);
+        active.artifactLease.Dispose();
+    }
 
     private async Task RetireSecondaryAsync()
     {
@@ -331,9 +408,59 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
-    private sealed record ProcessSlot(
+    private sealed class ProcessSlot(
         ScriptExecutionIdentity identity,
         ScriptExecutionProcess process,
         IDisposable artifactLease
-    );
+    ) {
+        private readonly object m_frames = new();
+        private bool m_frameInFlight;
+        private bool m_framesClosed;
+        private volatile bool m_faulted;
+
+        internal ScriptExecutionIdentity identity { get; } = identity;
+
+        internal ScriptExecutionProcess process { get; } = process;
+
+        internal IDisposable artifactLease { get; } = artifactLease;
+
+        internal ScriptExecutionChannel? channel { get; set; }
+
+        internal bool isFaulted => m_faulted;
+
+        internal bool TryBeginFrame()
+        {
+            lock (m_frames)
+            {
+                if (m_framesClosed || m_frameInFlight || m_faulted)
+                {
+                    return false;
+                }
+                m_frameInFlight = true;
+                return true;
+            }
+        }
+
+        internal bool TryStopFrames()
+        {
+            lock (m_frames)
+            {
+                if (m_frameInFlight)
+                {
+                    return false;
+                }
+                m_framesClosed = true;
+                return true;
+            }
+        }
+
+        internal void EndFrame(bool failed)
+        {
+            lock (m_frames)
+            {
+                m_faulted = failed;
+                m_frameInFlight = false;
+            }
+        }
+    }
 }

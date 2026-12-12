@@ -20,8 +20,8 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 public sealed class ScriptExecutionGenerationTests
 {
     [Fact]
-    public Task APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
-        => Assert.ThrowsAsync<InvalidDataException>(() => EditorScriptExecution.RunAsync(
+    public void APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
+        => Assert.Throws<InvalidDataException>(() => EditorScriptExecution.Run(
             ScriptExecutionTestHost.buildID,
             Path.GetTempPath(),
             static () => throw new InvalidOperationException("An unauthenticated launch created an engine host."),
@@ -40,8 +40,11 @@ public sealed class ScriptExecutionGenerationTests
         Guid build = ScriptExecutionTestHost.buildID;
         var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
         ScriptExecutionIdentity second = first with { generation = 2 };
+        ScriptExecutionIdentity third = first with { generation = 3 };
         byte[] image = EmitProbe();
-        ScriptExecutionSceneSet sceneSet = CaptureSceneSet();
+        string trace = Path.Combine(project, "frame-trace.txt");
+        string error = Path.Combine(project, "worker-failure.log");
+        ScriptExecutionSceneSet sceneSet = CaptureSceneSet(trace);
         try
         {
             await using var supervisor = new ScriptExecutionSupervisor(
@@ -49,12 +52,23 @@ public sealed class ScriptExecutionGenerationTests
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
             Assert.True(await StageAsync(first, sceneSet));
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.False(File.Exists(trace));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.Equal("Awake|Update|Update", await File.ReadAllTextAsync(trace));
             await Assert.ThrowsAsync<InvalidDataException>(
                 () => StageAsync(second, sceneSet with { activeSceneID = Guid.NewGuid() })
             );
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await StageAsync(third, sceneSet));
+            Assert.True(supervisor.TryPublish(third, first));
+            Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
+            Assert.Equal("Awake|Update", await File.ReadAllTextAsync(trace));
+            Assert.True(await supervisor.RetireInactiveAsync());
 
             async Task<bool> StageAsync(
                 ScriptExecutionIdentity identity,
@@ -75,6 +89,10 @@ public sealed class ScriptExecutionGenerationTests
                     }
                 );
             }
+        }
+        catch (InvalidDataException failure) when (File.Exists(error))
+        {
+            throw new InvalidDataException(await File.ReadAllTextAsync(error), failure);
         }
         finally
         {
@@ -99,8 +117,9 @@ public sealed class ScriptExecutionGenerationTests
             );
             ProcessOwnedDirectory valid = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration accepted = await StageFilesAsync(valid, image, corrupt: false);
-            Assert.True(await supervisor.StageAsync(first, valid, accepted.PrepareAsync));
+            Assert.True(await supervisor.StageAsync(first, valid, PrepareEmptyWorldAsync));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
 
             ProcessOwnedDirectory damaged = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration rejected = await StageFilesAsync(damaged, image, corrupt: true);
@@ -118,6 +137,14 @@ public sealed class ScriptExecutionGenerationTests
             );
             Assert.True(supervisor.HasAuthority(first));
             Assert.False(Directory.Exists(expanded.directory));
+
+            async Task PrepareEmptyWorldAsync(
+                ScriptExecutionChannel channel,
+                CancellationToken cancellationToken
+            ) {
+                await accepted.PrepareAsync(channel, cancellationToken);
+                await new ScriptExecutionSceneSet(null, []).RestoreAsync(channel, cancellationToken);
+            }
         }
         finally
         {
@@ -125,7 +152,7 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
-    private static ScriptExecutionSceneSet CaptureSceneSet()
+    private static ScriptExecutionSceneSet CaptureSceneSet(string trace)
     {
         using EngineHost source = ScriptExecutionTestHost.CreateHost();
         using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
@@ -133,7 +160,7 @@ public sealed class ScriptExecutionGenerationTests
         using IDisposable scope = session.EnterExecutionScope();
         GameScene first = session.scenes.LoadNewSceneAdditive("First");
         GameScene second = session.scenes.LoadNewSceneAdditive("Active");
-        _ = first.CreateObject("Probe").AddComponent<ActivationProbe>();
+        first.CreateObject("Probe").AddComponent<ActivationProbe>().trace = trace;
         return new ScriptExecutionSceneSet(
             second.identity.persistentID,
             [
@@ -179,7 +206,11 @@ public sealed class ScriptExecutionGenerationTests
 
     private sealed class ActivationProbe : GameBehavior
     {
-        protected override void Awake()
-            => throw new InvalidOperationException("Scene callbacks ran before publication.");
+        [SerializableProperty]
+        public string trace { get; set; } = string.Empty;
+
+        protected override void Awake() => File.WriteAllText(trace, "Awake");
+
+        protected override void Update() => File.AppendAllText(trace, "|Update");
     }
 }

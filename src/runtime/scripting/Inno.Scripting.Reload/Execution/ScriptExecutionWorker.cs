@@ -27,60 +27,35 @@ public static class ScriptExecutionWorker
     internal static readonly TimeSpan STARTUP_TIMEOUT = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Authenticates the launching Editor and serves its generation until the connection closes.
+    /// Serves the private role on the calling thread after authenticating its launching Editor.
     /// </summary>
     /// <param name="productBuildID">
     /// The build identity of this installed product entry.
     /// </param>
     /// <param name="serve">
-    /// The worker composition entry, called once after handshake with the authenticated identity and borrowed channel.
+    /// The caller-thread callback that owns runtime creation, execution and teardown.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels startup and the active worker service.
+    /// Cancels startup and worker service.
     /// </param>
-    /// <returns>
-    /// A task that completes after worker service and connection teardown.
-    /// </returns>
-    public static async Task RunAsync(
+    public static void Run(
         Guid productBuildID,
-        Func<ScriptExecutionIdentity, ScriptExecutionChannel, CancellationToken, Task> serve,
+        Action<ScriptExecutionIdentity, ScriptExecutionChannel, CancellationToken> serve,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(serve);
-        string? pipeName = Environment.GetEnvironmentVariable(PIPE_VARIABLE);
-        string? encoded = Environment.GetEnvironmentVariable(SECRET_VARIABLE);
-        Environment.SetEnvironmentVariable(PIPE_VARIABLE, null);
-        Environment.SetEnvironmentVariable(SECRET_VARIABLE, null);
-        var secret = new byte[HMACSHA256.HashSizeInBytes];
-        if (!Guid.TryParseExact(pipeName, "N", out _)
-            || encoded is not { Length: HMACSHA256.HashSizeInBytes * 2 }
-            || Convert.FromHexString(encoded, secret, out _, out _) != OperationStatus.Done
-        ) {
-            CryptographicOperations.ZeroMemory(secret);
-            throw new InvalidDataException("Script execution requires a private launch from the Editor.");
-        }
-        using var pipe = new NamedPipeClientStream(".", pipeName!, PipeDirection.InOut, PIPE_OPTIONS);
-        var channel = new ScriptExecutionChannel(pipe, pipe);
-        ScriptExecutionIdentity identity;
-        try
+        var (pipe, identity, channel) = ConnectAsync(productBuildID, cancellationToken).GetAwaiter().GetResult();
+        using (pipe)
         {
-            using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            startup.CancelAfter(STARTUP_TIMEOUT);
-            await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
-            identity = await ScriptExecutionHandshake.AcceptAsync(channel, productBuildID, secret, startup.Token).ConfigureAwait(false);
+            serve(identity, channel, cancellationToken);
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(secret);
-        }
-        await serve(identity, channel, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Loads the project's verified assembly modules over an authenticated worker connection.
     /// </summary>
     /// <param name="channel">
-    /// The channel authenticated by <see cref="RunAsync"/>.
+    /// The channel authenticated by <see cref="Run"/>.
     /// </param>
     /// <param name="projectDirectory">
     /// The launch-selected project directory.
@@ -94,10 +69,7 @@ public static class ScriptExecutionWorker
     /// <param name="cancellationToken">
     /// Cancels verification and loading of the compiled generation.
     /// </param>
-    /// <returns>
-    /// Completion after the worker has acknowledged the loaded modules.
-    /// </returns>
-    public static async Task LoadCompilationAsync(
+    public static void LoadCompilation(
         ScriptExecutionChannel channel,
         string projectDirectory,
         ModuleHost modules,
@@ -107,12 +79,15 @@ public static class ScriptExecutionWorker
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(createModuleSource);
-        ScriptExecutionGeneration generation = await ScriptExecutionGeneration
+        ScriptExecutionGeneration generation = ScriptExecutionGeneration
             .ReceiveAsync(channel, cancellationToken)
-            .ConfigureAwait(false);
-        string directory = await ScriptExecutionArtifacts
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        string directory = ScriptExecutionArtifacts
             .VerifyAsync(projectDirectory, generation, cancellationToken)
-            .ConfigureAwait(false);
+            .GetAwaiter()
+            .GetResult();
         IModuleSource[] sources = generation.modules.Select(module => createModuleSource(module, directory)).ToArray();
         if (sources.Length != 0)
         {
@@ -120,6 +95,48 @@ public static class ScriptExecutionWorker
             load.Activate();
             load.Complete();
         }
-        await ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
+        ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+    }
+
+    private static async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(
+        Guid productBuildID,
+        CancellationToken cancellationToken
+    ) {
+        string? pipeName = Environment.GetEnvironmentVariable(PIPE_VARIABLE);
+        string? encoded = Environment.GetEnvironmentVariable(SECRET_VARIABLE);
+        Environment.SetEnvironmentVariable(PIPE_VARIABLE, null);
+        Environment.SetEnvironmentVariable(SECRET_VARIABLE, null);
+        var secret = new byte[HMACSHA256.HashSizeInBytes];
+        if (!Guid.TryParseExact(pipeName, "N", out _)
+            || encoded is not { Length: HMACSHA256.HashSizeInBytes * 2 }
+            || Convert.FromHexString(encoded, secret, out _, out _) != OperationStatus.Done
+        ) {
+            CryptographicOperations.ZeroMemory(secret);
+            throw new InvalidDataException("Script execution requires a private launch from the Editor.");
+        }
+        var pipe = new NamedPipeClientStream(".", pipeName!, PipeDirection.InOut, PIPE_OPTIONS);
+        var channel = new ScriptExecutionChannel(pipe, pipe);
+        try
+        {
+            using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startup.CancelAfter(STARTUP_TIMEOUT);
+            await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
+            ScriptExecutionIdentity identity = await ScriptExecutionHandshake.AcceptAsync(
+                channel,
+                productBuildID,
+                secret,
+                startup.Token
+            ).ConfigureAwait(false);
+            return (pipe, identity, channel);
+        }
+        catch
+        {
+            pipe.Dispose();
+            throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
     }
 }

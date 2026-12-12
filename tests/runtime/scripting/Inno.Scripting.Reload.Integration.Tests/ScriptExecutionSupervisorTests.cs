@@ -12,6 +12,38 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 public sealed class ScriptExecutionSupervisorTests
 {
     [Fact]
+    public async Task CanceledFrameRevokesAuthorityAndRequiresExitBeforeReleasingTheLease()
+    {
+        Guid build = ScriptExecutionTestHost.buildID;
+        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity second = first with { generation = 2 };
+        var oldLease = new WorkerLease(first.generation);
+        var newLease = new WorkerLease(second.generation);
+        using var cancellation = new CancellationTokenSource();
+        await using var supervisor = new ScriptExecutionSupervisor(
+            build,
+            () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready")
+        );
+        Assert.True(await supervisor.StageAsync(first, oldLease, oldLease.PrepareAsync));
+        Assert.True(supervisor.TryPublish(first, expectedActive: null));
+        Assert.True(await supervisor.StageAsync(second, newLease, newLease.PrepareAsync));
+
+        Task<bool> frame = supervisor.AdvanceFrameAsync(first, 0.02f, cancellation.Token).AsTask();
+        Assert.False(supervisor.TryPublish(second, first));
+        Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
+        Assert.True(supervisor.HasAuthority(first));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => frame);
+
+        Assert.True(oldLease.disposedAfterExit);
+        Assert.False(supervisor.HasAuthority(first));
+        var staleLease = new WorkerLease(first.generation);
+        Assert.False(await supervisor.StageAsync(first, staleLease, staleLease.PrepareAsync));
+        Assert.True(staleLease.disposedAfterExit);
+        Assert.True(supervisor.TryPublish(second, expectedActive: null));
+    }
+
+    [Fact]
     public async Task PublicationRevokesTheOldWorkerAndRetirementFreesItsSlotAfterExit()
     {
         Guid build = ScriptExecutionTestHost.buildID;
