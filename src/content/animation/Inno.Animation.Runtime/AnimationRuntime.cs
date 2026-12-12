@@ -22,7 +22,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     private readonly List<uint> m_slotGenerations = [];
     private readonly Stack<int> m_freeSlots = [];
     private readonly IAnimationBindingSink m_bindings;
-    private readonly EventDispatcher m_events;
+    private readonly EventDispatcher? m_events;
     private readonly uint m_runtimeGeneration;
     private readonly int m_maxPlaybacks;
     private bool m_disposed;
@@ -34,7 +34,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     /// Creates one isolated animation runtime generation.
     /// </summary>
     /// <param name="events">
-    /// Session event dispatcher that receives marker events.
+    /// Session event dispatcher that receives marker events, or null for a preview that produces no events.
     /// </param>
     /// <param name="bindings">
     /// Required output boundary; sampling-only playback must use an explicit sampling target.
@@ -43,11 +43,10 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     /// Positive active playback capacity; rejection occurs before allocating a handle.
     /// </param>
     public AnimationRuntime(
-        EventDispatcher events,
+        EventDispatcher? events,
         IAnimationBindingSink bindings,
         int maxPlaybacks = 16_384
     ) {
-        ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(bindings);
         m_events = events;
         m_bindings = bindings;
@@ -403,7 +402,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     /// Receives the live playback state, or the default value when the handle is stale.
     /// </param>
     /// <param name="time">
-    /// Receives clip-local time in seconds, or zero when the handle is stale.
+    /// Receives clip-local time in seconds, using the dominant motion for a controller, or zero when the handle is stale.
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the handle identifies a live playback; otherwise, <see langword="false"/>.
@@ -416,7 +415,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         if (TryGetPlayback(handle, out Playback? playback))
         {
             state = playback.state;
-            time = (float)Math.Min(float.MaxValue, playback.controller?.status.stateSeconds ?? playback.time);
+            time = (float)(playback.controller?.motionSeconds ?? playback.time);
             return true;
         }
         state = default;
@@ -596,10 +595,9 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         }
         if (playback.controller is { } controller)
         {
-            if (controller.TryGetMarkerMotion(out AnimationMotion? motion, out double start, out double rate)
-                && motion is not null
-            ) {
-                EmitMarkers(handle, motion.events, motion.duration, start, delta * rate, motion.loop);
+            if (m_events is not null)
+            {
+                EmitControllerMarkers(handle, controller, delta);
             }
             controller.Advance(delta);
             return false;
@@ -608,8 +606,27 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationClipSnapshot clip = playback.clip!;
         double total = playback.time + delta;
         EmitMarkers(handle, clip.events, clip.duration, playback.time, delta, playback.options.loop);
-        playback.time = (float)(playback.options.loop ? total % clip.duration : Math.Min(total, clip.duration));
+        playback.time = playback.options.loop ? total % clip.duration : Math.Min(total, clip.duration);
         return !playback.options.loop && total >= clip.duration;
+    }
+
+    private void EmitControllerMarkers(
+        AnimationPlaybackHandle handle,
+        AnimationControllerPlayback controller,
+        double delta
+    ) {
+        double offset = 0d;
+        while (offset < delta)
+        {
+            AnimationMotion? motion = controller.GetDominantMotion(offset, out double start, out double rate, out double window);
+            double step = Math.Min(delta - offset, window);
+            if (motion is not null)
+            {
+                // A marker at the end of a dominance window belongs to the motion that reached it.
+                EmitMarkers(handle, motion.events, motion.duration, start, step * rate, motion.loop);
+            }
+            offset += step;
+        }
     }
 
     private void EmitMarkers(
@@ -620,13 +637,13 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         double delta,
         bool loop
     ) {
-        if (markers.Length == 0 || delta <= 0d)
+        if (m_events is null || markers.Length == 0 || delta <= 0d)
         {
             return;
         }
         if (!loop)
         {
-            EmitMarkerInterval(handle, markers, start, Math.Min(start + delta, duration));
+            EmitMarkerInterval(handle, markers, duration, start, Math.Min(start + delta, duration));
             return;
         }
 
@@ -635,11 +652,11 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         for (int cycle = 0; cycle < MAX_MARKER_CYCLES_PER_UPDATE && remaining > 0d; cycle++)
         {
             double segment = Math.Min(remaining, duration - cursor);
-            EmitMarkerInterval(handle, markers, cursor, cursor + segment);
+            EmitMarkerInterval(handle, markers, duration, cursor, cursor + segment);
             remaining -= segment;
             if (cursor + segment >= duration)
             {
-                EmitMarkerInterval(handle, markers, -1d, 0d);
+                EmitMarkerInterval(handle, markers, duration, -1d, 0d);
             }
             cursor = 0d;
         }
@@ -648,14 +665,16 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     private void EmitMarkerInterval(
         AnimationPlaybackHandle handle,
         AnimationEventMarker[] markers,
+        double duration,
         double startExclusive,
         double endInclusive
     ) {
         foreach (AnimationEventMarker marker in markers)
         {
-            if (marker.time > startExclusive && marker.time <= endInclusive)
+            double time = Math.Min(marker.time, duration);
+            if (time > startExclusive && time <= endInclusive)
             {
-                m_events.Enqueue(new AnimationMarkerEvent(handle, marker.eventId, marker.payload));
+                m_events?.Enqueue(new AnimationMarkerEvent(handle, marker.eventId, marker.payload));
             }
         }
     }
@@ -743,7 +762,12 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         {
             foreach (AnimationTrack track in clip.tracks)
             {
-                Accumulate(playback, new AnimationBindingID(track.bindingId), AnimationSampling.SampleTrack(track, playback.time), samples);
+                Accumulate(
+                    playback,
+                    new AnimationBindingID(track.bindingId),
+                    AnimationSampling.SampleTrack(track, (float)playback.time),
+                    samples
+                );
             }
         }
         else if (playback.controller is { } controller)
@@ -832,7 +856,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 
         internal AnimationPlaybackState state { get; set; } = AnimationPlaybackState.Playing;
 
-        internal float time { get; set; }
+        internal double time { get; set; }
     }
 
     private readonly record struct ExtensionSelection(

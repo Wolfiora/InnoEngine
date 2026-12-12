@@ -161,7 +161,7 @@ public interface IAnimationService
     /// Receives the current playback state when successful.
     /// </param>
     /// <param name="time">
-    /// Receives the current clip-local time in seconds when successful.
+    /// Receives the current clip-local time in seconds when successful, using the dominant motion for a controller.
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the handle still identifies a live playback.

@@ -106,6 +106,30 @@ public sealed class AnimationRuntimeTests
     }
 
     [Fact]
+    public void ClipDeliversEndMarkerAfterAnUpdateRoundsToTheEndpoint()
+    {
+        var events = new EventDispatcher();
+        using EventHub hub = events.CreateHub();
+        List<AnimationMarkerEvent> markers = [];
+        using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
+        using var runtime = new AnimationRuntime(events, new RecordingSink());
+        AnimationClipAsset clip = CreateClip();
+        clip.events = [new AnimationEventMarker { time = 1f, eventId = "end" }];
+        AnimationPlaybackHandle handle = runtime.Play(clip, AnimationTarget.samplingOnly);
+
+        Assert.True(runtime.Seek(handle, MathF.BitDecrement(0.5f)));
+        runtime.Update(0.5f, 0.5f);
+        events.Flush();
+        Assert.Empty(markers);
+        Assert.True(runtime.TryGetState(handle, out _, out _));
+
+        runtime.Update(0.5f, 0.5f);
+        events.Flush();
+        Assert.Equal("end", Assert.Single(markers).eventID);
+        Assert.False(runtime.TryGetState(handle, out _, out _));
+    }
+
+    [Fact]
     public void ClipValidationRejectsDuplicateBindingsAndInvalidTimes()
     {
         AnimationClipAsset clip = CreateClip();
@@ -252,6 +276,75 @@ public sealed class AnimationRuntimeTests
         Assert.Equal(new[] { "end", "start" }, markers.Select(marker => marker.eventID));
         Assert.All(markers, marker => Assert.Equal(handle, marker.playback));
         Assert.True(runtime.TryGetControllerStatus(handle, out _));
+    }
+
+    [Fact]
+    public void CrossfadeSplitsMarkerDeliveryAtTheDominanceBoundary()
+    {
+        var events = new EventDispatcher();
+        using EventHub hub = events.CreateHub();
+        List<AnimationMarkerEvent> markers = [];
+        using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
+        using var runtime = new AnimationRuntime(events, new RecordingSink());
+        var source = new AnimationMotion
+        {
+            frameCount = 10,
+            sampleRate = 10,
+            events =
+            [
+                new AnimationEventMarker { time = 0.625f, eventId = "source-at-midpoint" },
+                new AnimationEventMarker { time = 0.75f, eventId = "source-after-midpoint" }
+            ]
+        };
+        var destination = new AnimationMotion
+        {
+            frameCount = 10,
+            sampleRate = 10,
+            events =
+            [
+                new AnimationEventMarker { time = 0.25f, eventId = "destination-before-midpoint" },
+                new AnimationEventMarker { time = 0.625f, eventId = "destination-after-midpoint" }
+            ]
+        };
+        var from = new AnimationState { motionID = source.id };
+        var to = new AnimationState { motionID = destination.id };
+        var asset = new AnimationAsset
+        {
+            defaultState = from.id,
+            states = [from, to],
+            motions = [source, destination],
+            transitions = [new AnimationTransition { from = from.id, to = to.id, durationSeconds = 1f }]
+        };
+        AnimationPlaybackHandle handle = runtime.Play(asset, AnimationTarget.samplingOnly);
+
+        runtime.Update(0.125f, 0.125f);
+        runtime.Update(0.75f, 0.75f);
+        events.Flush();
+
+        Assert.Equal(new[] { "source-at-midpoint", "destination-after-midpoint" }, markers.Select(marker => marker.eventID));
+        Assert.True(runtime.TryGetState(handle, out _, out float time));
+        Assert.Equal(0.75f, time);
+    }
+
+    [Theory]
+    [InlineData(true, 0.25f)]
+    [InlineData(false, 1f)]
+    public void ControllerStateReportsClipLocalTimeWhileStatusKeepsTheStateClock(
+        bool loop,
+        float expected
+    ) {
+        using var runtime = new AnimationRuntime(new EventDispatcher(), new RecordingSink());
+        var motion = new AnimationMotion { frameCount = 10, sampleRate = 10, loop = loop };
+        var state = new AnimationState { motionID = motion.id };
+        var asset = new AnimationAsset { defaultState = state.id, states = [state], motions = [motion] };
+        AnimationPlaybackHandle handle = runtime.Play(asset, AnimationTarget.samplingOnly);
+
+        runtime.Update(1.25f, 1.25f);
+
+        Assert.True(runtime.TryGetState(handle, out _, out float time));
+        Assert.Equal(expected, time);
+        Assert.True(runtime.TryGetControllerStatus(handle, out AnimationControllerStatus status));
+        Assert.Equal(1.25d, status.stateSeconds);
     }
 
     private static AnimationClipAsset CreateClip()

@@ -161,7 +161,7 @@ public static class Animation
     /// Receives current playback state.
     /// </param>
     /// <param name="time">
-    /// Receives clip-local time in seconds.
+    /// Receives clip-local time in seconds, using the dominant motion for a controller.
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the handle was live.
