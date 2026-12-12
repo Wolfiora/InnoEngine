@@ -117,11 +117,19 @@ public sealed partial class AssetLoader
         string outputName
     ) => Execute(() =>
     {
-        if (!TryGetArtifact(persistentID, outputName, out AssetArtifactInfo? artifact) || artifact is null)
-        {
+        if (!m_recordsByID.TryGetValue(persistentID, out AssetRecord? record)
+            || !m_artifacts.TryResolveOutput(
+                new AssetArtifactKey(record.meta.artifactKey),
+                outputName,
+                serialization: null,
+                out AssetArtifactInfo? artifact,
+                out string? path
+            )
+            || artifact is null || path is null
+        ) {
             throw new InvalidOperationException($"Asset '{persistentID:D}' has no output '{outputName}'.");
         }
-        return m_artifactRetention.Retain(artifact, m_artifacts.CreateReadFactory(artifact));
+        return m_artifactRetention.Retain(artifact, AssetArtifactStore.CreateReadFactory(artifact, path));
     });
 
     /// <summary>

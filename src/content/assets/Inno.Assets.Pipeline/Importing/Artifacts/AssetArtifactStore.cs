@@ -113,8 +113,17 @@ internal sealed class AssetArtifactStore
         string outputName,
         SerializationGeneration? serialization,
         out AssetArtifactInfo? artifact
+    ) => TryResolveOutput(key, outputName, serialization, out artifact, out _);
+
+    internal bool TryResolveOutput(
+        AssetArtifactKey key,
+        string outputName,
+        SerializationGeneration? serialization,
+        out AssetArtifactInfo? artifact,
+        out string? path
     ) {
         artifact = null;
+        path = null;
         if (key.isEmpty || string.IsNullOrWhiteSpace(outputName))
         {
             return false;
@@ -126,29 +135,32 @@ internal sealed class AssetArtifactStore
         {
             return false;
         }
-        string path = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
-        if (!IOFile.Exists(path))
+        string candidate = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
+        if (!IOFile.Exists(candidate))
         {
             return false;
         }
-        if (new FileInfo(path).Length != output.length)
+        if (new FileInfo(candidate).Length != output.length)
         {
             throw new InvalidDataException($"Artifact '{key}/{output.name}' has an invalid output length.");
         }
         artifact = new AssetArtifactInfo(key, output.name, output.contentHash, output.length);
+        path = candidate;
         return true;
     }
 
     internal byte[] Read(
         AssetArtifactKey key,
         string outputName
-    ) => TryGet(key, outputName, out AssetArtifactInfo? artifact) && artifact is not null
-         ? ReadOutputBytes(artifact, ResolveOutput(artifact))
+    ) => TryResolveOutput(key, outputName, serialization: null, out AssetArtifactInfo? artifact, out string? path)
+         && artifact is not null && path is not null
+         ? ReadOutputBytes(artifact, path)
          : [];
 
-    internal Func<Stream> CreateReadFactory(AssetArtifactInfo artifact)
-    {
-        string path = ResolveOutput(artifact);
+    internal static Func<Stream> CreateReadFactory(
+        AssetArtifactInfo artifact,
+        string path
+    ) {
         return () =>
         {
             var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -227,18 +239,6 @@ internal sealed class AssetArtifactStore
             outputs.Add(output.name, bytes);
         }
         return destination.Commit("Inno.RuntimeProjection:" + key.value, outputs, serialization: serialization);
-    }
-
-    private string ResolveOutput(AssetArtifactInfo artifact)
-    {
-        AssetArtifactManifest manifest = ReadManifest(artifact.key, serialization: null)
-                                         ?? throw new InvalidDataException($"Artifact bundle '{artifact.key}' has no manifest.");
-        AssetArtifactOutputData output = manifest.outputs.Single(value => value.name == artifact.outputName);
-        if (output.length != artifact.length || output.contentHash != artifact.contentHash)
-        {
-            throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' changed its metadata.");
-        }
-        return PathBoundary.Resolve(Path.Combine(GetBundlePath(artifact.key), "outputs"), output.fileName);
     }
 
     private AssetArtifactManifest? ReadManifest(
