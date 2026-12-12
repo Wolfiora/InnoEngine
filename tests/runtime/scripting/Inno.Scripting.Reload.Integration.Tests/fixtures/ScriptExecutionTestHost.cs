@@ -1,8 +1,13 @@
 using System;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.Serialization.DotNet;
+using Inno.Editor.ScriptExecution;
+using Inno.Runtime;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
@@ -30,6 +35,29 @@ internal static class ScriptExecutionTestHost
         if (arguments.Length == 0 || arguments[^1] != ScriptExecutionWorker.ARGUMENT)
         {
             return 2;
+        }
+        if (arguments is ["--load-closure", string project, ScriptExecutionWorker.ARGUMENT])
+        {
+            await EditorScriptExecution.RunAsync(
+                buildID,
+                project,
+                static () => new EngineHostBuilder().UseMetadataSources(
+                    new DotNetAssemblyCatalogSource(typeof(ScriptExecutionTestHost).Assembly),
+                    new ReflectionTypeCatalogSource(),
+                    new ReflectionSerializationMetadataSource()
+                ).Build(),
+                static (
+                    module,
+                    directory
+                ) => new DotNetModuleSource
+                {
+                    artifactRootDirectory = Path.Combine(directory, "Modules"),
+                    moduleName = module.name,
+                    mainAssemblyPath = Path.Combine(directory, module.primary)
+                },
+                CancellationToken.None
+            );
+            return 0;
         }
         bool unresponsive = arguments is ["--hang-after-ready", ..];
         await ScriptExecutionWorker.RunAsync(buildID, ServeAsync);

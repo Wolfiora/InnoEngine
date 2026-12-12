@@ -245,8 +245,20 @@ internal static class ScriptCompilerEngine
         }
         string buildKey = ComputeGenerationBuildKey(sources, assemblyKeys);
         string outputDirectory = Path.Combine(options.outputDirectory, buildKey);
-        if (TryCreateCachedResult(outputDirectory, sources, out ScriptCompilationResult? cachedResult))
-        {
+        IReadOnlyDictionary<string, string> dependencyFingerprints = managedReferences.ToDictionary(
+            static reference => reference.name + ".dll",
+            static reference => reference.fingerprint,
+            StringComparer.Ordinal
+        );
+        string[] generationFiles = GetGenerationFiles(sources, dependencyFingerprints.Keys);
+        if (TryCreateCachedResult(
+            outputDirectory,
+            sources,
+            generationFiles,
+            dependencyFingerprints,
+            out ScriptCompilationResult? cachedResult,
+            cancellationToken
+        )) {
             progress.Complete("Reused cached script assembly artifact.");
             return new ScriptCompilationResult(
                 true,
@@ -258,6 +270,7 @@ internal static class ScriptCompilerEngine
                 stageTimings: progress.Snapshot()
             )
             {
+                artifactFingerprints = cachedResult.artifactFingerprints,
                 projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
             };
         }
@@ -297,7 +310,8 @@ internal static class ScriptCompilerEngine
                 assemblyCacheDirectory,
                 assembly.name,
                 stagingDirectory,
-                out ScriptDiagnostic[] cachedDiagnostics
+                out ScriptDiagnostic[] cachedDiagnostics,
+                cancellationToken
             )) {
                 diagnostics.AddRange(cachedDiagnostics);
                 compiledPaths.Add(assembly.name, assemblyPath);
@@ -347,8 +361,9 @@ internal static class ScriptCompilerEngine
                 GetDiagnosticsPath(assemblyStagingDirectory),
                 ScriptCompilerCacheSerialization.EncodeDiagnostics(result.diagnostics)
             );
+            _ = ScriptGenerationInventory.Write(assemblyStagingDirectory, GetAssemblyFiles(assembly.name), cancellationToken);
             CommitAssemblyCache(assemblyStagingDirectory, assemblyCacheDirectory, assembly.name, cancellationToken);
-            if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _))
+            if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _, cancellationToken))
             {
                 DeleteStagingDirectory(stagingDirectory);
                 throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
@@ -367,7 +382,20 @@ internal static class ScriptCompilerEngine
             GetDiagnosticsPath(stagingDirectory),
             ScriptCompilerCacheSerialization.EncodeDiagnostics(diagnostics)
         );
-        CommitGenerationCache(stagingDirectory, outputDirectory, sources, cancellationToken);
+        IReadOnlyDictionary<string, string> fingerprints = ScriptGenerationInventory.Write(
+            stagingDirectory,
+            generationFiles,
+            cancellationToken
+        );
+        fingerprints = CommitGenerationCache(
+            stagingDirectory,
+            outputDirectory,
+            sources,
+            generationFiles,
+            dependencyFingerprints,
+            fingerprints,
+            cancellationToken
+        );
 
         progress.Begin("Preparing the script reload...");
         IReadOnlyList<ScriptModuleDeployment> requests = CreateModuleDeployments(outputDirectory, sources);
@@ -382,6 +410,7 @@ internal static class ScriptCompilerEngine
             progress.Snapshot()
         )
         {
+            artifactFingerprints = fingerprints,
             projectInputs = includeEditor ? new ScriptProjectInputs(options, sources, environment) : null
         };
     }
@@ -830,7 +859,7 @@ internal static class ScriptCompilerEngine
         IReadOnlyDictionary<string, string> assemblyKeys
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, "Inno.ScriptGenerationArtifact.Incremental");
+        AppendHash(hash, "Inno.ScriptGenerationArtifact.Inventory");
         foreach (ScriptAssemblyInput assembly in sources.assemblies)
         {
             AppendHash(hash, assembly.name);
@@ -843,19 +872,13 @@ internal static class ScriptCompilerEngine
         string cacheDirectory,
         string assemblyName,
         string destinationDirectory,
-        out ScriptDiagnostic[] diagnostics
+        out ScriptDiagnostic[] diagnostics,
+        CancellationToken cancellationToken
     ) {
         diagnostics = [];
-        string sourceAssemblyPath = Path.Combine(cacheDirectory, assemblyName + ".dll");
-        string[] sourcePaths =
-        [
-            sourceAssemblyPath,
-            Path.ChangeExtension(sourceAssemblyPath, ".pdb"),
-            Path.ChangeExtension(sourceAssemblyPath, ".xml"),
-            GetTypeManifestPath(sourceAssemblyPath)
-        ];
+        string[] files = GetAssemblyFiles(assemblyName);
         string diagnosticsPath = GetDiagnosticsPath(cacheDirectory);
-        if (!IsCachedAssemblyComplete(cacheDirectory, assemblyName))
+        if (!IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
         {
             return false;
         }
@@ -863,11 +886,11 @@ internal static class ScriptCompilerEngine
         {
             diagnostics = ScriptCompilerCacheSerialization.DecodeDiagnostics(File.ReadAllBytes(diagnosticsPath));
             Directory.CreateDirectory(destinationDirectory);
-            for (int i = 0; i < sourcePaths.Length; i++)
+            foreach (string file in files.Skip(1))
             {
                 File.Copy(
-                    sourcePaths[i],
-                    Path.Combine(destinationDirectory, Path.GetFileName(sourcePaths[i])),
+                    Path.Combine(cacheDirectory, file),
+                    Path.Combine(destinationDirectory, file),
                     overwrite: true
                 );
             }
@@ -899,7 +922,7 @@ internal static class ScriptCompilerEngine
             cancellationToken.ThrowIfCancellationRequested();
             if (Directory.Exists(cacheDirectory))
             {
-                if (IsCachedAssemblyComplete(cacheDirectory, assemblyName))
+                if (IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
                 {
                     DeleteStagingDirectory(stagingDirectory);
                     TryTouchCacheDirectory(cacheDirectory);
@@ -914,21 +937,15 @@ internal static class ScriptCompilerEngine
 
     private static bool IsCachedAssemblyComplete(
         string cacheDirectory,
-        string assemblyName
+        string assemblyName,
+        CancellationToken cancellationToken
     ) {
         string assemblyPath = Path.Combine(cacheDirectory, assemblyName + ".dll");
-        if (!File.Exists(assemblyPath)
-            || !File.Exists(Path.ChangeExtension(assemblyPath, ".pdb"))
-            || !File.Exists(Path.ChangeExtension(assemblyPath, ".xml"))
-            || !File.Exists(GetTypeManifestPath(assemblyPath))
-            || !File.Exists(GetDiagnosticsPath(cacheDirectory))
-        ) {
-            return false;
-        }
         try
         {
-            if (!HasExpectedAssemblyIdentity(assemblyPath, assemblyName))
-            {
+            if (ScriptGenerationInventory.ReadVerified(cacheDirectory, GetAssemblyFiles(assemblyName), null, cancellationToken) is null
+                || !HasExpectedAssemblyIdentity(assemblyPath, assemblyName)
+            ) {
                 return false;
             }
             _ = ScriptCompilerCacheSerialization.DecodeDiagnostics(
@@ -952,10 +969,13 @@ internal static class ScriptCompilerEngine
         }
     }
 
-    private static void CommitGenerationCache(
+    private static IReadOnlyDictionary<string, string> CommitGenerationCache(
         string stagingDirectory,
         string outputDirectory,
         ScriptSourceSet sources,
+        string[] generationFiles,
+        IReadOnlyDictionary<string, string> dependencyFingerprints,
+        IReadOnlyDictionary<string, string> fingerprints,
         CancellationToken cancellationToken
     ) {
         lock (CACHE_SYNC)
@@ -963,34 +983,50 @@ internal static class ScriptCompilerEngine
             cancellationToken.ThrowIfCancellationRequested();
             if (Directory.Exists(outputDirectory))
             {
-                if (TryCreateCachedResult(outputDirectory, sources, out _))
-                {
+                if (TryCreateCachedResult(
+                    outputDirectory,
+                    sources,
+                    generationFiles,
+                    dependencyFingerprints,
+                    out ScriptCompilationResult? existing,
+                    cancellationToken
+                )) {
                     DeleteStagingDirectory(stagingDirectory);
                     TryTouchCacheDirectory(outputDirectory);
-                    return;
+                    return existing!.artifactFingerprints;
                 }
                 AtomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
-                return;
+                return fingerprints;
             }
             AtomicDirectory.Publish(stagingDirectory, outputDirectory, cancellationToken);
+            return fingerprints;
         }
     }
 
     private static bool TryCreateCachedResult(
         string outputDirectory,
         ScriptSourceSet sources,
-        out ScriptCompilationResult? result
+        string[] generationFiles,
+        IReadOnlyDictionary<string, string> dependencyFingerprints,
+        out ScriptCompilationResult? result,
+        CancellationToken cancellationToken
     ) {
         result = null;
-        string diagnosticsPath = GetDiagnosticsPath(outputDirectory);
-        if (!File.Exists(diagnosticsPath))
-        {
-            return false;
-        }
         ScriptDiagnostic[] diagnostics;
+        IReadOnlyDictionary<string, string>? fingerprints;
         try
         {
-            diagnostics = ScriptCompilerCacheSerialization.DecodeDiagnostics(File.ReadAllBytes(diagnosticsPath));
+            fingerprints = ScriptGenerationInventory.ReadVerified(
+                outputDirectory,
+                generationFiles,
+                dependencyFingerprints,
+                cancellationToken
+            );
+            if (fingerprints is null)
+            {
+                return false;
+            }
+            diagnostics = ScriptCompilerCacheSerialization.DecodeDiagnostics(File.ReadAllBytes(GetDiagnosticsPath(outputDirectory)));
         }
         catch (InvalidOperationException)
         {
@@ -1000,34 +1036,49 @@ internal static class ScriptCompilerEngine
         {
             return false;
         }
-        foreach (ScriptAssemblyInput assembly in sources.assemblies)
-        {
-            if (!IsCachedAssemblyComplete(outputDirectory, assembly.name))
-            {
-                return false;
-            }
-            foreach (ScriptManagedReference reference in assembly.managedArtifacts)
-            {
-                string path = Path.Combine(outputDirectory, reference.name + ".dll");
-                if (!File.Exists(path)
-                    || !string.Equals(
-                        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),
-                        reference.fingerprint,
-                        StringComparison.Ordinal
-                    )
-                ) {
-                    return false;
-                }
-            }
-        }
         result = new ScriptCompilationResult(
             success: true,
             diagnostics: diagnostics,
             outputDirectory: outputDirectory,
             moduleDeployments: CreateModuleDeployments(outputDirectory, sources)
-        );
+        )
+        {
+            artifactFingerprints = fingerprints
+        };
         TryTouchCacheDirectory(outputDirectory);
         return true;
+    }
+
+    private static string[] GetGenerationFiles(
+        ScriptSourceSet sources,
+        IEnumerable<string> dependencyFiles
+    ) {
+        var files = new List<string>(sources.assemblies.Count * 4 + 1);
+        files.Add("diagnostics.cache");
+        foreach (ScriptAssemblyInput assembly in sources.assemblies)
+        {
+            string dll = assembly.name + ".dll";
+            files.Add(dll);
+            files.Add(Path.ChangeExtension(dll, ".pdb"));
+            files.Add(Path.ChangeExtension(dll, ".xml"));
+            files.Add(GetTypeManifestPath(dll));
+        }
+        files.AddRange(dependencyFiles);
+        files.Sort(StringComparer.Ordinal);
+        return files.ToArray();
+    }
+
+    private static string[] GetAssemblyFiles(string assemblyName)
+    {
+        string dll = assemblyName + ".dll";
+        return
+        [
+            "diagnostics.cache",
+            dll,
+            Path.ChangeExtension(dll, ".pdb"),
+            Path.ChangeExtension(dll, ".xml"),
+            GetTypeManifestPath(dll)
+        ];
     }
 
     private static void DeleteStagingDirectory(string path)

@@ -2,9 +2,11 @@ using System;
 using System.Buffers;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Extensibility.Modules;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload;
@@ -72,5 +74,63 @@ public static class ScriptExecutionWorker
             CryptographicOperations.ZeroMemory(secret);
         }
         await serve(identity, channel, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Loads the project's verified assembly modules into this worker's initially empty module host.
+    /// </summary>
+    /// <param name="productBuildID">
+    /// The build identity of the installed Editor entry.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The launch-selected project directory.
+    /// </param>
+    /// <param name="modules">
+    /// The worker-owned module host, already configured with local catalog participants.
+    /// </param>
+    /// <param name="createModuleSource">
+    /// Creates a module source restricted to the supplied verified artifact directory.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels startup and the active worker.
+    /// </param>
+    /// <returns>
+    /// Completion after the Editor closes the connection and the worker can exit.
+    /// </returns>
+    public static Task RunCompilationAsync(
+        Guid productBuildID,
+        string projectDirectory,
+        ModuleHost modules,
+        Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(createModuleSource);
+        return RunAsync(productBuildID, ServeAsync, cancellationToken);
+
+        async Task ServeAsync(
+            ScriptExecutionIdentity _,
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            ScriptExecutionGeneration generation = await ScriptExecutionGeneration
+                .ReceiveAsync(channel, cancellationToken)
+                .ConfigureAwait(false);
+            string directory = await ScriptExecutionArtifacts
+                .VerifyAsync(projectDirectory, generation, cancellationToken)
+                .ConfigureAwait(false);
+            IModuleSource[] sources = generation.modules.Select(module => createModuleSource(module, directory)).ToArray();
+            if (sources.Length != 0)
+            {
+                using AssemblyReloadSession load = modules.BeginReload(sources);
+                load.Activate();
+                load.Complete();
+            }
+            await ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).ConfigureAwait(false);
+            if (await channel.ReadAsync(cancellationToken).ConfigureAwait(false) is not null)
+            {
+                throw new InvalidDataException("The script execution worker received an unsupported command.");
+            }
+        }
     }
 }

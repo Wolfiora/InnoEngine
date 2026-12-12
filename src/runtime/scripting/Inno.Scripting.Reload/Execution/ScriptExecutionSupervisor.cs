@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload;
@@ -52,6 +53,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// </param>
     /// <param name="prepare">
     /// Sends and validates the candidate's frozen inputs through its authenticated connection.
+    /// Preparation must observe cancellation before returning its artifact lease to this owner.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation and triggers candidate retirement.
@@ -93,7 +95,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 try
                 {
                     ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
-                    await prepare(channel, preparation.Token).WaitAsync(preparation.Token).ConfigureAwait(false);
+                    await prepare(channel, preparation.Token).ConfigureAwait(false);
                     preparation.Token.ThrowIfCancellationRequested();
                     if (slot.process.hasExited)
                     {
@@ -127,6 +129,43 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 artifactLease.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// Prepares the complete, published script closure in the candidate's private working directory.
+    /// </summary>
+    /// <param name="identity">
+    /// The candidate's product, session and generation.
+    /// </param>
+    /// <param name="projectDirectory">
+    /// The project directory shared with this worker launch.
+    /// </param>
+    /// <param name="compilation">
+    /// The successful compiler result whose artifact fingerprints must match.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation and retires the candidate.
+    /// </param>
+    /// <returns>
+    /// True when the loaded candidate is ready for publication.
+    /// </returns>
+    public ValueTask<bool> StageCompilationAsync(
+        ScriptExecutionIdentity identity,
+        string projectDirectory,
+        ScriptCompilationResult compilation,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(compilation);
+        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
+        return StageAsync(
+            identity,
+            artifacts,
+            (
+                channel,
+                token
+            ) => artifacts.PrepareAsync(compilation, channel, token),
+            cancellationToken
+        );
     }
 
     /// <summary>

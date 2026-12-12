@@ -880,7 +880,7 @@ public static partial class ArchitectureValidator
         {
             return "src/editor/panels";
         }
-        if (projectName is "Inno.Editor.Application" or "Inno.Editor.Interactive")
+        if (projectName is "Inno.Editor.Application" or "Inno.Editor.Interactive" or "Inno.Editor.ScriptExecution")
         {
             return "src/composition/editor";
         }

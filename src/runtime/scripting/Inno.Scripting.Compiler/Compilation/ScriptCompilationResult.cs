@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -72,6 +73,11 @@ public sealed class ScriptCompilationResult
     /// Gets the immutable module artifacts and dependency topology produced by this compilation.
     /// </summary>
     public IReadOnlyList<ScriptModuleDeployment> moduleDeployments { get; }
+
+    /// <summary>
+    /// Gets the relative generation artifact names and their SHA-256 fingerprints.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> artifactFingerprints { get; internal init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
     /// Gets assembly names compiled during this request instead of reused from the artifact cache.
