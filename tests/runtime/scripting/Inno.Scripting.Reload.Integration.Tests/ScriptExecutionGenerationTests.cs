@@ -80,6 +80,10 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
             Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await StageAsync(second, sceneSet));
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.True(await supervisor.RetireInactiveAsync());
             Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.False(supervisor.TryPublish(third, first));

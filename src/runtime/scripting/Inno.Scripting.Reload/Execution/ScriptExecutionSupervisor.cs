@@ -254,8 +254,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// The active generation that the owner prepared to replace, or null for initial publication.
     /// </param>
     /// <returns>
-    /// True if authority transferred. A busy supervisor, stale expectation, stale checkpoint or exited candidate returns false.
+    /// True if authority transferred, or false when publication is currently unavailable.
     /// </returns>
+    /// <remarks>
+    /// Replacing a live generation of the same session after an admitted frame requires its current checkpoint.
+    /// </remarks>
     public bool TryPublish(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive
@@ -272,7 +275,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame))
+            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame, active.identity.sessionID == candidate.sessionID))
             {
                 return false;
             }
@@ -601,11 +604,17 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
         }
 
-        internal bool TryCloseExchanges(long? expectedFrame)
-        {
+        internal bool TryCloseExchanges(
+            long? expectedFrame,
+            bool sameSession
+        ) {
             lock (m_exchanges)
             {
-                if (m_exchangeInFlight || expectedFrame is long frame && (m_faulted || m_frame != frame || process.hasExited))
+                if (m_exchangeInFlight || expectedFrame is long frame && (m_frame != frame || m_faulted || process.hasExited))
+                {
+                    return false;
+                }
+                if (sameSession && expectedFrame is null && m_frame != 0 && !m_faulted && !process.hasExited)
                 {
                     return false;
                 }
