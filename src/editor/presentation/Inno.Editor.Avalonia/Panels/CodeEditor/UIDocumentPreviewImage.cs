@@ -90,7 +90,8 @@ internal static class UIDocumentPreviewImage
             UIClipRectangle clip = command.scissor;
             canvas.ClipRect(SKRect.Create(clip.x, clip.y, clip.width, clip.height));
         }
-        canvas.DrawVertices(vertices, shader is null ? SKBlendMode.Src : SKBlendMode.Modulate, paint);
+        // Skia modulates vertex colors with the shader or the opaque white paint on untextured draws.
+        canvas.DrawVertices(vertices, SKBlendMode.Modulate, paint);
         canvas.Restore();
     }
 
