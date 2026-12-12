@@ -303,6 +303,9 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(second, first));
             Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
             Assert.Equal("11", File.ReadAllText(trace));
+            Assert.True(await supervisor.AdvanceFrameAsync(second, 0.02f));
+            Assert.Equal("21", File.ReadAllText(trace));
+            Assert.Equal("True", File.ReadAllText(trace + ".animation"));
             Assert.True(await supervisor.RetireInactiveAsync());
 
             bool CompileAndStage(
@@ -315,6 +318,7 @@ public sealed class ScriptExecutionGenerationTests
                 string script = Path.Combine(project, "Assets", "CheckpointBehavior.cs");
                 string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
                 File.WriteAllText(script, $$"""
+                    using InnoEngine.Animation;
                     using InnoEngine.Reflection;
                     using InnoEngine.Scene;
                     using InnoEngine.Serialization;
@@ -322,11 +326,21 @@ public sealed class ScriptExecutionGenerationTests
                     [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
                     public sealed class CheckpointBehavior : GameBehavior
                     {
+                        private AnimationPlaybackHandle m_playback;
+
                         [SerializableProperty]
                         public int count { get; set; }
 
+                        protected override void Awake()
+                            => m_playback = Animation.Play(new AnimationClipAsset { duration = 1 }, AnimationTarget.samplingOnly);
+
                         protected override void Update()
                         {
+                            if (!Animation.TryGetState(m_playback, out _, out float elapsed))
+                            {
+                                throw new System.InvalidOperationException("The worker did not retain its local animation playback.");
+                            }
+                            System.IO.File.WriteAllText({{path}} + ".animation", (elapsed > 0).ToString());
                             count += {{increment}};
                             System.IO.File.WriteAllText({{path}}, count.ToString());
                         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using Inno.Animation.Runtime;
 using Inno.Content;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
@@ -74,7 +75,13 @@ public static class EditorScriptExecution
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
             using RuntimeSession world = host.CreateSession(
-                new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content, randomSeed = sceneSet.randomSeed }
+                new RuntimeSessionOptions
+                {
+                    kind = RuntimeSessionKind.Play,
+                    contentStore = content,
+                    randomSeed = sceneSet.randomSeed,
+                    createSubsystems = static _ => [AnimationRuntime.CreateBinding()]
+                }
             );
             using IDisposable preparation = world.scenes.SuspendLifecycle();
             Restore(world, sceneSet);
