@@ -1,11 +1,33 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:docksplit="using:Dock.Controls.ProportionalStackPanel"
+        xmlns:edit="using:AvaloniaEdit"
+        xmlns:editing="using:AvaloniaEdit.Editing"
+        xmlns:rendering="using:AvaloniaEdit.Rendering"
+        xmlns:completion="using:AvaloniaEdit.CodeCompletion"
         xmlns:editor="using:Inno.Editor.Avalonia">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="EditorCodeForeground">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLineNumber">#606366</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCurrentLine">#323232</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeSelection">#214283</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCaret">#BBBBBB</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.keyword">#C49AE8</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.string">#6A8759</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.number">#6897BB</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.comment">#808080</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.documentation">#629755</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.method">#86BBF6</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.field">#9876AA</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.type">#70CBBB</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.parameter">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.local">#A9B7C6</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeError">#BC3F3C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeWarning">#BE9117</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBrace">#3B514D</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#26282C" />
             <GradientStop Offset="0.16" Color="#343D5E" />
@@ -14,10 +36,13 @@
           </LinearGradientBrush>
           <SolidColorBrush x:Key="EditorFrameBrush">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPanelBrush">#191A1C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCanvasBrush">#2B2B2B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCanvasGridBrush">#36383C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDialogBrush">#191A1C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInlineBrush">#212326</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDividerBrush">#26282C</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorDockSplitterBrush">#565A64</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterBrush">#35373C</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#565A64</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#A45B74</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#D1D3D9</SolidColorBrush>
@@ -26,6 +51,9 @@
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#42454D</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSceneRowBrush">#3B3E46</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#33363E</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#222427</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#3E3038</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionBodyBorderBrush">#383B42</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#4C4F56</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#C3C5CB</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#5F6269</SolidColorBrush>
@@ -50,6 +78,8 @@
           <SolidColorBrush x:Key="EditorAccentPointerOverBrush">#B44B60</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentPressedBrush">#96374B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFocusBrush">#DF7689</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphVectorBrush">#91A8DC</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphTextureBrush">#C499DC</SolidColorBrush>
           <SolidColorBrush x:Key="EditorProjectBadgeBrush">#6558D3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBrush">#26282C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#33353B</SolidColorBrush>
@@ -148,6 +178,24 @@
           <SolidColorBrush x:Key="ToolTipForeground">#D1D3D9</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="EditorCodeForeground">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeLineNumber">#75777A</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCurrentLine">#F5F8FE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeSelection">#C6DBFF</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeCaret">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.keyword">#683D91</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.string">#008000</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.number">#0000FF</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.comment">#808080</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.documentation">#3F7F5F</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.method">#22578D</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.field">#660E7A</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.type">#146C66</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.parameter">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="CodeSyntax.local">#202124</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeError">#C7222B</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeWarning">#8F6400</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCodeBrace">#D9EBE1</SolidColorBrush>
           <LinearGradientBrush x:Key="EditorTitleToolbarBrush" StartPoint="0%,50%" EndPoint="100%,50%">
             <GradientStop Offset="0" Color="#E9EAEE" />
             <GradientStop Offset="0.16" Color="#DADAF7" />
@@ -156,10 +204,13 @@
           </LinearGradientBrush>
           <SolidColorBrush x:Key="EditorFrameBrush">#E9EAEE</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPanelBrush">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCanvasBrush">#F2F2F2</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorCanvasGridBrush">#DFE1E6</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDialogBrush">#F7F8F9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInlineBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDividerBrush">#E9EAEE</SolidColorBrush>
-          <SolidColorBrush x:Key="EditorDockSplitterBrush">#AEB2BE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterBrush">#D2D5DC</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorDockSplitterHoverBrush">#AEB2BE</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="EditorDividerBrush" />
           <SolidColorBrush x:Key="DockTargetIndicatorBrush">#CB7698</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTextBrush">#000000</SolidColorBrush>
@@ -168,6 +219,9 @@
           <SolidColorBrush x:Key="EditorTreeGuideBrush">#C9CCD3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSceneRowBrush">#DFE2E9</SolidColorBrush>
           <SolidColorBrush x:Key="EditorInspectorSectionBrush">#E9EBF1</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionRowBrush">#F4F5F7</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionSelectedRowBrush">#F8E3EC</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorInspectorCollectionBodyBorderBrush">#D9DDE5</SolidColorBrush>
           <SolidColorBrush x:Key="EditorDisabledTextBrush">#9FA2A8</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarIconBrush">#73767C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorToolbarDisabledIconBrush">#C3C5CB</SolidColorBrush>
@@ -192,6 +246,8 @@
           <SolidColorBrush x:Key="EditorAccentPointerOverBrush">#F08BB3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorAccentPressedBrush">#DF5E92</SolidColorBrush>
           <SolidColorBrush x:Key="EditorFocusBrush">#AE3A68</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphVectorBrush">#3F64A3</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorGraphTextureBrush">#7A4592</SolidColorBrush>
           <SolidColorBrush x:Key="EditorProjectBadgeBrush">#564AC0</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBrush">#FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorPopupBorderBrush">#E9EAEE</SolidColorBrush>
@@ -336,6 +392,7 @@
     </ResourceDictionary>
   </Styles.Resources>
   <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorTrees.axaml" />
+  <StyleInclude Source="avares://Inno.Editor.Avalonia/Theme/EditorDisclosure.axaml" />
 
   <Style Selector=":is(Window)">
     <Setter Property="Background" Value="{DynamicResource EditorDialogBrush}" />
@@ -407,6 +464,12 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <Style Selector="TextBox[AcceptsReturn=False]">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox[IsEditable=False]">
+    <Setter Property="Padding" Value="12,2,0,2" />
+  </Style>
   <Style Selector="ComboBox:focus-visible:not(:error) /template/ Border#HighlightBackground">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
@@ -451,6 +514,9 @@
   <Style Selector="TextBlock.editor-glyph.object-icon">
     <Setter Property="FontSize" Value="20" />
   </Style>
+  <Style Selector="TextBlock.editor-glyph.inspector-lock-icon">
+    <Setter Property="FontSize" Value="17" />
+  </Style>
   <Style Selector="Grid.editor-icon-label">
     <Setter Property="ColumnSpacing" Value="6" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -465,6 +531,10 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorModuleIconBrush}" />
   </Style>
 
+  <Style Selector="StackPanel.inspector-body">
+    <Setter Property="Margin" Value="8,0" />
+    <Setter Property="Spacing" Value="3" />
+  </Style>
   <Style Selector="StackPanel.inspector-header">
     <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
     <Setter Property="Margin" Value="0" />
@@ -474,11 +544,92 @@
   </Style>
   <Style Selector="Grid.inspector-section">
     <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
+    <Setter Property="MinHeight" Value="27" />
+  </Style>
+  <Style Selector="Grid.inspector-component-header">
+    <Setter Property="Margin" Value="0,1,0,0" />
+    <Setter Property="ColumnSpacing" Value="3" />
+  </Style>
+  <Style Selector="Border.inspector-component-band">
+    <Setter Property="Margin" Value="-8,1,-8,0" />
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,1" />
+  </Style>
+  <Style Selector="Grid.inspector-component-header.inspector-component-band-content,
+                   Grid.inspector-section.inspector-property-header">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.inspector-section-body">
+    <Setter Property="Padding" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="FlyoutPresenter.inspector-color-popup">
+    <Setter Property="Background" Value="#2B2D30" />
+    <Setter Property="BorderBrush" Value="#4E5157" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+  <Style Selector="TextBox.inspector-color-input, ComboBox.inspector-color-input">
+    <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="4,0" />
+  </Style>
+  <Style Selector="TextBlock.inspector-color-caption">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="#A7ABB4" />
+  </Style>
+  <Style Selector="Button.inspector-color-recent">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBlock.inspector-section-title">
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.inspector-section-title:not(.inspector-foldout-title)">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.inspector-foldout-title.expanded">
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="StackPanel.inspector-group-fields">
+    <Setter Property="Spacing" Value="4" />
+  </Style>
+  <Style Selector="TextBlock.inspector-property-label">
+    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+    <Setter Property="Margin" Value="0,2,0,2" />
+  </Style>
+  <Style Selector="Border.inspector-label-divider">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Margin" Value="2,2" />
+  </Style>
+  <Style Selector="Border.inspector-label-divider:pointerover">
+    <Setter Property="Background" Value="{DynamicResource EditorDockSplitterHoverBrush}" />
   </Style>
   <Style Selector="StackPanel.inspector-fields">
-    <Setter Property="Margin" Value="10,5,8,6" />
+    <Setter Property="Margin" Value="0,3,0,4" />
     <Setter Property="Spacing" Value="3" />
+  </Style>
+  <Style Selector="Border.inspector-section-body > StackPanel.inspector-fields">
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <Style Selector="Border.inspector-help-box">
+    <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="Border.inspector-help-box > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+  </Style>
+  <Style Selector="StackPanel.inspector-extension-content > Button">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="StackPanel.inspector-asset-actions">
     <Setter Property="Margin" Value="0,8,0,2" />
@@ -490,15 +641,24 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="Padding" Value="8,0" />
   </Style>
-  <Style Selector="TextBox.inspector-input, ComboBox.inspector-input">
+  <Style Selector=".inspector-header StackPanel.inspector-asset-actions">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector=".inspector-header Button.inspector-asset-action, Button.inspector-section-action">
     <Setter Property="MinWidth" Value="0" />
-    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Padding" Value="5,0" />
+  </Style>
+  <Style Selector="TextBox.inspector-input, ComboBox.inspector-input, NumericUpDown.inspector-input">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="25" />
     <Setter Property="Padding" Value="4,0" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
-  <Style Selector="TextBox.inspector-input">
-    <Setter Property="VerticalContentAlignment" Value="Center" />
+  <Style Selector="CheckBox.inspector-input">
+    <Setter Property="MinHeight" Value="25" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="ComboBox.inspector-input /template/ PathIcon#DropDownGlyph">
     <Setter Property="Margin" Value="2,0,3,0" />
@@ -520,19 +680,55 @@
     <Setter Property="FontSize" Value="11" />
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
-  <Style Selector="ToggleButton.inspector-disclosure, Button.inspector-more">
+  <Style Selector="Button.inspector-more">
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="MinWidth" Value="20" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
-  <Style Selector="ToggleButton.inspector-disclosure:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-  </Style>
   <Style Selector="Button.inspector-add">
     <Setter Property="Margin" Value="0,9,0,5" />
     <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="Border.inspector-section-body.inspector-property-body">
+    <Setter Property="Padding" Value="0,2,0,2" />
+  </Style>
+  <Style Selector="Border.inspector-list-row Grid.inspector-property-header">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Grid.inspector-collection-section > Border.inspector-property-body,
+                   Border.inspector-list-row Border.inspector-property-body">
+    <Setter Property="Padding" Value="4,3" />
+  </Style>
+  <Style Selector="Border.inspector-list-row Border.inspector-property-body">
+    <Setter Property="Margin" Value="0,0,3,3" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorInspectorCollectionBodyBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
+  </Style>
+  <Style Selector="StackPanel.inspector-property-children">
+    <Setter Property="Margin" Value="15,0,0,0" />
+  </Style>
+  <Style Selector="Border.inspector-list-row">
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorCollectionRowBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorCompactCornerRadius}" />
+  </Style>
+  <Style Selector="Border.inspector-list-row.selected">
+    <Setter Property="Background" Value="{DynamicResource EditorInspectorCollectionSelectedRowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
+  </Style>
+  <Style Selector="Border.inspector-list-inline-row">
+    <Setter Property="Padding" Value="3,2" />
+  </Style>
+  <Style Selector="Button.inspector-list-button">
+    <Setter Property="MinWidth" Value="27" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource EditorRaisedBrush}" />
   </Style>
   <Style Selector="CheckBox, RadioButton">
     <Setter Property="MinHeight" Value="24" />
@@ -629,15 +825,24 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource EditorDisabledTextBrush}" />
   </Style>
+
   <Style Selector="Button.toolbar.icon">
     <Setter Property="Width" Value="30" />
     <Setter Property="Padding" Value="7" />
+  </Style>
+  <Style Selector="Button.toolbar.inspector-lock">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.asset-navigation">
     <Setter Property="Width" Value="28" />
     <Setter Property="Padding" Value="6" />
   </Style>
-  <Style Selector="Path.asset-navigation-icon, MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
+  <Style Selector="Path.asset-navigation-icon">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />
     <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
@@ -647,15 +852,13 @@
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
-  <Style Selector="Button.asset-navigation:disabled Path.asset-navigation-icon,
-                   MenuItem:disabled /template/ Path#PART_ChevronPath">
+  <Style Selector="Button.asset-navigation:disabled Path.asset-navigation-icon">
     <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="TextBox.asset-location">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Margin" Value="4,0,0,0" />
     <Setter Property="Padding" Value="0,0,7,0" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBox.asset-location.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorErrorBrush}" />
@@ -670,7 +873,7 @@
   <Style Selector="Grid.asset-grid-pane">
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
   </Style>
-  <Style Selector="Slider.asset-grid-zoom">
+  <Style Selector="Slider.editor-zoom">
     <Setter Property="Width" Value="56" />
     <Setter Property="Height" Value="20" />
     <Setter Property="Margin" Value="8,0,8,2" />
@@ -708,13 +911,14 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Slider.asset-grid-zoom:pointerover /template/ Thumb">
+  <Style Selector="Slider.editor-zoom:pointerover /template/ Thumb">
     <Setter Property="Background" Value="{DynamicResource EditorToolbarIconBrush}" />
   </Style>
-  <Style Selector="Slider.asset-grid-zoom:focus-visible /template/ Thumb">
+  <Style Selector="Slider.editor-zoom:focus-visible /template/ Thumb">
     <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
   </Style>
   <Style Selector="ListBox.asset-grid">
+    <Setter Property="Background" Value="{DynamicResource EditorCanvasBrush}" />
     <Setter Property="Padding" Value="6,4" />
   </Style>
   <Style Selector="ListBox.asset-grid ListBoxItem">
@@ -741,6 +945,9 @@
   <Style Selector="docksplit|ProportionalStackPanelSplitter">
     <Setter Property="Thickness" Value="1" />
     <Setter Property="Background" Value="{DynamicResource EditorDockSplitterBrush}" />
+  </Style>
+  <Style Selector="docksplit|ProportionalStackPanelSplitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource EditorDockSplitterHoverBrush}" />
   </Style>
   <Style Selector="Button:disabled TextBlock.editor-glyph">
     <Setter Property="Opacity" Value="0.4" />
@@ -770,15 +977,56 @@
   <Style Selector="MenuItem /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
   </Style>
-  <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
-    <Setter Property="Data" Value="{x:Static editor:EditorIcons.FORWARD_CHEVRON}" />
-    <Setter Property="Stretch" Value="None" />
-    <Setter Property="Fill" Value="Transparent" />
-  </Style>
   <Style Selector="ToolTip">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Padding" Value="8,6" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
+  </Style>
+  <Style Selector="edit|TextEditor.code-editor editing|TextArea /template/ ItemsControl">
+    <Setter Property="Background" Value="{DynamicResource EditorCanvasBrush}" />
+    <Setter Property="Padding" Value="6,0,4,0" />
+  </Style>
+  <Style Selector="completion|CompletionList.code-completion /template/ completion|CompletionListBox">
+    <Setter Property="Background" Value="{DynamicResource EditorRaisedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="ToolTip.code-hover, completion|CompletionTipContentControl">
+    <Setter Property="MaxWidth" Value="486" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Content="{TemplateBinding Content}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.code-doc-surface">
+    <Setter Property="Background" Value="{DynamicResource EditorPopupBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorPopupBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
+    <Setter Property="Padding" Value="12,10" />
+  </Style>
+  <Style Selector="Border.code-doc-divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource EditorPopupBorderBrush}" />
+  </Style>
+  <Style Selector="StackPanel.code-doc TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
+  <Style Selector="TextBlock.code-doc-signature">
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="TextBlock.code-doc-section">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Run.code-doc-parameter">
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="Foreground" Value="{DynamicResource CodeSyntax.parameter}" />
   </Style>
   <Style Selector="DocumentControl">
     <Style.Resources>
@@ -794,12 +1042,13 @@
     <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem">
-    <Setter Property="MinHeight" Value="28" />
-    <Setter Property="Margin" Value="6,6,0,6" />
-    <Setter Property="Padding" Value="10,1" />
-    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="12,0,8,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem:pointerover:not(:selected), DocumentTabStripItem:dragging:not(:selected)">
@@ -807,8 +1056,8 @@
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
   </Style>
   <Style Selector="DocumentTabStripItem:selected">
-    <Setter Property="Background" Value="{DynamicResource EditorTabSelectionBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource EditorTabBorderBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorMutedTextBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
   </Style>
 </Styles>

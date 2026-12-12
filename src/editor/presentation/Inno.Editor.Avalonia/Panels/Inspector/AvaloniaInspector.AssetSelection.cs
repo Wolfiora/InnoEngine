@@ -1,18 +1,59 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshAssetSelection()
-    {
-        object? selected = m_interactions.selection.selectedTarget;
+    private Action? m_updateNativeDocumentActions;
+
+    private bool TryRefreshAssetChild(
+        object? selected,
+        int count
+    ) {
+        if (count != 1 || selected is not AssetObject asset
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || assets.pipeline.GetChildInfo(asset.identity.persistentID) is not { } child
+            || !m_interactions.TryGetModule(out AssetFallbackInspection? fallback) || fallback is null
+        ) {
+            return false;
+        }
+        FinishInspectorEdit();
+        ClearPropertyDrawers();
+        m_inspectorSelection = [];
+        m_typeIcons.Clear();
+        m_inspectorInputs.Clear();
+        m_inspectorProperties.Children.Clear();
+
+        var (kind, rows, _) = fallback.Inspect(default, asset);
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            CreateTrackedIcon(
+                icons => (
+                    child.presentation.iconID is { } iconID
+                    ? icons.Resolve(iconID)
+                    : icons.GetTypeIcon(child.stableTypeID)
+                ),
+                IconIDs.FILE
+            ),
+            child.presentation.displayName,
+            asset.isMissing ? "Missing · " + kind : kind
+        );
+        AddFallbackRows([("Source", child.sourcePath.ToString()), .. rows], []);
+        return true;
+    }
+
+    private bool TryRefreshAssetSelection(
+        object? selected,
+        int count
+    ) {
         if (selected is not (AssetFileEntry or AssetObject))
         {
             return false;
@@ -24,53 +65,93 @@ internal sealed partial class AvaloniaInspector
         m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
-        if (m_interactions.selection.count > 1)
+        if (count > 1)
         {
-            m_inspectorProperties.Children.Add(
-                CreateInspectorTitleHeader(
-                    EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
-                    $"{m_interactions.selection.count} selected"
-                )
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
+                $"{count} selected"
             );
             return true;
         }
 
         if (selected is AssetFileEntry { isDirectory: true } folder)
         {
-            m_inspectorProperties.Children.Add(CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder"));
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder");
             return true;
         }
 
         AssetPath path = selected is AssetFileEntry file ? file.assetPath : ((AssetObject)selected).assetPath;
-        if (!path.isValid)
+        if (!m_interactions.TryGetModule(out AssetFallbackInspection? inspection) || inspection is null)
         {
-            m_inspectorProperties.Children.Add(
-                CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), selected.GetType().Name)
-            );
+            return false;
+        }
+        var (kind, rows, diagnostics) = inspection.Inspect(path, selected as AssetObject);
+        m_inspectorHeader.Content = path.isValid
+                                    ? CreateInspectorAssetHeader(path, kind)
+                                    : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+        if (TryAddDocumentInspector(path, selected))
+        {
             return true;
         }
-
-        AssetInfo? info = null;
-        string kind = "File";
-        if (m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null)
-        {
-            _ = assets.pipeline.TryGetInfo(path, out info);
-            if (assets.pipeline.TryGetAssetType(path, out Type? type) && type is not null)
-            {
-                kind = type.Name;
-            }
-        }
-        m_inspectorProperties.Children.Add(CreateInspectorAssetHeader(path, kind));
-        if (info?.diagnostics.Count > 0)
-        {
-            var diagnostics = new StackPanel { Classes = { "inspector-fields" } };
-            foreach (string diagnostic in info.diagnostics)
-            {
-                diagnostics.Children.Add(InspectorLabel(diagnostic));
-            }
-            m_inspectorProperties.Children.Add(diagnostics);
-        }
+        AddFallbackRows(rows, diagnostics);
         return true;
+    }
+
+    private bool TryAddDocumentInspector(
+        AssetPath path,
+        object selected
+    ) {
+        if (
+            !path.isValid || !IsInspectorVisible()
+            || Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
+            || (path.source == AssetSourceID.project && selected is AssetFileEntry { isReadOnly: true })
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || !assets.pipeline.TryGetInfo(path, out AssetInfo? info) || info is null || info.status == AssetImportStatus.Missing
+            || !assets.pipeline.TryGetAssetType(path, out Type? assetType) || assetType is null
+        ) {
+            return false;
+        }
+        try
+        {
+            if (m_interactions.OpenDocumentInspector(assetType, path, info.persistentID, TrackInspectorSelection()) is not { } inspector)
+            {
+                return false;
+            }
+            var target = new EditorInspectorTarget(assetPath: path, documentID: inspector.documentID, assetID: info.persistentID);
+            m_inspectorProperties.Children.Add(CreateRegisteredControls(inspector.content, target)!);
+            if (inspector.documentID != Guid.Empty)
+            {
+                m_inspectorProperties.Children.Add(CreateDataAssetActions(inspector.documentID, nativeDocument: true));
+            }
+            return true;
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            m_inspectorProperties.Children.Add(InspectorLabel(error.Message));
+            return false;
+        }
+    }
+
+    private void AddFallbackRows(
+        IReadOnlyList<(string label, string value)> rows,
+        IReadOnlyList<string> diagnostics
+    ) {
+        if (rows.Count == 0 && diagnostics.Count == 0)
+        {
+            return;
+        }
+        var fields = new StackPanel { Classes = { "inspector-fields" } };
+        foreach ((string label, string value) in rows)
+        {
+            fields.Children.Add(
+                CreateInspectorPropertyRow(label, new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap })
+            );
+        }
+        foreach (string diagnostic in diagnostics)
+        {
+            fields.Children.Add(new TextBlock { Text = diagnostic, TextWrapping = TextWrapping.Wrap });
+        }
+        m_inspectorProperties.Children.Add(fields);
     }
 
     private Control CreateInspectorAssetHeader(

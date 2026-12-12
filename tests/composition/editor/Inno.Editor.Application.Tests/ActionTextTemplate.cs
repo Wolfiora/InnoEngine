@@ -4,7 +4,7 @@ using Inno.Editor.Assets;
 
 namespace Inno.Editor.Application.Tests;
 
-[AssetCreationMenu("tests.action-text", "Test Text", ".txt", "Action Text")]
+[AssetCreationMenu("tests.action-text", "Test Text", ".txt", "Action Text", showInCreateMenu = false)]
 public sealed class ActionTextTemplate : AssetCreationTemplate<TextAsset>
 {
     public override byte[] Encode(

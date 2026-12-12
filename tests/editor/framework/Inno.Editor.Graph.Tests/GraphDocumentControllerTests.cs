@@ -6,7 +6,7 @@ using System.Text;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
@@ -79,7 +79,9 @@ public sealed class GraphDocumentControllerTests : IDisposable
         GraphEditorModule module = Assert.IsType<GraphEditorModule>(m_sink.module);
         Guid id = Guid.NewGuid();
         GraphDocumentController controller = module.OpenDocument(id, new GraphDocument(), m_runtime.interactions.history);
-        controller.AddNode("missing.extension.node", new GraphPosition(5, 7));
+        GraphNodeID nodeID = controller.AddNode("missing.extension.node", new GraphPosition(5, 7));
+        controller.MarkSaved();
+        controller.MoveNodes(new Dictionary<GraphNodeID, GraphPosition> { [nodeID] = new(10, 20) });
         byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
         ulong revision = controller.revision;
         var rejection = new RejectionParticipant(reject);
@@ -113,11 +115,41 @@ public sealed class GraphDocumentControllerTests : IDisposable
         Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
         Assert.Equal(revision, controller.revision);
         Assert.True(controller.isDirty);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.False(controller.isDirty);
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.True(controller.isDirty);
         Assert.Equal(GenerationState.Ready, m_modules.generations.state);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Empty(controller.document.nodes);
+        Assert.True(controller.isDirty);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Single(controller.document.nodes);
+        Assert.False(controller.isDirty);
+    }
+
+    [Fact]
+    public void CleanRebindReplacesSavedContentAndDirtyRebindPreservesIt()
+    {
+        GraphEditorModule module = Assert.IsType<GraphEditorModule>(m_sink.module);
+        IEditorHistory history = m_runtime.interactions.history;
+        Guid id = Guid.NewGuid();
+        GraphDocumentController controller = module.OpenDocument(id, new GraphDocument(), history);
+        var replacement = new GraphDocument();
+        var node = new GraphNodeRecord(new GraphNodeID("rebound"), "tests.node");
+        replacement.AddNode(node);
+
+        module.RebindDocument(id, replacement);
+        Assert.False(controller.isDirty);
+        controller.MoveNodes(new Dictionary<GraphNodeID, GraphPosition> { [node.id] = new(10, 20) });
+        module.RebindDocument(id, new GraphDocument());
+        Assert.True(controller.isDirty);
+        Assert.Equal(new GraphPosition(10, 20), controller.document.FindNode(node.id)!.position);
+
+        Assert.True(history.Undo().succeeded);
+        Assert.False(controller.isDirty);
+        Assert.Equal(default, controller.document.FindNode(node.id)!.position);
     }
 
     [Fact]
@@ -283,6 +315,7 @@ public sealed class GraphDocumentControllerTests : IDisposable
         Assert.True(controller.isDirty);
         Assert.True(history.Redo().succeeded);
         Assert.Equal(new GraphPosition(10, 20), controller.document.FindNode(node)!.position);
+        Assert.False(controller.isDirty);
     }
 
     [Fact]

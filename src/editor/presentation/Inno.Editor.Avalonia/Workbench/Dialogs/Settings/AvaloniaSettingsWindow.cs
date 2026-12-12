@@ -20,11 +20,11 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
     private readonly IEditorInteractionHost m_interactions;
-    private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
+    private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
     private readonly TextBlock m_noResults = new() { Classes = { "secondary" }, Text = "No matching settings", Margin = new Thickness(8) };
-    private readonly StackPanel m_fields = new() { Spacing = 10 };
+    private readonly StackPanel m_fields = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE }, Spacing = 10 };
     private readonly TextBlock m_error = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Button m_apply = new() { Classes = { "accent" }, Content = "Apply" };
     private readonly List<Button> m_resetButtons = [];
@@ -36,7 +36,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     internal AvaloniaSettingsWindow(
         SettingsEditSession session,
         IEditorInteractionHost interactions,
-        Func<DragEventArgs, AssetPath?> resolveAssetDrag,
+        Func<DragEventArgs, Guid?> resolveAssetDrag,
         Action<Action> enqueue
     ) {
         m_session = session;
@@ -179,6 +179,27 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private void AddField(SettingsField field)
     {
+        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field);
+        if (editor is null && CreateExtensionField(field) is { } extension)
+        {
+            var header = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnSpacing = 8
+            };
+            var title = new TextBlock
+            {
+                Classes = { "inspector-section-title" },
+                Text = field.label,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ToolTip.SetTip(title, field.description);
+            Add(header, title, row: 0, column: 0);
+            Add(header, CreateResetButton(field, () => m_session.Reset(field)), row: 0, column: 1);
+            m_fields.Children.Add(new StackPanel { Spacing = 4, Children = { header, extension } });
+            return;
+        }
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*,Auto"), ColumnSpacing = 8 };
         var label = new TextBlock
         {
@@ -188,7 +209,6 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         };
         ToolTip.SetTip(label, field.description);
         Add(row, label, row: 0, column: 0);
-        Control? editor = CreateBuildField(field) ?? CreateProjectField(field) ?? CreateEditorField(field) ?? CreateExtensionField(field);
         if (editor is not null)
         {
             Add(row, editor, row: 0, column: 1);

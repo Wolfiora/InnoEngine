@@ -86,7 +86,12 @@ internal sealed partial class EditorWorkbench
                 {
                     if (view.content is { } content)
                     {
-                        PresentPanel(panel, content, () => CreatePanelContent(content));
+                        PresentPanel(
+                            panel,
+                            content,
+                            () => CreatePanelContent(content, view.fillsPanel),
+                            view.opensInDocumentArea ? AvaloniaDockRegion.Center : AvaloniaDockRegion.Right
+                        );
                     }
                 });
             }
@@ -115,7 +120,7 @@ internal sealed partial class EditorWorkbench
 
     private void UpdateRail(
         DockControl dock,
-        StackPanel rail
+        AvaloniaDockRail rail
     ) {
         (string id, string title, bool active)[] panels = m_dock.RailPanels(dock).ToArray();
         if (m_railPanels.TryGetValue(rail, out var previous) && previous.SequenceEqual(panels))
@@ -141,10 +146,12 @@ internal sealed partial class EditorWorkbench
             ));
             rail.Children.Add(button);
         }
+        m_dock.RestoreRailMarker(rail);
     }
 
     private void UpdateDockRegions()
     {
+        m_dock.RefreshRailPreview();
         UpdateRail(LeftDock, LeftRail);
         UpdateRail(RightDock, RightRail);
         UpdateRail(BottomDock, BottomRail);
@@ -192,7 +199,7 @@ internal sealed partial class EditorWorkbench
         EditorPanelExtension panel,
         object content,
         Func<Control> createContent,
-        AvaloniaDockRegion home = AvaloniaDockRegion.Right
+        AvaloniaDockRegion home
     ) {
         if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
@@ -203,10 +210,14 @@ internal sealed partial class EditorWorkbench
         m_dock.Show(panel.id, panel.title, mounted.control, home, panel.TakeFocusRequest());
     }
 
-    private ScrollViewer CreatePanelContent(EditorPanelContent content)
-        => new()
-    {
-        Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
-        Padding = new Thickness(12)
-    };
+    private Control CreatePanelContent(
+        EditorPanelContent content,
+        bool fillsPanel
+    ) => fillsPanel
+         ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
+         : new ScrollViewer
+         {
+             Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+             Padding = AvaloniaContentControls.PANEL_CONTENT_INSET
+         };
 }

@@ -38,6 +38,29 @@ internal sealed class AvaloniaWindowInput
         window.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
+    internal static EngineMouseButton? GetButton(PointerUpdateKind update)
+        => update switch
+    {
+        PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => EngineMouseButton.Left,
+        PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased => EngineMouseButton.Right,
+        PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased => EngineMouseButton.Middle,
+        PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton1Released => EngineMouseButton.XButton1,
+        PointerUpdateKind.XButton2Pressed or PointerUpdateKind.XButton2Released => EngineMouseButton.XButton2,
+        _ => null
+    };
+
+    internal static KeyModifier GetModifiers(KeyModifiers modifiers)
+    {
+        KeyModifier result = KeyModifier.None;
+        if ((modifiers & KeyModifiers.Alt) != 0) result |= KeyModifier.Alt;
+        if ((modifiers & KeyModifiers.Control) != 0) result |= KeyModifier.Control;
+        if ((modifiers & KeyModifiers.Shift) != 0) result |= KeyModifier.Shift;
+        if ((modifiers & KeyModifiers.Meta) != 0) result |= KeyModifier.Super;
+        return result;
+    }
+
+    internal static KeyCode GetPhysicalKey(PhysicalKey key) => KEYS.GetValueOrDefault(key);
+
     private void OnDeactivated(
         object? sender,
         EventArgs args
@@ -113,27 +136,6 @@ internal sealed class AvaloniaWindowInput
     {
         Point point = args.GetPosition(m_window);
         m_enqueue(new MouseMovedEvent(m_windowID, (float)point.X, (float)point.Y));
-    }
-
-    private static EngineMouseButton? GetButton(PointerUpdateKind update)
-        => update switch
-    {
-        PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => EngineMouseButton.Left,
-        PointerUpdateKind.RightButtonPressed or PointerUpdateKind.RightButtonReleased => EngineMouseButton.Right,
-        PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.MiddleButtonReleased => EngineMouseButton.Middle,
-        PointerUpdateKind.XButton1Pressed or PointerUpdateKind.XButton1Released => EngineMouseButton.XButton1,
-        PointerUpdateKind.XButton2Pressed or PointerUpdateKind.XButton2Released => EngineMouseButton.XButton2,
-        _ => null
-    };
-
-    private static KeyModifier GetModifiers(KeyModifiers modifiers)
-    {
-        KeyModifier result = KeyModifier.None;
-        if ((modifiers & KeyModifiers.Alt) != 0) result |= KeyModifier.Alt;
-        if ((modifiers & KeyModifiers.Control) != 0) result |= KeyModifier.Control;
-        if ((modifiers & KeyModifiers.Shift) != 0) result |= KeyModifier.Shift;
-        if ((modifiers & KeyModifiers.Meta) != 0) result |= KeyModifier.Super;
-        return result;
     }
 
     private static Dictionary<PhysicalKey, KeyCode> MapPhysicalKeys()

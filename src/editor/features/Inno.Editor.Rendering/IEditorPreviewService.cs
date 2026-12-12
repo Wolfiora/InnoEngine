@@ -39,7 +39,7 @@ public interface IEditorPreviewService
     void ReleaseRendered(string viewportID);
 
     /// <summary>
-    /// Tries to resolve a standalone texture preview without blocking target compilation.
+    /// Requests frame preparation of a standalone texture preview. Poll until a handle is available.
     /// </summary>
     /// <param name="texture">
     /// Texture asset to preview.
@@ -56,7 +56,7 @@ public interface IEditorPreviewService
     );
 
     /// <summary>
-    /// Tries to resolve a named texture artifact preview without blocking target compilation.
+    /// Requests frame preparation of a named texture artifact preview. Poll until a handle is available.
     /// </summary>
     /// <param name="texture">
     /// Stable named texture artifact reference.
@@ -79,6 +79,17 @@ public interface IEditorPreviewService
         int pixelHeight,
         out EditorPreviewHandle handle
     );
+
+    /// <summary>
+    /// Checks whether the host still recognizes this handle for the current device generation.
+    /// </summary>
+    /// <param name="handle">
+    /// The borrowed preview handle to check.
+    /// </param>
+    /// <returns>
+    /// True if the handle has not been released or superseded.
+    /// </returns>
+    bool IsReady(EditorPreviewHandle handle);
 
     /// <summary>
     /// Draws one current-generation preview into the active presentation surface.

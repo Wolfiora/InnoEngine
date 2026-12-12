@@ -1,0 +1,23 @@
+using Inno.Core.Collections;
+using Inno.Scripting.Api;
+
+[assembly: ScriptingApiNamespace("InnoEngine.Graphs", "Inno.Core.Collections", ScriptingApiScope.Runtime)]
+
+[assembly: ScriptingApiExport(typeof(GraphNodeID), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphEdgeID), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphPortID), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphPosition), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphSerializedValue), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphNodeRecord), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphEndpoint), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphEdgeRecord), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphDocument), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphPortDirection), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphPortCapacity), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphPortDefinition), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphNodeDefinition), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IGraphNodeDefinitionResolver), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IGraphTypeConversion), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphDiagnostic), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphValidationResult), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphValidator), ScriptingApiScope.Runtime)]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -141,7 +142,7 @@ public static partial class EditorValueCodec
                 throw new NotSupportedException("An explicit converter owns this parameter; no structural JSON contract is available.");
             }
             return metadata.collection is SerializationCollectionMetadata collection
-                   ? ReadCollection(value, collection, serialization, references, path, ref remaining)
+                   ? ReadCollection(value, collection, serialization, references, path, ref remaining, type)
                    : ReadObject(value, metadata, serialization, references, path, ref remaining);
         }
         catch (Exception exception) when (exception is FormatException or OverflowException or InvalidOperationException)
@@ -193,7 +194,8 @@ public static partial class EditorValueCodec
         SerializationRegistry serialization,
         IEditorValueReferences? references,
         string path,
-        ref int remaining
+        ref int remaining,
+        Type type
     ) {
         if (collection.keyType is null)
         {
@@ -207,7 +209,16 @@ public static partial class EditorValueCodec
             {
                 entries.Add(ReadValue(element, collection.elementType, serialization, references, $"{path}[{index++}]", ref remaining));
             }
-            return collection.buildSequence!(entries);
+            object sequence = collection.buildSequence!(entries);
+            if (IsSet(type))
+            {
+                if (((IEnumerable)sequence).Cast<object?>().Count() != entries.Count)
+                {
+                    throw new ArgumentException($"{path} cannot contain duplicate values.");
+                }
+                ValidateSetNames(entries, collection.elementType, serialization, path);
+            }
+            return sequence;
         }
         List<KeyValuePair<object?, object?>> pairs = [];
         if (collection.keyType == typeof(string) && value.ValueKind == JsonValueKind.Object)
@@ -273,5 +284,49 @@ public static partial class EditorValueCodec
             }
         }
         return collection.buildMap!(pairs);
+    }
+
+    private static void ValidateSetNames(
+        IReadOnlyList<object?> entries,
+        Type type,
+        SerializationRegistry serialization,
+        string path
+    ) {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (entries.Count < 2 || type.IsEnum || ParameterKind(type) != EditorActionValueKind.Opaque)
+        {
+            return;
+        }
+        SerializationTypeMetadata metadata = serialization.GetMetadata(type);
+        if (metadata.requiresConverter || metadata.collection is not null)
+        {
+            return;
+        }
+        SerializationMemberMetadata? member = FindName("name") ?? FindName("property");
+        if (member is null)
+        {
+            return;
+        }
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (object? entry in entries)
+        {
+            if (entry is not null && member.GetValue(entry) is string name && !string.IsNullOrWhiteSpace(name) && !names.Add(name))
+            {
+                throw new ArgumentException($"{path} cannot contain duplicate names.");
+            }
+        }
+
+        SerializationMemberMetadata? FindName(string key)
+        {
+            foreach (SerializationMemberMetadata candidate in metadata.members)
+            {
+                if (candidate.type == typeof(string) && (candidate.visibility & PropertyVisibility.Serialize) != 0
+                    && string.Equals(candidate.name, key, StringComparison.OrdinalIgnoreCase)
+                ) {
+                    return candidate;
+                }
+            }
+            return null;
+        }
     }
 }

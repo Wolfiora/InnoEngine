@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
@@ -55,6 +56,97 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     object? focusedTarget { get; }
 
     /// <summary>
+    /// Gets the current generation's available Scene modes in toolbar order.
+    /// </summary>
+    /// <returns>
+    /// Metadata only; this does not lease extension instances.
+    /// </returns>
+    IReadOnlyList<EditorSceneModeAttribute> GetSceneModes();
+
+    /// <summary>
+    /// Updates a viewport's mode when its active scene changes or its previous mode retires.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="activeSceneID">
+    /// The active scene's persistent identity, or null if there is no active scene.
+    /// </param>
+    /// <param name="containsComponent">
+    /// A synchronous query of whether the active scene contains a component assignable to a type.
+    /// </param>
+    /// <returns>
+    /// The active mode ID, or null when no eligible mode is installed.
+    /// </returns>
+    string? UpdateSceneMode(
+        EditorSceneViewportSession viewport,
+        Guid? activeSceneID,
+        Func<Type, bool> containsComponent
+    );
+
+    /// <summary>
+    /// Activates a mode and remembers it as the explicit choice for this viewport and active scene.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="modeID">
+    /// The stable ID of an installed mode.
+    /// </param>
+    /// <returns>
+    /// True if the requested mode is available and active.
+    /// </returns>
+    bool SelectSceneMode(
+        EditorSceneViewportSession viewport,
+        string modeID
+    );
+
+    /// <summary>
+    /// Gets the current generation's tools registered for a Scene mode.
+    /// </summary>
+    /// <param name="modeID">
+    /// The selected mode's stable registration ID.
+    /// </param>
+    /// <returns>
+    /// Compatible tool metadata in toolbar order.
+    /// </returns>
+    IReadOnlyList<EditorSceneToolAttribute> GetSceneTools(string modeID);
+
+    /// <summary>
+    /// Activates a registered Scene mode and leases its session to the viewport.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="modeID">
+    /// The selected mode's stable registration ID.
+    /// </param>
+    /// <returns>
+    /// True if the requested mode opened, or false if unavailable.
+    /// </returns>
+    bool OpenSceneMode(
+        EditorSceneViewportSession viewport,
+        string modeID
+    );
+
+    /// <summary>
+    /// Activates or deselects a registered tool compatible with the viewport's mode.
+    /// </summary>
+    /// <param name="viewport">
+    /// The viewport using this interaction host.
+    /// </param>
+    /// <param name="toolID">
+    /// The tool's stable registration ID, or null to clear tool selection.
+    /// </param>
+    /// <returns>
+    /// True if the requested selection was applied.
+    /// </returns>
+    bool OpenSceneTool(
+        EditorSceneViewportSession viewport,
+        string? toolID
+    );
+
+    /// <summary>
     /// Resolves an active feature module for immediate use in the current Editor callback.
     /// </summary>
     /// <typeparam name="TModule">
@@ -90,6 +182,23 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// The started module, or <see langword="null"/> if it is unavailable.
     /// </returns>
     EditorModule? FindModule(string id);
+
+    /// <summary>
+    /// Finds a language provider available in the active extension generation.
+    /// </summary>
+    /// <param name="languageID">
+    /// The stable language identifier declared by the provider.
+    /// </param>
+    /// <param name="displayName">
+    /// The provider's presentation name, or null when unavailable.
+    /// </param>
+    /// <returns>
+    /// The active provider, or null when unavailable.
+    /// </returns>
+    IEditorTextLanguageProvider? FindTextLanguage(
+        string languageID,
+        out string? displayName
+    );
 
     /// <summary>
     /// Notifies the borrowed module after applying its configuration.
@@ -378,6 +487,32 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     EditorPanelContent? OpenInspector(
         Type targetType,
         EditorInspectorTarget target,
+        Func<bool> isCurrent
+    );
+
+    /// <summary>
+    /// Opens a registered Inspector for a native asset, without opening a draft for installed sources.
+    /// </summary>
+    /// <param name="targetType">
+    /// The imported asset type used to resolve the Inspector registration.
+    /// </param>
+    /// <param name="path">
+    /// The current source path of the selected asset.
+    /// </param>
+    /// <param name="assetID">
+    /// The persistent source asset identity.
+    /// </param>
+    /// <param name="isCurrent">
+    /// Whether the presentation still owns this selection interval.
+    /// </param>
+    /// <returns>
+    /// The host-owned content with its editable document identity, or an empty identity for
+    /// a read-only asset. Returns null when the standard Inspector should be used.
+    /// </returns>
+    (EditorPanelContent content, Guid documentID)? OpenDocumentInspector(
+        Type targetType,
+        AssetPath path,
+        Guid assetID,
         Func<bool> isCurrent
     );
 

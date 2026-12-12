@@ -83,7 +83,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.False(configuration.Inspect(MODULE).Single(value => value.field.name == "version").field.canWrite);
         var pluginFont = new AssetPath(new AssetSourceID(PLUGIN), FONT);
         (DataAssetProperty field, string? revision) field = configuration.Inspect(MODULE).Single(value => value.field.name == "font");
-        (AssetPath path, string token) choice = Assert.Single(configuration.GetReferenceChoices(field.field.contracts[0].contract));
+        AssetReferenceChoice choice = Assert.Single(configuration.GetReferenceChoices(field.field.contracts[0].contract));
         Assert.Equal(pluginFont, choice.path);
         Assert.False(EditFont($"\"asset/{fontID:D}/{Guid.NewGuid():D}\"").succeeded);
         Assert.Equal("null", configuration.Inspect(MODULE).Single(value => value.field.name == "font").field.json);
@@ -149,7 +149,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.True(fixture.assets.TryGetInfo(AssetPath.Project(TEST_FONT), out AssetInfo? testsFont));
         Assert.NotNull(testsFont);
         Assert.False(EditFont($"\"asset/{testsFont.persistentID:D}/{testsFont.stableAssetTypeID:D}\"").succeeded);
-        (AssetPath path, string token) local = configuration
+        AssetReferenceChoice local = configuration
             .GetReferenceChoices(field.field.contracts[0].contract)
             .Single(value => value.path == localPath);
         EditorActionResult assignLocal = EditFont($"\"{local.token}\"");

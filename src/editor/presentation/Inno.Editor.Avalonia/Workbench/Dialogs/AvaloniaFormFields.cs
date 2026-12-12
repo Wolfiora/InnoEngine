@@ -4,7 +4,7 @@ using System.Linq;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Inno.Assets;
+using Inno.Editor.Assets;
 
 namespace Inno.Editor.Avalonia;
 
@@ -92,12 +92,12 @@ internal static class AvaloniaFormFields
     internal static ComboBox SelectAssetReference(
         string label,
         string? token,
-        Func<IReadOnlyList<(AssetPath path, string token)>> readChoices,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<IReadOnlyList<AssetReferenceChoice>> readChoices,
+        Func<DragEventArgs, Guid?> resolveDrag,
         Action<string?> update
     ) {
         var input = new ComboBox { PlaceholderText = "Unavailable" };
-        IReadOnlyList<(AssetPath path, string token)> choices = readChoices();
+        IReadOnlyList<AssetReferenceChoice> choices = readChoices();
         bool refreshing = false;
         ShowChoices();
         AutomationProperties.SetName(input, label);
@@ -154,7 +154,7 @@ internal static class AvaloniaFormFields
 
         void RefreshChoices()
         {
-            IReadOnlyList<(AssetPath path, string token)> current = readChoices();
+            IReadOnlyList<AssetReferenceChoice> current = readChoices();
             if (!choices.SequenceEqual(current))
             {
                 choices = current;
@@ -169,7 +169,7 @@ internal static class AvaloniaFormFields
             int selected = token is null ? 0 : -1;
             for (int index = 0; index < choices.Count; index++)
             {
-                labels[index + 1] = choices[index].path.ToString();
+                labels[index + 1] = choices[index].label;
                 if (choices[index].token == token)
                 {
                     selected = index + 1;
@@ -192,8 +192,8 @@ internal static class AvaloniaFormFields
 
         string? FindDraggedToken(DragEventArgs args)
         {
-            AssetPath? dropped = resolveDrag(args);
-            return choices.FirstOrDefault(choice => choice.path == dropped).token;
+            Guid? dropped = resolveDrag(args);
+            return choices.FirstOrDefault(choice => choice.persistentID == dropped).token;
         }
     }
 }

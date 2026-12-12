@@ -232,7 +232,7 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
         sequence,
         EditorConsoleEntryKind.Log,
         entry.level,
-        $"{entry.domain}/{entry.scope}",
+        entry.origin,
         string.Empty,
         string.Empty,
         entry.category,

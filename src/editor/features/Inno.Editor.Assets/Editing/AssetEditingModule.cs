@@ -86,7 +86,28 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Gets the current immutable creation menu declarations without retaining template instances.
     /// </summary>
     public IReadOnlyList<AssetCreationMenuAttribute> creationTemplates
-        => m_creations.templates.Select(static registration => registration.declaration).ToArray();
+        => m_creations.templates
+            .Where(static registration => registration.declaration.showInCreateMenu)
+            .Select(static registration => registration.declaration)
+            .ToArray();
+
+    /// <summary>
+    /// Lists references for a neutral asset declaration captured by an Editor value contract.
+    /// </summary>
+    /// <param name="contract">
+    /// The exact reference contract from the property snapshot.
+    /// </param>
+    /// <param name="scope">
+    /// The maximum visibility scope of the field.
+    /// </param>
+    /// <returns>
+    /// Mounted paths and persistent asset reference tokens.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
+        string contract,
+        AssetDeploymentScope scope
+    ) => AssetReferenceChoices.Read(m_pipeline, scope, type => DataAssetDocuments.MatchesType(type, contract));
 
     /// <summary>
     /// Lists selectable references for a declared asset type in the supplied deployment scope.
@@ -104,7 +125,7 @@ public sealed partial class AssetEditingModule : EditorModule
     /// Mounted paths and persistent asset reference tokens.
     /// </returns>
     [ScriptingApiIgnore]
-    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         Type assetType,
         AssetDeploymentScope scope,
         AssetPath? owner = null

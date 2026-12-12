@@ -25,6 +25,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest, bool> m_execute;
     private readonly Action<string?> m_reportStatus;
+    private readonly AvaloniaItemActions m_itemActions;
     private readonly Dictionary<EditorObjectReference, TreeViewItem> m_items = [];
     private readonly List<(Guid typeID, TextBlock label)> m_typeIcons = [];
     private bool m_syncingSelection;
@@ -39,11 +40,13 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         m_enqueue = enqueue;
         m_execute = execute;
         m_reportStatus = reportStatus;
+        m_itemActions = new AvaloniaItemActions(interactions, request => enqueue(() => execute(request, false)));
         Classes.Add("hierarchy");
         Margin = new Thickness(0, 0, 0, 4);
         SelectionMode = SelectionMode.Multiple;
         SelectionChanged += OnHierarchySelectionChanged;
         ContextRequested += OnHierarchyContextRequested;
+        m_itemActions.Bind(this, () => ItemActions(SelectedItem as TreeViewItem), () => SelectedItem as TreeViewItem);
         BindHierarchyDragDrop();
     }
 
@@ -85,6 +88,9 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     protected override Type StyleKeyOverride => typeof(TreeView);
 
     internal EditorPlayModeState playState { get; set; }
+
+    internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
+        => m_items.GetValueOrDefault(reference)?.Tag as SceneObjectSnapshot;
 
     internal SceneObjectSnapshot[] SyncSelection()
     {
@@ -195,9 +201,13 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     ) {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
         EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcons.Resolve(IconIDs.OBJECT);
-        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph);
+        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
+        m_itemActions.BindRename(
+            InlineEditableCaption.ReplaceLabel(header, caption),
+            () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default
+        );
         if (isScene)
         {
             item.Classes.Add("scene-row");
@@ -280,12 +290,19 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     ) {
         TreeViewItem? item = (args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(this, out _);
+        item ??= pointer ? null : SelectedItem as TreeViewItem;
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         AddCreation("New Scene", new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         AddCreation(
             "Create Object",
             new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, item?.Tag is SceneObjectSnapshot target ? [target.scene] : null)
         );
+        AvaloniaItemActions.Selection actions = ItemActions(item);
+        if (item is not null && (actions.rename is not null || actions.delete is not null))
+        {
+            menu.Items.Add(new Separator());
+            m_itemActions.AddMenu(menu, item, actions);
+        }
         args.Handled = true;
         menu.Open(pointer || item is null ? this : item);
 
@@ -300,5 +317,28 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             ) => m_enqueue(() => m_execute(request, true));
             menu.Items.Add(entry);
         }
+    }
+
+    private AvaloniaItemActions.Selection ItemActions(TreeViewItem? item)
+    {
+        if (item?.Tag is not SceneObjectSnapshot { isEditable: true } target)
+        {
+            return default;
+        }
+        SceneObjectSnapshot[] selected = SelectedItems.Contains(item)
+                                         ? SelectedItems.OfType<TreeViewItem>()
+                                             .Select(static row => row.Tag)
+                                             .OfType<SceneObjectSnapshot>()
+                                             .ToArray()
+                                         : [target];
+        EditorObjectReference[] references = selected.Select(static row => row.reference).ToArray();
+        EditorActionRequest? delete = selected.All(static row => row.kind == SceneObjectKind.Object && row.isEditable)
+                                      ? new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, references)
+                                      : null;
+        return new AvaloniaItemActions.Selection(
+            target.name,
+            selected.Length == 1 ? value => m_interactions.CreateRequest(SceneActionIDs.RENAME, value, [target.reference]) : null,
+            delete
+        );
     }
 }

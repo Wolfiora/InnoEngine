@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
 using Inno.Editor.Interactions;
@@ -10,7 +12,16 @@ internal sealed partial class EditorWorkbench
 {
     private Guid m_shaderDocumentToOpen;
 
-    internal AvaloniaShaderGraphPanel CreateShaderGraph() => new(m_interactions, m_presentation, m_pending.Enqueue);
+    internal AvaloniaShaderGraphPanel CreateShaderGraph()
+        => new(
+            m_interactions,
+            m_pending.Enqueue,
+            m_inspector.PublishShaderSelection,
+            m_inspector.GetShaderCheckUnavailableReason,
+            m_inspector.RequestShaderCheck,
+            OpenCodeAsset,
+            () => m_menuNeedsRefresh = true
+        );
 
     internal Guid TakeShaderDocumentToOpen()
     {
@@ -22,16 +33,41 @@ internal sealed partial class EditorWorkbench
     private void OpenShaderGraph(EditorObjectReference reference)
     {
         if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? value)
-            || value is not AssetFileEntry entry || entry.identity.persistentID != reference.persistentID
-            || !m_interactions.TryGetModule(out ShaderDocuments? documents) || documents is null
-            || !documents.TryGet(entry, out ShaderDocument source)
+            || value is null || value.identity.persistentID != reference.persistentID
         ) {
+            return;
+        }
+        AssetPath path = value switch
+        {
+            AssetObject asset => asset.assetPath,
+            AssetFileEntry file => file.assetPath,
+            _ => default
+        };
+        if (!path.isValid)
+        {
+            return;
+        }
+        EditorDocumentContext? document = m_interactions.documents.documents.FirstOrDefault(
+            candidate => candidate.assetPath == path.ToString() && EditorTextDocuments.Find(m_interactions, candidate) is not null
+        );
+        if (document is not null)
+        {
+            OpenCodeDocument(document.documentID);
+            return;
+        }
+        if (document is null && m_interactions.TryGetModule(out ShaderDocuments? documents)
+            && value is AssetFileEntry entry && documents is not null && documents.TryGet(entry, out ShaderDocument source)
+        ) {
+            document = m_interactions.documents.documents.FirstOrDefault(candidate => candidate.documentID == source.documentID);
+        }
+        if (document is null)
+        {
             return;
         }
         if (!m_interactions.For("editor/global").Execute("editor/open-panel", ShaderGraphPanel.ID).succeeded)
         {
             return;
         }
-        m_shaderDocumentToOpen = source.documentID;
+        m_shaderDocumentToOpen = document.documentID;
     }
 }

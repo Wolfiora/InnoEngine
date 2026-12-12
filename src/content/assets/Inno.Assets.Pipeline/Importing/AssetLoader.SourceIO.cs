@@ -225,12 +225,13 @@ public sealed partial class AssetLoader
                          ? (int)AssetSourceKind.Directory
                          : (int)AssetSourceKind.File,
             importerId = meta.importerId,
-            importerSettingsBytes = existing?.importerSettingsBytes ?? []
+            importerSettingsBytes = existing?.importerSettingsBytes ?? [],
+            childContributorSettings = existing?.childContributorSettings ?? new Dictionary<string, byte[]>(StringComparer.Ordinal)
         };
         byte[] data = m_serialization.Serialize(sourceMeta);
         if (GetMount(meta.relativePath).isReadOnly)
         {
-            if (!IOFile.Exists(metaPath) || !IOFile.ReadAllBytes(metaPath).AsSpan().SequenceEqual(data))
+            if (existing is null || !m_serialization.Serialize(existing).AsSpan().SequenceEqual(data))
             {
                 throw new InvalidDataException(
                     $"Read-only source metadata for '{meta.relativePath}' is missing or inconsistent."
@@ -420,9 +421,13 @@ public sealed partial class AssetLoader
         }
     }
 
-    private static string GetImporterImplementationFingerprint(AssetImporter importer)
+    private string GetImporterImplementationFingerprint(AssetImporter importer)
         => $"{importer.GetType().Assembly.ManifestModule.ModuleVersionId:D}:"
-           + $"{importer.GetType().FullName}:{importer.deploymentScope}";
+           + $"{importer.GetType().FullName}:{importer.deploymentScope}"
+           + string.Concat(
+               m_childContributors.For(importer.targetAssetType).Select(static entry =>
+                   $"\n{entry.id}:{entry.contributor.GetType().Module.ModuleVersionId:D}:{entry.contributor.GetType().FullName}")
+           );
 
     private static string ReadStableSourceHash(
         string sourcePath,

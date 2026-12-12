@@ -93,7 +93,7 @@
         <ColumnDefinition Width="304*" />
         <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="LeftRail" Margin="4,2" Spacing="4" />
+      <editor:AvaloniaDockRail x:Name="LeftRail" Margin="4,2" Spacing="4" Background="Transparent" />
       <Border x:Name="LeftPane" Grid.Column="1" Classes="editor-panel">
         <DockControl x:Name="LeftDock" />
       </Border>
@@ -107,7 +107,8 @@
       <Border Grid.Column="5" x:Name="RightPane" Classes="editor-panel">
         <DockControl x:Name="RightDock" />
       </Border>
-      <StackPanel x:Name="RightRail" Grid.RowSpan="3" Grid.Column="6" Margin="3,2" Spacing="4" />
+      <editor:AvaloniaDockRail x:Name="RightRail" Grid.RowSpan="3" Grid.Column="6" Margin="3,2" Spacing="4"
+                               Background="Transparent" />
       <GridSplitter x:Name="BottomSplitter" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" ResizeDirection="Rows"
                     ResizeBehavior="PreviousAndNext" Classes="workbench-region-splitter" />
       <Border x:Name="BottomPane" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Classes="editor-panel">
@@ -115,7 +116,8 @@
       </Border>
       <ScrollViewer Classes="bottom-rail" Classes.collapsed="{Binding !#BottomPane.IsVisible}"
                     HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-        <StackPanel x:Name="BottomRail" Margin="4,0,4,2" Spacing="4" />
+        <editor:AvaloniaDockRail x:Name="BottomRail" Margin="4,0,4,2" Spacing="4"
+                                 MinHeight="28" Background="Transparent" />
       </ScrollViewer>
     </Grid>
     <Border Grid.Row="2" BorderBrush="{DynamicResource EditorDividerBrush}"

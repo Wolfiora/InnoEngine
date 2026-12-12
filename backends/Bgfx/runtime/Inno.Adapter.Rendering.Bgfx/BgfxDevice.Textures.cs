@@ -97,6 +97,20 @@ public sealed unsafe partial class BgfxDevice
         }
         ulong id = m_nextPersistentID++;
         m_persistentTextures.Add(id, nativeTexture);
+        if (info.format == bgfx.TextureFormat.RGBA8 && info.cubeMap == 0 && info.depth <= 1)
+        {
+            m_persistentTextureDescriptors.Add(
+                id,
+                new RenderTextureDescriptor(
+                    info.width,
+                    info.height,
+                    sRgb ? RenderTextureFormat.RGBA8Srgb : RenderTextureFormat.RGBA8,
+                    RenderTextureUsage.Sampled | RenderTextureUsage.CopySource,
+                    mipCount: info.numMips,
+                    arrayLayers: info.numLayers
+                )
+            );
+        }
         return CreatePersistentTextureHandle(id, generation);
     }
 

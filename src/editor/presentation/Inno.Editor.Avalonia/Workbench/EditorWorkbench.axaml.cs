@@ -55,6 +55,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
+        EditorContext context,
         IEditorInteractionHost interactions,
         AvaloniaViewport scene,
         AvaloniaViewport game,
@@ -87,7 +88,9 @@ internal sealed partial class EditorWorkbench : UserControl
             message => Status.Text = message
         );
         m_inspector = new AvaloniaInspector(
+            context,
             interactions,
+            presentation,
             m_pending.Enqueue,
             (
                 request,
@@ -96,12 +99,24 @@ internal sealed partial class EditorWorkbench : UserControl
             () => m_refreshPending = true,
             () => Status.Text,
             message => Status.Text = message,
-            m_fileBrowser.ResolveDraggedAsset
+            m_fileBrowser.ResolveDraggedAsset,
+            OpenCodeAsset
         );
         m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
         this.gameView = game;
-        m_dock = new AvaloniaWorkbenchDock(window, ViewportDock, LeftDock, RightDock, BottomDock);
+        m_dock = new AvaloniaWorkbenchDock(
+            window,
+            presentation.zoom,
+            ViewportDock,
+            LeftDock,
+            RightDock,
+            BottomDock,
+            id => m_pending.Enqueue(() => _ = m_interactions.For("editor/global").Execute("editor/close-panel", id))
+        );
+        m_dock.RegisterRail(LeftDock, LeftRail);
+        m_dock.RegisterRail(RightDock, RightRail);
+        m_dock.RegisterRail(BottomDock, BottomRail);
     }
 
     internal AvaloniaConsole console => m_console;
@@ -141,12 +156,14 @@ internal sealed partial class EditorWorkbench : UserControl
             m_bottomFraction,
             Application.Current!.RequestedThemeVariant == ThemeVariant.Light,
             m_dock.Capture(force),
-            windowState
+            windowState,
+            m_presentation.zoom.percent
         );
     }
 
     internal void RestoreLayout(AvaloniaWorkbenchLayout layout)
     {
+        m_presentation.zoom.SetPercent(layout.zoomPercent);
         Application.Current!.RequestedThemeVariant = layout.lightTheme ? ThemeVariant.Light : ThemeVariant.Dark;
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
@@ -179,6 +196,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         Window window = m_presentation.window.window;
         NativeMenu.SetMenu(window, m_nativeMenu);
+        m_presentation.zoom.Attach(window);
         window.PropertyChanged += OnWindowPropertyChanged;
         m_interactions.events.dispatched += OnEditorEvent;
     }
@@ -189,7 +207,11 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
+        m_inspector.ResetSelectionLock();
+        m_inspector.DisposeAnimationInspector();
+        m_inspector.DisposeShaderInspector();
         m_interactions.events.dispatched -= OnEditorEvent;
+        m_presentation.zoom.Detach(m_presentation.window.window);
         m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
         CloseWorkspaceWindows();
         m_progressWindow?.Close();
@@ -225,7 +247,9 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         UpdateHierarchyPlayState();
         AdvanceWorkspaceToolbar();
-        m_inspector.AdvancePropertyDrawers(m_hierarchy.IsEnabled && m_selectionVersion == m_interactions.selection.version);
+        m_inspector.AdvancePropertyDrawers(
+            m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
+        );
         if (m_hierarchy.IsEnabled && m_refreshPending)
         {
             m_refreshPending = false;
@@ -238,6 +262,8 @@ internal sealed partial class EditorWorkbench : UserControl
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
+        m_inspector.AdvanceShaderInspector();
+        m_inspector.AdvanceAnimationAssetInspector();
         m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
@@ -329,14 +355,14 @@ internal sealed partial class EditorWorkbench : UserControl
     private void RefreshHierarchy()
     {
         m_hierarchy.Refresh();
-        SyncSelection();
+        SyncSelection(refreshLockedInspector: true);
     }
 
-    private void SyncSelection()
+    private void SyncSelection(bool refreshLockedInspector = false)
     {
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        m_inspector.RefreshSelection(m_hierarchy.SyncSelection());
+        m_inspector.RefreshSelection(m_hierarchy.SyncSelection(), m_hierarchy.FindSceneSelection, refreshLockedInspector);
         UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.UNDO)).canExecute;
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.REDO)).canExecute;
     }

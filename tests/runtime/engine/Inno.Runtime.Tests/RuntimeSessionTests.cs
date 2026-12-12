@@ -37,7 +37,7 @@ public sealed class RuntimeSessionTests : IDisposable
 
         using (session.EnterExecutionScope())
         {
-            Log.Info(typeof(RuntimeSessionTests), "session-inline-delivery");
+            Log.Info("session-inline-delivery");
         }
 
         string file = Assert.Single(Directory.GetFiles(Path.Combine(m_root, "Persistent", "inline", "Logs")));

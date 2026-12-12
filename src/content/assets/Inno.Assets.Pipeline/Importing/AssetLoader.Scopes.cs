@@ -41,6 +41,11 @@ public sealed partial class AssetLoader
             {
                 return null;
             }
+            if (record.meta.parentPersistentId != Guid.Empty
+                && Visit(record.meta.parentPersistentId, default, target) is { } parentViolation
+            ) {
+                return parentViolation;
+            }
             foreach (AssetDependencyData dependency in record.meta.runtimeDependencies)
             {
                 string? violation = Visit(dependency.persistentId, AssetPath.Parse(dependency.lastKnownPath), target);

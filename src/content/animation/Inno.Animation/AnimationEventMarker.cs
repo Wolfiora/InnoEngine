@@ -5,6 +5,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Stores one stable event marker embedded in an animation clip.
 /// </summary>
+[GenerateSerializationConverter]
 public sealed class AnimationEventMarker : ISerializable
 {
     /// <summary>

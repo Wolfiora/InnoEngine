@@ -29,7 +29,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
         m_runtime = runtime;
         m_sceneView = new AvaloniaViewport(runtime.interactions, presentation, AvaloniaViewport.SCENE_VIEW_ID);
         m_gameView = new AvaloniaViewport(runtime.interactions, presentation, EditorViewportInputs.GAME_VIEW);
-        m_workbench = new EditorWorkbench(runtime.interactions, m_sceneView, m_gameView, presentation, projects);
+        m_workbench = new EditorWorkbench(runtime.context, runtime.interactions, m_sceneView, m_gameView, presentation, projects);
     }
 
     /// <summary>
@@ -110,7 +110,10 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
             editor?.m_workbench
             ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         );
-        EditorInteractionRuntime runtime = createRuntime([projects, workbench]);
+        var previews = new AvaloniaPreviewControls(context, () => (
+            editor?.m_runtime.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
+        ));
+        EditorInteractionRuntime runtime = createRuntime([projects, workbench, previews]);
         try
         {
             editor = new AvaloniaEditorRuntime(runtime, context, projects);

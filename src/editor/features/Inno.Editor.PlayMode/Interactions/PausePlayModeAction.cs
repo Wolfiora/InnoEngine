@@ -11,13 +11,13 @@ namespace Inno.Editor.PlayMode;
     PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA,
     EditorToolbarIcon.Pause,
     "Pause",
-    order: -90
+    order: -80
 )]
 internal sealed class PausePlayModeAction(IEditorPlayMode playMode) : EditorAction
 {
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
-        => context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA && (!playMode.isPlaying || playMode.isPaused)
+        => context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA && playMode.isPaused
            ? EditorActionPresentation.hidden
            : base.Describe(context);
 

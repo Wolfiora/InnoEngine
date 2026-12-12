@@ -13,6 +13,7 @@
       Include="../../extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj"
       PrivateAssets="compile" />
     <ProjectReference Include="../../scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../Inno.Core.Collections/Inno.Core.Collections.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>

@@ -58,6 +58,13 @@ internal sealed partial class EditorExtensionCatalog
         );
     }
 
+    internal bool HasInspector(Type targetType)
+    {
+        Snapshot snapshot = extensions;
+        return TryFindInspector(snapshot, targetType, out InspectorRegistration? registration)
+               && !snapshot.quarantinedInspectors.Contains(registration.inspector);
+    }
+
     internal EditorPanelContent? OpenInspector(
         Type targetType,
         EditorInspectorTarget target,

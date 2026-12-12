@@ -96,6 +96,7 @@ internal static class ScriptProjectGenerator
                 assembly.nullable,
                 assembly.allowUnsafe,
                 assembly.packageReferences,
+                assembly.packageCompileReferences,
                 ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
             )
                 .Save(Path.Combine(options.projectRootDirectory, assembly.name + ".csproj"));
@@ -191,6 +192,7 @@ internal static class ScriptProjectGenerator
         bool nullable,
         bool allowUnsafe,
         IReadOnlyList<ScriptPackageReference> packageReferences,
+        IReadOnlyList<ScriptManagedReference> packageCompileReferences,
         string sourcePathMap
     ) {
         string frozenDefines = string.Join(
@@ -244,6 +246,11 @@ internal static class ScriptProjectGenerator
             .OrderBy(static value => value, StringComparer.Ordinal)
         ) {
             AddReference(referenceGroup, path);
+        }
+
+        foreach (ScriptManagedReference reference in packageCompileReferences)
+        {
+            AddReference(referenceGroup, reference.sourcePath, "InnoResolvedPackageReference");
         }
 
         var folderGroup = new XElement("ItemGroup", new XElement("Folder", new XAttribute("Include", "Assets/")));
@@ -350,10 +357,11 @@ internal static class ScriptProjectGenerator
 
     private static void AddReference(
         XElement group,
-        string path
+        string path,
+        string itemName = "Reference"
     ) {
         var reference = new XElement(
-            "Reference",
+            itemName,
             new XAttribute("Include", Path.GetFileNameWithoutExtension(path)),
             new XElement("HintPath", path),
             new XElement("Private", "false")

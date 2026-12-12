@@ -4,10 +4,12 @@ using System.Linq;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
+using Inno.Core.Serialization;
 using Inno.Editor.Application;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
 using Inno.Rendering.Assets.Authoring;
@@ -444,8 +446,10 @@ public sealed partial class EditorHostTests
         );
     }
 
-    [Fact]
-    public void ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation(bool saveThroughWorkbench)
     {
         EngineHost? engine = null;
         using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
@@ -470,8 +474,13 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Equal(new GraphPosition(), documents.Read(source).document.FindNode(node.id)!.position);
         Assert.True(host.interactions.history.Redo().succeeded);
-        EditorActionRequest save = host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, source.documentID);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? scenes));
+        Assert.Empty(scenes!.GetScenes());
+        EditorActionRequest save = saveThroughWorkbench
+                                   ? new EditorActionRequest(SceneActionIDs.SAVE)
+                                   : host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, source.documentID);
         Assert.True(host.interactions.Execute(save).succeeded);
+        Assert.False(documents.Read(source).isDirty);
         GraphDocument saved = GraphDocumentCodec.Decode(
             File.ReadAllBytes(Path.Combine(m_project, "Assets", path.localPath)),
             engine.serialization

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Xunit;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 
 namespace Inno.Rendering.Shaders.Native.Tests;

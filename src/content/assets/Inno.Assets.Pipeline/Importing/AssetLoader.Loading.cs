@@ -314,6 +314,17 @@ public sealed partial class AssetLoader
                    ? null
                    : LoadRecordLocked(record, requestedAssetType);
         }
+        if (record.meta.parentPersistentId != Guid.Empty)
+        {
+            if (!m_runtimeArtifactsOnly && !m_activeImports.Contains(record.relativePath)
+                && m_recordsByID.TryGetValue(record.meta.parentPersistentId, out AssetRecord? parent)
+                && IsStale(parent, out _)
+            ) {
+                _ = ImportLocked(parent.relativePath);
+                record = m_recordsByID[persistentID];
+            }
+            return record.meta.isTombstone && record.asset is null ? null : LoadRecordLocked(record, requestedAssetType);
+        }
 
         // A source-side identity can be indexed before its body is imported. Route identity loads
         // through the same freshness gate as path loads so pending records never hydrate an empty

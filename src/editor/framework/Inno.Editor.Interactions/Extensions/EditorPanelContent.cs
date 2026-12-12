@@ -12,6 +12,7 @@ public sealed class EditorPanelContent
 {
     private readonly List<ContentItem> m_items = [];
     private readonly Queue<Action> m_callbacks = new();
+    private readonly List<Action> m_unmount = [];
     private bool m_complete;
     private bool m_retired;
 
@@ -20,6 +21,21 @@ public sealed class EditorPanelContent
     /// </summary>
     [ScriptingApiIgnore]
     public EditorPanelContent() {}
+
+    /// <summary>
+    /// Gets whether a property drawer should be presented as a full-width section.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public bool isPropertySection { get; private set; }
+
+    /// <summary>
+    /// Presents this property drawer as a section titled by the host instead of an inline property row.
+    /// </summary>
+    public void UsePropertySection()
+    {
+        EnsureBuilding();
+        isPropertySection = true;
+    }
 
     /// <summary>
     /// Adds a text label.
@@ -32,6 +48,23 @@ public sealed class EditorPanelContent
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(text);
         m_items.Add(new LabelItem(text));
+    }
+
+    /// <summary>
+    /// Places an existing host property row in a custom scene Inspector layout.
+    /// </summary>
+    /// <param name="propertyName">
+    /// The exact, case-sensitive name of a property on the inspected target, not its display label.
+    /// </param>
+    /// <remarks>
+    /// The host keeps ownership of the field, registered drawer, validation and edit history.
+    /// Hidden or unknown properties and presentations without host property rows are omitted.
+    /// </remarks>
+    public void AddPropertyRow(string propertyName)
+    {
+        EnsureBuilding();
+        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
+        m_items.Add(new PropertyRowItem(propertyName));
     }
 
     /// <summary>
@@ -91,6 +124,28 @@ public sealed class EditorPanelContent
     }
 
     /// <summary>
+    /// Adds a view for the active presentation. Unsupported presentations omit the view.
+    /// </summary>
+    /// <typeparam name="TView">
+    /// The presentation's view type.
+    /// </typeparam>
+    /// <param name="create">
+    /// Creates a new unparented view for this visible interval. Submit edits through the supplied
+    /// dispatcher so the host can reject callbacks after retirement and track draft changes.
+    /// </param>
+    /// <remarks>
+    /// The host unmounts the view and disposes it if it implements <see cref="IDisposable"/>.
+    /// Create the view and submit edits on the Editor owner thread.
+    /// </remarks>
+    public void AddView<TView>(Func<Action<Action>, TView> create)
+        where TView : class
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(create);
+        m_items.Add(new ViewItem(typeof(TView), submit => create(submit)));
+    }
+
+    /// <summary>
     /// Presents the completed content in display order. Retired content presents no controls.
     /// </summary>
     /// <param name="addLabel">
@@ -128,6 +183,34 @@ public sealed class EditorPanelContent
         Action<string> addLabel,
         Action<string, Action> addButton,
         Action<string, Type, AssetPath?, string?, Action<string?>> addAssetReference
+    ) => Present(addLabel, addButton, addAssetReference, null);
+
+    /// <summary>
+    /// Presents completed content with optional support for host-owned custom views.
+    /// </summary>
+    /// <param name="addLabel">
+    /// Creates a label.
+    /// </param>
+    /// <param name="addButton">
+    /// Creates a button and binds its queued activation.
+    /// </param>
+    /// <param name="addAssetReference">
+    /// Creates an asset reference field.
+    /// </param>
+    /// <param name="mountView">
+    /// Checks the declared view type before invoking its factory, mounts the created view,
+    /// and returns an unmount callback. Return null for unsupported types.
+    /// </param>
+    /// <param name="addPropertyRow">
+    /// Places a named row from the current target's host properties, when supported.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void Present(
+        Action<string> addLabel,
+        Action<string, Action> addButton,
+        Action<string, Type, AssetPath?, string?, Action<string?>> addAssetReference,
+        Func<Type, Func<Action<Action>, object>, Action<Action>, Action?>? mountView,
+        Action<string>? addPropertyRow = null
     ) {
         ArgumentNullException.ThrowIfNull(addLabel);
         ArgumentNullException.ThrowIfNull(addButton);
@@ -154,6 +237,15 @@ public sealed class EditorPanelContent
                     break;
                 case AssetReferenceItem field:
                     addAssetReference(field.text, field.assetType, field.owner, field.token, value => QueueAssetChange(itemIndex, value));
+                    break;
+                case ViewItem view when mountView is not null:
+                    if (mountView(view.type, view.create, QueueEdit) is { } unmount)
+                    {
+                        m_unmount.Add(unmount);
+                    }
+                    break;
+                case PropertyRowItem property:
+                    addPropertyRow?.Invoke(property.text);
                     break;
             }
         }
@@ -186,9 +278,36 @@ public sealed class EditorPanelContent
         m_retired = true;
         m_items.Clear();
         m_callbacks.Clear();
+        Action[] unmount = m_unmount.ToArray();
+        m_unmount.Clear();
+        List<Exception>? failures = null;
+        foreach (Action release in unmount)
+        {
+            try
+            {
+                release();
+            }
+            catch (Exception exception)
+            {
+                (failures ??= []).Add(exception);
+            }
+        }
+        if (failures is not null)
+        {
+            throw new AggregateException("Editor views could not be retired.", failures);
+        }
     }
 
     internal bool hasItems => m_items.Count != 0;
+
+    private void QueueEdit(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (!m_retired)
+        {
+            m_callbacks.Enqueue(action);
+        }
+    }
 
     private void EnsureBuilding()
     {
@@ -221,6 +340,8 @@ public sealed class EditorPanelContent
 
     private sealed record LabelItem(string text) : ContentItem(text);
 
+    private sealed record PropertyRowItem(string text) : ContentItem(text);
+
     private sealed record ButtonItem(
         string text,
         Action click
@@ -233,4 +354,9 @@ public sealed class EditorPanelContent
         string? token,
         Action<string?> changed
     ) : ContentItem(text);
+
+    private sealed record ViewItem(
+        Type type,
+        Func<Action<Action>, object> create
+    ) : ContentItem(string.Empty);
 }

@@ -36,14 +36,13 @@
     <ProjectReference Include="../../../content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/references/Inno.References/Inno.References.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Scene/Inno.Editor.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../features/Inno.Editor.Shaders/Inno.Editor.Shaders.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Graph/Inno.Editor.Graph.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../foundation/core/Inno.Core.Graphs/Inno.Core.Graphs.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../features/Inno.Editor.Animation/Inno.Editor.Animation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering.Shaders/Inno.Rendering.Shaders.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
@@ -51,6 +50,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="$(InnoAvaloniaVersion)" PrivateAssets="compile;build;buildTransitive;analyzers" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" PrivateAssets="compile;build;buildTransitive;analyzers" />
   </ItemGroup>
 
   <ItemGroup>
@@ -66,6 +66,8 @@
     <ProjectReference Include="../../../services/platform/Inno.Platform/Inno.Platform.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
+    <ProjectReference Include="../../features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Collections/Inno.Core.Collections.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
@@ -75,12 +77,15 @@
     <AvaloniaResource Include="../../../../assets/branding/logo.png" Link="Branding/logo.png" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/FA-Solid-900.ttf" Link="Icons/FA-Solid-900.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/InnoEngine-Icons.ttf" Link="Icons/InnoEngine-Icons.ttf" />
+    <AvaloniaResource Include="../../../../assets/fonts/JetBrainsMono-*.ttf" Link="Fonts/%(Filename)%(Extension)" />
     <InnoValidationInput Include="@(AvaloniaXaml);@(AvaloniaResource)" />
     <None Include="../../../../assets/branding/LICENSE.txt" Link="Theme/LICENSE-InnoEngine-Branding.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="Theme/LICENSE-FontAwesome.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Theme/LICENSE-Inter.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../../../assets/fonts/LICENSE-JetBrainsMono.txt" Link="Theme/LICENSE-JetBrainsMono.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Theme/LICENSE-Dock.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgAvalonia)/tools/netstandard2.0/Avalonia.Build.Tasks.dll" Link="ScriptPresentation/Avalonia.Build.Tasks.dll"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

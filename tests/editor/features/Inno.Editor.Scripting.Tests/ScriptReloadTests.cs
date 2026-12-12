@@ -34,6 +34,86 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptReloadTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void StartupStateSavePreservesPanelsThatLoadWithScripts()
+    {
+        const string PANEL_ID = "tests.restored-panel";
+        m_fixture.Write("Editor/RestoredPanel.editor.cs", $$"""
+            using InnoEditor.Interactions;
+
+            [EditorPanel("{{PANEL_ID}}", "Restored Panel", defaultOpen: false)]
+            public sealed class RestoredPanel : EditorPanel
+            {
+                protected override void OnDraw(EditorContext context) {}
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.context.SetLayoutSection("Panels", new Dictionary<string, string> { [PANEL_ID] = "true" });
+        runtime.Start();
+        runtime.Update(new EditorFrame());
+        Assert.DoesNotContain(runtime.interactions.GetPanels(), panel => panel.id == PANEL_ID);
+
+        ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+        Assert.True(compilation.success, FormatDiagnostics(compilation));
+        Assert.True(reload.ApplyPendingReload());
+        EditorPanelSnapshot restored = Assert.Single(runtime.interactions.GetPanels(), panel => panel.id == PANEL_ID);
+        Assert.True(restored.isOpen);
+        Assert.True(runtime.interactions.For("editor/global").Execute("editor/close-panel", PANEL_ID).succeeded);
+        runtime.Flush();
+        runtime.SaveState();
+        Assert.True(runtime.context.TryGetLayoutSection("Panels", out IReadOnlyDictionary<string, string> panels));
+        Assert.Equal("false", panels[PANEL_ID]);
+    }
+
+    [Fact]
+    public void TextAnalysisCacheFollowsProviderReplacementAndRetirementAtTheSameRevision()
+    {
+        const string SOURCE = "Editor/TextProvider.editor.cs";
+        m_fixture.Write(SOURCE, TextProvider("First"));
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.Start();
+
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "tests.cache",
+            "Test.txt",
+            string.Empty,
+            false,
+            false,
+            string.Empty
+        );
+        var cache = new EditorTextAnalysisCache();
+        Assert.Equal("First", ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Equal("First", Assert.Single(cache.analysis!.symbols).name);
+        Assert.False(cache.Update(runtime.interactions, snapshot));
+
+        m_fixture.Write(SOURCE, TextProvider("Replacement"));
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Equal("Replacement", Assert.Single(cache.analysis!.symbols).name);
+        Assert.Equal("Replacement", ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
+        CompleteUnloadVerification(reload);
+
+        m_fixture.Write(SOURCE, string.Empty);
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.True(cache.Update(runtime.interactions, snapshot));
+        Assert.Null(cache.analysis);
+        Assert.Null(ReadLanguageDisplayName(runtime.interactions, snapshot.languageID));
+        CompleteUnloadVerification(reload);
+    }
+
+    [Fact]
     [Trait("Acceptance", "Lifecycle")]
     public void SuccessfulReloadActivatesCandidateAndFailedCompilationRetainsIt()
     {
@@ -85,6 +165,56 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.False(editor.IsAlive);
         Assert.Equal(1, ReadVersion(m_fixture.ResolveActiveType("VersionedBehavior")));
         Assert.Equal(2, ReadVersion(m_fixture.ResolveActiveType("ProjectPresentation")));
+    }
+
+    [Fact]
+    public void InstalledMixedScopePluginsResolveUpstreamEditorTypes()
+    {
+        using var fixture = new ScriptingFixture(Install);
+        using ScriptReloadHost reload = fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+
+        AssertConsumerUsesSharedView(fixture);
+
+        static void Install(
+            string root,
+            SerializationRegistry serialization
+        ) {
+            Write(
+                "tests.shared",
+                [],
+                "public class SharedRuntime { }",
+                "public class SharedView<T> { public int version => 1; }"
+            );
+            Write(
+                "tests.consumer",
+                ["tests.shared"],
+                "public sealed class ConsumerRuntime : SharedRuntime { }",
+                "public sealed class ConsumerView : SharedView<ConsumerRuntime> { }"
+            );
+
+            void Write(
+                string id,
+                string[] dependencies,
+                string runtime,
+                string editor
+            ) => WritePluginPackage(
+                root,
+                id + ".iplugin",
+                serialization,
+                new PluginManifest { pluginId = id, displayName = id, dependencies = dependencies },
+                new Dictionary<string, byte[]>
+                {
+                    ["Assets/Runtime.cs"] = Encoding.UTF8.GetBytes(runtime),
+                    ["Assets/Runtime.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                    ["Assets/View.editor.cs"] = Encoding.UTF8.GetBytes(editor),
+                    ["Assets/View.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+                }
+            );
+        }
     }
 
     [Fact]
@@ -371,6 +501,51 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ShutdownReleasesScriptHistoryHandlersWhileHistoryIsStillReferenced()
+    {
+        const string HISTORY_KIND = "tests/shutdown-history";
+        m_fixture.Write("Editor/ShutdownHistoryHandler.editor.cs", $$"""
+            using InnoEditor.Interactions;
+
+            [EditorHistoryHandler("{{HISTORY_KIND}}")]
+            public sealed class ShutdownHistoryHandler : EditorHistoryHandler
+            {
+                protected override void Validate(EditorHistoryChange change) {}
+
+                protected override EditorHistoryAvailability Query(
+                    EditorHistoryContext context,
+                    EditorHistoryChange change,
+                    EditorHistoryDirection direction
+                ) => EditorHistoryAvailability.Available();
+
+                protected override EditorHistoryResult Apply(
+                    EditorHistoryContext context,
+                    EditorHistoryChange change,
+                    EditorHistoryDirection direction
+                ) => EditorHistoryResult.Success();
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        runtime.Start();
+        ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+        Assert.True(compilation.success, FormatDiagnostics(compilation));
+        Assert.True(reload.ApplyPendingReload());
+
+        IEditorHistory history = runtime.context.history;
+        var change = new EditorHistoryChange(HISTORY_KIND, EditorHistoryPayload.FromBytes([1]));
+        history.RecordApplied("Test history entry", change);
+        Assert.True(history.Undo().succeeded);
+
+        runtime.Dispose();
+        reload.Dispose();
+        m_fixture.host.modules.generations.Wait();
+        GC.KeepAlive(history);
+    }
+
+    [Fact]
     public void ShutdownWaitsForPreviousRetirementBeforeUnloadingActiveScripts()
     {
         using var fixture = new ScriptingFixture(WriteUnavailableGenerationPlugin);
@@ -494,6 +669,32 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadLanguageDisplayName(
+        IEditorInteractionHost interactions,
+        string languageID
+    ) {
+        _ = EditorTextLanguages.Find(interactions, languageID, out string? displayName);
+        return displayName;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string TextProvider(string symbol) => $$"""
+        using System.Threading;
+        using InnoEditor.Core;
+        using InnoEditor.Interactions;
+
+        [EditorTextLanguage("tests.cache", "{{symbol}}")]
+        public sealed class TextProvider : IEditorTextLanguage
+        {
+            public EditorTextAnalysis Analyze(EditorTextSnapshot snapshot, CancellationToken cancellationToken)
+                => new EditorTextAnalysis([], [new EditorTextSymbol("{{symbol}}", string.Empty)], []);
+        }
+        """;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AssertConsumerUsesSharedView(ScriptingFixture fixture)
+        => Assert.Equal(1, ReadVersion(fixture.ResolveActiveType("ConsumerView")));
+
     private static void AssertRecoveredAvailability(AvailabilitySceneState state)
     {
         GameComponent recoveredPlugin = state.pluginOwner.GetComponents().Single(component => component is not Transform);

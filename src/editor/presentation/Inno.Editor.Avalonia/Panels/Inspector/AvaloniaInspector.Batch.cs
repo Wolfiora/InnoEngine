@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Inno.Editor.Annotations;
+using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -16,8 +17,9 @@ internal sealed partial class AvaloniaInspector
     private void AddBatchInspector(SceneObjectSnapshot[] selection)
     {
         string fallback = selection[0].kind == SceneObjectKind.Scene ? IconIDs.SCENE : IconIDs.OBJECT;
-        m_inspectorProperties.Children.Add(
-            CreateInspectorTitleHeader(CreateTypeIcon(selection[0].typeID, fallback), $"{selection.Length} selected")
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            CreateTypeIcon(selection[0].typeID, fallback),
+            $"{selection.Length} selected"
         );
         var header = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(header);
@@ -80,6 +82,7 @@ internal sealed partial class AvaloniaInspector
         {
             common = common.OrderBy(property => TransformOrder(property.inspection.name));
         }
+        Type? ownerType = ResolveSceneInspectorType(targets[0]);
         foreach (ScenePropertySnapshot property in common)
         {
             string name = property.inspection.name;
@@ -97,7 +100,7 @@ internal sealed partial class AvaloniaInspector
                 continue;
             }
             bool rotation = isTransform && name == "localRotation";
-            string title = rotation ? "Rotation (XYZ)" : InspectorPropertyTitle(property, isTransform);
+            string title = InspectorPropertyTitle(property, ownerType, isTransform, batch: true);
             Control field = CreatePropertyField(
                 targets,
                 property,
@@ -112,52 +115,46 @@ internal sealed partial class AvaloniaInspector
 
     private static string InspectorPropertyTitle(
         ScenePropertySnapshot property,
-        bool isTransform
-    ) => isTransform
-         ? TransformOrder(property.inspection.name) switch
-         {
-             0 => "Position",
-             1 => "Rotation",
-             2 => "Scale",
-             _ => property.inspection.label
-         }
-         : property.inspection.label;
+        Type? ownerType,
+        bool isTransform,
+        bool batch = false
+    ) => GetDeclaredInspectorTitle(ownerType, property.inspection.name)
+         ?? (isTransform
+             ? TransformOrder(property.inspection.name) switch
+             {
+                 0 => "Position",
+                 1 => batch ? "Rotation (XYZ)" : "Rotation",
+                 2 => "Scale",
+                 _ => null
+             }
+             : null)
+         ?? (property.inspection.label == property.inspection.name
+             ? EditorDisplayNames.Nicify(property.inspection.name)
+             : property.inspection.label);
 
-    private static Grid CreateInspectorPropertyRow(
+    private static string? GetDeclaredInspectorTitle(
+        Type? ownerType,
+        string name
+    ) => ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member
+         ? InspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
+         : null;
+
+    private static Control CreateInspectorPropertyRow(
         ScenePropertySnapshot property,
         string title,
         Control field
-    ) => CreateInspectorPropertyRow(title, field, property.inspection.tooltip);
+    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
+        title,
+        field,
+        property.inspection.tooltip,
+        field is ScrubbableNumberInput number ? number.ConfigureLabel : null
+    );
 
-    private static Grid CreateInspectorPropertyRow(
+    private static Control CreateInspectorPropertyRow(
         string title,
         Control field,
         string tooltip = ""
-    ) {
-        TextBlock label = InspectorLabel(title);
-        label.TextWrapping = TextWrapping.Wrap;
-        if (tooltip.Length != 0)
-        {
-            ToolTip.SetTip(label, tooltip);
-        }
-        var row = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
-            ColumnSpacing = 5,
-            RowDefinitions = new RowDefinitions("Auto,Auto")
-        };
-        AddInspectorCell(row, label, 0);
-        AddInspectorCell(row, field, 1);
-        row.SizeChanged += (
-            _,
-            args
-        ) =>
-        {
-            bool narrow = args.NewSize.Width < 208;
-            row.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-            Grid.SetColumn(label, narrow ? 1 : 0);
-            Grid.SetRow(field, narrow ? 1 : 0);
-        };
-        return row;
-    }
+    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
+         ? field
+         : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
 }

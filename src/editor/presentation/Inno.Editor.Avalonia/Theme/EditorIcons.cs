@@ -95,6 +95,7 @@ internal static class EditorIcons
     public const string OBJECT = "\uf1b2";
 
     internal const string FILE = "\uf15b";
+    internal const string FOLDER_OPEN = "\uf07c";
     internal const string TRANSFORM = "\uf047";
     internal const string SHADER = "\uf542";
     internal const string COMPONENT = "\uf12e";
@@ -109,7 +110,7 @@ internal static class EditorIcons
     internal const string CODE_FILE = "\uf1c9";
 
     /// <summary>
-    /// The forward chevron shared by navigation buttons and submenus.
+    /// The forward navigation icon.
     /// </summary>
     public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
@@ -121,6 +122,7 @@ internal static class EditorIcons
         new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
         new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
         new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
+        new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\uf573"),
         new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
         new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
         new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
@@ -240,9 +242,16 @@ internal static class EditorIcons
         EditorIcon icon,
         string label,
         out TextBlock glyph
+    ) => Label(icon, label, out glyph, out _);
+
+    internal static Grid Label(
+        EditorIcon icon,
+        string label,
+        out TextBlock glyph,
+        out TextBlock text
     ) {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Classes = { "editor-icon-label" } };
-        var text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
+        text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(text, 1);
         glyph = Create(icon);
         row.Children.Add(glyph);

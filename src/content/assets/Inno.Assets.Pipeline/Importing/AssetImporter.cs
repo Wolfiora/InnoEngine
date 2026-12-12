@@ -130,9 +130,16 @@ public abstract class AssetImporter<TAsset> : AssetImporter
         AssetImportContext context,
         CancellationToken cancellationToken
     ) {
-        var writer = new AssetImportWriter<TAsset>(context);
-        await ImportAsync(context, writer, cancellationToken).ConfigureAwait(false);
-        return writer.Complete();
+        var writer = new AssetImportWriter<TAsset>(context, importerID);
+        try
+        {
+            await ImportAsync(context, writer, cancellationToken).ConfigureAwait(false);
+            return writer.Complete();
+        }
+        finally
+        {
+            writer.CloseChildren();
+        }
     }
 
     internal sealed override ValueTask<ReadOnlyMemory<byte>?> ExportInternalAsync(

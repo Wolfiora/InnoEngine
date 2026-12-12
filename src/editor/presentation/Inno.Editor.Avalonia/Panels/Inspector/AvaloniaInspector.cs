@@ -10,10 +10,13 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Annotations;
+using Inno.Editor.Assets;
 using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Editor.Settings;
@@ -28,30 +31,46 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector : ScrollViewer
 {
     private readonly IEditorInteractionHost m_interactions;
+    private readonly EditorContext m_context;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest, string?> m_execute;
     private readonly Action m_requestRefresh;
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
-    private readonly StackPanel m_inspectorProperties = new();
+    private readonly ContentControl m_inspectorHeader = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+
+    private readonly ContentControl m_inspectorHeaderActions = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Right,
+        VerticalContentAlignment = VerticalAlignment.Center,
+        IsVisible = false
+    };
+
+    private readonly StackPanel m_inspectorProperties = new() { Classes = { AvaloniaInspectorControls.LABEL_SCOPE, "inspector-body" } };
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
+    private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
-    private readonly Func<DragEventArgs, AssetPath?> m_resolveAssetDrag;
+    private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
     private bool m_inspectorWasVisible;
 
     internal AvaloniaInspector(
+        EditorContext context,
         IEditorInteractionHost interactions,
+        AvaloniaPresentationContext presentation,
         Action<Action> enqueue,
         Action<EditorActionRequest, string?> execute,
         Action requestRefresh,
         Func<string?> readStatus,
         Action<string?> reportStatus,
-        Func<DragEventArgs, AssetPath?> resolveAssetDrag
+        Func<DragEventArgs, Guid?> resolveAssetDrag,
+        Action<EditorObjectReference> openSource
     ) {
+        m_context = context;
         m_interactions = interactions;
+        m_shaderInspector = new AvaloniaShaderInspector(interactions, presentation, enqueue, openSource);
         m_enqueue = enqueue;
         m_execute = execute;
         m_requestRefresh = requestRefresh;
@@ -60,10 +79,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_resolveAssetDrag = resolveAssetDrag;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
+        this.panel = CreatePanel();
+        ShowEmptyInspector();
     }
 
     /// <inheritdoc/>
     protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
+    internal Dictionary<string, string[]> collectionOrders { get; set; } = new(StringComparer.Ordinal);
 
     internal bool isEditing => m_inspectorGesture?.isActive == true;
 
@@ -75,13 +98,41 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
-    internal void RefreshSelection(SceneObjectSnapshot[] sceneSelection)
-    {
-        if (TryRefreshModule() || TryRefreshDataAsset() || TryRefreshAssetSelection())
+    internal void RefreshSelection(
+        SceneObjectSnapshot[] sceneSelection,
+        Func<EditorObjectReference, SceneObjectSnapshot?> findScene,
+        bool refreshLockedSelection
+    ) {
+        object? selected = m_interactions.selection.selectedTarget;
+        if (!ReferenceEquals(selected, m_activeShaderSelection))
         {
-            return;
+            m_activeShaderSelection = null;
         }
-        Refresh(sceneSelection);
+        int count = m_interactions.selection.count;
+        if (m_selectionLock.target is { } locked)
+        {
+            if (!refreshLockedSelection)
+            {
+                return;
+            }
+            (selected, count, sceneSelection) = ResolveLockedSelection(locked, findScene);
+        }
+        RefreshLockButton(selected, sceneSelection);
+        bool restoreLockFocus = m_lockButton.IsFocused;
+        NavigationMethod lockNavigation = m_lockButton.Classes.Contains(":focus-visible")
+                                          ? NavigationMethod.Tab
+                                          : NavigationMethod.Unspecified;
+        RefreshInspectorContent(selected, count, sceneSelection);
+        if (restoreLockFocus && !m_lockButton.IsFocused)
+        {
+            m_lockButton.Focus(lockNavigation);
+        }
+    }
+
+    internal void ResetSelectionLock()
+    {
+        m_selectionLock.Unlock();
+        m_lockVersion++;
     }
 
     internal void AdvancePropertyDrawers(bool selectionIsCurrent)
@@ -104,10 +155,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_requestRefresh();
             }
         }
+        m_updateNativeDocumentActions?.Invoke();
     }
 
     internal void ClearPropertyDrawers()
     {
+        m_updateNativeDocumentActions = null;
         foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
         {
             m_interactions.ClosePropertyDrawer(content);
@@ -116,22 +169,70 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_propertyDrawers.Clear();
     }
 
+    private void RefreshInspectorContent(
+        object? selected,
+        int count,
+        SceneObjectSnapshot[] sceneSelection
+    ) {
+        if (TryRefreshShader(selected, count))
+        {
+            return;
+        }
+        if (m_inspectorProperties.Children.Contains(m_shaderInspector))
+        {
+            m_shaderInspector.Reset();
+            m_shaderHeaderTitle = null;
+        }
+        if (TryRefreshAnimation(selected) || TryRefreshAnimationAsset(selected, count))
+        {
+            return;
+        }
+        if (TryRefreshModule(selected) || TryRefreshAssetChild(selected, count)
+            || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count)
+        ) {
+            return;
+        }
+        if (count == 1 && sceneSelection.Length == 0 && selected is not null
+            && m_interactions.TryGetModule(out AssetFallbackInspection? fallback)
+            && fallback is not null
+        ) {
+            FinishInspectorEdit();
+            ClearPropertyDrawers();
+            m_inspectorSelection = [];
+            m_typeIcons.Clear();
+            m_inspectorInputs.Clear();
+            m_inspectorProperties.Children.Clear();
+            var (kind, rows, diagnostics) = fallback.Inspect(default, selected);
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+            AddFallbackRows(rows, diagnostics);
+            return;
+        }
+        Refresh(sceneSelection);
+    }
+
     private void Refresh(SceneObjectSnapshot[] selection)
     {
         Guid generation = m_interactions.Describe(SceneActionIDs.SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
         (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
-        if (sameSelection && m_inspectorGeneration == generation && m_inspectorEditInput is not null)
+        if (sameSelection && m_inspectorGeneration == generation && (m_inspectorEditInput is not null || m_colorFlyout is not null))
         {
             return;
         }
+        m_colorFlyout?.Hide();
         FinishInspectorEdit();
         ClearPropertyDrawers();
 
         (EditorObjectReference target, string property, string axis)? focus = null;
+        ToggleButton? focusedDisclosure = null;
         int caret = 0;
         if (sameSelection)
         {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is ToggleButton
+                { Tag: EditorObjectReference } disclosure && m_inspectorProperties.IsVisualAncestorOf(disclosure)
+            ) {
+                focusedDisclosure = disclosure;
+            }
             foreach (var entry in m_inspectorInputs)
             {
                 if (entry.Value.IsFocused)
@@ -145,6 +246,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         else
         {
             m_collapsedInspectorSections.Clear();
+            m_collapsedPropertyGroups.Clear();
         }
 
         m_inspectorSelection = current;
@@ -154,13 +256,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_inspectorProperties.Children.Clear();
         if (selection.Length == 0)
         {
-            m_inspectorProperties.Children.Add(new TextBlock
-            {
-                Classes = { "secondary" },
-                Margin = new Thickness(10, 8),
-                Text = "Select an item to inspect",
-                TextWrapping = TextWrapping.Wrap
-            });
+            ShowEmptyInspector();
             return;
         }
 
@@ -177,12 +273,22 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             input.CaretIndex = Math.Min(caret, input.Text?.Length ?? 0);
         }
+        else if (focusedDisclosure is not null)
+        {
+            NavigationMethod navigation = focusedDisclosure.Classes.Contains(":focus-visible")
+                                          ? NavigationMethod.Tab
+                                          : NavigationMethod.Unspecified;
+            m_inspectorProperties.GetVisualDescendants()
+                .OfType<ToggleButton>()
+                .FirstOrDefault(button => Equals(button.Tag, focusedDisclosure.Tag))
+                ?.Focus(navigation);
+        }
     }
 
     private void AddSingleInspector(SceneObjectSnapshot target)
     {
-        m_inspectorProperties.Children.Add(CreateInspectorHeader(target));
-        if (CreateSceneInspector(target) is { } custom)
+        m_inspectorHeader.Content = CreateInspectorHeader(target);
+        if (CreateSceneInspector(target, isTransform: false) is { } custom)
         {
             m_inspectorProperties.Children.Add(custom);
             return;
@@ -335,13 +441,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             else
             {
                 bool expanded = !m_collapsedInspectorSections.Contains(item.reference);
-                if (expanded && CreateSceneInspector(item) is { } custom)
+                bool isTransform = item.typeName == typeof(SceneTransform).FullName;
+                if (expanded && CreateSceneInspector(item, isTransform) is { } custom)
                 {
                     rows.Children.Add(custom);
                 }
                 else
                 {
-                    AddPropertyRows(rows, item, item.typeName == typeof(SceneTransform).FullName, allowDrawers: expanded);
+                    AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
                 }
             }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
@@ -355,43 +462,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         string title = ShortTypeName(item.name);
         bool isTransform = item.typeName == typeof(SceneTransform).FullName;
-        var section = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
-        var header = new Grid { Classes = { "inspector-section" }, ColumnDefinitions = new ColumnDefinitions("20,Auto,*,Auto") };
-        var disclosure = new ToggleButton
-        {
-            Classes = { "inspector-disclosure" },
-            IsChecked = !m_collapsedInspectorSections.Contains(item.reference)
-        };
-        var arrow = new PathIcon { Classes = { "editor-disclosure" }, Width = 7, Height = 7 };
-        disclosure.Content = arrow;
-        AutomationProperties.SetName(disclosure, title);
-        AddInspectorCell(header, disclosure, 0);
-        AddInspectorCell(header, CreateTypeIcon(item.typeID, IconIDs.COMPONENT), 1);
+        Control? enabledToggle = singleTarget && item.isEnabled is { } enabled
+                                 ? CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}")
+                                 : null;
 
-        TextBlock label = InspectorLabel(title);
-        label.FontWeight = FontWeight.SemiBold;
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        ToolTip.SetTip(label, item.typeName);
-        var titleRow = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            ColumnSpacing = 4,
-            Margin = new Thickness(4, 0)
-        };
-        if (singleTarget && item.isEnabled is { } enabled)
-        {
-            titleRow.Children.Add(CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}"));
-        }
-        AddInspectorCell(titleRow, label, 1);
-        label.PointerPressed += (
-            _,
-            _
-        ) => disclosure.IsChecked = disclosure.IsChecked != true;
-        AddInspectorCell(header, titleRow, 2);
-
+        MenuFlyout? menu = null;
         if (singleTarget && item.kind == SceneObjectKind.Component && item.isEditable)
         {
-            var menu = new MenuFlyout();
+            menu = new MenuFlyout();
             if (!item.isMissing)
             {
                 menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.RESET_COMPONENT, item.reference));
@@ -404,36 +482,29 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 }
                 menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.REMOVE_COMPONENT, item.reference));
             }
-            var more = new Button
-            {
-                Classes = { "inspector-more" },
-                Content = EditorIcons.Create(EditorIcons.MORE),
-                Flyout = menu
-            };
-            AutomationProperties.SetName(more, $"{title} menu");
-            AddInspectorCell(header, more, 3);
         }
-        Grid.SetRow(rows, 1);
-        rows.IsVisible = disclosure.IsChecked == true;
-        disclosure.IsCheckedChanged += (
-            _,
-            _
-        ) =>
-        {
-            rows.IsVisible = disclosure.IsChecked == true;
-            if (rows.IsVisible)
+        return AvaloniaInspectorControls.CreateInspectorSection(
+            title,
+            rows,
+            item.typeName,
+            !m_collapsedInspectorSections.Contains(item.reference),
+            expanded =>
             {
-                m_collapsedInspectorSections.Remove(item.reference);
-            }
-            else
-            {
-                m_collapsedInspectorSections.Add(item.reference);
-            }
-            m_requestRefresh();
-        };
-        section.Children.Add(header);
-        section.Children.Add(rows);
-        return section;
+                if (expanded)
+                {
+                    _ = m_collapsedInspectorSections.Remove(item.reference);
+                }
+                else
+                {
+                    _ = m_collapsedInspectorSections.Add(item.reference);
+                }
+                m_requestRefresh();
+            },
+            menu,
+            icon: CreateTypeIcon(item.typeID, IconIDs.COMPONENT),
+            enabledToggle: enabledToggle,
+            fullWidth: item.kind is SceneObjectKind.Component or SceneObjectKind.System
+        );
     }
 
     private MenuItem CreateComponentMenuItem(
@@ -531,33 +602,73 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         bool allowDrawers = true
     ) {
         IEnumerable<ScenePropertySnapshot> properties = CaptureInspectorProperties(target.reference);
+        Type? ownerType = ResolveSceneInspectorType(target.reference);
         if (isTransform)
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
         }
+        StackPanel group = rows;
         foreach (ScenePropertySnapshot property in properties)
         {
             string name = property.inspection.name;
-            if (!property.inspection.isVisible
-                || (target.kind is SceneObjectKind.Scene or SceneObjectKind.Object
-                    && name.Equals("name", StringComparison.OrdinalIgnoreCase))
-                || (target.isEnabled is not null && name is "activeSelf" or "enabled")
-                || (target.kind == SceneObjectKind.Object && name is "tag" or "layer")
-            ) {
+            if (!IsInspectorPropertyVisible(target, property))
+            {
                 continue;
             }
 
-            string title = InspectorPropertyTitle(property, isTransform);
-            Control field = CreateInspectorDrawer(target, property, allowDrawers)
-                            ?? CreatePropertyField(
-                                [target.reference],
-                                property,
-                                title,
-                                isTransform && name == "localRotation",
-                                target.isEditable
-                            );
-            rows.Children.Add(CreateInspectorPropertyRow(property, title, field));
+            string title = InspectorPropertyTitle(property, ownerType, isTransform);
+            if (ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member)
+            {
+                foreach (HeaderAttribute header in InspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
+                {
+                    var body = new StackPanel { Classes = { "inspector-group-fields" } };
+                    (EditorObjectReference, string, string) key = (target.reference, name, header.title);
+                    rows.Children.Add(
+                        AvaloniaInspectorControls.CreateInspectorSection(
+                            header.title,
+                            body,
+                            header.description,
+                            !m_collapsedPropertyGroups.Contains(key),
+                            expanded =>
+                            {
+                                if (expanded)
+                                {
+                                    _ = m_collapsedPropertyGroups.Remove(key);
+                                }
+                                else
+                                {
+                                    _ = m_collapsedPropertyGroups.Add(key);
+                                }
+                            },
+                            fullWidth: false
+                        )
+                    );
+                    group = body;
+                }
+            }
+            group.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers));
         }
+    }
+
+    private Control CreateScenePropertyRow(
+        SceneObjectSnapshot target,
+        ScenePropertySnapshot property,
+        string title,
+        bool isTransform,
+        bool allowDrawers
+    ) {
+        if (CreateInspectorDrawer(target, property, title, allowDrawers) is { } drawer)
+        {
+            return drawer;
+        }
+        Control field = CreatePropertyField(
+            [target.reference],
+            property,
+            title,
+            isTransform && property.inspection.name == "localRotation",
+            target.isEditable
+        );
+        return CreateInspectorPropertyRow(property, title, field);
     }
 
     private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
@@ -566,6 +677,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private Control? CreateInspectorDrawer(
         SceneObjectSnapshot target,
         ScenePropertySnapshot property,
+        string title,
         bool allowDrawers
     ) {
         if (!allowDrawers || !IsInspectorVisible() || !target.isEditable || property.inspection.isReadOnly
@@ -578,7 +690,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             new EditorInspectorTarget(reference: target.reference),
             property.inspection.name,
             json,
-            value => _ = ApplyPropertyEdit(null, [target.reference], property, value)
+            value => _ = ApplyPropertyEdit(null, [target.reference], property, value),
+            title,
+            property.inspection.tooltip
         );
     }
 
@@ -601,15 +715,17 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return toggle;
     }
 
-    private static StackPanel CreateInspectorHeaderSurface(
+    private StackPanel CreateInspectorHeaderSurface(
         TextBlock icon,
         Control title,
-        Control? toggle = null
+        Control? toggle = null,
+        string? details = null
     ) {
         var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*" : "32,Auto,*"),
+            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "32,Auto,*,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4
         };
         icon.Classes.Add("object-icon");
@@ -619,29 +735,71 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             Grid.SetColumn(toggle, 1);
             row.Children.Add(toggle);
         }
-        Grid.SetColumn(title, row.ColumnDefinitions.Count - 1);
+        int titleColumn = row.ColumnDefinitions.Count - 2;
+        Grid.SetColumn(title, titleColumn);
         row.Children.Add(title);
+        if (m_lockButton.Parent is Grid previous)
+        {
+            previous.Children.Remove(m_lockButton);
+        }
+        Grid.SetColumn(m_lockButton, row.ColumnDefinitions.Count - 1);
+        row.Children.Add(m_lockButton);
+        if (m_inspectorHeaderActions.Parent is Grid previousActions)
+        {
+            previousActions.Children.Remove(m_inspectorHeaderActions);
+        }
+        SetInspectorHeaderActions(null);
+        var detailsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        if (details is not null)
+        {
+            Grid.SetRowSpan(icon, 2);
+            detailsRow.Children.Add(new TextBlock
+            {
+                Classes = { "secondary" },
+                Text = details,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0)
+            });
+        }
+        Grid.SetColumn(m_inspectorHeaderActions, 1);
+        detailsRow.Children.Add(m_inspectorHeaderActions);
+        Grid.SetRow(detailsRow, 1);
+        Grid.SetColumn(detailsRow, titleColumn);
+        Grid.SetColumnSpan(detailsRow, 2);
+        row.Children.Add(detailsRow);
         header.Children.Add(row);
         return header;
     }
 
-    private static Control CreateInspectorTitleHeader(
+    private void SetInspectorHeaderActions(Control? actions)
+    {
+        m_inspectorHeaderActions.Content = actions;
+        m_inspectorHeaderActions.IsVisible = actions is not null;
+    }
+
+    private Control CreateInspectorTitleHeader(
         TextBlock icon,
         string name,
         string? details = null
+    ) => CreateInspectorTitleHeader(icon, InspectorLabel(name), details);
+
+    private Control CreateInspectorTitleHeader(
+        TextBlock icon,
+        TextBlock title,
+        string? details = null
     ) {
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        TextBlock title = InspectorLabel(name);
         title.FontWeight = FontWeight.SemiBold;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
-        labels.Children.Add(title);
-        if (details is not null)
-        {
-            var subtitle = new TextBlock { Classes = { "secondary" }, Text = details, TextTrimming = TextTrimming.CharacterEllipsis };
-            labels.Children.Add(subtitle);
-        }
-        return CreateInspectorHeaderSurface(icon, labels);
+        return CreateInspectorHeaderSurface(icon, title, details: details);
     }
+
+    private void ShowEmptyInspector()
+        => m_inspectorHeader.Content = CreateInspectorTitleHeader(
+            EditorIcons.Create(EditorIcons.INSPECTOR),
+            "Inspector",
+            isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
+        );
 
     private static ComboBox CreateInspectorChoice(
         IReadOnlyList<string> items,
@@ -668,6 +826,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Grid.SetColumn(content, column);
         grid.Children.Add(content);
     }
+
+    private static bool IsInspectorPropertyVisible(
+        SceneObjectSnapshot target,
+        ScenePropertySnapshot property
+    ) => SceneQueries.IsInspectorPropertyRowVisible(target.kind, target.isEnabled is not null, property.inspection);
 
     private static string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
 

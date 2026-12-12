@@ -69,15 +69,47 @@ internal sealed class AssetCatalogStore
     {
         var snapshot = new AssetCatalogSnapshot
         {
-            revision = ++m_revision,
+            revision = m_revision + 1,
             entries = SerializeEntries(entries)
         };
         byte[] bytes = Serialize(snapshot);
+        byte[]? previousJournal = IOFile.Exists(m_journalPath) ? IOFile.ReadAllBytes(m_journalPath) : null;
         AtomicFile.WriteAllBytes(m_journalPath, bytes);
-        AtomicFile.WriteAllBytes(m_snapshotPath, bytes);
-        if (IOFile.Exists(m_journalPath))
+        try
+        {
+            AtomicFile.WriteAllBytes(m_snapshotPath, bytes);
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                if (previousJournal is null)
+                {
+                    IOFile.Delete(m_journalPath);
+                }
+                else
+                {
+                    AtomicFile.WriteAllBytes(m_journalPath, previousJournal);
+                }
+            }
+            catch (Exception rollback)
+            {
+                throw new AggregateException("Asset catalog commit and journal compensation failed.", failure, rollback);
+            }
+            throw;
+        }
+        m_revision = snapshot.revision;
+        try
         {
             IOFile.Delete(m_journalPath);
+        }
+        catch (IOException)
+        {
+            // The journal and snapshot now contain the same committed generation.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The journal and snapshot now contain the same committed generation.
         }
     }
 

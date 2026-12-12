@@ -36,8 +36,14 @@ public sealed class AnimationClipAsset : AssetObject
     /// <exception cref="InvalidOperationException">
     /// Thrown when duration, tracks, bindings, values, or event markers are invalid.
     /// </exception>
-    public void Validate()
-    {
+    public void Validate() => Validate(duration, tracks, events, new HashSet<string>(StringComparer.Ordinal));
+
+    internal static void Validate(
+        float duration,
+        AnimationTrack[] tracks,
+        AnimationEventMarker[] events,
+        HashSet<string> bindings
+    ) {
         if (!float.IsFinite(duration) || duration <= 0f)
         {
             throw new InvalidOperationException("An animation clip requires a positive finite duration.");
@@ -46,7 +52,6 @@ public sealed class AnimationClipAsset : AssetObject
         {
             throw new InvalidOperationException("Animation clip collections cannot be null.");
         }
-        var bindings = new HashSet<string>(StringComparer.Ordinal);
         for (int index = 0; index < tracks.Length; index++)
         {
             AnimationTrack track = tracks[index]

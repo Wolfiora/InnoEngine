@@ -47,8 +47,12 @@ public sealed partial class AssetLoader
         {
             AddArtifactKey(reachable, retained.value);
         }
-        foreach (AssetRecord record in m_recordsByPath.Values)
+        foreach (AssetRecord record in m_recordsByID.Values)
         {
+            if (record.meta.isTombstone)
+            {
+                continue;
+            }
             AddArtifactKey(reachable, record.meta.artifactKey);
             AddArtifactKey(reachable, record.meta.lastSuccessfulArtifactKey);
         }
@@ -159,7 +163,7 @@ public sealed partial class AssetLoader
     private SweepCandidate[] DetachSweepCandidatesLocked()
     {
         List<SweepCandidate> result = [];
-        foreach (AssetRecord record in m_recordsByPath.Values)
+        foreach (AssetRecord record in m_recordsByID.Values)
         {
             if (record.asset is null)
             {

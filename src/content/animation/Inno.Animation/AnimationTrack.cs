@@ -8,6 +8,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Stores one ordered value track targeting a stable binding.
 /// </summary>
+[GenerateSerializationConverter]
 public sealed class AnimationTrack : ISerializable
 {
     /// <summary>
@@ -21,21 +22,16 @@ public sealed class AnimationTrack : ISerializable
     /// <param name="bindingID">
     /// Stable target binding identifier.
     /// </param>
-    /// <param name="interpolation">
-    /// Sampling rule between adjacent keyframes.
-    /// </param>
     /// <param name="keyframes">
     /// Keyframes ordered by non-decreasing clip-local time.
     /// </param>
     public AnimationTrack(
         string bindingID,
-        AnimationInterpolation interpolation,
         IEnumerable<AnimationKeyframe> keyframes
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(bindingID);
         ArgumentNullException.ThrowIfNull(keyframes);
         this.bindingId = bindingID;
-        this.interpolation = interpolation;
         this.keyframes = keyframes.ToArray();
         Validate(float.PositiveInfinity);
     }
@@ -45,12 +41,6 @@ public sealed class AnimationTrack : ISerializable
     /// </summary>
     [SerializableProperty]
     public string bindingId { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets the sampling rule between adjacent keyframes.
-    /// </summary>
-    [SerializableProperty]
-    public AnimationInterpolation interpolation { get; set; }
 
     /// <summary>
     /// Gets or sets ordered keyframes.
@@ -77,6 +67,10 @@ public sealed class AnimationTrack : ISerializable
             if (keyframe.value.kind != kind)
             {
                 throw new InvalidOperationException($"Animation track '{bindingId}' mixes incompatible value kinds.");
+            }
+            if (keyframe.outgoingCurve is { } curve && !curve.IsValid())
+            {
+                throw new InvalidOperationException($"Animation track '{bindingId}' has an invalid outgoing curve.");
             }
             previous = keyframe.time;
         }

@@ -35,6 +35,162 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void CodeEditorAnalyzesUnsavedCSharpWithoutCompilingTheProject()
+    {
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            "Draft.cs",
+            "class Example {\n/// <summary>Example</summary>\nint count = 1;\nstring label = \"draft\";\nint Evaluate() => ;\n}",
+            false,
+            true,
+            string.Empty
+        );
+        EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(
+            EditorTextLanguages.Analyze(runtime.interactions, snapshot)
+        );
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.KEYWORD && span.range.offset == 0);
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.NUMBER && snapshot.text[span.range.offset] == '1');
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.STRING);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DOCUMENTATION);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DELIMITER);
+        Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
+        Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
+    }
+
+    [Fact]
+    public void CodeEditorUsesGeneratedReferencesAndDocumentationForTheUnsavedDraft()
+    {
+        m_fixture.Write("Companion.cs", "internal sealed class Companion { public int Value => 1; }");
+        m_fixture.Write("Draft.cs", "internal sealed class Draft {}");
+        m_fixture.Rescan();
+        m_fixture.compiler.GenerateProjectFiles();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        const string SOURCE = """
+            using InnoEngine.Animation;
+            internal sealed class Draft
+            {
+                private Companion field = new();
+                /// <summary>Counts the item.</summary>
+                /// <param name="item">The supplied item.</param>
+                /// <returns>The current count.</returns>
+                private int Count(int item) => item;
+                public int Run(AnimationPlaybackHandle handle)
+                {
+                    int local = field.Value;
+                    Animation.Pause(handle);
+                    return Count(local) + Undeclared;
+                }
+            }
+            """;
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            AssetPath.Project("Draft.cs").ToString(),
+            SOURCE,
+            false,
+            true,
+            string.Empty
+        );
+        IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
+            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+        );
+        IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
+            CompleteOnOwner(language.OpenAsync(snapshot, default))
+        );
+        EditorTextAnalysis analysis = CompleteOnOwner(revision.AnalyzeAsync(default));
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.TYPE && span.range.offset == SOURCE.IndexOf("Companion"));
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.PARAMETER);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.LOCAL);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
+        Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.message.Contains("Undeclared", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            analysis.diagnostics,
+            static diagnostic => diagnostic.message.Contains("Companion", StringComparison.Ordinal)
+        );
+        int member = SOURCE.IndexOf("Pause(handle)", StringComparison.Ordinal);
+        string? hover = CompleteOnOwner(revision.HoverAsync(member, default));
+        Assert.Contains("Pauses one live playback.", hover);
+        Assert.Contains("Playback handle to pause.", hover);
+        Assert.Contains("true when the state changed.", hover);
+        string? localHover = CompleteOnOwner(revision.HoverAsync(SOURCE.IndexOf("Count(local)", StringComparison.Ordinal), default));
+        Assert.Contains("Counts the item.", localHover);
+        Assert.Contains("The supplied item.", localHover);
+        Assert.Contains("The current count.", localHover);
+        IReadOnlyList<EditorTextCompletion> items = CompleteOnOwner(revision.CompleteAsync(member + 2, default));
+        EditorTextCompletion pause = Assert.Single(items, static item => item.label == "Pause");
+        Assert.Contains("Pauses one live playback.", pause.description);
+        Assert.Contains("Playback handle to pause.", pause.description);
+        Assert.Contains("true when the state changed.", pause.description);
+    }
+
+    [Fact]
+    public void UnimportedTypeCompletionSuppliesOneReplacementAndAnImport()
+    {
+        m_fixture.Write("Draft.cs", "internal sealed class Draft {}");
+        m_fixture.Rescan();
+        m_fixture.compiler.GenerateProjectFiles();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        const string SOURCE = "internal sealed class Draft { private AnimationPlayb field; }";
+        var snapshot = new EditorTextSnapshot(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "inno.csharp",
+            AssetPath.Project("Draft.cs").ToString(),
+            SOURCE,
+            false,
+            true,
+            string.Empty
+        );
+        IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
+            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+        );
+        IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
+            CompleteOnOwner(language.OpenAsync(snapshot, default))
+        );
+        int start = SOURCE.IndexOf("AnimationPlayb", StringComparison.Ordinal);
+        IReadOnlyList<EditorTextCompletion> items = CompleteOnOwner(revision.CompleteAsync(start + "AnimationPlayb".Length, default));
+        EditorTextCompletion item = Assert.Single(items, static item => item.label == "AnimationPlaybackHandle");
+        Assert.Equal(new EditorTextRange(start, "AnimationPlayb".Length), item.range);
+        Assert.Contains(item.edits, static edit => edit.replacement.Contains("using InnoEngine.Animation;", StringComparison.Ordinal));
+        string completed = SOURCE;
+        foreach (EditorTextEdit edit in item.edits.OrderByDescending(static edit => edit.range.offset))
+        {
+            completed = completed.Remove(edit.range.offset, edit.range.length).Insert(edit.range.offset, edit.replacement);
+        }
+        Assert.Contains("private AnimationPlaybackHandle field;", completed);
+    }
+
+    [Fact]
+    public void RuntimeScriptProjectionSupportsMessageOnlyLogging()
+    {
+        m_fixture.Write(
+            "LogProbe.cs",
+            """
+            using InnoEngine.Logging;
+            internal static class LogProbe
+            {
+                public static void Run() => Log.Info("test");
+            }
+            """
+        );
+        m_fixture.Rescan();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(autoCompile: false);
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, string.Join(Environment.NewLine, result.diagnostics));
+    }
+
+    [Fact]
     public void AutomaticPublicationDoesNotQueueItselfButExternalMountChangesStillDo()
     {
         m_fixture.WriteVersionedBehavior(1);
@@ -441,6 +597,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     // Reload and fixture retirement must remain on their creating owner thread.
     private static ScriptCompilationResult CompleteCompilationOnOwner(Task<ScriptCompilationResult> compilation)
         => compilation.GetAwaiter().GetResult();
+
+    private static T CompleteOnOwner<T>(Task<T> work) => work.GetAwaiter().GetResult();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (SerializationSnapshot, WeakReference) CaptureScriptSnapshot(ScriptingFixture fixture)

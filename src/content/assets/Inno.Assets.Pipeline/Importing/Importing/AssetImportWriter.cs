@@ -16,6 +16,7 @@ public sealed class AssetImportWriter<TAsset>
     where TAsset : AssetObject
 {
     private readonly AssetImportContext m_context;
+    private readonly AssetChildWriter m_children;
 
     private readonly Dictionary<string, ReadOnlyMemory<byte>> m_outputs = new(StringComparer.Ordinal);
 
@@ -23,16 +24,24 @@ public sealed class AssetImportWriter<TAsset>
     private readonly HashSet<string> m_authoringOutputs = new(StringComparer.Ordinal);
     private AssetDeploymentScope? m_deploymentScope;
 
-    internal AssetImportWriter(AssetImportContext context)
-    {
+    internal AssetImportWriter(
+        AssetImportContext context,
+        string importerID
+    ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
+        m_children = new AssetChildWriter(importerID);
     }
 
     /// <summary>
     /// Gets the candidate asset assigned by the importer.
     /// </summary>
     public TAsset? asset { get; private set; }
+
+    /// <summary>
+    /// Gets the child output writer valid during this import invocation.
+    /// </summary>
+    public IAssetChildWriter children => m_children;
 
     /// <summary>
     /// Selects the deployment scope for this imported asset.
@@ -183,6 +192,16 @@ public sealed class AssetImportWriter<TAsset>
         {
             throw new InvalidOperationException("The importer did not assign an asset.");
         }
-        return new AssetImportProduct(asset, m_outputs, m_diagnostics, m_authoringOutputs, m_deploymentScope);
+        AssetChildImport[] children = m_children.Complete();
+        foreach (AssetChildImport child in children)
+        {
+            if (ReferenceEquals(asset, child.asset))
+            {
+                throw new InvalidOperationException("The primary asset cannot also be published as a child.");
+            }
+        }
+        return new AssetImportProduct(asset, m_outputs, m_diagnostics, m_authoringOutputs, m_deploymentScope, children);
     }
+
+    internal void CloseChildren() => m_children.Close();
 }

@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
@@ -22,13 +23,14 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaFileBrowser
 {
     private readonly TreeView m_folders = new();
-    private readonly TreeViewItem m_plugins = new() { Header = EditorIcons.Label(EditorIcons.FOLDER, "Plugin"), IsExpanded = true };
+    private readonly TreeViewItem m_plugins = CreateFolderItem("Plugin", isExpanded: true);
     private readonly Dictionary<AssetPath, TreeViewItem> m_folderItems = [];
     private readonly Dictionary<AssetPath, TreeViewItem> m_assetItems = [];
     private readonly Dictionary<AssetSourceID, AssetSourceMount> m_fileMounts = [];
     private readonly HashSet<AssetSourceID> m_writableSources = [];
     private readonly Stack<AssetPath?> m_backHistory = new();
     private readonly Stack<AssetPath?> m_forwardHistory = new();
+    private HashSet<Guid> m_expandedAssets = [];
 
     private void AddBrowserPanes()
     {
@@ -49,8 +51,20 @@ internal sealed partial class AvaloniaFileBrowser
                 {
                     return;
                 }
+                if (entry.isDirectory)
+                {
+                    Navigate(entry.path);
+                    return;
+                }
                 Navigate(entry.parent);
-                Enqueue(new EditorActionRequest("editor/select", [entry.reference]));
+                if (entry.child is not null)
+                {
+                    SelectChild(entry);
+                }
+                else
+                {
+                    Enqueue(new EditorActionRequest("editor/select", [entry.reference]));
+                }
             }
             else
             {
@@ -62,6 +76,10 @@ internal sealed partial class AvaloniaFileBrowser
             args
         ) =>
         {
+            if (InlineEditableCaption.IsEditingSource(args.Source))
+            {
+                return;
+            }
             if ((args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.Tag is EntryRow entry)
             {
                 args.Handled = true;
@@ -77,6 +95,7 @@ internal sealed partial class AvaloniaFileBrowser
             {
                 if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None
                     && m_folders.SelectedItem is TreeViewItem { Tag: EntryRow entry }
+                    && !InlineEditableCaption.IsEditingSource(args.Source)
                 ) {
                     OpenEntry(entry);
                     args.Handled = true;
@@ -115,6 +134,9 @@ internal sealed partial class AvaloniaFileBrowser
         m_updating = true;
         try
         {
+            m_expandedAssets = m_assetItems.Values.Where(static item => item.IsExpanded)
+                .Select(static item => ((EntryRow)item.Tag!).reference.persistentID)
+                .ToHashSet();
             m_folderItems.Clear();
             m_assetItems.Clear();
             m_fileMounts.Clear();
@@ -209,24 +231,45 @@ internal sealed partial class AvaloniaFileBrowser
         HashSet<AssetPath> previous,
         HashSet<AssetPath> expanded
     ) {
-        var item = new TreeViewItem
-        {
-            Tag = path,
-            Header = EditorIcons.Label(EditorIcons.FOLDER, label),
-            IsExpanded = expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path))
-        };
-        AutomationProperties.SetName(item, label);
+        TreeViewItem item = CreateFolderItem(
+            label,
+            expanded.Contains(path) || (path.localPath.Length == 0 && !previous.Contains(path)),
+            out TextBlock caption
+        );
+        m_itemActions.BindRename(
+            InlineEditableCaption.ReplaceLabel((Panel)item.Header!, caption),
+            () => ReferenceEquals(m_folders.SelectedItem, item) ? EntryActions(item.Tag as EntryRow, includeSelection: false) : default
+        );
+        item.Tag = path;
         m_folderItems.Add(path, item);
         foreach (AssetFileEntry child in OrderEntries(pipeline.GetFileSystemChildren(path).Where(entry => entry.source == path.source)))
         {
             if (child.isDirectory)
             {
-                item.Items.Add(CreateFolder(pipeline, icons, child.assetPath, child.name, previous, expanded));
+                TreeViewItem folder = CreateFolder(pipeline, icons, child.assetPath, child.name, previous, expanded);
+                folder.Tag = CreateEntry(icons, child);
+                item.Items.Add(folder);
             }
             else
             {
                 EntryRow entry = CreateEntry(icons, child);
-                var asset = new TreeViewItem { Tag = entry, Header = EditorIcons.Label(entry.icon, entry.name) };
+                Grid header = EditorIcons.Label(entry.icon, entry.name, out _, out TextBlock assetCaption);
+                var asset = new TreeViewItem { Tag = entry, Header = header };
+                m_itemActions.BindRename(
+                    InlineEditableCaption.ReplaceLabel(header, assetCaption),
+                    () => ReferenceEquals(m_folders.SelectedItem, asset) ? EntryActions(entry, includeSelection: false) : default
+                );
+                if (pipeline.TryGetPersistentID(entry.path, out Guid parentID))
+                {
+                    foreach (AssetChildInfo descriptor in pipeline.GetChildren(parentID))
+                    {
+                        EntryRow row = CreateChildEntry(icons, entry, descriptor);
+                        var childItem = new TreeViewItem { Tag = row, Header = EditorIcons.Label(row.icon, row.name) };
+                        AutomationProperties.SetName(childItem, row.name);
+                        asset.Items.Add(childItem);
+                    }
+                }
+                asset.IsExpanded = m_expandedAssets.Contains(entry.reference.persistentID);
                 AutomationProperties.SetName(asset, entry.name);
                 m_assetItems.Add(entry.path, asset);
                 item.Items.Add(asset);
@@ -267,6 +310,32 @@ internal sealed partial class AvaloniaFileBrowser
                 ancestor.IsExpanded = true;
             }
         }
+    }
+
+    private static TreeViewItem CreateFolderItem(
+        string label,
+        bool isExpanded
+    ) => CreateFolderItem(label, isExpanded, out _);
+
+    private static TreeViewItem CreateFolderItem(
+        string label,
+        bool isExpanded,
+        out TextBlock caption
+    ) {
+        Grid header = EditorIcons.Label(EditorIcons.Resolve(IconIDs.FOLDER), label, out TextBlock glyph, out caption);
+        var item = new TreeViewItem { Header = header, IsExpanded = isExpanded };
+        AutomationProperties.SetName(item, label);
+        item.PropertyChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Property == TreeViewItem.IsExpandedProperty || args.Property == ItemsControl.ItemCountProperty)
+            {
+                glyph.Text = item.IsExpanded && item.ItemCount > 0 ? EditorIcons.FOLDER_OPEN : EditorIcons.FOLDER;
+            }
+        };
+        return item;
     }
 
     private static Button CreateNavigationButton(

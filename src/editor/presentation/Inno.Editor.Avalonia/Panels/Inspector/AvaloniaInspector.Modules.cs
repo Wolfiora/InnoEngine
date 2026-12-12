@@ -5,15 +5,16 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Inno.Assets;
 using Inno.Editor.Assets;
+using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshModule()
+    private bool TryRefreshModule(object? selected)
     {
-        if (m_interactions.selection.selectedTarget is not string selection
+        if (selected is not string selection
             || !selection.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
             || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
             || configuration is null
@@ -31,12 +32,14 @@ internal sealed partial class AvaloniaInspector
         string id = selection[EditorModulesPanel.SELECTION_PREFIX.Length..];
         if (m_interactions.FindModule(id) is not { } module)
         {
-            m_inspectorProperties.Children.Add(InspectorLabel("Editor module is unavailable"));
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(
+                EditorIcons.Create(EditorIcons.INSPECTOR),
+                id,
+                "Editor module is unavailable"
+            );
             return true;
         }
-        m_inspectorProperties.Children.Add(
-            CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id)
-        );
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id);
 
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
@@ -54,6 +57,7 @@ internal sealed partial class AvaloniaInspector
         }
         foreach ((DataAssetProperty field, string? revision) in fields)
         {
+            string title = GetDeclaredInspectorTitle(moduleType, field.name) ?? EditorDisplayNames.Nicify(field.name);
             Control control;
             if (field.json is not { } json || field.contracts.Count == 0)
             {
@@ -66,16 +70,20 @@ internal sealed partial class AvaloniaInspector
             }
             else
             {
-                control = CreateRegisteredField(moduleType, target, field.name, json, Submit)
-                          ?? CreateDataField(
-                              field.name,
-                              JsonNode.Parse(json),
-                              field.contracts[0],
-                              field.contracts.ToDictionary(item => item.contract),
-                              contract => ReadModuleReferenceChoices(contract),
-                              m_resolveAssetDrag,
-                              value => Submit(value?.ToJsonString() ?? "null")
-                          );
+                if (CreateRegisteredField(moduleType, target, field.name, json, Submit, title) is { } drawer)
+                {
+                    content.Children.Add(drawer);
+                    continue;
+                }
+                control = CreateDataField(
+                    title,
+                    JsonNode.Parse(json),
+                    field.contracts[0],
+                    field.contracts.ToDictionary(item => item.contract),
+                    contract => ReadModuleReferenceChoices(contract),
+                    m_resolveAssetDrag,
+                    value => Submit(value?.ToJsonString() ?? "null")
+                );
 
                 void Submit(string value)
                     => ExecuteDataAssetRequest(
@@ -91,12 +99,12 @@ internal sealed partial class AvaloniaInspector
                         )
                     );
             }
-            content.Children.Add(CreateInspectorPropertyRow(field.name, control));
+            content.Children.Add(CreateInspectorPropertyRow(title, control));
         }
         return true;
     }
 
-    private IReadOnlyList<(AssetPath path, string token)> ReadModuleReferenceChoices(string contract)
+    private IReadOnlyList<AssetReferenceChoice> ReadModuleReferenceChoices(string contract)
         => m_interactions.TryGetModule(out EditorModuleConfiguration? configuration) && configuration is not null
            ? configuration.GetReferenceChoices(contract)
            : [];

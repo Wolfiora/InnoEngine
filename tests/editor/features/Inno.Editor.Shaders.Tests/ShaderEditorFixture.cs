@@ -13,8 +13,8 @@ using Inno.Adapter.Serialization.DotNet;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Build.Toolchains.Bgfx.Tools;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
-using Inno.Core.Graphs;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
@@ -302,6 +302,8 @@ public abstract class ShaderEditorFixture : IDisposable
             EditorPreviewHandle handle,
             Vector2 logicalSize
         ) => throw new InvalidOperationException("No texture was requested by this workflow.");
+
+        public bool IsReady(EditorPreviewHandle handle) => false;
 
         public bool Release(EditorPreviewHandle handle) => false;
 

@@ -1,7 +1,7 @@
 using System;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -9,20 +9,48 @@ using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
+using DockEdge = Avalonia.Controls.Dock;
+
 namespace Inno.Editor.Avalonia;
 
 internal static class AvaloniaContentControls
 {
+    internal static readonly Thickness PANEL_CONTENT_INSET = new(12);
+
     internal static StackPanel Create(
         EditorPanelContent content,
         IEditorInteractionHost interactions,
-        Func<DragEventArgs, AssetPath?> resolveDrag,
+        Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope = AssetDeploymentScope.AuthoringOnly,
-        Action<Action>? dispatch = null
+        Action<Action>? dispatch = null,
+        Func<string, Control?>? createPropertyRow = null
     ) {
         var items = new StackPanel { Spacing = 8 };
+        Populate(items, content, interactions, resolveDrag, scope, dispatch, createPropertyRow);
+        return items;
+    }
+
+    internal static Control CreateWorkspace(
+        EditorPanelContent content,
+        IEditorInteractionHost interactions,
+        Func<DragEventArgs, Guid?> resolveDrag
+    ) {
+        var workspace = new DockPanel { LastChildFill = true };
+        Populate(workspace, content, interactions, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
+        return workspace;
+    }
+
+    private static void Populate(
+        Panel items,
+        EditorPanelContent content,
+        IEditorInteractionHost interactions,
+        Func<DragEventArgs, Guid?> resolveDrag,
+        AssetDeploymentScope scope,
+        Action<Action>? dispatch,
+        Func<string, Control?>? createPropertyRow
+    ) {
         content.Present(
-            text => items.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
+            text => Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
             (
                 label,
                 activate
@@ -33,7 +61,7 @@ internal static class AvaloniaContentControls
                     _,
                     _
                 ) => Dispatch(activate);
-                items.Children.Add(button);
+                Add(button);
             },
             (
                 label,
@@ -43,13 +71,6 @@ internal static class AvaloniaContentControls
                 update
             ) =>
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 8 };
-                row.Children.Add(new TextBlock
-                {
-                    Text = label,
-                    TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center
-                });
                 var declaredType = new WeakReference<Type>(type);
                 ComboBox picker = AvaloniaFormFields.SelectAssetReference(
                     label,
@@ -63,12 +84,64 @@ internal static class AvaloniaContentControls
                     resolveDrag,
                     value => Dispatch(() => update(value))
                 );
-                Grid.SetColumn(picker, 1);
-                row.Children.Add(picker);
-                items.Children.Add(row);
+                Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
+            },
+            (
+                type,
+                create,
+                queue
+            ) =>
+            {
+                if (!typeof(Control).IsAssignableFrom(type))
+                {
+                    return null;
+                }
+                AvaloniaEditorPanel.TrackRetirement(type.Assembly);
+                Control view = (Control)(create(action => Dispatch(() => queue(action)))
+                                         ?? throw new InvalidOperationException("An editor view factory returned null."));
+                if (view.Parent is not null || TopLevel.GetTopLevel(view) is not null)
+                {
+                    throw new InvalidOperationException("An editor view factory must return an unparented control.");
+                }
+                AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
+                var host = new Decorator { Child = view };
+                Add(host, hostedView: true);
+                return () =>
+                {
+                    try
+                    {
+                        host.Child = null;
+                        _ = items.Children.Remove(host);
+                    }
+                    finally
+                    {
+                        (view as IDisposable)?.Dispose();
+                    }
+                };
+            },
+            name =>
+            {
+                if (createPropertyRow?.Invoke(name) is { } row)
+                {
+                    Add(row);
+                }
             }
         );
-        return items;
+
+        void Add(
+            Control control,
+            bool hostedView = false
+        ) {
+            if (items is DockPanel)
+            {
+                DockPanel.SetDock(control, DockEdge.Top);
+                if (!hostedView)
+                {
+                    control.Margin = PANEL_CONTENT_INSET;
+                }
+            }
+            items.Children.Add(control);
+        }
 
         void Dispatch(Action action)
         {

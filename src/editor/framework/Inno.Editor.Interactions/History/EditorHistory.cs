@@ -268,6 +268,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
             return;
         }
         Clear();
+        m_handlers = new Dictionary<string, EditorHistoryHandler>(StringComparer.Ordinal);
         m_blobStore.Dispose();
         m_isDisposed = true;
         GC.SuppressFinalize(this);

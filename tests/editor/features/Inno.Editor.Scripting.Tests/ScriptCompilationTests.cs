@@ -561,6 +561,13 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 }
                 public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
                     => new(EditorAssets.CaptureProperties(settings));
+
+                public static (string contentHash, bool imported) SaveSource(AssetPath path)
+                {
+                    AssetSourceSnapshot snapshot = EditorAssets.ReadNativeSource(path);
+                    return EditorAssets.SaveNativeSource(path, snapshot.bytes, snapshot.contentHash);
+                }
+
                 public static InnoEditor.Interactions.EditorActionResult Edit<T>(
                     InnoEditor.Interactions.IEditorActions actions,
                     PipelineDocuments documents,

@@ -258,6 +258,10 @@ public sealed partial class AssetLoader
             record.persistentID,
             record.meta.runtimeDependencies.Select(static value => value.persistentId)
         );
+        if (record.meta.parentPersistentId != Guid.Empty)
+        {
+            return;
+        }
         m_importGraph.ReplaceDependencies(
             record.relativePath,
             record.meta.importDependencies

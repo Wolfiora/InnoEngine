@@ -51,5 +51,10 @@ internal sealed class DataAssetReferences(
         return Format(info);
     }
 
-    internal static string Format(AssetInfo info) => $"asset/{info.persistentID:D}/{info.stableAssetTypeID:D}";
+    internal static string Format(AssetInfo info) => Format(info.persistentID, info.stableAssetTypeID);
+
+    internal static string Format(
+        Guid id,
+        Guid type
+    ) => $"asset/{id:D}/{type:D}";
 }

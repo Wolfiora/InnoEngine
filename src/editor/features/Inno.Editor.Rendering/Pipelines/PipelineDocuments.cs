@@ -31,7 +31,18 @@ public sealed partial class PipelineDocuments : EditorModule
         this.assets = assets;
         this.serialization = serialization;
         m_types = types;
-        this.drafts = new(assets, serialization, interactions, "inno.pipeline", HISTORY, ".irenderpipeline", "Pipeline");
+        AssetSourceStore sources = assets.CreateSourceStore();
+        this.drafts = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.pipeline",
+            HISTORY,
+            ".irenderpipeline",
+            "Pipeline",
+            bytes => sources.Decode<RenderPipelineAsset>(bytes),
+            sources.Encode
+        );
     }
 
     /// <summary>

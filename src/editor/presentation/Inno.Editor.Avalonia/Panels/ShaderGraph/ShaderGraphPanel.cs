@@ -40,7 +40,7 @@ internal sealed class ShaderGraphPanel(Func<EditorWorkbench> workbench) : Avalon
         Guid document = workbench().TakeShaderDocumentToOpen();
         if (document != Guid.Empty)
         {
-            graph.Open(document);
+            graph.Open(document, inspect: true);
         }
         graph.Advance(m_activeAssetID);
         if (graph.activeAssetID != Guid.Empty)

@@ -102,7 +102,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         {
             RuntimeAssetData data = m_serialization.Deserialize<RuntimeAssetData>(catalog.entries[index]);
             RuntimeAssetRecord record = ValidateRecord(data, index);
-            if (!m_recordsByPath.TryAdd(record.path, record))
+            if (record.parentID == Guid.Empty && !m_recordsByPath.TryAdd(record.path, record))
             {
                 throw new InvalidDataException($"Runtime catalog repeats asset path '{record.path}'.");
             }
@@ -111,8 +111,14 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
                 throw new InvalidDataException($"Runtime catalog repeats asset identity '{record.persistentID:D}'.");
             }
         }
-        foreach (RuntimeAssetRecord record in m_recordsByPath.Values)
+        foreach (RuntimeAssetRecord record in m_recordsByID.Values)
         {
+            if (record.parentID != Guid.Empty
+                && (!m_recordsByID.TryGetValue(record.parentID, out RuntimeAssetRecord? parent)
+                    || parent.parentID != Guid.Empty || parent.path != record.path)
+            ) {
+                throw new InvalidDataException($"Runtime child '{record.persistentID:D}' has no corresponding primary asset.");
+            }
             for (int index = 0; index < record.dependencies.Length; index++)
             {
                 if (!m_recordsByID.ContainsKey(record.dependencies[index].persistentID))
@@ -138,7 +144,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
             {
                 EnsureActive();
                 return new AssetResidencyStatistics(
-                    m_recordsByPath.Values.Count(static record => record.asset is not null),
+                    m_recordsByID.Values.Count(static record => record.asset is not null),
                     m_residentBytes,
                     m_residencyBudgetBytes
                 );
@@ -734,10 +740,11 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         int released = 0;
         while (m_residentBytes > m_residencyBudgetBytes)
         {
-            RuntimeAssetRecord? candidate = m_recordsByPath.Values
+            RuntimeAssetRecord? candidate = m_recordsByID.Values
                 .Where(CanEvict)
                 .OrderBy(static record => record.lastAccess)
                 .ThenBy(static record => record.path.ToString(), StringComparer.Ordinal)
+                .ThenBy(static record => record.persistentID)
                 .FirstOrDefault();
             if (candidate is null)
             {
@@ -884,6 +891,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         )).ToArray();
         return new RuntimeAssetRecord(
             data.persistentId,
+            data.parentPersistentId,
             path,
             data.sourceHash,
             data.stableAssetTypeId,
@@ -1034,6 +1042,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
 
     private sealed class RuntimeAssetRecord(
         Guid persistentID,
+        Guid parentID,
         AssetPath path,
         string sourceHash,
         Guid stableTypeID,
@@ -1042,6 +1051,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         AssetDependency[] dependencies
     ) {
         internal Guid persistentID { get; } = persistentID;
+        internal Guid parentID { get; } = parentID;
         internal AssetPath path { get; } = path;
         internal string sourceHash { get; } = sourceHash;
         internal Guid stableTypeID { get; } = stableTypeID;
@@ -1093,6 +1103,9 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
 
         [SerializableProperty]
         internal Guid stableAssetTypeId { get; set; }
+
+        [SerializableProperty]
+        internal Guid parentPersistentId { get; set; }
 
         [SerializableProperty]
         internal byte[] assetStateBytes { get; set; } = [];

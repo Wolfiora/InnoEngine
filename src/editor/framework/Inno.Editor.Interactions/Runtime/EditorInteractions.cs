@@ -142,6 +142,15 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     public EditorModule? FindModule(string id) => m_catalog?.FindModule(id);
 
     /// <inheritdoc/>
+    public IEditorTextLanguageProvider? FindTextLanguage(
+        string languageID,
+        out string? displayName
+    ) {
+        displayName = null;
+        return string.IsNullOrEmpty(languageID) ? null : m_catalog?.FindTextLanguage(languageID, out displayName);
+    }
+
+    /// <inheritdoc/>
     public void NotifyModuleConfigurationChanged(EditorModule module) => module.ConfigurationChanged(m_editor);
 
     /// <summary>

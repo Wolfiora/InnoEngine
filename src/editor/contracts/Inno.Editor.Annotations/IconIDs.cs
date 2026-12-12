@@ -41,6 +41,11 @@ public static class IconIDs
     public const string CODE = "inno:code";
 
     /// <summary>
+    /// The source editing workspace.
+    /// </summary>
+    public const string CODE_EDITOR = "inno:code-editor";
+
+    /// <summary>
     /// The component icon ID.
     /// </summary>
     public const string COMPONENT = "inno:component";

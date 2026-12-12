@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Build.Distribution.Standard;
 using Inno.Tooling.Architecture;
 using Inno.Tooling.Validation;
 
@@ -59,6 +60,10 @@ public static partial class BuildApplication
                 case "import-sample":
                     return await ProjectBuildWorkflow.RunAsync(arguments, cancellationToken).ConfigureAwait(false);
                 case "verify":
+                    if (Array.IndexOf(options, "--metadata-only") >= 0 && Array.IndexOf(options, "--dotnet") < 0)
+                    {
+                        options = [..options, "--dotnet", StandardBuildEnvironment.ResolveManagedHost()];
+                    }
                     return ArchitectureValidator.Execute(options, cancellationToken);
                 case "style":
                     return StyleCommand.Execute(options);

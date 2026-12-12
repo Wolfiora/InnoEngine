@@ -77,6 +77,52 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public async Task GraphCaptureCapturesOneCompilationAndCancelsPendingRequestOnRetirementAsync()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out _);
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        using IDisposable executionScope = runtime.EnterExecutionScope();
+        runtime.Attach();
+
+        RenderFrameWithoutCapture();
+
+        Task<RenderGraphSnapshot> capture = runtime.RequestGraphCaptureAsync();
+        Assert.Same(capture, runtime.RequestGraphCaptureAsync());
+        Assert.False(capture.IsCompleted);
+        ulong frameIndex = runtime.currentFrameIndex;
+
+        BeginRenderFrame(runtime, 0f);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.True(capture.IsCompletedSuccessfully);
+        RenderGraphSnapshot snapshot = await capture;
+        Assert.True(snapshot.succeeded);
+        Assert.Equal(frameIndex, snapshot.frameIndex);
+        Assert.Equal(1, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).graphCompileCount);
+
+        RenderFrameWithoutCapture();
+        Assert.Same(snapshot, await capture);
+        Assert.Equal(frameIndex, snapshot.frameIndex);
+
+        Task<RenderGraphSnapshot> next = runtime.RequestGraphCaptureAsync();
+        Assert.NotSame(capture, next);
+        Assert.False(next.IsCompleted);
+        runtime.Detach();
+        Assert.True(next.IsCanceled);
+
+        void RenderFrameWithoutCapture()
+        {
+            ulong before = runtime.currentFrameIndex;
+            BeginRenderFrame(runtime, 0f);
+            runtime.AfterRender(default);
+            runtime.EndFrame(default);
+            Assert.Equal(before + 1, runtime.currentFrameIndex);
+            Assert.Equal(1, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).graphCompileCount);
+        }
+    }
+
+    [Fact]
     public void GraphicsFacadeResolvesTheCurrentlyBoundRenderingRuntime()
     {
         IRenderDevice firstDevice = TestDeviceProxy.Create(out TestDeviceProxy firstProxy);
@@ -353,14 +399,20 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SingleModelPresentationEncodesColorExactlyOnce(bool presentationEncodesSrgb)
-    {
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void SingleModelPresentationChoosesTheRequiredColorTarget(
+        bool presentationEncodesSrgb,
+        bool requiresTextureTarget,
+        bool expectsColorTexture
+    ) {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.primaryPresentationEncodesSrgb = presentationEncodesSrgb;
         proxy.presentationSize = new RenderPresentationSize(800, 600);
         FirstTestRenderModel.enabled = true;
+        FirstTestRenderModel.requiresTextureTarget = requiresTextureTarget;
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new RenderRuntime(
             m_types,
@@ -385,13 +437,16 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             proxy.lastGraph.textures,
             texture => texture.name.EndsWith("/Composition", StringComparison.Ordinal)
         );
+        Assert.Equal(
+            expectsColorTexture,
+            proxy.lastGraph.textures.Any(texture => (
+                texture.name.Contains("Model Layer 1", StringComparison.Ordinal)
+                && texture.descriptor.format == RenderTextureFormat.RGBA8Srgb
+            ))
+        );
         if (!presentationEncodesSrgb)
         {
             Assert.Contains("Output Transfer", proxy.lastGraph.passes[^1].name, StringComparison.Ordinal);
-            Assert.Contains(proxy.lastGraph.textures, texture => (
-                texture.name.Contains("Model Layer 1", StringComparison.Ordinal)
-                && texture.descriptor.format == RenderTextureFormat.RGBA8Srgb
-            ));
         }
         runtime.Detach();
     }

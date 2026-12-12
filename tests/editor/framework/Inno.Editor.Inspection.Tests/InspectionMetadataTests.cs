@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using Xunit;
 using Inno.Editor.Annotations;
@@ -39,6 +40,15 @@ public sealed class InspectionMetadataTests
     }
 
     [Fact]
+    public void NonBrowsableMemberStaysHiddenWhenItsShowConditionMatches()
+    {
+        var owner = new InspectedValue { enabled = true };
+        InspectionPropertyState state = InspectionMetadata.Describe(owner, nameof(InspectedValue.runtimeValue));
+        Assert.False(state.isVisible);
+        Assert.Equal("Runtime Value", state.label);
+    }
+
+    [Fact]
     public void ResolvesInheritedPrivateConditionsAndRejectsMissingMembers()
     {
         var owner = new InspectedValue();
@@ -59,6 +69,7 @@ public sealed class InspectionMetadataTests
         public bool enabled { get; set; }
 
         [ShowIf(nameof(enabled))]
+        [DisplayName("Display Name")]
         [InspectorName("Amount")]
         [Tooltip("Allowed amount.")]
         [InspectionRange(2, 8)]
@@ -66,5 +77,10 @@ public sealed class InspectionMetadataTests
 
         [InspectorReadOnly]
         public int locked { get; set; }
+
+        [Browsable(false)]
+        [DisplayName("Runtime Value")]
+        [ShowIf(nameof(enabled))]
+        public int runtimeValue { get; set; }
     }
 }

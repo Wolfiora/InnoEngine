@@ -323,17 +323,7 @@ public sealed partial class RenderGraphBuilder
     /// A compilation result containing either an executable graph or diagnostics.
     /// </returns>
     [ScriptingApiIgnore]
-    public RenderGraphCompileResult Compile()
-    {
-        EnsureBuilding();
-        if (m_mutations.Count != 0)
-        {
-            throw new InvalidOperationException("End all graph mutation scopes before final compilation.");
-        }
-        RenderGraphValidationState validation = GetValidation();
-        m_compiled = true;
-        return RenderGraphCompiler.Compile(m_generation, m_textures, m_buffers, m_passes, validation);
-    }
+    public RenderGraphCompileResult Compile() => CompileCore(out _);
 
     /// <summary>
     /// Validates current declarations and caches their analysis without constructing an executable graph.
@@ -405,6 +395,18 @@ public sealed partial class RenderGraphBuilder
             ? RenderResourceUseKind.DepthStencilAttachment
             : RenderResourceUseKind.ColorAttachment
         );
+    }
+
+    private RenderGraphCompileResult CompileCore(out RenderGraphValidationState validation)
+    {
+        EnsureBuilding();
+        if (m_mutations.Count != 0)
+        {
+            throw new InvalidOperationException("End all graph mutation scopes before final compilation.");
+        }
+        validation = GetValidation();
+        m_compiled = true;
+        return RenderGraphCompiler.Compile(m_generation, m_textures, m_buffers, m_passes, validation);
     }
 
     private RenderPassRecord AddPass<TPassData>(

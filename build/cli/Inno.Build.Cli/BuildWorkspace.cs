@@ -118,6 +118,7 @@ internal sealed class BuildWorkspace : IDisposable
     internal string ExportProjectScripts(
         string outputDirectory,
         bool generateIdeProjects,
+        bool includePluginAssemblies,
         CancellationToken cancellationToken
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
@@ -137,7 +138,10 @@ internal sealed class BuildWorkspace : IDisposable
         }
         cancellationToken.ThrowIfCancellationRequested();
         string[] assemblies = result.moduleDeployments
-            .Where(static request => request.domain == AssemblyDomain.InnoScripting)
+            .Where(request => (
+                request.domain == AssemblyDomain.InnoScripting
+                || includePluginAssemblies && request.domain == AssemblyDomain.InnoPlugin
+            ))
             .SelectMany(static request => new[] { request.mainAssemblyPath }.Concat(request.preloadAssemblyPaths))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

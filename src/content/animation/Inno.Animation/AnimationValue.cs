@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 
 namespace Inno.Animation;
@@ -80,14 +81,18 @@ public struct AnimationValue
             throw new InvalidOperationException("Animation values with different kinds cannot be interpolated.");
         }
         float t = Math.Clamp(amount, 0f, 1f);
-        var value = new AnimationValue(
+        if (left.kind == AnimationValueKind.Quaternion)
+        {
+            Quaternion rotation = Quaternion.Slerp(AsQuaternion(left), AsQuaternion(right), t);
+            return new AnimationValue(left.kind, rotation.x, rotation.y, rotation.z, rotation.w);
+        }
+        return new AnimationValue(
             left.kind,
             left.x + ((right.x - left.x) * t),
             left.y + ((right.y - left.y) * t),
             left.z + ((right.z - left.z) * t),
             left.w + ((right.w - left.w) * t)
         );
-        return left.kind == AnimationValueKind.Quaternion ? NormalizeQuaternion(value) : value;
     }
 
     internal static AnimationValue WeightedAverage(
@@ -112,6 +117,11 @@ public struct AnimationValue
         if (sum.kind != value.kind)
         {
             throw new InvalidOperationException("Animation tracks targeting one binding must use one value kind.");
+        }
+        if (sum.kind == AnimationValueKind.Quaternion
+            && (sum.x * value.x + sum.y * value.y + sum.z * value.z + sum.w * value.w) < 0f
+        ) {
+            weight = -weight;
         }
         sum.x += value.x * weight;
         sum.y += value.y * weight;
@@ -138,6 +148,9 @@ public struct AnimationValue
                    value.w / length
                );
     }
+
+    private static Quaternion AsQuaternion(AnimationValue value)
+        => new Quaternion(value.x, value.y, value.z, value.w).normalized;
 }
 
 /// <summary>

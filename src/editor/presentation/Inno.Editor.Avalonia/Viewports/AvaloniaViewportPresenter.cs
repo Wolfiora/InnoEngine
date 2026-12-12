@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Rendering.Composition;
+using Inno.Adapter.Presentation;
 using Inno.Rendering;
 
 namespace Inno.Editor.Avalonia;
@@ -40,6 +41,7 @@ internal sealed class AvaloniaViewportPresenter(
 
     internal void Draw(
         AvaloniaViewport viewport,
+        PresentationTextureHandle registration,
         PersistentTextureHandle texture
     ) {
         if (!m_views.TryGetValue(viewport, out View? view))
@@ -50,6 +52,7 @@ internal sealed class AvaloniaViewportPresenter(
             }
             m_views.Add(viewport, view = new View(viewport, root.Compositor));
         }
+        view.registration = registration;
         view.requestedSource = texture;
         Rect region = viewport.imageRegion;
         view.visual.Offset = new(region.X, region.Y, 0);
@@ -61,6 +64,17 @@ internal sealed class AvaloniaViewportPresenter(
         foreach (View view in m_views.Values)
         {
             view.requestedSource = default;
+        }
+    }
+
+    internal void ClearDrawRequests(PresentationTextureHandle registration)
+    {
+        foreach (View view in m_views.Values)
+        {
+            if (view.registration == registration)
+            {
+                view.requestedSource = default;
+            }
         }
     }
 
@@ -146,16 +160,17 @@ internal sealed class AvaloniaViewportPresenter(
             }
             RenderTextureHandle source = graph.ImportTexture(view.sourceName, view.source, descriptor);
             RenderTextureHandle destination = graph.ImportTexture(view.sharedImageName, slot.image.texture, slot.image.descriptor);
+            var region = new RenderTextureRegion(0, 0, 0, 0, descriptor.width, descriptor.height);
             graph.AddCopyPass(
                 view.copyPassName,
                 COPY_PHASE,
-                (source, destination, slot, frame),
+                (source, destination, region, slot, frame),
                 static (
                     copy,
                     pass
                 ) =>
                 {
-                    pass.commands.CopyTexture(copy.source, copy.destination);
+                    pass.commands.BlitTexture(copy.source, copy.region, copy.destination, copy.region);
                     copy.slot.sequence = copy.frame;
                     copy.slot.copySubmitted = true;
                 }
@@ -235,6 +250,7 @@ internal sealed class AvaloniaViewportPresenter(
         internal readonly CompositionSurfaceVisual visual;
         internal readonly Task<ICompositionGpuInterop?> interop;
         internal readonly List<Slot> slots = [];
+        internal PresentationTextureHandle registration;
         internal PersistentTextureHandle requestedSource;
         internal PersistentTextureHandle source;
         internal RenderTextureDescriptor? descriptor;

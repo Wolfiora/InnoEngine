@@ -297,10 +297,10 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
     {
         m_fixture.Write("Value.cs", "public sealed class Value {}");
         string directory = m_fixture.CreateDeploymentRuntime();
-        string graphPath = Path.Combine(directory, "Inno.Core.Graphs.dll");
+        string graphPath = Path.Combine(directory, "Inno.Core.Collections.dll");
         if (changedMember)
         {
-            WriteAssembly(graphPath, "namespace Inno.Core.Graphs; public sealed class GraphDocument {}");
+            WriteAssembly(graphPath, "namespace Inno.Core.Collections; public sealed class GraphDocument {}");
         }
         else
         {
@@ -311,7 +311,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.False(rejected.success);
         Assert.Contains(rejected.diagnostics, value => (
             value.id == "INNO2013"
-            && value.filePath == "Inno.Core.Graphs.dll"
+            && value.filePath == "Inno.Core.Collections.dll"
             && (!changedMember || value.message.Contains("Clone", StringComparison.Ordinal))
         ));
         Assert.DoesNotContain(progress.values, static value => value.Contains("script type identities", StringComparison.Ordinal));
@@ -328,7 +328,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             }
             """);
         string directory = m_fixture.CreateDeploymentRuntime();
-        string graphPath = Path.Combine(directory, "Inno.Core.Graphs.dll");
+        string graphPath = Path.Combine(directory, "Inno.Core.Collections.dll");
         var progress = new Stages
         {
             onStage = stage =>

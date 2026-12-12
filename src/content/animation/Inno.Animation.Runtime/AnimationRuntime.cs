@@ -465,7 +465,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             AnimationTrack track = playback.clip.tracks[index];
             var binding = new AnimationBindingID(track.bindingId);
             (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
-            AnimationValue value = SampleTrack(track, playback.time);
+            AnimationValue value = AnimationSampling.SampleTrack(track, playback.time);
             if (!samples.TryGetValue(destination, out BlendAccumulator accumulator)
                 || playback.options.layer > accumulator.layer
             ) {
@@ -478,36 +478,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
                 samples[destination] = accumulator;
             }
         }
-    }
-
-    private static AnimationValue SampleTrack(
-        AnimationTrack track,
-        float time
-    ) {
-        AnimationKeyframe[] keys = track.keyframes;
-        if (time <= keys[0].time)
-        {
-            return keys[0].value;
-        }
-        for (int index = 1; index < keys.Length; index++)
-        {
-            if (time > keys[index].time)
-            {
-                continue;
-            }
-            AnimationKeyframe left = keys[index - 1];
-            AnimationKeyframe right = keys[index];
-            if (track.interpolation == AnimationInterpolation.Step || right.time <= left.time)
-            {
-                return left.value;
-            }
-            return AnimationSampling.Interpolate(
-                left.value,
-                right.value,
-                (time - left.time) / (right.time - left.time)
-            );
-        }
-        return keys[^1].value;
     }
 
     private static void ValidateOptions(AnimationPlayOptions options)

@@ -1,0 +1,213 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:Avalonia.Data.Converters"
+             x:Class="Inno.Editor.Avalonia.AvaloniaRenderGraphViewer">
+    <UserControl.Styles>
+        <Style Selector="Button.graph-cell">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="Button.graph-cell:pointerover:not(.selected):not(.related):not(.pass-header) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource EditorHoverBrush}" />
+        </Style>
+        <Style Selector="Button.graph-cell.related:not(.pass-header)">
+            <Setter Property="Background" Value="{DynamicResource EditorSelectionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+        </Style>
+        <Style Selector="Button.graph-cell.selected:not(.pass-header)">
+            <Setter Property="Background" Value="{DynamicResource EditorSelectionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.pass-header.selected, Button.pass-header.related">
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="Button.pass-header:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.pass-header:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.graph-cell:focus-visible">
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorFocusBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.access-mark">
+            <Setter Property="Width" Value="27" />
+            <Setter Property="Height" Value="17" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Background" Value="{DynamicResource EditorInspectorSectionBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.access-mark > TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.access-mark.read">
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorConsoleInfoBrush}" />
+        </Style>
+        <Style Selector="Border.access-mark.read > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource EditorConsoleInfoBrush}" />
+        </Style>
+        <Style Selector="Border.access-mark.write">
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorConsoleWarningBrush}" />
+        </Style>
+        <Style Selector="Border.access-mark.write > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource EditorConsoleWarningBrush}" />
+        </Style>
+        <Style Selector="Border.access-mark.read-write">
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorGraphTextureBrush}" />
+        </Style>
+        <Style Selector="Border.access-mark.read-write > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource EditorGraphTextureBrush}" />
+        </Style>
+        <Style Selector="Border.matrix-rule">
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorDividerBrush}" />
+        </Style>
+        <Style Selector="WrapPanel.graph-legend TextBlock.legend-label">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.resource-header.has-matrix">
+            <Setter Property="MinHeight" Value="134" />
+        </Style>
+        <Style Selector="Grid.search-tools">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+        <ContainerQuery Name="GraphViewer" Query="max-width:500">
+            <Style Selector="WrapPanel.graph-actions">
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+            </Style>
+            <Style Selector="Grid.search-tools">
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource EditorPanelBrush}"
+          Container.Name="GraphViewer" Container.Sizing="Width">
+        <Border BorderBrush="{DynamicResource EditorDividerBrush}" BorderThickness="0,0,0,1" Padding="8,5">
+            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+                <WrapPanel Classes="graph-actions" ItemSpacing="6" LineSpacing="4">
+                    <Button x:Name="CaptureButton" Content="Capture frame" VerticalAlignment="Center"
+                            ToolTip.Tip="Capture the next compiled Render Graph frame" />
+                    <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding #Search.IsVisible}">
+                        <ComboBox x:Name="PassFilter" AutomationProperties.Name="Pass filter" SelectedIndex="0"
+                                  ToolTip.Tip="Filter by pass type">
+                            <ComboBoxItem Content="All passes" />
+                            <ComboBoxItem Content="Raster" />
+                            <ComboBoxItem Content="Compute" />
+                            <ComboBoxItem Content="Copy" />
+                        </ComboBox>
+                        <ComboBox x:Name="ResourceFilter" AutomationProperties.Name="Resource filter" SelectedIndex="0"
+                                  ToolTip.Tip="Filter by resource type or ownership">
+                            <ComboBoxItem Content="All resources" />
+                            <ComboBoxItem Content="Textures" />
+                            <ComboBoxItem Content="Buffers" />
+                            <ComboBoxItem Content="Imported" />
+                            <ComboBoxItem Content="Transient" />
+                        </ComboBox>
+                    </WrapPanel>
+                </WrapPanel>
+                <Grid Classes="search-tools" ColumnDefinitions="*,Auto" IsVisible="{Binding #Search.IsVisible}">
+                    <TextBox x:Name="Search" IsVisible="False" MinWidth="0"
+                             PlaceholderText="Find pass or resource" AutomationProperties.Name="Find pass or resource" />
+                    <Button Grid.Column="1" x:Name="ClearFilters" Content="Reset filters" Margin="6,0,0,0"
+                            VerticalAlignment="Center" IsVisible="False" />
+                </Grid>
+                <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
+                    <CheckBox x:Name="ShowCulled" Content="Culled passes" IsVisible="False" Margin="0,4,0,0" />
+                    <Button x:Name="ShowDiagnostics" IsVisible="False" Margin="0,4,0,0" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" x:Name="Workspace" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+            <Grid x:Name="Matrix" RowDefinitions="Auto,*" ColumnDefinitions="208,*" ClipToBounds="True">
+                <Border Classes="matrix-rule resource-header" Classes.has-matrix="{Binding #MatrixScroll.IsVisible}"
+                        BorderThickness="0,0,1,1"
+                        Background="{DynamicResource EditorInlineBrush}"
+                        IsVisible="{Binding #Status.Text, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}">
+                    <Grid RowDefinitions="*,Auto" Margin="9,7,8,7">
+                        <TextBlock x:Name="Status" VerticalAlignment="Top" TextWrapping="Wrap" FontSize="11"
+                                   Foreground="{DynamicResource EditorSecondaryTextBrush}" AutomationProperties.LiveSetting="Polite" />
+                        <StackPanel Grid.Row="1" Spacing="2">
+                            <TextBlock Text="Resources" FontWeight="SemiBold" />
+                            <TextBlock x:Name="VisibleCounts" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource EditorSecondaryTextBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="1" Classes="matrix-rule" BorderThickness="0,0,0,1"
+                        Background="{DynamicResource EditorInlineBrush}" IsVisible="{Binding #MatrixScroll.IsVisible}">
+                    <Canvas x:Name="Headers" ClipToBounds="True" />
+                </Border>
+                <Border Grid.Row="1" Classes="matrix-rule" BorderThickness="0,0,1,0"
+                        Background="{DynamicResource EditorInlineBrush}" IsVisible="{Binding #MatrixScroll.IsVisible}">
+                    <Canvas x:Name="ResourceHeaders" ClipToBounds="True" />
+                </Border>
+                <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="MatrixScroll" IsVisible="False"
+                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsVisible="{Binding !#MatrixScroll.IsVisible}" Margin="16" Spacing="6">
+                    <TextBlock x:Name="EmptyTitle" Text="No frame captured" HorizontalAlignment="Center"
+                               FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock x:Name="EmptyMessage" Text="Capture a frame to see which passes read and write each resource."
+                               MaxWidth="340" TextAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource EditorSecondaryTextBrush}" />
+                </StackPanel>
+            </Grid>
+
+            <Border x:Name="DetailsPane" Grid.Column="1" Classes="matrix-rule" IsVisible="False"
+                    Background="{DynamicResource EditorInlineBrush}" BorderThickness="1,0,0,0" Width="271">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Classes="matrix-rule" BorderThickness="0,0,0,1" Padding="10,3,4,3">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <TextBlock x:Name="DetailsHeading" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="CloseDetails" Classes="toolbar"
+                                    Content="×" FontSize="15" AutomationProperties.Name="Close details"
+                                    ToolTip.Tip="Close details" />
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="Details" Margin="10,8" Spacing="7" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Classes="matrix-rule" BorderThickness="0,1,0,0" Padding="8,4"
+                IsVisible="{Binding #MatrixScroll.IsVisible}">
+            <WrapPanel Classes="graph-legend" ItemSpacing="13" LineSpacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Classes="access-mark read"><TextBlock Text="R" /></Border>
+                    <TextBlock Text="Read" Classes="legend-label" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Classes="access-mark write"><TextBlock Text="W" /></Border>
+                    <TextBlock Text="Write" Classes="legend-label" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Classes="access-mark read-write"><TextBlock Text="RW" /></Border>
+                    <TextBlock Text="Read and write" Classes="legend-label" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Width="18" Height="3" Background="{DynamicResource EditorTreeGuideBrush}" CornerRadius="1" />
+                    <TextBlock Text="Between accesses" Classes="legend-label" />
+                </StackPanel>
+            </WrapPanel>
+        </Border>
+    </Grid>
+</UserControl>

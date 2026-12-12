@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -31,6 +33,18 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
     /// Whether the source's scope is available to this lookup.
     /// </returns>
     public bool CanAccess(AssetPath path) => IsVisible(Guid.Empty, path);
+
+    /// <summary>
+    /// Gets the published child descriptors visible through this execution scope.
+    /// </summary>
+    /// <param name="parentID">
+    /// The primary asset identity.
+    /// </param>
+    /// <returns>
+    /// Scope-filtered child descriptors without loading their managed objects.
+    /// </returns>
+    public IReadOnlyList<AssetChildInfo> GetChildren(Guid parentID)
+        => m_pipeline.GetChildren(parentID).Where(child => IsVisible(child.persistentID, child.sourcePath)).ToArray();
 
     TAsset IAssetLookup.Load<TAsset>(AssetPath path)
     {
@@ -134,6 +148,9 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         artifact = null;
         return IsVisible(persistentID, default) && m_pipeline.TryGetArtifact(persistentID, outputName, out artifact);
     }
+
+    internal AssetPipeline? authoringPipeline
+        => m_scope is AssetDeploymentScope.AuthoringOnly or AssetDeploymentScope.Tests ? m_pipeline : null;
 
     private bool IsVisible(
         Guid persistentID,

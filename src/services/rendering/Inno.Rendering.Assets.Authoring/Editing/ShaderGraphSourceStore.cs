@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 

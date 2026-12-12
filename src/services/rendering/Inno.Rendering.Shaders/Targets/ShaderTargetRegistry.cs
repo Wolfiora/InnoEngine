@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 

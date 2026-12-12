@@ -28,7 +28,7 @@ internal sealed partial class AvaloniaFileBrowser
 
     private readonly Slider m_tileSize = new()
     {
-        Classes = { "asset-grid-zoom" },
+        Classes = { "editor-zoom" },
         Minimum = 72,
         Maximum = 152,
         Value = 88,
@@ -99,12 +99,18 @@ internal sealed partial class AvaloniaFileBrowser
             Converter = new FuncValueConverter<double, double>(static width => Math.Round(width / 3))
         });
         tile.Children.Add(icon);
-        tile.Children.Add(new TextBlock
+        var caption = new TextBlock
         {
             Text = entry.name,
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        };
+        var editable = new InlineEditableCaption(caption);
+        tile.Children.Add(editable);
+        m_itemActions.BindRename(
+            editable,
+            () => ReferenceEquals(m_entries.SelectedItem, entry) ? EntryActions(entry, includeSelection: true) : default
+        );
         if (entry.searchFolder is { } folder)
         {
             tile.Children.Add(new TextBlock

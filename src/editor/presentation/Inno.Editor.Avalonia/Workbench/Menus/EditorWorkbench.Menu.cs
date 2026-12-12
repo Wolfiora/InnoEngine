@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Inno.Core.Input;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -85,8 +88,10 @@ internal sealed partial class EditorWorkbench
                         _
                     ) => entry.IsChecked = AvaloniaLightThemeAction.isLight;
                 }
-                if (interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut))
-                {
+                // AppKit handles menu key equivalents before routing keys to the focused document.
+                if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !PanelHandlesDocumentShortcuts())
+                    && interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut)
+                ) {
                     entry.Gesture = GetMenuGesture(shortcut);
                 }
                 if (entry.IsEnabled)
@@ -101,6 +106,11 @@ internal sealed partial class EditorWorkbench
             menu.Add(entry);
         }
     }
+
+    private bool PanelHandlesDocumentShortcuts()
+        => m_presentation.window.window.FocusManager?.GetFocusedElement() is Visual focused
+           && (focused.FindAncestorOfType<AvaloniaShaderGraphPanel>() is { handlesDocumentShortcuts: true }
+               || focused.FindAncestorOfType<AvaloniaCodeEditor>() is { handlesDocumentShortcuts: true });
 
     private void AddNativeWindowCommands(NativeMenu root)
     {
@@ -141,6 +151,24 @@ internal sealed partial class EditorWorkbench
         };
         menu.Items.Insert(0, zoom);
         menu.Items.Insert(0, minimize);
+        menu.Items.Insert(2, new NativeMenuItemSeparator());
+        int nextIndex = 3;
+        AddZoomCommand("Zoom In", Key.OemPlus, m_presentation.zoom.ZoomIn);
+        AddZoomCommand("Zoom Out", Key.OemMinus, m_presentation.zoom.ZoomOut);
+        AddZoomCommand("Reset Zoom", Key.D0, m_presentation.zoom.Reset);
+
+        void AddZoomCommand(
+            string title,
+            Key key,
+            Action execute
+        ) {
+            var command = new NativeMenuItem(title) { Gesture = new KeyGesture(key, KeyModifiers.Meta) };
+            command.Click += (
+                _,
+                _
+            ) => execute();
+            menu.Items.Insert(nextIndex++, command);
+        }
     }
 
     private List<Control> CreateMenuItems(

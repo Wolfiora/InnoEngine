@@ -54,12 +54,17 @@ public sealed partial class EditorHostTests
     public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
 
+    [Fact]
+    public void ColdTexturePreviewIsPreparedOnlyInsideTheRenderFrame()
+        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, prepareColdTexture: true);
+
     private void RunCaptureRetirementTest(
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame = false,
         bool disconnectOwnerClient = false,
         bool disconnectOwnerPipe = false,
-        bool completePipeCapture = false
+        bool completePipeCapture = false,
+        bool prepareColdTexture = false
     ) {
         var device = new ControlledReadbackRenderDevice { completeReadback = completePipeCapture };
         var viewportInputs = new EditorViewportInputs(_ => 7);
@@ -76,7 +81,8 @@ public sealed partial class EditorHostTests
                 failFirstPresentationRegistration,
                 failOrdinaryEndFrame,
                 disconnectOwnerClient,
-                disconnectOwnerPipe || completePipeCapture
+                disconnectOwnerPipe || completePipeCapture,
+                prepareColdTexture
             )
         );
         List<Exception> failures = [];
@@ -116,7 +122,8 @@ public sealed partial class EditorHostTests
         bool failFirstPresentationRegistration,
         bool failOrdinaryEndFrame,
         bool disconnectOwnerClient,
-        bool disconnectOwnerPipe
+        bool disconnectOwnerPipe,
+        bool prepareColdTexture
     ) {
         RenderRuntime? runtime = null;
         EditorRenderingHostService? renderingHost = null;
@@ -151,9 +158,14 @@ public sealed partial class EditorHostTests
                     )
                 );
                 EditorViewportInputs inputs = viewportInputs;
-                RenderRuntime rendering = composition.resources.Own(
-                    new RenderRuntime(composition.engine.types, composition.resources.Own(device), diagnostics, targetArtifacts: artifacts)
+                IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
+                var renderRuntime = new RenderRuntime(
+                    composition.engine.types,
+                    composition.resources.Own(device),
+                    diagnostics,
+                    targetArtifacts: runtimeArtifacts
                 );
+                RenderRuntime rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
                 if (failFirstPresentationRegistration)
                 {
@@ -197,6 +209,31 @@ public sealed partial class EditorHostTests
             rendering.EndFrame(default);
             businessFrameCount++;
             host.DrainFrameBoundary();
+        }
+        if (prepareColdTexture)
+        {
+            Assert.NotNull(renderingHost);
+            var slot = new RenderTextureArtifactSlot("main", "source", TextureColorSpace.Srgb);
+            var texture = new RenderTextureArtifactReference(Guid.NewGuid(), 1, slot);
+            Assert.False(renderingHost.TryGetTextureArtifact(texture, 16, 16, out _));
+            Assert.Equal(0, device.encodedTextureCount);
+            AdvanceFrame();
+            Assert.Equal(1, device.encodedTextureCount);
+            Assert.True(renderingHost.TryGetTextureArtifact(texture, 16, 16, out EditorPreviewHandle handle));
+            Assert.True(renderingHost.IsReady(handle));
+            var wrongGeneration = new EditorPreviewHandle(handle.value, handle.deviceGeneration + 1, 16, 16);
+            Assert.False(renderingHost.IsReady(wrongGeneration));
+            Assert.False(renderingHost.Release(wrongGeneration));
+            var replacement = new RenderTextureArtifactReference(texture.assetID, 2, slot);
+            Assert.False(renderingHost.TryGetTextureArtifact(replacement, 16, 16, out _));
+            AdvanceFrame();
+            Assert.Equal(2, device.encodedTextureCount);
+            Assert.False(renderingHost.IsReady(handle));
+            Assert.True(renderingHost.TryGetTextureArtifact(replacement, 16, 16, out EditorPreviewHandle next));
+            Assert.True(renderingHost.IsReady(next));
+            Assert.True(renderingHost.Release(next));
+            Assert.False(renderingHost.IsReady(next));
+            return;
         }
         if (failFirstPresentationRegistration)
         {
@@ -643,6 +680,31 @@ public sealed partial class EditorHostTests
         ) => throw new NotSupportedException();
     }
 
+    private sealed class ReadyTextureArtifacts : IRenderTargetArtifactProvider
+    {
+        private static readonly byte[] TEXTURE = [1];
+
+        public ShaderDefinition ReadShaderDefinition(RenderShaderArtifact artifact) => throw new NotSupportedException();
+
+        public RenderTargetArtifactStatus GetShaderArtifact(
+            ShaderAsset shader,
+            RenderShaderVariant variant,
+            GraphicsCapabilities capabilities,
+            out RenderShaderArtifact? artifact
+        ) {
+            artifact = null;
+            return RenderTargetArtifactStatus.Unavailable;
+        }
+
+        public RenderTargetArtifactStatus GetTextureArtifact(
+            RenderTextureArtifactReference texture,
+            out ReadOnlyMemory<byte> artifact
+        ) {
+            artifact = TEXTURE;
+            return RenderTargetArtifactStatus.Ready;
+        }
+    }
+
     private sealed class ControlledReadbackRenderDevice : RenderDevice, IRenderDevice, IRenderGraphBackend
     {
         private readonly Dictionary<PersistentTextureHandle, string> m_textures = [];
@@ -738,6 +800,19 @@ public sealed partial class EditorHostTests
             {
                 m_readbackTextures.Add(handle, descriptor);
             }
+            return handle;
+        }
+
+        public PersistentTextureHandle CreateTexture(
+            RenderTextureContainer container,
+            ReadOnlySpan<byte> data,
+            bool sRgb,
+            string name
+        ) {
+            Assert.True(m_frameOpen);
+            encodedTextureCount++;
+            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture, generation);
+            m_textures.Add(handle, name);
             return handle;
         }
 
@@ -839,6 +914,7 @@ public sealed partial class EditorHostTests
         internal bool completeReadback { get; init; }
         internal int destroyedCaptureTextures { get; private set; }
         internal int createdTextureCount { get; private set; }
+        internal int encodedTextureCount { get; private set; }
         internal int executedGraphCount { get; private set; }
         internal int beginFrameCount { get; private set; }
         internal int endFrameCount { get; private set; }

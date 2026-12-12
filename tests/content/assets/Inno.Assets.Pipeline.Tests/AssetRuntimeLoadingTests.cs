@@ -21,6 +21,167 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
 {
     [Fact]
+    public void ContributorSettingsPublishOnTheStockImporterAndKeepChildrenOutOfRuntimeScope()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("parent.txt", "from the text importer");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        AssetPath path = AssetPath.Project("parent.txt");
+        TextAsset parent = pipeline.Load<TextAsset>(path);
+        Guid parentID = parent.identity.persistentID;
+        ScopedAssetLookup authoring = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
+        ScopedAssetLookup runtime = pipeline.ForScope(AssetDeploymentScope.Runtime);
+        using IDisposable scope = AssetExecutionContext.EnterScope(authoring);
+
+        Assert.Empty(authoring.GetChildren(parentID));
+        AssetImportSettingsSnapshot snapshot = EditorAssets.GetChildSettings(path, TextChildContributor.ID);
+        ConfiguredSettings settings = Assert.IsType<ConfiguredSettings>(snapshot.value);
+        settings.multiplier = 2;
+        Assert.True(EditorAssets.SaveChildSettings(path, TextChildContributor.ID, settings, snapshot.fingerprint));
+        AssetChildInfo child = Assert.Single(authoring.GetChildren(parentID));
+        Assert.Equal("2", child.presentation.displayName);
+        Assert.Equal("from the text importer", ((IAssetLookup)authoring).Load<MutableAsset>(child.persistentID).value);
+        Assert.Same(parent, pipeline.Load<TextAsset>(path));
+        Assert.Empty(runtime.GetChildren(parentID));
+        Assert.False(((IAssetLookup)runtime).TryLoad<MutableAsset>(child.persistentID, out _));
+
+        snapshot = EditorAssets.GetChildSettings(path, TextChildContributor.ID);
+        settings = Assert.IsType<ConfiguredSettings>(snapshot.value);
+        Assert.Equal(2, settings.multiplier);
+        settings.multiplier = 3;
+        Assert.True(EditorAssets.SaveChildSettings(path, TextChildContributor.ID, settings, snapshot.fingerprint));
+        Assert.Equal(child.persistentID, Assert.Single(authoring.GetChildren(parentID)).persistentID);
+
+        string contentRoot = Path.Combine(workspace.libraryRoot, "ChildRuntime");
+        _ = pipeline.ExportRuntimeArtifacts(contentRoot);
+        using ContentTestStore content = ContentTestStore.FromDirectory(contentRoot);
+        using SerializationGeneration serialization = m_serialization.CaptureGeneration();
+        using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
+        Assert.Equal(parentID, database.Load<TextAsset>(path).identity.persistentID);
+        Assert.False(database.TryLoad<MutableAsset>(child.persistentID, out _));
+    }
+
+    [Fact]
+    public void CookedChildrenResolveByIDWithoutReplacingThePrimaryPath()
+    {
+        using var workspace = new TestWorkspace();
+        AssetPath path = AssetPath.Project("sample.childasset");
+        workspace.WriteText("sample.childasset", "runtime");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        AssetChildInfo child = Assert.Single(loader.GetChildren(primary.identity.persistentID));
+        string contentRoot = Path.Combine(workspace.libraryRoot, "ChildRuntime");
+        _ = loader.ExportRuntimeArtifacts(contentRoot);
+        using ContentTestStore content = ContentTestStore.FromDirectory(contentRoot);
+        using SerializationGeneration serialization = m_serialization.CaptureGeneration();
+        using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
+
+        Assert.Equal(primary.identity.persistentID, database.Load<MutableAsset>(path).identity.persistentID);
+        Assert.Equal("child:runtime", database.Load<MutableAsset>(child.persistentID).value);
+    }
+
+    [Fact]
+    public void EditorAssetsUseAuthoringLookupButRejectRuntimeLookup()
+    {
+        using var workspace = new TestWorkspace();
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        var value = new MutableAsset { value = "draft" };
+        AssetPath path = AssetPath.Project("draft.mutableasset");
+        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.Runtime)))
+        {
+            Assert.Throws<InvalidOperationException>(() => EditorAssets.EncodeNative(value));
+            Assert.Throws<InvalidOperationException>(() => EditorAssets.Save(path, value));
+        }
+
+        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly)))
+        {
+            byte[] snapshot = EditorAssets.EncodeNative(value);
+            MutableAsset draft = EditorAssets.DecodeNative<MutableAsset>(snapshot);
+            Assert.NotSame(value, draft);
+            Assert.Equal("draft", draft.value);
+            Assert.False(EditorAssets.CaptureProperties(draft).data.IsEmpty);
+            Assert.True(EditorAssets.Save(path, draft));
+        }
+        Assert.Equal("draft", workspace.ReadText("draft.mutableasset"));
+    }
+
+    [Fact]
+    public void EditorNativeSourceSaveChecksDiskBeforeReimport()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("source.mutableasset", "saved");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                enableFileSystemWatcher = false
+            }
+        );
+        AssetPath path = AssetPath.Project("source.mutableasset");
+        MutableAsset asset = pipeline.Load<MutableAsset>(path);
+        Guid persistentID = asset.identity.persistentID;
+        using IDisposable scope = AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly));
+
+        AssetSourceSnapshot original = EditorAssets.ReadNativeSource(path);
+        Assert.Equal("saved", Encoding.UTF8.GetString(original.bytes));
+        Assert.False(original.isReadOnly);
+        workspace.WriteText("source.mutableasset", "external");
+        byte[] candidate = Encoding.UTF8.GetBytes("edited");
+        int importsBeforeSave = MutableAssetImporter.attempts;
+
+        Assert.Throws<IOException>(() => EditorAssets.SaveNativeSource(path, candidate, original.contentHash));
+        Assert.Equal(importsBeforeSave, MutableAssetImporter.attempts);
+        Assert.Equal("external", workspace.ReadText("source.mutableasset"));
+
+        AssetSourceSnapshot external = EditorAssets.ReadNativeSource(path);
+        (string contentHash, bool imported) = EditorAssets.SaveNativeSource(path, candidate, external.contentHash);
+        Assert.True(imported);
+        Assert.Equal(contentHash, EditorAssets.ReadNativeSource(path).contentHash);
+        Assert.Equal("edited", workspace.ReadText("source.mutableasset"));
+        MutableAsset reloaded = pipeline.Load<MutableAsset>(path);
+        Assert.Equal(persistentID, reloaded.identity.persistentID);
+        Assert.Equal("edited", reloaded.value);
+
+        (string invalidHash, bool importedInvalid) = EditorAssets.SaveNativeSource(path, "!invalid!"u8.ToArray(), contentHash);
+        Assert.False(importedInvalid);
+        Assert.Equal(invalidHash, EditorAssets.ReadNativeSource(path).contentHash);
+        Assert.Equal("!invalid!", workspace.ReadText("source.mutableasset"));
+    }
+
+    [Fact]
     public async Task FilenameScopesApplyToLookupsAndExportWithoutChangingImporters()
     {
         using var workspace = new TestWorkspace();

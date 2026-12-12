@@ -1,0 +1,49 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector=":is(Control).document-inspector">
+    <Setter Property="Margin" Value="12,8,12,16" />
+  </Style>
+  <Style Selector="StackPanel.document-inspector, StackPanel.document-inspector-section">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector=".inspector-body StackPanel.document-inspector">
+    <Setter Property="Margin" Value="12,0,12,16" />
+  </Style>
+  <Style Selector=".inspector-body :is(ContentControl).document-inspector-host">
+    <!-- The Inspector viewport clips the full-width section bands. -->
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
+  <Style Selector=".document-inspector Border.inspector-component-band">
+    <Setter Property="Margin" Value="-12,1,-12,0" />
+  </Style>
+  <Style Selector=".inspector-body .document-inspector Border.inspector-component-band">
+    <!-- Extend the band through both the document inset and the Inspector body inset. -->
+    <Setter Property="Margin" Value="-20,1,-20,0" />
+  </Style>
+  <Style Selector=".inspector-body .document-inspector Grid.inspector-component-band-content">
+    <!-- Align document header controls with scene component headers across the document inset. -->
+    <Setter Property="Margin" Value="-12,1,-12,0" />
+  </Style>
+  <Style Selector=".inspector-body .document-inspector :is(ContentControl).inspector-property-list">
+    <!-- Use the document inset for the foldout hit area and keep the caption and rows aligned. -->
+    <Setter Property="Margin" Value="-16,0,0,0" />
+  </Style>
+  <Style Selector="WrapPanel.document-inspector-heading-row">
+    <Setter Property="ItemSpacing" Value="8" />
+    <Setter Property="LineSpacing" Value="4" />
+  </Style>
+  <Style Selector="TextBlock.document-inspector-heading">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.document-inspector-frame, Border.document-inspector-preview">
+    <Setter Property="Background" Value="{DynamicResource EditorInlineBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource EditorControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.document-inspector-preview">
+    <Setter Property="Padding" Value="0,0,0,4" />
+  </Style>
+</Styles>

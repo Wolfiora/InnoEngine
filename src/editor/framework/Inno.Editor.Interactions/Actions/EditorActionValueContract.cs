@@ -42,7 +42,7 @@ public sealed class EditorActionValueContract
     public EditorActionValueKind kind { get; }
 
     /// <summary>
-    /// Gets the sequence element, map value or nullable value contract; empty for other shapes.
+    /// Gets the sequence or set element, map value or nullable value contract; empty for other shapes.
     /// </summary>
     public string elementContract { get; }
 

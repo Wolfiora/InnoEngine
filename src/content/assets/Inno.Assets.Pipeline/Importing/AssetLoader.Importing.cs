@@ -306,7 +306,8 @@ public sealed partial class AssetLoader
             this
         );
         onContextCreated?.Invoke(context);
-        byte[] settingsBytes = ReadImportSettingsBytesLocked(relativePath, importer);
+        byte[]? metadata = ReadMetadata(GetMetaPath(relativePath));
+        byte[] settingsBytes = ReadImportSettingsBytes(importer, metadata);
         context.importSettings = RestoreImportSettingsLocked(importer, settingsBytes, context);
         AssetImportProduct product = importer
             .ImportInternalAsync(context, m_importCancellation)
@@ -347,7 +348,21 @@ public sealed partial class AssetLoader
             );
         }
 
+        IReadOnlyList<AssetChildImport> childImports = ContributeChildrenLocked(importer, context, product, metadata);
         AssetDependency[] runtimeDependencies = ResolveDeclaredDependenciesLocked(context);
+        if (childImports.Count > 0)
+        {
+            m_identities.InitializePersistentIdentity(product.asset, persistentID);
+        }
+        AssetDeploymentScope effectiveScope = AssetScopeRules.GetEffectiveScope(context.assetPath, declaredScope);
+        AssetRecord[] children = BuildChildRecordsLocked(
+            persistentID,
+            context.assetPath,
+            sourceHash,
+            importer.importerID,
+            effectiveScope,
+            childImports
+        );
         byte[] state = CaptureAssetState(product.asset);
         m_runtimeOwner.Initialize(
             product.asset,
@@ -369,7 +384,7 @@ public sealed partial class AssetLoader
             relativePath = relativePath,
             sourceHash = sourceHash,
             importerId = importer.importerID,
-            deploymentScope = (int)AssetScopeRules.GetEffectiveScope(context.assetPath, declaredScope),
+            deploymentScope = (int)effectiveScope,
             stableAssetTypeId = assetTypeRef.stableID,
             assetStateBytes = state,
             runtimeDependencies = runtimeDependencies.Select(ToData).ToArray(),
@@ -378,7 +393,7 @@ public sealed partial class AssetLoader
                 .ToArray(),
             importStatus = (int)AssetImportStatus.Imported,
             importerImplementationFingerprint = implementationFingerprint,
-            importerSettingsHash = ComputeSha256Hex(settingsBytes),
+            importerSettingsHash = GetImportSettingsHash(importer, metadata),
             diagnostics = product.diagnostics.ToArray()
         };
         ApplySourceStamp(meta, sourceStamp);
@@ -389,7 +404,8 @@ public sealed partial class AssetLoader
             product.runtimePayload.ToArray(),
             outputs,
             product.authoringOutputs,
-            runtimeDependencies
+            runtimeDependencies,
+            children
         );
     }
 
@@ -404,12 +420,6 @@ public sealed partial class AssetLoader
         }
         AssetRecord? existing = FindRecordLocked(build.meta.relativePath);
         AssetObject? canonical = existing?.asset;
-        byte[]? previousState = null;
-        byte[]? previousPayload = null;
-        string previousPath = string.Empty;
-        string previousHash = string.Empty;
-        long previousVersion = 0;
-        bool previousMissing = false;
         if (canonical is not null)
         {
             if (canonical.GetType() != build.asset.GetType())
@@ -430,45 +440,13 @@ public sealed partial class AssetLoader
                 PublishReloaded(replaced);
             }
         }
-        if (canonical is not null)
-        {
-            previousState = CaptureAssetState(canonical);
-            previousPayload = canonical.runtimePayload.ToArray();
-            previousPath = canonical.assetPath.ToString();
-            previousHash = m_runtimeOwner.GetSourceHash(canonical);
-            previousVersion = canonical.contentVersion;
-            previousMissing = canonical.isMissing;
-            try
-            {
-                RestoreAssetState(canonical, build.meta.assetStateBytes);
-                m_runtimeOwner.Initialize(
-                    canonical,
-                    AssetPath.Parse(build.meta.relativePath),
-                    build.meta.sourceHash,
-                    build.payload,
-                    false,
-                    previousVersion + 1
-                );
-            }
-            catch
-            {
-                RestoreCanonical(
-                    canonical,
-                    previousState,
-                    previousPayload,
-                    previousPath,
-                    previousHash,
-                    previousMissing,
-                    previousVersion
-                );
-                throw;
-            }
-        }
-
         string sourcePath = GetSourcePath(build.meta.relativePath);
         string metaPath = GetMetaPath(build.meta.relativePath);
         FileSnapshot sourceSnapshot = CaptureFile(sourcePath);
         FileSnapshot metaSnapshot = CaptureFile(metaPath);
+        Dictionary<Guid, AssetMeta> removed = StageRemovedChildrenLocked(build.meta.persistentId, build.children);
+        List<Action> rollbacks = [];
+        AssetMeta[] entries;
         try
         {
             if (writeSource)
@@ -486,9 +464,7 @@ public sealed partial class AssetLoader
             ApplySourceStamp(build.meta, sourceStamp);
             if (!string.Equals(
                 build.meta.importerSettingsHash,
-                ComputeSha256Hex(
-                    ReadImportSettingsBytesLocked(build.meta.relativePath, m_importers.FindByID(build.meta.importerId)!)
-                ),
+                GetImportSettingsHash(m_importers.FindByID(build.meta.importerId)!, ReadMetadata(metaPath)),
                 StringComparison.Ordinal
             )) {
                 throw new IOException($"Import settings for '{build.meta.relativePath}' changed during import.");
@@ -501,28 +477,62 @@ public sealed partial class AssetLoader
             );
             build.meta.artifactKey = artifactKey.value;
             build.meta.lastSuccessfulArtifactKey = artifactKey.value;
+            StoreChildArtifactsLocked(build.children);
+            if (canonical is not null)
+            {
+                StageCanonicalLocked(canonical, build.meta, build.payload, rollbacks);
+            }
+            StageLoadedChildrenLocked(build.children, removed, rollbacks);
             WriteSourceMeta(build.meta);
+            var replaced = new HashSet<Guid>(build.children.Select(static child => child.persistentID))
+            {
+                build.meta.persistentId
+            };
+            replaced.UnionWith(removed.Keys);
+            entries = PersistCatalogLocked(
+                EnumerateCatalogEntriesLocked()
+                    .Where(meta => (
+                        !replaced.Contains(meta.persistentId)
+                        && (meta.persistentId != Guid.Empty || !string.Equals(
+                            meta.relativePath,
+                            build.meta.relativePath,
+                            StringComparison.OrdinalIgnoreCase
+                        ))
+                    ))
+                    .Append(build.meta)
+                    .Concat(build.children.Select(static child => child.meta))
+                    .Concat(removed.Values)
+            );
         }
-        catch
+        catch (Exception failure)
         {
+            List<Exception> failures = [failure];
             if (writeSource)
             {
-                RestoreFile(sourcePath, sourceSnapshot);
+                Compensate(() => RestoreFile(sourcePath, sourceSnapshot));
             }
-            RestoreFile(metaPath, metaSnapshot);
-            if (canonical is not null && previousState is not null && previousPayload is not null)
+            Compensate(() => RestoreFile(metaPath, metaSnapshot));
+            for (int i = rollbacks.Count - 1; i >= 0; i--)
             {
-                RestoreCanonical(
-                    canonical,
-                    previousState,
-                    previousPayload,
-                    previousPath,
-                    previousHash,
-                    previousMissing,
-                    previousVersion
-                );
+                Compensate(rollbacks[i]);
+            }
+            if (failures.Count > 1)
+            {
+                throw new AggregateException("Asset import and compensation failed.", failures);
             }
             throw;
+
+            void Compensate(Action action)
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception rollback)
+                {
+                    failures.Add(rollback);
+                }
+            }
         }
 
         AssetRecord record = existing ?? new AssetRecord();
@@ -538,12 +548,58 @@ public sealed partial class AssetLoader
         }
         AddOrReplaceRecordLocked(record);
         UpdateGraphsLocked(record);
-        CommitCatalogLocked();
+        ApplyChildRecordsLocked(build.children, removed);
+        SynchronizeCatalogDiagnostics(entries);
+        foreach (Guid id in removed.Keys)
+        {
+            AssetRecord child = m_recordsByID[id];
+            if (child.asset is not null)
+            {
+                PublishReloaded(child.asset);
+            }
+        }
+        RefreshLoadedChildrenLocked(build.children);
         if (canonical is not null)
         {
             AttachDependenciesLocked(record);
             PublishReloaded(canonical);
         }
+    }
+
+    private void StageCanonicalLocked(
+        AssetObject asset,
+        AssetMeta meta,
+        byte[] payload,
+        List<Action> rollbacks
+    ) {
+        byte[] previousState = CaptureAssetState(asset);
+        byte[] previousPayload = asset.runtimePayload.ToArray();
+        AssetPath previousPath = asset.assetPath;
+        string previousHash = m_runtimeOwner.GetSourceHash(asset);
+        long previousVersion = asset.contentVersion;
+        bool previousMissing = asset.isMissing;
+        rollbacks.Add(() => RestoreAssetState(asset, previousState));
+        if (!meta.isTombstone)
+        {
+            RestoreAssetState(asset, meta.assetStateBytes);
+        }
+        m_runtimeOwner.Initialize(
+            asset,
+            AssetPath.Parse(meta.relativePath),
+            meta.sourceHash,
+            payload,
+            meta.isTombstone,
+            previousVersion + 1
+        );
+        rollbacks[^1] = () => RestoreCanonical(
+            asset,
+            previousState,
+            previousPayload,
+            previousPath.ToString(),
+            previousHash,
+            previousMissing,
+            previousVersion
+        );
     }
 
     private readonly record struct ImportBuild(
@@ -552,6 +608,7 @@ public sealed partial class AssetLoader
         byte[] payload,
         IReadOnlyDictionary<string, ReadOnlyMemory<byte>> outputs,
         IReadOnlySet<string> authoringOutputs,
-        AssetDependency[] dependencies
+        AssetDependency[] dependencies,
+        AssetRecord[] children
     );
 }

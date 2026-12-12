@@ -29,6 +29,7 @@ internal sealed partial class EditorExtensionCatalog
         m_interactions.PrepareOperation();
         if (previous is not null)
         {
+            RunInGeneration(previous, m_interactions.RetireSceneViewports);
             CapturePanelStates(previous);
             RunInGeneration(previous, () => m_state.Save(GetAvailableState(previous), GetAvailablePanels(previous)));
         }
@@ -205,6 +206,7 @@ internal sealed partial class EditorExtensionCatalog
 
     private void Deactivate(Snapshot snapshot)
     {
+        m_interactions.RetireSceneViewports();
         RetireDrawers(snapshot);
         List<Exception> failures = [];
         for (int i = snapshot.panels.Length - 1; i >= 0; i--)

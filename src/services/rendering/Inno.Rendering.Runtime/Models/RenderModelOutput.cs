@@ -63,4 +63,10 @@ public sealed class RenderModelOutput
     /// Gets required target format.
     /// </summary>
     public RenderTextureFormat targetFormat { get; }
+
+    /// <summary>
+    /// Gets or initializes whether the pipeline needs a color texture attachment. When true, the host
+    /// composes the model into its presentation target even when only one model is active.
+    /// </summary>
+    public bool requiresTextureTarget { get; init; }
 }

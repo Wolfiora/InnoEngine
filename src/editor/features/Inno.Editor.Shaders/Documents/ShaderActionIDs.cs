@@ -76,6 +76,11 @@ public static class ShaderActionIDs
     public const string CREATE_NODE = "shader/create-node";
 
     /// <summary>
+    /// Applies a detached text assignment to the open ShaderSource document through shared History.
+    /// </summary>
+    public const string EDIT_SOURCE_TEXT = "shader/edit-source-text";
+
+    /// <summary>
     /// Creates a Shader source from an explicit AssetCreationRequest and records its identity in shared History.
     /// </summary>
     public const string CREATE_ASSET = "shader/create-asset";

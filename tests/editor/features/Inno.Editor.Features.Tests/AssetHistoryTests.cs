@@ -101,6 +101,45 @@ public sealed class AssetHistoryTests : IDisposable
     }
 
     [Fact]
+    public void FallbackInspectionReadsCatalogAndVisibleSerializedPropertiesWithoutEditing()
+    {
+        AssetPath path = AssetPath.Project("Readme.txt");
+        Assert.True(m_assets.Save(path, new TextAsset("Hello")));
+        Assert.True(m_assets.TryGetInfo(path, out AssetInfo? info));
+        Assert.True(m_runtime.interactions.TryGetModule(out AssetFallbackInspection? inspection));
+        var (kind, rows, diagnostics) = inspection!.Inspect(path, m_assets.Load<TextAsset>(path));
+
+        Assert.Equal(nameof(TextAsset), kind);
+        Assert.Contains(("Name", "Readme.txt"), rows);
+        Assert.Contains(("Path", path.ToString()), rows);
+        Assert.Contains(("GUID", info!.persistentID.ToString("D")), rows);
+        Assert.Contains(("Size", "5 bytes"), rows);
+        Assert.Contains(rows, static row => row.label == "Modified");
+        Assert.Contains(("Importer", "inno.assets.text"), rows);
+        Assert.Contains(("Import state", "Imported"), rows);
+        Assert.Contains(("Diagnostics", "0"), rows);
+        Assert.Contains(("content", "\"Hello\""), rows);
+        Assert.DoesNotContain(rows, static row => row.label == nameof(AssetObject.assetPath));
+        Assert.Empty(diagnostics);
+        Assert.Equal("Hello", File.ReadAllText(Path.Combine(m_projectRoot, "Assets", "Readme.txt")));
+    }
+
+    [Fact]
+    public void FallbackInspectionKeepsCatalogRowsWhenSettingsAreUnreadable()
+    {
+        AssetPath path = AssetPath.Project("Readme.txt");
+        Assert.True(m_assets.Save(path, new TextAsset("Hello")));
+        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Readme.txt.imeta"), "invalid metadata");
+        Assert.Throws<InvalidDataException>(() => m_assets.GetImportSettings(path));
+        Assert.True(m_runtime.interactions.TryGetModule(out AssetFallbackInspection? inspection));
+
+        var (_, rows, _) = inspection!.Inspect(path, null);
+
+        Assert.Contains(("Importer", "inno.assets.text"), rows);
+        Assert.Contains(rows, static row => row.label == "Import settings");
+    }
+
+    [Fact]
     public void MultiSelectionDeleteUsesOneAtomicHistoryEntry()
     {
         m_assets.CreateDirectory(AssetPath.Project("First"));

@@ -74,51 +74,8 @@ internal sealed class EditorDocumentService : IEditorDocumentService
     public EditorDocumentContext Open(
         string assetPath,
         Guid assetID = default
-    ) {
-        string normalizedPath = NormalizePath(assetPath);
-        EditorDocumentContext? identityOwner = assetID == Guid.Empty
-                                               ? null
-                                               : m_documents.FirstOrDefault(document => document.assetID == assetID);
-        EditorDocumentContext? pathOwner = FindPathOwner(normalizedPath);
-        if (identityOwner is not null && pathOwner is not null && !ReferenceEquals(identityOwner, pathOwner))
-        {
-            RetireStalePathOwner(pathOwner, normalizedPath);
-        }
-        EditorDocumentContext? existing = identityOwner ?? pathOwner;
-        if (existing is not null && assetID != Guid.Empty && existing.assetID != assetID)
-        {
-            RetireStalePathOwner(existing, normalizedPath);
-            existing = null;
-        }
-
-        if (existing is not null)
-        {
-            _ = UpdateAssetPath(existing.documentID, normalizedPath);
-            return existing;
-        }
-
-        EditorDocumentProvider provider = m_providers.Values.OrderBy(
-            static candidate => candidate.id,
-            StringComparer.Ordinal
-        ).FirstOrDefault(candidate => candidate.CanOpen(normalizedPath))
-            ?? throw new InvalidOperationException($"No editor document provider can open '{normalizedPath}'.");
-        var context = new EditorDocumentContext(Guid.NewGuid(), assetID, normalizedPath, provider.id)
-        {
-            isProviderAvailable = true
-        };
-        m_documents.Add(context);
-        try
-        {
-            provider.Open(context);
-        }
-        catch
-        {
-            m_documents.Remove(context);
-            throw;
-        }
-
-        return context;
-    }
+    ) => OpenDocument(assetPath, assetID, requireActiveProvider: false)
+         ?? throw new InvalidOperationException($"No editor document provider can open '{NormalizePath(assetPath)}'.");
 
     /// <summary>
     /// Updates asset path state from the current authoritative inputs.
@@ -283,6 +240,74 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         return true;
     }
 
+    internal EditorDocumentContext? OpenDocument(
+        string assetPath,
+        Guid assetID,
+        bool requireActiveProvider
+    ) {
+        string normalizedPath = NormalizePath(assetPath);
+        EditorDocumentContext? identityOwner = assetID == Guid.Empty
+                                               ? null
+                                               : m_documents.FirstOrDefault(document => document.assetID == assetID);
+        EditorDocumentContext? pathOwner = FindPathOwner(normalizedPath);
+        EditorDocumentContext? owner = identityOwner ?? pathOwner;
+        bool canReuse = owner is not null && (assetID == Guid.Empty || owner.assetID == assetID);
+        EditorDocumentProvider? inspectorProvider = null;
+        if (requireActiveProvider)
+        {
+            bool canInspect = canReuse
+                              ? owner?.isProviderAvailable == true
+                              : (inspectorProvider = FindProvider(normalizedPath)) is not null;
+            if (!canInspect)
+            {
+                return null;
+            }
+        }
+        if (identityOwner is not null && pathOwner is not null && !ReferenceEquals(identityOwner, pathOwner))
+        {
+            RetireStalePathOwner(pathOwner, normalizedPath);
+        }
+        EditorDocumentContext? existing = identityOwner ?? pathOwner;
+        if (existing is not null && assetID != Guid.Empty && existing.assetID != assetID)
+        {
+            RetireStalePathOwner(existing, normalizedPath);
+            existing = null;
+        }
+
+        if (existing is not null)
+        {
+            _ = UpdateAssetPath(existing.documentID, normalizedPath);
+            return existing;
+        }
+
+        EditorDocumentProvider? provider = inspectorProvider ?? FindProvider(normalizedPath);
+        if (provider is null)
+        {
+            return null;
+        }
+        var context = new EditorDocumentContext(Guid.NewGuid(), assetID, normalizedPath, provider.id)
+        {
+            isProviderAvailable = true
+        };
+        m_documents.Add(context);
+        try
+        {
+            provider.Open(context);
+        }
+        catch
+        {
+            m_documents.Remove(context);
+            throw;
+        }
+
+        return context;
+    }
+
+    internal bool IsOpenForInspection(
+        EditorDocumentContext document,
+        string assetPath
+    ) => document.isProviderAvailable && document.assetPath == assetPath && m_documents.Contains(document);
+
     internal void Shutdown()
     {
         foreach (EditorDocumentContext document in m_documents.ToArray())
@@ -362,6 +387,10 @@ internal sealed class EditorDocumentService : IEditorDocumentService
             document.isProviderAvailable = false;
         }
     }
+
+    private EditorDocumentProvider? FindProvider(string normalizedPath)
+        => m_providers.Values.OrderBy(static candidate => candidate.id, StringComparer.Ordinal)
+            .FirstOrDefault(candidate => candidate.CanOpen(normalizedPath));
 
     private static string NormalizePath(string assetPath)
     {

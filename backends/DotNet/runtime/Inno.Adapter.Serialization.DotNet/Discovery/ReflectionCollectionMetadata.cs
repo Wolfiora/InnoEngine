@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
 using Inno.Core.Serialization;
@@ -180,6 +181,25 @@ internal static class ReflectionCollectionMetadata
         if (targetType.IsAssignableFrom(listType))
         {
             return list;
+        }
+        if (targetType.IsInterface)
+        {
+            Type setType = typeof(HashSet<>).MakeGenericType(elementType);
+            if (targetType.IsAssignableFrom(setType))
+            {
+                return Activator.CreateInstance(setType, list)!;
+            }
+        }
+
+        Type immutableSet = typeof(IImmutableSet<>).MakeGenericType(elementType);
+        if (immutableSet.IsAssignableFrom(targetType))
+        {
+            Type implementation = targetType == immutableSet ? typeof(ImmutableHashSet<>).MakeGenericType(elementType) : targetType;
+            object? empty = implementation.GetField("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (empty is not null)
+            {
+                return immutableSet.GetMethod(nameof(IImmutableSet<int>.Union))!.Invoke(empty, [list])!;
+            }
         }
 
         ConstructorInfo? constructor = FindSingleArgumentConstructor(

@@ -14,6 +14,8 @@ public sealed partial class EditorHostTests
     public void AssetCreationMenusCaptureExplicitTemplateArgumentsWithoutABrowser()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
+        Assert.True(host.interactions.TryGetModule(out AssetEditingModule? edits));
+        Assert.DoesNotContain(edits!.creationTemplates, template => template.id == "tests.action-text");
         var request = new AssetCreationRequest { template = "tests.action-text", directory = string.Empty };
         host.interactions.For("panel/asset.file-browser", string.Empty).Enqueue(AssetActionIDs.CREATE_ASSET, request);
         request.template = "tests.missing";

@@ -14,6 +14,69 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void ReferenceChoicesKeepPrimaryAndContributedChildDistinct()
+    {
+        m_fixture.Write("TextChildren.editor.cs", """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using InnoEditor.Assets;
+            using InnoEngine.Assets;
+            using InnoEngine.Reflection;
+
+            [StableTypeID("9b5ff4f9-9094-4e4f-b60e-82fbd8bcb46a")]
+            public sealed class TextChild : AssetObject {}
+
+            [AssetChildContributor("tests.reference-choices")]
+            public sealed class TextChildren : AssetChildContributor<TextAsset>
+            {
+                protected override ValueTask ContributeAsync(
+                    AssetChildContext context,
+                    IAssetChildWriter children,
+                    CancellationToken cancellationToken
+                ) {
+                    children.Add(
+                        new Guid("f673e4a7-40b7-4709-aab5-6cd2e9ec5555"),
+                        new TextChild(),
+                        new AssetChildPresentation("Preview"),
+                        deploymentScope: AssetDeploymentScope.AuthoringOnly
+                    );
+                    return ValueTask.CompletedTask;
+                }
+            }
+            """);
+        m_fixture.Write("Source.txt", "source");
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed,
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000
+        );
+        Assert.True(scripting.state == EditorScriptCompilationState.Ready, scripting.progress.status);
+        Assert.True(runtime.interactions.TryGetModule(out AssetEditingModule? assets));
+        AssetPath path = AssetPath.Project("Source.txt");
+        Assert.True(m_fixture.assets.TryGetPersistentID(path, out Guid primaryID));
+        AssetChildInfo child = Assert.Single(m_fixture.assets.GetChildren(primaryID));
+        AssetReferenceChoice runtimeChoice = Assert.Single(
+            assets!.GetReferenceChoices(typeof(AssetObject), AssetDeploymentScope.Runtime),
+            choice => choice.path == path
+        );
+        Assert.Equal(primaryID, runtimeChoice.persistentID);
+        AssetReferenceChoice editorChild = Assert.Single(
+            assets.GetReferenceChoices(typeof(AssetObject), AssetDeploymentScope.AuthoringOnly),
+            choice => choice.persistentID == child.persistentID
+        );
+        Assert.Equal(path, editorChild.path);
+        Assert.Equal("Source.txt › Preview", editorChild.label);
+        Assert.Equal($"asset/{child.persistentID:D}/{child.stableTypeID:D}", editorChild.token);
+    }
+
+    [Fact]
     public void DiscoveredEditorDataAssetUsesSharedActionsHistoryAndScopedReferences()
     {
         m_fixture.Write("QuestSettings.editor.cs", """
@@ -122,12 +185,13 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         Assert.True(editorLookup.TryLoad<AssetObject>(path, out _));
         Assert.False(runtimeLookup.TryLoad<AssetObject>(path, out _));
         DataAssetProperty reference = Assert.Single(documents.Inspect(assetID).properties, item => item.name == "description");
-        (AssetPath choicePath, string token) = Assert.Single(documents.GetReferenceChoices(path, reference.contracts[0].contract));
+        AssetReferenceChoice choice = Assert.Single(documents.GetReferenceChoices(path, reference.contracts[0].contract));
+        (AssetPath choicePath, string token) = (choice.path, choice.token);
         Assert.Equal(AssetPath.Project("Description.editor.txt"), choicePath);
         Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.Runtime));
         Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly, AssetPath.Project("Owner.iasset")));
         Assert.Equal(
-            (choicePath, token),
+            choice,
             Assert.Single(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly))
         );
         Assert.True(interactions.TryGetModule(out EditorSettings? settings));

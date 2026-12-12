@@ -2,16 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Mathematics;
+using Inno.Editor.Assets;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
+
+using PickerColor = Avalonia.Media.Color;
 
 namespace Inno.Editor.Avalonia;
 
@@ -89,6 +95,54 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference target = targets[0];
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
+        if (!mixed && property.contracts.Any(item => IsCollection(item.kind)))
+        {
+            bool canEditCollection = canEdit && peers?.Any(peer => peer.captured?.isComplete == false) != true
+                                     && property.captured?.isComplete != false;
+            Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);
+            return CreateDataField(
+                label,
+                JsonNode.Parse(json),
+                contract,
+                contracts,
+                GetCollectionReferenceChoices,
+                m_resolveAssetDrag,
+                next =>
+                {
+                    if (canEditCollection)
+                    {
+                        ApplyPropertyEdit(null, targets, property, next?.ToJsonString() ?? "null");
+                    }
+                },
+                canEdit: canEditCollection,
+                view: new CollectionFieldView(
+                    $"scene/{target.persistentID:N}/{InspectorCollectionOrder.Fingerprint(property.inspection.name)}",
+                    property.captured?.mapKeyCaptions
+                )
+            );
+        }
+        if (contract.contract == COLOR_CONTRACT && TryReadInspectorColor(value, out PickerColor color))
+        {
+            return CreateInspectorColor(
+                label,
+                color,
+                mixed,
+                null,
+                canEdit
+                ? next =>
+                {
+                    ScenePropertyAssignment assignment = PropertyAssignment(property, next.ToJsonString());
+                    return targets.Length == 1
+                           ? m_interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, targets)
+                           : m_interactions.CreateRequest(
+                               SceneActionIDs.SET_PROPERTIES,
+                               new ScenePropertyAssignments { assignments = [assignment] },
+                               targets
+                           );
+                }
+                : null
+            );
+        }
         if (canEdit)
         {
             string name = property.inspection.name;
@@ -134,7 +188,14 @@ internal sealed partial class AvaloniaInspector
                     return textInput;
                 case EditorActionValueKind.Integer:
                 case EditorActionValueKind.Number:
-                    TextBox numberInput = CreateInspectorInput(target, name, string.Empty, label, value.GetRawText());
+                    var numberInput = new ScrubbableNumberInput(
+                        contract.kind,
+                        property.inspection.minimum,
+                        property.inspection.maximum,
+                        m_enqueue,
+                        CompleteInspectorInput
+                    );
+                    CreateInspectorInput(target, name, string.Empty, label, value.GetRawText(), numberInput);
                     ShowMixedValue(numberInput, mixed);
                     ConnectInspectorInput(numberInput, $"Change {label}", text =>
                     {
@@ -151,6 +212,12 @@ internal sealed partial class AvaloniaInspector
                         return members;
                     }
                     break;
+                case EditorActionValueKind.Reference when targets.Length == 1:
+                    if (CreateSceneAssetField(target, property, label, value) is { } assetField)
+                    {
+                        return assetField;
+                    }
+                    break;
             }
         }
 
@@ -159,6 +226,50 @@ internal sealed partial class AvaloniaInspector
             Text = mixed ? MIXED_VALUE : InspectorValueText(value),
             TextWrapping = TextWrapping.Wrap
         };
+    }
+
+    private IReadOnlyList<AssetReferenceChoice> GetCollectionReferenceChoices(string contract)
+        => m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+           ? assets.GetReferenceChoices(contract, AssetDeploymentScope.Runtime)
+           : [];
+
+    private ComboBox? CreateSceneAssetField(
+        EditorObjectReference target,
+        ScenePropertySnapshot property,
+        string label,
+        JsonElement value
+    ) {
+        string name = property.inspection.name;
+        if (ResolveSceneInspectorType(target) is not { } ownerType)
+        {
+            return null;
+        }
+        Type? type = InspectionMetadata.Resolve(ownerType, name) switch
+        {
+            FieldInfo field => field.FieldType,
+            PropertyInfo member => member.PropertyType,
+            _ => null
+        };
+        if (type is null || !typeof(AssetObject).IsAssignableFrom(type))
+        {
+            return null;
+        }
+
+        var assetType = new WeakReference<Type>(type);
+        ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+            label,
+            value.GetString(),
+            () => (
+                assetType.TryGetTarget(out Type? declared)
+                && m_interactions.TryGetModule(out AssetEditingModule? assets) && assets is not null
+                ? assets.GetReferenceChoices(declared, AssetDeploymentScope.Runtime)
+                : []
+            ),
+            m_resolveAssetDrag,
+            token => ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token))
+        );
+        picker.Classes.Add("inspector-input");
+        return picker;
     }
 
     private Grid? CreateNumericMembers(
@@ -210,19 +321,9 @@ internal sealed partial class AvaloniaInspector
                 right
             ) => Array.IndexOf(axes, left.name).CompareTo(Array.IndexOf(axes, right.name)));
         }
-        var fields = new Grid { ColumnSpacing = inline ? 3 : 5 };
-        if (inline)
-        {
-            fields.SizeChanged += (
-                _,
-                args
-            ) => LayoutInspectorAxes(fields, args.NewSize.Width >= 61 * editable.Count);
-        }
-        else
-        {
-            fields.ColumnDefinitions = new ColumnDefinitions("2*,3*");
-            fields.RowSpacing = 2;
-        }
+        Grid fields = inline
+                      ? new AvaloniaInspectorControls.MultiField { ColumnSpacing = 3 }
+                      : new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5, RowSpacing = 2 };
         Dictionary<string, string> current = editable.ToDictionary(member => member.name, member => member.value, StringComparer.Ordinal);
         var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
         foreach (ScenePropertySnapshot peer in peers ?? [])
@@ -255,7 +356,15 @@ internal sealed partial class AvaloniaInspector
             string memberLabel = inline ? name.ToUpperInvariant() : name;
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
-            TextBox input = CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original);
+            var input = new ScrubbableNumberInput(
+                kind,
+                property.inspection.minimum,
+                property.inspection.maximum,
+                m_enqueue,
+                CompleteInspectorInput
+            );
+            CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original, input);
+            input.ConfigureLabel(axis);
             ShowMixedValue(input, mixedAxes.Contains(name));
             if (inline)
             {
@@ -321,9 +430,13 @@ internal sealed partial class AvaloniaInspector
         string property,
         string axis,
         string label,
-        string original
+        string original,
+        TextBox? input = null
     ) {
-        var input = new TextBox { Classes = { "inspector-input" }, Text = original, IsUndoEnabled = false };
+        input ??= new TextBox();
+        input.Classes.Add("inspector-input");
+        input.Text = original;
+        input.IsUndoEnabled = false;
         AutomationProperties.SetName(input, label);
         m_inspectorInputs.Add((target, property, axis), input);
         return input;
@@ -563,32 +676,6 @@ internal sealed partial class AvaloniaInspector
             }
         }
         return true;
-    }
-
-    private static void LayoutInspectorAxes(
-        Grid fields,
-        bool horizontal
-    ) {
-        if (horizontal == (fields.RowDefinitions.Count == 0))
-        {
-            return;
-        }
-        fields.RowDefinitions.Clear();
-        fields.ColumnDefinitions.Clear();
-        fields.RowSpacing = horizontal ? 0 : 2;
-        for (int i = 0; i < fields.Children.Count; i++)
-        {
-            if (horizontal)
-            {
-                fields.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            }
-            else
-            {
-                fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            }
-            Grid.SetColumn(fields.Children[i], horizontal ? i : 0);
-            Grid.SetRow(fields.Children[i], horizontal ? 0 : i);
-        }
     }
 
     private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);

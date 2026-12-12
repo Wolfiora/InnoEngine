@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Assets;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;
@@ -20,6 +20,7 @@ public sealed class ShaderDocument
     internal readonly HashSet<GraphEndpoint> missingPorts = [];
     internal readonly Dictionary<GraphNodeID, string> nodeErrors = [];
     internal string hash;
+    internal bool hasSourceConflict;
     internal ulong observedRevision;
     internal ulong tokenRevision = ulong.MaxValue;
     internal Guid token;

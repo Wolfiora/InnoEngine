@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Inno.Editor.Avalonia.AnimationFoldout">
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.animation-foldout-header">
+      <Setter Property="Background" Value="{DynamicResource EditorDividerBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorFocusBrush}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="4"
+                  TemplatedControl.IsTemplateFocusTarget="True">
+            <Grid ColumnDefinitions="12,*" ColumnSpacing="4">
+              <Path Classes="editor-chevron" Data="{DynamicResource EditorDisclosureCollapsedGeometry}"
+                    Stroke="{DynamicResource EditorMutedTextBrush}" />
+              <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14" FontWeight="SemiBold"
+                         Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" UseLayoutRounding="False" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:checked">
+      <Setter Property="CornerRadius" Value="3,3,0,0" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:checked /template/ Path.editor-chevron">
+      <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
+    </Style>
+    <Style Selector="ToggleButton.animation-foldout-header:pointerover">
+      <Setter Property="Background" Value="{DynamicResource EditorSceneRowBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorTextBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel>
+    <ToggleButton x:Name="HeaderButton" Classes="animation-foldout-header" IsChecked="True"
+                  HorizontalAlignment="Stretch" Padding="0" BorderThickness="0" />
+    <Border x:Name="BodyHost" Background="{DynamicResource EditorCanvasBrush}" CornerRadius="0,0,3,3"
+            Padding="4" IsVisible="{Binding #HeaderButton.IsChecked}" />
+  </StackPanel>
+</UserControl>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
@@ -20,6 +21,7 @@ public sealed class Transform : GameComponent
     private Transform? m_parent;
     private Vector3 m_localPosition = Vector3.ZERO;
     private Quaternion m_localRotation = Quaternion.identity;
+    private Vector3? m_localEulerAngles;
     private Vector3 m_localScale = Vector3.ONE;
     private Vector3 m_worldPosition = Vector3.ZERO;
     private Quaternion m_worldRotation = Quaternion.identity;
@@ -38,6 +40,7 @@ public sealed class Transform : GameComponent
     /// Gets or sets the local position relative to the parent.
     /// </summary>
     [SerializableProperty]
+    [DisplayName("Position")]
     public Vector3 localPosition
     {
         get => m_localPosition;
@@ -53,6 +56,7 @@ public sealed class Transform : GameComponent
     /// Gets or sets the local rotation relative to the parent.
     /// </summary>
     [SerializableProperty]
+    [DisplayName("Rotation")]
     public Quaternion localRotation
     {
         get => m_localRotation;
@@ -60,7 +64,22 @@ public sealed class Transform : GameComponent
         {
             AdvanceCaptureRevision();
             m_localRotation = value.normalized;
+            m_localEulerAngles = null;
             RecomputeWorldFromLocal();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets local XYZ Euler angles in degrees. Euler assignments preserve complete turns
+    /// until rotation is assigned through a quaternion or world-space setter.
+    /// </summary>
+    public Vector3 localEulerAnglesXYZDegrees
+    {
+        get => m_localEulerAngles ?? m_localRotation.ToEulerAnglesXYZDegrees();
+        set
+        {
+            localRotation = Quaternion.FromEulerAnglesXYZDegrees(value);
+            m_localEulerAngles = value;
         }
     }
 
@@ -68,6 +87,7 @@ public sealed class Transform : GameComponent
     /// Gets or sets the local scale relative to the parent.
     /// </summary>
     [SerializableProperty]
+    [DisplayName("Scale")]
     public Vector3 localScale
     {
         get => m_localScale;
@@ -212,6 +232,7 @@ public sealed class Transform : GameComponent
         AdvanceCaptureRevision();
         m_localPosition = Vector3.ZERO;
         m_localRotation = Quaternion.identity;
+        m_localEulerAngles = null;
         m_localScale = Vector3.ONE;
         RecomputeWorldFromLocal();
     }
@@ -257,6 +278,7 @@ public sealed class Transform : GameComponent
         Vector3 scale
     ) {
         AdvanceCaptureRevision();
+        m_localEulerAngles = null;
         if (m_parent is null)
         {
             m_localPosition = position;

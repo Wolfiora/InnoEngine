@@ -40,4 +40,10 @@ public struct AnimationKeyframe
     /// </summary>
     [SerializableProperty]
     public AnimationValue value { get; set; }
+
+    /// <summary>
+    /// Gets or sets the curve from this keyframe to the next. Null holds the current value.
+    /// </summary>
+    [SerializableProperty]
+    public AnimationBezierCurve? outgoingCurve { get; set; }
 }

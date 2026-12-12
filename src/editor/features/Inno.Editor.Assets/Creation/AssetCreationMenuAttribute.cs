@@ -113,4 +113,10 @@ public sealed class AssetCreationMenuAttribute : Attribute
     /// Gets whether the top-level category starts after a separator.
     /// </summary>
     public bool separatorBeforeGroup { get; }
+
+    /// <summary>
+    /// Gets whether the File Browser offers this template in its Create menu.
+    /// Hidden templates remain available to explicit creation actions through their stable identifiers.
+    /// </summary>
+    public bool showInCreateMenu { get; init; } = true;
 }

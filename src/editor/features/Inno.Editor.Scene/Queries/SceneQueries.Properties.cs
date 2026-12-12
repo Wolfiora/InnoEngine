@@ -6,6 +6,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Scene;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Scene;
 
@@ -60,6 +61,34 @@ public sealed partial class SceneQueries
         );
     }
 
+    /// <summary>
+    /// Determines whether a scene member belongs in the Inspector's serialized property rows.
+    /// </summary>
+    /// <param name="kind">
+    /// The scene role of the inspected target.
+    /// </param>
+    /// <param name="hasActivationControl">
+    /// Whether the target exposes activation through its header.
+    /// </param>
+    /// <param name="inspection">
+    /// The member's evaluated inspection metadata.
+    /// </param>
+    /// <returns>
+    /// Whether the property is visible in the serialized rows.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static bool IsInspectorPropertyRowVisible(
+        SceneObjectKind kind,
+        bool hasActivationControl,
+        InspectionPropertyState inspection
+    ) {
+        string name = inspection.name;
+        return inspection.isVisible
+               && !(kind is SceneObjectKind.Scene or SceneObjectKind.Object && name.Equals("name", StringComparison.OrdinalIgnoreCase))
+               && !(hasActivationControl && name is "activeSelf" or "enabled")
+               && !(kind == SceneObjectKind.Object && name is "tag" or "layer");
+    }
+
     private InspectionPropertyState DescribeInspection(
         EngineObject target,
         GameScene scene,
@@ -81,8 +110,13 @@ public sealed partial class SceneQueries
         IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_workspace.serialization);
         try
         {
-            string json = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_workspace.serialization, references);
-            return new ScenePropertySnapshot(inspection, contracts, json, string.Empty);
+            EditorValueInspection captured = EditorValueCodec.InspectValue(
+                property.GetValue(),
+                property.propertyType,
+                m_workspace.serialization,
+                references
+            );
+            return new ScenePropertySnapshot(inspection, contracts, captured.json, string.Empty, captured);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {

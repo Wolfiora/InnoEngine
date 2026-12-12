@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -90,7 +91,7 @@ public static class InspectionMetadata
         ArgumentNullException.ThrowIfNull(owner);
         MemberInfo member = Resolve(owner.GetType(), memberName)
                             ?? throw new InvalidOperationException($"Inspection member '{memberName}' does not exist.");
-        string label = memberName;
+        string label = GetLabel(member) ?? memberName;
         string tooltip = string.Empty;
         bool visible = true;
         double? minimum = null;
@@ -100,6 +101,9 @@ public static class InspectionMetadata
         {
             switch (attribute)
             {
+                case BrowsableAttribute { Browsable: false }:
+                    visible = false;
+                    break;
                 case InspectorReadOnlyAttribute:
                     readOnly = true;
                     break;
@@ -110,9 +114,6 @@ public static class InspectionMetadata
                 case HideIfAttribute condition:
                     conditionMembers.Add(condition.memberName);
                     visible &= !MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
-                    break;
-                case InspectorNameAttribute name:
-                    label = name.name;
                     break;
                 case TooltipAttribute help:
                     tooltip = help.text;
@@ -192,6 +193,13 @@ public static class InspectionMetadata
                 => property.GetValue(owner),
             _ => throw new InvalidOperationException($"Inspection condition member '{memberName}' is not readable.")
         };
+    }
+
+    private static string? GetLabel(MemberInfo member)
+    {
+        IReadOnlyList<Attribute> attributes = GetAttributes(member);
+        return attributes.OfType<InspectorNameAttribute>().LastOrDefault()?.name
+               ?? attributes.OfType<DisplayNameAttribute>().LastOrDefault()?.DisplayName;
     }
 
     private static Attribute[] BuildAttributes(MemberInfo member)

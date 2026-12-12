@@ -210,5 +210,5 @@ public sealed class FileLogSink : ILogSink, IDisposable
     }
 
     private static string FormatEntry(LogEntry entry)
-        => $"[{entry.time:yyyy-MM-dd HH:mm:ss.fff}] [{entry.domain}/{entry.scope}] [{entry.level}]: {entry.message} ({entry.file}:{entry.line})";
+        => $"[{entry.time:yyyy-MM-dd HH:mm:ss.fff}] [{entry.origin}] [{entry.level}]: {entry.message} ({entry.file}:{entry.line})";
 }

@@ -30,7 +30,18 @@ public sealed class DataAssetDocuments : EditorModule
     ) {
         m_assets = assets;
         m_serialization = serialization;
-        m_drafts = new(assets, serialization, interactions, "inno.data-asset", HISTORY, ".iasset", "Data Asset");
+        AssetSourceStore sources = assets.CreateSourceStore();
+        m_drafts = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.data-asset",
+            HISTORY,
+            ".iasset",
+            "Data Asset",
+            bytes => sources.Decode<AssetObject>(bytes),
+            sources.Encode
+        );
     }
 
     /// <summary>
@@ -87,7 +98,7 @@ public sealed class DataAssetDocuments : EditorModule
     /// <returns>
     /// Mounted paths and neutral asset reference tokens.
     /// </returns>
-    public IReadOnlyList<(AssetPath path, string token)> GetReferenceChoices(
+    public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         AssetPath owner,
         string contract
     ) => AssetReferenceChoices.Read(m_assets, AssetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));
@@ -155,8 +166,16 @@ public sealed class DataAssetDocuments : EditorModule
         IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_serialization);
         try
         {
-            string json = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
-            return new(property.name, IsWritable(property), contracts, json, string.Empty);
+            EditorValueInspection captured = EditorValueCodec.InspectValue(
+                property.GetValue(),
+                property.propertyType,
+                m_serialization,
+                references
+            );
+            return new DataAssetProperty(property.name, IsWritable(property) && captured.isComplete, contracts, captured.json, string.Empty)
+            {
+                captured = captured
+            };
         }
         catch (Exception error) when (Recoverable(error) || error is NotSupportedException)
         {

@@ -89,7 +89,9 @@ internal sealed class EditorExtensionStateStore
             }
         }
 
-        var panelValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Script panels may register after the first startup save.
+        _ = m_context.TryGetLayoutSection(PANELS_SECTION, out IReadOnlyDictionary<string, string> storedPanels);
+        var panelValues = new Dictionary<string, string>(storedPanels, StringComparer.Ordinal);
         for (int i = 0; i < panels.Count; i++)
         {
             panelValues[panels[i].attribute.id] = panels[i].panel.isOpen ? "true" : "false";

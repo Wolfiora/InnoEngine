@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Inno.Assets;
 using Inno.Core.Serialization;
 
@@ -9,6 +10,54 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public static class EditorAssets
 {
+    /// <summary>
+    /// Reads a detached copy of an asset child's producer settings from the source sidecar.
+    /// </summary>
+    /// <param name="path">
+    /// The primary asset's source path.
+    /// </param>
+    /// <param name="contributorID">
+    /// The producer registration ID.
+    /// </param>
+    /// <returns>
+    /// The current producer settings and the source metadata fingerprint.
+    /// </returns>
+    public static AssetImportSettingsSnapshot GetChildSettings(
+        AssetPath path,
+        string contributorID
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return RequireAuthoringPipeline().GetImportSettings(path, contributorID);
+    }
+
+    /// <summary>
+    /// Saves producer settings and immediately reimports the source.
+    /// </summary>
+    /// <param name="path">
+    /// The writable primary asset's source path.
+    /// </param>
+    /// <param name="contributorID">
+    /// The producer registration ID.
+    /// </param>
+    /// <param name="settings">
+    /// Updated settings of the producer's declared type, or null to restore defaults.
+    /// </param>
+    /// <param name="expectedFingerprint">
+    /// The source metadata fingerprint read with the settings.
+    /// </param>
+    /// <returns>
+    /// True when the import succeeded; false when the saved settings failed import.
+    /// </returns>
+    public static bool SaveChildSettings(
+        AssetPath path,
+        string contributorID,
+        ISerializable? settings,
+        string expectedFingerprint
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return RequireAuthoringPipeline().SaveImportSettings(path, settings, expectedFingerprint, contributorID);
+    }
+
     /// <summary>
     /// Encodes a detached native asset with the current authoring pipeline's converters and reference context.
     /// </summary>
@@ -21,13 +70,7 @@ public static class EditorAssets
     public static byte[] EncodeNative(AssetObject asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Encoding an authoring asset requires an asset pipeline execution context."
-            );
-        }
-        return pipeline.CreateSourceStore().Encode(asset);
+        return RequireAuthoringPipeline().CreateSourceStore().Encode(asset);
     }
 
     /// <summary>
@@ -46,13 +89,49 @@ public static class EditorAssets
         where TAsset : AssetObject
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Decoding an authoring asset requires an asset pipeline execution context."
-            );
-        }
-        return pipeline.CreateSourceStore().Decode<TAsset>(bytes);
+        return RequireAuthoringPipeline().CreateSourceStore().Decode<TAsset>(bytes);
+    }
+
+    /// <summary>
+    /// Reads native asset source bytes directly from the current authoring mount.
+    /// </summary>
+    /// <param name="path">
+    /// The mounted asset source path.
+    /// </param>
+    /// <returns>
+    /// Detached source bytes, the source fingerprint, and the mount's read-only state.
+    /// </returns>
+    public static AssetSourceSnapshot ReadNativeSource(AssetPath path)
+        => RequireAuthoringPipeline().CreateSourceStore().Read(path);
+
+    /// <summary>
+    /// Saves matching native asset source bytes and attempts to reimport the committed file.
+    /// </summary>
+    /// <param name="path">
+    /// The existing writable mounted source.
+    /// </param>
+    /// <param name="bytes">
+    /// The complete serialized native source.
+    /// </param>
+    /// <param name="expectedFingerprint">
+    /// The fingerprint of the last source snapshot or successful write.
+    /// </param>
+    /// <returns>
+    /// The committed source fingerprint and whether import succeeded. The source remains saved if import fails.
+    /// </returns>
+    /// <exception cref="IOException">
+    /// The source no longer matches the expected fingerprint or the source write failed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The destination is read-only or the caller does not own the current authoring pipeline.
+    /// </exception>
+    public static (string contentHash, bool imported) SaveNativeSource(
+        AssetPath path,
+        byte[] bytes,
+        string expectedFingerprint
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
+        return RequireAuthoringPipeline().SaveNativeSource(path, bytes, expectedFingerprint);
     }
 
     /// <summary>
@@ -68,14 +147,7 @@ public static class EditorAssets
     /// Native properties, stable type identity and automatically collected dependencies.
     /// </returns>
     public static AssetPropertySnapshot CaptureProperties<TValue>(TValue value)
-        where TValue : class, ISerializable
-    {
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException("Capturing authoring settings requires an asset pipeline execution context.");
-        }
-        return pipeline.CaptureProperties(value);
-    }
+        where TValue : class, ISerializable => RequireAuthoringPipeline().CaptureProperties(value);
 
     /// <summary>
     /// Creates or replaces a writable project asset source and imports the committed result.
@@ -100,12 +172,14 @@ public static class EditorAssets
         AssetObject asset
     ) {
         ArgumentNullException.ThrowIfNull(asset);
-        if (AssetExecutionContext.current is not AssetPipeline pipeline)
-        {
-            throw new InvalidOperationException(
-                "Editor asset mutation requires an authoring asset pipeline execution context."
-            );
-        }
-        return pipeline.Save(path, asset);
+        return RequireAuthoringPipeline().Save(path, asset);
     }
+
+    private static AssetPipeline RequireAuthoringPipeline()
+        => AssetExecutionContext.current switch
+    {
+        AssetPipeline pipeline => pipeline,
+        ScopedAssetLookup { authoringPipeline: { } pipeline } => pipeline,
+        _ => throw new InvalidOperationException("Editor asset operations require an authoring asset pipeline execution context.")
+    };
 }

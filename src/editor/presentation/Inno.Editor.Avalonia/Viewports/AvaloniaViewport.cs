@@ -2,13 +2,13 @@ using System;
 using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
+using Inno.References;
 using Inno.Runtime;
 
 using EngineColor = Inno.Core.Mathematics.Color;
@@ -18,16 +18,13 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaViewport : Border
 {
     internal const string SCENE_VIEW_ID = "scene-view";
-    private static readonly EditorViewportKindID SCENE = new("inno.editor.viewport.scene");
     private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
     private static readonly EngineColor BACKGROUND = new(0.026f, 0.03f, 0.037f, 1f);
     private readonly IEditorInteractionHost m_interactions;
     private readonly AvaloniaPresentationContext m_presentation;
     private readonly string m_viewportID;
-    private readonly EditorViewportKindID m_kind;
     private readonly TextBlock m_status;
     private readonly GizmoOverlay? m_gizmos;
-    private Point? m_pick;
     private Point m_pointer;
 
     internal AvaloniaViewport(
@@ -39,7 +36,6 @@ internal sealed partial class AvaloniaViewport : Border
         m_presentation = presentation;
         m_viewportID = viewportID;
         bool isScene = viewportID == SCENE_VIEW_ID;
-        m_kind = isScene ? SCENE : GAME;
         Background = isScene ? Brushes.Transparent : Brushes.Black;
         ClipToBounds = true;
         Focusable = true;
@@ -61,7 +57,9 @@ internal sealed partial class AvaloniaViewport : Border
         }
         this.imageHost = new Border { IsHitTestVisible = false };
         m_gizmos = new GizmoOverlay { IsHitTestVisible = false, IsVisible = false };
-        Child = new Grid { Children = { imageHost, m_gizmos, m_status } };
+        m_sceneOverlay = new SceneOverlay { IsHitTestVisible = false };
+        m_sceneToolbar = CreateSceneToolbar();
+        Child = new Grid { Children = { imageHost, m_gizmos, m_sceneOverlay, m_status, m_sceneToolbar } };
     }
 
     internal Control imageHost { get; }
@@ -72,44 +70,9 @@ internal sealed partial class AvaloniaViewport : Border
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
-        CancelInteraction();
+        CloseSceneMode();
         ReleaseImage();
         base.OnDetachedFromVisualTree(args);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnPointerPressed(PointerPressedEventArgs args)
-    {
-        base.OnPointerPressed(args);
-        m_pointer = args.GetPosition(this);
-        if (m_viewportID != SCENE_VIEW_ID && !isImageHovered)
-        {
-            return;
-        }
-        Focus();
-        if (m_viewportID != SCENE_VIEW_ID)
-        {
-            return;
-        }
-        if (BeginNavigation(args))
-        {
-            return;
-        }
-        if (
-            args.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed
-            && (args.KeyModifiers & KeyModifiers.Alt) == 0
-            && Bounds.Width >= 1 && Bounds.Height >= 1
-        ) {
-            Point point = args.GetPosition(this);
-            m_pick = new Point(point.X / Bounds.Width, point.Y / Bounds.Height);
-        }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnPointerEntered(PointerEventArgs args)
-    {
-        base.OnPointerEntered(args);
-        m_pointer = args.GetPosition(this);
     }
 
     internal void Advance(float deltaTime)
@@ -117,12 +80,14 @@ internal sealed partial class AvaloniaViewport : Border
         if (
             !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not Window { IsVisible: true } topLevel
             || Bounds.Width < 1 || Bounds.Height < 1
+            || this.TranslatePoint(default, topLevel) is not Point origin
+            || this.TranslatePoint(new Point(1, 0), topLevel) is not Point unit
             || !m_interactions.TryGetModule(out EditorRenderingModule? rendering) || rendering is null
             || !m_interactions.TryGetModule(out IEditorGameScenePresentation? scenes) || scenes is null
         ) {
             return;
         }
-        double scale = topLevel.RenderScaling;
+        double scale = topLevel.RenderScaling * (unit.X - origin.X);
         int width = checked((int)Math.Ceiling(Bounds.Width * scale));
         int height = checked((int)Math.Ceiling(Bounds.Height * scale));
         _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);
@@ -134,26 +99,57 @@ internal sealed partial class AvaloniaViewport : Border
         width = region.width;
         height = region.height;
         imageRegion = new Rect(region.x / scale, region.y / scale, width / scale, height / scale);
-        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(BACKGROUND, (float)scale));
-        rendering.SetContentScope(m_viewportID, scenes.Capture());
-        if (!game)
+        EditorSceneViewPlan? plan = null;
+        EditorViewportKindID kind = GAME;
+        ContentReadScope content = scenes.Capture();
+        if (m_viewportID == SCENE_VIEW_ID)
         {
-            AdvanceNavigation(rendering, width, height, deltaTime, topLevel.IsActive);
+            try
+            {
+                UpdateSceneMode(scenes, content);
+            }
+            catch
+            {
+                content.Dispose();
+                throw;
+            }
+        }
+        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(BACKGROUND, (float)scale));
+        rendering.SetContentScope(m_viewportID, content);
+        if (m_viewportID == SCENE_VIEW_ID)
+        {
+            plan = DescribeSceneView(width, height, topLevel.IsActive ? deltaTime : 0f);
+            if (plan is null)
+            {
+                ClearGizmos();
+                m_status.Text = "The selected Scene mode is unavailable.";
+                m_status.IsVisible = true;
+                return;
+            }
+            kind = new EditorViewportKindID(plan.outputKind);
         }
         if (game && session is not null)
         {
             rendering.SetOutputInput(m_viewportID, session.GetGameInput(width, height));
         }
-        if (m_pick is Point position)
+        if (plan?.contributorPick is { } position)
         {
-            m_pick = null;
-            if (!SelectGizmo(new Point(position.X * Bounds.Width, position.Y * Bounds.Height)))
+            if (!plan.showContributorGizmos || !SelectGizmo(new Point(position.x, position.y)))
             {
-                rendering.HandlePointer(m_kind, m_viewportID, width, height, (float)position.X, (float)position.Y, button: 0);
+                rendering.HandlePointer(
+                    kind,
+                    m_viewportID,
+                    width,
+                    height,
+                    position.x / (float)Bounds.Width,
+                    position.y / (float)Bounds.Height,
+                    button: 0
+                );
             }
         }
-        if (!rendering.TrySubmit(m_kind, m_viewportID, width, height, out EditorViewportOutput output))
+        if (!rendering.TrySubmit(kind, m_viewportID, width, height, out EditorViewportOutput output))
         {
+            ObserveSceneOutput(0);
             ClearGizmos();
             if (game)
             {
@@ -167,9 +163,17 @@ internal sealed partial class AvaloniaViewport : Border
         {
             session?.ReportGameOutput(output.generation, output.pixelWidth, output.pixelHeight);
         }
+        ObserveSceneOutput(output.generation);
         if (output.isReady)
         {
-            UpdateGizmos(rendering, width, height);
+            if (plan?.showContributorGizmos == true)
+            {
+                UpdateGizmos(rendering, width, height);
+            }
+            else
+            {
+                ClearGizmos();
+            }
             m_presentation.DrawIn(this, () =>
                 rendering.Draw(output, new Vector2((float)imageRegion.Width, (float)imageRegion.Height)));
         }
@@ -179,14 +183,7 @@ internal sealed partial class AvaloniaViewport : Border
         }
     }
 
-    internal void RevealImage()
-    {
-        m_status.IsVisible = false;
-        if (m_gizmos is not null)
-        {
-            m_gizmos.IsVisible = true;
-        }
-    }
+    internal void RevealImage() => m_status.IsVisible = false;
 
     internal void DrawPreview(Action<Vector2> draw)
     {

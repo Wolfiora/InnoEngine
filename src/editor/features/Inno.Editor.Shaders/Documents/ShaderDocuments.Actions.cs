@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
+using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Graph;
 using Inno.Editor.Interactions;
@@ -22,7 +23,13 @@ public sealed partial class ShaderDocuments
     {
         GraphDocumentController controller = Controller(source);
         Guid token = Revision(source, controller);
-        return new(controller.document.Clone(), controller.revision, token, controller.isDirty, controller.isAvailable);
+        return new(
+            controller.document.Clone(),
+            controller.revision,
+            token,
+            IsDirty(source, controller),
+            controller.isAvailable
+        );
     }
 
     /// <summary>

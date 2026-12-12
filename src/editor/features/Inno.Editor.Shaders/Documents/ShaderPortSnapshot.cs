@@ -1,4 +1,4 @@
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;

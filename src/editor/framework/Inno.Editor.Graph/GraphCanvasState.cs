@@ -2,7 +2,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Numerics;
-using Inno.Core.Graphs;
+using Inno.Core.Collections;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Graph;
