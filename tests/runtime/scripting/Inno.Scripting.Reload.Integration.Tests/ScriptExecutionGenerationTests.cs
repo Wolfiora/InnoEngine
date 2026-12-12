@@ -8,11 +8,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 using Inno.Assets;
-using Inno.Assets.Pipeline;
-using Inno.Build;
 using Inno.Core.IO;
-using Inno.Core.Identity;
 using Inno.Core.Serialization;
+using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
 using Inno.Runtime;
 using Inno.Scene;
@@ -50,7 +48,7 @@ public sealed class ScriptExecutionGenerationTests
         string error = Path.Combine(project, "worker-failure.log");
         try
         {
-            (ScriptExecutionSceneSet sceneSet, string packPath, string fingerprint) = CaptureSceneSet(project, trace);
+            (ScriptExecutionSceneSet sceneSet, byte[] content) = CaptureSceneSet(project, trace);
             File.Delete(Path.Combine(project, "Assets", "probe.txt"));
             await using var supervisor = new ScriptExecutionSupervisor(
                 build,
@@ -84,8 +82,9 @@ public sealed class ScriptExecutionGenerationTests
             ) {
                 ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
                 ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
-                string packName = Path.GetFileName(packPath);
-                byte[] pack = await File.ReadAllBytesAsync(packPath);
+                string fingerprint = Convert.ToHexString(SHA256.HashData(content));
+                string packName = $"content-{fingerprint}.pack";
+                byte[] pack = (byte[])content.Clone();
                 if (corruptPack)
                 {
                     pack[^1] ^= 1;
@@ -172,22 +171,15 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
-    private static (ScriptExecutionSceneSet sceneSet, string packPath, string fingerprint) CaptureSceneSet(
+    private static (ScriptExecutionSceneSet sceneSet, byte[] content) CaptureSceneSet(
         string project,
         string trace
     ) {
         string assetRoot = Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName;
-        File.WriteAllText(Path.Combine(assetRoot, "probe.txt"), "worker text");
+        string assetPath = Path.Combine(assetRoot, "probe.txt");
+        File.WriteAllText(assetPath, "worker text");
         using EngineHost source = ScriptExecutionTestHost.CreateHost();
-        using var assets = new AssetPipeline(
-            source.modules,
-            source.types,
-            source.serialization,
-            new IdentityAllocator(),
-            source.diagnostics,
-            source.logs,
-            AssetPipelineOptions.Create(assetRoot, Path.Combine(project, "Library")) with { enableFileSystemWatcher = false }
-        );
+        using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
         using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         using IDisposable scope = session.EnterExecutionScope();
@@ -195,8 +187,8 @@ public sealed class ScriptExecutionGenerationTests
         GameScene second = session.scenes.LoadNewSceneAdditive("Active");
         ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
         probe.trace = trace;
-        probe.asset = assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        probe.asset = authoring.assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
+        SerializationContext context = AssetSerializationContext.Create(authoring.assets);
         var sceneSet = new ScriptExecutionSceneSet(
             second.identity.persistentID,
             [
@@ -204,16 +196,26 @@ public sealed class ScriptExecutionGenerationTests
                 source.serialization.Serialize(second, context)
             ]
         );
-        string exported = Path.Combine(project, "Exported");
-        assets.ExportRuntimeArtifacts(exported);
-        using SerializationGeneration serialization = source.serialization.CaptureGeneration();
-        (string packPath, string fingerprint) = ContentPackWriter.WriteAsync(
-            exported,
-            Path.Combine(project, "Packed"),
-            serialization,
-            CancellationToken.None
-        ).AsTask().GetAwaiter().GetResult();
-        return (sceneSet, packPath, fingerprint);
+        string firstPack = ReadPackPath();
+        byte[] content = File.ReadAllBytes(firstPack);
+        File.SetLastWriteTimeUtc(firstPack, DateTime.UnixEpoch);
+        DateTime retainedTime = File.GetLastWriteTimeUtc(firstPack);
+        Assert.Equal(firstPack, ReadPackPath());
+        Assert.Equal(retainedTime, File.GetLastWriteTimeUtc(firstPack));
+
+        File.WriteAllText(assetPath, "changed text");
+        authoring.assets.Rescan();
+        string replacement = ReadPackPath();
+        Assert.NotEqual(firstPack, replacement);
+        Assert.False(File.Exists(firstPack));
+        Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(replacement)!));
+        return (sceneSet, content);
+
+        string ReadPackPath()
+            => authoring.UseRuntimeContentPackAsync(static (
+                path,
+                _
+            ) => Task.FromResult(path)).GetAwaiter().GetResult();
     }
 
     private static byte[] EmitProbe()

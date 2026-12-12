@@ -64,7 +64,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             combined.Add(packName, packHash);
             fingerprints = combined;
         }
-        await RetireExitedArtifactsAsync(cancellationToken).ConfigureAwait(false);
+        await ProcessOwnedDirectory.RetireExitedAsync(m_root, cancellationToken).ConfigureAwait(false);
         Guid directoryID = Guid.NewGuid();
         string path = await ProcessOwnedDirectory
             .CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
@@ -169,30 +169,6 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             }
         }
         return directory;
-    }
-
-    private async Task RetireExitedArtifactsAsync(CancellationToken cancellationToken)
-    {
-        string ownerPath = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "owner.lock"));
-        using FileLease owner = await FileLease.AcquireAsync(
-            ownerPath,
-            TimeSpan.FromSeconds(5),
-            cancellationToken
-        ).ConfigureAwait(false);
-        foreach (ProcessOwnedDirectoryDescriptor claim in ProcessOwnedDirectory.ReadClaims(m_root, cancellationToken))
-        {
-            if (claim.ownerState != ProcessOwnerState.Exited)
-            {
-                continue;
-            }
-            using FileLease lease = await FileLease.AcquireAsync(
-                PathBoundary.RequireUnlinkedPath(m_root, claim.leasePath),
-                TimeSpan.Zero,
-                cancellationToken
-            ).ConfigureAwait(false);
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(m_root, claim.directory), recursive: true);
-        }
-        _ = ProcessOwnedDirectory.RetireMetadataUnderOwnership(m_root, cancellationToken);
     }
 
     private static string GetRoot(string projectDirectory)

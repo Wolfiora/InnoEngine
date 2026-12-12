@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Build;
@@ -9,6 +10,7 @@ using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Plugins.Authoring;
 using Inno.Runtime;
@@ -22,6 +24,7 @@ namespace Inno.Editor.Project;
 public sealed class EditorProject : IDisposable
 {
     private readonly LifetimeScope m_resources;
+    private readonly EditorExecutionContent m_executionContent;
     private bool m_disposed;
 
     private EditorProject(
@@ -31,9 +34,11 @@ public sealed class EditorProject : IDisposable
         AssetPipeline assets,
         IdentityAllocator identities,
         PluginEnvironment plugins,
-        ScriptCompiler compiler
+        ScriptCompiler compiler,
+        SerializationRegistry serialization
     ) {
         m_resources = resources;
+        m_executionContent = resources.Own(new EditorExecutionContent(projectDirectory, assets, serialization));
         this.projectDirectory = projectDirectory;
         this.settings = settings;
         this.assets = assets;
@@ -71,6 +76,33 @@ public sealed class EditorProject : IDisposable
     /// Gets the borrowed project settings store.
     /// </summary>
     public ProjectSettingsStore settings { get; }
+
+    /// <summary>
+    /// Validates and lends the current runtime content pack to one Editor execution candidate.
+    /// </summary>
+    /// <typeparam name="TResult">
+    /// The result of consuming the pack.
+    /// </typeparam>
+    /// <param name="consume">
+    /// Copies the immutable pack into the candidate's own leased generation directory.
+    /// The path remains borrowed until this callback completes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation or copying.
+    /// </param>
+    /// <returns>
+    /// The result returned by the candidate owner.
+    /// </returns>
+    /// <remarks>
+    /// Start on the project owner thread. Await completion before replacing or disposing the project.
+    /// </remarks>
+    public Task<TResult> UseRuntimeContentPackAsync<TResult>(
+        Func<string, CancellationToken, Task<TResult>> consume,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return m_executionContent.UseAsync(consume, cancellationToken);
+    }
 
     /// <summary>
     /// Releases the resources owned by this instance.
@@ -252,7 +284,7 @@ public sealed class EditorProject : IDisposable
                 assets,
                 plugins
             );
-            return new EditorProject(resources, projectRoot, settings, assets, identities, plugins, compiler);
+            return new EditorProject(resources, projectRoot, settings, assets, identities, plugins, compiler, engineHost.serialization);
         }
         catch
         {

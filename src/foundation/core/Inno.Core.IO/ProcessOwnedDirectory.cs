@@ -199,6 +199,47 @@ public sealed class ProcessOwnedDirectory : IDisposable
     }
 
     /// <summary>
+    /// Retires payloads and metadata whose recorded producers and readers have exited.
+    /// </summary>
+    /// <param name="root">
+    /// The absolute producer-controlled root.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between ownership checks or directory retirements.
+    /// </param>
+    /// <returns>
+    /// Completion after reclaimable payloads and metadata have been retired.
+    /// </returns>
+    public static async ValueTask RetireExitedAsync(
+        string root,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (!Path.IsPathFullyQualified(root) || Path.TrimEndingDirectorySeparator(root) == Path.GetPathRoot(root))
+        {
+            throw new ArgumentException("Temporary ownership requires an explicit child root.", nameof(root));
+        }
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string ownerPath = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(ownerPath, TimeSpan.FromSeconds(5), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (ProcessOwnedDirectoryDescriptor claim in ReadClaims(root, cancellationToken))
+        {
+            if (claim.ownerState != ProcessOwnerState.Exited)
+            {
+                continue;
+            }
+            using FileLease lease = await FileLease.AcquireAsync(
+                PathBoundary.RequireUnlinkedPath(root, claim.leasePath),
+                TimeSpan.Zero,
+                cancellationToken
+            ).ConfigureAwait(false);
+            Directory.Delete(PathBoundary.RequireUnlinkedPath(root, claim.directory), recursive: true);
+        }
+        _ = RetireMetadataUnderOwnership(root, cancellationToken);
+    }
+
+    /// <summary>
     /// Creates a fresh directory and ownership record under an explicitly supplied file boundary.
     /// </summary>
     /// <param name="root">
