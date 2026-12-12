@@ -3,7 +3,7 @@ using Inno.Input;
 
 namespace Inno.Editor.SettingsEditing;
 
-[ProjectSettingPath("Project/Player/Input")]
+[ProjectSettingPath("Project/Player/Input/Action Profile")]
 internal sealed class InputProjectSettingsDefinition : ProjectSettingEditor<InputProjectSettings>
 {
     /// <inheritdoc/>
