@@ -433,12 +433,6 @@ public sealed class ScriptReloadHost : IDisposable
         return true;
     }
 
-    private bool CanStartCompilationLocked()
-        => m_modules.generations.state != GenerationState.AwaitingCollection
-           && m_requestedReload != ScriptReloadRequest.None
-           && !isCompiling
-           && (m_compileWithoutDebounce || Environment.TickCount64 - m_lastCompileRequestTimestamp >= m_options.debounceMilliseconds);
-
     /// <summary>
     /// Applies the latest compiled generation at a main-thread safe point. When compilation fails, removal
     /// retires the unavailable modules and their dependents. A failed update to an installed module retains its active code.
@@ -856,6 +850,12 @@ public sealed class ScriptReloadHost : IDisposable
             m_compileGate.Release();
         }
     }
+
+    private bool CanStartCompilationLocked()
+        => m_modules.generations.state != GenerationState.AwaitingCollection
+           && m_requestedReload != ScriptReloadRequest.None
+           && !isCompiling
+           && (m_compileWithoutDebounce || Environment.TickCount64 - m_lastCompileRequestTimestamp >= m_options.debounceMilliseconds);
 
     private void OnAssetDatabaseChanged(AssetChangeSet changeSet)
     {
