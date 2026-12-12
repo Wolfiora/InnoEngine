@@ -13,6 +13,7 @@ using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Core.IO;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
@@ -90,6 +91,13 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Null(await supervisor.CaptureCheckpointAsync(first));
             Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
             Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
+            string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
+            Assert.Equal(5, simulation.Length);
+            var expectedStream = new RandomStream(int.Parse(simulation[0], System.Globalization.CultureInfo.InvariantCulture));
+            for (int frame = 1; frame <= 4; frame++)
+            {
+                Assert.Equal($"{frame}:{expectedStream.NextInt32(0, int.MaxValue)}", simulation[frame]);
+            }
             Assert.True(await supervisor.RetireInactiveAsync());
 
             async Task<bool> StageAsync(
@@ -408,12 +416,17 @@ public sealed class ScriptExecutionGenerationTests
         {
             TextAsset resolved = asset ?? throw new InvalidOperationException("The worker could not resolve the scene asset.");
             File.WriteAllText(trace, $"Awake:{resolved.content}:{ticks}");
+            if (ticks == 0)
+            {
+                File.WriteAllText(trace + ".simulation", $"{Runtime.Random.seed}\n");
+            }
         }
 
         protected override void Update()
         {
             ticks++;
             File.AppendAllText(trace, "|Update");
+            File.AppendAllText(trace + ".simulation", $"{Time.frameCount}:{Runtime.Random.Range(0, int.MaxValue)}\n");
         }
     }
 }

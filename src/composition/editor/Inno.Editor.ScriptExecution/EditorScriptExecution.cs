@@ -77,7 +77,7 @@ public static class EditorScriptExecution
                 new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, contentStore = content }
             );
             using IDisposable preparation = world.scenes.SuspendLifecycle();
-            world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
+            Restore(world, sceneSet);
             ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             bool hasAdvanced = false;
             while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
@@ -123,8 +123,19 @@ public static class EditorScriptExecution
         {
             world.scenes.UnloadAllScenes();
         }
-        world.RestoreSceneSet(scenes.scenes, scenes.activeSceneID);
+        Restore(world, scenes);
         ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+    }
+
+    private static void Restore(
+        RuntimeSession world,
+        ScriptExecutionSceneSet sceneSet
+    ) {
+        world.RestoreSceneSet(sceneSet.scenes, sceneSet.activeSceneID);
+        if (!sceneSet.simulationState.IsEmpty)
+        {
+            world.RestoreSimulationState(sceneSet.simulationState.Span);
+        }
     }
 
     private static ScriptExecutionSceneSet? Capture(
@@ -138,7 +149,10 @@ public static class EditorScriptExecution
                 ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
                 cancellationToken
             );
-            return new ScriptExecutionSceneSet(activeSceneID, payloads);
+            return new ScriptExecutionSceneSet(activeSceneID, payloads)
+            {
+                simulationState = world.CaptureSimulationState()
+            };
         }
         catch (InvalidDataException)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Inno.Core.Execution;
 using Inno.Runtime.Contracts;
 
@@ -32,6 +33,48 @@ internal sealed class RuntimeClock
 
     internal IDisposable EnterScope() => CURRENT_SCOPE.Enter(this);
 
+    internal void WriteState(BinaryWriter writer)
+    {
+        writer.Write(time);
+        writer.Write(deltaTime);
+        writer.Write(unscaledTime);
+        writer.Write(unscaledDeltaTime);
+        writer.Write(fixedTime);
+        writer.Write(fixedDeltaTime);
+        writer.Write(timeScale);
+        writer.Write(isPaused);
+        writer.Write(frameCount);
+        writer.Write(fixedStepCount);
+    }
+
+    internal void RestoreState(BinaryReader reader)
+    {
+        float time = ReadDuration(reader);
+        float deltaTime = ReadDuration(reader);
+        float unscaledTime = ReadDuration(reader);
+        float unscaledDeltaTime = ReadDuration(reader);
+        float fixedTime = ReadDuration(reader);
+        float fixedDeltaTime = ReadDuration(reader);
+        float timeScale = ReadDuration(reader);
+        byte paused = reader.ReadByte();
+        long frameCount = reader.ReadInt64();
+        long fixedStepCount = reader.ReadInt64();
+        if (paused > 1 || frameCount < 0 || fixedStepCount < 0)
+        {
+            throw new InvalidDataException("The session clock checkpoint has invalid counters or pause state.");
+        }
+        this.time = time;
+        this.deltaTime = deltaTime;
+        this.unscaledTime = unscaledTime;
+        this.unscaledDeltaTime = unscaledDeltaTime;
+        this.fixedTime = fixedTime;
+        this.fixedDeltaTime = fixedDeltaTime;
+        this.timeScale = timeScale;
+        isPaused = paused == 1;
+        this.frameCount = frameCount;
+        this.fixedStepCount = fixedStepCount;
+    }
+
     internal RuntimeFrame Update(float unscaledDeltaTime)
     {
         this.unscaledDeltaTime = unscaledDeltaTime;
@@ -62,4 +105,12 @@ internal sealed class RuntimeClock
     }
 
     internal void SetPaused(bool value) => isPaused = value;
+
+    private static float ReadDuration(BinaryReader reader)
+    {
+        float value = reader.ReadSingle();
+        return float.IsFinite(value) && value >= 0f
+               ? value
+               : throw new InvalidDataException("The session clock checkpoint has an invalid duration or scale.");
+    }
 }

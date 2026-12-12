@@ -41,6 +41,7 @@ public sealed partial class RuntimeSession : IDisposable
     private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
     private float m_fixedAccumulator;
+    private bool m_hasTicked;
     private bool m_disposed;
 
     internal RuntimeSession(
@@ -189,6 +190,7 @@ public sealed partial class RuntimeSession : IDisposable
     {
         m_host.generations.EnsureRetirementSafe();
         using IDisposable scope = EnterExecutionScope();
+        m_hasTicked = true;
         float delta = Math.Clamp(deltaTime, 0f, options.maxFrameDeltaTime);
         RuntimeFrame frame = m_clock.Update(delta);
         m_jobs.BeginFrame();

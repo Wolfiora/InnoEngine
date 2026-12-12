@@ -23,6 +23,39 @@ public sealed class RuntimeSessionTests : IDisposable
     );
 
     [Fact]
+    public void SimulationHandoffPreservesPauseAndTheRemainderOfTheFixedStep()
+    {
+        using EngineHost host = CreateHost("SimulationHandoff");
+        using RuntimeSession source = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+        using RuntimeSession candidate = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+        source.timeScale = 0.5f;
+        source.Tick(0.02f);
+        source.isPaused = true;
+        byte[] state = source.CaptureSimulationState();
+        candidate.RestoreSimulationState(state);
+        Assert.Equal(state, candidate.CaptureSimulationState());
+        Assert.Throws<InvalidDataException>(() => candidate.RestoreSimulationState(state.AsSpan(1)));
+        Assert.Equal(state, candidate.CaptureSimulationState());
+
+        candidate.Tick(0.02f);
+        using (candidate.EnterExecutionScope())
+        {
+            Assert.True(Time.isPaused);
+            Assert.Equal(2L, Time.frameCount);
+            Assert.Equal(0.01f, Time.time);
+            Assert.Equal(0.04f, Time.unscaledTime);
+            Assert.Equal(0f, Time.fixedTime);
+        }
+        Assert.Throws<InvalidOperationException>(() => candidate.RestoreSimulationState(state));
+        candidate.isPaused = false;
+        candidate.Tick(0.02f);
+        using (candidate.EnterExecutionScope())
+        {
+            Assert.Equal(candidate.options.fixedDeltaTime, Time.fixedTime);
+        }
+    }
+
+    [Fact]
     public void InlineHostDeliveryPersistsSessionLogsBeforeTheProducerReturns()
     {
         using EngineHost host = new EngineHostBuilder()

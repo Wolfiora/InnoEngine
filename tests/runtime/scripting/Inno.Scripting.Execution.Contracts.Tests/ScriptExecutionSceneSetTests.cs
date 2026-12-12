@@ -21,7 +21,7 @@ public sealed class ScriptExecutionSceneSetTests
         large[0] = 1;
         large[^1] = 2;
         byte[] small = [3, 4];
-        var sceneSet = new ScriptExecutionSceneSet(Guid.NewGuid(), [large, small]);
+        var sceneSet = new ScriptExecutionSceneSet(Guid.NewGuid(), [large, small]) { simulationState = new byte[] { 5, 6 } };
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         await sceneSet.RestoreAsync(editor, CancellationToken.None);
@@ -31,6 +31,7 @@ public sealed class ScriptExecutionSceneSetTests
 
         Assert.NotNull(received);
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
+        Assert.Equal(sceneSet.simulationState.ToArray(), received.simulationState.ToArray());
         Assert.Collection(
             received.scenes,
             scene => Assert.Equal(large, scene.ToArray()),
@@ -43,11 +44,11 @@ public sealed class ScriptExecutionSceneSetTests
     {
         using var request = new MemoryStream();
         var channel = new ScriptExecutionChannel(request, request);
-        var header = new byte[25 + sizeof(int)];
+        var header = new byte[25 + 2 * sizeof(int)];
         header[0] = 3;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(17), 2);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(21), 64 * 1024 * 1024);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(25), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(25), 64 * 1024 * 1024);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(29), 1);
         await channel.WriteAsync(header);
         request.Position = 0;
 

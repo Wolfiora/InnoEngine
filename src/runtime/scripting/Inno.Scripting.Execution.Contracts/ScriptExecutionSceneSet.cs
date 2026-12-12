@@ -23,7 +23,8 @@ public sealed record ScriptExecutionSceneSet(
     private const byte RESTORE_SCENES = 3;
     private const byte SCENES_RESTORED = 4;
     private const int ID_SIZE = 16;
-    private const int HEADER_SIZE = 1 + ID_SIZE + sizeof(int);
+    private const int HEADER_SIZE = 1 + ID_SIZE + 2 * sizeof(int);
+    private const int SIMULATION_STATE_LIMIT = 256;
     private const int CHUNK_SIZE = 256 * 1024;
 
     /// <summary>
@@ -35,6 +36,11 @@ public sealed record ScriptExecutionSceneSet(
     /// Maximum combined encoded payload size in one transfer.
     /// </summary>
     public const int SCENE_BYTES_LIMIT = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
+    /// </summary>
+    public ReadOnlyMemory<byte> simulationState { get; init; }
 
     /// <summary>
     /// Sends the scene set and requires a candidate restoration acknowledgement.
@@ -76,7 +82,10 @@ public sealed record ScriptExecutionSceneSet(
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        byte[]? header = await channel.ReadAsync(HEADER_SIZE + SCENE_LIMIT * sizeof(int), cancellationToken).ConfigureAwait(false);
+        byte[]? header = await channel.ReadAsync(
+            HEADER_SIZE + SCENE_LIMIT * sizeof(int) + SIMULATION_STATE_LIMIT,
+            cancellationToken
+        ).ConfigureAwait(false);
         if (header is null)
         {
             return null;
@@ -86,8 +95,10 @@ public sealed record ScriptExecutionSceneSet(
             throw new InvalidDataException("The script execution worker expected a scene set request.");
         }
         int count = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(1 + ID_SIZE));
+        int stateLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(1 + ID_SIZE + sizeof(int)));
         var active = new Guid(header.AsSpan(1, ID_SIZE));
-        if (count is < 0 or > SCENE_LIMIT || header.Length != HEADER_SIZE + count * sizeof(int)
+        if (count is < 0 or > SCENE_LIMIT || stateLength is < 0 or > SIMULATION_STATE_LIMIT
+            || header.Length != HEADER_SIZE + count * sizeof(int) + stateLength
             || count == 0 && active != Guid.Empty
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
@@ -117,7 +128,10 @@ public sealed record ScriptExecutionSceneSet(
             }
             scenes[index] = scene;
         }
-        return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes);
+        return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes)
+        {
+            simulationState = header.AsMemory(header.Length - stateLength, stateLength)
+        };
     }
 
     /// <summary>
@@ -146,15 +160,17 @@ public sealed record ScriptExecutionSceneSet(
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(scenes);
-        if (scenes.Count > SCENE_LIMIT || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null)
-        {
+        if (scenes.Count > SCENE_LIMIT || simulationState.Length > SIMULATION_STATE_LIMIT
+            || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
+        ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
 
-        var header = new byte[HEADER_SIZE + scenes.Count * sizeof(int)];
+        var header = new byte[HEADER_SIZE + scenes.Count * sizeof(int) + simulationState.Length];
         header[0] = RESTORE_SCENES;
         _ = (activeSceneID ?? Guid.Empty).TryWriteBytes(header.AsSpan(1, ID_SIZE));
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE), scenes.Count);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE + sizeof(int)), simulationState.Length);
         int remaining = SCENE_BYTES_LIMIT;
         for (int index = 0; index < scenes.Count; index++)
         {
@@ -162,6 +178,7 @@ public sealed record ScriptExecutionSceneSet(
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEADER_SIZE + index * sizeof(int)), length);
             remaining -= length;
         }
+        simulationState.CopyTo(header.AsMemory(header.Length - simulationState.Length));
 
         await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         foreach (ReadOnlyMemory<byte> scene in scenes)
