@@ -208,7 +208,7 @@ public static class EditorScriptExecution
                         break;
                     case ScriptExecutionWorldCommand.Advance:
                         Tick(preview.session, preview.input, operation.input, operation.deltaTime);
-                        ScriptExecutionFrame.AcknowledgeAsync(channel, changed: false, cancellationToken)
+                        ScriptExecutionFrame.ReplyWithOutputAsync(channel, null, preview.input.textInput, changed: false, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult();
@@ -393,7 +393,7 @@ public static class EditorScriptExecution
                     }
                     frameNumber = checked(frameNumber + 1);
                     ScriptExecutionRenderedFrame? output = requestOutput ? rendering?.Render(world, frameNumber, request.size) : null;
-                    ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, UpdateHierarchy(), cancellationToken)
+                    ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, input.textInput, UpdateHierarchy(), cancellationToken)
                         .AsTask()
                         .GetAwaiter()
                         .GetResult();
@@ -564,15 +564,19 @@ public static class EditorScriptExecution
         void IInputBackend.AttachDevices(IInputDeviceSource source) {}
 
         void IInputBackend.SetTextInput(TextInputRequest? request)
-        {
-            if (request is not null)
-            {
-                throw new NotSupportedException("The execution worker cannot open Editor text input.");
-            }
-        }
+            => textInput = request is null
+                           ? null
+                           : new ScriptExecutionTextInput(
+                               request.owner.runtimeID,
+                               request.area.x,
+                               request.area.y,
+                               request.area.width,
+                               request.area.height
+                           );
 
         void IDisposable.Dispose() => pending = default;
 
+        internal ScriptExecutionTextInput? textInput { get; private set; }
         internal ReadOnlyMemory<byte> pending { private get; set; }
     }
 }

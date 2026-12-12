@@ -353,7 +353,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         float deltaTime,
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
-    ) => (await AdvanceCoreAsync(identity, deltaTime, null, input, cancellationToken)
+    ) => (await AdvanceCoreAsync(identity, deltaTime, null, input, default, cancellationToken)
         .ConfigureAwait(false)).admitted;
 
     /// <summary>
@@ -385,11 +385,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> input = default,
         CancellationToken cancellationToken = default
     ) {
-        (bool admitted, _, ScriptExecutionRenderedFrame? output) = await AdvanceCoreAsync(
+        (bool admitted, _, ScriptExecutionRenderedFrame? output, _) = await AdvanceCoreAsync(
             identity,
             deltaTime,
             size,
             input,
+            default,
             cancellationToken
         ).ConfigureAwait(false);
         return (admitted, output);
@@ -614,15 +615,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionIdentity identity,
         Guid previewID,
         ScriptExecutionWorldCommand command,
-        ScriptExecutionPreviewStart? start = null,
-        float deltaTime = 0,
-        ReadOnlyMemory<byte> input = default
+        ScriptExecutionPreviewStart? start = null
     ) {
         WorldReply reply = await ExchangeWorldAsync(
             identity,
             command,
-            deltaTime,
-            input: input,
             previewID: previewID,
             start: start
         ).ConfigureAwait(false);
@@ -633,11 +630,17 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return reply.state;
     }
 
-    internal async ValueTask<(bool admitted, bool changed, ScriptExecutionRenderedFrame? output)> AdvanceCoreAsync(
+    internal async ValueTask<(
+        bool admitted,
+        bool changed,
+        ScriptExecutionRenderedFrame? output,
+        ScriptExecutionTextInput? textInput
+    )> AdvanceCoreAsync(
         ScriptExecutionIdentity identity,
         float deltaTime,
         (int width, int height)? outputSize,
         ReadOnlyMemory<byte> input,
+        Guid previewID,
         CancellationToken cancellationToken
     ) {
         if (outputSize is { } size
@@ -659,9 +662,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             deltaTime,
             outputSize.GetValueOrDefault(),
             input,
+            previewID: previewID,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        return (reply.admitted, reply.changed, reply.output);
+        return (reply.admitted, reply.changed, reply.output, reply.textInput);
     }
 
     private bool IsStale(ScriptExecutionIdentity identity)
@@ -800,6 +804,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             bool changed = false;
+            ScriptExecutionTextInput? textInput = null;
             ScriptExecutionSceneSet? captured = null;
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
@@ -820,11 +825,15 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.Advance:
-                    changed = await ScriptExecutionFrame.AdvanceAsync(active.channel!, deltaTime, input, exchange.Token)
-                        .ConfigureAwait(false);
+                    (changed, textInput) = await ScriptExecutionFrame.AdvanceAsync(
+                        active.channel!,
+                        deltaTime,
+                        input,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.AdvanceWithOutput:
-                    (changed, output) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                    (changed, output, textInput) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
                         active.channel!,
                         identity,
                         deltaTime,
@@ -866,7 +875,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
-            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed);
+            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed, textInput);
         }
         catch (Exception exchangeFailure)
         {
@@ -931,7 +940,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionRenderedFrame? output,
         string? property,
         ReadOnlyMemory<byte>? inspection,
-        bool changed
+        bool changed,
+        ScriptExecutionTextInput? textInput
     );
 
     private sealed class ProcessSlot(

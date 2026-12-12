@@ -28,6 +28,11 @@ public sealed class ScriptExecutionPreview : IDisposable
     }
 
     /// <summary>
+    /// Gets the most recent frame's text control request, scoped to this world.
+    /// </summary>
+    public ScriptExecutionTextInput? textInput { get; private set; }
+
+    /// <summary>
     /// Gets the initial seed and scene identities accepted by the worker.
     /// </summary>
     public ScriptExecutionWorldState initialState { get; }
@@ -98,18 +103,19 @@ public sealed class ScriptExecutionPreview : IDisposable
         ReadOnlyMemory<byte> input
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(input.Length, ScriptExecutionFrame.INPUT_BYTES_LIMIT);
-        if (!float.IsFinite(deltaTime) || deltaTime < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(deltaTime));
-        }
-        _ = m_supervisor.ExchangePreviewAsync(
+        (bool admitted, _, _, ScriptExecutionTextInput? request) = m_supervisor.AdvanceCoreAsync(
             m_identity,
+            deltaTime,
+            null,
+            input,
             m_id,
-            ScriptExecutionWorldCommand.Advance,
-            deltaTime: deltaTime,
-            input: input
+            default
         ).AsTask().GetAwaiter().GetResult();
+        if (!admitted)
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        textInput = request;
     }
 
     /// <inheritdoc/>

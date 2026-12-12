@@ -148,6 +148,8 @@ public abstract class PlayerSupportPackFixture : IDisposable
         => name.Contains("Inno.Editor", StringComparison.OrdinalIgnoreCase)
            || name.Contains("Inno.Build", StringComparison.OrdinalIgnoreCase)
            || name.Contains("Inno.Scripting.Compiler", StringComparison.OrdinalIgnoreCase)
+           || name.Equals("Inno.Scripting.Execution.Contracts.dll", StringComparison.OrdinalIgnoreCase)
+           || name.Equals("Inno.Scripting.Reload.dll", StringComparison.OrdinalIgnoreCase)
            || name.Contains("Inno.Assets.Pipeline", StringComparison.OrdinalIgnoreCase)
            || name.Contains("Inno.Plugins.Authoring", StringComparison.OrdinalIgnoreCase);
 }

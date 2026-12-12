@@ -283,8 +283,13 @@ public sealed class WorkflowJourney : EditorModule
                     return;
                 if (++m_playFrames < 60)
                     return;
-                Require(m_workspace.scenes.SelectMany(static scene => scene.GetObjects())
-                    .SelectMany(static value => value.GetComponents()).OfType<WorkflowState>().Any(static value => value.ticks > 0),
+                SceneQueries queries = context.modules.Get<SceneQueries>();
+                EditorObjectReference playing = queries.GetScenes().Single(scene => scene.reference.persistentID == m_sceneID).reference;
+                EditorObjectReference behavior = queries.GetObjects(playing)
+                    .SelectMany(value => queries.GetComponents(value.reference))
+                    .Single(value => value.reference.persistentID == m_componentID).reference;
+                string ticks = queries.GetProperties(behavior).Single(row => row.inspection.name == nameof(WorkflowState.ticks)).json;
+                Require(int.Parse(ticks, System.Globalization.CultureInfo.InvariantCulture) > 0,
                     "Play did not advance the ordinary script behavior.");
                 Require(m_play.ExitPlayMode(), "The product refused Stop.");
                 break;

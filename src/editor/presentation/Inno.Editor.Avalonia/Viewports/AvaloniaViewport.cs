@@ -129,6 +129,11 @@ internal sealed partial class AvaloniaViewport : Border
             kind = new EditorViewportKindID(plan.outputKind);
         }
         EditorViewportOutput? gameOutput = game ? session?.RequestGameOutput(width, height) : null;
+        // Editor viewport contributors can supply Game View when the worker has no resident model output.
+        if (gameOutput is { generation: 0 } && rendering.HasContributors(GAME))
+        {
+            gameOutput = null;
+        }
         if (game && session is not null && gameOutput is null)
         {
             rendering.SetOutputInput(m_viewportID, session.GetGameInput(width, height));

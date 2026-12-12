@@ -80,22 +80,21 @@ public static class ScriptExecutionFrame
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
     /// </param>
     /// <returns>
-    /// True when the worker changed scene membership or hierarchy during the frame.
+    /// Whether the hierarchy changed and the current text input request, if any.
     /// </returns>
-    public static async Task<bool> AdvanceAsync(
+    public static async Task<(bool changed, ScriptExecutionTextInput? textInput)> AdvanceAsync(
         ScriptExecutionChannel channel,
         float deltaTime,
         ReadOnlyMemory<byte> input,
         CancellationToken cancellationToken
     ) {
         await SendFrameAsync(channel, ADVANCE, deltaTime, default, input, cancellationToken).ConfigureAwait(false);
-        byte[]? response = await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false);
-        return response switch
+        byte[]? response = await channel.ReadAsync(1 + ScriptExecutionTextInput.SIZE, cancellationToken).ConfigureAwait(false);
+        if (response is not [ADVANCED or ADVANCED_WITH_CHANGES, ..])
         {
-            [ADVANCED] => false,
-            [ADVANCED_WITH_CHANGES] => true,
-            _ => throw new InvalidDataException("The script execution worker did not complete the frame.")
-        };
+            throw new InvalidDataException("The script execution worker did not complete the frame.");
+        }
+        return (response[0] == ADVANCED_WITH_CHANGES, ScriptExecutionTextInput.Read(response.AsSpan(1)));
     }
 
     /// <summary>
@@ -120,9 +119,13 @@ public static class ScriptExecutionFrame
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
     /// </param>
     /// <returns>
-    /// Whether scene membership or hierarchy changed, and an authenticated image when ready.
+    /// Whether scene membership or hierarchy changed, an authenticated image when ready and the text input request.
     /// </returns>
-    public static async ValueTask<(bool changed, ScriptExecutionRenderedFrame? output)> AdvanceWithOutputAsync(
+    public static async ValueTask<(
+        bool changed,
+        ScriptExecutionRenderedFrame? output,
+        ScriptExecutionTextInput? textInput
+    )> AdvanceWithOutputAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
         float deltaTime,
@@ -131,16 +134,18 @@ public static class ScriptExecutionFrame
         CancellationToken cancellationToken
     ) {
         await SendFrameAsync(channel, ADVANCE_WITH_OUTPUT, deltaTime, size, input, cancellationToken).ConfigureAwait(false);
-        byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE, cancellationToken).ConfigureAwait(false);
-        if (response is [ADVANCED or ADVANCED_WITH_CHANGES])
+        byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE + ScriptExecutionTextInput.SIZE, cancellationToken)
+            .ConfigureAwait(false);
+        if (response is [ADVANCED or ADVANCED_WITH_CHANGES, ..])
         {
-            return (response[0] == ADVANCED_WITH_CHANGES, null);
+            return (response[0] == ADVANCED_WITH_CHANGES, null, ScriptExecutionTextInput.Read(response.AsSpan(1)));
         }
-        if (response is null || response.Length != RENDER_HEADER_SIZE
+        if (response is null || response.Length < RENDER_HEADER_SIZE
             || response[0] is not (RENDERED or RENDERED_WITH_CHANGES)
         ) {
             throw new InvalidDataException("The script execution worker did not complete the rendered frame.");
         }
+        ScriptExecutionTextInput? textInput = ScriptExecutionTextInput.Read(response.AsSpan(RENDER_HEADER_SIZE));
         long frameNumber = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
         int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
@@ -151,7 +156,8 @@ public static class ScriptExecutionFrame
         }
         byte[] pixels = GC.AllocateUninitializedArray<byte>(bytes);
         await channel.ReadFrameIntoAsync(pixels, cancellationToken).ConfigureAwait(false);
-        return (response[0] == RENDERED_WITH_CHANGES, new ScriptExecutionRenderedFrame(identity, frameNumber, width, height, pixels));
+        var image = new ScriptExecutionRenderedFrame(identity, frameNumber, width, height, pixels);
+        return (response[0] == RENDERED_WITH_CHANGES, image, textInput);
     }
 
     /// <summary>
@@ -162,6 +168,9 @@ public static class ScriptExecutionFrame
     /// </param>
     /// <param name="output">
     /// The next ready image, or null when rendering has no completed output.
+    /// </param>
+    /// <param name="textInput">
+    /// Current text input request, or null to release any previous control.
     /// </param>
     /// <param name="changed">
     /// Whether the Play scene hierarchy requires a new presentation snapshot.
@@ -175,13 +184,17 @@ public static class ScriptExecutionFrame
     public static async ValueTask ReplyWithOutputAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionRenderedFrame? output,
+        ScriptExecutionTextInput? textInput,
         bool changed,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         if (output is null)
         {
-            await AcknowledgeAsync(channel, changed, cancellationToken).ConfigureAwait(false);
+            var completion = new byte[1 + (textInput is null ? 0 : ScriptExecutionTextInput.SIZE)];
+            completion[0] = changed ? ADVANCED_WITH_CHANGES : ADVANCED;
+            textInput?.Write(completion.AsSpan(1));
+            await channel.WriteAsync(completion, cancellationToken).ConfigureAwait(false);
             return;
         }
         int bytes = ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height);
@@ -189,7 +202,8 @@ public static class ScriptExecutionFrame
         {
             throw new ArgumentException("The script execution image is invalid.", nameof(output));
         }
-        var header = new byte[RENDER_HEADER_SIZE];
+        var header = new byte[RENDER_HEADER_SIZE + (textInput is null ? 0 : ScriptExecutionTextInput.SIZE)];
+        textInput?.Write(header.AsSpan(RENDER_HEADER_SIZE));
         header[0] = changed ? RENDERED_WITH_CHANGES : RENDERED;
         BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(1), output.frameNumber);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(RENDER_WIDTH_OFFSET), output.width);
@@ -757,7 +771,7 @@ public static class ScriptExecutionFrame
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        return channel.WriteAsync(new byte[] { changed ? ADVANCED_WITH_CHANGES : ADVANCED }, cancellationToken);
+        return ReplyWithOutputAsync(channel, null, null, changed, cancellationToken);
     }
 
     private static ValueTask SendPreviewAsync(

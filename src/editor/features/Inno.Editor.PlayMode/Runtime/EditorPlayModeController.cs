@@ -15,6 +15,7 @@ using Inno.Extensibility.Reload;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
@@ -60,7 +61,7 @@ public sealed class EditorPlayModeController :
     private (int width, int height)? m_outputSize;
     private ScriptExecutionSession? m_execution;
     private IDisposable? m_liveCompilation;
-    private IInputBackend? m_input;
+    private EditorExecutionInputBridge? m_input;
     private InputSnapshot m_snapshot = InputSnapshot.empty;
     private EditorPlayModeState m_state;
     private float m_playTime;
@@ -510,7 +511,8 @@ public sealed class EditorPlayModeController :
         {
             if (m_execution is { } world)
             {
-                m_snapshot = m_input!.Capture(m_frameCount);
+                InputRuntime input = m_presentation!.subsystems.GetRequiredSubsystem<InputRuntime>();
+                m_snapshot = EditorExecutionInputBridge.Capture(input, m_frameCount, deltaTime);
                 (int width, int height)? size = m_outputSize;
                 m_outputSize = null;
                 if (world.Advance(deltaTime, execution!.encodeInput(m_snapshot), size) is { } image)
@@ -523,6 +525,7 @@ public sealed class EditorPlayModeController :
                         image.pixels
                     );
                 }
+                m_input!.Apply(input, world.textInput, world.active!.Value.generation);
                 if (world.CaptureChangedScenes() is { } snapshot)
                 {
                     m_scenes.RefreshPlayMode(world.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
@@ -599,11 +602,15 @@ public sealed class EditorPlayModeController :
                     applicationID = m_runtimeOptions.applicationID,
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                     assetLookup = m_runtimeOptions.assetLookup,
-                    referenceResolvers = m_runtimeOptions.referenceResolvers
+                    referenceResolvers = m_runtimeOptions.referenceResolvers,
+                    createSubsystems = _ =>
+                    [
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(execution.createInput(), owner.identities, owner.events))
+                    ]
                 });
                 m_presentationSuspension = m_presentation.scenes.SuspendLifecycle();
                 m_sceneLease = m_scenes.BeginPlayMode(m_presentation, m_execution.InspectObject);
-                m_input = execution.createInput();
+                m_input = new EditorExecutionInputBridge();
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
                 m_activeSessionID = LogSessionID.Create();
             }
@@ -704,7 +711,7 @@ public sealed class EditorPlayModeController :
         if (m_execution is not null)
         {
             DisposeResource(ref m_liveCompilation, ref m_retirementFailures);
-            DisposeResource(ref m_input, ref m_retirementFailures);
+            m_input = null;
             m_outputSize = null;
             execution!.releaseOutput();
             m_snapshot = InputSnapshot.empty;

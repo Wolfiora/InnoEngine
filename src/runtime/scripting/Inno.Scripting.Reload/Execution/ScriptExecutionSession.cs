@@ -48,6 +48,11 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
+    /// Gets the most recent frame's text control request, scoped to this world.
+    /// </summary>
+    public ScriptExecutionTextInput? textInput { get; private set; }
+
+    /// <summary>
     /// Gets the published identity, or null before initial publication and after retirement.
     /// </summary>
     public ScriptExecutionIdentity? active => m_active;
@@ -212,6 +217,7 @@ public sealed class ScriptExecutionSession : IDisposable
                 throw new InvalidOperationException("The prepared generation lost its publication boundary.");
             }
             m_active = next;
+            textInput = null;
             retirement = previousExit;
             m_revision = m_pendingRevision;
             ClearPreparation();
@@ -244,11 +250,17 @@ public sealed class ScriptExecutionSession : IDisposable
         ReadOnlyMemory<byte> input,
         (int width, int height)? size
     ) {
-        (bool admitted, bool changed, ScriptExecutionRenderedFrame? output) = m_supervisor.AdvanceCoreAsync(
+        (
+            bool admitted,
+            bool changed,
+            ScriptExecutionRenderedFrame? output,
+            ScriptExecutionTextInput? request
+        ) = m_supervisor.AdvanceCoreAsync(
             RequireActive(),
             deltaTime,
             size,
             input,
+            default,
             CancellationToken.None
         ).AsTask().GetAwaiter().GetResult();
         if (!admitted)
@@ -256,6 +268,7 @@ public sealed class ScriptExecutionSession : IDisposable
             throw new InvalidOperationException("The published world rejected the frame.");
         }
         m_version++;
+        textInput = request;
         m_presentationDirty |= changed;
         return output;
     }

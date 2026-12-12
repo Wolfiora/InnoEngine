@@ -19,20 +19,26 @@ public sealed class ScriptExecutionFrameTests
         var editor = new ScriptExecutionChannel(response, request);
         var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
         byte[] pixels = [5, 10, 250, 255, 33, 99, 166, 255];
-        await ScriptExecutionFrame.ReplyWithOutputAsync(worker, null, changed: false, CancellationToken.None);
+        var caret = new ScriptExecutionTextInput(7, 1, 2, 3, 4);
+        await ScriptExecutionFrame.ReplyWithOutputAsync(worker, null, null, changed: false, CancellationToken.None);
         await ScriptExecutionFrame.ReplyWithOutputAsync(
             worker,
             new ScriptExecutionRenderedFrame(identity, 1, 2, 1, pixels),
+            caret,
             changed: true,
             CancellationToken.None
         );
         response.Position = 0;
 
         Assert.Equal(
-            (false, null),
+            (false, null, null),
             await ScriptExecutionFrame.AdvanceWithOutputAsync(editor, identity, 0.125f, (2, 1), default, CancellationToken.None)
         );
-        (bool changed, ScriptExecutionRenderedFrame? image) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+        (
+            bool changed,
+            ScriptExecutionRenderedFrame? image,
+            ScriptExecutionTextInput? textInput
+        ) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
             editor,
             identity,
             0.25f,
@@ -41,6 +47,7 @@ public sealed class ScriptExecutionFrameTests
             CancellationToken.None
         );
         Assert.True(changed);
+        Assert.Equal(caret, textInput);
         ScriptExecutionRenderedFrame output = Assert.IsType<ScriptExecutionRenderedFrame>(image);
         Assert.Equal((identity, 1L, 2, 1), (output.identity, output.frameNumber, output.width, output.height));
         Assert.Equal(pixels, output.pixels.ToArray());
