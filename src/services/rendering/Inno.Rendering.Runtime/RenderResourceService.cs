@@ -888,6 +888,9 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
 
     internal void BeginOutput() => m_outputDependencies = RenderTargetArtifactStatus.Ready;
 
+    internal void RestoreOutputDependencies(RenderTargetArtifactStatus priorDependencies)
+        => m_outputDependencies = priorDependencies;
+
     internal void SweepUnused()
     {
         ThrowIfDisposed();

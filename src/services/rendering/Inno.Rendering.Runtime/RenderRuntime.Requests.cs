@@ -35,11 +35,7 @@ public sealed partial class RenderRuntime
         lock (m_requestLock)
         {
             EnsureActive();
-            if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
-            ) {
-                throw new InvalidOperationException("The rendering request queue is at capacity.");
-            }
+            EnsureRequestCapacity(1);
             (m_acceptingCurrentFrame ? m_currentRequests : m_pendingRequests).Add(request);
         }
     }
@@ -98,12 +94,32 @@ public sealed partial class RenderRuntime
         lock (m_requestLock)
         {
             EnsureActive();
-            if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
-            ) {
-                throw new InvalidOperationException("The rendering request queue is at capacity.");
-            }
+            EnsureRequestCapacity(1);
             (m_acceptingCurrentFrame ? m_currentCompositions : m_pendingCompositions).Add(composition);
+        }
+    }
+
+    private void EnsureRequestCapacity(int additional)
+    {
+        int queuedCount = m_currentRequests.Count + m_pendingRequests.Count
+                          + m_currentCompositions.Count + m_pendingCompositions.Count;
+        if (additional > MAX_QUEUED_REQUESTS - queuedCount)
+        {
+            throw new InvalidOperationException("The rendering request queue is at capacity.");
+        }
+    }
+
+    private void CommitProviderRequests(List<RenderRequest> requests)
+    {
+        lock (m_requestLock)
+        {
+            EnsureActive();
+            if (!m_acceptingCurrentFrame)
+            {
+                throw new InvalidOperationException("The rendering frame no longer accepts provider requests.");
+            }
+            EnsureRequestCapacity(requests.Count);
+            m_currentRequests.AddRange(requests);
         }
     }
 
@@ -169,7 +185,7 @@ public sealed partial class RenderRuntime
                 outputTexture
             );
             generation!.pipeline.Build(context);
-            AddFeatures(asset, generation.features, context);
+            AddFeatures(generation.features, context);
             RenderGraphValidationResult validation = graph.Validate();
             if (!validation.isValid)
             {
@@ -215,4 +231,33 @@ public sealed partial class RenderRuntime
         RenderRequest? request,
         CompositionRequest? composition
     );
+
+    private sealed class ProviderRequestSink : IRenderRequestSink, IDisposable
+    {
+        private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
+        private readonly List<RenderRequest> m_requests = [];
+        private bool m_closed;
+
+        void IRenderRequestSink.Submit(RenderRequest request)
+        {
+            if (Environment.CurrentManagedThreadId != m_ownerThreadID || m_closed)
+            {
+                throw new InvalidOperationException("The request sink is borrowed for the provider callback only.");
+            }
+            ArgumentNullException.ThrowIfNull(request);
+            if (m_requests.Count >= MAX_QUEUED_REQUESTS)
+            {
+                throw new InvalidOperationException("The rendering request queue is at capacity.");
+            }
+            m_requests.Add(request);
+        }
+
+        void IDisposable.Dispose()
+        {
+            m_closed = true;
+            m_requests.Clear();
+        }
+
+        internal void Commit(RenderRuntime owner) => owner.CommitProviderRequests(m_requests);
+    }
 }

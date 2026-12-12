@@ -344,6 +344,44 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal static List<RenderViewport> viewports { get; } = [];
     }
 
+    [RenderFeatureExtension(EXTENSION_ID)]
+    protected sealed class InvalidGraphFeature : RenderPipelineFeature
+    {
+        internal const string EXTENSION_ID = "tests.runtime.invalid-graph-feature";
+        internal static readonly RenderResourceID REJECTED_RESOURCE = new("rejected");
+
+        public override void AddRenderPasses(RenderFeatureContext context)
+        {
+            RenderTextureHandle rejected = context.graph.CreateTexture(
+                "Rejected",
+                new RenderTextureDescriptor(4, 4, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment)
+            );
+            context.resources.PublishTexture(REJECTED_RESOURCE, rejected);
+            context.graph.AddRasterPass("Rejected", new RenderPhaseID("tests.runtime.rejected"), 0, static (
+                _,
+                _
+            ) => {}).HasSideEffect().After(new RenderPhaseID("tests.runtime.visible")).Before(new RenderPhaseID("tests.runtime.visible"));
+        }
+    }
+
+    [RenderFeatureExtension(EXTENSION_ID)]
+    protected sealed class IndependentGraphFeature : RenderPipelineFeature
+    {
+        internal const string EXTENSION_ID = "tests.runtime.independent-graph-feature";
+
+        public override void AddRenderPasses(RenderFeatureContext context)
+        {
+            if (context.resources.TryGetTexture(InvalidGraphFeature.REJECTED_RESOURCE, out _))
+            {
+                throw new InvalidOperationException("A rejected feature published a semantic resource.");
+            }
+            context.graph.AddRasterPass("Surviving Feature", new RenderPhaseID("tests.runtime.surviving"), 0, static (
+                _,
+                _
+            ) => {}).HasSideEffect();
+        }
+    }
+
     [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class SideEffectPipeline : RenderPipeline
     {
@@ -544,6 +582,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             }
             submitCount++;
             lastContent = context.content;
+            lastSink = context.requests;
             lastPresentationViewport = context.primaryPresentationViewport;
             lastInput = context.input;
             if (pipeline is null)
@@ -551,10 +590,16 @@ public abstract class RenderRuntimeFixture : IDisposable
                 return;
             }
             context.requests.Submit(CreateRequest("Provider Request", pipeline));
+            if (failAfterSubmit)
+            {
+                throw new InvalidOperationException("Provider failed after submitting a request.");
+            }
         }
 
         internal static bool enabled { get; set; }
         internal static RenderPipelineAsset? pipeline { get; set; }
+        internal static IRenderRequestSink? lastSink { get; private set; }
+        internal static bool failAfterSubmit { get; set; }
         internal static int submitCount { get; private set; }
         internal static int pendingRetirements { get; set; }
         internal static int retirementAttempts { get; private set; }
@@ -576,6 +621,8 @@ public abstract class RenderRuntimeFixture : IDisposable
         {
             enabled = false;
             pipeline = null;
+            lastSink = null;
+            failAfterSubmit = false;
             submitCount = 0;
             pendingRetirements = 0;
             retirementAttempts = 0;

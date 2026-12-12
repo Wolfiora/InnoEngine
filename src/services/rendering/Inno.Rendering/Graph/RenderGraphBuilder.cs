@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Inno.Scripting.Api;
 
 namespace Inno.Rendering;
@@ -9,8 +10,11 @@ namespace Inno.Rendering;
 /// </summary>
 public sealed partial class RenderGraphBuilder
 {
+    private static long s_nextGraphID;
+
     private readonly GraphicsCapabilities m_capabilities;
     private readonly uint m_generation;
+    private readonly ulong m_allocationPrefix;
     private readonly List<RenderTextureRecord> m_textures = [];
     private readonly List<RenderBufferRecord> m_buffers = [];
     private readonly List<RenderPassRecord> m_passes = [];
@@ -23,7 +27,7 @@ public sealed partial class RenderGraphBuilder
     private long m_revision;
     private long m_validatedRevision = -1;
     private long m_nextNameScopeID;
-    private ulong m_nextResourceID;
+    private uint m_nextResourceID;
     private int m_frozenPassCount;
     private bool m_compiled;
 
@@ -48,6 +52,8 @@ public sealed partial class RenderGraphBuilder
         ArgumentNullException.ThrowIfNull(capabilities);
         m_generation = generation;
         m_capabilities = capabilities;
+        // Host frame generations can repeat across runtimes. Reserve disjoint resource IDs per graph.
+        m_allocationPrefix = (ulong)checked((uint)Interlocked.Increment(ref s_nextGraphID)) << 32;
     }
 
     /// <summary>
@@ -68,7 +74,7 @@ public sealed partial class RenderGraphBuilder
     ) {
         EnsureMutating();
         ValidateNameAndValue(name, descriptor);
-        var handle = new RenderTextureHandle(m_textures.Count, m_generation, checked(++m_nextResourceID));
+        var handle = new RenderTextureHandle(m_textures.Count, m_generation, AllocateResourceID());
         m_textures.Add(new RenderTextureRecord(QualifyName(name), descriptor, false, default, handle.allocationID));
         InvalidateValidation();
         return handle;
@@ -101,7 +107,7 @@ public sealed partial class RenderGraphBuilder
             throw new ArgumentException("Persistent texture handle is invalid.", nameof(texture));
         }
 
-        var handle = new RenderTextureHandle(m_textures.Count, m_generation, checked(++m_nextResourceID));
+        var handle = new RenderTextureHandle(m_textures.Count, m_generation, AllocateResourceID());
         m_textures.Add(new RenderTextureRecord(QualifyName(name), descriptor, true, texture, handle.allocationID));
         InvalidateValidation();
         return handle;
@@ -125,7 +131,7 @@ public sealed partial class RenderGraphBuilder
     ) {
         EnsureMutating();
         ValidateNameAndValue(name, descriptor);
-        var handle = new RenderBufferHandle(m_buffers.Count, m_generation, checked(++m_nextResourceID));
+        var handle = new RenderBufferHandle(m_buffers.Count, m_generation, AllocateResourceID());
         m_buffers.Add(new RenderBufferRecord(QualifyName(name), descriptor, false, default, handle.allocationID));
         InvalidateValidation();
         return handle;
@@ -158,7 +164,7 @@ public sealed partial class RenderGraphBuilder
             throw new ArgumentException("Persistent buffer handle is invalid.", nameof(buffer));
         }
 
-        var handle = new RenderBufferHandle(m_buffers.Count, m_generation, checked(++m_nextResourceID));
+        var handle = new RenderBufferHandle(m_buffers.Count, m_generation, AllocateResourceID());
         m_buffers.Add(new RenderBufferRecord(QualifyName(name), descriptor, true, buffer, handle.allocationID));
         InvalidateValidation();
         return handle;
@@ -438,6 +444,8 @@ public sealed partial class RenderGraphBuilder
         InvalidateValidation();
         return pass;
     }
+
+    private ulong AllocateResourceID() => m_allocationPrefix | checked(++m_nextResourceID);
 
     private void EnsureTexture(RenderTextureHandle handle)
     {

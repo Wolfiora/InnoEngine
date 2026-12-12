@@ -146,6 +146,47 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void InvalidFeatureAndMissingReplacementLeaveWorkingPassesAndConfigurationIntact()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new RenderRuntime(m_types, device, diagnostics);
+        using IDisposable executionScope = runtime.EnterExecutionScope();
+        runtime.Attach();
+        var asset = new RenderPipelineAsset
+        {
+            pipelineTypeId = SideEffectPipeline.EXTENSION_ID,
+            features =
+            [
+                new RenderFeatureConfiguration(InvalidGraphFeature.EXTENSION_ID),
+                new RenderFeatureConfiguration(IndependentGraphFeature.EXTENSION_ID)
+            ]
+        };
+        Assert.True(runtime.TryActivateDefaultPipeline(asset));
+        RenderFrame();
+        Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_GRAPH_CYCLE");
+
+        asset.features = [new RenderFeatureConfiguration("tests.runtime.missing-feature")];
+        Assert.True(runtime.TryActivateDefaultPipeline(asset));
+        RenderFrame();
+        Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_EXTENSION_GENERATION_FAILED");
+        proxy.ReleaseRecordedGraph();
+
+        void RenderFrame()
+        {
+            runtime.Submit(CreateRequest("Features", asset));
+            BeginRenderFrame(runtime, 0f);
+            runtime.AfterRender(default);
+            runtime.EndFrame(default);
+
+            Assert.Equal(
+                ["Request[0] Features/Visible", "Request[0] Features/Surviving Feature"],
+                Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes.Select(static pass => pass.name)
+            );
+        }
+    }
+
+    [Fact]
     public void TargetRetirementRetainsProgressAndOrdinaryErrorsAcrossPendingRetries()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);

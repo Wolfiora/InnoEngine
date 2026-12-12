@@ -268,15 +268,17 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
             try
             {
                 var settings = new RenderExtensionStateContext(asset);
-                candidate.pipeline.Configure(asset.pipelineState, settings);
+                candidate.pipeline.Configure(CopyState(asset.pipelineState), settings);
                 foreach (RenderFeatureConfiguration configuration in asset.features.Where(
                     static value => value.enabled
                 )) {
                     RenderPipelineFeature feature = Create<RenderPipelineFeature>(
                         featureTypes[configuration.featureTypeId]
                     );
-                    candidate.AddFeature(configuration.featureTypeId, feature);
-                    feature.Configure(configuration, settings);
+                    RenderFeatureConfiguration prepared = configuration;
+                    prepared.state = CopyState(prepared.state);
+                    candidate.AddFeature(prepared, feature);
+                    feature.Configure(prepared, settings);
                 }
 
                 generation = candidate;
@@ -356,6 +358,13 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
                     exception
                 );
             }
+        }
+
+        private static SerializedRenderExtensionState CopyState(SerializedRenderExtensionState state)
+        {
+            state.propertyData = state.propertyData?.ToArray() ?? [];
+            state.dependencies = state.dependencies?.ToArray() ?? [];
+            return state;
         }
     }
 
