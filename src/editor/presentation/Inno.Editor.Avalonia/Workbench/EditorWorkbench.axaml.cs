@@ -195,6 +195,7 @@ internal sealed partial class EditorWorkbench : UserControl
             _ = m_interactions.For("editor/global").Execute("editor/close-panel", id);
         }
         Window window = m_presentation.window.window;
+        m_inspector.keyboardCaptureChanged += SetNativeMenuKeyboardCapture;
         NativeMenu.SetMenu(window, m_nativeMenu);
         m_presentation.zoom.Attach(window);
         window.PropertyChanged += OnWindowPropertyChanged;
@@ -211,12 +212,15 @@ internal sealed partial class EditorWorkbench : UserControl
         m_inspector.DisposeAnimationInspector();
         m_inspector.DisposeShaderInspector();
         m_interactions.events.dispatched -= OnEditorEvent;
+        m_inspector.keyboardCaptureChanged -= SetNativeMenuKeyboardCapture;
         m_presentation.zoom.Detach(m_presentation.window.window);
         m_presentation.window.window.PropertyChanged -= OnWindowPropertyChanged;
         CloseWorkspaceWindows();
         m_progressWindow?.Close();
         m_extensionDialog?.Close();
         MainMenuEntry.ItemsSource = null;
+        m_nativeMenuGestures.Clear();
+        m_keyboardCapture = false;
         m_nativeMenu.Items.Clear();
         ClearPanels();
         m_projects.Retire();

@@ -65,6 +65,7 @@ internal sealed partial class AvaloniaInspector
                 capture.Begin(assetID, revision, action.id, binding.id);
                 listening = (start, caption);
                 start.SetValue(AvaloniaWindowInput.CAPTURES_KEYBOARD, true);
+                keyboardCaptureChanged?.Invoke(true);
                 start.Content = "Press a key, mouse button or gamepad control";
                 if (m_interactions.TryGetModule(out AvaloniaViewportSession? viewport) && viewport is not null)
                 {
@@ -118,6 +119,7 @@ internal sealed partial class AvaloniaInspector
                 current.button.ClearValue(AvaloniaWindowInput.CAPTURES_KEYBOARD);
                 current.button.Content = current.caption;
                 listening = null;
+                keyboardCaptureChanged?.Invoke(false);
             }
         }
 
