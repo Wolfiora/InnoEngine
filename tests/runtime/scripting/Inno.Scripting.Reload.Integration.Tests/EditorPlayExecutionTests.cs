@@ -189,7 +189,13 @@ public sealed class EditorPlayExecutionTests
             Execute("step");
             Assert.Equal((continued + 10).ToString(), File.ReadAllText(trace));
             Assert.Equal(continued + 1, State().frameCount);
-            EditorObjectReference counter = CaptureCounter(owner);
+            Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
+            EditorObjectReference playing = Assert.Single(State().scenes);
+            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
+            EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
+            EditorObjectReference counter = playQueries.GetComponents(player)
+                .Single(item => item.reference.persistentID == CaptureCounter(owner).persistentID)
+                .reference;
             Guid target = counter.persistentID;
             Assert.Null(world.ReadProperty(target, "missing"));
             Assert.Equal((continued + 10).ToString(), world.ReadProperty(target, "count"));
@@ -217,9 +223,47 @@ public sealed class EditorPlayExecutionTests
             Compile(ScriptCompilationTicketState.Succeeded);
             Assert.True(File.Exists(solution));
             Assert.Equal(published, world.active);
+            ScenePropertySnapshot current = playQueries.GetProperties(counter).Single(row => row.inspection.name == "count");
+            Assert.Equal((continued + 40).ToString(), current.json);
+            Assert.False(edits.CanEdit(owner));
+            object? compilation = scripting.lastCompilation;
+            EditorActionResult updated = actions.Execute(
+                actions.CreateRequest(
+                    SceneActionIDs.SET_PROPERTY,
+                    new ScenePropertyAssignment { property = "count", valueContract = current.contracts[0].contract, json = "500" },
+                    [counter]
+                )
+            );
+            Assert.True(updated.succeeded, updated.message);
+            Assert.Equal("500", world.ReadProperty(target, "count"));
+            EditorHistoryResult undo = actions.history.Undo();
+            Assert.True(undo.succeeded, undo.message);
+            Assert.Equal((continued + 40).ToString(), world.ReadProperty(target, "count"));
+            EditorHistoryResult redo = actions.history.Redo();
+            Assert.True(redo.succeeded, redo.message);
+            Assert.Equal("500", world.ReadProperty(target, "count"));
+            Execute("step");
+            Assert.Equal("510", File.ReadAllText(trace));
+            Assert.Equal("510", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal(published, world.active);
+            Assert.Same(compilation, scripting.lastCompilation);
+            long pausedFrame = State().frameCount;
+            WriteScript("20");
+            PumpUntil(() => world.isPreparing);
+            Assert.True(actions.history.Undo().succeeded);
+            Assert.True(actions.history.Redo().succeeded);
+            Assert.Equal("500", world.ReadProperty(target, "count"));
+            PumpUntil(() => world.active != published);
+            Assert.Equal(pausedFrame, State().frameCount);
+            Assert.Equal("500", world.ReadProperty(target, "count"));
+            Execute("step");
+            Assert.Equal("520", File.ReadAllText(trace));
+            PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
             Assert.Null(world.active);
+            Assert.True(edits.CanEdit(owner));
+            Assert.Equal("0", playQueries.GetProperties(CaptureCounter(owner)).Single(row => row.inspection.name == "count").json);
 
             void VerifyPreviewActions()
             {

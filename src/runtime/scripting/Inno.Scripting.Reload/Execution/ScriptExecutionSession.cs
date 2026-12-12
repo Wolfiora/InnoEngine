@@ -18,8 +18,8 @@ public sealed class ScriptExecutionSession : IDisposable
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private long m_generation;
-    private long m_frame;
-    private long m_capturedFrame;
+    private long m_version;
+    private long m_capturedVersion;
     private string? m_revision;
     private string? m_pendingRevision;
     private Task<bool>? m_preparation;
@@ -142,7 +142,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
 
         ScriptExecutionCheckpoint? checkpoint = m_active is null ? null : Capture();
-        m_capturedFrame = m_frame;
+        m_capturedVersion = m_version;
         m_pendingRevision = compilation.outputDirectory;
         m_generation = checked(m_generation + 1);
         ScriptExecutionIdentity candidate = next;
@@ -202,7 +202,7 @@ public sealed class ScriptExecutionSession : IDisposable
             {
                 throw new InvalidOperationException("The project worker slot was unavailable.");
             }
-            if (m_frame != m_capturedFrame && !m_supervisor.RefreshHandoffAsync(next, Capture()).AsTask().GetAwaiter().GetResult())
+            if (m_version != m_capturedVersion && !m_supervisor.RefreshHandoffAsync(next, Capture()).AsTask().GetAwaiter().GetResult())
             {
                 throw new InvalidOperationException("The candidate rejected the final world checkpoint.");
             }
@@ -261,7 +261,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("The published world rejected the frame.");
         }
-        m_frame++;
+        m_version++;
         return output;
     }
 
@@ -291,6 +291,37 @@ public sealed class ScriptExecutionSession : IDisposable
         Guid target,
         string name
     ) => m_supervisor.ReadPropertyAsync(RequireActive(), target, name).AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Exchanges serialized object properties with the published Play generation on the Editor owner thread.
+    /// A committed edit invalidates earlier checkpoints even while simulation is paused.
+    /// </summary>
+    /// <param name="target">
+    /// The object's persistent identity in the active world.
+    /// </param>
+    /// <param name="changes">
+    /// Encoded property changes, or empty memory to capture current properties.
+    /// </param>
+    /// <returns>
+    /// Detached property bytes for a read, or empty memory for a committed edit.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The world is unavailable or rejected the request.
+    /// </exception>
+    public ReadOnlyMemory<byte> InspectObject(
+        Guid target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        ReadOnlyMemory<byte> result = m_supervisor.InspectObjectAsync(RequireActive(), target, changes)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        if (!changes.IsEmpty)
+        {
+            m_version++;
+        }
+        return result;
+    }
 
     /// <summary>
     /// Cancels a superseded preparation and confirms its retirement before another can start.

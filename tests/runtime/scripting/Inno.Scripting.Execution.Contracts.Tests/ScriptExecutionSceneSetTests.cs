@@ -68,6 +68,9 @@ public sealed class ScriptExecutionSceneSetTests
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         await first.RestoreAsync(editor, sender, CancellationToken.None);
+        using var declined = new MemoryStream();
+        var unavailable = new ScriptExecutionChannel(Stream.Null, declined);
+        await Assert.ThrowsAsync<InvalidDataException>(() => second.RestoreAsync(unavailable, sender, CancellationToken.None));
         long boundary = request.Position;
         await second.RestoreAsync(editor, sender, CancellationToken.None);
         Assert.InRange(request.Position - boundary, 4097, 5000);

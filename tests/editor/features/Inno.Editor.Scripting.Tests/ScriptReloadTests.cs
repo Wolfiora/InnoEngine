@@ -881,8 +881,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             CancellationToken cancellationToken
         ) => throw new NotSupportedException();
 
-        public IDisposable BeginPlayMode(RuntimeSession runtimeSession)
-        {
+        public IDisposable BeginPlayMode(
+            RuntimeSession runtimeSession,
+            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+        ) {
             var scene = new GameScene("Plugin Play Reload");
             GameObject owner = scene.CreateObject("Plugin Component Owner");
             _ = owner.AddComponent(fixture.ResolveActiveType("PluginBehavior"));

@@ -30,6 +30,10 @@ public enum ScriptExecutionWorldCommand
     /// </summary>
     ReadProperty,
     /// <summary>
+    /// Captures or updates one object's serialized Inspector fields without advancing simulation.
+    /// </summary>
+    InspectObject,
+    /// <summary>
     /// Restores an independent preview in the current generation.
     /// </summary>
     OpenPreview,

@@ -155,7 +155,7 @@ public static class ScenePropertySerialization
     /// The serialization registry that owns the active converter generation.
     /// </param>
     /// <param name="assets">
-    /// The resolver used to preserve canonical asset references in captured values.
+    /// The resolver used to preserve canonical asset references in captured values, or null in a world without deployed assets.
     /// </param>
     /// <returns>
     /// Neutral bytes containing independently encoded properties.
@@ -169,17 +169,16 @@ public static class ScenePropertySerialization
     public static byte[] CaptureProperties(
         EngineObject target,
         SerializationRegistry serialization,
-        IAssetReferenceResolver assets
+        IAssetReferenceResolver? assets
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
         if (target is not ISerializable serializable)
         {
             throw new ArgumentException($"Scene object '{target.GetType().FullName}' is not serializable.", nameof(target));
         }
         ScenePropertyReferenceScope references = CreateReferences(ResolveScene(target));
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        SerializationContext context = assets is null ? SerializationContext.empty : AssetSerializationContext.Create(assets);
         using (references.Enter())
         {
             return serialization.CapturePropertiesData(serializable, context);
@@ -234,7 +233,7 @@ public static class ScenePropertySerialization
     /// The serialization registry that owns the active converter generation.
     /// </param>
     /// <param name="assets">
-    /// The resolver used to materialize canonical asset references in restored values.
+    /// The resolver used to materialize canonical asset references in restored values, or null in a world without deployed assets.
     /// </param>
     /// <param name="mode">
     /// The policy applied to unavailable or mismatched current properties.
@@ -252,18 +251,17 @@ public static class ScenePropertySerialization
         EngineObject target,
         ReadOnlySpan<byte> data,
         SerializationRegistry serialization,
-        IAssetReferenceResolver assets,
+        IAssetReferenceResolver? assets,
         SerializationPropertyRestoreMode mode = SerializationPropertyRestoreMode.Strict
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
         if (target is not ISerializable serializable)
         {
             throw new ArgumentException($"Scene object '{target.GetType().FullName}' is not serializable.", nameof(target));
         }
         ScenePropertyReferenceScope references = CreateReferences(ResolveScene(target));
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        SerializationContext context = assets is null ? SerializationContext.empty : AssetSerializationContext.Create(assets);
         using (references.Enter())
         {
             return serialization.RestorePropertiesData(serializable, data, mode, context);

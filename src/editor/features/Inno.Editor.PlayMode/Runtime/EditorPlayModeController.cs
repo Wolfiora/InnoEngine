@@ -55,6 +55,8 @@ public sealed class EditorPlayModeController :
     private Exception? m_startupRetirementFailure;
     private IScriptCompilationTicket? m_compilationTicket;
     private RuntimeSession? m_runtimeSession;
+    private RuntimeSession? m_presentation;
+    private IDisposable? m_presentationSuspension;
     private (int width, int height)? m_outputSize;
     private ScriptExecutionSession? m_execution;
     private IDisposable? m_liveCompilation;
@@ -587,6 +589,16 @@ public sealed class EditorPlayModeController :
                 {
                     return;
                 }
+                m_presentation = m_engineHost.CreateSession(new RuntimeSessionOptions
+                {
+                    kind = RuntimeSessionKind.Play,
+                    applicationID = m_runtimeOptions.applicationID,
+                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    assetLookup = m_runtimeOptions.assetLookup,
+                    referenceResolvers = m_runtimeOptions.referenceResolvers
+                });
+                m_presentationSuspension = m_presentation.scenes.SuspendLifecycle();
+                m_sceneLease = m_scenes.BeginPlayMode(m_presentation, m_execution.InspectObject);
                 m_input = execution.createInput();
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
                 m_activeSessionID = LogSessionID.Create();
@@ -692,9 +704,11 @@ public sealed class EditorPlayModeController :
             m_outputSize = null;
             execution!.releaseOutput();
             m_snapshot = InputSnapshot.empty;
-            DisposeResource(ref m_execution, ref m_retirementFailures);
         }
         DisposeResource(ref m_sceneLease, ref m_retirementFailures);
+        DisposeResource(ref m_presentation, ref m_retirementFailures);
+        DisposeResource(ref m_presentationSuspension, ref m_retirementFailures);
+        DisposeResource(ref m_execution, ref m_retirementFailures);
         DisposeResource(ref m_runtimeSession, ref m_retirementFailures);
         DisposeResource(ref m_historyIsolation, ref m_retirementFailures);
         if (m_retirementFailures is not null)

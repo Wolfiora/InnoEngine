@@ -50,8 +50,10 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
-    IDisposable IEditorScenePlayMode.BeginPlayMode(RuntimeSession runtimeSession)
-    {
+    IDisposable IEditorScenePlayMode.BeginPlayMode(
+        RuntimeSession runtimeSession,
+        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject
+    ) {
         ArgumentNullException.ThrowIfNull(runtimeSession);
         if (runtimeSession.options.kind != RuntimeSessionKind.Play)
         {
@@ -86,6 +88,7 @@ internal sealed partial class EditorSceneWorkspace
                 snapshots,
                 activeSceneID,
                 selectedSceneObjectID,
+                inspectObject,
                 m_selection?.RegisterIdentityDomain(runtimeSession.identities)
             );
             try
@@ -119,6 +122,48 @@ internal sealed partial class EditorSceneWorkspace
         {
             m_isPreparingPlayMode = false;
         }
+    }
+
+    internal void RefreshPlayProperties(EngineObject target)
+    {
+        if (m_playModeSession?.inspectObject is not { } inspect
+            || world.Find<EngineObject>(target.identity.persistentID) != target
+        ) {
+            return;
+        }
+        ReadOnlyMemory<byte> properties = inspect(target.identity.persistentID, default);
+        SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+            target,
+            properties.Span,
+            m_serialization,
+            m_assets,
+            SerializationPropertyRestoreMode.CollectFailures
+        );
+        if (!result.success)
+        {
+            throw new InvalidOperationException("The Play properties cannot be represented by the current Inspector.");
+        }
+    }
+
+    internal void PublishPlayProperties(
+        EngineObject target,
+        IEnumerable<string> names,
+        IReadOnlyList<SerializationPropertySnapshot>? snapshots = null
+    ) {
+        if (m_playModeSession?.inspectObject is not { } inspect)
+        {
+            return;
+        }
+        HashSet<string> changed = names.ToHashSet(StringComparer.Ordinal);
+        snapshots ??= ScenePropertySerialization.CapturePropertySnapshots(target, m_serialization, m_assets);
+        SerializationPropertySnapshot[] values = snapshots
+            .Where(snapshot => changed.Contains(snapshot.name))
+            .ToArray();
+        if (changed.Count != values.Length)
+        {
+            throw new InvalidOperationException("The Play property selection is no longer available.");
+        }
+        inspect(target.identity.persistentID, m_serialization.EncodePropertySnapshots(values));
     }
 
     private void ReleasePlayModeLease(PlayModeLease session)
@@ -175,6 +220,7 @@ internal sealed partial class EditorSceneWorkspace
         SceneDocumentSnapshot[] sceneSnapshots,
         Guid? activeScene,
         Guid? selectedSceneObject,
+        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspector,
         IDisposable? identityDomain
     ) : IDisposable
     {
@@ -205,6 +251,8 @@ internal sealed partial class EditorSceneWorkspace
         internal Guid? editSelectionID { get; } = selectedSceneObject;
 
         internal RuntimeSession runtimeSession { get; } = playSession;
+
+        internal Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject { get; } = inspector;
 
         internal SceneWorld runtimeWorld => runtimeSession.scenes;
 

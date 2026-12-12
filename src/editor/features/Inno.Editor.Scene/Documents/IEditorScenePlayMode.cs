@@ -41,6 +41,10 @@ public interface IEditorScenePlayMode
     /// The isolated Play Mode session that receives the immutable start snapshot and owns editor-side
     /// operations performed against the runtime copies.
     /// </param>
+    /// <param name="inspectObject">
+    /// Optional remote Play owner. Empty input reads an object's properties. Nonempty input applies property changes.
+    /// The owner must reject unavailable objects by throwing and remain available until the lease is released.
+    /// </param>
     /// <returns>
     /// A lease that presents the runtime copies to editor features, prevents their persistence, and
     /// restores the Edit presentation when disposed.
@@ -52,5 +56,8 @@ public interface IEditorScenePlayMode
     /// Thrown when another Play Mode lease is active, the target world is not empty, or the snapshot
     /// cannot be materialized atomically.
     /// </exception>
-    IDisposable BeginPlayMode(RuntimeSession runtimeSession);
+    IDisposable BeginPlayMode(
+        RuntimeSession runtimeSession,
+        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+    );
 }

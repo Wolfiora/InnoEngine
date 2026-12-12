@@ -96,11 +96,12 @@ public sealed record ScriptExecutionSceneSet(
         ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
     ) {
-        await WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+        Guid revision = await WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
         if (await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false) is not [SCENES_RESTORED])
         {
             throw new InvalidDataException("The script execution worker did not restore the scene set.");
         }
+        journal?.Commit(revision, scenes);
     }
 
     /// <summary>
@@ -241,7 +242,7 @@ public sealed record ScriptExecutionSceneSet(
         return channel.WriteAsync(new byte[] { SCENES_RESTORED }, cancellationToken);
     }
 
-    internal async ValueTask WriteAsync(
+    internal async ValueTask<Guid> WriteAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
@@ -315,7 +316,7 @@ public sealed record ScriptExecutionSceneSet(
                 await WritePayloadAsync(channel, scene.Slice(offset, size), cancellationToken).ConfigureAwait(false);
             }
         }
-        journal?.Commit(revision, scenes);
+        return revision;
     }
 
     private static async ValueTask ReadPayloadAsync(

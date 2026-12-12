@@ -10,12 +10,12 @@ public sealed class ScriptExecutionCheckpoint
     internal ScriptExecutionCheckpoint(
         object source,
         ScriptExecutionIdentity identity,
-        long frame,
+        long version,
         ScriptExecutionSceneSet sceneSet
     ) {
         this.source = source;
         this.identity = identity;
-        this.frame = frame;
+        this.version = version;
         this.sceneSet = sceneSet;
     }
 
@@ -26,7 +26,7 @@ public sealed class ScriptExecutionCheckpoint
 
     internal object source { get; }
 
-    internal long frame { get; }
+    internal long version { get; }
 
     internal ScriptExecutionSceneSet sceneSet { get; }
 }

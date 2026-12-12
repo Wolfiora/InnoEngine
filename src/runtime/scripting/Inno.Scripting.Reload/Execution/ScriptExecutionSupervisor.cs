@@ -254,7 +254,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             if (m_closing || !m_candidateReady || m_secondary is not { } next || next.identity != candidate
                 || next.process.hasExited || m_active?.captureSource != checkpoint.source
-                || candidate.sessionID != checkpoint.identity.sessionID || next.sourceFrame > checkpoint.frame
+                || candidate.sessionID != checkpoint.identity.sessionID || next.sourceVersion > checkpoint.version
             ) {
                 return false;
             }
@@ -270,7 +270,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 ).ConfigureAwait(false);
                 refresh.Token.ThrowIfCancellationRequested();
                 next.checkpointSource = checkpoint.source;
-                next.sourceFrame = checkpoint.frame;
+                next.sourceVersion = checkpoint.version;
                 return true;
             }
             catch (Exception restoreFailure)
@@ -478,7 +478,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             ProcessSlot? active = m_active?.identity.sessionID == sessionID ? m_active : null;
-            if (active is not null && !active.TryCloseExchanges(expectedFrame: null, sameSession: false))
+            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false))
             {
                 return false;
             }
@@ -552,7 +552,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryCloseExchanges(next.sourceFrame, active.identity.sessionID == candidate.sessionID))
+            if (m_active is { } active && !active.TryCloseExchanges(next.sourceVersion, active.identity.sessionID == candidate.sessionID))
             {
                 return false;
             }
@@ -573,6 +573,24 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             m_changes.Release();
         }
+    }
+
+    internal async ValueTask<ReadOnlyMemory<byte>> InspectObjectAsync(
+        ScriptExecutionIdentity identity,
+        Guid target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        if (target == Guid.Empty || changes.Length > ScriptExecutionFrame.PROPERTY_BYTES_LIMIT)
+        {
+            throw new ArgumentException("A live object and a bounded property payload are required.");
+        }
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.InspectObject,
+            input: changes,
+            target: target
+        ).ConfigureAwait(false);
+        return reply.inspection ?? throw new InvalidOperationException("The Play object rejected the property exchange.");
     }
 
     internal async ValueTask<string?> ReadPropertyAsync(
@@ -685,7 +703,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease)
                 {
                     checkpointSource = checkpoint?.source,
-                    sourceFrame = checkpoint?.frame
+                    sourceVersion = checkpoint?.version
                 };
                 m_secondary = slot;
                 leaseOwnsSlot = true;
@@ -768,6 +786,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> input = default,
         Guid previewID = default,
         ScriptExecutionPreviewStart? start = null,
+        Guid target = default,
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -784,6 +803,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             string? property = null;
+            ReadOnlyMemory<byte>? inspection = null;
             if (previewID != Guid.Empty
                 && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
             ) {
@@ -825,21 +845,26 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
+                case ScriptExecutionWorldCommand.InspectObject:
+                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, exchange.Token)
+                        .ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.ReadProperty:
                     property = await ScriptExecutionFrame.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
             }
-            long frame = active.EndExchange(
+            long version = active.EndExchange(
                 failed: false,
+                edited: inspection.HasValue && !input.IsEmpty,
                 advanced: previewID == Guid.Empty
                           && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
             );
             ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
-                                                    ? new ScriptExecutionCheckpoint(active.captureSource, identity, frame, captured)
+                                                    ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
-            return new WorldReply(true, checkpoint, captured, state, output, property);
+            return new WorldReply(true, checkpoint, captured, state, output, property, inspection);
         }
         catch (Exception exchangeFailure)
         {
@@ -902,7 +927,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionSceneSet? scenes,
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
-        string? property
+        string? property,
+        ReadOnlyMemory<byte>? inspection
     );
 
     private sealed class ProcessSlot(
@@ -915,6 +941,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         private volatile bool m_exchangesClosed;
         private volatile bool m_faulted;
         private long m_frame;
+        private long m_version;
         private long m_outputFrame;
 
         internal ScriptExecutionIdentity identity { get; } = identity;
@@ -929,7 +956,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal object? checkpointSource { get; set; }
 
-        internal long? sourceFrame { get; set; }
+        internal long? sourceVersion { get; set; }
 
         internal ScriptExecutionChannel? channel { get; set; }
 
@@ -958,16 +985,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
 
         internal bool TryCloseExchanges(
-            long? expectedFrame,
+            long? expectedVersion,
             bool sameSession
         ) {
             lock (m_exchanges)
             {
-                if (m_exchangeInFlight || expectedFrame is long frame && (m_frame != frame || m_faulted || process.hasExited))
+                if (m_exchangeInFlight || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited))
                 {
                     return false;
                 }
-                if (sameSession && expectedFrame is null && m_frame != 0 && !m_faulted && !process.hasExited)
+                if (sameSession && expectedVersion is null && m_version != 0 && !m_faulted && !process.hasExited)
                 {
                     return false;
                 }
@@ -978,7 +1005,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal long EndExchange(
             bool failed,
-            bool advanced
+            bool advanced,
+            bool edited = false
         ) {
             lock (m_exchanges)
             {
@@ -986,9 +1014,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 {
                     m_frame++;
                 }
+                if (advanced || edited)
+                {
+                    m_version++;
+                }
                 m_faulted = failed;
                 m_exchangeInFlight = false;
-                return m_frame;
+                return m_version;
             }
         }
     }

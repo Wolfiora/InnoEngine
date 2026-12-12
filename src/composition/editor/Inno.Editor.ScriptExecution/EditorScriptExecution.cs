@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
+using Inno.Assets;
 using Inno.Content;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
@@ -301,6 +302,12 @@ public static class EditorScriptExecution
                         ReplyProperty(world, request.input);
                         continue;
                     }
+                    if (request.command == ScriptExecutionWorldCommand.InspectObject)
+                    {
+                        ReadOnlyMemory<byte>? result = InspectObject(host, world, request.input);
+                        ScriptExecutionFrame.ReplyToInspectionAsync(channel, result, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        continue;
+                    }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
                     {
                         if (sceneSet is null || preparationJournal is null)
@@ -402,6 +409,63 @@ public static class EditorScriptExecution
         catch (InvalidDataException)
         {
             return null;
+        }
+    }
+
+    private static ReadOnlyMemory<byte>? InspectObject(
+        EngineHost host,
+        RuntimeSession world,
+        ReadOnlyMemory<byte> request
+    ) {
+        using IDisposable scope = world.EnterExecutionScope();
+        var id = new Guid(request.Span[..16]);
+        EngineObject? target = world.scenes.Find<EngineObject>(id);
+        if (target is not ISerializable || target.isDestroyed)
+        {
+            return null;
+        }
+        IAssetReferenceResolver? assets = world.options.contentStore is null ? null : world.assets;
+        byte[] before;
+        try
+        {
+            before = ScenePropertySerialization.CaptureProperties(target, host.serialization, assets);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        if (before.Length > ScriptExecutionFrame.PROPERTY_BYTES_LIMIT)
+        {
+            return null;
+        }
+        if (request.Length == 16)
+        {
+            return before;
+        }
+        try
+        {
+            RestoreProperties(request.Span[16..]);
+            return ReadOnlyMemory<byte>.Empty;
+        }
+        catch (Exception)
+        {
+            // Only acknowledge rejection after restoring the state preceding the failed setter.
+            RestoreProperties(before);
+            return null;
+        }
+
+        void RestoreProperties(ReadOnlySpan<byte> data)
+        {
+            SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+                target,
+                data,
+                host.serialization,
+                assets
+            );
+            if (!result.success || result.ignoredCount != 0 || result.restoredCount == 0)
+            {
+                throw new InvalidDataException("The running object rejected the serialized property changes.");
+            }
         }
     }
 

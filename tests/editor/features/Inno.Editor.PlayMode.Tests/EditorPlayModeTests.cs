@@ -731,8 +731,10 @@ public sealed class EditorPlayModeTests : IDisposable
             CancellationToken cancellationToken
         ) => throw new NotSupportedException();
 
-        public IDisposable BeginPlayMode(RuntimeSession runtimeSession)
-        {
+        public IDisposable BeginPlayMode(
+            RuntimeSession runtimeSession,
+            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+        ) {
             beginCount++;
             populate?.Invoke(runtimeSession.scenes);
             return new Session(this);

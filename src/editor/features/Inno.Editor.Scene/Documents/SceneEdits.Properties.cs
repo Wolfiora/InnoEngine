@@ -224,6 +224,7 @@ public sealed partial class SceneEdits
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(ResolveOwnerScene(target));
+        m_workspace.RefreshPlayProperties(target);
         IReadOnlyList<SerializationPropertySnapshot> before = OrderPropertySnapshots(
             ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets),
             propertyName
@@ -287,16 +288,29 @@ public sealed partial class SceneEdits
             propertyName,
             deltas
         );
+        bool published = false;
         RecordWithRollback(
-            () => m_interactions.history.RecordApplied(
-                historyName,
-                new EditorHistoryChange(
-                    SceneHistoryKinds.PROPERTY,
-                    EditorHistoryPayload.FromBytes(data.Encode()),
-                    mergeKey
-                )
-            ),
-            () => RestorePropertyDeltas(target, deltas, useAfter: false)
+            () =>
+            {
+                m_workspace.PublishPlayProperties(target, deltas.Select(static delta => delta.propertyName), after);
+                published = true;
+                m_interactions.history.RecordApplied(
+                    historyName,
+                    new EditorHistoryChange(
+                        SceneHistoryKinds.PROPERTY,
+                        EditorHistoryPayload.FromBytes(data.Encode()),
+                        mergeKey
+                    )
+                );
+            },
+            () =>
+            {
+                RestorePropertyDeltas(target, deltas, useAfter: false);
+                if (published)
+                {
+                    m_workspace.PublishPlayProperties(target, deltas.Select(static delta => delta.propertyName), before);
+                }
+            }
         );
         return true;
     }
