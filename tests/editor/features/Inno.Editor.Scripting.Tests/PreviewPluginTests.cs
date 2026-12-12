@@ -28,7 +28,6 @@ using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
-using Inno.Scripting.Reload;
 using Inno.Storage.Runtime;
 using Inno.Testing.Scripting;
 
@@ -65,11 +64,19 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             }
         );
         using var fixture = new ScriptingFixture(Install);
-        var reloads = new EditorReloadCoordinator();
-        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
-        ScriptCompilationResult compiled = fixture.CompilePending(reload);
-        Assert.True(compiled.success, FormatDiagnostics(compiled));
-        Assert.True(reload.ApplyPendingReload());
+        bool deferActivation = false;
+        Action? pendingActivation = null;
+        var reloads = new EditorReloadCoordinator(activate =>
+        {
+            if (deferActivation)
+            {
+                pendingActivation = activate;
+            }
+            else
+            {
+                activate();
+            }
+        });
         var rendering = new PreviewRenderingHost();
         using var inputs = new EditorViewportInputs(_ => 7);
         PreviewViewportContributor.names.Clear();
@@ -103,8 +110,11 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
-        }, rendering, inputs, new EditorPlayModeLoop(), play, audio, new ReadyScriptCompilation());
+        }, rendering, inputs, new EditorPlayModeLoop(), play, audio);
         runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        ScriptCompilationResult initial = AwaitCompilation(previousResult: null);
+        Assert.True(initial.success, FormatDiagnostics(initial));
         using EditorActionClient client = runtime.interactions.CreateClient();
         (EditorObjectReference scene, WeakReference previous) = Start(fixture, runtime.interactions, client);
         Assert.True(runtime.interactions.TryGetModule(out IEditorPreviewSessions? previews));
@@ -136,17 +146,16 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         version = 0;
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
-        Assert.False(fixture.CompilePendingPluginReload(reload).success);
-        Assert.False(reload.ApplyPendingReload());
-        fixture.RejectPluginCandidate();
+        ScriptCompilationResult failed = AwaitCompilation(initial);
+        Assert.False(failed.success);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         Assert.DoesNotContain(viewportID, rendering.released);
         version = 2;
+        deferActivation = true;
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
-        ScriptCompilationResult updated = fixture.CompilePendingPluginReload(reload);
-        Assert.True(updated.success, FormatDiagnostics(updated));
+        PumpEditorUntil(fixture, runtime, () => pendingActivation is not null, () => scripting.progress.status);
         string retiredPath = Path.Combine(fixture.projectRoot, "Library", "retired.png");
         EditorActionResult retiringCapture = client.Execute(
             runtime.interactions.CreateRequest(
@@ -156,8 +165,12 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             )
         );
         Task<EditorActionResult> retired = Assert.IsAssignableFrom<Task<EditorActionResult>>(retiringCapture.completion);
-        Assert.True(reload.ApplyPendingReload());
-        CompleteUnloadVerification(reload);
+        deferActivation = false;
+        Assert.IsType<Action>(pendingActivation)();
+        pendingActivation = null;
+        ScriptCompilationResult updated = AwaitCompilation(failed);
+        Assert.True(updated.success, FormatDiagnostics(updated));
+        Assert.Equal(EditorScriptCompilationState.Ready, scripting.state);
         VerifyCaptureOutcome(retired, EditorActionStatus.TargetUnavailable);
         Assert.False(File.Exists(retiredPath));
         Assert.False(previous.IsAlive);
@@ -169,6 +182,21 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).status
         );
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
+
+        ScriptCompilationResult AwaitCompilation(ScriptCompilationResult? previousResult)
+        {
+            PumpEditorUntil(
+                fixture,
+                runtime,
+                () => (
+                    scripting.lastCompilation is not null
+                    && !ReferenceEquals(scripting.lastCompilation, previousResult)
+                    && scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed
+                ),
+                () => scripting.progress.status
+            );
+            return Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

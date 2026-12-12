@@ -110,6 +110,25 @@ public sealed class SceneInitializationTests : IDisposable
         Assert.Null(m_world.Find<GameSystem>(survivor.identity.persistentID));
     }
 
+    [Fact]
+    public void SuspendedWorldDefersAwakeUntilItsFirstAdmittedFrame()
+    {
+        var scene = new GameScene("Candidate");
+        InitialStateBehavior behavior = scene.CreateObject().AddComponent<InitialStateBehavior>();
+        behavior.value = 37;
+
+        using (m_world.SuspendLifecycle())
+        {
+            m_world.LoadSceneAdditive(scene);
+            m_world.Update(0.016f);
+            Assert.Equal(-1, behavior.observedAwake);
+        }
+
+        Assert.Equal(-1, behavior.observedAwake);
+        m_world.Update(0.016f);
+        Assert.Equal(37, behavior.observedAwake);
+    }
+
     public void Dispose()
     {
         SceneManager.UnloadAllScenes();

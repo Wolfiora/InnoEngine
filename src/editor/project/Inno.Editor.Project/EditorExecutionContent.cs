@@ -1,0 +1,120 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Assets.Pipeline;
+using Inno.Build;
+using Inno.Core.Execution;
+using Inno.Core.IO;
+using Inno.Core.Serialization;
+
+namespace Inno.Editor.Project;
+
+internal sealed class EditorExecutionContent(
+    string projectDirectory,
+    AssetPipeline assets,
+    SerializationRegistry serialization
+) : IDisposable
+{
+    private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
+    private string? m_directory;
+    private string? m_identity;
+    private string? m_pack;
+    private int m_useState;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (Interlocked.CompareExchange(ref m_useState, 2, 0) == 1)
+        {
+            throw new RetirementPendingException("Runtime content preparation must finish before the project closes.");
+        }
+        if (m_directory is string directory)
+        {
+            ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+            m_directory = null;
+        }
+    }
+
+    internal async Task<TResult> UseAsync<TResult>(
+        Func<string, CancellationToken, Task<TResult>> consume,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(consume);
+        cancellationToken.ThrowIfCancellationRequested();
+        int state = Interlocked.CompareExchange(ref m_useState, 1, 0);
+        ObjectDisposedException.ThrowIf(state == 2, this);
+        if (state != 0)
+        {
+            throw new InvalidOperationException("An Editor execution candidate is already using the runtime content.");
+        }
+        try
+        {
+            // Capture the authoring generation on the caller's owner thread before yielding.
+            string directory = m_directory ??= CreateStorage(cancellationToken);
+            using SerializationGeneration generation = serialization.CaptureGeneration();
+            string raw = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string packed = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+            DeleteRaw(raw);
+            if (Directory.Exists(packed))
+            {
+                foreach (string file in PathBoundary.EnumerateFiles(packed))
+                {
+                    if (!string.Equals(file, m_pack, StringComparison.Ordinal))
+                    {
+                        File.Delete(file);
+                    }
+                }
+            }
+            string? retained = File.Exists(m_pack) ? m_identity : null;
+            try
+            {
+                string identity = await assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.Equals(identity, retained, StringComparison.Ordinal))
+                {
+                    (string path, _) = await ContentPackWriter.WriteAsync(raw, packed, generation, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
+                    {
+                        File.Delete(previous);
+                    }
+                    m_pack = path;
+                    m_identity = identity;
+                }
+            }
+            finally
+            {
+                DeleteRaw(raw);
+            }
+            return await consume(m_pack!, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            // A rejected copy may have lost integrity after it was published on disk.
+            m_identity = null;
+            throw;
+        }
+        finally
+        {
+            Volatile.Write(ref m_useState, 0);
+        }
+    }
+
+    private string CreateStorage(CancellationToken cancellationToken)
+    {
+        ProcessOwnedDirectory.RetireExitedAsync(m_root, cancellationToken).AsTask().GetAwaiter().GetResult();
+        return ProcessOwnedDirectory.CreateForProcessAsync(m_root, Guid.NewGuid().ToString("N"), cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+    }
+
+    private static void DeleteRaw(string raw)
+    {
+        if (Directory.Exists(raw))
+        {
+            Directory.Delete(raw, recursive: true);
+        }
+    }
+}

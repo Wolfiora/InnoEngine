@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Build.SupportPacks;
 
@@ -9,6 +10,23 @@ namespace Inno.Build.SupportPacks.Tests;
 public sealed class SupportPackClosureValidationTests : IDisposable
 {
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoPackClosureTests", Guid.NewGuid().ToString("N"));
+
+    [Theory]
+    [InlineData("References/Inno.Scripting.Execution.Contracts.dll")]
+    [InlineData("PlayerLink/References/Inno.Editor.ScriptExecution.dll")]
+    [InlineData("PlayerLink/References/inno.scripting.reload.DLL")]
+    public async Task PublicationRejectsEditorExecutionAssembliesBeforeSelectingThePack(string relative)
+    {
+        Write("References/Inno.Runtime.dll");
+        Write(relative);
+        string output = Path.Combine(m_root, "published");
+        var catalog = new PlayerSupportPackCatalog(output);
+        InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(
+            () => catalog.PublishAsync(new BuildTargetID("fixture-target"), m_root, new LayoutValidator()).AsTask()
+        );
+        Assert.Contains(Path.GetFileName(relative), failure.Message);
+        Assert.False(Directory.Exists(output));
+    }
 
     [Fact]
     public void ACustomBackendUsesItsDeclaredGroupWithoutStandardLibraryNames()

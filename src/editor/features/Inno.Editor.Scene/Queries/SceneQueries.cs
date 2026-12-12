@@ -24,7 +24,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 {
     private static readonly IDisposable EMPTY_SCOPE = new WorldRegistration(null, null);
 
-    private readonly List<RuntimeSession> m_worlds = [];
+    private readonly Dictionary<RuntimeSession, Action?> m_worlds = [];
     private readonly EditorSceneWorkspace m_workspace;
     private readonly IEditorInteractionHost m_interactions;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -195,18 +195,19 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 
     /// <inheritdoc/>
     [ScriptingApiIgnore]
-    public IDisposable Register(RuntimeSession session)
-    {
+    public IDisposable Register(
+        RuntimeSession session,
+        Action? refresh = null
+    ) {
         ArgumentNullException.ThrowIfNull(session);
         if (Environment.CurrentManagedThreadId != m_ownerThread)
         {
             throw new InvalidOperationException("Runtime worlds register on the active Editor owner thread.");
         }
-        if (m_worlds.Contains(session))
+        if (!m_worlds.TryAdd(session, refresh))
         {
             throw new InvalidOperationException("The runtime world is already registered.");
         }
-        m_worlds.Add(session);
         return new WorldRegistration(m_worlds, session);
     }
 
@@ -233,6 +234,14 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     private T Resolve<T>(EditorObjectReference reference)
         where T : EngineObject
     {
+        foreach ((RuntimeSession session, Action? refresh) in m_worlds)
+        {
+            if (session.identities.domainID == reference.runtimeIdentity.domainID)
+            {
+                refresh?.Invoke();
+                break;
+            }
+        }
         if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? identity)
             || identity is not T target || target.isDestroyed || target.identity.persistentID != reference.persistentID
             || !IsCommitted(reference, target)
@@ -246,7 +255,9 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         EditorObjectReference reference,
         EngineObject target
     ) => ReferenceEquals(m_workspace.world.FindCommitted<EngineObject>(reference.runtimeIdentity), target)
-         || m_worlds.Any(session => ReferenceEquals(session.scenes.FindCommitted<EngineObject>(reference.runtimeIdentity), target));
+         || m_worlds.Keys.Any(
+             session => ReferenceEquals(session.scenes.FindCommitted<EngineObject>(reference.runtimeIdentity), target)
+         );
 
     private IReadOnlyList<SceneObjectSnapshot> Page(
         IEnumerable<EngineObject> objects,
@@ -308,10 +319,10 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     }
 
     private IEnumerable<GameScene> PresentedScenes()
-        => m_workspace.scenes.Concat(m_worlds.SelectMany(static world => world.scenes.loadedScenes));
+        => m_workspace.scenes.Concat(m_worlds.Keys.SelectMany(static world => world.scenes.loadedScenes));
 
     private IDisposable EnterWorld(GameScene scene)
-        => m_worlds.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope() ?? EMPTY_SCOPE;
+        => m_worlds.Keys.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope() ?? EMPTY_SCOPE;
 
     private GameScene OwnerScene(EngineObject target)
         => target switch
@@ -325,7 +336,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     };
 
     private sealed class WorldRegistration(
-        List<RuntimeSession>? worlds,
+        Dictionary<RuntimeSession, Action?>? worlds,
         RuntimeSession? session
     ) : IDisposable
     {

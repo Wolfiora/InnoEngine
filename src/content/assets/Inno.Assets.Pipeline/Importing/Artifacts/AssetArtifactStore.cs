@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -16,6 +17,7 @@ namespace Inno.Assets.Pipeline;
 internal sealed class AssetArtifactStore
 {
     private const int SHA256_HEX_LENGTH = 64;
+    private const int PROJECTION_BUFFER_SIZE = 64 * 1024;
 
     private readonly string m_root;
     private readonly string m_stagingRoot;
@@ -71,25 +73,7 @@ internal sealed class AssetArtifactStore
                     authoringOutputs?.Contains(pair.Key) == true ? AssetDeploymentScope.AuthoringOnly : AssetDeploymentScope.Runtime
                 ))
                 .ToArray();
-            var manifest = new AssetArtifactManifest
-            {
-                key = key.value,
-                outputs = entries
-            };
-            AtomicFile.WriteAllBytes(
-                Path.Combine(stagingPath, "manifest"),
-                serialization is null ? m_serialization.Serialize(manifest) : serialization.Serialize(manifest)
-            );
-
-            Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
-            try
-            {
-                AtomicDirectory.Publish(stagingPath, finalPath);
-            }
-            catch (IOException) when (Directory.Exists(finalPath))
-            {
-                Directory.Delete(stagingPath, recursive: true);
-            }
+            Publish(stagingPath, key, entries, serialization);
             return key;
         }
         catch
@@ -113,8 +97,17 @@ internal sealed class AssetArtifactStore
         string outputName,
         SerializationGeneration? serialization,
         out AssetArtifactInfo? artifact
+    ) => TryResolveOutput(key, outputName, serialization, out artifact, out _);
+
+    internal bool TryResolveOutput(
+        AssetArtifactKey key,
+        string outputName,
+        SerializationGeneration? serialization,
+        out AssetArtifactInfo? artifact,
+        out string? path
     ) {
         artifact = null;
+        path = null;
         if (key.isEmpty || string.IsNullOrWhiteSpace(outputName))
         {
             return false;
@@ -126,29 +119,32 @@ internal sealed class AssetArtifactStore
         {
             return false;
         }
-        string path = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
-        if (!IOFile.Exists(path))
+        string candidate = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
+        if (!IOFile.Exists(candidate))
         {
             return false;
         }
-        if (new FileInfo(path).Length != output.length)
+        if (new FileInfo(candidate).Length != output.length)
         {
             throw new InvalidDataException($"Artifact '{key}/{output.name}' has an invalid output length.");
         }
         artifact = new AssetArtifactInfo(key, output.name, output.contentHash, output.length);
+        path = candidate;
         return true;
     }
 
     internal byte[] Read(
         AssetArtifactKey key,
         string outputName
-    ) => TryGet(key, outputName, out AssetArtifactInfo? artifact) && artifact is not null
-         ? ReadOutputBytes(artifact, ResolveOutput(artifact))
+    ) => TryResolveOutput(key, outputName, serialization: null, out AssetArtifactInfo? artifact, out string? path)
+         && artifact is not null && path is not null
+         ? ReadOutputBytes(artifact, path)
          : [];
 
-    internal Func<Stream> CreateReadFactory(AssetArtifactInfo artifact)
-    {
-        string path = ResolveOutput(artifact);
+    internal static Func<Stream> CreateReadFactory(
+        AssetArtifactInfo artifact,
+        string path
+    ) {
         return () =>
         {
             var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -214,31 +210,100 @@ internal sealed class AssetArtifactStore
     ) {
         AssetArtifactManifest manifest = ReadManifest(key, serialization)
                                          ?? throw new InvalidDataException($"Artifact bundle '{key}' has no manifest.");
-        var outputs = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
-        foreach (AssetArtifactOutputData output in manifest.outputs)
+        AssetArtifactOutputData[] outputs = manifest.outputs
+            .Where(static output => output.deploymentScope != AssetDeploymentScope.AuthoringOnly)
+            .OrderBy(static output => output.name, StringComparer.Ordinal)
+            .ToArray();
+        if (outputs.Length == 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (output.deploymentScope == AssetDeploymentScope.AuthoringOnly)
-            {
-                continue;
-            }
-            string path = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
-            byte[] bytes = ReadOutputBytes(new AssetArtifactInfo(key, output.name, output.contentHash, output.length), path);
-            outputs.Add(output.name, bytes);
+            throw new InvalidOperationException("An artifact bundle requires at least one runtime output.");
         }
-        return destination.Commit("Inno.RuntimeProjection:" + key.value, outputs, serialization: serialization);
+
+        string source = Path.Combine(GetBundlePath(key), "outputs");
+        string staging = Path.Combine(destination.m_stagingRoot, Guid.NewGuid().ToString("N"));
+        string target = Path.Combine(staging, "outputs");
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(PROJECTION_BUFFER_SIZE);
+        try
+        {
+            Directory.CreateDirectory(target);
+            using IncrementalHash bundle = BeginKey("Inno.RuntimeProjection:" + key.value);
+            using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            for (int index = 0; index < outputs.Length; index++)
+            {
+                AssetArtifactOutputData output = outputs[index];
+                string fileName = index.ToString("D4") + ".bin";
+                Append(bundle, output.name);
+                Append(bundle, "runtime");
+                using var input = new FileStream(
+                    PathBoundary.Resolve(source, output.fileName),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read
+                );
+                using var copy = new FileStream(Path.Combine(target, fileName), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                long remaining = output.length;
+                while (remaining > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Span<byte> chunk = buffer.AsSpan(0, (int)Math.Min(remaining, PROJECTION_BUFFER_SIZE));
+                    int read = input.Read(chunk);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+                    chunk = chunk[..read];
+                    digest.AppendData(chunk);
+                    bundle.AppendData(chunk);
+                    copy.Write(chunk);
+                    remaining -= read;
+                }
+                if (remaining != 0 || input.ReadByte() != -1 || Convert.ToHexString(digest.GetHashAndReset()) != output.contentHash)
+                {
+                    throw new InvalidDataException($"Artifact '{key}/{output.name}' failed integrity validation.");
+                }
+                output.fileName = fileName;
+                outputs[index] = output;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            var projectedKey = new AssetArtifactKey(Convert.ToHexString(bundle.GetHashAndReset()));
+            destination.Publish(staging, projectedKey, outputs, serialization);
+            return projectedKey;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+        }
     }
 
-    private string ResolveOutput(AssetArtifactInfo artifact)
-    {
-        AssetArtifactManifest manifest = ReadManifest(artifact.key, serialization: null)
-                                         ?? throw new InvalidDataException($"Artifact bundle '{artifact.key}' has no manifest.");
-        AssetArtifactOutputData output = manifest.outputs.Single(value => value.name == artifact.outputName);
-        if (output.length != artifact.length || output.contentHash != artifact.contentHash)
+    private void Publish(
+        string stagingPath,
+        AssetArtifactKey key,
+        AssetArtifactOutputData[] entries,
+        SerializationGeneration? serialization
+    ) {
+        var manifest = new AssetArtifactManifest
         {
-            throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' changed its metadata.");
+            key = key.value,
+            outputs = entries
+        };
+        AtomicFile.WriteAllBytes(
+            Path.Combine(stagingPath, "manifest"),
+            serialization is null ? m_serialization.Serialize(manifest) : serialization.Serialize(manifest)
+        );
+        string finalPath = GetBundlePath(key);
+        Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
+        try
+        {
+            AtomicDirectory.Publish(stagingPath, finalPath);
         }
-        return PathBoundary.Resolve(Path.Combine(GetBundlePath(artifact.key), "outputs"), output.fileName);
+        catch (IOException) when (Directory.Exists(finalPath))
+        {
+            Directory.Delete(stagingPath, recursive: true);
+        }
     }
 
     private AssetArtifactManifest? ReadManifest(
@@ -353,9 +418,7 @@ internal sealed class AssetArtifactStore
         IReadOnlyDictionary<string, ReadOnlyMemory<byte>> outputs,
         IReadOnlySet<string>? authoringOutputs
     ) {
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, "Inno.AssetArtifact");
-        Append(hash, inputFingerprint);
+        using IncrementalHash hash = BeginKey(inputFingerprint);
         foreach (KeyValuePair<string, ReadOnlyMemory<byte>> output in outputs
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
         ) {
@@ -364,6 +427,14 @@ internal sealed class AssetArtifactStore
             hash.AppendData(output.Value.Span);
         }
         return new AssetArtifactKey(Convert.ToHexString(hash.GetHashAndReset()));
+    }
+
+    private static IncrementalHash BeginKey(string inputFingerprint)
+    {
+        IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Append(hash, "Inno.AssetArtifact");
+        Append(hash, inputFingerprint);
+        return hash;
     }
 
     private static bool IsContentHash(string value)

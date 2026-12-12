@@ -26,6 +26,7 @@ public sealed class SceneWorld : IDisposable
     private GameScene? m_activeScene;
     private GameScene? m_preparingScene;
     private GameScene[]? m_loadedSceneSnapshot;
+    private int m_lifecycleSuspensions;
     private bool m_isChangingSceneSet;
     private bool m_disposed;
 
@@ -168,6 +169,56 @@ public sealed class SceneWorld : IDisposable
         EnsureActive();
         IDisposable identityScope = m_identities.EnterScope();
         return new Scope(CURRENT_SCOPE.Enter(this), identityScope);
+    }
+
+    /// <summary>
+    /// Suspends scene lifecycle dispatch while the world owner prepares its initial state.
+    /// </summary>
+    /// <returns>
+    /// A lease that allows queued activation on subsequent frame dispatch once all suspensions are released.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IDisposable SuspendLifecycle()
+    {
+        EnsureActive();
+        m_lifecycleSuspensions++;
+        return new LifecycleSuspension(this);
+    }
+
+    /// <summary>
+    /// Updates a suspended presentation scene from its simulation owner's serialized snapshot.
+    /// </summary>
+    /// <param name="scene">
+    /// The loaded presentation scene. Members keep their live identities when the graph can be refreshed in place.
+    /// </param>
+    /// <param name="snapshot">
+    /// Serialized state for the same persistent scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The active serialization registry of the presentation owner.
+    /// </param>
+    /// <param name="context">
+    /// The asset and reference resolution services for this world.
+    /// </param>
+    /// <remarks>
+    /// Retire the presentation if restoration fails. Structural replacements invalidate previous member addresses.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void RefreshPresentation(
+        GameScene scene,
+        ReadOnlySpan<byte> snapshot,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) {
+        EnsureActive();
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(context);
+        if (canDispatchLifecycle || !m_loadedScenes.Contains(scene))
+        {
+            throw new InvalidOperationException("Presentation requires a loaded scene with lifecycle dispatch suspended.");
+        }
+        using IDisposable scope = EnterScope();
+        serialization.Restore(scene, snapshot, context.With(new GameSceneConverter.Presentation(scene)));
     }
 
     /// <summary>
@@ -562,6 +613,8 @@ public sealed class SceneWorld : IDisposable
 
     internal SceneTypeCatalog typeCatalog => m_types;
 
+    internal bool canDispatchLifecycle => m_lifecycleSuspensions == 0;
+
     internal GameObject InstantiatePrefab(
         PrefabAsset prefab,
         GameScene scene,
@@ -676,6 +729,23 @@ public sealed class SceneWorld : IDisposable
         if (firstException is not null)
         {
             throw new InvalidOperationException("One or more scenes failed while unloading.", firstException);
+        }
+    }
+
+    private sealed class LifecycleSuspension(SceneWorld world) : IDisposable
+    {
+        private bool m_disposed;
+
+        /// <summary>
+        /// Releases this suspension without running scene callbacks on the caller's stack.
+        /// </summary>
+        public void Dispose()
+        {
+            if (!m_disposed)
+            {
+                world.m_lifecycleSuspensions--;
+                m_disposed = true;
+            }
         }
     }
 

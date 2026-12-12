@@ -136,6 +136,57 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void PlayHierarchyMoveStaysInThePlayWorldAndRetiresItsReferencesOnExit()
+    {
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        var play = new EditorPlayModeLoop();
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(),
+            (
+                product,
+                resources
+            ) => [routing, .. PlayServices(product, resources, gameInput, play)]
+        );
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        GameObject parent = edits!.CreateGameObject(source);
+        GameObject child = edits.CreateGameObject(source);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        EditorObjectReference scene = Assert.Single(PumpPlayMode(host, play, EditorPlayModeState.Playing).scenes);
+        SceneObjectSnapshot parentView = queries!.GetObjects(scene).Single(
+            item => item.reference.persistentID == parent.identity.persistentID
+        );
+        SceneObjectSnapshot childView = queries.GetObjects(scene).Single(
+            item => item.reference.persistentID == child.identity.persistentID
+        );
+        var placement = new SceneObjectMove
+        {
+            scene = scene.persistentID,
+            parent = parentView.reference.persistentID,
+            expectedHierarchyRevision = parentView.hierarchyRevision
+        };
+        EditorActionRequest move = host.interactions.CreateRequest(
+            SceneActionIDs.MOVE_GAME_OBJECTS,
+            placement,
+            [childView.reference]
+        );
+        EditorActionResult moved = host.interactions.Execute(move);
+        Assert.True(moved.succeeded, moved.message);
+        Assert.False(queries.IsHierarchyCurrent(parentView));
+        SceneObjectSnapshot movedChild = queries.GetObjects(scene).Single(item => item.reference == childView.reference);
+        Assert.Equal(parentView.reference, movedChild.parent);
+        Assert.Null(child.transform.parent);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
+        Assert.False(host.interactions.Execute(move).succeeded);
+        Assert.Null(child.transform.parent);
+    }
+
+    [Fact]
     public void ContentPluginInstalledDuringPlayActivatesAfterStop()
     {
         EngineHost engine = null!;

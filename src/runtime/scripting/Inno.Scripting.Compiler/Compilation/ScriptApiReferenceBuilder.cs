@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -14,6 +15,7 @@ namespace Inno.Scripting.Compiler;
 
 internal static class ScriptApiReferenceBuilder
 {
+    private static readonly ConditionalWeakTable<ScriptApiProfile, string> CONTRACT_FINGERPRINTS = new();
     private static readonly SemaphoreSlim BUILD_GATE = new(1, 1);
 
     internal static ScriptApiReferenceSet Build(
@@ -65,7 +67,7 @@ internal static class ScriptApiReferenceBuilder
             .SelectMany(static export => export.exports)
             .ToArray();
         ScriptApiDocumentationBuilder.Inputs documentationInputs = ScriptApiDocumentationBuilder.Capture(allExports);
-        string contractFingerprint = CreateFingerprint(profile);
+        string contractFingerprint = CONTRACT_FINGERPRINTS.GetValue(profile, CreateFingerprint);
         string fingerprint = Convert.ToHexStringLower(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes(
