@@ -143,6 +143,117 @@ public sealed class AnimationRuntimeTests
         Assert.Throws<ArgumentException>(() => runtime.Play(clip, default));
     }
 
+    [Fact]
+    public void SharedControllerKeepsParametersClocksSnapshotsAndTriggersPerHandle()
+    {
+        var allocator = new IdentityAllocator();
+        var first = new Destination();
+        var second = new Destination();
+        allocator.Register(first);
+        allocator.Register(second);
+        var firstTarget = new AnimationTarget(first.identity);
+        var secondTarget = new AnimationTarget(second.identity);
+        var sink = new RecordingSink();
+        var events = new EventDispatcher();
+        using EventHub hub = events.CreateHub();
+        List<AnimationMarkerEvent> markers = [];
+        using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
+        using var runtime = new AnimationRuntime(events, sink);
+        AnimationClipAsset clip = CreateClip();
+        var motion = new AnimationMotion { frameCount = 10, sampleRate = 10, tracks = clip.tracks, events = clip.events };
+        var start = new AnimationState { motionID = motion.id };
+        var end = new AnimationState();
+        var trigger = new AnimationParameter { name = "Go", isTrigger = true };
+        var speed = new AnimationParameter { name = "Speed", isFloat = true, defaultFloat = 0.5f };
+        var asset = new AnimationAsset
+        {
+            motions = [motion],
+            states = [start, end],
+            parameters = [trigger, speed],
+            defaultState = start.id,
+            transitions =
+            [
+                new AnimationTransition
+                {
+                    from = start.id,
+                    to = end.id,
+                    conditions = [new AnimationCondition { parameterID = trigger.id, value = true }]
+                },
+                new AnimationTransition { from = end.id, to = start.id }
+            ]
+        };
+        var unscaled = AnimationPlayOptions.defaultValue;
+        unscaled.clock = AnimationClock.Unscaled;
+        AnimationPlaybackHandle a = runtime.Play(asset, firstTarget);
+        AnimationPlaybackHandle b = runtime.Play(asset, secondTarget, unscaled);
+        motion.tracks = [];
+        clip.events[0].payload[0] = 99;
+
+        Assert.True(runtime.SetFloat(a, speed.id, 2f));
+        Assert.False(runtime.SetBool(a, speed.id, true));
+        Assert.False(runtime.SetFloat(a, trigger.id, 2f));
+        Assert.True(runtime.TryGetFloat(b, speed.id, out float untouched));
+        Assert.Equal(0.5f, untouched);
+
+        Assert.True(runtime.Pause(a));
+        Assert.True(runtime.Seek(a, 0.25f));
+        runtime.Update(0.25f, 0.5f);
+        events.Flush();
+        Assert.Equal(0.25f, sink.lastSamples.Single(sample => sample.target.Equals(firstTarget)).value.x, 4);
+        Assert.Equal(0.5f, sink.lastSamples.Single(sample => sample.target.Equals(secondTarget)).value.x, 4);
+        AnimationMarkerEvent marker = Assert.Single(markers);
+        Assert.Equal(b, marker.playback);
+        Assert.Equal((byte)1, marker.payload.Span[0]);
+
+        Assert.True(runtime.Trigger(a, trigger.id));
+        Assert.True(runtime.Resume(a));
+        runtime.Update(0.25f, 0f);
+        Assert.True(runtime.TryGetControllerStatus(a, out AnimationControllerStatus transitioned));
+        Assert.Equal(end.id, transitioned.state);
+        Assert.False(runtime.TryGetBool(a, trigger.id, out _));
+        Assert.True(runtime.TryGetControllerStatus(b, out AnimationControllerStatus untouchedState));
+        Assert.Equal(start.id, untouchedState.state);
+        runtime.Update(0.25f, 0f);
+        runtime.Update(0.25f, 0f);
+        Assert.True(runtime.TryGetControllerStatus(a, out AnimationControllerStatus returned));
+        Assert.Equal(start.id, returned.state);
+        Assert.True(runtime.Stop(a));
+        Assert.False(runtime.Trigger(a, trigger.id));
+        Assert.True(runtime.TryGetControllerStatus(b, out _));
+    }
+
+    [Fact]
+    public void ControllerMotionUsesAuthoredLoopAndSeekDoesNotEmitMarkers()
+    {
+        var events = new EventDispatcher();
+        using EventHub hub = events.CreateHub();
+        List<AnimationMarkerEvent> markers = [];
+        using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
+        using var runtime = new AnimationRuntime(events, new RecordingSink());
+        var motion = new AnimationMotion
+        {
+            frameCount = 10,
+            sampleRate = 10,
+            loop = true,
+            events =
+            [
+                new AnimationEventMarker { time = 0f, eventId = "start" },
+                new AnimationEventMarker { time = 1f, eventId = "end" }
+            ]
+        };
+        var state = new AnimationState { motionID = motion.id };
+        var asset = new AnimationAsset { defaultState = state.id, states = [state], motions = [motion] };
+        AnimationPlaybackHandle handle = runtime.Play(asset, AnimationTarget.samplingOnly);
+        Assert.True(runtime.Seek(handle, 0.75f));
+        events.Flush();
+        Assert.Empty(markers);
+        runtime.Update(0.25f, 0.25f);
+        events.Flush();
+        Assert.Equal(new[] { "end", "start" }, markers.Select(marker => marker.eventID));
+        Assert.All(markers, marker => Assert.Equal(handle, marker.playback));
+        Assert.True(runtime.TryGetControllerStatus(handle, out _));
+    }
+
     private static AnimationClipAsset CreateClip()
         => new()
     {

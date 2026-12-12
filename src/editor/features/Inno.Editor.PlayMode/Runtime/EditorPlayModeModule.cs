@@ -11,7 +11,7 @@ using Inno.Runtime;
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("play-mode", order: 220)]
-internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
+internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPlayModeRuntime
 {
     private readonly EditorPlayModeController m_controller;
     private readonly EditorPlayModeLoop m_loop;
@@ -113,6 +113,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     public bool Step(int frames) => m_controller.Step(frames);
 
     internal RuntimeSession? session => m_controller.session;
+
+    RuntimeSession? IEditorPlayModeRuntime.session => session;
 
     internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 

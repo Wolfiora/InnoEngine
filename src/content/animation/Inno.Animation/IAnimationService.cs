@@ -1,3 +1,5 @@
+using System;
+
 namespace Inno.Animation;
 
 /// <summary>
@@ -112,5 +114,179 @@ public interface IAnimationService
         AnimationPlaybackHandle handle,
         out AnimationPlaybackState state,
         out float time
+    );
+
+    /// <summary>
+    /// Starts a controller at its authored default state and parameter values with default playback options.
+    /// </summary>
+    /// <param name="controller">
+    /// The validated controller definition, captured when playback starts.
+    /// </param>
+    /// <param name="target">
+    /// The weak destination or explicit sampling-only policy.
+    /// </param>
+    /// <returns>
+    /// A generation-checked handle owned by this session.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The controller definition is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The target or playback options are invalid.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The definition is missing or invalid, or no playback slot is available.
+    /// </exception>
+    AnimationPlaybackHandle Play(
+        AnimationAsset controller,
+        AnimationTarget target
+    );
+
+    /// <summary>
+    /// Starts one independent controller instance with explicit playback options.
+    /// </summary>
+    /// <param name="controller">
+    /// The validated controller definition, captured when playback starts.
+    /// </param>
+    /// <param name="target">
+    /// The weak destination or explicit sampling-only policy.
+    /// </param>
+    /// <param name="options">
+    /// Session clock, speed, weight and layer. Individual motions own their looping rules.
+    /// </param>
+    /// <returns>
+    /// A generation-checked handle owned by this session.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The controller definition is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The target or playback options are invalid.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The definition is missing or invalid, or no playback slot is available.
+    /// </exception>
+    AnimationPlaybackHandle Play(
+        AnimationAsset controller,
+        AnimationTarget target,
+        AnimationPlayOptions options
+    );
+
+    /// <summary>
+    /// Reads the current controller state and transition snapshot.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="status">
+    /// Receives the current controller state and transition, or the default value on failure.
+    /// </param>
+    /// <returns>
+    /// True for a live controller playback.
+    /// </returns>
+    bool TryGetControllerStatus(
+        AnimationPlaybackHandle handle,
+        out AnimationControllerStatus status
+    );
+
+    /// <summary>
+    /// Reads a Boolean parameter from one playing or paused controller.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="parameterID">
+    /// The authored Boolean parameter identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the current value, or false on failure.
+    /// </param>
+    /// <returns>
+    /// True when the handle and Boolean parameter are valid.
+    /// </returns>
+    bool TryGetBool(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        out bool value
+    );
+
+    /// <summary>
+    /// Reads a floating-point parameter from one playing or paused controller.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="parameterID">
+    /// The authored floating-point parameter identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the current value, or zero on failure.
+    /// </param>
+    /// <returns>
+    /// True when the handle and floating-point parameter are valid.
+    /// </returns>
+    bool TryGetFloat(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        out float value
+    );
+
+    /// <summary>
+    /// Sets a Boolean parameter in one controller instance.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="parameterID">
+    /// The authored Boolean parameter identity.
+    /// </param>
+    /// <param name="value">
+    /// The new parameter value.
+    /// </param>
+    /// <returns>
+    /// True when the handle and Boolean parameter are valid.
+    /// </returns>
+    bool SetBool(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        bool value
+    );
+
+    /// <summary>
+    /// Sets a finite floating-point parameter in one controller instance.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="parameterID">
+    /// The authored floating-point parameter identity.
+    /// </param>
+    /// <param name="value">
+    /// The finite parameter value.
+    /// </param>
+    /// <returns>
+    /// True when the handle, parameter and value are valid.
+    /// </returns>
+    bool SetFloat(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        float value
+    );
+
+    /// <summary>
+    /// Arms a trigger until a transition consumes it.
+    /// </summary>
+    /// <param name="handle">
+    /// The session-owned playback handle.
+    /// </param>
+    /// <param name="parameterID">
+    /// The authored trigger parameter identity.
+    /// </param>
+    /// <returns>
+    /// True when the handle and trigger parameter are valid.
+    /// </returns>
+    bool Trigger(
+        AnimationPlaybackHandle handle,
+        Guid parameterID
     );
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Scene;
 
@@ -54,7 +55,14 @@ public sealed class MissingGameComponent : GameComponent
 
     internal IReadOnlyList<AssetDependency> dependencies => m_dependencies;
 
-    internal byte[] CaptureSerializedState() => (byte[])m_serializedState.Clone();
+    /// <summary>
+    /// Copies the original property snapshots for an explicit migration that understands the missing schema.
+    /// </summary>
+    /// <returns>
+    /// Detached bytes readable through the serialization registry's property restore API.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public byte[] CaptureSerializedState() => (byte[])m_serializedState.Clone();
 
     internal void RestoreState(SceneElementState state)
     {

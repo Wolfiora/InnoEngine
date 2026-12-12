@@ -21,6 +21,7 @@ using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Layers;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Application;
 using Inno.Editor.Audio;
@@ -402,6 +403,7 @@ internal sealed class EditorHost : ShellHost
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
+                (productEngine ?? throw new InvalidOperationException("The Editor engine is not initialized.")).serialization,
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
             configureEditSession = options => options with
@@ -605,7 +607,7 @@ internal sealed class EditorHost : ShellHost
             createSubsystems = owner =>
             {
                 viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
-                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
+                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, engineHost.serialization, activeAuthoring);
             },
             assetLookup = playAssets,
             referenceResolvers = [playAssets]
@@ -642,7 +644,7 @@ internal sealed class EditorHost : ShellHost
                                 () => source.connectedGamepads
                             )
                         );
-                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring);
+                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, engineHost.serialization, activeAuthoring);
                     }
                 },
                 new EditorAutomationServerOptions
@@ -704,6 +706,7 @@ internal sealed class EditorHost : ShellHost
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
+        SerializationRegistry serialization,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
@@ -711,6 +714,7 @@ internal sealed class EditorHost : ShellHost
         return DefaultEngine.CreateSessionSubsystems(
             new EngineSessionComposition(
                 owner,
+                serialization,
                 adapters,
                 adapterSelection,
                 activeInputSource,

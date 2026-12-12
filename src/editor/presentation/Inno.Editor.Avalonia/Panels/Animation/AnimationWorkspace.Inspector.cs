@@ -14,6 +14,7 @@ internal sealed partial class AnimationWorkspace
     private AnimationInspection? m_pinnedInspection;
     private Guid m_pinnedRevision;
     private Action? m_advancePinnedPreview;
+    private IDisposable? m_pinnedPreview;
     private string? m_pinnedBlendChild;
 
     internal AnimationInspection? ResolvePinnedInspection(AnimationInspectionTarget target)
@@ -54,6 +55,8 @@ internal sealed partial class AnimationWorkspace
         m_pinnedInspection = null;
         m_pinnedBlendChild = null;
         m_advancePinnedPreview = null;
+        m_pinnedPreview?.Dispose();
+        m_pinnedPreview = null;
     }
 
     private void RebindPinnedBlendChild(
@@ -79,7 +82,8 @@ internal sealed partial class AnimationWorkspace
         {
             fields.IsEnabled = canEdit;
         }
-        var (transport, preview, status, _, advance) = StatePreview(asset, null, pinned: true);
+        var (transport, preview, status, _, advance, playback) = StatePreview(asset, null, pinned: true);
+        m_pinnedPreview = playback;
         m_advancePinnedPreview = advance;
         return CreateInspection(canEdit ? edits : null, transport, preview, status, fields is null ? [] : [fields]);
     }
@@ -96,6 +100,7 @@ internal sealed partial class AnimationWorkspace
         string? child = m_pinnedBlendChild ?? target.track;
         int index = Array.FindIndex(tree.children, item => BlendLeaf(item.threshold).value == child);
         var preview = new BlendTreePreview(asset, tree, 1f);
+        m_pinnedPreview = preview;
         m_advancePinnedPreview = preview.Advance;
         var edits = new InspectionEdits();
         return CreateInspection(

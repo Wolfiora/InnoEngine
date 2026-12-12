@@ -21,7 +21,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     private readonly AnimationMotion? m_clip;
     private readonly List<TrackInspectorContent> m_tracks = [];
     private Button? m_transport;
-    private IAnimationControllerPlayer? m_livePlayer;
+    private AnimationLivePlayback? m_livePlayer;
     private bool m_simulating;
 
     internal AnimationAssetPreview(
@@ -36,8 +36,8 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         m_assetID = assetID;
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
-        m_playback = new AnimationPreviewPlayback(asset);
         m_clip = asset.TryGetState(asset.defaultState, out _) ? null : asset.motions.FirstOrDefault();
+        m_playback = new AnimationPreviewPlayback(asset, m_clip);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         m_documents.trackEditorsChanged += ReleaseTracks;
     }
@@ -47,11 +47,12 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     {
         m_documents.trackEditorsChanged -= ReleaseTracks;
         ReleaseTracks();
+        m_playback.Dispose();
     }
 
     internal void Advance(
         bool simulating,
-        IAnimationControllerPlayer? player
+        AnimationLivePlayback? player
     ) {
         if (simulating && m_playback.isPlaying)
         {
@@ -102,11 +103,12 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         {
             return m_livePlayer?.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) == true ? segment : default;
         }
-        return m_clip is { } clip ? m_playback.SampleMotion(clip, binding) : m_playback.Sample(binding);
+        return m_playback.Sample(binding);
     }
 
     private void ReleaseTracks()
     {
+        m_playback.Stop();
         foreach (TrackInspectorContent track in m_tracks)
         {
             track.Dispose();

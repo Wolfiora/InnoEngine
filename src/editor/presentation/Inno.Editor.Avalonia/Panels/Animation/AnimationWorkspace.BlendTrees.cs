@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Avalonia;
@@ -67,6 +66,7 @@ internal sealed partial class AnimationWorkspace
         AvaloniaGraphCanvas graph = m_blendGraph!;
         bool fromState = asset.TryGetState(m_treeState, out AnimationState state) && state.motionID == tree.id;
         var preview = new BlendTreePreview(asset, tree, fromState ? state.speed : 1f);
+        m_blendPreview?.Dispose();
         m_blendPreview = preview;
         AnimationBlendChild[] children = tree.children;
         GraphNodeID[] leaves = children.Select(child => BlendLeaf(child.threshold)).ToArray();
@@ -228,6 +228,7 @@ internal sealed partial class AnimationWorkspace
         m_blendSelection = null;
         m_blendGraphHost = null;
         m_blendGraph = null;
+        m_blendPreview?.Dispose();
         m_blendPreview = null;
     }
 
@@ -449,13 +450,11 @@ internal sealed partial class AnimationWorkspace
         return asset.blendTrees.Select(item => item.id == tree.id ? changed : item).ToArray();
     }
 
-    private sealed class BlendTreePreview
+    private sealed class BlendTreePreview : IDisposable
     {
-        private readonly AnimationAsset m_previewAsset;
         private readonly AnimationBlendTree m_tree;
-        private AnimationControllerPlayback m_playback;
+        private readonly AnimationPreviewPlayback m_playback;
         private float m_value;
-        private long m_timestamp;
 
         internal BlendTreePreview(
             AnimationAsset asset,
@@ -463,46 +462,29 @@ internal sealed partial class AnimationWorkspace
             float speed
         ) {
             m_tree = tree;
-            var state = new AnimationState { motionID = tree.id, speed = speed };
-            m_previewAsset = new AnimationAsset
-            {
-                states = [state],
-                defaultState = state.id,
-                parameters = asset.parameters,
-                motions = asset.motions,
-                blendTrees = [tree]
-            };
-            m_playback = new AnimationControllerPlayback(m_previewAsset);
+            m_playback = AnimationPreviewPlayback.ForBlendTree(asset, tree, speed);
         }
 
-        internal bool isPlaying => m_timestamp != 0;
+        internal bool isPlaying => m_playback.isPlaying;
 
-        internal AnimationExtensionSegment Sample(string binding)
-            => m_playback.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) ? segment : default;
+        internal AnimationExtensionSegment Sample(string binding) => m_playback.Sample(binding);
 
-        internal void Play() => m_timestamp = Stopwatch.GetTimestamp();
-
-        internal void Stop()
+        internal void Play()
         {
-            m_timestamp = 0;
-            m_playback = new AnimationControllerPlayback(m_previewAsset);
-            _ = m_playback.SetFloat(m_tree.parameterID, m_value);
+            m_playback.Play();
+            SetValue(m_value);
         }
 
-        internal void Advance()
-        {
-            if (m_timestamp != 0)
-            {
-                long now = Stopwatch.GetTimestamp();
-                m_playback.Advance(Stopwatch.GetElapsedTime(m_timestamp, now).TotalSeconds);
-                m_timestamp = now;
-            }
-        }
+        internal void Stop() => m_playback.Stop();
+
+        internal void Advance() => m_playback.Advance();
+
+        public void Dispose() => m_playback.Dispose();
 
         internal void SetValue(float value)
         {
             m_value = value;
-            _ = m_playback.SetFloat(m_tree.parameterID, value);
+            m_playback.SetParameter(new AnimationParameter { id = m_tree.parameterID, isFloat = true, defaultFloat = value });
         }
 
         internal Dictionary<GraphEdgeID, float> Weights(GraphEdgeID[] branches)

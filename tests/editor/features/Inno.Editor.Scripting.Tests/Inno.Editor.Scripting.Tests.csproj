@@ -26,6 +26,7 @@
     <InnoValidationSubject Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <InnoValidationSubject Include="../../../support/Inno.Testing.Scripting/Inno.Testing.Scripting.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/composition/default/Inno.Engine.Default/Inno.Engine.Default.csproj" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Icons/Inno.Editor.Icons.csproj" PrivateAssets="compile" />

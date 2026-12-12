@@ -232,6 +232,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         bool canEdit
     ) {
         RetireTrackContent();
+        ReleaseStatePreview();
         AnimationBlendTree? tree = asset.FindBlendTree(m_treeID);
         if (tree is null)
         {
@@ -246,7 +247,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         {
             m_stateInspector = null;
             m_stateEdits = null;
-            m_advanceStatePreview = null;
         }
         if (mode != AnimationEditorMode.BlendTree)
         {
@@ -313,7 +313,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_asset = null;
         m_newKey = null;
         m_revision = Guid.Empty;
-        m_advanceStatePreview = null;
+        ReleaseStatePreview();
         m_stateInspector = null;
         m_stateEdits = null;
         if (m_graphHost is { } host)
@@ -329,6 +329,13 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             SetInspection(inspectionTarget, null, false);
         }
         m_refresh = true;
+    }
+
+    private void ReleaseStatePreview()
+    {
+        m_advanceStatePreview = null;
+        m_statePreview?.Dispose();
+        m_statePreview = null;
     }
 
     private void ShowDiagnostic(string message)

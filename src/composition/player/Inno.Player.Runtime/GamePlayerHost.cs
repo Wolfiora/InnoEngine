@@ -302,6 +302,7 @@ internal sealed class GamePlayerHost : ShellHost
                 return DefaultEngine.CreateSessionSubsystems(
                     new EngineSessionComposition(
                         owner,
+                        m_engine.serialization,
                         adapters,
                         adapterSelection,
                         inputSource,

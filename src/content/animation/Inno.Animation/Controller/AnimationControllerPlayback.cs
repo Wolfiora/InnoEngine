@@ -11,6 +11,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
+    private readonly HashSet<Guid> m_triggers = [];
     private AnimationTransition m_transition;
     private double m_transitionElapsed;
     private double m_destinationElapsed;
@@ -38,7 +39,11 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             }
             else
             {
-                m_parameters.TryAdd(parameter.id, parameter.defaultBool);
+                m_parameters.TryAdd(parameter.id, !parameter.isTrigger && parameter.defaultBool);
+                if (parameter.isTrigger)
+                {
+                    m_triggers.Add(parameter.id);
+                }
             }
         }
         this.state = controller.TryGetState(controller.defaultState, out _) ? controller.defaultState : Guid.Empty;
@@ -65,7 +70,10 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     public bool TryGetBool(
         Guid parameter,
         out bool value
-    ) => m_parameters.TryGetValue(parameter, out value);
+    ) {
+        value = false;
+        return !m_triggers.Contains(parameter) && m_parameters.TryGetValue(parameter, out value);
+    }
 
     /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetFloat"/>
     public bool TryGetFloat(
@@ -89,7 +97,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         Guid parameter,
         bool value
     ) {
-        if (!m_parameters.ContainsKey(parameter))
+        if (m_triggers.Contains(parameter) || !m_parameters.ContainsKey(parameter))
         {
             return false;
         }
@@ -118,6 +126,98 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             return false;
         }
         m_floats[parameter] = value;
+        return true;
+    }
+
+    /// <summary>
+    /// Arms a trigger until an accepted transition consumes it.
+    /// </summary>
+    /// <param name="parameter">
+    /// The authored trigger parameter identity.
+    /// </param>
+    /// <returns>
+    /// True when the identity belongs to a trigger.
+    /// </returns>
+    public bool Trigger(Guid parameter)
+    {
+        if (!m_triggers.Contains(parameter))
+        {
+            return false;
+        }
+        m_parameters[parameter] = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Seeks the current source motion without evaluating transitions or emitting markers.
+    /// </summary>
+    /// <param name="seconds">
+    /// Finite source-motion time in seconds, clamped to its current duration.
+    /// </param>
+    /// <returns>
+    /// True when the active state has a playable motion.
+    /// </returns>
+    public bool Seek(double seconds)
+    {
+        if (!double.IsFinite(seconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+        }
+        if (!m_controller.TryGetState(state, out AnimationState current))
+        {
+            return false;
+        }
+        double duration = ResolveMotion(current).duration;
+        if (duration <= 0d)
+        {
+            return false;
+        }
+
+        m_elapsed = Math.Clamp(seconds, 0d, duration);
+        m_transition = default;
+        m_transitionElapsed = 0d;
+        m_destinationElapsed = 0d;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the dominant motion and its local clock before advancing the controller.
+    /// </summary>
+    /// <param name="motion">
+    /// Receives the authored motion, borrowed for the current evaluation.
+    /// </param>
+    /// <param name="seconds">
+    /// Receives the elapsed motion-local seconds including completed loops.
+    /// </param>
+    /// <param name="rate">
+    /// Receives the motion-local rate per second of controller time.
+    /// </param>
+    /// <returns>
+    /// True when the current state or transition provides a dominant motion.
+    /// </returns>
+    public bool TryGetMarkerMotion(
+        out AnimationMotion? motion,
+        out double seconds,
+        out double rate
+    ) {
+        motion = null;
+        seconds = 0d;
+        rate = 0d;
+        bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
+        if (!m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
+        {
+            return false;
+        }
+        Motion blend = ResolveMotion(current);
+        motion = blend.weight > 0.5f ? blend.upper : blend.lower;
+        if (motion is null)
+        {
+            return false;
+        }
+
+        double phaseRate = motion.duration / blend.duration;
+        seconds = TimeAtPhase(motion, destination ? m_destinationElapsed : m_elapsed, blend.duration);
+        rate = float.IsFinite(current.speed) ? Math.Max(0f, current.speed) * phaseRate : 0d;
         return true;
     }
 
@@ -257,6 +357,16 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             {
                 state = transition.to;
                 m_elapsed = 0d;
+            }
+            if (transition.conditions is { } conditions)
+            {
+                foreach (AnimationCondition condition in conditions)
+                {
+                    if (m_triggers.Contains(condition.parameterID))
+                    {
+                        m_parameters[condition.parameterID] = false;
+                    }
+                }
             }
             return;
         }

@@ -4,14 +4,16 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Inno.Animation;
+using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scene;
+using Inno.Editor.PlayMode;
 using Inno.Extensibility.Types;
+using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scripting.Api;
 
@@ -40,6 +42,7 @@ public sealed partial class AnimationDocuments : EditorModule
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly TypeCatalog m_types;
+    private readonly IEditorInteractionHost m_interactions;
 
     internal AnimationDocuments(
         AssetPipeline assets,
@@ -51,6 +54,7 @@ public sealed partial class AnimationDocuments : EditorModule
         m_assets = assets;
         m_serialization = serialization;
         m_types = types;
+        m_interactions = interactions;
         AssetSourceStore sources = assets.CreateSourceStore();
         this.drafts = new(
             assets,
@@ -142,31 +146,37 @@ public sealed partial class AnimationDocuments : EditorModule
     /// The live controller only for the duration of the current editor update, or null if none is selected.
     /// </returns>
     [ScriptingApiIgnore]
-    public static IAnimationControllerPlayer? FindSelectedPlayer(
+    public AnimationLivePlayback? FindSelectedPlayer(
         EditorContext context,
         Guid assetID
     ) {
-        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist)
-        {
-            return null;
-        }
-
         List<object> targets = [];
         context.queries.GetSelection().CopyTargets(context, targets);
-        object? selected = targets.LastOrDefault();
-        if (selected is GameComponent { isDestroyed: false } component
-            && selected is IAnimationControllerPlayer player && UsesAsset(player)
-            && workspace.scenes.Contains(component.gameObject.scene)
-        ) {
-            return player;
-        }
-        return selected is GameObject { isDestroyed: false } owner && workspace.scenes.Contains(owner.scene)
-               ? owner.GetComponents().OfType<IAnimationControllerPlayer>().FirstOrDefault(UsesAsset)
-               : null;
-
-        bool UsesAsset(IAnimationControllerPlayer candidate)
-            => candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
+        GameObject? owner = targets.LastOrDefault() switch
+        {
+            GameComponent { isDestroyed: false } component => component.gameObject,
+            GameObject entity => entity,
+            _ => null
+        };
+        return owner is null ? null : FindPlayer(owner, assetID);
     }
+
+    internal AnimationLivePlayback? FindPlayer(
+        GameObject target,
+        Guid assetID
+    ) {
+        RuntimeSession? session = GetPlaySession();
+        if (session is null || !target.isRuntimeValid || target.identity.runtimeIdentity?.domainID != session.identities.domainID
+            || !session.subsystems.TryGetSubsystem(out AnimationRuntime? runtime) || runtime is null
+            || !runtime.TryFindController(new AnimationTarget(target.identity), assetID, out AnimationPlaybackHandle handle)
+        ) {
+            return null;
+        }
+        return new AnimationLivePlayback(runtime, handle, EditorObjectReference.Capture(target));
+    }
+
+    internal RuntimeSession? GetPlaySession()
+        => m_interactions.TryGetModule(out IEditorPlayModeRuntime? playMode) ? playMode?.session : null;
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => drafts.Start();

@@ -3,6 +3,7 @@ using Inno.Adapter;
 using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Audio;
+using Inno.Core.Serialization;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Storage;
@@ -19,6 +20,9 @@ public sealed class EngineSessionComposition
     /// </summary>
     /// <param name="session">
     /// The isolated owner receiving these subsystems.
+    /// </param>
+    /// <param name="serialization">
+    /// Host serialization registry for the session's active extension generation.
     /// </param>
     /// <param name="adapters">
     /// The host's neutral adapter catalog.
@@ -43,6 +47,7 @@ public sealed class EngineSessionComposition
     /// </param>
     public EngineSessionComposition(
         RuntimeSession session,
+        SerializationRegistry serialization,
         IAdapterCatalog adapters,
         AdapterSelection selection,
         IInputEventSource inputSource,
@@ -52,12 +57,14 @@ public sealed class EngineSessionComposition
         RuntimeSubsystemBinding? audioOverride = null
     ) {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentNullException.ThrowIfNull(inputSource);
         ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(audioSettings);
         ArgumentNullException.ThrowIfNull(createStorage);
         this.session = session;
+        this.serialization = serialization;
         this.adapters = adapters;
         this.selection = selection;
         this.inputSource = inputSource;
@@ -71,6 +78,11 @@ public sealed class EngineSessionComposition
     /// Gets the isolated session selected by the product.
     /// </summary>
     public RuntimeSession session { get; }
+
+    /// <summary>
+    /// Gets the borrowed host serialization registry.
+    /// </summary>
+    public SerializationRegistry serialization { get; }
 
     /// <summary>
     /// Gets the backend-neutral adapter factory catalog.

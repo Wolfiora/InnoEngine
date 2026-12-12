@@ -256,7 +256,7 @@ internal sealed partial class AvaloniaInspector
                 SetInspectorHeaderActions(apply);
             }
 
-            EditorObjectReference? shownPlayer = null;
+            (EditorObjectReference target, AnimationPlaybackHandle handle)? shownPlayer = null;
             Action<IAnimationPlaybackParameters?>? update = null;
             m_advanceAnimationAsset = Advance;
             Advance();
@@ -273,7 +273,7 @@ internal sealed partial class AvaloniaInspector
                 {
                     apply.IsVisible = !play;
                 }
-                IAnimationControllerPlayer? player = play ? AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) : null;
+                AnimationLivePlayback? player = play ? documents.FindSelectedPlayer(m_context, snapshot.assetID) : null;
                 preview.Advance(play, player);
                 if (!play)
                 {
@@ -282,43 +282,43 @@ internal sealed partial class AvaloniaInspector
                     update = null;
                     return;
                 }
-                EditorObjectReference? reference = player is GameComponent component ? EditorObjectReference.Capture(component) : null;
+                (EditorObjectReference target, AnimationPlaybackHandle handle)? reference =
+                    player is null ? null : (player.target, player.handle);
                 if (runtime.Content is null || shownPlayer != reference)
                 {
                     shownPlayer = reference;
-                    if (reference is { } live && player is IAnimationPlaybackParameters && player.controller is { } controller)
+                    if (reference is { } live && player is not null)
                     {
                         var (liveParameters, _, refresh) = AnimationParameterControls.CreateEditor(
-                            controller.parameters,
+                            player.GetParameters().Where(static parameter => !parameter.isTrigger).ToHashSet(),
                             false,
                             Order,
-                            value => WriteLive(live, value)
+                            value => WriteLive(live.target, live.handle, value)
                         );
                         runtime.Content = liveParameters;
                         update = refresh;
                     }
                     else
                     {
-                        string message = reference is null
-                                         ? "Select an Animator using this asset to edit playback values."
-                                         : "This Animator does not expose its current parameter values.";
-                        runtime.Content = InspectorLabel(message);
+                        runtime.Content = InspectorLabel("Select an object with one active playback of this animation.");
                         update = null;
                     }
                 }
-                update?.Invoke(player as IAnimationPlaybackParameters);
+                update?.Invoke(player);
             }
 
             void WriteLive(
                 EditorObjectReference target,
+                AnimationPlaybackHandle handle,
                 AnimationParameter value
             ) => m_enqueue(() =>
             {
                 if (m_animationAssetSnapshot == snapshot
-                    && AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) is GameComponent current
-                    && EditorObjectReference.Capture(current) == target
+                    && documents.FindSelectedPlayer(m_context, snapshot.assetID) is { } current
+                    && current.target == target && current.handle == handle
                 ) {
-                    m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", value, [target]), null);
+                    var edit = new AnimationPlaybackParameterEdit(snapshot.assetID, handle.runtimeGeneration, handle.value, value);
+                    m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", edit, [target]), null);
                 }
             });
         }
