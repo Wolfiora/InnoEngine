@@ -1,5 +1,4 @@
 using System;
-using Inno.Editor.Rendering;
 using Inno.Input;
 using Inno.Scripting.Reload;
 
@@ -24,16 +23,6 @@ public sealed class EditorPlayExecutionOptions
     /// Gets the bounded input snapshot encoder.
     /// </summary>
     public required Func<InputSnapshot, ReadOnlyMemory<byte>> encodeInput { get; init; }
-
-    /// <summary>
-    /// Gets the uploader for completed RGBA images in generation and frame order.
-    /// </summary>
-    public required Action<long, long, int, int, ReadOnlyMemory<byte>> present { get; init; }
-
-    /// <summary>
-    /// Gets the image uploaded during render preparation for the requested execution generation.
-    /// </summary>
-    public required Func<long, EditorViewportOutput> readOutput { get; init; }
 
     /// <summary>
     /// Gets the action that releases the Game View image and its input generation.

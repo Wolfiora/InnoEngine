@@ -3,7 +3,6 @@ using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
-using Inno.Editor.Rendering;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
 
@@ -20,7 +19,17 @@ internal sealed class AvaloniaViewportSession(
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
-    internal EditorViewportOutput? RequestGameOutput(
+    internal bool playing => playMode.isPlaying;
+
+    internal Guid sessionID => loop.sessionID;
+
+    internal long generation => loop.generation;
+
+    internal long acknowledgedFrame => loop.acknowledgedFrame;
+
+    internal (int width, int height)? presentedSize => loop.presentedSize;
+
+    internal void RequestGameOutput(
         int width,
         int height
     ) => loop.RequestGameOutput(width, height);

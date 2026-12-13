@@ -19,13 +19,13 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly RenderTexture? m_color;
     private readonly Action<int, int>? m_prepare;
     private readonly Action? m_complete;
-    private long m_presentedFrame = -1;
-    private (int width, int height) m_size;
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
     private readonly RuntimeSubsystemPipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
+    private long m_presentedFrame = -1;
+    private (int width, int height) m_size;
     private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
     private Task<RenderTextureReadbackResult>? m_pending;
@@ -157,8 +157,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RenderGraphBuilder graph,
         ulong frameIndex
     ) {
-        if (m_color is null || m_readbackDescriptor is null || m_pending is not null || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color))
-        {
+        if (m_color is null || m_readbackDescriptor is null || m_pending is not null
+            || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color)
+        ) {
             return;
         }
         RenderTextureHandle source = graph.ImportTexture("Game color", color, m_color.descriptor);

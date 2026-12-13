@@ -2,8 +2,10 @@ using System;
 using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
@@ -70,6 +72,11 @@ internal sealed partial class AvaloniaViewport : Border
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
+        if (m_viewportID == EditorViewportInputs.GAME_VIEW)
+        {
+            _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);
+            HideGame(session);
+        }
         CloseSceneMode();
         ReleaseImage();
         base.OnDetachedFromVisualTree(args);
@@ -77,28 +84,53 @@ internal sealed partial class AvaloniaViewport : Border
 
     internal void Advance(float deltaTime)
     {
+        _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);
+        bool game = m_viewportID == EditorViewportInputs.GAME_VIEW;
         if (
             !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not Window { IsVisible: true } topLevel
-            || Bounds.Width < 1 || Bounds.Height < 1
+            || topLevel.WindowState == WindowState.Minimized || Bounds.Width < 1 || Bounds.Height < 1
             || this.TranslatePoint(default, topLevel) is not Point origin
             || this.TranslatePoint(new Point(1, 0), topLevel) is not Point unit
             || !m_interactions.TryGetModule(out EditorRenderingModule? rendering) || rendering is null
             || !m_interactions.TryGetModule(out IEditorGameScenePresentation? scenes) || scenes is null
         ) {
+            if (game)
+            {
+                HideGame(session);
+            }
             return;
         }
         double scale = topLevel.RenderScaling * (unit.X - origin.X);
         int width = checked((int)Math.Ceiling(Bounds.Width * scale));
         int height = checked((int)Math.Ceiling(Bounds.Height * scale));
-        _ = m_interactions.TryGetModule(out AvaloniaViewportSession? session);
         using IDisposable? presentation = session?.EnterPresentationScope();
-        bool game = m_viewportID == EditorViewportInputs.GAME_VIEW;
         GamePresentationViewport region = game && session is not null
                                           ? session.GetGameViewport(width, height)
                                           : new GamePresentationViewport(0, 0, width, height);
         width = region.width;
         height = region.height;
         imageRegion = new Rect(region.x / scale, region.y / scale, width / scale, height / scale);
+        if (game && session is { playing: true })
+        {
+            if (width <= 0 || height <= 0 || !IsExposed(topLevel))
+            {
+                HideGame(session);
+                return;
+            }
+            m_presentation.DetachViewport(this);
+            session.RequestGameOutput(width, height);
+            if (session.presentedSize is { } ready && session.generation > 0
+                && m_presentation.PresentGame(this, session.sessionID, session.generation, session.acknowledgedFrame)
+            ) {
+                session.ReportGameOutput(checked((ulong)session.generation), ready.width, ready.height);
+                RevealImage();
+            }
+            return;
+        }
+        if (game)
+        {
+            m_presentation.DetachGame();
+        }
         EditorSceneViewPlan? plan = null;
         EditorViewportKindID kind = GAME;
         ContentReadScope content = scenes.Capture();
@@ -128,13 +160,7 @@ internal sealed partial class AvaloniaViewport : Border
             }
             kind = new EditorViewportKindID(plan.outputKind);
         }
-        EditorViewportOutput? gameOutput = game ? session?.RequestGameOutput(width, height) : null;
-        // Editor viewport contributors can supply Game View when the worker has no resident model output.
-        if (gameOutput is { generation: 0 } && rendering.HasContributors(GAME))
-        {
-            gameOutput = null;
-        }
-        if (game && session is not null && gameOutput is null)
+        if (game && session is not null)
         {
             rendering.SetOutputInput(m_viewportID, session.GetGameInput(width, height));
         }
@@ -153,8 +179,7 @@ internal sealed partial class AvaloniaViewport : Border
                 );
             }
         }
-        EditorViewportOutput output = gameOutput.GetValueOrDefault();
-        if (gameOutput is null && !rendering.TrySubmit(kind, m_viewportID, width, height, out output))
+        if (!rendering.TrySubmit(kind, m_viewportID, width, height, out EditorViewportOutput output))
         {
             ObserveSceneOutput(0);
             ClearGizmos();
@@ -204,5 +229,28 @@ internal sealed partial class AvaloniaViewport : Border
         m_presentation.DetachViewport(this);
         m_status.Text = "Preparing viewport…";
         m_status.IsVisible = true;
+    }
+
+    private bool IsExposed(Window host)
+    {
+        // Native children have their own stacking order. Suppress them under a docking or modal overlay.
+        Rect inset = imageRegion.Deflate(1);
+        return IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
+               && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
+
+        bool IsHit(Point point)
+            => this.TranslatePoint(point, host) is Point position
+               && host.InputHitTest(position) is Visual hit
+               && (hit == this || this.IsVisualAncestorOf(hit));
+    }
+
+    private void HideGame(AvaloniaViewportSession? session)
+    {
+        m_presentation.DetachGame();
+        if (session is { playing: true })
+        {
+            session.RequestGameOutput(0, 0);
+            session.ReportGameOutput(0, 0, 0);
+        }
     }
 }

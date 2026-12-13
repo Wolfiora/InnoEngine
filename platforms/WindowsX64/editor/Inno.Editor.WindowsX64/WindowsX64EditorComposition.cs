@@ -256,7 +256,8 @@ public sealed class WindowsX64EditorComposition
                 new AvaloniaPresentationProvider(
                     static device => ((BgfxDevice)device).DescribeTexture,
                     static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
-                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements()
+                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
+                    static () => new WindowsX64GameSurface()
                 )
             ]
         );
@@ -278,4 +279,74 @@ public sealed class WindowsX64EditorComposition
         editorSharedAssemblies = editorSharedAssemblies,
         collectible = true
     };
+
+    /// <summary>
+    /// Owns the native surface for one worker until its renderer has shut down.
+    /// </summary>
+    public sealed class ExecutionPresentation : IDisposable
+    {
+        private WindowsX64ExecutionSurface? m_surface;
+        private bool m_disposed;
+
+        /// <summary>
+        /// Creates the interactive worker's primary renderer and one generation-owned surface.
+        /// </summary>
+        /// <param name="sessionID">
+        /// The execution session of the containing Editor.
+        /// </param>
+        /// <param name="generation">
+        /// The worker's unique generation in that session.
+        /// </param>
+        /// <param name="size">
+        /// The initial requested drawable extent in physical pixels.
+        /// </param>
+        /// <returns>
+        /// The selected renderer, programs and frame callbacks for the worker.
+        /// </returns>
+        public (
+            IRenderDevice device,
+            IRenderLayerCompositionProgramProvider programs,
+            Action<int, int> prepare,
+            Action complete
+        ) Create(
+            Guid sessionID,
+            long generation,
+            (int width, int height) size
+        ) {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            if (m_surface is not null)
+            {
+                throw new InvalidOperationException("A worker generation already has a presentation surface.");
+            }
+            var backend = new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration());
+            IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
+            var surface = new WindowsX64ExecutionSurface(sessionID, generation);
+            try
+            {
+                surface.Prepare(size.width, size.height);
+                BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
+                {
+                    window = surface,
+                    preferredGraphicsApi = GraphicsApi.direct3D11,
+                    verticalSync = false,
+                    forceSingleThreaded = true
+                });
+                m_surface = surface;
+                return (device, programs, surface.Prepare, () => surface.Complete(device));
+            }
+            catch
+            {
+                surface.Dispose();
+                throw;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            m_surface?.Dispose();
+            m_surface = null;
+            m_disposed = true;
+        }
+    }
 }
