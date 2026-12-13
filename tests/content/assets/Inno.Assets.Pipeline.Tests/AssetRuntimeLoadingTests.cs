@@ -400,6 +400,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     [InlineData("success")]
     [InlineData("cancel")]
     [InlineData("invalid")]
+    [InlineData("stale-retained")]
     public async Task AsyncRuntimeExportReleasesItsGenerationLeaseAfterEveryOutcome(string outcome)
     {
         using var workspace = new TestWorkspace();
@@ -421,24 +422,27 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         DependencyAsset leaf = pipeline.Load<DependencyAsset>(new AssetPath(new AssetSourceID(), "leaf.buildinput"));
         workspace.WriteText("root.buildconsumer", leaf.identity.persistentID.ToString());
         _ = pipeline.Load<DependencyAsset>(new AssetPath(new AssetSourceID(), "root.buildconsumer"));
-        if (outcome == "invalid") workspace.WriteText("leaf.buildinput", "changed input");
+        if (outcome is "invalid" or "stale-retained")
+        {
+            workspace.WriteText("leaf.buildinput", "changed input");
+        }
         using var cancellation = new CancellationTokenSource();
         if (outcome == "cancel") cancellation.Cancel();
-        Task<AssetRuntimeContentInfo> export = pipeline.ExportRuntimeArtifactsAsync(
-            Path.Combine(workspace.libraryRoot, "AsyncRuntime"),
-            cancellation.Token
-        );
+        string destination = Path.Combine(workspace.libraryRoot, "AsyncRuntime");
+        Task export = outcome == "stale-retained"
+                      ? pipeline.ExportRuntimeArtifactsIfChangedAsync(destination, new string('A', 64), cancellation.Token)
+                      : pipeline.ExportRuntimeArtifactsAsync(destination, cancellation.Token);
         if (outcome == "cancel")
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => export);
         }
-        else if (outcome == "invalid")
+        else if (outcome is "invalid" or "stale-retained")
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => export);
         }
         else
         {
-            _ = await export;
+            await export;
         }
         m_modules.generations.EnsureReady("replace the generation after export");
     }

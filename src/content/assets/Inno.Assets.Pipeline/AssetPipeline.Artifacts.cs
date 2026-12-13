@@ -145,6 +145,7 @@ public sealed partial class AssetPipeline
             loader,
             serialization
         ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken),
+        hasRetainedSnapshot: false,
         cancellationToken
     );
 
@@ -163,6 +164,10 @@ public sealed partial class AssetPipeline
     /// <returns>
     /// The verified identity of the current content closure.
     /// </returns>
+    /// <remarks>
+    /// A retained snapshot checks the committed catalog and drains pending watcher changes at the call boundary.
+    /// Later notifications belong to the next update. The worker validates transitive inputs before reusing the snapshot.
+    /// </remarks>
     [ScriptingApiIgnore]
     public Task<string> ExportRuntimeArtifactsIfChangedAsync(
         string destinationContentRoot,
@@ -173,16 +178,24 @@ public sealed partial class AssetPipeline
             loader,
             serialization
         ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken),
+        hasRetainedSnapshot: !string.IsNullOrEmpty(existingIdentity),
         cancellationToken
     );
 
     private async Task<T> RunRuntimeExportAsync<T>(
         Func<AssetLoader, SerializationGeneration, T> export,
+        bool hasRetainedSnapshot,
         CancellationToken cancellationToken
     ) {
         EnsureOwnerThread();
         using IDisposable operationScope = m_generations.AcquireRead("export runtime artifacts");
-        WaitForIdle();
+        cancellationToken.ThrowIfCancellationRequested();
+        // A warm Play handoff already reconciled the catalog. Avoid sleeping through two watcher
+        // intervals for an empty queue. The loader serializes export against in-flight work.
+        if (!hasRetainedSnapshot || GetFileSystem().hasPendingChanges)
+        {
+            WaitForIdle();
+        }
         AssetLoader loader = GetLoader();
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         return await JobResourceManager.instance.RunAsync(

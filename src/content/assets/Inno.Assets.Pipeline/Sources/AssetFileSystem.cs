@@ -462,6 +462,8 @@ public sealed class AssetFileSystem : IDisposable
         }
     }
 
+    internal bool hasPendingChanges => m_watcher.hasPendingChanges;
+
     internal void ActivateIdentities()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
