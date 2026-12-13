@@ -343,23 +343,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         const string EDITOR_SOURCE = """
             using InnoEditor.Interactions;
             using InnoEditor.Scene;
-            using InnoEngine.Scene;
 
-            [EditorAction("fixture/inspect-scene", description = "Reads the current scene revision.")]
-            public sealed class FixtureSceneAction(SceneQueries scenes) : EditorAction<GameObject>
+            public sealed class FixtureScenePlacement
             {
-                protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
+                public SceneObjectMove PlaceUnder(SceneObjectSnapshot parent)
                 {
-                    EditorObjectReference owner = EditorObjectReference.Capture(context.target.scene);
-                    foreach (SceneObjectSnapshot view in scenes.GetObjects(owner))
+                    EditorObjectReference owner = parent.scene;
+                    return new SceneObjectMove
                     {
-                        if (view.reference.persistentID == context.target.identity.persistentID &&
-                            scenes.IsHierarchyCurrent(view))
-                        {
-                            return EditorActionResult.Success(view.reference);
-                        }
-                    }
-                    return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "No current scene member.");
+                        scene = owner.persistentID,
+                        parent = parent.reference.persistentID,
+                        expectedHierarchyRevision = parent.hierarchyRevision
+                    };
                 }
             }
             """;
