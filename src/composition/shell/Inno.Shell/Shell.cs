@@ -160,15 +160,15 @@ public abstract class Shell : IDisposable
     /// <summary>
     /// Releases product resources followed by rendering, input, window, and platform resources.
     /// </summary>
-    /// <remarks>
-    /// A stopped Shell still owns the process. Only successful retirement admits the next Shell.
-    /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Initialization or retirement is already in progress.
     /// </exception>
     /// <exception cref="AggregateException">
     /// Cleanup failed and process ownership is retained.
     /// </exception>
+    /// <remarks>
+    /// A stopped Shell still owns the process. Only successful retirement admits the next Shell.
+    /// </remarks>
     public void Dispose()
     {
         BeginTransition();

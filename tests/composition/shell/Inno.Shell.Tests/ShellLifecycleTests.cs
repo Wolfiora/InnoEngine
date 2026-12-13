@@ -283,7 +283,8 @@ public sealed class ShellLifecycleTests
         {
             adapters = TestCatalog.ADAPTERS,
             suspendWhenHidden = suspendWhenHidden
-        }) {
+        })
+        {
             InitializeAdapterResources();
         }
 

@@ -17,6 +17,18 @@ internal sealed class ShellManager
 
     private ShellManager() {}
 
+    internal void Release()
+    {
+        lock (AppDomain.CurrentDomain)
+        {
+            if (!ReferenceEquals(AppContext.GetData(REGISTRATION), m_registration))
+            {
+                throw new InvalidOperationException("The Shell registration is no longer current.");
+            }
+            AppContext.SetData(REGISTRATION, null);
+        }
+    }
+
     internal static ShellManager Acquire()
     {
         lock (AppDomain.CurrentDomain)
@@ -28,18 +40,6 @@ internal sealed class ShellManager
             var manager = new ShellManager();
             AppContext.SetData(REGISTRATION, manager.m_registration);
             return manager;
-        }
-    }
-
-    internal void Release()
-    {
-        lock (AppDomain.CurrentDomain)
-        {
-            if (!ReferenceEquals(AppContext.GetData(REGISTRATION), m_registration))
-            {
-                throw new InvalidOperationException("The Shell registration is no longer current.");
-            }
-            AppContext.SetData(REGISTRATION, null);
         }
     }
 }
