@@ -297,7 +297,7 @@ public sealed class NativeBuildRecipe
         ) { toolchain = toolchain };
     }
 
-    private static void ValidateSegment(string value)
+    private void ValidateSegment(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (value is "." or ".." || value.Any(static character => (

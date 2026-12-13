@@ -323,7 +323,7 @@ public sealed class RenderTargetStore : IDisposable
         }
     }
 
-    private static bool WritesTarget(
+    private bool WritesTarget(
         CompiledRenderGraph graph,
         PersistentTextureHandle handle
     ) {

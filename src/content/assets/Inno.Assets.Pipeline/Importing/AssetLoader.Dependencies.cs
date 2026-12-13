@@ -368,7 +368,7 @@ public sealed partial class AssetLoader
         }
     }
 
-    private static AssetDependency[] GetDirectDependencies(AssetMeta meta)
+    private AssetDependency[] GetDirectDependencies(AssetMeta meta)
         => meta.runtimeDependencies.Select(static value => new AssetDependency(
             value.persistentId,
             new TypeRef(value.stableTypeId),

@@ -142,7 +142,7 @@ public sealed class AssetSourcePolicy
         => relativePath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
            || relativePath.EndsWith(".abin", StringComparison.OrdinalIgnoreCase);
 
-    private static void AddNonEmpty(
+    private void AddNonEmpty(
         HashSet<string> target,
         IEnumerable<string>? values
     ) {
@@ -159,7 +159,7 @@ public sealed class AssetSourcePolicy
         }
     }
 
-    private static string[] Combine(
+    private string[] Combine(
         string[] defaults,
         IEnumerable<string>? additional
     ) {

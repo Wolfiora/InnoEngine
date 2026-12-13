@@ -267,7 +267,7 @@ internal sealed partial class AvaloniaCodeEditor
         request.Cancel();
     }
 
-    private static void StopQuery(ref CancellationTokenSource? source)
+    private void StopQuery(ref CancellationTokenSource? source)
     {
         source?.Cancel();
         source?.Dispose();

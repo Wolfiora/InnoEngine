@@ -290,7 +290,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         return installed;
     }
 
-    private static async Task<ScriptCompilationInputs?> TryCaptureInstalledFrameworkAsync(
+    private async Task<ScriptCompilationInputs?> TryCaptureInstalledFrameworkAsync(
         DotNetSdkDescriptor sdk,
         string project,
         string directory,
@@ -346,7 +346,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         return ReadFrameworkInputs(sdk, document.RootElement, references);
     }
 
-    private static async Task<ScriptCompilationInputs> CaptureRestoredFrameworkAsync(
+    private async Task<ScriptCompilationInputs> CaptureRestoredFrameworkAsync(
         DotNetSdkDescriptor sdk,
         string project,
         string directory,
@@ -378,14 +378,14 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         return ReadFrameworkInputs(sdk, document.RootElement, ReadFrameworkPaths(document.RootElement));
     }
 
-    private static string[] ReadFrameworkPaths(JsonElement result)
+    private string[] ReadFrameworkPaths(JsonElement result)
         => result.GetProperty("Items")
             .GetProperty("ReferencePath")
             .EnumerateArray()
             .Select(static item => item.GetProperty("FullPath").GetString()!)
             .ToArray();
 
-    private static ScriptCompilationInputs ReadFrameworkInputs(
+    private ScriptCompilationInputs ReadFrameworkInputs(
         DotNetSdkDescriptor sdk,
         JsonElement result,
         string[] references
@@ -404,17 +404,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         );
     }
 
-    private static bool IsInstalledPackReference(
-        string packRoot,
-        string path
-    ) {
-        string relative = Path.GetRelativePath(packRoot, path);
-        return !Path.IsPathRooted(relative)
-               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-               && File.Exists(path);
-    }
-
-    private static async Task<string> RunSdkAsync(
+    private async Task<string> RunSdkAsync(
         DotNetSdkDescriptor sdk,
         IReadOnlyList<string> arguments,
         string directory,
@@ -442,5 +432,15 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 failure
             );
         }
+    }
+
+    private static bool IsInstalledPackReference(
+        string packRoot,
+        string path
+    ) {
+        string relative = Path.GetRelativePath(packRoot, path);
+        return !Path.IsPathRooted(relative)
+               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               && File.Exists(path);
     }
 }

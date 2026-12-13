@@ -243,7 +243,7 @@ internal sealed class EditorLayoutSettings
         return File.ReadAllText(m_path);
     }
 
-    private static void Parse(
+    private void Parse(
         string document,
         out string layout,
         out Dictionary<string, Dictionary<string, string>> sections
@@ -288,7 +288,7 @@ internal sealed class EditorLayoutSettings
         layout = NormalizeLayout(layoutBuilder.ToString());
     }
 
-    private static string Compose(
+    private string Compose(
         string layout,
         IReadOnlyDictionary<string, Dictionary<string, string>> sections
     ) {
@@ -317,10 +317,10 @@ internal sealed class EditorLayoutSettings
         return builder.ToString();
     }
 
-    private static IEnumerable<KeyValuePair<string, string>> OrderValues(IReadOnlyDictionary<string, string> values)
+    private IEnumerable<KeyValuePair<string, string>> OrderValues(IReadOnlyDictionary<string, string> values)
         => values.OrderBy(static pair => pair.Key, StringComparer.Ordinal);
 
-    private static bool TryParseEditorSectionHeader(
+    private bool TryParseEditorSectionHeader(
         string line,
         out string sectionName
     ) {
@@ -334,7 +334,7 @@ internal sealed class EditorLayoutSettings
         return false;
     }
 
-    private static void ValidateSectionName(string sectionName)
+    private void ValidateSectionName(string sectionName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sectionName);
         if (!IsValidSectionName(sectionName))
@@ -346,7 +346,7 @@ internal sealed class EditorLayoutSettings
         }
     }
 
-    private static void ValidateKey(string key)
+    private void ValidateKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         if (!IsValidKey(key))
@@ -358,7 +358,7 @@ internal sealed class EditorLayoutSettings
         }
     }
 
-    private static void ValidateValue(string value)
+    private void ValidateValue(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (!IsValidValue(value))
@@ -367,17 +367,17 @@ internal sealed class EditorLayoutSettings
         }
     }
 
-    private static bool IsValidSectionName(string value)
+    private bool IsValidSectionName(string value)
         => !string.IsNullOrWhiteSpace(value)
            && value.IndexOfAny(['[', ']', '\r', '\n']) < 0;
 
-    private static bool IsValidKey(string value)
+    private bool IsValidKey(string value)
         => !string.IsNullOrWhiteSpace(value)
            && value.IndexOfAny(['=', '\r', '\n']) < 0;
 
-    private static bool IsValidValue(string value) => value.IndexOfAny(['\r', '\n']) < 0;
+    private bool IsValidValue(string value) => value.IndexOfAny(['\r', '\n']) < 0;
 
-    private static string NormalizeLayout(string? layout)
+    private string NormalizeLayout(string? layout)
         => string.IsNullOrWhiteSpace(layout)
            ? string.Empty
            : layout.TrimEnd('\r', '\n');

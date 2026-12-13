@@ -80,7 +80,7 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
         await output.WriteArtifactAsync("geometry", artifact, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static (Vector3 center, Vector3 extents) CalculateBounds(GeometryData data)
+    private (Vector3 center, Vector3 extents) CalculateBounds(GeometryData data)
     {
         if (data.vertices.Count == 0)
         {

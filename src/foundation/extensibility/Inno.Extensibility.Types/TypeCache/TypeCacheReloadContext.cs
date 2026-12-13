@@ -79,6 +79,6 @@ public sealed class TypeCacheReloadContext
         m_candidate = null;
     }
 
-    private static InvalidOperationException CreateCompletedException()
+    private InvalidOperationException CreateCompletedException()
         => new("The type-cache reload context is unavailable after the transaction has completed.");
 }

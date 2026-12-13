@@ -200,7 +200,7 @@ internal sealed class AssetWatcher : IDisposable
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
-    private static string NormalizeRelativePath(string relativePath)
+    private string NormalizeRelativePath(string relativePath)
     {
         string path = relativePath.Replace('\\', '/').Trim('/');
         return path == "." ? string.Empty : path;

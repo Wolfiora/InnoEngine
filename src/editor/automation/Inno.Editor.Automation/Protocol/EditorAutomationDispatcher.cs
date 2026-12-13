@@ -481,13 +481,13 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
     }
 
-    private static async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
+    private async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
     {
         EditorAutomationReply reply = await completion.ConfigureAwait(false);
         return EditorAutomationProtocol.ToInlineResponse(reply);
     }
 
-    private static void ValidateShape(EditorAutomationRequest request)
+    private void ValidateShape(EditorAutomationRequest request)
     {
         if (request.operation is null || request.action is null || request.argumentContract is null || request.area is null
             || request.query is null || request.name is null || request.targets is null || request.targets.Length > 1000

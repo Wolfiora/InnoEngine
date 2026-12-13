@@ -246,20 +246,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         transfer.HasSideEffect();
     }
 
-    private static void DrawFullscreen(
-        PassData value,
-        RenderPassContext context
-    ) {
-        context.commands.SetViewport(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
-        context.commands.SetScissor(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
-        context.commands.BindGraphicsPipeline(value.pipeline);
-        context.commands.BindVertexBuffer(value.vertices);
-        context.commands.BindIndexBuffer(value.indices);
-        context.commands.BindTexture(TEXTURE, value.source);
-        context.commands.DrawIndexed(6);
-    }
-
-    private static byte[] CreateVertices(bool originBottomLeft)
+    private byte[] CreateVertices(bool originBottomLeft)
     {
         var bytes = new byte[4 * 20];
         float top = originBottomLeft ? 1f : 0f;
@@ -284,6 +271,19 @@ internal sealed class RenderLayerCompositor : IDisposable
             BinaryPrimitives.WriteSingleLittleEndian(value[12..], v);
             BinaryPrimitives.WriteUInt32LittleEndian(value[16..], uint.MaxValue);
         }
+    }
+
+    private static void DrawFullscreen(
+        PassData value,
+        RenderPassContext context
+    ) {
+        context.commands.SetViewport(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
+        context.commands.SetScissor(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
+        context.commands.BindGraphicsPipeline(value.pipeline);
+        context.commands.BindVertexBuffer(value.vertices);
+        context.commands.BindIndexBuffer(value.indices);
+        context.commands.BindTexture(TEXTURE, value.source);
+        context.commands.DrawIndexed(6);
     }
 
     private sealed record PassData(

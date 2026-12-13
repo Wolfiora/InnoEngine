@@ -526,7 +526,7 @@ internal sealed partial class EditorActionRouter(
         return EditorActionResult.Failure(status, message, diagnostic);
     }
 
-    private static bool HasExactShortcut(
+    private bool HasExactShortcut(
         EditorExtensionCatalog.ActionRegistration registration,
         string area
     ) {

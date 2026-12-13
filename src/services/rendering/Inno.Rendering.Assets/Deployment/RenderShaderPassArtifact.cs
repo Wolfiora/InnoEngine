@@ -112,7 +112,7 @@ public sealed class RenderShaderPassArtifact
         multisampling = source.multisampling
     };
 
-    private static void ValidateStages(
+    private void ValidateStages(
         ShaderProgramKind programKind,
         IReadOnlyCollection<RenderShaderStageArtifact> stages
     ) {

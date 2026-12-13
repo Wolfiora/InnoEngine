@@ -53,7 +53,7 @@ public sealed class ShaderBinaryNodeCompiler : IShaderNodeCompiler
         ["value"] = context.builder.Binary(Operation(context.description), context.Input("left"), context.Input("right"))
     };
 
-    private static ShaderIrOperation Operation(ShaderNodeDescriptionContext context)
+    private ShaderIrOperation Operation(ShaderNodeDescriptionContext context)
         => context.Read("operation", "add") switch
     {
         "add" => ShaderIrOperation.Add,

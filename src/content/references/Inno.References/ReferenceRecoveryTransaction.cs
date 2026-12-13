@@ -272,7 +272,7 @@ public sealed class ReferenceRecoveryTransaction : IGenerationChange
         }
     }
 
-    private static void ThrowFailures(
+    private void ThrowFailures(
         List<Exception> failures,
         string message
     ) {

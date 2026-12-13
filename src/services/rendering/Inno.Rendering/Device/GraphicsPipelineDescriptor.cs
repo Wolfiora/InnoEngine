@@ -82,7 +82,7 @@ public sealed class GraphicsPipelineDescriptor
     /// </summary>
     public RenderRasterState rasterState { get; }
 
-    private static void EnsureUniqueBindings(IReadOnlyList<RenderShaderBindingDescriptor> bindings)
+    private void EnsureUniqueBindings(IReadOnlyList<RenderShaderBindingDescriptor> bindings)
     {
         if (bindings.Select(static value => value.id).Distinct().Count() != bindings.Count)
         {

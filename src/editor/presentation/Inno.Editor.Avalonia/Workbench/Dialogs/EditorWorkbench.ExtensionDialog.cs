@@ -127,6 +127,6 @@ internal sealed partial class EditorWorkbench
         }
     }
 
-    private static Vector2 ContentBounds(Control control)
+    private Vector2 ContentBounds(Control control)
         => new((float)Math.Max(1, control.Bounds.Width), (float)Math.Max(1, control.Bounds.Height));
 }

@@ -1144,7 +1144,7 @@ public sealed class EditorRenderingHostService :
         state.uploadedFrame = image.frame;
     }
 
-    private static RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
+    private RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
         => new(
             composition.pixelWidth,
             composition.pixelHeight,

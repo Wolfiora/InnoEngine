@@ -350,7 +350,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         }
     }
 
-    private static async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
+    private async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
     {
         try
         {
@@ -363,7 +363,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         }
     }
 
-    private static bool TryRetireDispatcher(Connection connection)
+    private bool TryRetireDispatcher(Connection connection)
     {
         try
         {

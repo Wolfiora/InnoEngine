@@ -233,7 +233,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
         }
     }
 
-    private static string JoinFailures(
+    private string JoinFailures(
         string failure,
         string cleanup
     ) => string.IsNullOrWhiteSpace(cleanup) ? failure : $"{failure} {cleanup}";

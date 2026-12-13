@@ -55,7 +55,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         await output.WriteArtifactAsync("audio-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static AudioClipMetadata ReadWav(ReadOnlySpan<byte> bytes)
+    private AudioClipMetadata ReadWav(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 12 || !bytes[..4].SequenceEqual("RIFF"u8) || !bytes[8..12].SequenceEqual("WAVE"u8))
         {
@@ -113,7 +113,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         return new AudioClipMetadata(AudioCodecID.wav, channels, sampleRate, dataLength / blockAlignment, bytes.Length);
     }
 
-    private static AudioClipMetadata ReadFlac(ReadOnlySpan<byte> bytes)
+    private AudioClipMetadata ReadFlac(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 42 || !bytes[..4].SequenceEqual("fLaC"u8))
         {
@@ -161,7 +161,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         return new AudioClipMetadata(AudioCodecID.flac, channels, sampleRate, frameCount, bytes.Length);
     }
 
-    private static AudioClipMetadata ReadMp3(ReadOnlySpan<byte> bytes)
+    private AudioClipMetadata ReadMp3(ReadOnlySpan<byte> bytes)
     {
         int offset = SkipID3(bytes);
         int channels = 0;
@@ -197,7 +197,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         return new AudioClipMetadata(AudioCodecID.mp3, channels, sampleRate, frameCount, bytes.Length);
     }
 
-    private static int SkipID3(ReadOnlySpan<byte> bytes)
+    private int SkipID3(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 10 || !bytes[..3].SequenceEqual("ID3"u8))
         {
@@ -219,7 +219,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         return offset;
     }
 
-    private static bool TryReadMp3Frame(
+    private bool TryReadMp3Frame(
         uint header,
         out int frameLength,
         out int sampleRate,

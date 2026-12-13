@@ -864,7 +864,7 @@ internal sealed class SceneStore
         InvalidateStructureCaches();
     }
 
-    private static IReadOnlyList<GameObject> SelectObjects(IReadOnlyList<SceneObjectRecord> records)
+    private IReadOnlyList<GameObject> SelectObjects(IReadOnlyList<SceneObjectRecord> records)
     {
         var result = new GameObject[records.Count];
         for (int i = 0; i < records.Count; i++)

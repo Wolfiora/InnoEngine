@@ -111,7 +111,7 @@ internal sealed partial class ShaderSourceTextLanguage(
         return new(spans, symbols.Values.ToArray(), diagnostics.Distinct().ToArray());
     }
 
-    private static int FindOffset(
+    private int FindOffset(
         string text,
         ShaderSourcePosition location
     ) {

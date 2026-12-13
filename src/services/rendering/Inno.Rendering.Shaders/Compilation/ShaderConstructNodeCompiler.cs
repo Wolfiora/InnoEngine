@@ -54,7 +54,7 @@ public sealed class ShaderConstructNodeCompiler : IShaderNodeCompiler
         };
     }
 
-    private static (ShaderSourceType type, ShaderSourceType scalar, int count) Shape(ShaderNodeDescriptionContext context)
+    private (ShaderSourceType type, ShaderSourceType scalar, int count) Shape(ShaderNodeDescriptionContext context)
     {
         string id = context.Read("type", "float4");
         foreach (string scalar in new[] { "float", "int", "uint", "bool" })

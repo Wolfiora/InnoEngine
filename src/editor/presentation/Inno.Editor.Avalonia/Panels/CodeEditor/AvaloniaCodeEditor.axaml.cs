@@ -391,7 +391,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     private EditorDocumentContext? FindDocument(Guid id)
         => m_interactions.documents.documents.FirstOrDefault(document => document.documentID == id);
 
-    private static bool IsDocumentFailure(Exception exception)
+    private bool IsDocumentFailure(Exception exception)
         => RetirementPendingException.Find(exception) is null
            && exception is (IOException or UnauthorizedAccessException or InvalidOperationException
                             or ArgumentException or FormatException or NotSupportedException);

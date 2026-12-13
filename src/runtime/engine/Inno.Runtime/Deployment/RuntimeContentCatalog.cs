@@ -68,5 +68,5 @@ public sealed class RuntimeContentCatalog : ISerializable
         }
     }
 
-    private static bool IsSha256(string value) => value is { Length: 64 } && value.All(static character => Uri.IsHexDigit(character));
+    private bool IsSha256(string value) => value is { Length: 64 } && value.All(static character => Uri.IsHexDigit(character));
 }

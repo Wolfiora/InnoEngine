@@ -163,7 +163,7 @@ internal sealed partial class EditorExtensionCatalog
         LogError("Inspector extension '{0}' failed and was quarantined: {1}", extension.GetType().FullName!, exception);
     }
 
-    private static void RetireDrawers(Snapshot? snapshot)
+    private void RetireDrawers(Snapshot? snapshot)
     {
         if (snapshot is null)
         {
@@ -176,7 +176,7 @@ internal sealed partial class EditorExtensionCatalog
         snapshot.openDrawers.Clear();
     }
 
-    private static Dictionary<(Type target, string property), DrawerRegistration> CreateDrawerRegistrations(
+    private Dictionary<(Type target, string property), DrawerRegistration> CreateDrawerRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -201,7 +201,7 @@ internal sealed partial class EditorExtensionCatalog
         return registrations;
     }
 
-    private static Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
+    private Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -226,7 +226,7 @@ internal sealed partial class EditorExtensionCatalog
         return registrations;
     }
 
-    private static bool TryFindInspector(
+    private bool TryFindInspector(
         Snapshot snapshot,
         Type targetType,
         [NotNullWhen(true)] out InspectorRegistration? registration

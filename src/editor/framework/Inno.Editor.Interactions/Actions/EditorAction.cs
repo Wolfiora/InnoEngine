@@ -192,7 +192,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// </returns>
     protected abstract EditorActionResult Execute(EditorActionContext<TTarget, TArgument> context);
 
-    private static bool TryCreate(
+    private bool TryCreate(
         EditorActionContext context,
         out EditorActionContext<TTarget, TArgument> typed
     ) {

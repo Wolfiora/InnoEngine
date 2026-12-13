@@ -179,17 +179,12 @@ internal sealed partial class AvaloniaGraphCanvas
         }
     }
 
-    private static (GraphNodeID first, GraphNodeID second) Pair(
-        GraphNodeID from,
-        GraphNodeID to
-    ) => string.CompareOrdinal(from.value, to.value) < 0 ? (from, to) : (to, from);
-
-    private static Point Boundary(
+    private Point Boundary(
         Rect box,
         Vector direction
     ) => box.Center + direction * Math.Min(box.Width / (2 * Math.Abs(direction.X)), box.Height / (2 * Math.Abs(direction.Y)));
 
-    private static StreamGeometry Curve(
+    private StreamGeometry Curve(
         Point start,
         Point first,
         Point second,
@@ -203,7 +198,7 @@ internal sealed partial class AvaloniaGraphCanvas
         return path;
     }
 
-    private static void DrawArrow(
+    private void DrawArrow(
         DrawingContext context,
         StreamGeometry path,
         double distance,
@@ -226,4 +221,9 @@ internal sealed partial class AvaloniaGraphCanvas
         }
         context.DrawGeometry(brush, null, arrow);
     }
+
+    private static (GraphNodeID first, GraphNodeID second) Pair(
+        GraphNodeID from,
+        GraphNodeID to
+    ) => string.CompareOrdinal(from.value, to.value) < 0 ? (from, to) : (to, from);
 }

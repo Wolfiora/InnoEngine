@@ -84,7 +84,7 @@ internal sealed class MoveGameObjectsAction(
         return true;
     }
 
-    private static GameObject[] Sources(EditorActionContext<GameObject, SceneObjectMove> context)
+    private GameObject[] Sources(EditorActionContext<GameObject, SceneObjectMove> context)
     {
         GameObject[] sources = context.targets.OfType<GameObject>().ToArray();
         return sources.Length == context.targets.Count ? sources : [];

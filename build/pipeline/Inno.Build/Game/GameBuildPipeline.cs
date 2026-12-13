@@ -373,7 +373,7 @@ internal sealed class GameBuildPipeline
         }
     }
 
-    private static async ValueTask ObserveCompletionAsync(Task? task)
+    private async ValueTask ObserveCompletionAsync(Task? task)
     {
         if (task is null)
         {
@@ -389,7 +389,7 @@ internal sealed class GameBuildPipeline
         }
     }
 
-    private static void ValidateManagedPublication(
+    private void ValidateManagedPublication(
         ManagedDeploymentID deployment,
         string staging,
         ManagedDeploymentResult result
@@ -413,21 +413,7 @@ internal sealed class GameBuildPipeline
         }
     }
 
-    private static BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
-    {
-        BuildDiagnosticSeverity severity = diagnostic.severity switch
-        {
-            DiagnosticSeverity.Error => BuildDiagnosticSeverity.Error,
-            DiagnosticSeverity.Warning => BuildDiagnosticSeverity.Warning,
-            _ => BuildDiagnosticSeverity.Information
-        };
-        string location = diagnostic.filePath is null
-                          ? string.Empty
-                          : $" ({diagnostic.filePath}:{diagnostic.line}:{diagnostic.column})";
-        return new BuildDiagnostic(severity, diagnostic.id, diagnostic.message + location);
-    }
-
-    private static GameRuntimeManifest CreateManifest(
+    private GameRuntimeManifest CreateManifest(
         BuildProfile profile,
         IReadOnlyList<PluginCandidate> plugins,
         GameRuntimeModule[] modules
@@ -453,7 +439,7 @@ internal sealed class GameBuildPipeline
         return manifest;
     }
 
-    private static GameRuntimeModule[] CreateRuntimeModules(IReadOnlyList<ScriptModuleDeployment> requests)
+    private GameRuntimeModule[] CreateRuntimeModules(IReadOnlyList<ScriptModuleDeployment> requests)
     {
         var selected = requests
             .Select(request => new
@@ -528,6 +514,20 @@ internal sealed class GameBuildPipeline
             visited.Add(module.name);
             ordered.Add(module);
         }
+    }
+
+    private static BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
+    {
+        BuildDiagnosticSeverity severity = diagnostic.severity switch
+        {
+            DiagnosticSeverity.Error => BuildDiagnosticSeverity.Error,
+            DiagnosticSeverity.Warning => BuildDiagnosticSeverity.Warning,
+            _ => BuildDiagnosticSeverity.Information
+        };
+        string location = diagnostic.filePath is null
+                          ? string.Empty
+                          : $" ({diagnostic.filePath}:{diagnostic.line}:{diagnostic.column})";
+        return new BuildDiagnostic(severity, diagnostic.id, diagnostic.message + location);
     }
 
     private static bool IsWithin(

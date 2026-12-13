@@ -511,14 +511,12 @@ public sealed partial class ShaderDocuments : EditorModule
         }
     }
 
-    private static bool IsDirty(
+    private bool IsDirty(
         ShaderDocument draft,
         GraphDocumentController controller
     ) => controller.isDirty || draft.hasSourceConflict;
 
-    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
-
-    private static string ArchiveStaleRecovery(
+    private string ArchiveStaleRecovery(
         Guid id,
         string recoveryPath
     ) {
@@ -528,6 +526,8 @@ public sealed partial class ShaderDocuments : EditorModule
         File.Move(recoveryPath, archive);
         return archive;
     }
+
+    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 
     private sealed class Provider(ShaderDocuments owner) : EditorDocumentProvider
     {

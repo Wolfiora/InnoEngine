@@ -337,7 +337,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_diagnostic.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
-    private static WrapPanel Row(params Control[] controls)
+    private WrapPanel Row(params Control[] controls)
     {
         var row = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         foreach (Control control in controls)
@@ -347,7 +347,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return row;
     }
 
-    private static StackPanel Column(params Control[] controls)
+    private StackPanel Column(params Control[] controls)
     {
         var column = new StackPanel { Spacing = 8 };
         foreach (Control control in controls)
@@ -357,7 +357,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return column;
     }
 
-    private static WrapPanel CanvasToolbar(params Control[] controls)
+    private WrapPanel CanvasToolbar(params Control[] controls)
     {
         WrapPanel tools = Row(controls);
         tools.HorizontalAlignment = HorizontalAlignment.Left;
@@ -366,6 +366,11 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         tools.ItemSpacing = 4;
         return tools;
     }
+
+    private Control ReadOnlyField(
+        string label,
+        string value
+    ) => Field(label, AvaloniaInspectorControls.CreatePropertyLabel(value, value));
 
     private static Button Button(
         string title,
@@ -396,11 +401,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         string label,
         Control editor
     ) => AvaloniaInspectorControls.CreatePropertyRow(label, editor);
-
-    private static Control ReadOnlyField(
-        string label,
-        string value
-    ) => Field(label, AvaloniaInspectorControls.CreatePropertyLabel(value, value));
 
     private sealed record Choice<T>(
         T id,

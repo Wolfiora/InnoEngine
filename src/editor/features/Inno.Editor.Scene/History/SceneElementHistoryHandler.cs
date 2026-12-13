@@ -366,19 +366,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                );
     }
 
-    private static bool Remove(
-        SceneElementHistoryData data,
-        GameScene scene,
-        EngineObject current
-    ) => data.elementKind switch
-    {
-        SceneElementKind.Component when current is GameComponent component =>
-            component.gameObject.RemoveComponent(component),
-        SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
-        _ => false
-    };
-
-    private static void SetIndex(
+    private void SetIndex(
         SceneElementHistoryData data,
         GameScene scene,
         EngineObject current,
@@ -394,7 +382,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         }
     }
 
-    private static int GetIndex(
+    private int GetIndex(
         SceneElementHistoryData data,
         GameScene scene,
         EngineObject current
@@ -408,8 +396,20 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         )
     };
 
-    private static string JoinFailures(
+    private string JoinFailures(
         string failure,
         string cleanup
     ) => string.IsNullOrWhiteSpace(cleanup) ? failure : $"{failure} {cleanup}";
+
+    private static bool Remove(
+        SceneElementHistoryData data,
+        GameScene scene,
+        EngineObject current
+    ) => data.elementKind switch
+    {
+        SceneElementKind.Component when current is GameComponent component =>
+            component.gameObject.RemoveComponent(component),
+        SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
+        _ => false
+    };
 }

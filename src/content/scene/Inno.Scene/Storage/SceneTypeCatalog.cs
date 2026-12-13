@@ -188,7 +188,7 @@ internal sealed class SceneTypeCatalog : IDisposable
             SceneTypeSnapshot candidate
         ) => SceneStore.InvalidateAllTypeCaches();
 
-        private static GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
+        private GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
         {
             if (!typeof(GameBehavior).IsAssignableFrom(metadata.type))
             {

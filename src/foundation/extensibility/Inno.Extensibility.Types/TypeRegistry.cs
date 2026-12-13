@@ -787,7 +787,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
             }
         }
 
-        private static void Attempt(
+        private void Attempt(
             Action action,
             List<Exception> failures
         ) {
@@ -812,7 +812,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
             }
         }
 
-        private static void ThrowCleanupFailures(List<Exception> failures)
+        private void ThrowCleanupFailures(List<Exception> failures)
         {
             if (failures.Count > 0)
             {

@@ -59,7 +59,7 @@ public sealed class FontImporter : AssetImporter<FontAsset>
         await output.WriteArtifactAsync("font-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static FontMetadata ReadMetadata(ReadOnlySpan<byte> source)
+    private FontMetadata ReadMetadata(ReadOnlySpan<byte> source)
     {
         if (source.Length < 12)
         {

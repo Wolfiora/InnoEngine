@@ -830,11 +830,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         context.DrawText(text, centerVertically ? new Point(position.X, position.Y - text.Height / 2) : position);
     }
 
-    private static double NodeHeaderHeight(Node node) => node.compact ? 26 : HEADER_HEIGHT;
+    private double NodeHeaderHeight(Node node) => node.compact ? 26 : HEADER_HEIGHT;
 
-    private static double NodePortHeight(Node node) => node.compact ? COMPACT_PORT_HEIGHT : PORT_HEIGHT;
+    private double NodePortHeight(Node node) => node.compact ? COMPACT_PORT_HEIGHT : PORT_HEIGHT;
 
-    private static void DrawEdge(
+    private void DrawEdge(
         DrawingContext context,
         Point output,
         Point input,
@@ -842,7 +842,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         double thickness = 2
     ) => context.DrawGeometry(null, new Pen(stroke, thickness), EdgeGeometry(output, input));
 
-    private static StreamGeometry EdgeGeometry(
+    private StreamGeometry EdgeGeometry(
         Point output,
         Point input
     ) {

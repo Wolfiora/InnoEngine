@@ -722,7 +722,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         publication.retirement.Dispose();
     }
 
-    private static bool TryEncodeUniform(
+    private bool TryEncodeUniform(
         ShaderPropertyType type,
         MaterialValue value,
         out byte[] bytes
@@ -748,7 +748,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         return true;
     }
 
-    private static IReadOnlyList<RenderShaderBindingDescriptor> BuildBindingDescriptors(ShaderInterface shaderInterface)
+    private IReadOnlyList<RenderShaderBindingDescriptor> BuildBindingDescriptors(ShaderInterface shaderInterface)
     {
         var result = new List<RenderShaderBindingDescriptor>(shaderInterface.bindings.Count);
         var textureSlots = new HashSet<int>();

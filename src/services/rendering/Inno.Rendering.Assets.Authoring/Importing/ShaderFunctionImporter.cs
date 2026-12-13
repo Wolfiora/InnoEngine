@@ -118,7 +118,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
         ).ConfigureAwait(false);
     }
 
-    private static string NormalizeCatalogPath(string? value)
+    private string NormalizeCatalogPath(string? value)
         => string.Join(
             '/',
             (value ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

@@ -141,31 +141,6 @@ internal sealed class AssetArtifactStore
          ? ReadOutputBytes(artifact, path)
          : [];
 
-    internal static Func<Stream> CreateReadFactory(
-        AssetArtifactInfo artifact,
-        string path
-    ) {
-        return () =>
-        {
-            var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            try
-            {
-                if (input.Length != artifact.length
-                    || Convert.ToHexString(SHA256.HashData(input)) != artifact.contentHash
-                ) {
-                    throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
-                }
-                input.Position = 0;
-                return input;
-            }
-            catch
-            {
-                input.Dispose();
-                throw;
-            }
-        };
-    }
-
     internal int Collect(
         IReadOnlySet<string> reachableKeys,
         TimeSpan gracePeriod,
@@ -277,6 +252,31 @@ internal sealed class AssetArtifactStore
                 Directory.Delete(staging, recursive: true);
             }
         }
+    }
+
+    internal static Func<Stream> CreateReadFactory(
+        AssetArtifactInfo artifact,
+        string path
+    ) {
+        return () =>
+        {
+            var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                if (input.Length != artifact.length
+                    || Convert.ToHexString(SHA256.HashData(input)) != artifact.contentHash
+                ) {
+                    throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
+                }
+                input.Position = 0;
+                return input;
+            }
+            catch
+            {
+                input.Dispose();
+                throw;
+            }
+        };
     }
 
     private void Publish(
@@ -393,6 +393,51 @@ internal sealed class AssetArtifactStore
         return Path.Combine(m_root, value[..2].ToLowerInvariant(), value[2..4].ToLowerInvariant(), value);
     }
 
+    private AssetArtifactKey ComputeKey(
+        string inputFingerprint,
+        IReadOnlyDictionary<string, ReadOnlyMemory<byte>> outputs,
+        IReadOnlySet<string>? authoringOutputs
+    ) {
+        using IncrementalHash hash = BeginKey(inputFingerprint);
+        foreach (KeyValuePair<string, ReadOnlyMemory<byte>> output in outputs
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+        ) {
+            Append(hash, output.Key);
+            Append(hash, authoringOutputs?.Contains(output.Key) == true ? "authoring" : "runtime");
+            hash.AppendData(output.Value.Span);
+        }
+        return new AssetArtifactKey(Convert.ToHexString(hash.GetHashAndReset()));
+    }
+
+    private IncrementalHash BeginKey(string inputFingerprint)
+    {
+        IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Append(hash, "Inno.AssetArtifact");
+        Append(hash, inputFingerprint);
+        return hash;
+    }
+
+    private byte[] ReadOutputBytes(
+        AssetArtifactInfo artifact,
+        string path
+    ) {
+        byte[] bytes = IOFile.ReadAllBytes(path);
+        if (bytes.LongLength != artifact.length || Convert.ToHexString(SHA256.HashData(bytes)) != artifact.contentHash)
+        {
+            throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
+        }
+        return bytes;
+    }
+
+    private void Append(
+        IncrementalHash hash,
+        string value
+    ) {
+        byte[] bytes = Encoding.UTF8.GetBytes(value ?? string.Empty);
+        hash.AppendData(BitConverter.GetBytes(bytes.Length));
+        hash.AppendData(bytes);
+    }
+
     private static AssetArtifactOutputData WriteOutput(
         string outputRoot,
         string outputName,
@@ -413,30 +458,6 @@ internal sealed class AssetArtifactStore
         };
     }
 
-    private static AssetArtifactKey ComputeKey(
-        string inputFingerprint,
-        IReadOnlyDictionary<string, ReadOnlyMemory<byte>> outputs,
-        IReadOnlySet<string>? authoringOutputs
-    ) {
-        using IncrementalHash hash = BeginKey(inputFingerprint);
-        foreach (KeyValuePair<string, ReadOnlyMemory<byte>> output in outputs
-            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
-        ) {
-            Append(hash, output.Key);
-            Append(hash, authoringOutputs?.Contains(output.Key) == true ? "authoring" : "runtime");
-            hash.AppendData(output.Value.Span);
-        }
-        return new AssetArtifactKey(Convert.ToHexString(hash.GetHashAndReset()));
-    }
-
-    private static IncrementalHash BeginKey(string inputFingerprint)
-    {
-        IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, "Inno.AssetArtifact");
-        Append(hash, inputFingerprint);
-        return hash;
-    }
-
     private static bool IsContentHash(string value)
     {
         if (string.IsNullOrEmpty(value) || value.Length != SHA256_HEX_LENGTH)
@@ -451,27 +472,6 @@ internal sealed class AssetArtifactStore
             }
         }
         return true;
-    }
-
-    private static byte[] ReadOutputBytes(
-        AssetArtifactInfo artifact,
-        string path
-    ) {
-        byte[] bytes = IOFile.ReadAllBytes(path);
-        if (bytes.LongLength != artifact.length || Convert.ToHexString(SHA256.HashData(bytes)) != artifact.contentHash)
-        {
-            throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
-        }
-        return bytes;
-    }
-
-    private static void Append(
-        IncrementalHash hash,
-        string value
-    ) {
-        byte[] bytes = Encoding.UTF8.GetBytes(value ?? string.Empty);
-        hash.AppendData(BitConverter.GetBytes(bytes.Length));
-        hash.AppendData(bytes);
     }
 
     private readonly record struct ArtifactDirectory(

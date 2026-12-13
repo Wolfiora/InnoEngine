@@ -424,7 +424,7 @@ internal sealed partial class EditorSceneWorkspace
         return candidate;
     }
 
-    private static string CreateUniqueSceneName(IReadOnlyList<GameScene> scenes)
+    private string CreateUniqueSceneName(IReadOnlyList<GameScene> scenes)
     {
         const string BASE_NAME = "Untitled Scene";
         HashSet<string> names = scenes.Select(static scene => scene.name).ToHashSet(StringComparer.Ordinal);
@@ -442,13 +442,13 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
-    private static string GetAssetName(string relativePath)
+    private string GetAssetName(string relativePath)
     {
         string name = Path.GetFileNameWithoutExtension(relativePath);
         return string.IsNullOrWhiteSpace(name) ? "Untitled" : name;
     }
 
-    private static string SanitizeFileName(string value)
+    private string SanitizeFileName(string value)
     {
         char[] invalid = Path.GetInvalidFileNameChars();
         var sanitized = new string(

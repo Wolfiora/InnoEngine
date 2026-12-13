@@ -904,6 +904,18 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
+    private void AddKeyCommands(
+        ContextMenu menu,
+        Action add,
+        Action delete,
+        bool canAdd,
+        bool canDelete
+    ) {
+        menu.Items.Add(new Separator());
+        menu.Items.Add(AnimationMenuItem("Add Key", add, canAdd));
+        menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
+    }
+
     private static AnimationMotion WithNumericTrack(
         AnimationMotion motion,
         string binding,
@@ -930,18 +942,6 @@ internal sealed partial class AnimationWorkspace
         edit.motions ??= asset.motions.ToArray();
         int index = Array.FindIndex(edit.motions, item => item.id == changed.id);
         edit.motions[index] = changed;
-    }
-
-    private static void AddKeyCommands(
-        ContextMenu menu,
-        Action add,
-        Action delete,
-        bool canAdd,
-        bool canDelete
-    ) {
-        menu.Items.Add(new Separator());
-        menu.Items.Add(AnimationMenuItem("Add Key", add, canAdd));
-        menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
     }
 
     private static EditorTimelineKey[] BuildTimelineKeys(

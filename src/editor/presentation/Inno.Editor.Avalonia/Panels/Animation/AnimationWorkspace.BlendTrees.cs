@@ -331,7 +331,7 @@ internal sealed partial class AnimationWorkspace
         return TrackPreview(asset.motions.Where(motion => clips.Contains(motion.id)), preview.Sample, pinned);
     }
 
-    private static void PresentBlendGraph(
+    private void PresentBlendGraph(
         AvaloniaGraphCanvas graph,
         AvaloniaGraphCanvas.Node[] nodes,
         GraphEdgeRecord[] edges,
@@ -359,7 +359,7 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
-    private static (GraphNodeID before, GraphNodeID after)? ChangedBlendChild(
+    private (GraphNodeID before, GraphNodeID after)? ChangedBlendChild(
         AnimationBlendTree? previous,
         AnimationBlendTree? tree
     ) {
@@ -375,9 +375,7 @@ internal sealed partial class AnimationWorkspace
         return before == after ? null : (before, after);
     }
 
-    private static GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
-
-    private static (Control? control, Action<float>? setValue) BlendParameterControl(
+    private (Control? control, Action<float>? setValue) BlendParameterControl(
         AnimationParameter parameter,
         AnimationBlendChild[] children,
         BlendTreePreview preview,
@@ -431,6 +429,8 @@ internal sealed partial class AnimationWorkspace
         row.Children.Add(value);
         return (row, value => slider.Value = value);
     }
+
+    private static GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
 
     private static AnimationBlendTree[] WithBlendTree(
         AnimationAsset asset,

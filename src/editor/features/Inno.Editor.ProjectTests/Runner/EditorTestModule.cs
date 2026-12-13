@@ -212,47 +212,7 @@ internal sealed class EditorTestModule(
         return frames;
     }
 
-    private static EditorTestSnapshot QualifyIdentity(
-        EditorTestSnapshot snapshot,
-        MethodInfo method,
-        TypeCacheSnapshot catalog
-    ) {
-        ParameterInfo[] parameters = method.GetParameters();
-        Guid declaringTypeID = catalog.GetTypeRef(method.DeclaringType!).stableID;
-        string arity = method.GetGenericArguments().Length.ToString(CultureInfo.InvariantCulture);
-        string signature = string.Join("|", parameters.Select(static parameter => SignatureType(parameter.ParameterType)));
-        string declaration = $"{declaringTypeID:D}|{method.Name}|{arity}|{signature}|{SignatureType(method.ReturnType)}";
-        // Case-insensitive filtering must also distinguish declarations that differ only in case.
-        string discriminator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(declaration)));
-        string display = string.Join(", ", parameters.Select(static parameter => parameter.ParameterType.Name));
-        return snapshot with { id = $"{snapshot.id}({display}) [{snapshot.source}:{discriminator}]" };
-    }
-
-    private static string SignatureType(Type type)
-    {
-        if (type.AssemblyQualifiedName is string qualifiedName)
-        {
-            return qualifiedName;
-        }
-        if (type.IsGenericParameter)
-        {
-            string position = type.GenericParameterPosition.ToString(CultureInfo.InvariantCulture);
-            return type.DeclaringMethod is null ? $"!{position}" : $"!!{position}";
-        }
-        if (type.IsConstructedGenericType)
-        {
-            string arguments = string.Join(",", type.GetGenericArguments().Select(SignatureType));
-            return $"{SignatureType(type.GetGenericTypeDefinition())}<{arguments}>";
-        }
-        if (type.GetElementType() is Type element)
-        {
-            string suffix = type.IsByRef ? "&" : type.IsPointer ? "*" : $"[{new string(',', type.GetArrayRank() - 1)}]";
-            return SignatureType(element) + suffix;
-        }
-        return type.ToString();
-    }
-
-    private static string? ValidateDeclaration(
+    private string? ValidateDeclaration(
         Type type,
         MethodInfo method,
         EditorTestAttribute? editor,
@@ -302,6 +262,46 @@ internal sealed class EditorTestModule(
                || (parameters.Length == 1 && parameters[0].ParameterType == typeof(EditorTestContext))
                ? null
                : "An [EditorTest] method must take no parameters or one EditorTestContext parameter.";
+    }
+
+    private static EditorTestSnapshot QualifyIdentity(
+        EditorTestSnapshot snapshot,
+        MethodInfo method,
+        TypeCacheSnapshot catalog
+    ) {
+        ParameterInfo[] parameters = method.GetParameters();
+        Guid declaringTypeID = catalog.GetTypeRef(method.DeclaringType!).stableID;
+        string arity = method.GetGenericArguments().Length.ToString(CultureInfo.InvariantCulture);
+        string signature = string.Join("|", parameters.Select(static parameter => SignatureType(parameter.ParameterType)));
+        string declaration = $"{declaringTypeID:D}|{method.Name}|{arity}|{signature}|{SignatureType(method.ReturnType)}";
+        // Case-insensitive filtering must also distinguish declarations that differ only in case.
+        string discriminator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(declaration)));
+        string display = string.Join(", ", parameters.Select(static parameter => parameter.ParameterType.Name));
+        return snapshot with { id = $"{snapshot.id}({display}) [{snapshot.source}:{discriminator}]" };
+    }
+
+    private static string SignatureType(Type type)
+    {
+        if (type.AssemblyQualifiedName is string qualifiedName)
+        {
+            return qualifiedName;
+        }
+        if (type.IsGenericParameter)
+        {
+            string position = type.GenericParameterPosition.ToString(CultureInfo.InvariantCulture);
+            return type.DeclaringMethod is null ? $"!{position}" : $"!!{position}";
+        }
+        if (type.IsConstructedGenericType)
+        {
+            string arguments = string.Join(",", type.GetGenericArguments().Select(SignatureType));
+            return $"{SignatureType(type.GetGenericTypeDefinition())}<{arguments}>";
+        }
+        if (type.GetElementType() is Type element)
+        {
+            string suffix = type.IsByRef ? "&" : type.IsPointer ? "*" : $"[{new string(',', type.GetArrayRank() - 1)}]";
+            return SignatureType(element) + suffix;
+        }
+        return type.ToString();
     }
 
     private static void Invoke(

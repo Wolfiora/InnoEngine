@@ -483,7 +483,7 @@ public sealed class AvaloniaInspectorControls
             return arranged;
         }
 
-        private static double? FirstFieldRowHeight(Control field)
+        private double? FirstFieldRowHeight(Control field)
         {
             // These containers expose the first row through their direct layout slots.
             Panel? rows = field switch

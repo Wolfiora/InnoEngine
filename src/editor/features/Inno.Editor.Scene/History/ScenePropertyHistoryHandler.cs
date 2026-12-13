@@ -273,6 +273,6 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         }
     }
 
-    private static bool IsComplete(SerializationPropertyRestoreResult result)
+    private bool IsComplete(SerializationPropertyRestoreResult result)
         => result.success && result.ignoredCount == 0 && result.restoredCount > 0;
 }

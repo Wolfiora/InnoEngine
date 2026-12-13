@@ -388,7 +388,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         }
     }
 
-    private static void TryShutdownStage(
+    private void TryShutdownStage(
         Action stage,
         ICollection<Exception> failures
     ) {

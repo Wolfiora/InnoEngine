@@ -246,7 +246,7 @@ internal sealed partial class EditorWorkbench
         PointerEventArgs args
     ) => m_menuNeedsRefresh = true;
 
-    private static KeyGesture? GetMenuGesture(HotKeyGesture shortcut)
+    private KeyGesture? GetMenuGesture(HotKeyGesture shortcut)
     {
         if (!Enum.TryParse(shortcut.key.ToString(), out Key key))
         {

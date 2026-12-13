@@ -195,7 +195,7 @@ internal sealed partial class EditorInteractions
         return bestMode;
     }
 
-    private static string SceneModeKey(
+    private string SceneModeKey(
         string viewportID,
         Guid sceneID
     ) => $"{Convert.ToHexString(Encoding.UTF8.GetBytes(viewportID))}.{sceneID:N}";

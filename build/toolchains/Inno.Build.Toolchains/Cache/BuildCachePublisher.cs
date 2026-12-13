@@ -556,35 +556,9 @@ public sealed class BuildCachePublisher
         return result;
     }
 
-    private static bool IsProcessAlive(string marker)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(marker));
-            JsonElement root = document.RootElement;
-            if (!root.EnumerateObject()
-                .Select(static property => property.Name)
-                .Order(StringComparer.Ordinal)
-                .SequenceEqual(new[] { "processId", "startedUtcTicks" }, StringComparer.Ordinal)
-            ) {
-                return true;
-            }
-            var stamp = new ProcessOwnerStamp(
-                root.GetProperty("processId").GetInt32(),
-                root.GetProperty("startedUtcTicks").GetInt64()
-            );
-            return stamp.Query() != ProcessOwnerState.Exited;
-        }
-        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException
-                                          or IOException or UnauthorizedAccessException or FormatException or OverflowException)
-        {
-            return true;
-        }
-    }
+    private string Key(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static string Key(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    private static byte[] WriteEntry(Entry entry)
+    private byte[] WriteEntry(Entry entry)
     {
         using var output = new MemoryStream();
         using (var writer = new Utf8JsonWriter(output))
@@ -606,7 +580,7 @@ public sealed class BuildCachePublisher
         return output.ToArray();
     }
 
-    private static Entry ReadEntry(string path)
+    private Entry ReadEntry(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
         JsonElement root = document.RootElement;
@@ -633,6 +607,32 @@ public sealed class BuildCachePublisher
             bytes,
             root.GetProperty("targetId").GetString()
         );
+    }
+
+    private static bool IsProcessAlive(string marker)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(marker));
+            JsonElement root = document.RootElement;
+            if (!root.EnumerateObject()
+                .Select(static property => property.Name)
+                .Order(StringComparer.Ordinal)
+                .SequenceEqual(new[] { "processId", "startedUtcTicks" }, StringComparer.Ordinal)
+            ) {
+                return true;
+            }
+            var stamp = new ProcessOwnerStamp(
+                root.GetProperty("processId").GetInt32(),
+                root.GetProperty("startedUtcTicks").GetInt64()
+            );
+            return stamp.Query() != ProcessOwnerState.Exited;
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException
+                                          or IOException or UnauthorizedAccessException or FormatException or OverflowException)
+        {
+            return true;
+        }
     }
 
     private sealed record Index(

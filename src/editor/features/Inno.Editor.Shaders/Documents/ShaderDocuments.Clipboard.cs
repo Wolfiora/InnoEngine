@@ -98,7 +98,7 @@ public sealed partial class ShaderDocuments
         return CompleteSelection(action, source, snapshot, pasted.document, "Duplicate Shader Nodes", InsertedNodes(pasted));
     }
 
-    private static IReadOnlyDictionary<string, string> InsertedNodes(ShaderGraphPasteResult pasted)
+    private IReadOnlyDictionary<string, string> InsertedNodes(ShaderGraphPasteResult pasted)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         int index = 0;

@@ -335,7 +335,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return properties;
     }
 
-    private static FileLease[] AcquireOwnerUses(
+    private FileLease[] AcquireOwnerUses(
         IReadOnlyList<BuildCachePublisher> publishers,
         IBuildEngine4 engine,
         CancellationToken cancellationToken
@@ -377,7 +377,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return activities.ToArray();
     }
 
-    private static IDictionary RestoreProperties(IDictionary compilationProperties)
+    private IDictionary RestoreProperties(IDictionary compilationProperties)
     {
         var properties = new Hashtable(compilationProperties, StringComparer.OrdinalIgnoreCase)
         {
@@ -388,7 +388,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return properties;
     }
 
-    private static string RequireAbsolute(string value)
+    private string RequireAbsolute(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (!Path.IsPathFullyQualified(value))

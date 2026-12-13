@@ -982,7 +982,7 @@ public sealed class EditorRenderingModule : EditorModule
         }
     }
 
-    private static string GetDisplayName(string identifier)
+    private string GetDisplayName(string identifier)
     {
         char[] characters = identifier.Replace('-', ' ').Replace('_', ' ').ToCharArray();
         bool capitalize = true;

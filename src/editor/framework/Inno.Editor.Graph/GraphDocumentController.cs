@@ -437,6 +437,8 @@ public sealed class GraphDocumentController
         => document.FindNode(nodeID)
            ?? throw new ArgumentException($"Node '{nodeID}' is not present in '{documentID}'.", nameof(nodeID));
 
+    private GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
+
     private static GraphNodeRecord CloneNode(
         GraphNodeRecord source,
         GraphNodeID id,
@@ -450,8 +452,6 @@ public sealed class GraphDocumentController
 
         return clone;
     }
-
-    private static GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
 
     private static GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
 }

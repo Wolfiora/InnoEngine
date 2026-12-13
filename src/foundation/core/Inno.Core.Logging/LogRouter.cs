@@ -466,7 +466,7 @@ public sealed class LogRouter : IDisposable
         }
     }
 
-    private static void ReportFailureToConsole(string message)
+    private void ReportFailureToConsole(string message)
     {
         try
         {

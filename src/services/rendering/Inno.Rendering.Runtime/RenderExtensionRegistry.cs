@@ -123,17 +123,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         return Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, checked((int)stream.Length))));
     }
 
-    private static void WriteState(
-        BinaryWriter writer,
-        SerializedRenderExtensionState state
-    ) {
-        writer.Write(state.stableTypeId.ToByteArray());
-        byte[] data = state.propertyData ?? [];
-        writer.Write(data.Length);
-        writer.Write(data);
-    }
-
-    private static Dictionary<string, Type> Discover<TAttribute, TContract>(
+    private Dictionary<string, Type> Discover<TAttribute, TContract>(
         TypeCacheSnapshot types,
         Func<TAttribute, string> getID,
         string kind
@@ -169,6 +159,16 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         }
 
         return result;
+    }
+
+    private static void WriteState(
+        BinaryWriter writer,
+        SerializedRenderExtensionState state
+    ) {
+        writer.Write(state.stableTypeId.ToByteArray());
+        byte[] data = state.propertyData ?? [];
+        writer.Write(data.Length);
+        writer.Write(data);
     }
 
     internal sealed class Snapshot : IDisposable

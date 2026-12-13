@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog
 {
-    private static QueryRegistration[] CreateQueryRegistrations(
+    private QueryRegistration[] CreateQueryRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {

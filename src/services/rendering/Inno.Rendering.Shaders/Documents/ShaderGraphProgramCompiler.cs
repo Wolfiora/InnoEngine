@@ -514,7 +514,7 @@ public sealed class ShaderGraphProgramCompiler
         }
     }
 
-    private static void ValidateVaryings(
+    private void ValidateVaryings(
         ShaderIrStage vertex,
         ShaderIrStage fragment
     ) {

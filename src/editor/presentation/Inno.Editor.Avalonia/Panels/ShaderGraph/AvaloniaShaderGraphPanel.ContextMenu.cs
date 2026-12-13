@@ -135,12 +135,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         return Item(title, () => m_enqueue(() => Execute(request)), m_interactions.Query(request).canExecute);
     }
 
-    private static MenuItem Group(
-        string title,
-        params Control[] items
-    ) => new() { Header = title, ItemsSource = items };
-
-    private static MenuItem Item(
+    private MenuItem Item(
         string title,
         Action invoke,
         bool enabled = true
@@ -152,4 +147,9 @@ internal sealed partial class AvaloniaShaderGraphPanel
         ) => invoke();
         return item;
     }
+
+    private static MenuItem Group(
+        string title,
+        params Control[] items
+    ) => new() { Header = title, ItemsSource = items };
 }

@@ -678,20 +678,12 @@ internal sealed partial class AvaloniaInspector
         return true;
     }
 
-    private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
+    private string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
 
-    private static bool MatchesJson(
-        JsonElement value,
-        string json
-    ) {
-        using JsonDocument document = JsonDocument.Parse(json);
-        return JsonElement.DeepEquals(value, document.RootElement);
-    }
-
-    private static string? InspectorValueText(JsonElement value)
+    private string? InspectorValueText(JsonElement value)
         => value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
 
-    private static void ShowMixedValue(
+    private void ShowMixedValue(
         TextBox input,
         bool mixed
     ) {
@@ -702,7 +694,7 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private static Vector3 ReadInspectorEuler(
+    private Vector3 ReadInspectorEuler(
         JsonElement value,
         bool batch
     ) {
@@ -713,6 +705,14 @@ internal sealed partial class AvaloniaInspector
             value.GetProperty("w").GetSingle()
         );
         return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
+    }
+
+    private static bool MatchesJson(
+        JsonElement value,
+        string json
+    ) {
+        using JsonDocument document = JsonDocument.Parse(json);
+        return JsonElement.DeepEquals(value, document.RootElement);
     }
 
     private static ScenePropertyAssignment PropertyAssignment(

@@ -192,16 +192,7 @@ internal sealed partial class AvaloniaInspector
         m_context.SetLayoutSection(COLOR_HISTORY, [new KeyValuePair<string, string>("Recent", recent)]);
     }
 
-    private static JsonObject EncodeColor(Color color)
-        => new()
-    {
-        ["r"] = color.R / 255f,
-        ["g"] = color.G / 255f,
-        ["b"] = color.B / 255f,
-        ["a"] = color.A / 255f
-    };
-
-    private static bool TryReadInspectorColor(
+    private bool TryReadInspectorColor(
         JsonElement value,
         out Color color
     ) {
@@ -218,7 +209,7 @@ internal sealed partial class AvaloniaInspector
         return false;
     }
 
-    private static bool TryReadColorChannel(
+    private bool TryReadColorChannel(
         JsonElement value,
         string name,
         out byte channel
@@ -232,4 +223,13 @@ internal sealed partial class AvaloniaInspector
         channel = 0;
         return false;
     }
+
+    private static JsonObject EncodeColor(Color color)
+        => new()
+    {
+        ["r"] = color.R / 255f,
+        ["g"] = color.G / 255f,
+        ["b"] = color.B / 255f,
+        ["a"] = color.A / 255f
+    };
 }

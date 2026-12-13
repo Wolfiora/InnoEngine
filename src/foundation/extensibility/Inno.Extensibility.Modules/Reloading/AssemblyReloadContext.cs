@@ -109,6 +109,6 @@ public sealed class AssemblyReloadContext
         m_participantContexts = null;
     }
 
-    private static InvalidOperationException CreateCompletedException()
+    private InvalidOperationException CreateCompletedException()
         => new("The assembly reload context is unavailable after the transaction has completed.");
 }

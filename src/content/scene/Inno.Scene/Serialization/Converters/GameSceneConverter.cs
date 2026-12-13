@@ -145,7 +145,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         }
     }
 
-    private static void RestoreSceneGraph(
+    private void RestoreSceneGraph(
         GameScene scene,
         SerializationReader reader,
         bool preservePersistentIDs,

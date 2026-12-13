@@ -193,7 +193,7 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
         }
     }
 
-    private static string NormalizeExtension(string extension)
+    private string NormalizeExtension(string extension)
     {
         if (string.IsNullOrWhiteSpace(extension))
         {

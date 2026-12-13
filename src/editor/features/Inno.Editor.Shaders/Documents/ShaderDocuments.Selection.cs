@@ -222,7 +222,7 @@ public sealed partial class ShaderDocuments
         ["sourceAssetID"] = source.id.ToString("D")
     };
 
-    private static string? ValidateSelection(
+    private string? ValidateSelection(
         GraphDocument graph,
         ShaderGraphSelection selection,
         bool requiresNodes

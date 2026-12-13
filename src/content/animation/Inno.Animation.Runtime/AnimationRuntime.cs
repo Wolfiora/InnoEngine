@@ -471,7 +471,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         m_freeSlots.Push(slot);
     }
 
-    private static void Sample(
+    private void Sample(
         Playback playback,
         IDictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples
     ) {
@@ -499,7 +499,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         }
     }
 
-    private static void ValidateOptions(AnimationPlayOptions options)
+    private void ValidateOptions(AnimationPlayOptions options)
     {
         if (!float.IsFinite(options.speed) || options.speed < 0f)
         {

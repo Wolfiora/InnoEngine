@@ -801,7 +801,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
         );
 
-    private static ComboBox CreateInspectorChoice(
+    private ComboBox CreateInspectorChoice(
         IReadOnlyList<string> items,
         int index,
         string label

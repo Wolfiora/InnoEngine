@@ -242,7 +242,7 @@ internal sealed class EditorExtensionActivator
         );
     }
 
-    private static ConstructorInfo SelectConstructor(Type type)
+    private ConstructorInfo SelectConstructor(Type type)
     {
         ConstructorInfo[] constructors = type.GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
@@ -268,7 +268,7 @@ internal sealed class EditorExtensionActivator
         return constructors[0];
     }
 
-    private static bool RequiresParameterlessModule(Type type)
+    private bool RequiresParameterlessModule(Type type)
         => typeof(EditorModule).IsAssignableFrom(type)
            && type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(
                static metadata => (
@@ -277,10 +277,10 @@ internal sealed class EditorExtensionActivator
                )
            );
 
-    private static bool IsInteractionContract(Type type)
+    private bool IsInteractionContract(Type type)
         => type.IsInterface && type.IsAssignableFrom(typeof(EditorInteractions));
 
-    private static InvalidOperationException CreateContractException(
+    private InvalidOperationException CreateContractException(
         Type type,
         Type contract
     ) => new($"Editor extension '{type.FullName}' must be a non-abstract '{contract.FullName}'.");

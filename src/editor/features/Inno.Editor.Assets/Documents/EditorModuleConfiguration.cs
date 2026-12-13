@@ -263,11 +263,11 @@ public sealed class EditorModuleConfiguration : EditorModule
         }
     }
 
+    private bool IsWritable(SerializedProperty property)
+        => property.canWrite && (property.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
+
     private static bool IsVisible(SerializedProperty property)
         => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
-
-    private static bool IsWritable(SerializedProperty property)
-        => property.canWrite && (property.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
 
     internal sealed record ChangeData(
         string module,

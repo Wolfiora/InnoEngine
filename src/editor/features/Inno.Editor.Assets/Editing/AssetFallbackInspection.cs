@@ -147,6 +147,6 @@ public sealed class AssetFallbackInspection : EditorModule
         }
     }
 
-    private static bool IsUnavailableProperty(Exception error)
+    private bool IsUnavailableProperty(Exception error)
         => DataAssetDocuments.Recoverable(error) || error is NotSupportedException or TargetInvocationException;
 }

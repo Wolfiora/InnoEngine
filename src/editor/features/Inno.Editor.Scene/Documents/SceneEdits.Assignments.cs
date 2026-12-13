@@ -237,7 +237,7 @@ public sealed partial class SceneEdits
         return property;
     }
 
-    private static void ValidateAssignedValue(
+    private void ValidateAssignedValue(
         EngineObject target,
         SerializedProperty property,
         object? value
@@ -261,5 +261,5 @@ public sealed partial class SceneEdits
         }
     }
 
-    private static string PropertyContract(Type type) => $"{type.Assembly.GetName().Name}/{type.FullName}";
+    private string PropertyContract(Type type) => $"{type.Assembly.GetName().Name}/{type.FullName}";
 }

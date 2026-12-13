@@ -130,7 +130,7 @@ public sealed class PluginManifest : ISerializable
         }
     }
 
-    private static void EnsureUniquePluginIDs(
+    private void EnsureUniquePluginIDs(
         string[] values,
         string name
     ) {
@@ -148,7 +148,7 @@ public sealed class PluginManifest : ISerializable
         }
     }
 
-    private static void EnsureUniquePaths(
+    private void EnsureUniquePaths(
         string[] values,
         string name
     ) {

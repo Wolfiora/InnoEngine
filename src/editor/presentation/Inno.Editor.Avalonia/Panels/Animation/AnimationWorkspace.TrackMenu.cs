@@ -143,7 +143,7 @@ internal sealed partial class AnimationWorkspace
 
     private string TrackLabel(string binding) => FindTrackEditor(binding) is { } editor ? TrackPath(editor) : binding;
 
-    private static string TrackPath(AnimationTrackEditor editor)
+    private string TrackPath(AnimationTrackEditor editor)
     {
         IReadOnlyList<string> path = editor.menuPath;
         return path.Count > 0 ? string.Join("/", path) : editor.label;

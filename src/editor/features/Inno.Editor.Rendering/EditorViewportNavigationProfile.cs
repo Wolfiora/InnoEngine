@@ -136,7 +136,7 @@ public sealed class EditorViewportNavigationProfile
     /// </returns>
     public bool Supports(EditorViewportNavigationMode mode) => SupportsMode(capabilities, mode);
 
-    private static bool SupportsMode(
+    private bool SupportsMode(
         EditorViewportNavigationCapabilities capabilities,
         EditorViewportNavigationMode mode
     ) => mode switch

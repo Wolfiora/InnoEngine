@@ -349,5 +349,5 @@ internal sealed partial class AvaloniaCodeEditor
     private IBrush? FindBrush(string key)
         => this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush ? brush : null;
 
-    private static bool IsIdentifier(char character) => char.IsLetterOrDigit(character) || character == '_';
+    private bool IsIdentifier(char character) => char.IsLetterOrDigit(character) || character == '_';
 }

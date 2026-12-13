@@ -75,11 +75,11 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
         return EditorActionResult.Success(EditorObjectReference.Capture(target));
     }
 
-    private static bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
-
-    private static bool IsUsable(Quaternion value)
+    private bool IsUsable(Quaternion value)
     {
         float squaredLength = value.x * value.x + value.y * value.y + value.z * value.z + value.w * value.w;
         return float.IsFinite(squaredLength) && squaredLength > 0;
     }
+
+    private static bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 }

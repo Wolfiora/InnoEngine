@@ -516,7 +516,7 @@ public sealed class GenerationCoordinator
         GC.KeepAlive(m_retainedTransaction);
     }
 
-    private static void Attempt(
+    private void Attempt(
         Action operation,
         ICollection<Exception> failures
     ) {

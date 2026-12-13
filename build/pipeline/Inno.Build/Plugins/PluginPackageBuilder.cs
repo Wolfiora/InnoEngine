@@ -358,7 +358,7 @@ internal sealed class PluginPackageBuilder
         }
     }
 
-    private static async ValueTask WriteSourceAsync(
+    private async ValueTask WriteSourceAsync(
         ZipArchive archive,
         SourceEntry source,
         CancellationToken cancellationToken
@@ -379,7 +379,7 @@ internal sealed class PluginPackageBuilder
         source.EnsureUnchanged();
     }
 
-    private static async ValueTask WriteBytesAsync(
+    private async ValueTask WriteBytesAsync(
         ZipArchive archive,
         string path,
         ReadOnlyMemory<byte> bytes,
@@ -391,7 +391,7 @@ internal sealed class PluginPackageBuilder
         await output.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void ValidateDependencyGraph(IReadOnlyList<PluginCandidate> plugins)
+    private void ValidateDependencyGraph(IReadOnlyList<PluginCandidate> plugins)
     {
         Dictionary<string, PluginCandidate> byID = plugins.ToDictionary(
             static value => value.manifest.pluginId,
@@ -428,7 +428,7 @@ internal sealed class PluginPackageBuilder
         }
     }
 
-    private static IEnumerable<string> CollectDirectories(IEnumerable<string> files)
+    private IEnumerable<string> CollectDirectories(IEnumerable<string> files)
     {
         var result = new SortedSet<string>(StringComparer.Ordinal);
         foreach (string file in files)

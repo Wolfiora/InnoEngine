@@ -224,7 +224,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         }
     }
 
-    private static void WriteReference(
+    private void WriteReference(
         SerializationWriter writer,
         SceneReferenceScope references,
         GameObject gameObject
@@ -234,7 +234,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         writer.Write("sourceId", token.sourceID);
     }
 
-    private static EngineObject ReadReference(
+    private EngineObject ReadReference(
         SerializationReader reader,
         SceneReferenceScope references
     ) {
@@ -249,7 +249,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         return references.Resolve(token, reader.valueType, reader.path);
     }
 
-    private static void ValidatePrefab(SerializationReader reader)
+    private void ValidatePrefab(SerializationReader reader)
     {
         SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
         Guid rootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
@@ -267,7 +267,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         }
     }
 
-    private static void CollectSubtree(
+    private void CollectSubtree(
         GameObject gameObject,
         ICollection<GameObject> result
     ) {

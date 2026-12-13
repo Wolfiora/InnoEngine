@@ -144,7 +144,7 @@ public sealed partial class AssetEditingModule
         transaction.Commit();
     }
 
-    private static string[] SelectedRoots(IReadOnlyList<AssetFileEntry> targets)
+    private string[] SelectedRoots(IReadOnlyList<AssetFileEntry> targets)
     {
         string[] paths = targets.Select(value => value.assetPath.ToString()).Distinct(StringComparer.Ordinal).ToArray();
         return paths

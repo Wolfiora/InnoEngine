@@ -187,7 +187,7 @@ internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
         }
     }
 
-    private static RenderVertexLayout CanonicalGeometryLayout()
+    private RenderVertexLayout CanonicalGeometryLayout()
         => new([
             new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float3),
             new RenderVertexAttribute(RenderVertexSemantic.Normal, RenderVertexFormat.Float3),
@@ -195,7 +195,7 @@ internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
             new RenderVertexAttribute(RenderVertexSemantic.TextureCoordinate0, RenderVertexFormat.Float2)
         ]);
 
-    private static byte[] PackVertices(IReadOnlyList<GeometryVertex> vertices)
+    private byte[] PackVertices(IReadOnlyList<GeometryVertex> vertices)
     {
         var values = new float[checked(vertices.Count * 12)];
         int offset = 0;

@@ -172,7 +172,7 @@ internal sealed class AvaloniaConsole : Grid
         m_details.Show(selection?.entry, selection?.group, sequence);
     }
 
-    private static StackPanel CreateSeverityCount(
+    private StackPanel CreateSeverityCount(
         TextBlock count,
         string glyph,
         string severityClass,

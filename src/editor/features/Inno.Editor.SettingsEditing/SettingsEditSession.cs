@@ -578,7 +578,7 @@ public sealed class SettingsEditSession : IDisposable
         m_buildValue = m_buildOriginal.Copy();
     }
 
-    private static void RequireSuccess(EditorActionResult result)
+    private void RequireSuccess(EditorActionResult result)
     {
         if (!result.succeeded && result.status != EditorActionStatus.Running)
         {
@@ -586,7 +586,7 @@ public sealed class SettingsEditSession : IDisposable
         }
     }
 
-    private static void SetResetState<T>(
+    private void SetResetState<T>(
         T id,
         bool changesEffectiveValue,
         ISet<T> resetIntent,
@@ -603,7 +603,7 @@ public sealed class SettingsEditSession : IDisposable
         _ = resets.Remove(id);
     }
 
-    private static SettingsPage[] BuildPages(
+    private SettingsPage[] BuildPages(
         IReadOnlyList<EditorSetting> editorDefinitions,
         IReadOnlyList<SettingsField> fields
     ) {
@@ -635,7 +635,7 @@ public sealed class SettingsEditSession : IDisposable
             .ToArray();
     }
 
-    private static MutablePage EnsurePage(
+    private MutablePage EnsurePage(
         string path,
         IDictionary<string, MutablePage> byPath
     ) {

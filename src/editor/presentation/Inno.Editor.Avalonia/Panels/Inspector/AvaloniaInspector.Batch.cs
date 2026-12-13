@@ -113,6 +113,25 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
+    private Control CreateInspectorPropertyRow(
+        ScenePropertySnapshot property,
+        string title,
+        Control field
+    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
+        title,
+        field,
+        property.inspection.tooltip,
+        field is ScrubbableNumberInput number ? number.ConfigureLabel : null
+    );
+
+    private Control CreateInspectorPropertyRow(
+        string title,
+        Control field,
+        string tooltip = ""
+    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
+         ? field
+         : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
+
     private static string InspectorPropertyTitle(
         ScenePropertySnapshot property,
         Type? ownerType,
@@ -138,23 +157,4 @@ internal sealed partial class AvaloniaInspector
     ) => ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member
          ? InspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
          : null;
-
-    private static Control CreateInspectorPropertyRow(
-        ScenePropertySnapshot property,
-        string title,
-        Control field
-    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
-        title,
-        field,
-        property.inspection.tooltip,
-        field is ScrubbableNumberInput number ? number.ConfigureLabel : null
-    );
-
-    private static Control CreateInspectorPropertyRow(
-        string title,
-        Control field,
-        string tooltip = ""
-    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
-         ? field
-         : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
 }

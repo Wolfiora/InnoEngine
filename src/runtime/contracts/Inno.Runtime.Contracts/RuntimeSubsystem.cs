@@ -390,7 +390,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         }
     }
 
-    private static void TryRelease(
+    private void TryRelease(
         Action release,
         List<Exception> failures
     ) {
@@ -404,7 +404,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         }
     }
 
-    private static void ThrowFailures(List<Exception> failures)
+    private void ThrowFailures(List<Exception> failures)
     {
         if (failures.Count > 0)
         {

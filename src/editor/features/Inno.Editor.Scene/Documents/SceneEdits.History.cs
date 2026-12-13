@@ -107,7 +107,7 @@ public sealed partial class SceneEdits
                $"Scene element type '{type.FullName}' does not have an active StableTypeID."
            );
 
-    private static void RecordWithRollback(
+    private void RecordWithRollback(
         Action record,
         Action rollback
     ) {
@@ -121,7 +121,7 @@ public sealed partial class SceneEdits
         }
     }
 
-    private static void RollbackAndRethrow(
+    private void RollbackAndRethrow(
         Exception failure,
         Action rollback
     ) {

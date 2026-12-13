@@ -274,7 +274,7 @@ public sealed class DiagnosticHub
         }
     }
 
-    private static void ValidateSource(DiagnosticSource source)
+    private void ValidateSource(DiagnosticSource source)
     {
         if (string.IsNullOrWhiteSpace(source.id))
         {

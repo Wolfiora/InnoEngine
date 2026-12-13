@@ -569,5 +569,5 @@ public sealed class EditorSettingObject : ISerializable
         Set(name, (T[])value.Clone());
     }
 
-    private static void ValidateName(string name) => ArgumentException.ThrowIfNullOrWhiteSpace(name);
+    private void ValidateName(string name) => ArgumentException.ThrowIfNullOrWhiteSpace(name);
 }

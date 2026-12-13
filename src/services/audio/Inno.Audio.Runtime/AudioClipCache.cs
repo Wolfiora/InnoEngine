@@ -331,7 +331,7 @@ internal sealed class AudioClipCache : IDisposable
         return currentBytes > m_options.decodedCacheBudgetBytes - additionalBytes;
     }
 
-    private static long EstimateDecodedByteLength(
+    private long EstimateDecodedByteLength(
         AudioClipMetadata metadata,
         long encodedByteLength
     ) {

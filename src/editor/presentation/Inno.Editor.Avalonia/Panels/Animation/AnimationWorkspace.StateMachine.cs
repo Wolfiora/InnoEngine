@@ -545,7 +545,7 @@ internal sealed partial class AnimationWorkspace
         InspectViewOnRefresh();
     }
 
-    private static MenuItem AnimationMenuItem(
+    private MenuItem AnimationMenuItem(
         string title,
         Action invoke,
         bool enabled = true
@@ -558,7 +558,7 @@ internal sealed partial class AnimationWorkspace
         return item;
     }
 
-    private static NumericUpDown NumberField(float value)
+    private NumericUpDown NumberField(float value)
         => new()
     {
         Value = FieldValue(value),

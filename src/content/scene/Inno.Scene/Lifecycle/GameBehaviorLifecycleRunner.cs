@@ -317,7 +317,7 @@ internal sealed class GameBehaviorLifecycleRunner
 
     private GameBehaviorLifecyclePhase GetPhases(GameBehavior behavior) => behavior.lifecyclePhases;
 
-    private static bool NeedsActivationPreparation(GameBehavior behavior)
+    private bool NeedsActivationPreparation(GameBehavior behavior)
     {
         if (behavior.isDestroyed || behavior.lifecycleDestroyCalled)
         {

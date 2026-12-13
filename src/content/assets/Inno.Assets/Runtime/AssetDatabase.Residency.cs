@@ -290,6 +290,25 @@ public sealed partial class AssetDatabase
         }
     }
 
+    private Task<Dictionary<Guid, byte[]>> StartPayloadPreparationAsync(SharedPayload[] reads)
+    {
+        if (ExecutionContext.IsFlowSuppressed())
+        {
+            return AssemblePayloadsAsync(reads);
+        }
+        using (ExecutionContext.SuppressFlow())
+        {
+            return AssemblePayloadsAsync(reads);
+        }
+    }
+
+    private async Task<Dictionary<Guid, byte[]>> AssemblePayloadsAsync(SharedPayload[] reads)
+    {
+        // WhenAll observes every shared IO task before a failed closure relinquishes its reservations.
+        await Task.WhenAll(reads.Select(static read => read.preparation)).ConfigureAwait(false);
+        return reads.ToDictionary(static read => read.read.id, static read => read.preparation.GetAwaiter().GetResult());
+    }
+
     private static async Task<byte[]> ReadPayloadAsync(
         PayloadRead read,
         ContentReadLease lease,
@@ -322,25 +341,6 @@ public sealed partial class AssetDatabase
             throw new InvalidDataException($"Runtime payload '{read.id:D}' failed integrity verification.");
         }
         return bytes;
-    }
-
-    private static Task<Dictionary<Guid, byte[]>> StartPayloadPreparationAsync(SharedPayload[] reads)
-    {
-        if (ExecutionContext.IsFlowSuppressed())
-        {
-            return AssemblePayloadsAsync(reads);
-        }
-        using (ExecutionContext.SuppressFlow())
-        {
-            return AssemblePayloadsAsync(reads);
-        }
-    }
-
-    private static async Task<Dictionary<Guid, byte[]>> AssemblePayloadsAsync(SharedPayload[] reads)
-    {
-        // WhenAll observes every shared IO task before a failed closure relinquishes its reservations.
-        await Task.WhenAll(reads.Select(static read => read.preparation)).ConfigureAwait(false);
-        return reads.ToDictionary(static read => read.read.id, static read => read.preparation.GetAwaiter().GetResult());
     }
 
     private sealed record PayloadRead(

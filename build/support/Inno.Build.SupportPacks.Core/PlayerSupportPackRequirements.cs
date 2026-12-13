@@ -114,7 +114,7 @@ public sealed class PlayerSupportPackRequirements
     /// </summary>
     public IReadOnlyList<string>? nativeFiles { get; }
 
-    private static void ValidatePath(string path)
+    private void ValidatePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (path.Contains('\\') || path.Contains(':') || path.StartsWith('/')

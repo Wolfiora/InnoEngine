@@ -460,7 +460,7 @@ public sealed partial class ShaderIrBuilder
         }
     }
 
-    private static void RequireValueType(ShaderSourceType type)
+    private void RequireValueType(ShaderSourceType type)
     {
         ArgumentNullException.ThrowIfNull(type);
         if (type.id == "void")
@@ -469,7 +469,7 @@ public sealed partial class ShaderIrBuilder
         }
     }
 
-    private static bool TryNumeric(
+    private bool TryNumeric(
         ShaderSourceType type,
         out string scalar,
         out int columns,

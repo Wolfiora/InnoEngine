@@ -26,6 +26,6 @@ internal sealed class MoveAssetAction(AssetEditingModule edits) : EditorAction<A
         return EditorActionResult.Success();
     }
 
-    private static IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry, string> context)
+    private IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry, string> context)
         => context.targets.All(static target => target is AssetFileEntry) ? context.targets.Cast<AssetFileEntry>().ToArray() : [];
 }

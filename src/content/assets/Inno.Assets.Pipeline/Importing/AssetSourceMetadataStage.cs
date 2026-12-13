@@ -77,14 +77,14 @@ internal sealed class AssetSourceMetadataStage
         return entry;
     }
 
-    private static bool Equal(
+    private bool Equal(
         byte[]? left,
         byte[]? right
     ) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
 
-    private static byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
+    private byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
 
-    private static void WritePhysical(
+    private void WritePhysical(
         string path,
         byte[]? value
     ) {

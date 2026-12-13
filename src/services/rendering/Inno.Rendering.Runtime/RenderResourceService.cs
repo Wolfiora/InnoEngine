@@ -969,14 +969,14 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_failedAllocation = null;
     }
 
-    private static bool BufferDescriptorsEqual(
+    private bool BufferDescriptorsEqual(
         PersistentBufferDescriptor left,
         PersistentBufferDescriptor right
     ) => left.buffer.Equals(right.buffer)
          && Equals(left.vertexLayout, right.vertexLayout)
          && left.indexFormat == right.indexFormat;
 
-    private static void RequireID(RenderPersistentResourceID id)
+    private void RequireID(RenderPersistentResourceID id)
     {
         if (!id.isValid)
         {

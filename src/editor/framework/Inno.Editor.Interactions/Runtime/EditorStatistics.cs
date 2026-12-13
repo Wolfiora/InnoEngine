@@ -139,7 +139,7 @@ public sealed class EditorStatistics
         }
     }
 
-    private static bool SameValue(
+    private bool SameValue(
         EditorStatistic first,
         EditorStatistic second
     ) => ReferenceEquals(first, second)

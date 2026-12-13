@@ -53,6 +53,6 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
         => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
 
-    private static GameObject[] Targets(EditorActionContext<GameObject> context)
+    private GameObject[] Targets(EditorActionContext<GameObject> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

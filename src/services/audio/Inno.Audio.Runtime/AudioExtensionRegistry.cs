@@ -111,7 +111,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
         }
     }
 
-    private static Dictionary<string, Type> Discover<TAttribute, TContract>(
+    private Dictionary<string, Type> Discover<TAttribute, TContract>(
         TypeCacheSnapshot types,
         Func<TAttribute, string> getID,
         string kind
@@ -214,7 +214,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
             }
         }
 
-        private static async Task<int> FinishReadAsync(
+        private async Task<int> FinishReadAsync(
             ValueTask<int> read,
             CancellationTokenRegistration stop
         ) {

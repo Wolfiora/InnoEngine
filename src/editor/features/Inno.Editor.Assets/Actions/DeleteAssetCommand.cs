@@ -28,6 +28,6 @@ internal sealed class DeleteAssetCommand(AssetEditingModule edits) : EditorActio
         return EditorActionResult.Success();
     }
 
-    private static IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry> context)
+    private IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry> context)
         => context.targets.All(static target => target is AssetFileEntry) ? context.targets.Cast<AssetFileEntry>().ToArray() : [];
 }

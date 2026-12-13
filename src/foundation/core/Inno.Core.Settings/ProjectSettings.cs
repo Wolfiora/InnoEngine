@@ -715,12 +715,12 @@ public sealed class ProjectSettings : IDisposable
         }
     }
 
-    private static ProjectSettingRecord? FindRecord(
+    private ProjectSettingRecord? FindRecord(
         ProjectSettingsContributor contributor,
         ProjectSettingID id
     ) => FindRecord(contributor.settings, id);
 
-    private static ProjectSettingRecord? FindRecord(
+    private ProjectSettingRecord? FindRecord(
         IEnumerable<ProjectSettingRecord> records,
         ProjectSettingID id
     ) {
@@ -740,7 +740,7 @@ public sealed class ProjectSettings : IDisposable
         return result;
     }
 
-    private static IReadOnlySet<string> ExpandContributorClosure(
+    private IReadOnlySet<string> ExpandContributorClosure(
         IReadOnlySet<string> directDependencies,
         IReadOnlyList<ProjectSettingsContributor> contributors
     ) {
@@ -760,6 +760,28 @@ public sealed class ProjectSettings : IDisposable
             result.UnionWith(graph.GetDependencies(id, recursive: true));
         }
         return result;
+    }
+
+    private bool RecordsEqual(
+        ProjectSettingRecord left,
+        ProjectSettingRecord right
+    ) => left.id == right.id
+         && left.stableTypeId == right.stableTypeId
+         && (left.propertyData ?? []).AsSpan().SequenceEqual(right.propertyData ?? []);
+
+    private void ValidateRecord(
+        ProjectSettingID id,
+        ProjectSettingsRegistry.Definition definition,
+        ProjectSettingRecord record
+    ) {
+        if (record.stableTypeId != definition.stableTypeID)
+        {
+            throw new InvalidOperationException($"Project setting '{id}' has an incompatible stable type.");
+        }
+        if (record.propertyData is null || record.propertyData.Length == 0)
+        {
+            throw new InvalidOperationException($"Project setting '{id}' contains an empty contribution payload.");
+        }
     }
 
     private static DependencyGraph<string> CreateContributorGraph(IReadOnlyList<ProjectSettingsContributor> contributors)
@@ -788,28 +810,6 @@ public sealed class ProjectSettings : IDisposable
             }
         }
         return graph;
-    }
-
-    private static bool RecordsEqual(
-        ProjectSettingRecord left,
-        ProjectSettingRecord right
-    ) => left.id == right.id
-         && left.stableTypeId == right.stableTypeId
-         && (left.propertyData ?? []).AsSpan().SequenceEqual(right.propertyData ?? []);
-
-    private static void ValidateRecord(
-        ProjectSettingID id,
-        ProjectSettingsRegistry.Definition definition,
-        ProjectSettingRecord record
-    ) {
-        if (record.stableTypeId != definition.stableTypeID)
-        {
-            throw new InvalidOperationException($"Project setting '{id}' has an incompatible stable type.");
-        }
-        if (record.propertyData is null || record.propertyData.Length == 0)
-        {
-            throw new InvalidOperationException($"Project setting '{id}' contains an empty contribution payload.");
-        }
     }
 
     private static void ValidateDocument(ProjectSettingsDocument document)

@@ -242,7 +242,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private static void DrawAccessSpans(
+    private void DrawAccessSpans(
         Grid matrix,
         RenderGraphPassSnapshot[] passes,
         RenderGraphResourceUseSnapshot[][][] uses,
@@ -282,7 +282,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private static void AddMatrixRules(
+    private void AddMatrixRules(
         Grid matrix,
         int columns,
         int rows
@@ -315,7 +315,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private static void Place(
+    private void Place(
         Grid grid,
         Control child,
         int row,
@@ -326,12 +326,12 @@ internal sealed partial class AvaloniaRenderGraphViewer
         grid.Children.Add(child);
     }
 
-    private static string AccessLabel(
+    private string AccessLabel(
         bool reads,
         bool writes
     ) => reads && writes ? "Read and write" : writes ? "Write" : "Read";
 
-    private static Dictionary<string, string> ShortNames(IEnumerable<string> names)
+    private Dictionary<string, string> ShortNames(IEnumerable<string> names)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (IGrouping<string, string> group in names.Distinct(StringComparer.Ordinal).GroupBy(LeafName, StringComparer.Ordinal))

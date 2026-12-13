@@ -281,7 +281,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         Clear(CreateSource(REFERENCE_GROUP, targetID));
     }
 
-    private static DiagnosticSource CreateSource(
+    private DiagnosticSource CreateSource(
         string group,
         Guid? targetID = null,
         string? displayName = null
@@ -292,7 +292,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         return new DiagnosticSource(id, string.IsNullOrWhiteSpace(displayName) ? group : displayName);
     }
 
-    private static Diagnostic[] CreateImportDiagnostics(AssetMeta entry)
+    private Diagnostic[] CreateImportDiagnostics(AssetMeta entry)
     {
         AssetImportStatus status = Enum.IsDefined(typeof(AssetImportStatus), entry.importStatus)
                                    ? (AssetImportStatus)entry.importStatus
@@ -316,7 +316,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         }).ToArray();
     }
 
-    private static string CreateState(
+    private string CreateState(
         AssetMeta entry,
         IReadOnlyList<Diagnostic> diagnostics
     ) => $"{entry.importStatus}:{entry.relativePath}:{string.Join('\n', diagnostics.Select(static value => value.message))}";

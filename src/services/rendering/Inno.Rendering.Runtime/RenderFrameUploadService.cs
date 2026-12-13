@@ -252,7 +252,7 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
         m_sweep = null;
     }
 
-    private static int NextPowerOfTwo(int value)
+    private int NextPowerOfTwo(int value)
     {
         int result = 1;
         while (result < value)

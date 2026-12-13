@@ -237,7 +237,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         _ => true
     };
 
-    private static (RenderGraphPassSnapshot[] passes, int[] resources) SearchMatrix(
+    private (RenderGraphPassSnapshot[] passes, int[] resources) SearchMatrix(
         RenderGraphSnapshot snapshot,
         RenderGraphPassSnapshot[] passes,
         int[] resources,

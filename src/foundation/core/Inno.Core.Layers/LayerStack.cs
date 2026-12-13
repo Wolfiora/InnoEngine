@@ -420,7 +420,7 @@ public sealed class LayerStack : IDisposable
         }
     }
 
-    private static void ThrowFailures(
+    private void ThrowFailures(
         List<Exception>? failures,
         string message
     ) {

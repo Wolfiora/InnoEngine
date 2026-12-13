@@ -306,7 +306,7 @@ internal sealed class EditorSettingValue : ISerializable
         return result;
     }
 
-    private static EditorSettingValueKind GetKind(Type type)
+    private EditorSettingValueKind GetKind(Type type)
     {
         if (type == typeof(bool))
         {

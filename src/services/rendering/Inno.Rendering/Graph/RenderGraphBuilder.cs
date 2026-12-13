@@ -472,7 +472,7 @@ public sealed partial class RenderGraphBuilder
            ? name
            : $"{string.Join('/', m_nameScopes.ConvertAll(static scope => scope.name))}/{name}";
 
-    private static void ValidateNameAndValue<T>(
+    private void ValidateNameAndValue<T>(
         string name,
         T value
     ) where T : class

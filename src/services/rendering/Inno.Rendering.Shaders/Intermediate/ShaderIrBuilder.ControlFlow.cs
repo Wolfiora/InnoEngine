@@ -172,7 +172,7 @@ public sealed partial class ShaderIrBuilder
         return new ReadOnlyDictionary<string, ShaderIrValue>(values);
     }
 
-    private static void ValidateOutputs(
+    private void ValidateOutputs(
         IReadOnlyDictionary<string, ShaderIrValue> expected,
         IReadOnlyDictionary<string, ShaderIrValue> actual
     ) {

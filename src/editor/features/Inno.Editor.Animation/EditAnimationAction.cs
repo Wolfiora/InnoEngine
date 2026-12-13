@@ -38,7 +38,7 @@ internal sealed class EditAnimationAction(AnimationDocuments documents) : Editor
         }
     }
 
-    private static void UpdateParameters(
+    private void UpdateParameters(
         AnimationAsset candidate,
         HashSet<AnimationParameter> parameters
     ) {

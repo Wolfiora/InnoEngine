@@ -263,7 +263,7 @@ public sealed class InputSnapshot
         return result;
     }
 
-    private static FrozenSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
+    private FrozenSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
         where TValue : struct, Enum
             => values is null ? FrozenSet<TValue>.Empty : values.ToFrozenSet();
 }

@@ -131,6 +131,6 @@ internal sealed partial class AvaloniaShaderInspector
         }
     }
 
-    private static bool IsPreviewFailure(Exception failure)
+    private bool IsPreviewFailure(Exception failure)
         => RetirementPendingException.Find(failure) is null && failure is InvalidOperationException or ArgumentException or FormatException;
 }

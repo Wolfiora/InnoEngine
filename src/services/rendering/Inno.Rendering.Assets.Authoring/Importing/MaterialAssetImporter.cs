@@ -82,7 +82,7 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         );
     }
 
-    private static void Validate(MaterialAsset asset)
+    private void Validate(MaterialAsset asset)
     {
         ShaderDefinition definition = asset.shader?.definition
                                       ?? throw new InvalidOperationException("A material requires a shader with a committed definition.");
@@ -119,7 +119,7 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         }
     }
 
-    private static bool IsCompatible(
+    private bool IsCompatible(
         ShaderPropertyType propertyType,
         MaterialValueKind valueKind
     ) => propertyType switch

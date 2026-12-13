@@ -97,7 +97,7 @@ public sealed partial class ShaderDocuments
         return EditorActionResult.Success();
     }
 
-    private static Guid Revision(
+    private Guid Revision(
         ShaderDocument source,
         GraphDocumentController controller
     ) {

@@ -461,7 +461,7 @@ internal sealed class SceneSystemScheduler
         m_executionSnapshot = null;
     }
 
-    private static bool IsExecutionOrderValid(SystemEntry[] entries)
+    private bool IsExecutionOrderValid(SystemEntry[] entries)
     {
         for (int i = 1; i < entries.Length; i++)
         {

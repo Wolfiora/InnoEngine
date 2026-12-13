@@ -67,7 +67,7 @@ internal sealed partial class EditorExtensionCatalog
            ? HotKeyGesture.Primary(shortcut.key, m_context.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, m_context.keyboard.superModifierLabel);
 
-    private static void ValidateActions(ActionRegistration[] actions)
+    private void ValidateActions(ActionRegistration[] actions)
     {
         foreach (IGrouping<ActionKey, ActionRegistration> group in actions.GroupBy(static value => new ActionKey(
             value.attribute.action,
@@ -91,7 +91,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static bool MayHaveEqualTargetSpecificity(
+    private bool MayHaveEqualTargetSpecificity(
         Type? left,
         Type? right
     ) {
@@ -106,7 +106,7 @@ internal sealed partial class EditorExtensionCatalog
         return left.IsInterface || right.IsInterface;
     }
 
-    private static void ValidateToolbars(
+    private void ValidateToolbars(
         IReadOnlyList<ActionRegistration> actions,
         IReadOnlyList<EditorToolbarItemAttribute> toolbars
     ) {
@@ -150,7 +150,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static void ValidateDrops(DropRegistration[] drops)
+    private void ValidateDrops(DropRegistration[] drops)
     {
         foreach (IGrouping<(Type source, Type target, string area, int priority), DropRegistration> group in drops.GroupBy(
             static value => (value.sourceType, value.targetType, value.area, value.priority)
@@ -162,7 +162,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static void ValidatePanels(PanelRegistration[] panels)
+    private void ValidatePanels(PanelRegistration[] panels)
     {
         string? duplicate = panels
             .GroupBy(static value => value.attribute.id, StringComparer.Ordinal)
@@ -173,7 +173,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static void ValidateModals(ModalRegistration[] modals)
+    private void ValidateModals(ModalRegistration[] modals)
     {
         string? duplicate = modals
             .GroupBy(static value => value.attribute.id, StringComparer.Ordinal)
@@ -184,7 +184,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static void ValidateHistoryHandlers(HistoryHandlerRegistration[] handlers)
+    private void ValidateHistoryHandlers(HistoryHandlerRegistration[] handlers)
     {
         string? duplicate = handlers
             .GroupBy(static value => value.attribute.kind, StringComparer.Ordinal)
@@ -195,7 +195,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(
+    private IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(
         IReadOnlyList<HistoryHandlerRegistration> handlers
     ) {
         var result = new Dictionary<string, EditorHistoryHandler>(handlers.Count, StringComparer.Ordinal);
@@ -206,7 +206,7 @@ internal sealed partial class EditorExtensionCatalog
         return result;
     }
 
-    private static void ValidateExtensionIDs(
+    private void ValidateExtensionIDs(
         IReadOnlyList<ModuleRegistration> modules,
         IReadOnlyList<PanelRegistration> panels
     ) {
@@ -221,7 +221,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private static StateRegistration[] CreateStateRegistrations(
+    private StateRegistration[] CreateStateRegistrations(
         IReadOnlyList<ModuleRegistration> modules,
         IReadOnlyList<PanelRegistration> panels
     ) {
@@ -261,7 +261,7 @@ internal sealed partial class EditorExtensionCatalog
         return result.OrderBy(static value => value.id, StringComparer.Ordinal).ToArray();
     }
 
-    private static StateRegistration? CreateStateRegistration(
+    private StateRegistration? CreateStateRegistration(
         string id,
         StateOwnerKind kind,
         Type type,

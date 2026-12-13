@@ -253,6 +253,6 @@ internal sealed partial class AvaloniaFileBrowser
         }
     }
 
-    private static string DragIdentity(EntryRow entry)
+    private string DragIdentity(EntryRow entry)
         => entry.child is { } child ? child.persistentID.ToString("D") : entry.reference.runtimeIdentity.ToString();
 }

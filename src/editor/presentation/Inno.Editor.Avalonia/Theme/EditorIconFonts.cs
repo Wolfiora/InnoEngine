@@ -91,7 +91,7 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
         return null;
     }
 
-    private static IconFont? Load(ArtifactLease artifact)
+    private IconFont? Load(ArtifactLease artifact)
     {
         using Stream stream = artifact.OpenRead();
         var key = new Uri($"fonts:inno-icon-{Guid.NewGuid():N}");

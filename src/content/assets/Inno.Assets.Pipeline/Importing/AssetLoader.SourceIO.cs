@@ -429,7 +429,7 @@ public sealed partial class AssetLoader
                    $"\n{entry.id}:{entry.contributor.GetType().Module.ModuleVersionId:D}:{entry.contributor.GetType().FullName}")
            );
 
-    private static string ReadStableSourceHash(
+    private string ReadStableSourceHash(
         string sourcePath,
         out AssetSourceFileStamp sourceStamp
     ) {
@@ -450,6 +450,50 @@ public sealed partial class AssetLoader
             }
         }
         throw new IOException($"Asset source '{sourcePath}' did not remain stable while its content was verified.");
+    }
+
+    private bool SourceStampMatches(
+        AssetMeta meta,
+        AssetSourceFileStamp sourceStamp
+    ) => sourceStamp.isValid
+         && meta.sourceLength == sourceStamp.length
+         && meta.sourceLastWriteUtcTicks == sourceStamp.lastWriteUtcTicks
+         && meta.sourceCreationTimeUtcTicks == sourceStamp.creationTimeUtcTicks;
+
+    private bool SourceStampMatches(
+        AssetImportDependencyData dependency,
+        AssetSourceFileStamp sourceStamp
+    ) => dependency.sourceStampValid
+         && sourceStamp.isValid
+         && dependency.sourceLength == sourceStamp.length
+         && dependency.sourceLastWriteUtcTicks == sourceStamp.lastWriteUtcTicks
+         && dependency.sourceCreationTimeUtcTicks == sourceStamp.creationTimeUtcTicks;
+
+    private void ApplySourceStamp(
+        AssetMeta meta,
+        AssetSourceFileStamp sourceStamp
+    ) {
+        if (!sourceStamp.isValid)
+        {
+            meta.sourceLength = -1;
+            meta.sourceLastWriteUtcTicks = 0;
+            meta.sourceCreationTimeUtcTicks = 0;
+            return;
+        }
+
+        meta.sourceLength = sourceStamp.length;
+        meta.sourceLastWriteUtcTicks = sourceStamp.lastWriteUtcTicks;
+        meta.sourceCreationTimeUtcTicks = sourceStamp.creationTimeUtcTicks;
+    }
+
+    private void ApplySourceStamp(
+        ref AssetImportDependencyData dependency,
+        AssetSourceFileStamp sourceStamp
+    ) {
+        dependency.sourceStampValid = sourceStamp.isValid;
+        dependency.sourceLength = sourceStamp.length;
+        dependency.sourceLastWriteUtcTicks = sourceStamp.lastWriteUtcTicks;
+        dependency.sourceCreationTimeUtcTicks = sourceStamp.creationTimeUtcTicks;
     }
 
     private static byte[] ReadStableSourceBytes(
@@ -474,50 +518,6 @@ public sealed partial class AssetLoader
         }
 
         throw new IOException($"Asset source '{sourcePath}' did not remain stable while it was read.");
-    }
-
-    private static bool SourceStampMatches(
-        AssetMeta meta,
-        AssetSourceFileStamp sourceStamp
-    ) => sourceStamp.isValid
-         && meta.sourceLength == sourceStamp.length
-         && meta.sourceLastWriteUtcTicks == sourceStamp.lastWriteUtcTicks
-         && meta.sourceCreationTimeUtcTicks == sourceStamp.creationTimeUtcTicks;
-
-    private static bool SourceStampMatches(
-        AssetImportDependencyData dependency,
-        AssetSourceFileStamp sourceStamp
-    ) => dependency.sourceStampValid
-         && sourceStamp.isValid
-         && dependency.sourceLength == sourceStamp.length
-         && dependency.sourceLastWriteUtcTicks == sourceStamp.lastWriteUtcTicks
-         && dependency.sourceCreationTimeUtcTicks == sourceStamp.creationTimeUtcTicks;
-
-    private static void ApplySourceStamp(
-        AssetMeta meta,
-        AssetSourceFileStamp sourceStamp
-    ) {
-        if (!sourceStamp.isValid)
-        {
-            meta.sourceLength = -1;
-            meta.sourceLastWriteUtcTicks = 0;
-            meta.sourceCreationTimeUtcTicks = 0;
-            return;
-        }
-
-        meta.sourceLength = sourceStamp.length;
-        meta.sourceLastWriteUtcTicks = sourceStamp.lastWriteUtcTicks;
-        meta.sourceCreationTimeUtcTicks = sourceStamp.creationTimeUtcTicks;
-    }
-
-    private static void ApplySourceStamp(
-        ref AssetImportDependencyData dependency,
-        AssetSourceFileStamp sourceStamp
-    ) {
-        dependency.sourceStampValid = sourceStamp.isValid;
-        dependency.sourceLength = sourceStamp.length;
-        dependency.sourceLastWriteUtcTicks = sourceStamp.lastWriteUtcTicks;
-        dependency.sourceCreationTimeUtcTicks = sourceStamp.creationTimeUtcTicks;
     }
 
     private static string ComputeSha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

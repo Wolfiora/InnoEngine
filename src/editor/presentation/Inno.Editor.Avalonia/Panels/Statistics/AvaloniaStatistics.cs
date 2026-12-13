@@ -68,7 +68,7 @@ internal sealed class AvaloniaStatistics : ScrollViewer
         }
     }
 
-    private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold };
+    private TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold };
 
     private sealed class Trend : Control
     {

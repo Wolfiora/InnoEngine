@@ -146,7 +146,7 @@ internal sealed class BuildCommand
         return new BuildCommand(kind, values);
     }
 
-    private static string Require(
+    private string Require(
         IReadOnlyDictionary<string, string> values,
         string key
     ) => values.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)

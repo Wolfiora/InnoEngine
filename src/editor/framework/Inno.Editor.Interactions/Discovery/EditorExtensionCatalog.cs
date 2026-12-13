@@ -439,29 +439,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
     }
 
-    private static ModuleRegistration CreateModuleRegistration(
-        Type type,
-        EditorExtensionActivator activator
-    ) {
-        Assembly assembly = type.Assembly;
-        bool classified = assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _);
-        string? pluginID = null;
-        if (classified && domain == AssemblyDomain.InnoPlugin)
-        {
-            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
-                       ?? assembly.GetName().Name;
-        }
-        return new ModuleRegistration(
-            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
-            type,
-            activator.CreateModule(type),
-            classified && domain == AssemblyDomain.InnoInternal,
-            pluginID
-        );
-    }
-
-    private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
+    private IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -495,12 +473,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return registrations;
     }
 
-    private static bool IsModuleAvailable(
-        Snapshot snapshot,
-        EditorModule module
-    ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
-
-    private static bool TryFindModule<TModule>(
+    private bool TryFindModule<TModule>(
         Snapshot? snapshot,
         [NotNullWhen(true)] out TModule? module
     ) where TModule : class
@@ -522,7 +495,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return false;
     }
 
-    private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
+    private TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
         where TPlacement : Attribute
             => types.GetTypesWithAttribute<TPlacement>()
                 .Select(typeRef => typeRef.Resolve(types))
@@ -530,6 +503,51 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                 .OrderBy(static type => type.FullName, StringComparer.Ordinal)
                 .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
                 .ToArray();
+
+    private void AttemptCleanup(
+        Action action,
+        List<Exception> failures
+    ) {
+        try
+        {
+            action();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+    }
+
+    private static ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        Assembly assembly = type.Assembly;
+        bool classified = assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            classified && domain == AssemblyDomain.InnoInternal,
+            pluginID
+        );
+    }
+
+    private static bool IsModuleAvailable(
+        Snapshot snapshot,
+        EditorModule module
+    ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
 
     private static StateRegistration[] GetAvailableState(Snapshot snapshot)
         => snapshot.state
@@ -549,24 +567,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     private static PanelRegistration[] GetAvailablePanels(Snapshot snapshot)
         => snapshot.panels.Where(registration => !snapshot.quarantinedPanels.Contains(registration.panel)).ToArray();
-
-    private static void AttemptCleanup(
-        Action action,
-        List<Exception> failures
-    ) {
-        try
-        {
-            action();
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            failures.Add(exception);
-        }
-    }
 
     private static IEnumerable<MenuSourceRegistration> CreateMenuSourceRegistrations(
         Type type,

@@ -291,7 +291,7 @@ public sealed class EditorViewportNavigationState
         isInitialized = true;
     }
 
-    private static void ValidateFinite(
+    private void ValidateFinite(
         Vector3 value,
         string parameterName
     ) {
@@ -301,7 +301,7 @@ public sealed class EditorViewportNavigationState
         }
     }
 
-    private static void ValidateFinite(
+    private void ValidateFinite(
         Quaternion value,
         string parameterName
     ) {
@@ -314,7 +314,7 @@ public sealed class EditorViewportNavigationState
         }
     }
 
-    private static void ValidateRotation(
+    private void ValidateRotation(
         Quaternion value,
         string parameterName
     ) {

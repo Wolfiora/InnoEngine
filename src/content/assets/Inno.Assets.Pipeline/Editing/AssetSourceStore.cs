@@ -124,7 +124,7 @@ public sealed class AssetSourceStore
                ?? throw new InvalidOperationException($"Asset source mount '{path.source}' is unavailable.");
     }
 
-    private static void ReplaceExisting(
+    private void ReplaceExisting(
         string destination,
         byte[] bytes,
         string expectedHash
@@ -155,5 +155,5 @@ public sealed class AssetSourceStore
         }
     }
 
-    private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    private string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 }

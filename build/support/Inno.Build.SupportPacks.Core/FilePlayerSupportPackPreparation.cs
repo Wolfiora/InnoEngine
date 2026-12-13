@@ -346,7 +346,7 @@ public sealed class FilePlayerSupportPackPreparation
         await ProductNativeDeployment.StageAsync(products, m_nativePlan, staging, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async ValueTask CopyNativeToTemplateAsync(
+    private async ValueTask CopyNativeToTemplateAsync(
         string staging,
         string playerDirectory,
         CancellationToken cancellationToken

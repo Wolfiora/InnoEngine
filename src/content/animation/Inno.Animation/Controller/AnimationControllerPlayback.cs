@@ -440,7 +440,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         return true;
     }
 
-    private static bool AccumulateTrack(
+    private bool AccumulateTrack(
         AnimationMotion? motion,
         double elapsed,
         double duration,
@@ -465,13 +465,13 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         return true;
     }
 
-    private static double TimeAtPhase(
+    private double TimeAtPhase(
         AnimationMotion motion,
         double elapsed,
         double duration
     ) => Math.Min(double.MaxValue, elapsed * (motion.duration / duration));
 
-    private static double AdvanceMotion(
+    private double AdvanceMotion(
         double elapsed,
         double seconds,
         float speed

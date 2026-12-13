@@ -620,6 +620,28 @@ public sealed class AssetFileSystem : IDisposable
         return path.ToString();
     }
 
+    private string GetParentPath(string relativePath)
+    {
+        AssetPath path = AssetPath.Parse(relativePath ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(path.localPath))
+        {
+            return string.Empty;
+        }
+
+        int lastSeparator = path.localPath.LastIndexOf('/');
+        string parent = lastSeparator < 0 ? string.Empty : path.localPath[..lastSeparator];
+
+        return new AssetPath(path.source, parent).ToString();
+    }
+
+    private string CombineLocalPath(
+        string a,
+        string b
+    ) => NormalizeLocalPath(Path.Combine(NormalizeLocalPath(a), NormalizeLocalPath(b)));
+
+    private string NormalizeLocalPath(string relativePath)
+        => new AssetPath(AssetSourceID.project, relativePath ?? string.Empty).localPath;
+
     private static Guid CreateFallbackPersistentID(string path)
     {
         byte[] pathBytes = Encoding.UTF8.GetBytes(path);
@@ -640,28 +662,6 @@ public sealed class AssetFileSystem : IDisposable
         SHA256.HashData(input, hash);
         return new Guid(hash[..16]);
     }
-
-    private static string GetParentPath(string relativePath)
-    {
-        AssetPath path = AssetPath.Parse(relativePath ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(path.localPath))
-        {
-            return string.Empty;
-        }
-
-        int lastSeparator = path.localPath.LastIndexOf('/');
-        string parent = lastSeparator < 0 ? string.Empty : path.localPath[..lastSeparator];
-
-        return new AssetPath(path.source, parent).ToString();
-    }
-
-    private static string CombineLocalPath(
-        string a,
-        string b
-    ) => NormalizeLocalPath(Path.Combine(NormalizeLocalPath(a), NormalizeLocalPath(b)));
-
-    private static string NormalizeLocalPath(string relativePath)
-        => new AssetPath(AssetSourceID.project, relativePath ?? string.Empty).localPath;
 
     private readonly record struct SourceEntry(
         AssetPath path,

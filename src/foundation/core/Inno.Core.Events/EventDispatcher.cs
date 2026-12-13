@@ -203,7 +203,7 @@ public sealed class EventDispatcher
         }
     }
 
-    private static void SortHubs(List<EventHub> hubs)
+    private void SortHubs(List<EventHub> hubs)
         => hubs.Sort(static (
             a,
             b

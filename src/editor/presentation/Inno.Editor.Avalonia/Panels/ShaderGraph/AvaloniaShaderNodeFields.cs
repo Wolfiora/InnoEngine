@@ -471,7 +471,7 @@ internal sealed class AvaloniaShaderNodeFields(
         }
     }
 
-    private static void AddField(
+    private void AddField(
         StackPanel content,
         string label,
         Control field

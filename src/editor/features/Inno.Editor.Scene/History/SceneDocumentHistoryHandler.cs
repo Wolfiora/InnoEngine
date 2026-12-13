@@ -181,7 +181,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
         return EditorHistoryResult.Success();
     }
 
-    private static void RollbackDocument(
+    private void RollbackDocument(
         EditorSceneWorkspace workspace,
         Guid sceneID,
         DocumentMutation mutation,

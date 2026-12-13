@@ -441,7 +441,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         m_log.Write(LogLevel.Error, "{0} failed:{1}{2}", [operation, Environment.NewLine, message]);
     }
 
-    private static void RequireRetiredOutcome(Task? task)
+    private void RequireRetiredOutcome(Task? task)
     {
         if (task?.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
         {

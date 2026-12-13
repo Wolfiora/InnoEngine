@@ -332,7 +332,7 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private static void SelectCurrent(
+    private void SelectCurrent(
         string targetRoot,
         string fingerprint
     ) {
@@ -343,7 +343,7 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private static async ValueTask VerifySelectionInputsAsync(
+    private async ValueTask VerifySelectionInputsAsync(
         Func<CancellationToken, ValueTask> verifyInputs,
         CancellationToken cancellationToken
     ) {
@@ -357,7 +357,7 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private static PlayerSupportPackLease AcquireArtifact(
+    private PlayerSupportPackLease AcquireArtifact(
         string directory,
         string fingerprint,
         BuildTargetID target,
@@ -394,9 +394,9 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private static string GetLeasePath(string directory) => directory + ".read.lock";
+    private string GetLeasePath(string directory) => directory + ".read.lock";
 
-    private static void ValidateDirectory(
+    private void ValidateDirectory(
         string directory,
         BuildTargetID target,
         IPlayerSupportPackValidator validator
@@ -436,7 +436,7 @@ public sealed class PlayerSupportPackCatalog
         validator.Validate(directory);
     }
 
-    private static string ComputeFingerprint(
+    private string ComputeFingerprint(
         string directory,
         CancellationToken cancellationToken
     ) {

@@ -187,7 +187,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
         _ => null
     };
 
-    private static string GetValue(
+    private string GetValue(
         EngineObject target,
         SceneScalarKind kind
     ) => kind switch
@@ -200,7 +200,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
         _ => throw new InvalidOperationException($"Unsupported scene scalar '{kind}'.")
     };
 
-    private static void SetValue(
+    private void SetValue(
         EngineObject target,
         SceneScalarKind kind,
         string value

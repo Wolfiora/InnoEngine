@@ -191,7 +191,7 @@ public sealed class EditorTypeIconCatalog : EditorModule
         }
     }
 
-    private static Dictionary<Guid, string> ReadTypeIcons(TypeCacheSnapshot snapshot)
+    private Dictionary<Guid, string> ReadTypeIcons(TypeCacheSnapshot snapshot)
     {
         Dictionary<Guid, string> icons = [];
         AddBuiltIn<SceneAsset>(IconIDs.SCENE);

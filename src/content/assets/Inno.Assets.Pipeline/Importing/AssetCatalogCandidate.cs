@@ -72,7 +72,7 @@ public sealed class AssetCatalogCandidate : IDisposable
 
     private void EnsureOpen() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
-    private static void DeleteCandidateRoot(string candidateLibraryRoot)
+    private void DeleteCandidateRoot(string candidateLibraryRoot)
     {
         if (!Directory.Exists(candidateLibraryRoot))
         {

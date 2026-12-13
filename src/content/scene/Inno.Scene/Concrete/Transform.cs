@@ -356,12 +356,12 @@ public sealed class Transform : GameComponent
         }
     }
 
-    private static float SafeDivide(
+    private float SafeDivide(
         float numerator,
         float denominator
     ) => MathHelper.AlmostEquals(denominator, 0f) ? 0f : numerator / denominator;
 
-    private static void EnsureInvertible(Matrix matrix)
+    private void EnsureInvertible(Matrix matrix)
     {
         if (MathF.Abs(Matrix.Determinant(matrix)) < MathHelper.TOLERANCE)
         {

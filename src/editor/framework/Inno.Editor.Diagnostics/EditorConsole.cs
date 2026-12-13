@@ -225,7 +225,7 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
         }
     }
 
-    private static EditorConsoleOccurrence FromLog(
+    private EditorConsoleOccurrence FromLog(
         long sequence,
         LogEntry entry
     ) => new(
@@ -245,7 +245,7 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
         entry.sessionID
     );
 
-    private static EditorConsoleOccurrence FromDiagnostic(
+    private EditorConsoleOccurrence FromDiagnostic(
         long sequence,
         DiagnosticReport report,
         Diagnostic diagnostic

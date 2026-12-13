@@ -180,7 +180,7 @@ internal sealed class EditorMenuCatalog(
         return result.AsReadOnly();
     }
 
-    private static Placement CreatePlacement(
+    private Placement CreatePlacement(
         string path,
         string? actionID,
         int order,
@@ -195,7 +195,7 @@ internal sealed class EditorMenuCatalog(
         return new Placement(string.Join('/', segments), segments, actionID, order, separatorBefore, argument);
     }
 
-    private static void AddPlacement(
+    private void AddPlacement(
         MutableNode root,
         Placement placement
     ) {
@@ -219,19 +219,7 @@ internal sealed class EditorMenuCatalog(
         current.placements.Add(placement);
     }
 
-    private static TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
-        => nodes.OrderBy(static value => value.order)
-            .ThenBy(static value => value.label, StringComparer.Ordinal)
-            .Select(static node => new TemplateNode(
-                node.label,
-                node.order,
-                node.separatorBefore,
-                node.placements.OrderBy(static placement => placement.order).ToArray(),
-                FreezeTemplate(node.children.Values)
-            ))
-            .ToArray();
-
-    private static TemplateNode[] Merge(
+    private TemplateNode[] Merge(
         TemplateNode[] nodes,
         Placement placement,
         int depth
@@ -278,6 +266,18 @@ internal sealed class EditorMenuCatalog(
         ) => left.order != right.order ? left.order.CompareTo(right.order) : StringComparer.Ordinal.Compare(left.label, right.label));
         return result;
     }
+
+    private static TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
+        => nodes.OrderBy(static value => value.order)
+            .ThenBy(static value => value.label, StringComparer.Ordinal)
+            .Select(static node => new TemplateNode(
+                node.label,
+                node.order,
+                node.separatorBefore,
+                node.placements.OrderBy(static placement => placement.order).ToArray(),
+                FreezeTemplate(node.children.Values)
+            ))
+            .ToArray();
 
     private sealed record Placement(
         string path,

@@ -149,7 +149,7 @@ public sealed class RestoreOwnedProjectTask : Task, ICancelableTask
         }
     }
 
-    private static void Apply(
+    private void Apply(
         IEnumerable<string> declarations,
         IDictionary properties
     ) {

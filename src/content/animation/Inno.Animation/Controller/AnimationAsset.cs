@@ -186,7 +186,7 @@ public sealed class AnimationAsset : AssetObject
         }
     }
 
-    private static HashSet<Guid> CollectIDs<T>(
+    private HashSet<Guid> CollectIDs<T>(
         IEnumerable<T>? items,
         Func<T, Guid> getID
     ) {

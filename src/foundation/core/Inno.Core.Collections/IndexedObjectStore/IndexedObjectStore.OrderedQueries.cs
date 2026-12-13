@@ -308,7 +308,7 @@ public sealed partial class IndexedObjectStore<T>
         return null;
     }
 
-    private static IReadOnlyList<T> SelectOrderedItems<TKey>(List<OrderedCandidate<TKey>> candidates)
+    private IReadOnlyList<T> SelectOrderedItems<TKey>(List<OrderedCandidate<TKey>> candidates)
         where TKey : notnull
     {
         var result = new T[candidates.Count];
@@ -319,7 +319,7 @@ public sealed partial class IndexedObjectStore<T>
         return result;
     }
 
-    private static void SortOrderedCandidates<TKey>(
+    private void SortOrderedCandidates<TKey>(
         IndexedObjectIndex<T, TKey> index,
         List<OrderedCandidate<TKey>> candidates
     ) where TKey : notnull

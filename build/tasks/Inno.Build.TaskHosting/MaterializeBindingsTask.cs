@@ -178,7 +178,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
         ).AsTask().GetAwaiter().GetResult();
     }
 
-    private static bool SamePath(
+    private bool SamePath(
         string left,
         string right
     ) => string.Equals(

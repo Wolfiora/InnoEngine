@@ -596,7 +596,7 @@ public sealed partial class AssetLoader
         }
     }
 
-    private static async ValueTask<AssetObject?> AwaitSharedLoadAsync(
+    private async ValueTask<AssetObject?> AwaitSharedLoadAsync(
         Task<AssetObject?> operation,
         Type requestedAssetType,
         CancellationToken cancellationToken

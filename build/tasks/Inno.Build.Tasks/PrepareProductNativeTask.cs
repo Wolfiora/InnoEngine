@@ -237,7 +237,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
         }
     }
 
-    private static FileLease AcquirePreparation(
+    private FileLease AcquirePreparation(
         IBuildEngine4 engine,
         string path,
         CancellationToken cancellationToken

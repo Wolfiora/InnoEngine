@@ -310,7 +310,7 @@ internal sealed partial class AvaloniaShaderInspector
         content.Children.Add(AvaloniaInspectorControls.CreatePropertyRow("Target", choice));
     }
 
-    private static string DescribeEndpoint(
+    private string DescribeEndpoint(
         GraphDocument graph,
         GraphEndpoint endpoint,
         ShaderGraphLabels? labels
@@ -321,7 +321,7 @@ internal sealed partial class AvaloniaShaderInspector
                : port;
     }
 
-    private static void AddInspectorText(
+    private void AddInspectorText(
         StackPanel content,
         string text,
         bool secondary = false

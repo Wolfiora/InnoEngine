@@ -267,7 +267,7 @@ public sealed partial class SceneEdits
         string propertyName
     ) => m_workspace.serialization.GetProperties((ISerializable)target).Single(value => value.name == propertyName);
 
-    private static void ValidateComponent(
+    private void ValidateComponent(
         Type type,
         string componentName
     ) {

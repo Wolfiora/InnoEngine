@@ -334,7 +334,7 @@ public sealed class EditorModalExtension
         m_quarantine(exception);
     }
 
-    private static void ValidateContentSize(Vector2? contentSize)
+    private void ValidateContentSize(Vector2? contentSize)
     {
         if (contentSize is Vector2 size
             && (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X < 0f || size.Y < 0f)

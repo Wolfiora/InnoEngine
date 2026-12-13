@@ -462,7 +462,7 @@ public sealed class SerializationWriter
 
     private string AppendPath(string name) => Previous(name)?.capturePath ?? (path == "$" ? $"$.{name}" : $"{path}.{name}");
 
-    private static void ValidateName(string name)
+    private void ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
         {

@@ -110,7 +110,7 @@ internal sealed class EditorExecutionContent(
             .GetResult();
     }
 
-    private static void DeleteRaw(string raw)
+    private void DeleteRaw(string raw)
     {
         if (Directory.Exists(raw))
         {

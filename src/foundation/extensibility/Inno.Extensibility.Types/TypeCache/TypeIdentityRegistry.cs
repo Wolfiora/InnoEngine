@@ -421,7 +421,7 @@ internal sealed class TypeIdentityRegistry
         return $"{assemblyName}:{typeName}";
     }
 
-    private static int AllocateRuntimeTypeID()
+    private int AllocateRuntimeTypeID()
     {
         int runtimeID = Interlocked.Increment(ref s_nextRuntimeTypeID);
         if (runtimeID <= 0)
@@ -431,13 +431,13 @@ internal sealed class TypeIdentityRegistry
         return runtimeID;
     }
 
-    private static Guid CreateDeterministicStableID(Type type)
+    private Guid CreateDeterministicStableID(Type type)
     {
         string key = GetTypeLockKey(type);
         return CreateGuidV5(STABLE_NAMESPACE_GUID, key);
     }
 
-    private static IReadOnlyDictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>
+    private IReadOnlyDictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>
         BuildGeneratedMappings(IReadOnlyList<Type> sourceTypes)
     {
         var result = new Dictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>();
@@ -487,7 +487,7 @@ internal sealed class TypeIdentityRegistry
         return result;
     }
 
-    private static GeneratedStableTypeMapping ParseGeneratedMapping(
+    private GeneratedStableTypeMapping ParseGeneratedMapping(
         string assemblyName,
         string? value
     ) {
@@ -501,7 +501,7 @@ internal sealed class TypeIdentityRegistry
         return new GeneratedStableTypeMapping(parts[1], parts[0]);
     }
 
-    private static Guid CreateGuidV5(
+    private Guid CreateGuidV5(
         Guid namespaceID,
         string name
     ) {
@@ -525,7 +525,7 @@ internal sealed class TypeIdentityRegistry
         return new Guid(guidBytes);
     }
 
-    private static void SwapGuidByteOrder(byte[] guidBytes)
+    private void SwapGuidByteOrder(byte[] guidBytes)
     {
         (guidBytes[0], guidBytes[3]) = (guidBytes[3], guidBytes[0]);
         (guidBytes[1], guidBytes[2]) = (guidBytes[2], guidBytes[1]);

@@ -61,7 +61,7 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
         return found;
     }
 
-    private static Entry Decode(EditorHistoryChange change)
+    private Entry Decode(EditorHistoryChange change)
     {
         Entry entry = JsonSerializer.Deserialize<Entry>(change.payload.ReadBytes());
         if (entry.scene == Guid.Empty || entry.component == Guid.Empty || entry.asset == Guid.Empty || entry.parameter == Guid.Empty

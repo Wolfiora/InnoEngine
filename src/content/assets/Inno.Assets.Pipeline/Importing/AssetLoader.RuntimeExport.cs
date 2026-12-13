@@ -336,7 +336,7 @@ public sealed partial class AssetLoader
         throw new InvalidDataException($"Read-only Asset Source candidate contains failed imports: {details}");
     }
 
-    private static string IdentifyRuntimeContent(
+    private string IdentifyRuntimeContent(
         AssetRecord[] exported,
         SerializationGeneration serialization,
         CancellationToken cancellationToken

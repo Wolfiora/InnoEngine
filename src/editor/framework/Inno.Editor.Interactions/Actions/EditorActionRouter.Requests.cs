@@ -203,7 +203,7 @@ internal sealed partial class EditorActionRouter
         return null;
     }
 
-    private static string DescribeMismatch(
+    private string DescribeMismatch(
         EditorActionRequest request,
         IReadOnlyList<object> targets,
         IReadOnlyList<EditorExtensionCatalog.ActionRegistration> declared

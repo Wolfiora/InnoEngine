@@ -163,21 +163,7 @@ internal sealed class AvaloniaEditorModules : TreeView
         }
     }
 
-    private static TreeViewItem CreateFolder(
-        string label,
-        bool expanded = true
-    ) => new()
-    {
-        Header = new TextBlock
-        {
-            Text = label,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        },
-        IsExpanded = expanded
-    };
-
-    private static IEnumerable<TreeViewItem> VisibleModuleRows(IEnumerable<TreeViewItem> nodes)
+    private IEnumerable<TreeViewItem> VisibleModuleRows(IEnumerable<TreeViewItem> nodes)
     {
         foreach (TreeViewItem node in nodes)
         {
@@ -194,4 +180,18 @@ internal sealed class AvaloniaEditorModules : TreeView
             }
         }
     }
+
+    private static TreeViewItem CreateFolder(
+        string label,
+        bool expanded = true
+    ) => new()
+    {
+        Header = new TextBlock
+        {
+            Text = label,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        },
+        IsExpanded = expanded
+    };
 }

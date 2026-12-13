@@ -577,6 +577,12 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         return false;
     }
 
+    private IOrderedEnumerable<AssetFileEntry> OrderEntries(IEnumerable<AssetFileEntry> entries)
+        => entries.Where(static entry => entry.identity.runtimeIdentity.HasValue)
+            .OrderByDescending(static entry => entry.isDirectory)
+            .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static entry => entry.name, StringComparer.Ordinal);
+
     private static EntryRow CreateChildEntry(
         EditorTypeIcons icons,
         EntryRow primary,
@@ -593,12 +599,6 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         location,
         child
     );
-
-    private static IOrderedEnumerable<AssetFileEntry> OrderEntries(IEnumerable<AssetFileEntry> entries)
-        => entries.Where(static entry => entry.identity.runtimeIdentity.HasValue)
-            .OrderByDescending(static entry => entry.isDirectory)
-            .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static entry => entry.name, StringComparer.Ordinal);
 
     private static EntryRow CreateEntry(
         EditorTypeIcons icons,

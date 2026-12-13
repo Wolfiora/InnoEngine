@@ -442,7 +442,7 @@ public sealed partial class SceneEdits
         }
     }
 
-    private static IReadOnlyList<SerializationPropertySnapshot> OrderPropertySnapshots(
+    private IReadOnlyList<SerializationPropertySnapshot> OrderPropertySnapshots(
         IReadOnlyList<SerializationPropertySnapshot> snapshots,
         string primaryPropertyName
     ) => snapshots

@@ -78,7 +78,7 @@ public sealed class ContentPackIndex
         out ContentEntry? entry
     ) => m_byKey.TryGetValue(key, out entry);
 
-    private static void ValidateTree(List<ContentEntry> entries)
+    private void ValidateTree(List<ContentEntry> entries)
     {
         HashSet<string> files = entries.Select(static entry => entry.key.value!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

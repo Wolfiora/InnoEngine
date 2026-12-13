@@ -988,7 +988,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
 
-    private static string GetBundleRoot(string key)
+    private string GetBundleRoot(string key)
         => "Artifacts/" + key[..2].ToLowerInvariant() + "/" + key[2..4].ToLowerInvariant() + "/" + key;
 
     private sealed class PreparedAssetResolver(AssetDatabase owner) : IAssetReferenceResolver

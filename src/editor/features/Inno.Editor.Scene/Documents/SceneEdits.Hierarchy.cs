@@ -151,7 +151,7 @@ public sealed partial class SceneEdits
         }
     }
 
-    private static SceneObjectPlacement[] CapturePlacements(IReadOnlyList<GameObject> gameObjects)
+    private SceneObjectPlacement[] CapturePlacements(IReadOnlyList<GameObject> gameObjects)
     {
         var placements = new SceneObjectPlacement[gameObjects.Count];
         for (int i = 0; i < gameObjects.Count; i++)

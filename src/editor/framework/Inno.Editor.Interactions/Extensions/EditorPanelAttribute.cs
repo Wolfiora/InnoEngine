@@ -87,7 +87,7 @@ public sealed class EditorPanelAttribute : Attribute
     /// </summary>
     public bool separatorBefore { get; }
 
-    private static string NormalizeMenuPath(string path)
+    private string NormalizeMenuPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {

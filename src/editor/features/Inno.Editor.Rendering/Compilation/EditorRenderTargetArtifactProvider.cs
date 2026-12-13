@@ -546,7 +546,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         }
     }
 
-    private static void Retire(
+    private void Retire(
         Task? task,
         CancellationTokenSource? cancellation
     ) {

@@ -802,6 +802,21 @@ internal sealed class EditorHost : ShellHost
 
     private void BootLog(string message) => AppendBootLog(m_bootLogPath, message);
 
+    private string FindDefaultStartupScene(AssetPipeline assets)
+    {
+        foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
+            .Where(static entry => entry.source == AssetSourceID.project)
+            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
+            .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
+        ) {
+            if (assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))
+            {
+                return entry.assetPath.ToString();
+            }
+        }
+        return string.Empty;
+    }
+
     private static string PrepareProjectDirectory(string projectDirectory)
     {
         if (string.IsNullOrWhiteSpace(projectDirectory))
@@ -815,21 +830,6 @@ internal sealed class EditorHost : ShellHost
         }
         Directory.CreateDirectory(normalizedPath);
         return normalizedPath;
-    }
-
-    private static string FindDefaultStartupScene(AssetPipeline assets)
-    {
-        foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == AssetSourceID.project)
-            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
-            .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
-        ) {
-            if (assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))
-            {
-                return entry.assetPath.ToString();
-            }
-        }
-        return string.Empty;
     }
 
     private static void AppendBootLog(

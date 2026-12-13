@@ -127,13 +127,13 @@ internal sealed class InspectorColorSurface(InspectorColorSurfaceKind kind) : Co
         args.Handled = true;
     }
 
-    private static LinearGradientBrush Gradient(
+    private LinearGradientBrush Gradient(
         Color left,
         Color right,
         RelativePoint end
     ) => new() { StartPoint = TOP, EndPoint = end, GradientStops = [new GradientStop(left, 0), new GradientStop(right, 1)] };
 
-    private static void DrawChecks(
+    private void DrawChecks(
         DrawingContext context,
         Rect rect
     ) {

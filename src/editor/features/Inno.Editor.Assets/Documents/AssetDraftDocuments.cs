@@ -635,7 +635,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         }
     }
 
-    private static bool Recoverable(Exception error)
+    private bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
            && RetirementPendingException.Find(error) is null;
 

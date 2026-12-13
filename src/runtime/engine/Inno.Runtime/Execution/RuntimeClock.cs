@@ -106,7 +106,7 @@ internal sealed class RuntimeClock
 
     internal void SetPaused(bool value) => isPaused = value;
 
-    private static float ReadDuration(BinaryReader reader)
+    private float ReadDuration(BinaryReader reader)
     {
         float value = reader.ReadSingle();
         return float.IsFinite(value) && value >= 0f

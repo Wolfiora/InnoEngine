@@ -779,7 +779,7 @@ public sealed partial class AssetEditingModule : EditorModule
         }
     }
 
-    private static void RollbackAndRethrow(
+    private void RollbackAndRethrow(
         Exception failure,
         Action rollback
     ) {
@@ -799,7 +799,7 @@ public sealed partial class AssetEditingModule : EditorModule
         ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
-    private static EditorValidationResult ToEditorValidation(AssetOperationValidation validation)
+    private EditorValidationResult ToEditorValidation(AssetOperationValidation validation)
         => new(validation.isValid, validation.message);
 
     private static string Normalize(string? path) => string.IsNullOrWhiteSpace(path) ? string.Empty : path.Replace('\\', '/').Trim('/');

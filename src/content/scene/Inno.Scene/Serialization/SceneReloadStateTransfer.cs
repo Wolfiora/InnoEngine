@@ -471,6 +471,99 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         }
     }
 
+    private void RestorePreviousLifecycleState(
+        SceneState sceneState,
+        ref List<Exception>? failures
+    ) {
+        foreach (ObjectState state in sceneState.states)
+        {
+            if (state.target is not ISceneLifecycleObject lifecycle
+                || lifecycle.lifecycleWasEnabled == state.lifecycleWasEnabled
+            ) {
+                continue;
+            }
+
+            lifecycle.lifecycleWasEnabled = state.lifecycleWasEnabled;
+            try
+            {
+                if (state.lifecycleWasEnabled)
+                {
+                    lifecycle.DispatchEnable();
+                }
+                else
+                {
+                    lifecycle.DispatchDisable();
+                }
+            }
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                failures ??= [];
+                failures.Add(
+                    new InvalidOperationException(
+                        $"Lifecycle compensation failed for '{state.target.GetType().FullName}'.",
+                        exception
+                    )
+                );
+            }
+        }
+    }
+
+    private void CopyLifecycle(
+        EngineObject previous,
+        EngineObject replacement
+    ) {
+        if (previous is GameBehavior previousBehavior && replacement is GameBehavior replacementBehavior)
+        {
+            replacementBehavior.enabled = previousBehavior.enabled;
+            replacementBehavior.lifecycleWasEnabled = false;
+            replacementBehavior.lifecycleAwakeCalled = previousBehavior.lifecycleAwakeCalled;
+            replacementBehavior.lifecycleStartCalled = previousBehavior.lifecycleStartCalled;
+            return;
+        }
+        if (previous is GameSystem previousSystem && replacement is GameSystem replacementSystem)
+        {
+            replacementSystem.enabled = previousSystem.enabled;
+            replacementSystem.lifecycleAwakeCalled = previousSystem.lifecycleAwakeCalled;
+            replacementSystem.lifecycleStartCalled = previousSystem.lifecycleStartCalled;
+            replacementSystem.lifecycleWasEnabled = false;
+        }
+    }
+
+    private string GetTypeDisplayName(Type type) => type.FullName ?? type.Name;
+
+    private Type? ResolveCandidateType(
+        ObjectState state,
+        TypeCacheReloadContext context
+    ) {
+        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameComponent);
+        Type? candidate = null;
+        if (state.target is MissingGameComponent or MissingGameSystem)
+        {
+            _ = TryResolve(state.logicalType, context.candidate, out candidate);
+        }
+        else if (context.IsRetired(state.activeType)
+                 && context.TryResolveReplacement(state.activeType, out TypeRef replacement)
+        ) {
+            candidate = replacement.Resolve(context.candidate);
+        }
+        if (candidate is null)
+        {
+            return null;
+        }
+        if (!requiredBase.IsAssignableFrom(candidate) || candidate.IsAbstract
+            || candidate == typeof(MissingGameComponent) || candidate == typeof(MissingGameSystem)
+        ) {
+            throw new InvalidOperationException(
+                $"Stable type id '{state.logicalType.stableID:D}' resolves to invalid replacement '{candidate.FullName}'."
+            );
+        }
+        return candidate;
+    }
+
     private static ObjectState CaptureState(
         EngineObject target,
         TypeCacheSnapshot types,
@@ -513,68 +606,6 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             data,
             dependencies.dependencies.ToArray()
         );
-    }
-
-    private static void RestorePreviousLifecycleState(
-        SceneState sceneState,
-        ref List<Exception>? failures
-    ) {
-        foreach (ObjectState state in sceneState.states)
-        {
-            if (state.target is not ISceneLifecycleObject lifecycle
-                || lifecycle.lifecycleWasEnabled == state.lifecycleWasEnabled
-            ) {
-                continue;
-            }
-
-            lifecycle.lifecycleWasEnabled = state.lifecycleWasEnabled;
-            try
-            {
-                if (state.lifecycleWasEnabled)
-                {
-                    lifecycle.DispatchEnable();
-                }
-                else
-                {
-                    lifecycle.DispatchDisable();
-                }
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                failures ??= [];
-                failures.Add(
-                    new InvalidOperationException(
-                        $"Lifecycle compensation failed for '{state.target.GetType().FullName}'.",
-                        exception
-                    )
-                );
-            }
-        }
-    }
-
-    private static void CopyLifecycle(
-        EngineObject previous,
-        EngineObject replacement
-    ) {
-        if (previous is GameBehavior previousBehavior && replacement is GameBehavior replacementBehavior)
-        {
-            replacementBehavior.enabled = previousBehavior.enabled;
-            replacementBehavior.lifecycleWasEnabled = false;
-            replacementBehavior.lifecycleAwakeCalled = previousBehavior.lifecycleAwakeCalled;
-            replacementBehavior.lifecycleStartCalled = previousBehavior.lifecycleStartCalled;
-            return;
-        }
-        if (previous is GameSystem previousSystem && replacement is GameSystem replacementSystem)
-        {
-            replacementSystem.enabled = previousSystem.enabled;
-            replacementSystem.lifecycleAwakeCalled = previousSystem.lifecycleAwakeCalled;
-            replacementSystem.lifecycleStartCalled = previousSystem.lifecycleStartCalled;
-            replacementSystem.lifecycleWasEnabled = false;
-        }
     }
 
     private static void ValidateMultiplicity(
@@ -674,37 +705,6 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             inherit: !isSystem
         );
         return new ActiveTypeInfo(activeTypeRef, activeType.FullName ?? activeType.Name, allowsMultiple);
-    }
-
-    private static string GetTypeDisplayName(Type type) => type.FullName ?? type.Name;
-
-    private static Type? ResolveCandidateType(
-        ObjectState state,
-        TypeCacheReloadContext context
-    ) {
-        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameComponent);
-        Type? candidate = null;
-        if (state.target is MissingGameComponent or MissingGameSystem)
-        {
-            _ = TryResolve(state.logicalType, context.candidate, out candidate);
-        }
-        else if (context.IsRetired(state.activeType)
-                 && context.TryResolveReplacement(state.activeType, out TypeRef replacement)
-        ) {
-            candidate = replacement.Resolve(context.candidate);
-        }
-        if (candidate is null)
-        {
-            return null;
-        }
-        if (!requiredBase.IsAssignableFrom(candidate) || candidate.IsAbstract
-            || candidate == typeof(MissingGameComponent) || candidate == typeof(MissingGameSystem)
-        ) {
-            throw new InvalidOperationException(
-                $"Stable type id '{state.logicalType.stableID:D}' resolves to invalid replacement '{candidate.FullName}'."
-            );
-        }
-        return candidate;
     }
 
     private static bool TryResolve(

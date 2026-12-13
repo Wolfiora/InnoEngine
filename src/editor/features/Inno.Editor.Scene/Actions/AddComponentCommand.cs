@@ -59,6 +59,6 @@ internal sealed class AddComponentCommand(
         return EditorActionResult.Success(created.ToArray());
     }
 
-    private static IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
+    private IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

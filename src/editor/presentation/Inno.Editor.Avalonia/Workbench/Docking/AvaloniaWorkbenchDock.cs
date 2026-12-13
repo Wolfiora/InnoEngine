@@ -597,6 +597,18 @@ internal sealed class AvaloniaWorkbenchDock
         string id
     ) => m_regions.FirstOrDefault(region => region.root.Windows?.Contains(window) == true) ?? Home(id);
 
+    private void SetRoot(
+        Region region,
+        IRootDock root
+    ) {
+        root.EnableGlobalDocking = true;
+        region.root = root;
+        if (region.control.Layout is not null)
+        {
+            region.control.Layout = root;
+        }
+    }
+
     private static void FitFloatingPlacement(
         HostWindow host,
         Window owner
@@ -631,18 +643,6 @@ internal sealed class AvaloniaWorkbenchDock
         if (x != position.X || y != position.Y)
         {
             host.SetPosition(x, y);
-        }
-    }
-
-    private static void SetRoot(
-        Region region,
-        IRootDock root
-    ) {
-        root.EnableGlobalDocking = true;
-        region.root = root;
-        if (region.control.Layout is not null)
-        {
-            region.control.Layout = root;
         }
     }
 

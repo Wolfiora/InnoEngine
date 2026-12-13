@@ -1116,7 +1116,7 @@ public sealed class GameScene : EngineObject, ISerializable
         }
     }
 
-    private static IEnumerable<GameObject> EnumerateSubtree(Transform root)
+    private IEnumerable<GameObject> EnumerateSubtree(Transform root)
     {
         yield return root.gameObject;
         IReadOnlyList<Transform> children = root.children;

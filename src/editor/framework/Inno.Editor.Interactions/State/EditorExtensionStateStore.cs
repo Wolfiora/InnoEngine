@@ -306,7 +306,7 @@ internal sealed class EditorExtensionStateStore
         }
     }
 
-    private static string GetSectionName(EditorExtensionCatalog.StateRegistration registration)
+    private string GetSectionName(EditorExtensionCatalog.StateRegistration registration)
     {
         string prefix = registration.kind switch
         {

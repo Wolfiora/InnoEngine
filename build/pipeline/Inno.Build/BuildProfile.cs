@@ -167,7 +167,7 @@ public sealed class BuildProfile : ISerializable
         ));
     }
 
-    private static bool IsPortableDataPath(string value)
+    private bool IsPortableDataPath(string value)
         => value is not null
            && (value.Length == 0 || value.Split('/').All(static segment => (
                segment is not "." and not ".."
@@ -176,7 +176,7 @@ public sealed class BuildProfile : ISerializable
                && IsPortableIdentifier(segment)
            )));
 
-    private static bool IsPortableProductName(string value)
+    private bool IsPortableProductName(string value)
     {
         if (string.IsNullOrWhiteSpace(value)
             || value is "." or ".."

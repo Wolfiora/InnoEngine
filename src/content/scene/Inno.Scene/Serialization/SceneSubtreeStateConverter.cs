@@ -121,13 +121,13 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         }
     }
 
-    private static EngineObject[] GetAllObjects(GameScene scene)
+    private EngineObject[] GetAllObjects(GameScene scene)
         => scene.GetObjects()
             .SelectMany(static gameObject => gameObject.GetComponents().Cast<EngineObject>().Prepend(gameObject))
             .Concat(scene.GetSystems())
             .ToArray();
 
-    private static void CollectSubtree(
+    private void CollectSubtree(
         GameObject gameObject,
         ISet<GameObject> result
     ) {

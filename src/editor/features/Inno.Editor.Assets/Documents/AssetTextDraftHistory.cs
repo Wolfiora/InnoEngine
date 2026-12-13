@@ -57,7 +57,7 @@ public abstract class AssetTextDraftHistory(AssetTextDocuments documents) : Edit
         out EditorHistoryChange? merged
     ) => documents.drafts.TryMergeHistory(older, newer, out merged);
 
-    private static bool IsRecoverable(Exception exception)
+    private bool IsRecoverable(Exception exception)
         => (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException)
            && RetirementPendingException.Find(exception) is null;
 }

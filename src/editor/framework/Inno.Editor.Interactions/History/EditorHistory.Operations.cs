@@ -424,7 +424,7 @@ internal sealed partial class EditorHistory
             m_children.Add(operation);
         }
 
-        private static EditorHistoryResult InvokeChild(
+        private EditorHistoryResult InvokeChild(
             Func<EditorHistoryResult> callback,
             string childName,
             string transition
@@ -439,7 +439,7 @@ internal sealed partial class EditorHistory
             }
         }
 
-        private static EditorHistoryResult CombineFailure(
+        private EditorHistoryResult CombineFailure(
             EditorHistoryResult original,
             IReadOnlyList<string> compensationFailures,
             string transition

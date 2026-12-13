@@ -124,13 +124,13 @@ internal sealed class SerializationMetadataScope
                && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
            ));
 
-    private static string ChildName(
+    private string ChildName(
         SerializationMetadataScope child,
         bool root
     ) => (root ? child.owner!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : "@" + child.owner!.Name)
          + "." + CATALOG;
 
-    private static string Declaration(INamedTypeSymbol type)
+    private string Declaration(INamedTypeSymbol type)
     {
         string visibility = type.DeclaredAccessibility switch
         {

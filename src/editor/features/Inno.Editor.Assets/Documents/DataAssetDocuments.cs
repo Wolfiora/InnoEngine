@@ -183,12 +183,12 @@ public sealed class DataAssetDocuments : EditorModule
         }
     }
 
-    private static bool IsVisible(SerializedProperty property)
-        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
-
-    private static bool IsWritable(SerializedProperty property)
+    private bool IsWritable(SerializedProperty property)
     {
         const PropertyVisibility PERSISTENCE = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         return property.canWrite && (property.visibility & PERSISTENCE) == PERSISTENCE;
     }
+
+    private static bool IsVisible(SerializedProperty property)
+        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
 }

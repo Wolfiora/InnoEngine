@@ -236,7 +236,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
            ? scene
            : null;
 
-    private static bool IsDescendantOf(
+    private bool IsDescendantOf(
         Transform transform,
         Transform possibleAncestor
     ) {
