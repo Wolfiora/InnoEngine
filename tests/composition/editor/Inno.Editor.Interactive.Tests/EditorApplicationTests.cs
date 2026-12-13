@@ -84,6 +84,7 @@ public sealed class EditorApplicationTests
         int? frameLimit = null,
         bool keyboard = true
     ) {
+        var standardBuildDistributionFactory = new StandardBuildDistribution.Factory();
         string project = Path.Combine(Path.GetTempPath(), "InnoHostingContract", Guid.NewGuid().ToString("N"));
         var build = new BuildCompositionContext(
             "dotnet",
@@ -91,7 +92,7 @@ public sealed class EditorApplicationTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution standard = StandardBuildDistribution.Create(build);
+        StandardBuildDistribution standard = standardBuildDistributionFactory.Create(build);
         var adapters = new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {

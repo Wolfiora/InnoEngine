@@ -14,6 +14,14 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
+    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
+    private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
+    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Gets the sole owner of Browser aggregation, ABI constraints and SDK link support.
     /// </summary>
@@ -68,7 +76,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
             }
         }
 
-        NativeBindingGenerationResult generations = await NativeBindingPreparation.PrepareAsync(
+        NativeBindingGenerationResult generations = await m_nativeBindingPreparation.PrepareAsync(
             context,
             plan.steps.Select(static step => step.component).ToArray(),
             plan.steps.ToDictionary(static step => step.component.nativeProject, static step => step.options, StringComparer.Ordinal),
@@ -92,7 +100,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 )
                 .Concat(
                     generations.Values.Where(static generation => generation.nativeDirectory.Length != 0)
-                        .SelectMany(generation => NativeBindingCompilation.Load(generation.nativeDirectory)
+                        .SelectMany(generation => m_nativeBindingCompilationReader.Load(generation.nativeDirectory)
                             .GetInputs(context.engineRoot, generation.nativeDirectory)
                             .Select(static input => input.physicalPath))
                 )
@@ -119,7 +127,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 )
                 .Append("product=" + plan.productID)
                 .ToArray();
-            NativeBuildRecipe recipe = NativeBuildRecipe.CreateForComponent(
+            NativeBuildRecipe recipe = m_nativeBuildRecipeFactory.CreateForComponent(
                 context,
                 componentDescriptor,
                 "browser",
@@ -128,7 +136,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 declarations,
                 [Path.Combine(owner, "Native", "BrowserWasm32NativeProductExecutor.cs")]
             );
-            NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,
                 recipe,
                 async (
@@ -140,13 +148,13 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                     string intermediate = scoped.GetNativeBuildRoot(componentDescriptor);
                     Directory.CreateDirectory(intermediate);
                     string selection = Path.Combine(intermediate, "Components.cmake");
-                    NativeCMakeSource sources = await NativeCMakeExecutor.PrepareSourceAsync(
+                    NativeCMakeSource sources = await m_nativeCMakeExecutor.PrepareSourceAsync(
                         @scoped,
                         componentDescriptor,
                         token
                     ).ConfigureAwait(false);
                     WriteComponentSelection(selection, scoped.engineRoot, sources, plan, generations);
-                    string build = await NativeCMakeExecutor.BuildAsync(
+                    string build = await m_nativeCMakeExecutor.BuildAsync(
                         scoped,
                         componentDescriptor,
                         Path.Combine(owner, "Native"),
@@ -158,7 +166,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                         ],
                         token
                     ).ConfigureAwait(false);
-                    await ToolchainEnvironment.RunAsync(
+                    await m_toolchainEnvironment.RunAsync(
                         scoped,
                         tools.ResolveExecutable("cmake"),
                         ["--install", build, "--component", "Inno"],
@@ -167,7 +175,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                         token
                     ).ConfigureAwait(false);
                     ValidateNativeOutputs(output, tools.targetID, plan);
-                    NativeBindingGenerationDescriptor.WriteSelection(
+                    m_nativeBindingGenerationDescriptorStore.WriteSelection(
                         Path.Combine(output, "Metadata", "BindingSelection.props"),
                         generations,
                         plan.steps.Where(step => generations.ContainsKey(step.component.nativeProject))

@@ -10,6 +10,8 @@ namespace InnoEngine.Build;
 
 internal sealed class Program
 {
+    private readonly BuildApplication m_buildApplication = new();
+
     private async Task<int> RunAsync(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
@@ -25,7 +27,7 @@ internal sealed class Program
         try
         {
             using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
-            return await BuildApplication.RunAsync(CreateArguments(arguments), cancellation.Token).ConfigureAwait(false);
+            return await m_buildApplication.RunAsync(CreateArguments(arguments), cancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

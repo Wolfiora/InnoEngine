@@ -12,6 +12,7 @@ namespace Inno.Build.BrowserWasm32.Integration.Tests;
 
 public sealed class BrowserToolchainTests : IDisposable
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBrowserToolchainTests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -87,7 +88,7 @@ public sealed class BrowserToolchainTests : IDisposable
             new XElement("Project", new XElement("PropertyGroup", new XElement("Result", "$(" + VARIABLE + ")")))
         ).Save(project);
 
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             "dotnet",
             ["msbuild", project, "-nologo", "-nodeReuse:false", "-getProperty:Result"],
             m_root,
@@ -104,7 +105,7 @@ public sealed class BrowserToolchainTests : IDisposable
     {
         Directory.CreateDirectory(m_root);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.CaptureOutputAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.CaptureOutputAsync(
             "dotnet",
             ["--inno-invalid-option"],
             m_root,
@@ -118,7 +119,7 @@ public sealed class BrowserToolchainTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ToolchainEnvironment.CaptureOutputAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.CaptureOutputAsync(
             "inno-tool-that-does-not-exist",
             [],
             m_root,

@@ -13,6 +13,8 @@ namespace Inno.Build.MacOSArm64;
 /// </summary>
 public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
 {
+    private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -46,25 +48,25 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         }
         var tools = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["dotnet"] = ToolchainEnvironment.ResolveExecutable(m_dotnetHost)
+            ["dotnet"] = m_toolchainEnvironment.ResolveExecutable(m_dotnetHost)
         };
-        Dictionary<string, string> environment = NativeToolchainPreparation.CreateEnvironment();
+        Dictionary<string, string> environment = m_nativeToolchainPreparation.CreateEnvironment();
         List<string> inputs = [];
         List<string> cmakeArguments = [];
-        string xcrun = ToolchainEnvironment.ResolveExecutable("xcrun");
-        tools["clang"] = (await ToolchainEnvironment.CaptureOutputAsync(
+        string xcrun = m_toolchainEnvironment.ResolveExecutable("xcrun");
+        tools["clang"] = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--find", "clang"],
             context.engineRoot,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Trim();
-        tools["clang++"] = (await ToolchainEnvironment.CaptureOutputAsync(
+        tools["clang++"] = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--find", "clang++"],
             context.engineRoot,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Trim();
-        string sdk = (await ToolchainEnvironment.CaptureOutputAsync(
+        string sdk = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--sdk", "macosx", "--show-sdk-path"],
             context.engineRoot,
@@ -75,7 +77,7 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         cmakeArguments.AddRange(["-DCMAKE_OSX_SYSROOT=" + sdk, "-DCMAKE_OSX_ARCHITECTURES=arm64"]);
         ConfigureTools(tools, environment, cmakeArguments);
 
-        return NativeToolchainPreparation.Freeze(
+        return m_nativeToolchainPreparation.Freeze(
             targetID,
             host,
             tools,
@@ -93,8 +95,9 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         Dictionary<string, string> environment,
         List<string> cmakeArguments
     ) {
-        tools["make"] = ToolchainEnvironment.ResolveExecutable("make");
-        tools["cmake"] = ToolchainEnvironment.ResolveExecutable("cmake");
+        var toolchainEnvironment = new ToolchainEnvironment();
+        tools["make"] = toolchainEnvironment.ResolveExecutable("make");
+        tools["cmake"] = toolchainEnvironment.ResolveExecutable("cmake");
         environment["CC"] = tools["clang"];
         environment["CXX"] = tools["clang++"];
         cmakeArguments.AddRange([

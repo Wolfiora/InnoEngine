@@ -226,7 +226,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             );
         }
 
-        public ManagedDeploymentID id => ManagedDeploymentID.coreClr;
+        public ManagedDeploymentID id => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
 
         public ManagedDeploymentCapabilities capabilities { get; }
 
@@ -320,7 +320,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
         public BuildTargetID id => new BuildTargetID("macos-arm64");
         public BuildTargetID target => id;
 
-        public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
+        public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
 
         public string runtimeIdentifier => "osx-arm64";
 

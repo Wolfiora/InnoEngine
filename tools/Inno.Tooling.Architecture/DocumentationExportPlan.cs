@@ -17,6 +17,7 @@ internal static class DocumentationExportPlan
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int index = 0; index < arguments.Length; index += 2)
@@ -69,7 +70,7 @@ internal static class DocumentationExportPlan
         );
         while (graphProjects.Length != 0)
         {
-            string graphText = await ManagedProjectGraphCapture.CaptureAsync(
+            string graphText = await managedProjectGraphCapture.CaptureAsync(
                 root,
                 dotnet,
                 graphProjects,

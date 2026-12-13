@@ -50,7 +50,7 @@ public sealed class CoreClrDeploymentCompiler : IManagedDeploymentCompiler
     }
 
     /// <inheritdoc/>
-    public ManagedDeploymentID id => ManagedDeploymentID.coreClr;
+    public ManagedDeploymentID id => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
 
     /// <inheritdoc/>
     public ManagedDeploymentCapabilities capabilities { get; }

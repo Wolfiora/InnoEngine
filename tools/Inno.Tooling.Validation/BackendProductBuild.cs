@@ -16,6 +16,8 @@ namespace Inno.Tooling.Validation;
 
 internal sealed class BackendProductBuild
 {
+    private readonly BackendPrebuiltArchive m_backendPrebuiltArchive = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root;
     private readonly string m_sdk;
     private readonly string m_work;
@@ -66,7 +68,7 @@ internal sealed class BackendProductBuild
         JsonElement? prior = null;
         if (priorDigest != null)
         {
-            await BackendPrebuiltArchive.ExtractAsync(
+            await m_backendPrebuiltArchive.ExtractAsync(
                 Path.Combine(m_root, "artifacts/backend-seed", asset),
                 priorDigest,
                 m_target,
@@ -90,7 +92,7 @@ internal sealed class BackendProductBuild
         string digest = Hash(archive);
         string store = Path.Combine(m_work, "certified");
         string installed = Path.Combine(store, m_target);
-        await BackendPrebuiltArchive.ExtractAsync(archive, digest, m_target, installed, m_cancellation).ConfigureAwait(false);
+        await m_backendPrebuiltArchive.ExtractAsync(archive, digest, m_target, installed, m_cancellation).ConfigureAwait(false);
         string cold = PrepareConsumption(store, installed);
         List<object> checks = [];
         foreach (Configuration configuration in prepared)
@@ -446,7 +448,7 @@ internal sealed class BackendProductBuild
             env["InnoBackendExportRoot"] = m_staging;
             env["InnoBackendCompileOwners"] = "|" + string.Join('|', current.changed) + "|";
         }
-        await ToolchainEnvironment.RunAsync(m_sdk, [
+        await m_toolchainEnvironment.RunAsync(m_sdk, [
             cli,
             "support-pack",
             "--engine-root",
@@ -475,7 +477,7 @@ internal sealed class BackendProductBuild
         string[] policy = solution
                           ? ["-m:1", "-p:Platform=Any CPU", "-p:ShouldUnsetParentConfigurationAndPlatform=" + configuration.policy]
                           : ["-m:2"];
-        return ToolchainEnvironment.RunAsync(m_sdk, [
+        return m_toolchainEnvironment.RunAsync(m_sdk, [
             "build",
             path,
             "--configuration",
@@ -494,7 +496,7 @@ internal sealed class BackendProductBuild
         string configuration,
         string[]? options = null
     ) {
-        string value = (await ToolchainEnvironment.CaptureOutputAsync(m_sdk, [
+        string value = (await m_toolchainEnvironment.CaptureOutputAsync(m_sdk, [
             "msbuild",
             project,
             "-nologo",

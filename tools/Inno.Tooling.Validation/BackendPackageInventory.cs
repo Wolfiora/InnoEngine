@@ -21,6 +21,7 @@ internal static class BackendPackageInventory
         string archive,
         CancellationToken cancellationToken
     ) {
+        var backendPrebuiltArchive = new BackendPrebuiltArchive();
         string[] paths = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(planList))!;
         Dictionary<string, BackendInputPlan> plans = paths.Select(path =>
             JsonSerializer.Deserialize<BackendInputPlan>(File.ReadAllBytes(path))!).ToDictionary(
@@ -128,7 +129,7 @@ internal static class BackendPackageInventory
         Add(target, "all", manifestHash, "native/selection.json", manifestHash);
         string inventory = Path.Combine(stage, "package-inventory.json");
         AtomicFile.WriteAllBytes(inventory, JsonSerializer.SerializeToUtf8Bytes(new { version = 1, target, files = files.Values }));
-        BackendPrebuiltArchive.Create(stage, inventory, archive, cancellationToken);
+        backendPrebuiltArchive.Create(stage, inventory, archive, cancellationToken);
 
         void Add(
             string owner,

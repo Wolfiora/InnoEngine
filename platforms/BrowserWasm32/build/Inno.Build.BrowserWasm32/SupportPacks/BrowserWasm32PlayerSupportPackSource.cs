@@ -16,6 +16,13 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSource
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
+    private readonly PlayerSupportPackPreparationIdentity.Reader m_playerSupportPackPreparationIdentityReader = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly BuildHostDescriptor m_host;
     private readonly BuildTargetID m_toolsTarget;
     private readonly NativeProductContribution m_nativeProduct;
@@ -96,7 +103,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         NativeToolchainSelection tools = await new EmscriptenNativeToolchainProvider(context.dotnetHost)
             .ResolveAsync(nativeContext, m_host, target.value, cancellationToken)
             .ConfigureAwait(false);
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(
             tools.ResolveExecutable("dotnet"),
             project,
             cancellationToken
@@ -115,7 +122,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         {
             properties["InnoNativeDependencyManifest"] = context.nativeDependencies;
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [
                 sdk.cliPath,
@@ -129,11 +136,11 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
                 .. properties.Select(static pair => "-p:" + pair.Key + "=" + pair.Value)
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
         string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot);
-        PlayerSupportPackPreparationIdentity identity = await PlayerSupportPackPreparationIdentity.CaptureAsync(
+        PlayerSupportPackPreparationIdentity identity = await m_playerSupportPackPreparationIdentityReader.CaptureAsync(
             nativeContext,
             m_nativeProduct.plan,
             sdk,
@@ -166,7 +173,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     ) {
         NativeToolchainSelection tools = nativeContext.RequireToolchain();
         using ProductNativeBuildResult artifacts = identity.nativeDependencies is string manifest
-            ? await NativeDependencyManifest.AcquireAsync(
+            ? await m_nativeDependencyManifest.AcquireAsync(
                 nativeContext.engineRoot,
                 manifest,
                 target.value,
@@ -185,7 +192,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             cancellationToken
         ).ConfigureAwait(false);
         string bindingSelection = Path.Combine(profileRoot, "BindingSelection.props");
-        NativeBindingGenerationDescriptor.WriteSelection(
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(
             bindingSelection,
             artifacts.bindingGenerations,
             m_nativeProduct.plan.steps.Where(step => artifacts.bindingGenerations.ContainsKey(step.component.nativeProject))
@@ -205,27 +212,27 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "-p:DebugType=None",
             "-p:DebugSymbols=false"
         ];
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context.sdk.hostPath,
             [context.sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", .. properties],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
-        string buildOutput = (await ToolchainEnvironment.CaptureOutputAsync(
+        string buildOutput = (await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [context.sdk.cliPath, "msbuild", project, "-getProperty:TargetDir", "-p:DesignTimeBuild=true", "-nologo", .. properties],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false)).Trim();
-        PlayerSupportPackFiles.CopyReferences(
+        m_playerSupportPackFiles.CopyReferences(
             buildOutput,
             Path.Combine(context.stagingDirectory, "References"),
             "Inno.Player.BrowserWasm32"
         );
         CopyLinkTemplate(context.engineRoot, context.stagingDirectory, artifacts, project);
-        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+        await m_playerSupportPackFiles.CopyCompositionInputsAsync(
             context,
             project,
             Path.Combine(context.stagingDirectory, "PlayerLink"),
@@ -233,7 +240,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             tools.environment,
             cancellationToken
         ).ConfigureAwait(false);
-        await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
+        await m_playerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,
             Path.Combine(context.stagingDirectory, "PlayerLink"),

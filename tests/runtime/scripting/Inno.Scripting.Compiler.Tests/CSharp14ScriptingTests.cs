@@ -27,6 +27,10 @@ namespace Inno.Scripting.Compiler.Tests;
 /// </summary>
 public sealed class CSharp14ScriptingTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public void CollectionBoundsFreshGenerationAndAssemblyEntriesTogetherAndRetainsLiveOutputs()
     {
@@ -102,14 +106,14 @@ public sealed class CSharp14ScriptingTests
                 OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
             )
         );
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, project);
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, project);
         using var output = new StringWriter();
         using var errors = new StringWriter();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nr:false", "-p:" + property + "=" + value],
             fixture.projectRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             output,
             errors,
             CancellationToken.None
@@ -183,8 +187,8 @@ public sealed class CSharp14ScriptingTests
         Assert.True(result.success, string.Join(Environment.NewLine, result.diagnostics));
         fixture.compiler.GenerateProjectFiles();
         string projectPath = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, projectPath);
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         _ = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
     }
 
@@ -306,8 +310,8 @@ public sealed class CSharp14ScriptingTests
         XDocument project = XDocument.Load(projectPath);
         Assert.Equal("net10.0", Assert.Single(project.Descendants("TargetFramework")).Value);
         Assert.Equal("14.0", Assert.Single(project.Descendants("LangVersion")).Value);
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, projectPath);
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         string output = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
         Assert.DoesNotContain("CS8032", output, StringComparison.Ordinal);
     }
@@ -413,15 +417,17 @@ public sealed class CSharp14ScriptingTests
         string project,
         string directory
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         using var output = new StringWriter();
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet"],
                 directory,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                dotNetSdkEnvironment.Create(sdk.hostPath),
                 output,
                 errors,
                 CancellationToken.None

@@ -49,6 +49,7 @@ internal static class ValidationWorkspace
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
         string parent = Path.GetDirectoryName(plan.artifacts)
                         ?? throw new InvalidDataException("A validation output owner requires a parent directory.");
         ValidationInputs.Resolve(plan.root, Path.GetRelativePath(plan.root, parent));
@@ -56,7 +57,7 @@ internal static class ValidationWorkspace
             SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetRelativePath(plan.root, parent).Replace('\\', '/')))
         );
         var publisher = new BuildCachePublisher(parent, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(plan.root, parent, "validation-workspaces-" + key, publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(plan.root, parent, "validation-workspaces-" + key, publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
             Path.Combine(parent, "owner.lock"),

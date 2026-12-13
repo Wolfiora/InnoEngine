@@ -34,7 +34,7 @@ public sealed class BrowserWasm32GameBuildTarget : IGameBuildTarget
     public BuildTargetID id => BrowserWasm32BuildModule.target.id;
 
     /// <inheritdoc/>
-    public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.monoWasm;
+    public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM);
 
     /// <inheritdoc/>
     public string runtimeIdentifier => "browser-wasm";

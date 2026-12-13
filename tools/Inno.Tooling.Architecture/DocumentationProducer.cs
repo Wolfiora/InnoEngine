@@ -20,14 +20,16 @@ internal static class DocumentationProducer
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         if (arguments is not [string engine, string sdk, string configuration, string output])
         {
             throw new ArgumentException("Expected engine root, SDK executable, configuration and producer output directory.");
         }
         engine = Path.GetFullPath(engine);
         output = Path.GetFullPath(output);
-        sdk = ToolchainEnvironment.ResolveExecutable(sdk);
-        string git = ToolchainEnvironment.ResolveExecutable("git");
+        sdk = toolchainEnvironment.ResolveExecutable(sdk);
+        string git = toolchainEnvironment.ResolveExecutable("git");
         string revision = await QueryAsync(git, ["rev-parse", "HEAD"]).ConfigureAwait(false);
         string tree = await QueryAsync(git, ["rev-parse", "HEAD^{tree}"]).ConfigureAwait(false);
         await VerifyCheckoutAsync().ConfigureAwait(false);
@@ -262,11 +264,11 @@ internal static class DocumentationProducer
             string[] options
         ) {
             using var writer = new StringWriter();
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 executable,
                 options,
                 engine,
-                executable == sdk ? DotNetSdkEnvironment.Create(sdk) : null,
+                executable == sdk ? dotNetSdkEnvironment.Create(sdk) : null,
                 writer,
                 Console.Error,
                 cancellationToken
@@ -357,17 +359,19 @@ internal static class DocumentationProducer
         string log,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         long start = Stopwatch.GetTimestamp();
         using var writer = new StreamWriter(new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
         TextWriter synchronized = TextWriter.Synchronized(writer);
         Console.WriteLine("Starting " + log);
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 sdk,
                 arguments,
                 engine,
-                DotNetSdkEnvironment.Create(sdk),
+                dotNetSdkEnvironment.Create(sdk),
                 synchronized,
                 synchronized,
                 cancellationToken

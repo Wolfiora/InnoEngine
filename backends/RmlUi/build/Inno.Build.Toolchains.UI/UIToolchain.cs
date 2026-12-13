@@ -57,11 +57,14 @@ public static class UIToolchain
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
+        var nativeArtifactPublisher = new NativeArtifactPublisher();
+        var nativeCMakeExecutor = new NativeCMakeExecutor();
+        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = Path.Combine(componentDescriptor.GetNativeRoot(context.engineRoot), "Native");
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -70,7 +73,7 @@ public static class UIToolchain
                 token
             ) =>
             {
-                string build = await NativeCMakeExecutor.BuildAsync(
+                string build = await nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,
@@ -78,8 +81,8 @@ public static class UIToolchain
                     [],
                     token
                 ).ConfigureAwait(false);
-                string library = NativeCMakeExecutor.FindOutput(scoped, build, "*inno-ui" + selection.sharedLibraryExtension);
-                string name = ToolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
+                string library = nativeCMakeExecutor.FindOutput(scoped, build, "*inno-ui" + selection.sharedLibraryExtension);
+                string name = toolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
                 File.Copy(library, Path.Combine(output, name));
             },
             describeOutputs: static (
@@ -121,6 +124,7 @@ public static class UIToolchain
     /// </exception>
     public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
+        var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         if (context.RequireComponentOptions(componentDescriptor).libraryKind != NativeLibraryKind.Shared)
@@ -129,7 +133,7 @@ public static class UIToolchain
                 "This standalone producer requires shared linkage; static products use the declared aggregate recipe."
             );
         }
-        return NativeBuildRecipe.CreateForComponent(
+        return nativeBuildRecipeFactory.CreateForComponent(
             context,
             componentDescriptor,
             "ui",

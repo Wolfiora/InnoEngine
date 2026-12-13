@@ -130,7 +130,7 @@ public sealed class ShaderBuildInputs
     private static string ComputeFingerprint(
         Inventory inventory,
         CancellationToken cancellationToken
-    ) => NativeBuildFingerprint.Create(
+    ) => new NativeBuildFingerprint().Create(
         inventory.directories.Select(static path => "shader-directory/" + path),
         inventory.files,
         cancellationToken

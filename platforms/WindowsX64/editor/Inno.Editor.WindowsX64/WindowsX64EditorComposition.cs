@@ -44,6 +44,8 @@ namespace Inno.Editor.WindowsX64;
 /// </summary>
 public sealed class WindowsX64EditorComposition
 {
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly AvaloniaEditorDesktop m_desktop = new();
 
     /// <summary>
@@ -173,7 +175,7 @@ public sealed class WindowsX64EditorComposition
         string project = Path.GetFullPath(command.projectDirectory);
         string persistentRoot = Path.Combine(project, "Library", "PersistentData");
         IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
-        BuildCompositionContext buildContext = StandardBuildEnvironment.Capture(
+        BuildCompositionContext buildContext = m_standardBuildEnvironment.Capture(
             Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
             WindowsX64BuildModule.target.id,
             nativeDependencies: command.nativeDependencies
@@ -215,7 +217,7 @@ public sealed class WindowsX64EditorComposition
             frameDriver = new ScheduledShellFrameDriver(
                 token => new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(16), token))
             ),
-            distribution = StandardBuildDistribution.Create(buildContext).build,
+            distribution = m_standardBuildDistributionFactory.Create(buildContext).build,
             buildContext = buildContext,
             presentationCompiler = presentationCompiler,
             supportPackRoot = Path.Combine(

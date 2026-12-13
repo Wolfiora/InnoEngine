@@ -12,6 +12,7 @@ namespace Inno.Build.Toolchains.Bgfx.Tests;
 
 public sealed class BgfxNativeProfileTests : IDisposable
 {
+    private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeProfileTests", Guid.NewGuid().ToString("N"));
 
     public BgfxNativeProfileTests()
@@ -91,7 +92,7 @@ public sealed class BgfxNativeProfileTests : IDisposable
         Assert.Equal(BgfxNativeBuild.componentDescriptor.nativeProject, tools.nativeProject);
         Assert.Equal(BgfxNativeBuild.componentDescriptor.toolchainProject, tools.toolchainProject);
         Assert.Null(tools.bindingDefinition);
-        using NativeBindingGenerationResult generations = await NativeBindingPreparation.PrepareAsync(
+        using NativeBindingGenerationResult generations = await m_nativeBindingPreparation.PrepareAsync(
             CreateContext("fixture-new-target"),
             [tools],
             cancellationToken: CancellationToken.None

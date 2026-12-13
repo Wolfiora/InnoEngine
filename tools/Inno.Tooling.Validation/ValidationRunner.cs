@@ -30,6 +30,7 @@ internal static class ValidationRunner
         IReadOnlyList<ValidationEvidence>? prerequisites = null,
         CancellationToken cancellationToken = default
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         HashSet<string>? selectedChecks = shard?.checks.ToHashSet(StringComparer.Ordinal);
         ValidationCheck[] checks = plan.checks.Where(check => selectedChecks is null || selectedChecks.Contains(check.id)).ToArray();
         ValidationResult[] imported = shard is null ? [] : ValidationShards.Prerequisites(plan, shard, prerequisites ?? []);
@@ -950,7 +951,7 @@ internal static class ValidationRunner
             {
                 throw new InvalidDataException("Required compilation reference preparation has no eligible project owners.");
             }
-            string graph = await ManagedProjectGraphCapture.CaptureAsync(
+            string graph = await managedProjectGraphCapture.CaptureAsync(
                 plan.root,
                 plan.dotnet,
                 projects,

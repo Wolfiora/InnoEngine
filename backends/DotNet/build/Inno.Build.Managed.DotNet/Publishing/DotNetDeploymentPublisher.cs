@@ -18,12 +18,13 @@ internal static class DotNetDeploymentPublisher
         IReadOnlyList<string> properties,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkResolver = new DotNetSdkResolver();
         ArgumentNullException.ThrowIfNull(request);
         if (!capabilities.runtimeIdentifiers.Contains(request.runtimeIdentifier, StringComparer.Ordinal))
         {
             throw new InvalidOperationException($"Managed deployment '{id}' does not support '{request.runtimeIdentifier}'.");
         }
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(
+        DotNetSdkDescriptor sdk = await dotNetSdkResolver.ResolveAsync(
             hostPath,
             request.projectPath,
             cancellationToken

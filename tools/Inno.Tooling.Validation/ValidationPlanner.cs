@@ -33,6 +33,7 @@ internal static partial class ValidationPlanner
         bool sharedManaged = true,
         CancellationToken cancellationToken = default
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         if (rebuildBackends is not null && backendStore is null)
         {
             throw new ArgumentException("Explicit backend production requires a backend store.");
@@ -134,7 +135,7 @@ internal static partial class ValidationPlanner
         ).ConfigureAwait(false);
         DotNetSdkDescriptor sdk = toolSnapshot.sdk;
         RecordStage("sdk-environment");
-        string captured = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+        string captured = await managedProjectGraphCapture.CaptureSelectedAsync(
             root,
             sdk,
             paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -219,7 +220,7 @@ internal static partial class ValidationPlanner
                     ["ArtifactsPath"] = Path.Combine(checkout, "artifacts", "baseline")
                 };
                 baselineProperties.Remove("InnoNativeDependencyManifest");
-                string prior = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                string prior = await managedProjectGraphCapture.CaptureSelectedAsync(
                     checkout,
                     sdk,
                     priorProjects,
@@ -276,7 +277,7 @@ internal static partial class ValidationPlanner
                             ["InnoToolTarget"] = hostTarget,
                             ["InnoProductBuildProperties"] = productProperties
                         };
-                        string priorNative = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                        string priorNative = await managedProjectGraphCapture.CaptureSelectedAsync(
                             checkout,
                             sdk,
                             priorProjects,
@@ -735,7 +736,7 @@ internal static partial class ValidationPlanner
             {
                 evaluationProperties[pair.Key] = pair.Value;
             }
-            string nativeCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+            string nativeCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                 root,
                 sdk,
                 paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1164,7 +1165,7 @@ internal static partial class ValidationPlanner
                     {
                         ["Configuration"] = "Release"
                     };
-                    string backendCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                    string backendCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                         root,
                         sdk,
                         paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1185,7 +1186,7 @@ internal static partial class ValidationPlanner
                 {
                     evaluationProperties[pair.Key] = pair.Value;
                 }
-                string releaseCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                string releaseCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                     root,
                     sdk,
                     paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1366,7 +1367,7 @@ internal static partial class ValidationPlanner
             && !contexts.ContainsKey("backend-release")
         ) {
             var release = new Dictionary<string, string>(properties) { ["Configuration"] = "Release" };
-            string capture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+            string capture = await managedProjectGraphCapture.CaptureSelectedAsync(
                 root,
                 sdk,
                 paths.Select(path => Path.Combine(root, path)).ToArray(),

@@ -56,7 +56,10 @@ public sealed class MonoWasmDeploymentCompiler : IManagedDeploymentCompiler
     }
 
     /// <inheritdoc/>
-    public ManagedDeploymentID id => m_aheadOfTime ? ManagedDeploymentID.monoWasmAot : ManagedDeploymentID.monoWasm;
+    public ManagedDeploymentID id
+        => m_aheadOfTime
+           ? new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM_AOT)
+           : new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM);
 
     /// <inheritdoc/>
     public ManagedDeploymentCapabilities capabilities { get; }

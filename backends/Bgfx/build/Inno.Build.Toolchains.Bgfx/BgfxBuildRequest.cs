@@ -6,6 +6,8 @@ namespace Inno.Build.Toolchains.Bgfx;
 
 internal sealed class BgfxBuildRequest
 {
+    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
+
     internal BgfxBuildRequest(
         NativeBuildContext operation,
         BgfxNativeBuildProfile profile,
@@ -56,7 +58,7 @@ internal sealed class BgfxBuildRequest
             .. invocation.arguments.Select(static value => "compile=" + value)
         ];
         string implementation = component.GetToolchainRoot(context.engineRoot);
-        this.recipe = NativeBuildRecipe.CreateForComponent(
+        this.recipe = m_nativeBuildRecipeFactory.CreateForComponent(
             context,
             component,
             includeTools ? "bgfx-tools" : "bgfx",

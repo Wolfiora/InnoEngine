@@ -25,24 +25,27 @@ public static class WindowsX64BuildIntegration
     /// </returns>
     public static BuildPlatformContribution Create(BuildCompositionContext context)
     {
+        var standardNativeComponents = new StandardNativeComponents();
+        var standardNativeDeployment = new StandardNativeDeployment();
+        var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(WindowsX64BindingProfile.Create());
-        ProductNativeBuildPlan player = StandardNativeComponents.CreatePlayer(
+        ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
             WindowsX64BgfxIntegration.nativeProfile,
             WindowsX64NativeProducts.Options,
             WindowsX64NativeLayout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            StandardSupportPackRequirements.CreateDynamic(player, WindowsX64BuildModule.target.id, ".dll"),
+            standardSupportPackRequirements.CreateDynamic(player, WindowsX64BuildModule.target.id, ".dll"),
             new WindowsX64SupportPackValidator(),
-            StandardNativeDeployment.CreateValidator(WindowsX64BuildModule.target.id, ".dll")
+            standardNativeDeployment.CreateValidator(WindowsX64BuildModule.target.id, ".dll")
         );
         var executor = new ComponentNativeProductExecutor();
         return WindowsX64BuildModule.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                StandardNativeComponents.CreateEditor(
+                standardNativeComponents.CreateEditor(
                     WindowsX64BgfxIntegration.nativeProfile,
                     WindowsX64NativeProducts.Options,
                     WindowsX64NativeLayout.Map
@@ -50,7 +53,7 @@ public static class WindowsX64BuildIntegration
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateShaderTools(
+                standardNativeComponents.CreateShaderTools(
                     WindowsX64BgfxIntegration.nativeProfile,
                     WindowsX64NativeProducts.Options,
                     WindowsX64NativeLayout.Map

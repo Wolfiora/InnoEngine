@@ -12,6 +12,8 @@ namespace Inno.Tooling.Validation.Integration.Tests;
 
 public sealed class EditorJourneyProtocolTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task ReportsTheOutcomeOfEveryInteractionAndWindowLifecycle()
     {
@@ -32,7 +34,7 @@ public sealed class EditorJourneyProtocolTests
         string project = Path.Combine(engine, "tests/product/Inno.Testing.EditorJourney/Inno.Testing.EditorJourney.csproj");
         string products = repository.PathOf("artifacts/journey");
         await repository.SdkAsync(["build", project, "--artifacts-path", products, "--disable-build-servers"]);
-        string journey = (await ToolchainEnvironment.CaptureOutputAsync(repository.dotnet, [
+        string journey = (await m_toolchainEnvironment.CaptureOutputAsync(repository.dotnet, [
             "msbuild",
             project,
             "-nologo",
@@ -44,7 +46,7 @@ public sealed class EditorJourneyProtocolTests
         string cocoa = repository.PathOf("CocoaFixture");
         if (OperatingSystem.IsMacOS())
         {
-            await ToolchainEnvironment.RunAsync("/usr/bin/xcrun", [
+            await m_toolchainEnvironment.RunAsync("/usr/bin/xcrun", [
                 "clang",
                 "-fobjc-arc",
                 "-framework",
@@ -85,7 +87,7 @@ public sealed class EditorJourneyProtocolTests
                 ["INNO_JOURNEY_PROTOCOL_CASE"] = name,
                 ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario
             };
-            Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 repository.dotnet,
                 [
                     journey,

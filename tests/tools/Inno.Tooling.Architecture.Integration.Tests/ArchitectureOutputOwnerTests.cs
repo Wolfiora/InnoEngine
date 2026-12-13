@@ -12,6 +12,10 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 [Collection("Architecture diagnostics")]
 public sealed class ArchitectureOutputOwnerTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task PublicContractsUseTheEvaluatedOutputOwnerInsteadOfStaleDefaultAssemblies()
     {
@@ -91,7 +95,7 @@ public sealed class ArchitectureOutputOwnerTests
             string snapshot = Path.Combine(root, "sdk-graph.json");
             File.WriteAllText(
                 snapshot,
-                await ManagedProjectGraphCapture.CaptureAsync(
+                await m_managedProjectGraphCapture.CaptureAsync(
                     root,
                     host,
                     [project, Path.Combine(contract, "Inno.Core.Contract.csproj")],
@@ -168,11 +172,11 @@ public sealed class ArchitectureOutputOwnerTests
             Assert.Contains("public/protected API exposes Inno.Core.Contract", rejected, StringComparison.Ordinal);
 
             async Task BuildAsync(string[] properties)
-                => await ToolchainEnvironment.RunAsync(
+                => await m_toolchainEnvironment.RunAsync(
                     host,
                     ["build", project, "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet", .. properties],
                     root,
-                    DotNetSdkEnvironment.Create(host),
+                    m_dotNetSdkEnvironment.Create(host),
                     cancellation.Token
                 );
         }

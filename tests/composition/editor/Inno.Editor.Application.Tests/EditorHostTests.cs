@@ -21,6 +21,7 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests : IDisposable
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoEditorHostTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -86,7 +87,7 @@ public sealed partial class EditorHostTests : IDisposable
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
-        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
+        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
         createEngineHost = () =>

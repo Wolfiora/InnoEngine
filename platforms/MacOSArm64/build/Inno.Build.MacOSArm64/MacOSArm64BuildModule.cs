@@ -65,7 +65,7 @@ public static class MacOSArm64BuildModule
             "platforms/MacOSArm64/editor/Inno.Editor.MacOSArm64/Inno.Editor.MacOSArm64.csproj",
             [nativePlan, editorNativePlan, shaderToolsPlan],
             bindingGenerator,
-            [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
+            [new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR), new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT)]
         );
     }
 }

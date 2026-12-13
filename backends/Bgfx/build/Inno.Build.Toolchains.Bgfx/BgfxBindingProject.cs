@@ -18,9 +18,10 @@ internal static class BgfxBindingProject
         string source,
         CancellationToken cancellationToken
     ) {
+        var nativeCMakeExecutor = new NativeCMakeExecutor();
         context.RequireBindings(request.component);
         string definition = Path.Combine(request.component.GetToolchainRoot(context.engineRoot), "Native", "SharedBindings");
-        string build = await NativeCMakeExecutor.BuildAsync(
+        string build = await nativeCMakeExecutor.BuildAsync(
             context,
             request.component,
             definition,
@@ -28,7 +29,7 @@ internal static class BgfxBindingProject
             request.bindingCmakeArguments,
             cancellationToken
         ).ConfigureAwait(false);
-        string archive = NativeCMakeExecutor.FindOutput(
+        string archive = nativeCMakeExecutor.FindOutput(
             context,
             build,
             "inno_bgfx_binding" + context.RequireToolchain().linkPlan.GetFileExtension(NativeLibraryKind.Static)

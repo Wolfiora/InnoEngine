@@ -18,6 +18,8 @@ namespace Inno.Tooling.Validation.Tests;
 [Collection(nameof(ValidationPlanFixture))]
 public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     [Fact]
     public async Task SdkSelectedReferencePackContentInvalidatesEvidenceDespitePreservedTimestamp()
     {
@@ -219,7 +221,7 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using FileLease writer = await FileLease.AcquireAsync(artifacts + ".lock", TimeSpan.FromSeconds(5));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         Task<int> competing = repository.RunAsync(cancellationToken: cancellation.Token);
-        while (!BuildCacheOwnerCatalog.ReadOwners(repository.PathOf(".")).Any(owner => owner.directory == parent))
+        while (!m_buildCacheOwnerCatalog.ReadOwners(repository.PathOf(".")).Any(owner => owner.directory == parent))
         {
             cancellation.Token.ThrowIfCancellationRequested();
             Assert.False(competing.IsCompleted);

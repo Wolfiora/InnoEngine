@@ -52,16 +52,18 @@ public static class EmscriptenToolchainResolver
         string projectPath,
         CancellationToken cancellationToken = default
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
-        string host = ToolchainEnvironment.ResolveExecutable(dotnetHost);
+        string host = toolchainEnvironment.ResolveExecutable(dotnetHost);
         host = File.ResolveLinkTarget(host, returnFinalTarget: true)?.FullName ?? host;
         string project = Path.GetFullPath(projectPath);
         if (!File.Exists(project))
         {
             throw new FileNotFoundException("The browser toolchain project is missing.", project);
         }
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await toolchainEnvironment.CaptureOutputAsync(
             host,
             [
                 "msbuild",
@@ -71,7 +73,7 @@ public static class EmscriptenToolchainResolver
                 "-getProperty:EmscriptenSdkToolsPath,EmscriptenNodeToolsPath,EmscriptenPythonToolsPath,EmscriptenCacheSdkCacheDir"
             ],
             Path.GetDirectoryName(project)!,
-            DotNetSdkEnvironment.Create(host, new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "true" }),
+            dotNetSdkEnvironment.Create(host, new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "true" }),
             cancellationToken
         ).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(output);
@@ -86,7 +88,7 @@ public static class EmscriptenToolchainResolver
         );
         string python = OperatingSystem.IsWindows()
                         ? Path.Combine(ReadToolPath(properties, "EmscriptenPythonToolsPath"), "python.exe")
-                        : ToolchainEnvironment.ResolveExecutable("python3");
+                        : toolchainEnvironment.ResolveExecutable("python3");
         string clang = Path.Combine(sdk, "bin", OperatingSystem.IsWindows() ? "clang.exe" : "clang");
         string clangCpp = Path.Combine(sdk, "bin", OperatingSystem.IsWindows() ? "clang++.exe" : "clang++");
         foreach (string file in new[] { host, node, python, clang, clangCpp })

@@ -203,6 +203,7 @@ internal static partial class ValidationPlanner
         string? configuration = null,
         CancellationToken cancellationToken = default
     ) {
+        var dotNetSdkResolver = new DotNetSdkResolver();
         configuration ??= plan.configuration;
         if (selectionBytes is null && plan.nativeDependencies is not null && File.Exists(Path.Combine(plan.root, plan.nativeDependencies)))
         {
@@ -329,7 +330,7 @@ internal static partial class ValidationPlanner
             }
         }
 
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await dotNetSdkResolver.ResolveDirectoryAsync(
             plan.dotnet,
             plan.root,
             cancellationToken
@@ -519,6 +520,7 @@ internal static partial class ValidationPlanner
         byte[]? selection,
         CancellationToken cancellationToken
     ) {
+        var nativeBuildFingerprint = new NativeBuildFingerprint();
         string[] required = (plan.nativeRequests ?? []).Where(request => request.target == target && request.configuration == configuration)
             .Select(static request => request.product)
             .Distinct(StringComparer.Ordinal)
@@ -601,7 +603,7 @@ internal static partial class ValidationPlanner
                 {
                     actual = entries.TryGetValue(source.Name, out string? entry)
                              && !modified.Any(path => path == source.Name || path.StartsWith(source.Name + "/", StringComparison.Ordinal))
-                             ? NativeBuildFingerprint.Create([entry], [], cancellationToken)
+                             ? nativeBuildFingerprint.Create([entry], [], cancellationToken)
                              : string.Empty;
                     fingerprints.Add(source.Name, actual);
                 }

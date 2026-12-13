@@ -20,7 +20,8 @@ internal static class ValidationEnvironment
         string dotnet,
         CancellationToken cancellationToken
     ) {
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(dotnet, root, cancellationToken).ConfigureAwait(false);
+        var dotNetSdkResolver = new DotNetSdkResolver();
+        DotNetSdkDescriptor sdk = await dotNetSdkResolver.ResolveDirectoryAsync(dotnet, root, cancellationToken).ConfigureAwait(false);
         var inputs = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["os"] = RuntimeInformation.OSDescription,
@@ -186,6 +187,7 @@ internal static class ValidationEnvironment
         IEnumerable<string> files,
         CancellationToken cancellationToken
     ) {
+        var nativeBuildFingerprint = new NativeBuildFingerprint();
         List<string> roots = [];
         foreach (string path in files
             .Select(Path.GetFullPath)
@@ -202,7 +204,7 @@ internal static class ValidationEnvironment
         JobResourceManager.instance.ForEach(
             Enumerable.Range(0, roots.Count),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4), CancellationToken = cancellationToken },
-            index => identities[index] = NativeBuildFingerprint.Create(
+            index => identities[index] = nativeBuildFingerprint.Create(
                 [],
                 [new NativeBuildInput(
                     "validation/" + ValidationPlanTransport.Logical(root, dotnet, roots[index]).Replace('\\', '/').TrimStart('/'),

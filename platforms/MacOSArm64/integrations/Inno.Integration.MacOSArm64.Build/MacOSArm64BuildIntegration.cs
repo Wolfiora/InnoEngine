@@ -25,24 +25,27 @@ public static class MacOSArm64BuildIntegration
     /// </returns>
     public static BuildPlatformContribution Create(BuildCompositionContext context)
     {
+        var standardNativeComponents = new StandardNativeComponents();
+        var standardNativeDeployment = new StandardNativeDeployment();
+        var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(MacOSArm64BindingProfile.Create());
-        ProductNativeBuildPlan player = StandardNativeComponents.CreatePlayer(
+        ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
             MacOSArm64BgfxIntegration.nativeProfile,
             MacOSArm64NativeProducts.Options,
             MacOSArm64NativeLayout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            StandardSupportPackRequirements.CreateDynamic(player, MacOSArm64BuildModule.target.id, ".dylib"),
+            standardSupportPackRequirements.CreateDynamic(player, MacOSArm64BuildModule.target.id, ".dylib"),
             new MacOSArm64SupportPackValidator(),
-            StandardNativeDeployment.CreateValidator(MacOSArm64BuildModule.target.id, ".dylib")
+            standardNativeDeployment.CreateValidator(MacOSArm64BuildModule.target.id, ".dylib")
         );
         var executor = new ComponentNativeProductExecutor();
         return MacOSArm64BuildModule.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                StandardNativeComponents.CreateEditor(
+                standardNativeComponents.CreateEditor(
                     MacOSArm64BgfxIntegration.nativeProfile,
                     MacOSArm64NativeProducts.Options,
                     MacOSArm64NativeLayout.Map
@@ -50,7 +53,7 @@ public static class MacOSArm64BuildIntegration
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateShaderTools(
+                standardNativeComponents.CreateShaderTools(
                     MacOSArm64BgfxIntegration.nativeProfile,
                     MacOSArm64NativeProducts.Options,
                     MacOSArm64NativeLayout.Map

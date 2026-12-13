@@ -45,7 +45,8 @@ internal static class ValidationPlanTransport
         string root,
         string dotnet
     ) {
-        string host = Path.IsPathFullyQualified(dotnet) ? dotnet : ToolchainEnvironment.ResolveExecutable(dotnet);
+        var toolchainEnvironment = new ToolchainEnvironment();
+        string host = Path.IsPathFullyQualified(dotnet) ? dotnet : toolchainEnvironment.ResolveExecutable(dotnet);
         string nuget = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
                        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
         return new Dictionary<string, string>(StringComparer.Ordinal)

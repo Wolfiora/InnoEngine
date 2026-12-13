@@ -35,7 +35,7 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
     public BuildTargetID id => MacOSArm64BuildModule.target.id;
 
     /// <inheritdoc/>
-    public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
+    public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
 
     /// <inheritdoc/>
     public string runtimeIdentifier => "osx-arm64";

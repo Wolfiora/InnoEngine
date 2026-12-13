@@ -35,9 +35,10 @@ internal static class DocumentationApiSynchronization
         Func<Task<int>> operation,
         CancellationToken cancellationToken
     ) {
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
         string output = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "api-sync"));
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(root, output, "documentation-api-sync", publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(root, output, "documentation-api-sync", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         using FileLease writing = await FileLease.AcquireAsync(
             Path.Combine(output, "writer.lock"),

@@ -22,6 +22,7 @@ internal static class ValidationProcess
         string? input = null,
         CancellationToken cancellationToken = default
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = directory,
@@ -44,7 +45,7 @@ internal static class ValidationProcess
         bool dotnet = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         if (dotnet)
         {
-            foreach (KeyValuePair<string, string?> pair in DotNetSdkEnvironment.Create(executable))
+            foreach (KeyValuePair<string, string?> pair in dotNetSdkEnvironment.Create(executable))
             {
                 if (pair.Value is null)
                 {

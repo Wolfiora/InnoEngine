@@ -45,6 +45,7 @@ internal static class MSBuildProjectGraphValidator
         IReadOnlySet<string>? selectedOwners = null,
         CancellationToken cancellationToken = default
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         if (!Path.IsPathFullyQualified(dotnetHost) || !File.Exists(dotnetHost))
         {
             throw new ArgumentException("Architecture SDK evaluation requires an existing absolute dotnet executable.", nameof(dotnetHost));
@@ -74,7 +75,7 @@ internal static class MSBuildProjectGraphValidator
             properties.Add("ArtifactsPath", artifactsPath);
         }
         string graph = capturedGraph
-                       ?? await ManagedProjectGraphCapture.CaptureAsync(
+                       ?? await managedProjectGraphCapture.CaptureAsync(
                            root,
                            dotnetHost,
                            projects,

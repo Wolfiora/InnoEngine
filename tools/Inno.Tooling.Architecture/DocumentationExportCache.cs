@@ -22,6 +22,9 @@ internal sealed class DocumentationExportCache : IDisposable
 {
     private static readonly string TOOL_IDENTITY = ToolIdentity();
     private static readonly JsonSerializerOptions JSON = new() { WriteIndented = true, NewLine = "\n" };
+
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly string m_root;
     private readonly BuildCachePublisher m_publisher;
     private readonly FileLease m_activity;
@@ -37,7 +40,7 @@ internal sealed class DocumentationExportCache : IDisposable
             Path.Combine(engineRoot, "artifacts", "documentation-export", "extraction-cache")
         );
         m_publisher = new(m_root, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(engineRoot, m_root, "documentation-api-extraction", m_publisher.role, cancellationToken);
+        m_buildCacheOwnerCatalog.Register(engineRoot, m_root, "documentation-api-extraction", m_publisher.role, cancellationToken);
         m_activity = m_publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
     }
 
@@ -58,7 +61,7 @@ internal sealed class DocumentationExportCache : IDisposable
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();
         value = default;
-        if (!BuildArtifactManifest.IsComplete(directory, key, ["facts"])) return false;
+        if (!m_buildArtifactManifest.IsComplete(directory, key, ["facts"])) return false;
         try
         {
             value = JsonSerializer.Deserialize<T>(File.ReadAllBytes(Path.Combine(directory, "facts", "project.json")));
@@ -89,7 +92,7 @@ internal sealed class DocumentationExportCache : IDisposable
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
-        if (BuildArtifactManifest.IsComplete(directory, key, ["facts"]))
+        if (m_buildArtifactManifest.IsComplete(directory, key, ["facts"]))
         {
             try
             {
@@ -114,7 +117,7 @@ internal sealed class DocumentationExportCache : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(staging, "facts"));
             File.WriteAllBytes(Path.Combine(staging, "facts", "project.json"), JsonSerializer.SerializeToUtf8Bytes(captured, JSON));
-            BuildArtifactManifest.Write(staging, key, ["facts"]);
+            m_buildArtifactManifest.Write(staging, key, ["facts"]);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(Path.GetDirectoryName(directory)!);
             string? quarantine = null;

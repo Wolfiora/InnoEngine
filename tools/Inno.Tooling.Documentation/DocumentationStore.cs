@@ -60,6 +60,7 @@ public static class DocumentationStore
         string cacheRoot,
         CancellationToken cancellationToken = default
     ) {
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
         Stopwatch total = Stopwatch.StartNew();
         Stopwatch phase = Stopwatch.StartNew();
         var timings = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -73,7 +74,7 @@ public static class DocumentationStore
             throw new ArgumentException("Documentation cache must be outside authored content.", nameof(cacheRoot));
         }
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(workspaceRoot, output, "documentation-snapshots", publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(workspaceRoot, output, "documentation-snapshots", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         using FileLease writing = await FileLease.AcquireAsync(
             Path.Combine(output, "writer.lock"),

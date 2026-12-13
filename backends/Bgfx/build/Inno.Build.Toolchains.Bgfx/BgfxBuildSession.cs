@@ -14,8 +14,12 @@ internal static class BgfxBuildSession
         bool includeTools,
         CancellationToken cancellationToken
     ) {
+        var buildArtifactCopier = new BuildArtifactCopier();
+        var nativeArtifactPublisher = new NativeArtifactPublisher();
+        var nativeCMakeExecutor = new NativeCMakeExecutor();
+        var toolchainEnvironment = new ToolchainEnvironment();
         var request = new BgfxBuildRequest(context, profile, includeTools);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await nativeArtifactPublisher.PublishAsync(
             request.context,
             request.recipe,
             async (
@@ -24,7 +28,7 @@ internal static class BgfxBuildSession
                 token
             ) =>
             {
-                NativeCMakeSource snapshot = await NativeCMakeExecutor.PrepareSourceAsync(
+                NativeCMakeSource snapshot = await nativeCMakeExecutor.PrepareSourceAsync(
                     scoped,
                     request.component,
                     token
@@ -36,8 +40,8 @@ internal static class BgfxBuildSession
                     string script = await BgfxBindingProject.PrepareAsync(scoped, request, profile, source, token).ConfigureAwait(false);
                     generatorArguments = ["--file=" + script, .. generatorArguments];
                 }
-                await ToolchainEnvironment.RunAsync(scoped, request.genie, generatorArguments, source, token).ConfigureAwait(false);
-                await ToolchainEnvironment.RunAsync(
+                await toolchainEnvironment.RunAsync(scoped, request.genie, generatorArguments, source, token).ConfigureAwait(false);
+                await toolchainEnvironment.RunAsync(
                     scoped,
                     request.compiler,
                     request.invocation.arguments,
@@ -51,7 +55,7 @@ internal static class BgfxBuildSession
                 }
                 else
                 {
-                    BuildArtifactCopier.CopyArtifacts(
+                    buildArtifactCopier.CopyArtifacts(
                         source,
                         output,
                         scoped.configuration,
@@ -60,7 +64,7 @@ internal static class BgfxBuildSession
                             ["bgfx-shared-lib"],
                             [scoped.RequireToolchain().sharedLibraryExtension],
                             [request.artifactToken],
-                            ToolchainEnvironment.NormalizeOutputName
+                            toolchainEnvironment.NormalizeOutputName
                         )
                     );
                 }

@@ -52,11 +52,14 @@ public static class MiniAudioToolchain
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
+        var nativeArtifactPublisher = new NativeArtifactPublisher();
+        var nativeCMakeExecutor = new NativeCMakeExecutor();
+        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = componentDescriptor.GetToolchainRoot(context.engineRoot);
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -65,7 +68,7 @@ public static class MiniAudioToolchain
                 token
             ) =>
             {
-                string build = await NativeCMakeExecutor.BuildAsync(
+                string build = await nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,
@@ -73,8 +76,8 @@ public static class MiniAudioToolchain
                     ARGUMENTS,
                     token
                 ).ConfigureAwait(false);
-                string library = NativeCMakeExecutor.FindOutput(scoped, build, "*miniaudio" + selection.sharedLibraryExtension);
-                string name = ToolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
+                string library = nativeCMakeExecutor.FindOutput(scoped, build, "*miniaudio" + selection.sharedLibraryExtension);
+                string name = toolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
                 File.Copy(library, Path.Combine(output, name));
             },
             describeOutputs: static (
@@ -116,6 +119,7 @@ public static class MiniAudioToolchain
     /// </exception>
     public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
+        var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         if (context.RequireComponentOptions(componentDescriptor).libraryKind != NativeLibraryKind.Shared)
@@ -125,7 +129,7 @@ public static class MiniAudioToolchain
             );
         }
         string implementation = componentDescriptor.GetToolchainRoot(context.engineRoot);
-        return NativeBuildRecipe.CreateForComponent(
+        return nativeBuildRecipeFactory.CreateForComponent(
             context,
             componentDescriptor,
             "miniaudio",

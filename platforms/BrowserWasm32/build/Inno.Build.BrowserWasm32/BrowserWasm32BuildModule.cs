@@ -55,7 +55,10 @@ public static class BrowserWasm32BuildModule
             new EmscriptenNativeToolchainProvider(context.dotnetHost),
             nativeProducts: [nativePlan],
             bindingGenerator: bindingGenerator,
-            managedDeployments: [ManagedDeploymentID.monoWasm, ManagedDeploymentID.monoWasmAot]
+            managedDeployments: [
+                new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM),
+                new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM_AOT)
+            ]
         );
     }
 }

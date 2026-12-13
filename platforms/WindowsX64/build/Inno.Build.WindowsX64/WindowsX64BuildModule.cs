@@ -65,7 +65,7 @@ public static class WindowsX64BuildModule
             "platforms/WindowsX64/editor/Inno.Editor.WindowsX64/Inno.Editor.WindowsX64.csproj",
             [nativePlan, editorNativePlan, shaderToolsPlan],
             bindingGenerator,
-            [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
+            [new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR), new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT)]
         );
     }
 }

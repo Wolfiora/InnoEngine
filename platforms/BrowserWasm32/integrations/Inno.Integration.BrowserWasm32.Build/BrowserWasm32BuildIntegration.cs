@@ -25,14 +25,16 @@ public static class BrowserWasm32BuildIntegration
     /// </returns>
     public static BuildPlatformContribution Create(BuildCompositionContext context)
     {
+        var standardNativeComponents = new StandardNativeComponents();
+        var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(BrowserWasm32BindingProfile.Create());
-        ProductNativeBuildPlan player = StandardNativeComponents.CreateStaticPlayer(
+        ProductNativeBuildPlan player = standardNativeComponents.CreateStaticPlayer(
             BrowserWasm32NativeProducts.Options,
             BrowserWasm32NativeLayout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            StandardSupportPackRequirements.CreateStatic(player, BrowserWasm32BuildModule.target.id, BrowserWasm32LinkerSettings.Create()),
+            standardSupportPackRequirements.CreateStatic(player, BrowserWasm32BuildModule.target.id, BrowserWasm32LinkerSettings.Create()),
             new BrowserWasm32SupportPackValidator(),
             null
         );

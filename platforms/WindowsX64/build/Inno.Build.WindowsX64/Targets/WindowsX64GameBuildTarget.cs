@@ -34,7 +34,7 @@ public sealed class WindowsX64GameBuildTarget : IGameBuildTarget
     public BuildTargetID id => WindowsX64BuildModule.target.id;
 
     /// <inheritdoc/>
-    public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
+    public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
 
     /// <inheritdoc/>
     public string runtimeIdentifier => "win-x64";

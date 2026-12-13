@@ -14,7 +14,7 @@ public sealed class ExportWorkflowTests : BuildPipelineFixture
     [Fact]
     public void ExportPresentationKeepsUnknownProgressAndRejectsStaleCancellation()
     {
-        BuildSettings defaults = BuildSettings.CreateDefault("Test Game", "Scenes/Startup.iscene", new BuildTargetID("macos-arm64"));
+        var defaults = new BuildSettings("Test Game", "Scenes/Startup.iscene", new BuildTargetID("macos-arm64"));
         var settings = new BuildSettingsStore(
             Path.Combine(m_projectRoot, "Settings.Build.inno"),
             m_engine.serialization,

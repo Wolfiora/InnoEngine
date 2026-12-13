@@ -50,7 +50,7 @@ public sealed class NativeAotDeploymentCompiler : IManagedDeploymentCompiler
     }
 
     /// <inheritdoc/>
-    public ManagedDeploymentID id => ManagedDeploymentID.nativeAot;
+    public ManagedDeploymentID id => new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT);
 
     /// <inheritdoc/>
     public ManagedDeploymentCapabilities capabilities { get; }

@@ -51,6 +51,8 @@ public static class ValidationCommand
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var backendPrebuiltArchive = new BackendPrebuiltArchive();
+        var nativeArtifactTransfer = new NativeArtifactTransfer();
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["support-pack", "--archive", string archive])
         {
@@ -176,11 +178,11 @@ public static class ValidationCommand
             }
             else if (arguments[0] == "pack-backends")
             {
-                BackendPrebuiltArchive.Create(options["--artifacts-path"], options["--inventory"], options["--output"], cancellationToken);
+                backendPrebuiltArchive.Create(options["--artifacts-path"], options["--inventory"], options["--output"], cancellationToken);
             }
             else
             {
-                await BackendPrebuiltArchive.ExtractAsync(
+                await backendPrebuiltArchive.ExtractAsync(
                     options["--archive"],
                     options["--sha256"],
                     options["--target"],
@@ -323,7 +325,7 @@ public static class ValidationCommand
             && plan.contexts.ContainsKey("native")
         ) {
             Console.WriteLine(
-                $"Retained {await NativeArtifactTransfer.ExportAsync(root, retentionArchive, cancellationToken: cancellationToken).ConfigureAwait(false)} complete immutable generations; reconciliation must still succeed independently."
+                $"Retained {await nativeArtifactTransfer.ExportAsync(root, retentionArchive, cancellationToken: cancellationToken).ConfigureAwait(false)} complete immutable generations; reconciliation must still succeed independently."
             );
         }
         if (planPath is not null
@@ -404,7 +406,7 @@ public static class ValidationCommand
         {
             try
             {
-                int imported = await NativeArtifactTransfer.ImportAsync(root, cacheInput, cancellationToken).ConfigureAwait(false);
+                int imported = await nativeArtifactTransfer.ImportAsync(root, cacheInput, cancellationToken).ConfigureAwait(false);
                 Console.WriteLine(
                     $"Restored {imported} complete native candidates; publishers must verify their requested input identities before adoption."
                 );
@@ -429,7 +431,7 @@ public static class ValidationCommand
         if (options.TryGetValue("--cache-output", out string? cacheOutput) && plan.contexts.ContainsKey("native"))
         {
             Console.WriteLine(
-                $"Exported {await NativeArtifactTransfer.ExportAsync(root, cacheOutput, cancellationToken: cancellationToken).ConfigureAwait(false)} verified immutable generations."
+                $"Exported {await nativeArtifactTransfer.ExportAsync(root, cacheOutput, cancellationToken: cancellationToken).ConfigureAwait(false)} verified immutable generations."
             );
         }
         return 0;

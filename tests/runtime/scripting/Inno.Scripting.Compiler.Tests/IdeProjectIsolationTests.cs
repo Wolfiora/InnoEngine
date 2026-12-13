@@ -14,6 +14,9 @@ namespace Inno.Scripting.Compiler.Tests;
 /// </summary>
 public sealed class IdeProjectIsolationTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Builds both generated script projects without importing unrelated repository configuration.
     /// </summary>
@@ -38,11 +41,11 @@ public sealed class IdeProjectIsolationTests
                 """);
         }
         DotNetSdkDescriptor sdk = await ResolveSdkAsync(Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj"));
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "build", "InnoProject.sln", "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet"],
             fixture.projectRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
     }
@@ -77,25 +80,25 @@ public sealed class IdeProjectIsolationTests
             </Project>
             """);
         DotNetSdkDescriptor sdk = await ResolveSdkAsync(project);
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "new", "sln", "--format", "sln", "--name", "Nested"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "sln", "Nested.sln", "add", "Nested.csproj"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "restore", "Nested.sln", "--disable-build-servers", "-m:1", "-nr:false"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
         Assert.True(File.Exists(Path.Combine(owner.directory, "obj", "project.assets.json")));
@@ -103,7 +106,9 @@ public sealed class IdeProjectIsolationTests
 
     private static ValueTask<DotNetSdkDescriptor> ResolveSdkAsync(string project)
     {
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        return DotNetSdkResolver.ResolveAsync(host, project);
+        var dotNetSdkResolver = new DotNetSdkResolver();
+        var toolchainEnvironment = new ToolchainEnvironment();
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? toolchainEnvironment.ResolveExecutable("dotnet");
+        return dotNetSdkResolver.ResolveAsync(host, project);
     }
 }

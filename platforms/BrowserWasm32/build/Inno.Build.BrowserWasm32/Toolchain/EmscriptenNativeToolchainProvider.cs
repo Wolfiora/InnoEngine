@@ -12,6 +12,8 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
 {
+    private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -57,7 +59,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
             project,
             cancellationToken
         ).ConfigureAwait(false);
-        Dictionary<string, string> environment = NativeToolchainPreparation.CreateEnvironment();
+        Dictionary<string, string> environment = m_nativeToolchainPreparation.CreateEnvironment();
         foreach ((string name, string value) in sdk)
         {
             environment[name] = value;
@@ -66,14 +68,14 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
         {
             ["clang"] = Path.Combine(sdk["DOTNET_EMSCRIPTEN_LLVM_ROOT"], "clang" + host.services.executableExtension),
             ["clang++"] = Path.Combine(sdk["DOTNET_EMSCRIPTEN_LLVM_ROOT"], "clang++" + host.services.executableExtension),
-            ["cmake"] = ToolchainEnvironment.ResolveExecutable("cmake"),
-            ["ninja"] = ToolchainEnvironment.ResolveExecutable("ninja"),
+            ["cmake"] = m_toolchainEnvironment.ResolveExecutable("cmake"),
+            ["ninja"] = m_toolchainEnvironment.ResolveExecutable("ninja"),
             ["dotnet"] = sdk["DOTNET_HOST_PATH"],
             ["python"] = sdk["EMSDK_PYTHON"],
             ["node"] = sdk["EMSDK_NODE"]
         };
         string toolchain = Path.Combine(sdk["EMSCRIPTEN"], "cmake", "Modules", "Platform", "Emscripten.cmake");
-        return NativeToolchainPreparation.Freeze(
+        return m_nativeToolchainPreparation.Freeze(
             targetID,
             host,
             tools,

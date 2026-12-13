@@ -18,6 +18,11 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class NativeBindingCMakeTests
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [WindowsCompilerFact]
     public async Task WindowsCompilationUsesFrozenHeadersAndKeepsBindingDefinesOutOfUpstreamSources()
     {
@@ -114,7 +119,7 @@ public sealed class NativeBindingCMakeTests
                 new Dictionary<string, NativeBindingGenerationDescriptor> { [owner.nativeProject] = descriptor },
                 []
             );
-            NativeToolchainSelection tools = await new WindowsX64NativeToolchainProvider(ToolchainEnvironment.ResolveExecutable("dotnet"))
+            NativeToolchainSelection tools = await new WindowsX64NativeToolchainProvider(m_toolchainEnvironment.ResolveExecutable("dotnet"))
                 .ResolveAsync(
                     new NativeBuildContext(root, "release"),
                     (new WindowsBuildHostProvider().TryCapture()
@@ -129,10 +134,10 @@ public sealed class NativeBindingCMakeTests
                 owner,
                 "fixture",
                 "windows-x64",
-                new[] { source }.Concat(tools.inputPaths).Select(path => NativeBuildInput.FromPath(root, path)),
+                new[] { source }.Concat(tools.inputPaths).Select(path => m_nativeBuildInputResolver.FromPath(root, path)),
                 tools.declarations
             );
-            using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,
                 recipe,
                 async (
@@ -141,21 +146,21 @@ public sealed class NativeBindingCMakeTests
                     cancellation
                 ) =>
                 {
-                    NativeCMakeSource inputs = await NativeCMakeExecutor.PrepareSourceAsync(operation, owner, cancellation);
+                    NativeCMakeSource inputs = await m_nativeCMakeExecutor.PrepareSourceAsync(operation, owner, cancellation);
                     string frozenHeader = inputs.ResolvePath(header);
                     Assert.NotEqual(header, frozenHeader);
                     Assert.Equal(File.ReadAllBytes(header), File.ReadAllBytes(frozenHeader));
                     string build;
                     try
                     {
-                        build = await NativeCMakeExecutor.BuildAsync(operation, owner, source, "fixture", [], cancellation);
+                        build = await m_nativeCMakeExecutor.BuildAsync(operation, owner, source, "fixture", [], cancellation);
                     }
                     catch (InvalidOperationException exception)
                     {
                         string requirements = Path.Combine(operation.GetNativeBuildRoot(owner), "CMake", "BindingInputs.cmake");
                         throw new XunitException(exception + Environment.NewLine + File.ReadAllText(requirements));
                     }
-                    File.Copy(NativeCMakeExecutor.FindOutput(operation, build, "fixture.dll"), Path.Combine(output, "fixture.dll"));
+                    File.Copy(m_nativeCMakeExecutor.FindOutput(operation, build, "fixture.dll"), Path.Combine(output, "fixture.dll"));
                 }
             );
             Assert.True(File.Exists(header));
