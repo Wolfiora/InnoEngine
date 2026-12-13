@@ -13,9 +13,14 @@ internal sealed partial class EditorWorkbench
     private WeakReference<EditorModalExtension>? m_progressOwner;
     private long? m_pendingProgressCancellation;
     private EditorScriptCompilationState? m_compilationState;
+    private (Guid sessionID, uint viewportID)? m_progressGameFocus;
 
     private void AdvanceProgress(IReadOnlyList<EditorModalExtension> modals)
     {
+        if (m_progressWindow is null && m_progressGameFocus is { } previous)
+        {
+            RestoreGameFocus(previous);
+        }
         _ = m_interactions.TryGetModule(out IEditorScriptCompilation? scripting);
         EditorScriptCompilationState? state = scripting?.state;
         if (m_compilationState != state)
@@ -68,10 +73,39 @@ internal sealed partial class EditorWorkbench
         {
             Title = progress.title ?? modal.title
         };
+        if (gameView.IsFocused && TopLevel.GetTopLevel(gameView) is Window { IsActive: true } host
+            && m_presentation.window.TryGetViewportID(host, out uint viewportID)
+            && m_interactions.TryGetModule(out AvaloniaViewportSession? session) && session is { playing: true }
+        ) {
+            m_progressGameFocus = (session.sessionID, viewportID);
+        }
         m_progressWindow = dialog;
         m_progressOwner = new WeakReference<EditorModalExtension>(modal);
         dialog.Refresh(progress);
         _ = ShowDialogAsync(dialog, owner, () => ClearProgress(dialog));
+    }
+
+    private void RestoreGameFocus((Guid sessionID, uint viewportID) previous)
+    {
+        // Native window activation can follow the dialog's close callback by a frame.
+        m_progressGameFocus = null;
+        if (m_activeDialog is not null || !gameView.IsEffectivelyVisible
+            || TopLevel.GetTopLevel(gameView) is not Window host
+            || !m_presentation.window.TryGetViewportID(host, out uint viewportID) || viewportID != previous.viewportID
+            || !m_interactions.TryGetModule(out AvaloniaViewportSession? session) || session is not { playing: true }
+            || session.sessionID != previous.sessionID
+        ) {
+            return;
+        }
+        if (!host.IsActive)
+        {
+            m_progressGameFocus = previous;
+            return;
+        }
+        if (host.FocusManager.GetFocusedElement() is not { } focused || focused == this || focused == host)
+        {
+            _ = gameView.Focus();
+        }
     }
 
     private void ClearProgress(AvaloniaProgressWindow dialog)
