@@ -17,6 +17,7 @@ internal sealed class EditorExecutionContent(
 ) : IDisposable
 {
     private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
+    private readonly ContentPackWriter m_writer = new();
     private string? m_directory;
     private string? m_identity;
     private string? m_pack;
@@ -73,7 +74,7 @@ internal sealed class EditorExecutionContent(
                     .ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
-                    (string path, _) = await ContentPackWriter.WriteAsync(raw, packed, generation, cancellationToken)
+                    (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {

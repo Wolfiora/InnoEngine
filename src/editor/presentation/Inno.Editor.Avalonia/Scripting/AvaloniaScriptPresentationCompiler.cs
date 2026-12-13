@@ -29,6 +29,8 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
     );
 
     private readonly string m_dotnetHost;
+    private readonly ToolchainEnvironment m_toolchain = new();
+    private readonly DotNetSdkEnvironment m_sdk = new();
     private readonly Lazy<string> m_fingerprint;
 
     /// <summary>
@@ -162,11 +164,11 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchain.RunAsync(
                 m_dotnetHost,
                 ["msbuild", project, "-nologo", "-nodeReuse:false", "-target:CompileMarkup"],
                 directory,
-                DotNetSdkEnvironment.Create(m_dotnetHost),
+                m_sdk.Create(m_dotnetHost),
                 output,
                 errors,
                 cancellationToken

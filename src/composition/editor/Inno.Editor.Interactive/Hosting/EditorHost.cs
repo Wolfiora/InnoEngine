@@ -470,7 +470,8 @@ internal sealed class EditorHost : ShellHost
         EditorAudioHost activeAudio = productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
         m_audio = activeAudio;
 
-        BuildPipeline buildPipeline = BuildPipelineFactory.Create(
+        var pipelines = new BuildPipelineFactory();
+        BuildPipeline buildPipeline = pipelines.Create(
             m_launch.buildContext,
             m_launch.distribution,
             engineHost,
@@ -480,7 +481,7 @@ internal sealed class EditorHost : ShellHost
             activeAuthoring.compiler,
             m_launch.supportPackRoot
         );
-        BuildSettings defaultBuildSettings = BuildSettings.CreateDefault(
+        var defaultBuildSettings = new BuildSettings(
             Path.GetFileName(Path.TrimEndingDirectorySeparator(projectDirectory)),
             FindDefaultStartupScene(activeAuthoring.assets),
             m_launch.defaultBuildTarget
